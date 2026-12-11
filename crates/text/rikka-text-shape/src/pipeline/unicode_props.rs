@@ -26,9 +26,14 @@ fn is_regional_indicator(codepoint: u32) -> bool {
 pub(crate) fn set_unicode_props(buffer: &mut Buffer) {
     let len = buffer.len;
     let mut scratch = buffer.scratch_flags;
+    let known = buffer.properties.len() == len;
     let mut index = 0;
     while index < len {
-        buffer.info[index].init_unicode_props(&mut scratch);
+        if known {
+            buffer.info[index].init_unicode_props_from(buffer.properties[index], &mut scratch);
+        } else {
+            buffer.info[index].init_unicode_props(&mut scratch);
+        }
         let codepoint = buffer.info[index].codepoint;
         if codepoint < 0x80 {
             index += 1;

@@ -446,17 +446,15 @@ fn layers() -> Polymesh {
         .positions
         .iter()
         .map(|position| {
-            let mut influences = vec![Influence {
+            let upper = Influence {
                 group: 0,
                 weight: (position.y / 3.0).clamp(0.0, 1.0),
-            }];
-            if position.x < 2.0 {
-                influences.push(Influence {
-                    group: 1,
-                    weight: 1.0 - position.x * 0.5,
-                });
-            }
-            influences
+            };
+            let left = (position.x < 2.0).then_some(Influence {
+                group: 1,
+                weight: 1.0 - position.x * 0.5,
+            });
+            std::iter::once(upper).chain(left)
         })
         .collect();
     let basis = result.positions.clone();

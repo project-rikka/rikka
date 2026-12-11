@@ -1,7 +1,7 @@
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use icu_segmenter::options::{LineBreakOptions, WordBreakInvariantOptions};
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter, WordSegmenter};
-use rikka_text_unicode::{BaseDirection, Bidi};
+use rikka_text_unicode::{BaseDirection, Bidi, TextAnalysis};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -164,8 +164,9 @@ pub fn unicode_rs_nfd(text: &str) -> String {
     text.nfd().collect()
 }
 
-pub fn rikka_bidi(bidi: &mut Bidi, text: &str) -> usize {
-    bidi.analyze(text, BaseDirection::Auto);
+pub fn rikka_bidi(bidi: &mut Bidi, analysis: &mut TextAnalysis, text: &str) -> usize {
+    analysis.analyze(text);
+    bidi.analyze(analysis, BaseDirection::Auto);
     bidi.levels().len()
 }
 

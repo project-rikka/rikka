@@ -37,14 +37,18 @@ fn carets_hits_and_glyphs_include_spacing() {
     for (index, (before, after)) in plain_row
         .glyphs()
         .iter()
-        .zip(spaced_row.glyphs())
+        .zip(spaced_row.glyphs().iter())
         .enumerate()
     {
         assert_close(after.x, before.x + index as f32 * SPACING, "glyph");
     }
     let placed: Vec<_> = spaced_row.placed((0.0, 0.0), 2.0).collect();
     let last = placed.last().expect("glyph present");
-    let last_glyph = spaced_row.glyphs().last().expect("glyph present");
+    let last_glyph = spaced_row
+        .glyphs()
+        .iter()
+        .next_back()
+        .expect("glyph present");
     assert!((last.x as f32 - last_glyph.x * 2.0).abs() <= 1.0);
 
     assert_close(spaced_row.width(), spaced.widest(), "row width");

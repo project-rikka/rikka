@@ -74,8 +74,7 @@ impl Figure {
     pub(crate) fn open(path: &Path, motion: bool) -> Self {
         let scene: scene::Shared = Arc::new(Mutex::new(Scene::new()));
         let viewport = Viewport3d::with_config(ViewportConfig::default().identity(false));
-        let render_scene = Arc::clone(&scene);
-        viewport.set_scene(move |ctx| render_scene.lock().build(ctx));
+        viewport.set_scene(scene::Drawn(Arc::clone(&scene)));
 
         Self {
             path: path.to_path_buf(),

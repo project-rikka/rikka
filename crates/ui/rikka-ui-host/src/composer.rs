@@ -159,7 +159,7 @@ where
             composed,
             ..
         } = self;
-        resources.shown(composed.values().flat_map(|entry| entry.ui.shown_images()));
+        resources.show(composed.values().map(|entry| &entry.ui));
         if !resources.wants_commit() {
             return;
         }

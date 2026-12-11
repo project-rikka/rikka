@@ -51,7 +51,8 @@ pub use committed::{BufferChange, Changes, Committed, PreCommit, Rejected};
 pub use content::{BufferContent, Rgba};
 pub use damage::SurfaceDamage;
 pub use dmabuf::{
-    Dmabuf, DmabufFeedback, DmabufFlags, DmabufPlane, DmabufTranche, FeedbackError, TrancheFlags,
+    Dmabuf, DmabufFeedback, DmabufFlags, DmabufIdentity, DmabufPlane, DmabufTranche, FeedbackError,
+    TrancheFlags,
 };
 pub use feedback::{Feedback, Presentation, Refresh};
 pub use holds::BufferHold;

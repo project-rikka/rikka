@@ -51,7 +51,7 @@ struct Playback {
 
 enum Sound {
     Opening,
-    Open(Voice),
+    Open(Box<Voice>),
     Silent,
     Unplayable(Arc<Error>),
 }
@@ -329,7 +329,7 @@ impl Shared {
                 if playback.playing && self.video.state() == VideoState::Playing {
                     voice.play();
                 }
-                Sound::Open(voice)
+                Sound::Open(Box::new(voice))
             }
             Err(Error::Sound(rikka_audio::Error::Decode(
                 rikka_audio_decode::Error::NoAudioTrack,

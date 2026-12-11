@@ -1,10 +1,9 @@
-use std::collections::{HashMap, HashSet};
-
 use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Scale};
 use rikka_compositor_output::blur_region;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_renderer::{BackdropCache, Blur, Node, NodeId, Scene};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::joints;
 use super::painted::Painted;
@@ -49,13 +48,16 @@ struct PlacedPane {
     node: NodeId,
     pane: Pane,
     z: i32,
+    turn: u64,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Panes {
-    pane_shapes: HashMap<(SurfaceId, Option<ViewId>), PaneShapes>,
-    viewed: HashSet<(SurfaceId, ViewId)>,
-    shown: HashMap<u64, PlacedPane>,
+    pane_shapes: FxHashMap<(SurfaceId, Option<ViewId>), PaneShapes>,
+    viewed: FxHashSet<(SurfaceId, ViewId)>,
+    shown: FxHashMap<u64, PlacedPane>,
+    turn: u64,
+    frost: Vec<(u64, RoundedRect)>,
     placed: Vec<(usize, Pane)>,
     repaint: Repaint<Painted>,
     holds: Vec<u64>,
@@ -65,6 +67,7 @@ pub(crate) struct Panes {
 
 impl Panes {
     pub(crate) fn begin(&mut self) {
+        self.turn += 1;
         self.placed.clear();
         self.viewed.clear();
     }
@@ -106,11 +109,14 @@ impl Panes {
             self.viewed.insert((root, view));
         }
         let shapes = self.pane_shapes.entry((root, behind.view)).or_default();
-        let frost: Vec<(u64, RoundedRect)> = match region {
-            Some(region) => shapes.panes(region, size).collect(),
-            None => shapes.held().collect(),
-        };
+        let mut frost = std::mem::take(&mut self.frost);
+        frost.clear();
+        match region {
+            Some(region) => frost.extend(shapes.panes(region, size)),
+            None => frost.extend(shapes.held()),
+        }
         self.frost(scene, &frost, glass, behind, depth);
+        self.frost = frost;
     }
 
     pub(crate) fn frost(
@@ -152,15 +158,15 @@ impl Panes {
                 }
                 _ => Pane::new(key, piece, radius, lens, behind.alpha),
             };
-            show(&mut self.shown, scene, pane, z);
+            show(&mut self.shown, scene, pane, z, self.turn);
             self.placed.push((behind.stack, pane));
         }
     }
 
     pub(crate) fn finish(&mut self, scene: &mut Scene, surfaces: &Surfaces) {
-        let placed = &self.placed;
-        self.shown.retain(|key, shown| {
-            let stays = placed.iter().any(|(_, pane)| pane.key == *key);
+        let turn = self.turn;
+        self.shown.retain(|_, shown| {
+            let stays = shown.turn == turn;
             if !stays {
                 scene.remove(shown.node);
             }
@@ -214,7 +220,7 @@ impl Panes {
     }
 }
 
-fn show(shown: &mut HashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z: i32) {
+fn show(shown: &mut FxHashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z: i32, turn: u64) {
     match shown.get_mut(&pane.key) {
         Some(placed) => {
             let (was, now) = (placed.pane, pane.piece);
@@ -243,6 +249,7 @@ fn show(shown: &mut HashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z: 
             drop(edit);
             placed.pane = pane;
             placed.z = z;
+            placed.turn = turn;
         }
         None => {
             let piece = pane.piece;
@@ -261,7 +268,15 @@ fn show(shown: &mut HashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z: 
                 node = node.joined(joined);
             }
             let node = scene.insert(node);
-            shown.insert(pane.key, PlacedPane { node, pane, z });
+            shown.insert(
+                pane.key,
+                PlacedPane {
+                    node,
+                    pane,
+                    z,
+                    turn,
+                },
+            );
         }
     }
 }

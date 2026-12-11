@@ -6,7 +6,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::lists::collection::cells::Cells;
 use crate::lists::collection::ride::{DriftState, Ghost, Leg, Order, Rest, Ride, rests};
-use crate::lists::collection::spans::Spans;
+use crate::lists::collection::spans::{Moved, Spans};
 use crate::lists::collection::{AnchorPoint, CollectionState, NUDGE};
 
 const LEFT: &str = "left";
@@ -210,7 +210,16 @@ impl CollectionState {
 
         shuffle.pairs = matched(&window, &self.names, count, bands, name);
         let ends = steady_ends(&shuffle.pairs);
-        self.remap(&shuffle.pairs, ends, &window, count, bands);
+        let moved = |pair: Pair| Moved {
+            was: pair.was,
+            now: pair.now,
+        };
+        self.spans.remap(
+            bands,
+            &window,
+            ends.map(|(first, last)| (moved(first), moved(last))),
+            shuffle.pairs.iter().copied().map(moved),
+        );
         shuffle.anchor = self.anchor_shuffled(&shuffle, follow);
         self.window = match ends {
             Some((first, last)) => first.now..last.now + 1,
@@ -219,34 +228,6 @@ impl CollectionState {
         self.generation += 1;
         shuffle.generation = self.generation;
         Some(shuffle)
-    }
-
-    fn remap(
-        &mut self,
-        pairs: &[Pair],
-        ends: Option<(Pair, Pair)>,
-        window: &Range<usize>,
-        count: usize,
-        bands: usize,
-    ) {
-        let by_now: FxHashMap<usize, usize> =
-            pairs.iter().map(|pair| (pair.now, pair.was)).collect();
-        self.spans.remap(bands, |now| {
-            if let Some(was) = by_now.get(&now) {
-                return Some(*was);
-            }
-            let (first, last) = ends?;
-            if now < first.now {
-                return (now + first.was)
-                    .checked_sub(first.now)
-                    .filter(|was| *was < window.start);
-            }
-            if now > last.now {
-                return Some(now - last.now + last.was)
-                    .filter(|was| *was >= window.end && *was < count);
-            }
-            None
-        });
     }
 
     fn anchor_shuffled(&mut self, shuffle: &Shuffle, follow: bool) -> Anchor {

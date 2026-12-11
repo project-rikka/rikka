@@ -57,13 +57,18 @@ fn tabular_numerals_give_every_digit_one_advance() {
 fn fallback_switches_faces_mid_word() {
     let text = "Helloनमस्तेこんにちは";
     let layout = layout_text(text, &params());
-    let glyphs = layout.all_glyphs();
     let family_at = |byte: usize| {
-        let glyph = glyphs
+        let run = layout
+            .all_runs()
             .iter()
-            .find(|glyph| glyph.cluster().contains(&byte))
+            .find(|run| {
+                layout
+                    .glyphs(run)
+                    .iter()
+                    .any(|glyph| glyph.cluster().contains(&byte))
+            })
             .unwrap_or_else(|| panic!("no glyph covers byte {byte}"));
-        family(glyph.face)
+        family(run.face)
     };
     assert!(family_at(0).starts_with("Inter"), "{}", family_at(0));
     assert_eq!(family_at("Hello".len()), "Noto Sans Devanagari");
@@ -73,10 +78,7 @@ fn fallback_switches_faces_mid_word() {
         "{}",
         family_at(japanese)
     );
-    assert!(
-        glyphs.iter().all(|glyph| glyph.id != 0),
-        "nothing is missing"
-    );
+    assert!(!layout.all_glyphs().ids.contains(&0), "nothing is missing");
 }
 
 #[test]
@@ -93,18 +95,15 @@ fn arabic_rows_match_reshaped_rows() {
         for row in layout.rows() {
             let row_text = layout.text()[row.text_range()].trim_end();
             let alone = layout_text(row_text, &params());
-            let ids = |glyphs: &[rikka_text_layout::Glyph]| -> Vec<u16> {
-                glyphs.iter().map(|glyph| glyph.id).collect()
-            };
-            let row_glyphs: Vec<_> = layout
-                .glyphs(row)
+            let row_ids: Vec<u16> = layout
+                .row_glyphs(row)
                 .iter()
                 .filter(|glyph| (glyph.start as usize) < row.text_range().start + row_text.len())
-                .copied()
+                .map(|glyph| glyph.id)
                 .collect();
             assert_eq!(
-                ids(&row_glyphs),
-                ids(alone.all_glyphs()),
+                row_ids,
+                alone.all_glyphs().ids,
                 "row {row_text:?} at width {width}"
             );
         }

@@ -107,8 +107,8 @@ fn join_unions_layers_groups_and_keys_by_name() {
         .collect();
     assert_eq!(names, ["Spine", "Arm"]);
     assert_eq!(
-        joined.vertex_groups.weights[9],
-        vec![Influence {
+        joined.vertex_groups.weights.row(9),
+        [Influence {
             group: 0,
             weight: 0.5
         }]

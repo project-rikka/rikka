@@ -183,46 +183,6 @@ impl Polymesh {
         self.attributes.gather(domain, indices);
     }
 
-    pub fn copy(&mut self, domain: Domain, from: usize, to: usize) {
-        match domain {
-            Domain::Point => {
-                self.positions[to] = self.positions[from];
-                self.vertex_groups.copy(from, to);
-                self.shape_keys.copy(from, to);
-            }
-            Domain::Edge => self.edges[to] = self.edges[from],
-            Domain::Face => {}
-            Domain::Corner => {
-                self.corner_verts[to] = self.corner_verts[from];
-                self.corner_edges[to] = self.corner_edges[from];
-            }
-        }
-        self.attributes.copy(domain, from, to);
-    }
-
-    pub fn interpolate(&mut self, domain: Domain, sources: &[(u32, f32)], to: usize) {
-        match domain {
-            Domain::Point => {
-                self.positions[to] = mix_positions(&self.positions, sources);
-                self.vertex_groups.interpolate(sources, to);
-                self.shape_keys.interpolate(sources, to);
-            }
-            Domain::Edge => {
-                if let Some(strongest) = strongest(sources) {
-                    self.edges[to] = self.edges[strongest];
-                }
-            }
-            Domain::Face => {}
-            Domain::Corner => {
-                if let Some(strongest) = strongest(sources) {
-                    self.corner_verts[to] = self.corner_verts[strongest];
-                    self.corner_edges[to] = self.corner_edges[strongest];
-                }
-            }
-        }
-        self.attributes.interpolate(domain, sources, to);
-    }
-
     pub fn push_copy(&mut self, domain: Domain, from: usize) -> usize {
         let index = self.domain_len(domain);
         match domain {

@@ -164,7 +164,7 @@ fn group_members(settings: &WeightedNormal, mesh: &Polymesh) -> Option<Vec<bool>
     Some(
         mesh.vertex_groups
             .weights
-            .iter()
+            .rows()
             .map(|influences| influences.iter().any(|influence| influence.group == group))
             .collect(),
     )

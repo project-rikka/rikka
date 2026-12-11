@@ -11,7 +11,7 @@ use crate::gpu::GpuMaterial;
 use crate::material::MaterialId;
 use crate::material::desc::MaterialDesc;
 use crate::material::features::{self, Routing};
-use crate::material::overrides::Override;
+use crate::material::overrides::{Override, Overrides};
 use crate::material::roles;
 use crate::material::state::MaterialState;
 use crate::material::template::{MaterialTemplate, Program};
@@ -47,6 +47,50 @@ struct Entry {
 struct Slot {
     generation: u32,
     entry: Option<Entry>,
+}
+
+struct Resolution {
+    hash: u64,
+    applied: Applied,
+    used: u64,
+}
+
+#[derive(Default)]
+struct Applying {
+    look: Option<Overrides>,
+    figures: Vec<Overrides>,
+    resolutions: FxHashMap<(u64, u32), Resolution>,
+}
+
+impl Applying {
+    fn follow(&mut self, frame: &Frame) {
+        let look = frame.look.as_ref().map(|look| &look.overrides);
+        if self.look.as_ref() != look {
+            self.look = look.cloned();
+            self.resolutions.clear();
+        }
+        if self.figures.len() > frame.figures.len() {
+            let count = frame.figures.len() as u32;
+            self.resolutions.retain(|&(_, figure), _| figure <= count);
+            self.figures.truncate(frame.figures.len());
+        }
+        for (index, figure) in frame.figures.iter().enumerate() {
+            if self.figures.get(index) == Some(&figure.overrides) {
+                continue;
+            }
+            let number = index as u32 + 1;
+            self.resolutions.retain(|&(_, figure), _| figure != number);
+            match self.figures.get_mut(index) {
+                Some(seen) => seen.clone_from(&figure.overrides),
+                None => self.figures.push(figure.overrides.clone()),
+            }
+        }
+    }
+
+    fn evict(&mut self, serial: u64) {
+        self.resolutions
+            .retain(|_, resolution| resolution.used + VARIANT_KEEP_FRAMES >= serial);
+    }
 }
 
 struct RecordInfo {
@@ -89,7 +133,7 @@ pub(crate) struct MaterialPool {
     slots: Vec<Slot>,
     free_slots: Vec<u32>,
     resolved: Vec<u32>,
-    applied: FxHashMap<(u64, u32), (u64, Applied)>,
+    applying: Applying,
     serial: u64,
     revision: u64,
 }
@@ -118,7 +162,7 @@ impl MaterialPool {
             slots: Vec::new(),
             free_slots: Vec::new(),
             resolved: Vec::new(),
-            applied: FxHashMap::default(),
+            applying: Applying::default(),
             serial: 0,
             revision: 0,
         })
@@ -344,12 +388,13 @@ impl MaterialPool {
     ) -> Result<()> {
         self.serial += 1;
         let mut resolved = std::mem::take(&mut self.resolved);
-        let mut applied = std::mem::take(&mut self.applied);
+        let mut applying = std::mem::take(&mut self.applying);
         resolved.clear();
-        applied.clear();
-        let result = self.resolve_into(frame, after, &texture_slot, &mut applied, &mut resolved);
+        applying.follow(frame);
+        let result = self.resolve_into(frame, after, &texture_slot, &mut applying, &mut resolved);
+        applying.evict(self.serial);
         self.resolved = resolved;
-        self.applied = applied;
+        self.applying = applying;
         result?;
         self.evict(after);
         Ok(())
@@ -360,7 +405,7 @@ impl MaterialPool {
         frame: &Frame,
         after: u64,
         texture_slot: &impl Fn(TextureId) -> Option<u32>,
-        applied: &mut FxHashMap<(u64, u32), (u64, Applied)>,
+        applying: &mut Applying,
         resolved: &mut Vec<u32>,
     ) -> Result<()> {
         let serial = self.serial;
@@ -370,13 +415,19 @@ impl MaterialPool {
             };
             let figure = draw.figure.map_or(0, |figure| figure.0);
             let key = (entry.desc.program.generation, figure);
-            let (hash, list) = match applied.entry(key) {
+            let resolution = match applying.resolutions.entry(key) {
                 std::collections::hash_map::Entry::Occupied(known) => known.into_mut(),
                 std::collections::hash_map::Entry::Vacant(vacant) => {
-                    let list = applicable(frame, figure, &entry.desc)?;
-                    vacant.insert((hash_of(&list), list))
+                    let applied = applicable(frame, figure, &entry.desc)?;
+                    vacant.insert(Resolution {
+                        hash: hash_of(&applied),
+                        applied,
+                        used: serial,
+                    })
                 }
             };
+            resolution.used = serial;
+            let (hash, list) = (&resolution.hash, &resolution.applied);
             if list.is_empty() {
                 resolved.push(entry.base.index);
                 continue;

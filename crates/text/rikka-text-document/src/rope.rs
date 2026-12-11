@@ -167,7 +167,7 @@ impl Rope {
     #[must_use]
     pub fn chunk_at(&self, at: usize) -> (&str, usize) {
         match self.holder(at) {
-            Some((node, start)) => (&node.chunk, start),
+            Some((node, start)) => (node.chunk.as_str(), start),
             None => ("", self.len()),
         }
     }
@@ -249,8 +249,27 @@ impl Rope {
         None
     }
 
-    fn bytes(&self) -> impl Iterator<Item = u8> + '_ {
-        self.chunks(0..self.len()).flat_map(str::bytes)
+    fn equals_text<'a>(&self, mut others: impl Iterator<Item = &'a str>) -> bool {
+        let mut other: &[u8] = &[];
+        for chunk in self.chunks(0..self.len()) {
+            let mut chunk = chunk.as_bytes();
+            while !chunk.is_empty() {
+                if other.is_empty() {
+                    match others.next() {
+                        Some(next) => other = next.as_bytes(),
+                        None => return false,
+                    }
+                    continue;
+                }
+                let common = chunk.len().min(other.len());
+                if chunk[..common] != other[..common] {
+                    return false;
+                }
+                chunk = &chunk[common..];
+                other = &other[common..];
+            }
+        }
+        other.is_empty() && others.all(str::is_empty)
     }
 }
 
@@ -285,7 +304,7 @@ impl PartialEq for Rope {
             (None, None) => true,
             _ => false,
         };
-        shared || (self.len() == other.len() && self.bytes().eq(other.bytes()))
+        shared || (self.len() == other.len() && self.equals_text(other.chunks(0..other.len())))
     }
 }
 
@@ -293,7 +312,7 @@ impl Eq for Rope {}
 
 impl PartialEq<str> for Rope {
     fn eq(&self, other: &str) -> bool {
-        self.len() == other.len() && self.bytes().eq(other.bytes())
+        self.len() == other.len() && self.equals_text(std::iter::once(other))
     }
 }
 

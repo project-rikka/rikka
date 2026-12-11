@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use pulldown_cmark::{Event, Parser, Tag};
-use rikka_text::LruCache;
+use rikka_cache::Cache;
 use rikka_theme::Theme;
 use rikka_ui::text::selection::Region;
 use rustc_hash::FxHasher;
@@ -56,7 +56,7 @@ impl Document {
     pub(crate) fn parse_cached(source: &Arc<str>) -> Arc<Document> {
         let key = keyed(source);
         let earlier = {
-            let mut documents = cache();
+            let documents = cache();
             if let Some(found) = documents.lookup(key, source) {
                 return found;
             }
@@ -276,16 +276,15 @@ fn keyed(source: &str) -> u64 {
 }
 
 struct DocumentCache {
-    cache: LruCache<u64, Arc<Document>>,
+    cache: Cache<u64, Arc<Document>>,
     streaming: VecDeque<Arc<Document>>,
 }
 
 impl DocumentCache {
-    fn lookup(&mut self, key: u64, source: &str) -> Option<Arc<Document>> {
+    fn lookup(&self, key: u64, source: &str) -> Option<Arc<Document>> {
         self.cache
-            .get(key)
+            .get(&key)
             .filter(|found| *found.source == *source)
-            .map(Arc::clone)
     }
 
     fn extension_of(&self, source: &str) -> Option<Arc<Document>> {
@@ -315,7 +314,7 @@ fn cache() -> MutexGuard<'static, DocumentCache> {
     CACHE
         .get_or_init(|| {
             Mutex::new(DocumentCache {
-                cache: LruCache::new(BUDGET),
+                cache: Cache::new(BUDGET),
                 streaming: VecDeque::with_capacity(STREAM_HISTORY),
             })
         })

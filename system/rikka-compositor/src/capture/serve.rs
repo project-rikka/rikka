@@ -1,16 +1,18 @@
 use std::os::fd::{AsFd, OwnedFd};
 
 use rikka_compositor_desktop::WindowId;
-use rikka_compositor_geometry::{Buffer, Point, Rect, Size, Transform};
+use rikka_compositor_geometry::{Buffer, Point, Rect, Region, Size, Transform};
 use rikka_compositor_output::{
     CaptureFailure, CaptureFrameId, CaptureRequest, CaptureSource, Constraints, CursorPlacement,
     FrameReady,
 };
-use rikka_compositor_pixels::write_rows;
+use rikka_compositor_pixels::{Channels, Readout, write_rows};
 use rikka_compositor_reactor::{Interest, Token};
 use rikka_compositor_surface::{BufferContent, Dmabuf, Surfaces};
 use rikka_compositor_types::OutputId;
-use rikka_renderer::{DamageSource, DmabufFence, Renderer, Viewer};
+use rikka_renderer::{
+    DamageSource, DmabufFence, OffscreenTarget, Renderer, TargetFormat, TexelRect, Viewer,
+};
 use rikka_types::Rect as SceneRect;
 
 use super::Session;
@@ -24,6 +26,12 @@ pub(super) struct Reading {
     request: CaptureRequest<WindowId>,
     frame: u64,
     ready: FrameReady,
+    areas: Region<Buffer>,
+}
+
+pub(super) struct MemoryTarget {
+    target: OffscreenTarget,
+    channels: Channels,
 }
 
 pub(super) struct Fenced {
@@ -76,7 +84,10 @@ fn render_capture(
     viewer: Viewer,
 ) -> Result<Painted, CaptureFailure> {
     match surfaces.buffer_content(&request.buffer) {
-        Some(BufferContent::Shm(_)) => onto_memory(renderer, session, scene, request.size, viewer),
+        Some(BufferContent::Shm(shm)) => {
+            let channels = Channels::of(shm.format()).unwrap_or(Channels::Rgba);
+            onto_memory(renderer, session, scene, request.size, channels, viewer)
+        }
         Some(BufferContent::Dmabuf(dmabuf)) => {
             onto_dmabuf(renderer, session, scene, dmabuf, viewer)
         }
@@ -117,20 +128,26 @@ fn onto_memory(
     session: &mut Session,
     scene: &mut rikka_renderer::Scene,
     size: Size<i32, Buffer>,
+    channels: Channels,
     viewer: Viewer,
 ) -> Result<Painted, CaptureFailure> {
     let (width, height) = (size.w.max(1).unsigned_abs(), size.h.max(1).unsigned_abs());
-    if session
-        .target
-        .as_ref()
-        .is_none_or(|target| target.width() != width || target.height() != height)
-    {
-        session.target = Some(renderer.create_target(width, height).map_err(|error| {
-            tracing::warn!("cannot create capture target: {error}");
-            CaptureFailure::Unknown
-        })?);
+    if session.target.as_ref().is_none_or(|held| {
+        held.target.width() != width || held.target.height() != height || held.channels != channels
+    }) {
+        let target = renderer
+            .create_target_as(width, height, target_format(channels))
+            .map_err(|error| {
+                tracing::warn!("cannot create capture target: {error}");
+                CaptureFailure::Unknown
+            })?;
+        session.target = Some(MemoryTarget { target, channels });
     }
-    let target = session.target.as_mut().ok_or(CaptureFailure::Unknown)?;
+    let target = &mut session
+        .target
+        .as_mut()
+        .ok_or(CaptureFailure::Unknown)?
+        .target;
     target.set_viewer(viewer);
     let drawn = renderer.draw(scene, target).map_err(|error| {
         tracing::warn!("cannot render capture: {error}");
@@ -141,6 +158,13 @@ fn onto_memory(
         fence: None,
         reads_back: true,
     })
+}
+
+fn target_format(channels: Channels) -> TargetFormat {
+    match channels {
+        Channels::Rgba => TargetFormat::Rgba8,
+        Channels::Bgra => TargetFormat::Bgra8,
+    }
 }
 
 fn onto_dmabuf(
@@ -246,13 +270,29 @@ impl CaptureCtx<'_> {
         let readback = session
             .readback
             .get_or_insert_with(|| renderer.create_readback());
-        let Some(target) = session.target.as_mut() else {
+        let Some(held) = session.target.as_mut() else {
             self.captures.fail(request.frame, CaptureFailure::Unknown);
             return;
         };
-        if let Err(error) = renderer.start_readback(target, readback) {
+        let Some(areas) = self.captures.reported_damage(request.frame, &ready) else {
+            return;
+        };
+        let texels: Vec<TexelRect> = areas
+            .iter()
+            .map(|area| {
+                TexelRect::new(
+                    [area.loc.x.max(0) as u32, area.loc.y.max(0) as u32],
+                    [area.size.w.max(0) as u32, area.size.h.max(0) as u32],
+                )
+            })
+            .collect();
+        if let Err(error) = renderer.start_readback_of(&mut held.target, readback, &texels) {
             tracing::warn!("cannot read back capture: {error}");
             self.captures.fail(request.frame, CaptureFailure::Unknown);
+            return;
+        }
+        if !readback.in_flight() {
+            self.captures.ready(request.frame, ready);
             return;
         }
         let frame = renderer.submitted_frame();
@@ -261,6 +301,7 @@ impl CaptureCtx<'_> {
             request,
             frame,
             ready,
+            areas,
         });
     }
 
@@ -320,8 +361,9 @@ impl CaptureCtx<'_> {
             let Some(reading) = session.reading.take() else {
                 continue;
             };
-            let content = match surfaces.buffer_content(&reading.request.buffer) {
-                Some(BufferContent::Shm(shm)) => {
+            let channels = session.target.as_ref().map(|held| held.channels);
+            let content = match (surfaces.buffer_content(&reading.request.buffer), channels) {
+                (Some(BufferContent::Shm(shm)), Some(channels)) => {
                     let (format, stride, size) = (shm.format(), shm.stride(), shm.size());
                     let mut shm = shm;
                     shm.with_pixels_mut(|pixels| {
@@ -333,8 +375,11 @@ impl CaptureCtx<'_> {
                                 size.w.max(0).unsigned_abs() as usize,
                                 size.h.max(0).unsigned_abs() as usize,
                             ),
-                            readback.pixels(),
-                            [Rect::from_size(size)],
+                            Readout {
+                                pixels: readback.pixels(),
+                                channels,
+                            },
+                            reading.areas.iter(),
                         )
                     })
                     .unwrap_or(false)

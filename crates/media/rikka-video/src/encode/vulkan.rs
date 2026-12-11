@@ -1,11 +1,14 @@
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use rikka_ffmpeg::avutil::AVRational;
 use rikka_gpu::{DmabufSpec, Gpu};
-use rikka_vulkan_video::{Codec, Encoder, Error as VulkanError, Imported, Rate, Request};
+use rikka_vulkan_video::{
+    Codec, Encoded, Encoder, Error as VulkanError, Imported, Pending, Rate, Request,
+};
 
 use crate::coded::{MUXED, StreamInfo};
-use crate::encode::config::{Latency, ParameterSets, RateControl, Spec, VideoCodec};
+use crate::encode::config::{Delivery, Latency, ParameterSets, RateControl, Spec, VideoCodec};
 use crate::encode::quality;
 use crate::error::{Error, Result};
 use rikka_coded::Coded;
@@ -15,11 +18,13 @@ const DEFAULT_BITS_PER_PIXEL: f64 = 0.1;
 const QUALITY_BITS_PER_PIXEL: f64 = 0.3;
 const IMMEDIATE_BUFFER: Duration = Duration::from_millis(500);
 const BUFFERED_BUFFER: Duration = Duration::from_secs(1);
+const PIPELINED_PICTURES: u8 = 2;
 
 pub(crate) struct VulkanCoder {
     encoder: Encoder,
     spec: Spec,
     last_frame: Option<u32>,
+    in_flight: VecDeque<(Pending, Duration)>,
 }
 
 impl VulkanCoder {
@@ -37,12 +42,17 @@ impl VulkanCoder {
         let encoder = Encoder::builder(gpu, codec, spec.width, spec.height)
             .frame_rate(spec.nominal_rate())
             .references(SINGLE_REFERENCE)
+            .in_flight(match spec.delivery {
+                Delivery::Immediate => 1,
+                Delivery::Pipelined => PIPELINED_PICTURES,
+            })
             .rate(rate(spec))
             .build()?;
         Ok(VulkanCoder {
             encoder,
             spec: *spec,
             last_frame: None,
+            in_flight: VecDeque::new(),
         })
     }
 
@@ -78,7 +88,8 @@ impl VulkanCoder {
         source: &Imported,
         at: Duration,
         keyframe: bool,
-    ) -> Result<Coded> {
+        coded: &mut Vec<Coded>,
+    ) -> Result<()> {
         let request = match (keyframe, self.last_frame) {
             (false, Some(last)) => Request::predicted(last),
             _ => Request::intra(),
@@ -87,14 +98,49 @@ impl VulkanCoder {
             RateControl::Quality(level) => request.constant(quality::coded_qp(level)),
             RateControl::Default | RateControl::Bitrate(_) => request,
         };
-        let encoded = match self.encoder.encode(source, request) {
+        if self.spec.delivery == Delivery::Immediate {
+            let encoded = match self.encoder.encode(source, request) {
+                Err(VulkanError::Evicted(frame)) => {
+                    tracing::debug!(frame, "the reference left the ring; coding an intra frame");
+                    self.encoder.encode(source, Request::intra())?
+                }
+                encoded => encoded?,
+            };
+            self.last_frame = Some(encoded.frame);
+            coded.push(self.packet(encoded, at));
+            return Ok(());
+        }
+        let pending = match self.encoder.submit(source, request) {
             Err(VulkanError::Evicted(frame)) => {
                 tracing::debug!(frame, "the reference left the ring; coding an intra frame");
-                self.encoder.encode(source, Request::intra())?
+                self.encoder.submit(source, Request::intra())?
             }
-            encoded => encoded?,
+            pending => pending?,
         };
-        self.last_frame = Some(encoded.frame);
+        self.last_frame = Some(pending.frame());
+        self.in_flight.push_back((pending, at));
+        while self.in_flight.len() >= usize::from(PIPELINED_PICTURES) {
+            self.collect(coded)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(&mut self, coded: &mut Vec<Coded>) -> Result<()> {
+        while !self.in_flight.is_empty() {
+            self.collect(coded)?;
+        }
+        Ok(())
+    }
+
+    fn collect(&mut self, coded: &mut Vec<Coded>) -> Result<()> {
+        if let Some((pending, at)) = self.in_flight.pop_front() {
+            let encoded = self.encoder.collect(pending)?;
+            coded.push(self.packet(encoded, at));
+        }
+        Ok(())
+    }
+
+    fn packet(&self, encoded: Encoded, at: Duration) -> Coded {
         let data = match (self.spec.parameter_sets, encoded.intra) {
             (ParameterSets::OutOfBand, true) => encoded
                 .data
@@ -103,13 +149,13 @@ impl VulkanCoder {
             _ => encoded.data,
         };
         let pts_us = at.as_micros().min(i64::MAX as u128) as i64;
-        Ok(Coded {
+        Coded {
             data: data.into(),
             pts_us,
             dts_us: pts_us,
             duration_us: self.spec.frame_interval().as_micros() as i64,
             keyframe: encoded.intra,
-        })
+        }
     }
 }
 

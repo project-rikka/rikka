@@ -1,4 +1,6 @@
-use rikka_text::{Glyph, GlyphKey, GlyphPath, GlyphRaster, NOTO_SANS_JP, TextSpec, Weight};
+use rikka_text::{
+    Glyph, GlyphKey, GlyphPath, GlyphRaster, GlyphRun, NOTO_SANS_JP, TextSpec, Weight,
+};
 
 const SCALE: f32 = 1.5;
 const PEN: (f32, f32) = (10.0, 40.0);
@@ -82,11 +84,15 @@ impl GlyphPath for Bounds {
     }
 }
 
-fn glyphs(spec: TextSpec) -> Vec<Glyph> {
+fn glyphs(spec: TextSpec) -> Vec<(GlyphRun, Glyph)> {
     let layout = spec.layout(None);
     layout
         .rows()
-        .flat_map(|row| row.glyphs().to_vec())
+        .flat_map(|row| {
+            row.runs()
+                .iter()
+                .flat_map(move |run| row.run_glyphs(run).iter().map(|glyph| (*run, glyph)))
+        })
         .collect()
 }
 
@@ -94,17 +100,17 @@ fn origin_for(glyph: &Glyph) -> (f32, f32) {
     (PEN.0 - glyph.x * SCALE, PEN.1 - glyph.y * SCALE)
 }
 
-fn outline_bounds(raster: &mut GlyphRaster, glyph: &Glyph) -> Bounds {
+fn outline_bounds(raster: &mut GlyphRaster, run: &GlyphRun, glyph: &Glyph) -> Bounds {
     let mut bounds = Bounds::new();
-    assert!(raster.outline(glyph, origin_for(glyph), SCALE, &mut bounds));
+    assert!(raster.outline(run, glyph, origin_for(glyph), SCALE, &mut bounds));
     assert!(bounds.drawn, "glyph {} has an outline", glyph.id);
     assert_eq!(bounds.moves, bounds.closes, "contours close");
     bounds
 }
 
-fn assert_outline_within_raster(raster: &mut GlyphRaster, glyph: &Glyph) -> Bounds {
-    let outline = outline_bounds(raster, glyph);
-    let (key, x, y) = GlyphKey::place(glyph, origin_for(glyph), SCALE);
+fn assert_outline_within_raster(raster: &mut GlyphRaster, run: &GlyphRun, glyph: &Glyph) -> Bounds {
+    let outline = outline_bounds(raster, run, glyph);
+    let (key, x, y) = GlyphKey::place(run, glyph, origin_for(glyph), SCALE);
     assert_eq!((x, y), (PEN.0 as i32, PEN.1 as i32));
     let image = raster.raster(key).expect("glyph rasters");
     let left = (x + image.left) as f32;
@@ -130,7 +136,7 @@ fn assert_outline_within_raster(raster: &mut GlyphRaster, glyph: &Glyph) -> Boun
 fn outline_matches_raster_bounds() {
     let mut raster = GlyphRaster::new();
     for weight in [Weight::NORMAL, Weight::BOLD] {
-        for glyph in glyphs(TextSpec::new("Ag永", 24.0).weight(weight))
+        for (run, glyph) in glyphs(TextSpec::new("Ag永", 24.0).weight(weight))
             .into_iter()
             .chain(glyphs(
                 TextSpec::new("Ag永", 24.0)
@@ -138,7 +144,7 @@ fn outline_matches_raster_bounds() {
                     .weight(weight),
             ))
         {
-            assert_outline_within_raster(&mut raster, &glyph);
+            assert_outline_within_raster(&mut raster, &run, &glyph);
         }
     }
 }

@@ -4,7 +4,7 @@ use rikka_model_core::{Corner, MaterialId, Mesh, MeshAssembler, MorphTarget, Pol
 use crate::attributes::Attributes;
 use crate::domain::Domain;
 use crate::names::{CUSTOM_NORMAL, SHARP_EDGE, SHARP_FACE};
-use crate::normals::Shading;
+use crate::normals::{Shading, ShadingTopology};
 use crate::polymesh::Polymesh;
 use crate::tangent::{TangentFaces, tangents};
 
@@ -82,7 +82,8 @@ pub struct ConvertedMesh {
 impl Polymesh {
     #[must_use]
     pub fn to_mesh(&self, options: &ToMesh) -> ConvertedMesh {
-        let normals = self.shade(options.shading);
+        let topology = ShadingTopology::default();
+        let normals = self.shade_with(options.shading, &topology);
         let uv_name = options
             .uv_map
             .as_deref()
@@ -98,7 +99,7 @@ impl Polymesh {
             _ => None,
         };
 
-        let mut assembler = MeshAssembler::new();
+        let mut assembler = MeshAssembler::with_capacity(self.corner_count());
         let mut sources: Vec<u32> = Vec::new();
         let mut corner_vertices = vec![0u32; self.corner_count()];
         for corner in 0..self.corner_count() {
@@ -147,7 +148,8 @@ impl Polymesh {
         let triangle_faces = self.sorted_triangle_faces(&triangulation.faces, &slot_of);
 
         self.skin(&mut mesh, &sources, &options.joints);
-        let shape_keys = self.morph_targets(&mut mesh, &sources, &normals, options.shading);
+        let shape_keys =
+            self.morph_targets(&mut mesh, &sources, &normals, options.shading, &topology);
 
         let vertex_points: Vec<u32> = sources
             .iter()
@@ -159,10 +161,8 @@ impl Polymesh {
             corner_vertices,
             submeshes: (0..self.face_count())
                 .map(|face| {
-                    let slot = slot_of(face);
                     slots
-                        .iter()
-                        .position(|&submesh_slot| submesh_slot == slot)
+                        .binary_search(&slot_of(face))
                         .map_or(0, |submesh| submesh as u32)
                 })
                 .collect(),
@@ -255,7 +255,7 @@ impl Polymesh {
         for (vertex, &corner) in sources.iter().enumerate() {
             let point = self.corner_verts[corner as usize] as usize;
             influences.clear();
-            for influence in &groups.weights[point] {
+            for influence in groups.weights.row(point) {
                 if influence.weight <= 0.0 {
                     continue;
                 }
@@ -290,6 +290,7 @@ impl Polymesh {
         sources: &[u32],
         normals: &[Vec3],
         shading: Shading,
+        topology: &ShadingTopology,
     ) -> Vec<u32> {
         let keys = &self.shape_keys.keys;
         if keys.len() < 2 {
@@ -325,7 +326,7 @@ impl Polymesh {
             {
                 *position = *base + *offset;
             }
-            let shaded = morphed.shade(shading);
+            let shaded = morphed.shade_with(shading, topology);
             let mut target = MorphTarget::new(&key.name);
             for (vertex, &corner) in sources.iter().enumerate() {
                 let point = self.corner_verts[corner as usize] as usize;

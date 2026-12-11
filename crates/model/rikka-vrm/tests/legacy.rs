@@ -267,3 +267,30 @@ fn expression_tints_and_restores_material() {
     instance.refresh();
     assert_eq!(instance.material(id), &rest);
 }
+
+#[test]
+fn tint_revision_moves_only_when_the_weights_do() {
+    let model = Arc::new(legacy_avatar());
+    let mut instance = Instance::new(Arc::clone(&model));
+    let revision = |instance: &Instance| instance.tints().expect("the avatar tints").revision();
+
+    let resting = revision(&instance);
+    instance.refresh();
+    assert_eq!(revision(&instance), resting, "nothing tints yet");
+
+    instance.set_expression(ExpressionPreset::Happy, 0.5);
+    instance.refresh();
+    let half = revision(&instance);
+    assert_ne!(half, resting);
+    instance.refresh();
+    instance.refresh();
+    assert_eq!(
+        revision(&instance),
+        half,
+        "the same weights paint nothing new"
+    );
+
+    instance.set_expression(ExpressionPreset::Happy, 1.0);
+    instance.refresh();
+    assert_ne!(revision(&instance), half);
+}

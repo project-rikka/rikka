@@ -1,7 +1,7 @@
 use rikka_sync::Mutex;
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use rikka_picture::{Sleepers, Waking};
 
@@ -17,6 +17,7 @@ static READERS: AtomicUsize = AtomicUsize::new(0);
 static LANGUAGES: AtomicU64 = AtomicU64::new(0);
 static LOG: Mutex<Log> = Mutex::new(Log::new());
 static CHANGED: Sleepers = Sleepers::new();
+static ROUSED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static QUIET: Cell<u32> = const { Cell::new(0) };
@@ -146,7 +147,7 @@ pub(crate) fn changed(key: u64) {
         let stamp = CLOCK.fetch_add(1, Ordering::AcqRel) + 1;
         log.push(stamp, key);
     }
-    if !crate::task::handling() {
+    if !crate::task::handling() && !ROUSED.swap(true, Ordering::AcqRel) {
         CHANGED.wake_all();
     }
 }
@@ -164,6 +165,7 @@ pub(crate) fn languages(generation: u64) {
 
 pub(crate) fn on_change(wake: &Waking) {
     CHANGED.register(wake);
+    ROUSED.store(false, Ordering::Release);
 }
 
 pub(crate) struct Quiet(());
@@ -193,10 +195,12 @@ impl Reader {
     }
 
     pub(crate) fn pending(&self, is_watched: impl FnMut(u64) -> bool) -> bool {
+        ROUSED.store(false, Ordering::Release);
         LOG.lock().pending(self.slot, is_watched)
     }
 
     pub(crate) fn take(&self) -> LogSlice {
+        ROUSED.store(false, Ordering::Release);
         let mut log = LOG.lock();
         let at = now();
         let Some(reader) = log.readers[self.slot] else {

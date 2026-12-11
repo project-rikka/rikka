@@ -445,7 +445,7 @@ where
         let Some(painter) = painter.as_ref() else {
             return ResourceFrame::default();
         };
-        resources.shown(hosted.values().flat_map(|entry| entry.ui.shown_images()));
+        resources.show(hosted.values().map(|entry| &entry.ui));
         if !resources.wants_commit() {
             return ResourceFrame::default();
         }

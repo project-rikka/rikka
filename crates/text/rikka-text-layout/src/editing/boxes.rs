@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use rikka_text_unicode::{LineBreakClass, graphemes, line_break_class};
 
-use crate::layout::{ParagraphLayout, Row};
+use crate::layout::{GlyphRun, ParagraphLayout, Row};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GraphemeBox {
@@ -36,22 +36,30 @@ pub(crate) fn with_boxes<T>(visit: impl FnOnce(&mut Vec<GraphemeBox>) -> T) -> T
 pub(crate) fn row_boxes(layout: &ParagraphLayout, row: &Row, boxes: &mut Vec<GraphemeBox>) {
     boxes.clear();
     let text = layout.text();
-    let glyphs = layout.glyphs(row);
+    let glyphs = layout.row_glyphs(row);
+    let runs = layout.runs(row);
+    let mut run = 0;
+    let mut run_end = runs.first().map_or(0, GlyphRun::len);
     let mut pen = row.origin;
     let mut index = 0;
     while index < glyphs.len() {
-        let first = &glyphs[index];
+        while index >= run_end {
+            run += 1;
+            run_end += runs[run].len();
+        }
+        let rtl = runs[run].is_rtl();
+        let (first_start, first_end) = (glyphs.starts[index], glyphs.ends[index]);
         let left = pen;
         let mut next = index;
         while next < glyphs.len()
-            && glyphs[next].start == first.start
-            && glyphs[next].end == first.end
+            && glyphs.starts[next] == first_start
+            && glyphs.ends[next] == first_end
         {
-            pen += glyphs[next].advance;
+            pen += glyphs.advances[next];
             next += 1;
         }
         index = next;
-        let (start, end, rtl) = (first.start as usize, first.end as usize, first.is_rtl());
+        let (start, end) = (first_start as usize, first_end as usize);
         if start == end {
             boxes.push(GraphemeBox {
                 start,

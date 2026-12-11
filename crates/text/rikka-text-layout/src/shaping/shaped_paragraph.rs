@@ -4,7 +4,7 @@ use std::sync::{Arc, LazyLock};
 use rikka_text_unicode::Level;
 
 use crate::fonts::{EmMetrics, FaceInstance};
-use crate::shaping::columns::GlyphColumns;
+use crate::shaping::columns::PackedColumns;
 use crate::shaping::run::{Run, RunStyle};
 use crate::shaping::segments::Segment;
 use crate::style::Features;
@@ -21,7 +21,7 @@ pub(crate) struct Shaped {
     pub(crate) faces: Box<[Arc<FaceInstance>]>,
     pub(crate) styles: Box<[RunStyle]>,
     pub(crate) runs: Box<[Run]>,
-    pub(crate) glyphs: GlyphColumns,
+    pub(crate) glyphs: PackedColumns,
     pub(crate) segments: Box<[Segment]>,
     pub(crate) bidi: bool,
     pub(crate) tabs: bool,

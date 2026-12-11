@@ -1,3 +1,4 @@
+mod analysis;
 mod complex_scripts;
 mod robustness;
 mod settings;

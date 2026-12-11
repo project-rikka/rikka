@@ -29,7 +29,8 @@ impl Coder {
                 .codec(*codec)
                 .speed(EncodeSpeed::Fast)
                 .keyframe_every(KEYFRAMES_EVERY)
-                .feed(feed);
+                .feed(feed)
+                .pipelined();
             match VideoPackets::open(gpu, config) {
                 Ok(video) => {
                     return Ok(Coder {

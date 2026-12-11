@@ -1,3 +1,4 @@
+mod analysis;
 mod bidi;
 mod emoji;
 mod general_category;
@@ -12,6 +13,7 @@ mod tables;
 mod trie;
 mod version;
 
+pub use analysis::{Character, TextAnalysis};
 pub use bidi::{
     BaseDirection, Bidi, BidiParagraph, Direction, Level, VisualLine, VisualRun, logical_to_visual,
     visual_to_logical,
@@ -33,7 +35,7 @@ pub use properties::{
     script, word_break,
 };
 pub use script::{OpenTypeTag, script_extensions};
-pub use script_runs::{ScriptRun, ScriptRuns, script_runs};
+pub use script_runs::{ScriptRun, ScriptRuns};
 pub use segmentation::{
     BreakOpportunity, DictionaryBreaks, Graphemes, LineBreak, LineBreaks, WordRule, WordSegment,
     WordSegments, dictionary_breaks, graphemes, line_breaks, needs_dictionary, word_segments,

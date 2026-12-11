@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use glam::{Vec2, Vec3};
-use rikka_model_core::polygon;
+use rikka_model_core::polygon::{self, Triangulator};
 use rustc_hash::FxHashMap;
 
 use crate::normals::polygon_normal;
@@ -40,9 +40,10 @@ impl Polymesh {
             ),
             faces: Vec::new(),
         };
+        let mut triangulator = Triangulator::new();
         for face in 0..self.face_count() {
             let before = triangulation.triangles.len();
-            self.triangulate_face(face, &mut triangulation.triangles);
+            self.triangulate_face(face, &mut triangulator, &mut triangulation.triangles);
             let added = triangulation.triangles.len() - before;
             triangulation
                 .faces
@@ -51,7 +52,12 @@ impl Polymesh {
         triangulation
     }
 
-    pub fn triangulate_face(&self, face: usize, out: &mut Vec<[u32; 3]>) {
+    fn triangulate_face(
+        &self,
+        face: usize,
+        triangulator: &mut Triangulator,
+        out: &mut Vec<[u32; 3]>,
+    ) {
         let range = self.face(face);
         let corners = &self.corner_verts[range.clone()];
         let start = range.start as u32;
@@ -70,10 +76,15 @@ impl Polymesh {
                 }
             },
             _ => {
-                let projected = project(&self.positions, corners);
-                for triangle in polygon::triangulate_flat(&projected) {
-                    out.push(triangle.map(|slot| start + slot));
-                }
+                let triangles = triangulator.triangulate_along(
+                    corners.iter().map(|&point| self.positions[point as usize]),
+                    polygon_normal(&self.positions, corners),
+                );
+                out.extend(
+                    triangles
+                        .iter()
+                        .map(|triangle| triangle.map(|slot| start + slot)),
+                );
             }
         }
     }
@@ -115,7 +126,7 @@ impl Polymesh {
             }
             _ => {
                 let projected = project(&self.positions, corners);
-                let mut triangles = polygon::triangulate_flat(&projected);
+                let mut triangles = Triangulator::new().triangulate_flat(&projected).to_vec();
                 if ngon == NgonMethod::Beauty {
                     beautify(&projected, &mut triangles);
                 }

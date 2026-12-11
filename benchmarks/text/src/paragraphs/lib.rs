@@ -68,12 +68,7 @@ impl RikkaParagraphs {
     pub fn font_files(&mut self, text: &str) -> Vec<PathBuf> {
         let catalog = catalog();
         self.shape_and_lay(text);
-        let mut faces: BTreeSet<_> = self
-            .layout
-            .all_glyphs()
-            .iter()
-            .map(|glyph| glyph.face)
-            .collect();
+        let mut faces: BTreeSet<_> = self.layout.all_runs().iter().map(|run| run.face).collect();
         if let Some(primary) = catalog.query(&Query::new([PARAGRAPH_FAMILY])) {
             faces.insert(primary.face());
         }

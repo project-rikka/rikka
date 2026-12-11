@@ -1,5 +1,6 @@
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
+use std::time::Instant;
 
 use rikka_compositor_geometry::{Buffer, Damage, Logical, Rect};
 use rikka_compositor_pixels::{area_to_rgba, damaged_rects};
@@ -10,6 +11,8 @@ use rikka_compositor_types::{Format, Fourcc};
 use rikka_gpu::{Pixels, Rows, Ycbcr};
 use rikka_renderer::{ColorId, Renderer, TexelRect, TextureId};
 use rikka_types::Color;
+use rustc_hash::FxHashMap;
+use slotmap::SecondaryMap;
 
 use super::colors::SurfaceColors;
 use super::holds::{GpuHolds, Pin};
@@ -23,6 +26,15 @@ const REMEMBERED: usize = 4;
 pub(crate) enum Look {
     Texture(TextureId, ColorId),
     Solid(Color),
+}
+
+impl Look {
+    fn texture(self) -> Option<TextureId> {
+        match self {
+            Look::Texture(texture, _) => Some(texture),
+            Look::Solid(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,11 +83,12 @@ struct Scratch {
 
 #[derive(Default)]
 pub(crate) struct ClientTextures {
-    entries: HashMap<SurfaceId, Entry>,
-    stale: BTreeSet<SurfaceId>,
-    early: HashSet<SurfaceId>,
+    entries: SecondaryMap<SurfaceId, Entry>,
+    stale: SecondaryMap<SurfaceId, ()>,
+    early: SecondaryMap<SurfaceId, ()>,
     retired: Vec<TextureId>,
-    shown: HashSet<TextureId>,
+    shown: FxHashMap<TextureId, usize>,
+    uses_changed: bool,
     imports: DmabufImports,
     colors: SurfaceColors,
     holds: GpuHolds,
@@ -86,7 +99,7 @@ pub(crate) struct ClientTextures {
 
 impl ClientTextures {
     pub(crate) fn touch(&mut self, surface: SurfaceId) {
-        self.stale.insert(surface);
+        self.stale.insert(surface, ());
     }
 
     pub(crate) fn upload_early(
@@ -95,20 +108,21 @@ impl ClientTextures {
         surfaces: &mut Surfaces,
         renderer: &mut Renderer,
     ) {
-        self.stale.insert(surface);
+        self.stale.insert(surface, ());
         let shm = matches!(surfaces.content(surface), Some(BufferContent::Shm(_)));
-        if !shm || !self.early.insert(surface) {
+        if !shm || self.early.insert(surface, ()).is_some() {
             return;
         }
         self.refresh_stale(surface, surfaces, renderer);
     }
 
     pub(crate) fn forget(&mut self, surface: SurfaceId) {
-        self.stale.remove(&surface);
-        self.early.remove(&surface);
+        self.stale.remove(surface);
+        self.early.remove(surface);
         self.holds.hold(surface, None);
         self.colors.forget(surface);
-        if let Some(entry) = self.entries.remove(&surface) {
+        if let Some(entry) = self.entries.remove(surface) {
+            self.unshow(entry.look);
             self.retired
                 .extend(entry.uploaded.map(|uploaded| uploaded.texture));
         }
@@ -116,32 +130,60 @@ impl ClientTextures {
 
     pub(crate) fn look(&self, surface: SurfaceId) -> Option<(Look, u64)> {
         self.entries
-            .get(&surface)
+            .get(surface)
             .map(|entry| (entry.look, entry.generation))
     }
 
-    pub(crate) fn damage_since(
+    pub(crate) fn damage_since_into(
         &self,
         surface: SurfaceId,
         seen: u64,
-    ) -> Option<Vec<Rect<i32, Logical>>> {
-        let entry = self.entries.get(&surface)?;
-        let oldest = entry.history.front()?.generation;
-        if seen + 1 < oldest {
-            return None;
+        damage: &mut Vec<Rect<i32, Logical>>,
+    ) -> bool {
+        damage.clear();
+        let Some(entry) = self.entries.get(surface) else {
+            return false;
+        };
+        let Some(oldest) = entry.history.front() else {
+            return false;
+        };
+        if seen + 1 < oldest.generation {
+            return false;
         }
-        let mut damage = Vec::new();
         for change in &entry.history {
             if change.generation <= seen {
                 continue;
             }
-            damage.extend(change.damage.as_ref()?);
+            let Some(changed) = &change.damage else {
+                return false;
+            };
+            damage.extend_from_slice(changed);
         }
-        Some(damage)
+        true
     }
 
     pub(crate) fn scanout_format(&self, surface: SurfaceId) -> Option<Format> {
-        self.entries.get(&surface)?.scanout
+        self.entries.get(surface)?.scanout
+    }
+
+    fn show(&mut self, look: Look) {
+        if let Some(texture) = look.texture() {
+            *self.shown.entry(texture).or_default() += 1;
+            self.uses_changed = true;
+        }
+    }
+
+    fn unshow(&mut self, look: Look) {
+        let Some(texture) = look.texture() else {
+            return;
+        };
+        self.uses_changed = true;
+        if let Some(count) = self.shown.get_mut(&texture) {
+            *count -= 1;
+            if *count == 0 {
+                self.shown.remove(&texture);
+            }
+        }
     }
 
     pub(crate) fn read(&mut self, surfaces: impl IntoIterator<Item = SurfaceId>, frame: u64) {
@@ -176,6 +218,7 @@ impl ClientTextures {
             if let Look::Texture(texture, color) = look {
                 self.refs.keep([texture]);
                 self.colors.keep(color);
+                self.uses_changed = true;
             }
         }
     }
@@ -186,6 +229,7 @@ impl ClientTextures {
                 let freed = self.refs.release([texture]);
                 self.retired.extend(freed);
                 self.colors.unkeep(color);
+                self.uses_changed = true;
             }
         }
     }
@@ -198,19 +242,15 @@ impl ClientTextures {
                 renderer.textures().destroy(texture);
             }
         }
-        if self.imports.is_empty() {
+        let now = Instant::now();
+        if !std::mem::take(&mut self.uses_changed) && !self.imports.is_due(now) {
             return;
         }
-        self.shown.clear();
-        self.shown
-            .extend(self.entries.values().filter_map(|entry| match entry.look {
-                Look::Texture(texture, _) => Some(texture),
-                Look::Solid(_) => None,
-            }));
         let (shown, refs) = (&self.shown, &self.refs);
         self.imports.expire(
-            |texture| shown.contains(&texture) || refs.holds(texture),
+            |texture| shown.contains_key(&texture) || refs.holds(texture),
             renderer,
+            now,
         );
     }
 
@@ -220,7 +260,7 @@ impl ClientTextures {
         surfaces: &mut Surfaces,
         renderer: &mut Renderer,
     ) {
-        self.early.remove(&surface);
+        self.early.remove(surface);
         self.refresh_stale(surface, surfaces, renderer);
     }
 
@@ -230,7 +270,7 @@ impl ClientTextures {
         surfaces: &mut Surfaces,
         renderer: &mut Renderer,
     ) {
-        if !self.stale.remove(&surface) {
+        if self.stale.remove(surface).is_none() {
             return;
         }
         let mut damage = std::mem::take(&mut self.damage);
@@ -257,7 +297,7 @@ impl ClientTextures {
         let Some(content) = surfaces.content(surface) else {
             return self.forget(surface);
         };
-        let previous = self.entries.get(&surface).and_then(|entry| entry.uploaded);
+        let previous = self.entries.get(surface).and_then(|entry| entry.uploaded);
         let refreshed = if let BufferContent::Shm(shm) = content {
             upload(shm, previous, &damage.buffer, renderer, &mut self.scratch)
         } else if let BufferContent::SinglePixel(rgba) = content {
@@ -280,57 +320,65 @@ impl ClientTextures {
         let Some(refreshed) = refreshed else {
             return;
         };
-        let surface_damage: Vec<Rect<i32, Logical>> = damage.surface.iter().collect();
-        self.apply_refresh(surface, refreshed, surface_damage, recolored);
+        self.apply_refresh(surface, refreshed, damage, recolored);
     }
 
     fn apply_refresh(
         &mut self,
         surface: SurfaceId,
         refreshed: Refreshed,
-        damage: Vec<Rect<i32, Logical>>,
+        damage: &SurfaceDamage,
         recolored: bool,
     ) {
         let color = self.colors.color(surface);
-        let damage = match recolored {
-            true => None,
-            false => Some(damage),
-        };
-        let (look, uploaded, scanout, damage) = match refreshed {
+        let keeps_damage = !recolored;
+        let (look, uploaded, scanout, keeps_damage) = match refreshed {
             Refreshed::Unchanged => {
-                let Some(entry) = self.entries.get(&surface).filter(|_| recolored) else {
+                let Some(entry) = self.entries.get(surface).filter(|_| recolored) else {
                     return;
                 };
                 let look = match entry.look {
                     Look::Texture(texture, _) => Look::Texture(texture, color),
                     solid => solid,
                 };
-                (look, entry.uploaded, entry.scanout, None)
+                (look, entry.uploaded, entry.scanout, false)
             }
             Refreshed::Patched(uploaded) => (
                 Look::Texture(uploaded.texture, color),
                 Some(uploaded),
                 None,
-                damage,
+                keeps_damage,
             ),
             Refreshed::Replaced(uploaded) => (
                 Look::Texture(uploaded.texture, color),
                 Some(uploaded),
                 None,
-                None,
+                false,
             ),
-            Refreshed::Imported(texture, format) => {
-                (Look::Texture(texture, color), None, Some(format), damage)
-            }
-            Refreshed::Solid(color) => (Look::Solid(color), None, None, None),
+            Refreshed::Imported(texture, format) => (
+                Look::Texture(texture, color),
+                None,
+                Some(format),
+                keeps_damage,
+            ),
+            Refreshed::Solid(color) => (Look::Solid(color), None, None, false),
         };
-        let entry = self.entries.entry(surface).or_insert(Entry {
-            look,
-            uploaded: None,
-            scanout: None,
-            generation: 0,
-            history: VecDeque::new(),
-        });
+        let shown = self.entries.get(surface).map(|entry| entry.look);
+        if shown.is_none() {
+            self.entries.insert(
+                surface,
+                Entry {
+                    look,
+                    uploaded: None,
+                    scanout: None,
+                    generation: 0,
+                    history: VecDeque::new(),
+                },
+            );
+        }
+        let Some(entry) = self.entries.get_mut(surface) else {
+            return;
+        };
         if let Some(old) = entry.uploaded
             && Some(old) != uploaded
         {
@@ -340,12 +388,25 @@ impl ClientTextures {
         entry.uploaded = uploaded;
         entry.scanout = scanout;
         entry.generation += 1;
+        let recycled = match entry.history.len() >= REMEMBERED {
+            true => entry.history.pop_front().and_then(|change| change.damage),
+            false => None,
+        };
+        let damage = keeps_damage.then(|| {
+            let mut rects = recycled.unwrap_or_default();
+            rects.clear();
+            rects.extend(damage.surface.iter());
+            rects
+        });
         entry.history.push_back(Change {
             generation: entry.generation,
             damage,
         });
-        while entry.history.len() > REMEMBERED {
-            entry.history.pop_front();
+        if shown.and_then(Look::texture) != look.texture() {
+            if let Some(shown) = shown {
+                self.unshow(shown);
+            }
+            self.show(look);
         }
     }
 }

@@ -30,7 +30,7 @@ fn mirror_merges_and_flips_uvs_and_groups() {
             );
         }
         assert_eq!(
-            evaluated.vertex_groups.weights[point].len(),
+            evaluated.vertex_groups.weights.row(point).len(),
             expected.len(),
             "point {point}"
         );

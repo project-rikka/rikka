@@ -1,8 +1,11 @@
 use std::f64::consts::PI;
 
+use crate::dop::DSD_SILENCE;
+
 const HIGHEST_PCM_RATE: u32 = 352_800;
 const SMALLEST_DECIMATION: u32 = 32;
 const TAPS_PER_DECIMATION: usize = 24;
+const LANES: usize = 4;
 
 #[derive(Debug, Clone)]
 pub struct DsdToPcm {
@@ -37,7 +40,7 @@ impl DsdToPcm {
             channels,
             rate,
             stride,
-            history: vec![0x69; tables.len() * channels],
+            history: vec![DSD_SILENCE; 2 * tables.len() * channels],
             tables,
             newest: 0,
             phase: 0,
@@ -56,35 +59,50 @@ impl DsdToPcm {
     pub fn process(&mut self, dsd: &[u8], out: &mut Vec<f32>) {
         let depth = self.tables.len();
         for step in dsd.chunks_exact(self.channels) {
-            self.newest = (self.newest + 1) % depth;
-            let row = self.newest * self.channels;
-            self.history[row..row + self.channels].copy_from_slice(step);
+            self.newest = match self.newest {
+                0 => depth - 1,
+                newest => newest - 1,
+            };
+            for (plane, &byte) in self.history.chunks_exact_mut(2 * depth).zip(step) {
+                plane[self.newest] = byte;
+                plane[self.newest + depth] = byte;
+            }
             self.phase += 1;
             if self.phase < self.stride {
                 continue;
             }
             self.phase = 0;
-            for channel in 0..self.channels {
-                out.push(self.sample(channel));
+            for plane in self.history.chunks_exact(2 * depth) {
+                out.push(convolve(
+                    &self.tables,
+                    &plane[self.newest..self.newest + depth],
+                ));
             }
         }
     }
 
     pub fn reset(&mut self) {
-        self.history.fill(0x69);
+        self.history.fill(DSD_SILENCE);
         self.newest = 0;
         self.phase = 0;
     }
+}
 
-    fn sample(&self, channel: usize) -> f32 {
-        let depth = self.tables.len();
-        let mut sum = 0.0;
-        for (age, table) in self.tables.iter().enumerate() {
-            let at = (self.newest + depth - age) % depth;
-            sum += table[usize::from(self.history[at * self.channels + channel])];
+fn convolve(tables: &[[f32; 256]], window: &[u8]) -> f32 {
+    let (tables, tables_rest) = tables.as_chunks::<LANES>();
+    let (window, window_rest) = window.as_chunks::<LANES>();
+    let mut sums = [0.0_f32; LANES];
+    for (tables, bytes) in tables.iter().zip(window) {
+        for ((sum, table), &byte) in sums.iter_mut().zip(tables).zip(bytes) {
+            *sum += table[usize::from(byte)];
         }
-        sum
     }
+    let [a, b, c, d] = sums;
+    let mut sum = (a + b) + (c + d);
+    for (table, &byte) in tables_rest.iter().zip(window_rest) {
+        sum += table[usize::from(byte)];
+    }
+    sum
 }
 
 fn lowpass(taps: usize, cutoff: f64) -> Vec<f64> {

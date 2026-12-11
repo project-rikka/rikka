@@ -217,7 +217,7 @@ fn stylus_of(info: &POINTER_PEN_INFO, position: Point) -> Stylus {
     };
     let sample = StylusSample {
         position,
-        pressure: has(PEN_MASK_PRESSURE).then(|| info.pressure as f32 / PRESSURE_RANGE),
+        pressure: has(PEN_MASK_PRESSURE).then_some(info.pressure as f32 / PRESSURE_RANGE),
         distance: None,
         tilt: (has(PEN_MASK_TILT_X) || has(PEN_MASK_TILT_Y))
             .then(|| Tilt::new(info.tiltX as f32, info.tiltY as f32)),

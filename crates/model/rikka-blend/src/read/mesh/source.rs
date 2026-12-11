@@ -2,9 +2,9 @@ use rikka_model_core::Endian;
 use rikka_model_core::glam::{Vec2, Vec3, Vec4};
 use rikka_polymesh::{
     Attribute, BEVEL_WEIGHT_EDGE, BEVEL_WEIGHT_VERT, CREASE_EDGE, CREASE_VERT, Domain as Element,
-    HIDE_EDGE, HIDE_POLY, HIDE_VERT, Influence, Influences, MATERIAL_INDEX, Polymesh, SELECT_EDGE,
-    SELECT_POLY, SELECT_VERT, SHARP_EDGE, SHARP_FACE, ShapeKey, UV_SEAM, UV_SELECT_EDGE,
-    UV_SELECT_FACE, UV_SELECT_VERT, Values, VertexGroup, uv_pin_name,
+    HIDE_EDGE, HIDE_POLY, HIDE_VERT, Influence, MATERIAL_INDEX, Polymesh, SELECT_EDGE, SELECT_POLY,
+    SELECT_VERT, SHARP_EDGE, SHARP_FACE, ShapeKey, UV_SEAM, UV_SELECT_EDGE, UV_SELECT_FACE,
+    UV_SELECT_VERT, Values, VertexGroup, VertexWeights, uv_pin_name,
 };
 
 use super::attributes::{Attributes, Data, Domain, Layer, legacy, srgb_to_linear};
@@ -973,33 +973,31 @@ fn read_groups<'a>(
     else {
         return;
     };
-    let mut weights: Vec<Influences> = Vec::with_capacity(points);
+    let mut weights = VertexWeights::new();
     for row in table.rows().take(points) {
-        weights.push(influences(row, group_count));
+        push_influences(&mut weights, row, group_count);
     }
-    weights.resize(points, Vec::new());
+    weights.resize(points);
     polymesh.vertex_groups.weights = weights;
 }
 
-fn influences(row: Record<'_>, groups: usize) -> Influences {
+fn push_influences(weights: &mut VertexWeights, row: Record<'_>, groups: usize) {
     let total = row.int("totweight").unwrap_or(0).max(0) as usize;
-    if total == 0 {
-        return Vec::new();
-    }
-    let Some(entries): Option<Table<'_>> = row.table("dw", "MDeformWeight") else {
-        return Vec::new();
+    let entries: Option<Table<'_>> = match total {
+        0 => None,
+        _ => row.table("dw", "MDeformWeight"),
     };
-    entries
-        .rows()
-        .take(total)
-        .filter_map(|entry| {
-            let group = u32::try_from(entry.int("def_nr")?).ok()?;
-            ((group as usize) < groups).then_some(Influence {
-                group,
-                weight: entry.float("weight")?,
-            })
+    let Some(entries) = entries else {
+        weights.push_row([]);
+        return;
+    };
+    weights.push_row(entries.rows().take(total).filter_map(|entry| {
+        let group = u32::try_from(entry.int("def_nr")?).ok()?;
+        ((group as usize) < groups).then_some(Influence {
+            group,
+            weight: entry.float("weight")?,
         })
-        .collect()
+    }));
 }
 
 #[derive(Default)]

@@ -1,4 +1,6 @@
-use rikka_text_unicode::{BidiClass, GeneralCategory, LineBreakClass, properties};
+use rikka_text_unicode::{
+    BidiClass, Character, GeneralCategory, LineBreakClass, Properties, properties,
+};
 
 use crate::shaping::columns::flag::{LINE_BREAK, SEPARATOR, TAB, WHITESPACE, WORD_SEPARATOR};
 
@@ -26,18 +28,58 @@ const fn ascii_table() -> [u8; 128] {
     table
 }
 
-#[inline]
-pub(crate) fn classify(text: &str, offset: usize) -> u8 {
-    let bytes = text.as_bytes();
-    match bytes.get(offset) {
-        Some(&byte) if byte < 0x80 => ASCII[usize::from(byte)],
-        Some(_) => text[offset..].chars().next().map_or(0, classify_char),
-        None => 0,
+pub(crate) struct Classifier<'a> {
+    text: &'a str,
+    characters: &'a [Character],
+    next: usize,
+}
+
+impl<'a> Classifier<'a> {
+    pub(crate) fn new(text: &'a str, characters: &'a [Character]) -> Self {
+        Self {
+            text,
+            characters,
+            next: 0,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn classify(&mut self, offset: usize) -> u8 {
+        match self.text.as_bytes().get(offset) {
+            Some(&byte) if byte < 0x80 => ASCII[usize::from(byte)],
+            Some(_) => match self.analyzed(offset) {
+                Some(character) => classify_char(character.value, character.properties),
+                None => self.text[offset..].chars().next().map_or(0, |character| {
+                    classify_char(character, properties(character))
+                }),
+            },
+            None => 0,
+        }
+    }
+
+    fn analyzed(&mut self, offset: usize) -> Option<Character> {
+        let characters = self.characters;
+        if characters
+            .get(self.next)
+            .is_none_or(|character| character.offset as usize > offset)
+        {
+            self.next =
+                characters.partition_point(|character| (character.offset as usize) < offset);
+        }
+        while characters
+            .get(self.next)
+            .is_some_and(|character| (character.offset as usize) < offset)
+        {
+            self.next += 1;
+        }
+        characters
+            .get(self.next)
+            .filter(|character| character.offset as usize == offset)
+            .copied()
     }
 }
 
-fn classify_char(character: char) -> u8 {
-    let properties = properties(character);
+fn classify_char(character: char, properties: Properties) -> u8 {
     let mut flags = match properties.bidi_class() {
         BidiClass::WhiteSpace
         | BidiClass::BoundaryNeutral

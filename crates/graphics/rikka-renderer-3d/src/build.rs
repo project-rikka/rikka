@@ -127,9 +127,30 @@ pub(crate) struct BuiltFrame {
     pub bones: Vec<[f32; 16]>,
     pub figure_bounds: Vec<Bounds>,
     pub tinted_casters: bool,
+    seen_materials: Vec<u64>,
 }
 
 impl BuiltFrame {
+    pub(crate) fn materials(&mut self) -> impl Iterator<Item = u32> + '_ {
+        let Self {
+            instances,
+            seen_materials,
+            ..
+        } = self;
+        seen_materials.fill(0);
+        instances.iter().filter_map(move |instance| {
+            let record = instance.material;
+            let word = record as usize / 64;
+            if word >= seen_materials.len() {
+                seen_materials.resize(word + 1, 0);
+            }
+            let bit = 1 << (record % 64);
+            let fresh = seen_materials[word] & bit == 0;
+            seen_materials[word] |= bit;
+            fresh.then_some(record)
+        })
+    }
+
     fn restart(&mut self) {
         self.instances.clear();
         self.buckets.clear();

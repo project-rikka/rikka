@@ -32,3 +32,21 @@ pub(crate) enum Call {
     CharacterPosition(CharacterId, Vec3),
     JointMotor(JointId, Axis, f32, f32),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Setting {
+    Gravity,
+    Material(ShapeId),
+    Filter(ShapeId),
+}
+
+impl Call {
+    pub(crate) fn setting(&self) -> Option<Setting> {
+        match self {
+            Call::Gravity(_) => Some(Setting::Gravity),
+            Call::Material(shape, _) => Some(Setting::Material(*shape)),
+            Call::ShapeFilter(shape, _) => Some(Setting::Filter(*shape)),
+            _ => None,
+        }
+    }
+}

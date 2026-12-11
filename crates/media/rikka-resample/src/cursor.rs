@@ -2,6 +2,8 @@ pub(crate) struct Cursor {
     index: usize,
     numerator: u64,
     step: u64,
+    whole: usize,
+    remainder: u64,
     denominator: u64,
 }
 
@@ -10,11 +12,15 @@ impl Cursor {
         let in_rate = u64::from(in_rate);
         let out_rate = u64::from(out_rate);
         let divisor = gcd(in_rate, out_rate);
+        let step = in_rate / divisor;
+        let denominator = out_rate / divisor;
         Cursor {
             index: 0,
             numerator: 0,
-            step: in_rate / divisor,
-            denominator: out_rate / divisor,
+            step,
+            whole: (step / denominator) as usize,
+            remainder: step % denominator,
+            denominator,
         }
     }
 
@@ -44,9 +50,10 @@ impl Cursor {
     }
 
     pub(crate) fn advance(&mut self) {
-        self.numerator += self.step;
-        self.index += (self.numerator / self.denominator) as usize;
-        self.numerator %= self.denominator;
+        self.numerator += self.remainder;
+        let carry = u64::from(self.numerator >= self.denominator);
+        self.numerator -= carry * self.denominator;
+        self.index += self.whole + carry as usize;
     }
 
     pub(crate) fn restart(&mut self, index: usize) {

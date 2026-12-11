@@ -4,7 +4,7 @@ use glam::{Vec2, Vec3, Vec4};
 use rustc_hash::FxHashMap;
 
 use crate::mesh::{Mesh, Submesh, Vertices};
-use crate::polygon;
+use crate::polygon::Triangulator;
 use crate::polygons::Polygons;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,14 +62,52 @@ pub struct Assembled {
 
 impl Assembled {
     #[must_use]
-    pub fn vertices_of_controls(&self, controls: usize) -> Vec<Vec<u32>> {
-        let mut vertices = vec![Vec::new(); controls];
-        for (vertex, &control) in self.controls.iter().enumerate() {
-            if let Some(of_control) = vertices.get_mut(control as usize) {
-                of_control.push(vertex as u32);
+    pub fn control_vertices(&self, controls: usize) -> ControlVertices {
+        let mut offsets = vec![0u32; controls + 1];
+        for &control in &self.controls {
+            if let Some(count) = offsets.get_mut(control as usize + 1) {
+                *count += 1;
             }
         }
-        vertices
+        for control in 0..controls {
+            offsets[control + 1] += offsets[control];
+        }
+        let mut cursor = offsets.clone();
+        let mut vertices = vec![0u32; offsets[controls] as usize];
+        for (vertex, &control) in self.controls.iter().enumerate() {
+            if (control as usize) < controls {
+                let slot = &mut cursor[control as usize];
+                vertices[*slot as usize] = vertex as u32;
+                *slot += 1;
+            }
+        }
+        ControlVertices { offsets, vertices }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ControlVertices {
+    offsets: Vec<u32>,
+    vertices: Vec<u32>,
+}
+
+impl ControlVertices {
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.offsets.len().saturating_sub(1)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    #[must_use]
+    pub fn of(&self, control: usize) -> &[u32] {
+        match (self.offsets.get(control), self.offsets.get(control + 1)) {
+            (Some(&start), Some(&end)) => &self.vertices[start as usize..end as usize],
+            _ => &[],
+        }
     }
 }
 
@@ -84,6 +122,7 @@ pub struct MeshAssembler {
     uvs: bool,
     colors: bool,
     outline: Vec<Vec3>,
+    triangulator: Triangulator,
     polygon_offsets: Vec<u32>,
     polygon_corners: Vec<u32>,
     polygon_slots: Vec<u32>,
@@ -94,6 +133,13 @@ impl MeshAssembler {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[must_use]
+    pub fn with_capacity(corners: usize) -> Self {
+        let mut assembler = Self::default();
+        assembler.welded.reserve(corners);
+        assembler
     }
 
     #[must_use]
@@ -140,24 +186,20 @@ impl MeshAssembler {
             return;
         }
         self.record_polygon(vertices, slot);
-        let mut outline = std::mem::take(&mut self.outline);
-        outline.clear();
-        outline.extend(
+        self.outline.clear();
+        self.outline.extend(
             vertices
                 .iter()
                 .map(|&vertex| self.vertices.positions[vertex as usize]),
         );
-        for [a, b, c] in polygon::triangulate(&outline) {
-            self.push_triangle(
-                [
-                    vertices[a as usize],
-                    vertices[b as usize],
-                    vertices[c as usize],
-                ],
-                slot,
-            );
+        for &[a, b, c] in self.triangulator.triangulate(&self.outline) {
+            self.triangles.push([
+                vertices[a as usize],
+                vertices[b as usize],
+                vertices[c as usize],
+            ]);
+            self.slots.push(slot);
         }
-        self.outline = outline;
     }
 
     fn record_polygon(&mut self, vertices: &[u32], slot: u32) {
@@ -216,8 +258,7 @@ impl MeshAssembler {
                 .iter()
                 .map(|slot| {
                     slots
-                        .iter()
-                        .position(|submesh_slot| submesh_slot == slot)
+                        .binary_search(slot)
                         .map_or(0, |submesh| submesh as u32)
                 })
                 .collect(),

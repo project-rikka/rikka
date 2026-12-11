@@ -101,7 +101,7 @@ impl<'a> Iterator for ChunksBefore<'a> {
         }
         Some(match self.kept.take() {
             Some(kept) => &node.chunk[..kept],
-            None => &node.chunk,
+            None => node.chunk.as_str(),
         })
     }
 }

@@ -1,11 +1,14 @@
+use std::collections::VecDeque;
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs::{self, DirEntry, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::SystemTime;
 
 use rikka_model_core::path::has_extension;
 use rikka_model_core::{ImportCtx, Limit, Result, Warning};
+use rikka_sync::Mutex;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::asset::{Guid, Meta, UnityMaterial, meta_guid};
@@ -16,6 +19,68 @@ const ASSETS: &str = "Assets";
 const META_SUFFIX: &str = ".meta";
 const META_HEAD: u64 = 1024;
 const DEPTH: usize = 32;
+const KEPT_PROJECTS: usize = 4;
+
+static METAS: LazyLock<Mutex<VecDeque<Metas>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
+
+struct Metas {
+    root: PathBuf,
+    seen: FxHashMap<PathBuf, SeenMeta>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    size: u64,
+    modified: SystemTime,
+}
+
+#[derive(Clone, Copy)]
+struct SeenMeta {
+    stamp: Stamp,
+    guid: Option<Guid>,
+}
+
+impl Metas {
+    fn take(root: &Path) -> Self {
+        let mut kept = METAS.lock();
+        match kept.iter().position(|metas| metas.root == root) {
+            Some(position) => kept.remove(position).expect("the position is in range"),
+            None => Self {
+                root: root.to_owned(),
+                seen: FxHashMap::default(),
+            },
+        }
+    }
+
+    fn keep(self) {
+        let mut kept = METAS.lock();
+        kept.retain(|metas| metas.root != self.root);
+        kept.push_front(self);
+        kept.truncate(KEPT_PROJECTS);
+    }
+
+    fn guid(&self, entry: &DirEntry, fresh: &mut FxHashMap<PathBuf, SeenMeta>) -> Option<Guid> {
+        let path = entry.path();
+        let stamp = entry.metadata().ok().and_then(|metadata| {
+            Some(Stamp {
+                size: metadata.len(),
+                modified: metadata.modified().ok()?,
+            })
+        });
+        let known = self
+            .seen
+            .get(&path)
+            .filter(|seen| Some(seen.stamp) == stamp);
+        let guid = match known {
+            Some(seen) => seen.guid,
+            None => head(&path).as_deref().and_then(meta_guid),
+        };
+        if let Some(stamp) = stamp {
+            fresh.insert(path, SeenMeta { stamp, guid });
+        }
+        guid
+    }
+}
 
 pub(crate) struct Project {
     root: PathBuf,
@@ -36,6 +101,8 @@ impl Project {
     }
 
     pub(crate) fn index(root: &Path, model: &Path, ctx: &ImportCtx<'_>) -> Result<Self> {
+        let mut metas = Metas::take(root);
+        let mut fresh = FxHashMap::default();
         let mut paths = FxHashMap::default();
         let mut pending = vec![(root.join(ASSETS), ASSETS.to_owned(), 0)];
         while let Some((folder, unity, depth)) = pending.pop() {
@@ -64,11 +131,13 @@ impl Project {
                 let Some(asset) = path.strip_suffix(META_SUFFIX) else {
                     continue;
                 };
-                if let Some(guid) = head(&entry.path()).as_deref().and_then(meta_guid) {
+                if let Some(guid) = metas.guid(&entry, &mut fresh) {
                     paths.insert(guid, asset.to_owned());
                 }
             }
         }
+        metas.seen = fresh;
+        metas.keep();
         Ok(Self {
             root: root.to_owned(),
             paths,

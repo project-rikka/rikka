@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::ptr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,15 +13,13 @@ use crate::capabilities::Capabilities;
 use crate::convert::Target;
 use crate::device::VideoDevice;
 use crate::error::{Error, Result};
-use crate::picture::{Dpb, Image, ImageRequest};
+use crate::picture::Dpb;
 use crate::profile::Profile;
 use crate::ring::Ring;
 use crate::session::{Session, SessionRequest};
+use crate::slot::{Flight, Slot, SlotRequest};
 use crate::syntax::{Layout, Plan, RateChain, RateSettings, Syntax};
 
-const STATUS_COMPLETE: i32 = 1;
-const STATUS_OVERFLOW: i32 = -1_000_299_000;
-const SPARE_BITSTREAM: u64 = 1 << 20;
 const HEAVY_PIXEL_RATE: u64 = 2560 * 1440 * 60;
 const QP_PER_OCTAVE: f64 = 6.0;
 const SMALLEST_RAISE: u8 = 2;
@@ -107,6 +106,20 @@ pub struct Encoded {
     pub took: Duration,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub struct Pending {
+    ticket: u64,
+    frame: u32,
+}
+
+impl Pending {
+    #[must_use]
+    pub fn frame(&self) -> u32 {
+        self.frame
+    }
+}
+
 impl std::fmt::Debug for Encoded {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -130,10 +143,18 @@ pub struct EncoderBuilder<'a> {
     height: u32,
     frame_rate: u32,
     references: u8,
+    in_flight: u8,
     rate: Rate,
 }
 
 impl EncoderBuilder<'_> {
+    pub fn in_flight(self, pictures: u8) -> Self {
+        EncoderBuilder {
+            in_flight: pictures.max(1),
+            ..self
+        }
+    }
+
     pub fn frame_rate(self, frame_rate: u32) -> Self {
         EncoderBuilder {
             frame_rate: frame_rate.max(1),
@@ -180,17 +201,12 @@ pub struct Encoder {
     converter: Converter,
     timeline: vk::Semaphore,
     timeline_value: u64,
-    fence: vk::Fence,
     commands: vk::CommandPool,
-    command: vk::CommandBuffer,
     queries: vk::QueryPool,
-    bitstream: vk::Buffer,
-    bitstream_memory: vk::DeviceMemory,
-    bitstream_size: u64,
-    bitstream_mapped: *const u8,
-    bitstream_coherent: bool,
+    slots: Vec<Slot>,
+    submitted: u64,
+    finished: VecDeque<(u64, Result<Encoded>)>,
     dpb: Dpb,
-    input: Image,
     session: Session,
     profile: Profile,
     name: String,
@@ -208,6 +224,7 @@ impl Encoder {
             height,
             frame_rate: 60,
             references: Syntax::most_references(codec),
+            in_flight: 1,
             rate: Rate::default(),
         }
     }
@@ -265,19 +282,6 @@ impl Encoder {
                 quality,
             },
         )?;
-        let input = Image::new(
-            &device,
-            &ImageRequest {
-                profile: &profile,
-                format: capabilities.picture_format,
-                extent: coded,
-                layers: 1,
-                usage: vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR | vk::ImageUsageFlags::STORAGE,
-                view_usage: vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR,
-                flags: vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE,
-                shared: true,
-            },
-        )?;
         let dpb = Dpb::new(
             &device,
             &capabilities,
@@ -308,17 +312,12 @@ impl Encoder {
             converter,
             timeline: vk::Semaphore::null(),
             timeline_value: 0,
-            fence: vk::Fence::null(),
             commands: vk::CommandPool::null(),
-            command: vk::CommandBuffer::null(),
             queries: vk::QueryPool::null(),
-            bitstream: vk::Buffer::null(),
-            bitstream_memory: vk::DeviceMemory::null(),
-            bitstream_size: 0,
-            bitstream_mapped: ptr::null(),
-            bitstream_coherent: true,
+            slots: Vec::new(),
+            submitted: 0,
+            finished: VecDeque::new(),
             dpb,
-            input,
             session,
             profile,
             capabilities,
@@ -326,27 +325,27 @@ impl Encoder {
             name,
             device,
         };
-        encoder.create_objects()?;
+        encoder.create_objects(u32::from(builder.in_flight))?;
         tracing::info!(
             encoder = encoder.name,
             width = picture.width,
             height = picture.height,
             frame_rate = builder.frame_rate,
             references,
+            in_flight = builder.in_flight,
             quality,
             "opened a Vulkan Video encoder"
         );
         Ok(encoder)
     }
 
-    fn create_objects(&mut self) -> Result<()> {
+    fn create_objects(&mut self, in_flight: u32) -> Result<()> {
         let device = &self.device.device;
         let mut timeline_type = vk::SemaphoreTypeCreateInfo::default()
             .semaphore_type(vk::SemaphoreType::TIMELINE)
             .initial_value(0);
         let semaphore = vk::SemaphoreCreateInfo::default().push_next(&mut timeline_type);
         self.timeline = unsafe { device.create_semaphore(&semaphore, None) }?;
-        self.fence = unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) }?;
         let pool = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
             .queue_family_index(self.device.encode_family);
@@ -354,8 +353,8 @@ impl Encoder {
         let allocate = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.commands)
             .level(vk::CommandBufferLevel::PRIMARY)
-            .command_buffer_count(1);
-        self.command = unsafe { device.allocate_command_buffers(&allocate) }?[0];
+            .command_buffer_count(in_flight);
+        let commands = unsafe { device.allocate_command_buffers(&allocate) }?;
         let mut feedback = vk::QueryPoolVideoEncodeFeedbackCreateInfoKHR::default()
             .encode_feedback_flags(
                 vk::VideoEncodeFeedbackFlagsKHR::BITSTREAM_BUFFER_OFFSET
@@ -364,39 +363,22 @@ impl Encoder {
         feedback.p_next = ptr::from_ref(self.profile.info()).cast();
         let mut queries = vk::QueryPoolCreateInfo::default()
             .query_type(vk::QueryType::VIDEO_ENCODE_FEEDBACK_KHR)
-            .query_count(1);
+            .query_count(in_flight);
         queries.p_next = ptr::from_ref(&feedback).cast();
         self.queries = unsafe { device.create_query_pool(&queries, None) }?;
-        let raw = u64::from(self.coded.width) * u64::from(self.coded.height) * 3 / 2;
-        self.bitstream_size =
-            (raw + SPARE_BITSTREAM).next_multiple_of(self.capabilities.size_alignment);
-        let mut buffer = vk::BufferCreateInfo::default()
-            .size(self.bitstream_size)
-            .usage(vk::BufferUsageFlags::VIDEO_ENCODE_DST_KHR)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE);
-        buffer.p_next = ptr::from_ref(self.profile.list()).cast();
-        self.bitstream = unsafe { device.create_buffer(&buffer, None) }?;
-        let requirements = unsafe { device.get_buffer_memory_requirements(self.bitstream) };
-        let cached = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_CACHED;
-        let coherent =
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
-        let index = self
-            .device
-            .memory_type(requirements.memory_type_bits, cached, coherent)?;
-        self.bitstream_coherent = self.device.memory.memory_types[index as usize]
-            .property_flags
-            .contains(vk::MemoryPropertyFlags::HOST_COHERENT);
-        self.bitstream_memory = self.device.allocate(requirements, cached, coherent)?;
-        unsafe { device.bind_buffer_memory(self.bitstream, self.bitstream_memory, 0) }?;
-        self.bitstream_mapped = unsafe {
-            device.map_memory(
-                self.bitstream_memory,
-                0,
-                vk::WHOLE_SIZE,
-                vk::MemoryMapFlags::empty(),
-            )
-        }?
-        .cast();
+        for (query, command) in (0..in_flight).zip(commands) {
+            let slot = Slot::new(
+                &self.device,
+                &SlotRequest {
+                    profile: &self.profile,
+                    capabilities: &self.capabilities,
+                    coded: self.coded,
+                    command,
+                    query,
+                },
+            )?;
+            self.slots.push(slot);
+        }
         Ok(())
     }
 
@@ -456,46 +438,23 @@ impl Encoder {
 
     pub fn encode(&mut self, source: &Imported, request: Request) -> Result<Encoded> {
         let started = Instant::now();
-        let (lowest_qp, highest_qp) = self.capabilities.qp_range();
-        let clamp = |qp: u8| i32::from(qp).clamp(lowest_qp, highest_qp) as u8;
-        let mut constant = match request.quality {
-            Quality::Constant(qp) if self.constant_quality() => Some(clamp(qp)),
-            _ => None,
-        };
+        let (_, highest_qp) = self.capabilities.qp_range();
+        let index = self.vacate();
+        let mut constant = self.constant(request.quality);
         let mut plan = self.ring.plan(request.reference, constant.map(i32::from))?;
-        self.timeline_value += 1;
-        let target = Target {
-            image: self.input.image,
-            surface: (self.coded.width, self.coded.height),
-            signal: (self.timeline, self.timeline_value),
-        };
-        self.converter.convert(
-            source,
-            target.written(),
-            (self.picture.width, self.picture.height),
-        )?;
-        let wanted = Applied {
-            mode: match constant {
-                Some(_) => vk::VideoEncodeRateControlModeFlagsKHR::DISABLED,
-                None => self.rated_mode,
-            },
-            rate: self.rate,
-            frame_rate: self.frame_rate,
-        };
+        self.convert(index, source)?;
         let mut attempt = 0;
         loop {
-            self.record(&plan, wanted, attempt > 0)?;
-            self.submit()?;
-            self.applied = Some(wanted);
-            self.references_ready = true;
-            let written = self.read_bitstream()?.len();
+            self.launch(index, &plan, self.wanted(constant), attempt > 0)?;
+            self.slots[index].wait()?;
+            let written = self.slots[index].written(self.queries)?.len();
             let raised = match (request.limit, constant) {
                 (Some(limit), Some(qp))
                     if written > limit && attempt < MOST_RETRIES && i32::from(qp) < highest_qp =>
                 {
                     let octaves = (written as f64 / limit as f64).log2();
                     let raise = ((QP_PER_OCTAVE * octaves).ceil() as u8).max(SMALLEST_RAISE);
-                    Some(clamp(qp.saturating_add(raise)))
+                    Some(self.clamped(qp.saturating_add(raise)))
                 }
                 _ => None,
             };
@@ -507,24 +466,157 @@ impl Encoder {
             plan.qp = Some(i32::from(raised));
             attempt += 1;
         }
-        let bytes = self.read_bitstream()?;
+        let flight = self.commit(&plan, constant, started);
+        self.encoded(index, flight)
+    }
+
+    pub fn submit(&mut self, source: &Imported, request: Request) -> Result<Pending> {
+        if request.limit.is_some() {
+            return Err(Error::Unsupported(
+                "byte limits on pipelined pictures".into(),
+            ));
+        }
+        let started = Instant::now();
+        let index = self.vacate();
+        let constant = self.constant(request.quality);
+        let plan = self.ring.plan(request.reference, constant.map(i32::from))?;
+        self.convert(index, source)?;
+        self.launch(index, &plan, self.wanted(constant), false)?;
+        let flight = self.commit(&plan, constant, started);
+        self.slots[index].flight = Some(flight);
+        Ok(Pending {
+            ticket: flight.ticket,
+            frame: flight.frame,
+        })
+    }
+
+    pub fn collect(&mut self, pending: Pending) -> Result<Encoded> {
+        if let Some(at) = self
+            .finished
+            .iter()
+            .position(|(ticket, _)| *ticket == pending.ticket)
+            && let Some((_, encoded)) = self.finished.remove(at)
+        {
+            return encoded;
+        }
+        let index = self.slot_of(pending.ticket);
+        match self.slots[index]
+            .flight
+            .take_if(|flight| flight.ticket == pending.ticket)
+        {
+            Some(flight) => self.finish(index, flight),
+            None => Err(Error::Collected(pending.frame)),
+        }
+    }
+
+    fn slot_of(&self, ticket: u64) -> usize {
+        (ticket % self.slots.len() as u64) as usize
+    }
+
+    fn vacate(&mut self) -> usize {
+        let index = self.slot_of(self.submitted);
+        if let Some(flight) = self.slots[index].flight.take() {
+            let encoded = self.finish(index, flight);
+            self.finished.push_back((flight.ticket, encoded));
+        }
+        index
+    }
+
+    fn clamped(&self, qp: u8) -> u8 {
+        let (lowest_qp, highest_qp) = self.capabilities.qp_range();
+        i32::from(qp).clamp(lowest_qp, highest_qp) as u8
+    }
+
+    fn constant(&self, quality: Quality) -> Option<u8> {
+        match quality {
+            Quality::Constant(qp) if self.constant_quality() => Some(self.clamped(qp)),
+            _ => None,
+        }
+    }
+
+    fn wanted(&self, constant: Option<u8>) -> Applied {
+        Applied {
+            mode: match constant {
+                Some(_) => vk::VideoEncodeRateControlModeFlagsKHR::DISABLED,
+                None => self.rated_mode,
+            },
+            rate: self.rate,
+            frame_rate: self.frame_rate,
+        }
+    }
+
+    fn convert(&mut self, index: usize, source: &Imported) -> Result<()> {
+        self.timeline_value += 1;
+        let target = Target {
+            image: self.slots[index].input.image,
+            surface: (self.coded.width, self.coded.height),
+            signal: (self.timeline, self.timeline_value),
+        };
+        self.converter.convert(
+            source,
+            target.written(),
+            (self.picture.width, self.picture.height),
+        )?;
+        Ok(())
+    }
+
+    fn launch(&mut self, index: usize, plan: &Plan, wanted: Applied, again: bool) -> Result<()> {
+        self.record(index, plan, wanted, again)?;
+        let slot = &self.slots[index];
+        let waits = [vk::SemaphoreSubmitInfo::default()
+            .semaphore(self.timeline)
+            .value(self.timeline_value)
+            .stage_mask(vk::PipelineStageFlags2::VIDEO_ENCODE_KHR)];
+        let commands = [vk::CommandBufferSubmitInfo::default().command_buffer(slot.command)];
+        let submit = vk::SubmitInfo2::default()
+            .wait_semaphore_infos(&waits)
+            .command_buffer_infos(&commands);
+        unsafe {
+            self.device
+                .device
+                .queue_submit2(self.device.queue, &[submit], slot.fence)?;
+        }
+        self.applied = Some(wanted);
+        self.references_ready = true;
+        Ok(())
+    }
+
+    fn commit(&mut self, plan: &Plan, qp: Option<u8>, started: Instant) -> Flight {
+        let frame = self.ring.commit(plan);
+        let ticket = self.submitted;
+        self.submitted += 1;
+        Flight {
+            ticket,
+            frame,
+            reference: match plan.reference {
+                Some(reference) => frame - plan.order + reference.order,
+                None => frame,
+            },
+            intra: plan.intra,
+            qp,
+            started,
+        }
+    }
+
+    fn finish(&mut self, index: usize, flight: Flight) -> Result<Encoded> {
+        self.slots[index].wait()?;
+        self.encoded(index, flight)
+    }
+
+    fn encoded(&self, index: usize, flight: Flight) -> Result<Encoded> {
+        let bytes = self.slots[index].written(self.queries)?;
         let mut data = Vec::with_capacity(bytes.len() + self.session.header.len());
-        if plan.intra {
+        if flight.intra {
             data.extend_from_slice(&self.session.header);
         }
         rikka_annexb::append_without_filler(bytes, nal_syntax(self.codec), &mut data);
-        let frame = self.ring.commit(&plan);
-        let reference = match plan.reference {
-            Some(reference) => frame - plan.order + reference.order,
-            None => frame,
-        };
         Ok(Encoded {
-            frame,
-            reference,
-            intra: plan.intra,
-            qp: constant,
+            frame: flight.frame,
+            reference: flight.reference,
+            intra: flight.intra,
+            qp: flight.qp,
             data,
-            took: started.elapsed(),
+            took: flight.started.elapsed(),
         })
     }
 
@@ -586,9 +678,10 @@ impl Encoder {
         }
     }
 
-    fn record(&mut self, plan: &Plan, wanted: Applied, again: bool) -> Result<()> {
+    fn record(&self, index: usize, plan: &Plan, wanted: Applied, again: bool) -> Result<()> {
         let device = &self.device.device;
-        let command = self.command;
+        let slot = &self.slots[index];
+        let command = slot.command;
         unsafe {
             device.reset_command_buffer(command, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
@@ -596,7 +689,7 @@ impl Encoder {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            device.cmd_reset_query_pool(command, self.queries, 0, 1);
+            device.cmd_reset_query_pool(command, self.queries, slot.query, 1);
         }
         let mut barriers = vec![
             vk::ImageMemoryBarrier2::default()
@@ -610,30 +703,41 @@ impl Encoder {
                 .new_layout(vk::ImageLayout::VIDEO_ENCODE_SRC_KHR)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .image(self.input.image)
+                .image(slot.input.image)
                 .subresource_range(color_range(1)),
         ];
-        if !self.references_ready {
-            let layers = match self.capabilities.separate_references {
-                true => 1,
-                false => self.dpb.slots.len() as u32,
-            };
-            barriers.extend(self.dpb.images().map(|image| {
-                vk::ImageMemoryBarrier2::default()
-                    .src_stage_mask(vk::PipelineStageFlags2::NONE)
-                    .dst_stage_mask(vk::PipelineStageFlags2::VIDEO_ENCODE_KHR)
-                    .dst_access_mask(
-                        vk::AccessFlags2::VIDEO_ENCODE_READ_KHR
-                            | vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
-                    )
-                    .old_layout(vk::ImageLayout::UNDEFINED)
-                    .new_layout(vk::ImageLayout::VIDEO_ENCODE_DPB_KHR)
-                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                    .image(image)
-                    .subresource_range(color_range(layers))
-            }));
-        }
+        let layers = match self.capabilities.separate_references {
+            true => 1,
+            false => self.dpb.slots.len() as u32,
+        };
+        let (earlier_stage, earlier_access, earlier_layout) = match self.references_ready {
+            true => (
+                vk::PipelineStageFlags2::VIDEO_ENCODE_KHR,
+                vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
+                vk::ImageLayout::VIDEO_ENCODE_DPB_KHR,
+            ),
+            false => (
+                vk::PipelineStageFlags2::NONE,
+                vk::AccessFlags2::NONE,
+                vk::ImageLayout::UNDEFINED,
+            ),
+        };
+        barriers.extend(self.dpb.images().map(|image| {
+            vk::ImageMemoryBarrier2::default()
+                .src_stage_mask(earlier_stage)
+                .src_access_mask(earlier_access)
+                .dst_stage_mask(vk::PipelineStageFlags2::VIDEO_ENCODE_KHR)
+                .dst_access_mask(
+                    vk::AccessFlags2::VIDEO_ENCODE_READ_KHR
+                        | vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
+                )
+                .old_layout(earlier_layout)
+                .new_layout(vk::ImageLayout::VIDEO_ENCODE_DPB_KHR)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .image(image)
+                .subresource_range(color_range(layers))
+        }));
         unsafe {
             device.cmd_pipeline_barrier2(
                 command,
@@ -716,73 +820,28 @@ impl Encoder {
                 _ => Vec::new(),
             };
         let mut encode = vk::VideoEncodeInfoKHR::default()
-            .dst_buffer(self.bitstream)
+            .dst_buffer(slot.bitstream)
             .dst_buffer_offset(0)
-            .dst_buffer_range(self.bitstream_size)
-            .src_picture_resource(resource(self.input.views[0]))
+            .dst_buffer_range(slot.bitstream_size)
+            .src_picture_resource(resource(slot.input.views[0]))
             .setup_reference_slot(&setup)
             .reference_slots(&references);
         encode.p_next = picture.info();
         unsafe {
-            device.cmd_begin_query(command, self.queries, 0, vk::QueryControlFlags::empty());
+            device.cmd_begin_query(
+                command,
+                self.queries,
+                slot.query,
+                vk::QueryControlFlags::empty(),
+            );
             (self.device.encode_fns.cmd_encode_video_khr)(command, &encode);
-            device.cmd_end_query(command, self.queries, 0);
+            device.cmd_end_query(command, self.queries, slot.query);
             (fns.cmd_end_video_coding_khr)(command, &vk::VideoEndCodingInfoKHR::default());
             device.end_command_buffer(command)?;
         }
         drop(current);
         drop(picture);
         Ok(())
-    }
-
-    fn submit(&mut self) -> Result<()> {
-        let device = &self.device.device;
-        let waits = [vk::SemaphoreSubmitInfo::default()
-            .semaphore(self.timeline)
-            .value(self.timeline_value)
-            .stage_mask(vk::PipelineStageFlags2::VIDEO_ENCODE_KHR)];
-        let commands = [vk::CommandBufferSubmitInfo::default().command_buffer(self.command)];
-        let submit = vk::SubmitInfo2::default()
-            .wait_semaphore_infos(&waits)
-            .command_buffer_infos(&commands);
-        unsafe {
-            device.queue_submit2(self.device.queue, &[submit], self.fence)?;
-            device.wait_for_fences(&[self.fence], true, u64::MAX)?;
-            device.reset_fences(&[self.fence])?;
-        }
-        Ok(())
-    }
-
-    fn read_bitstream(&self) -> Result<&[u8]> {
-        let mut results = [[0_u32; 3]; 1];
-        unsafe {
-            self.device.device.get_query_pool_results(
-                self.queries,
-                0,
-                &mut results,
-                vk::QueryResultFlags::WAIT | vk::QueryResultFlags::WITH_STATUS_KHR,
-            )
-        }?;
-        let [offset, written, status] = results[0];
-        match status as i32 {
-            STATUS_COMPLETE => {}
-            STATUS_OVERFLOW => return Err(Error::Overflow(self.bitstream_size)),
-            other => return Err(Error::Status(other)),
-        }
-        let end = u64::from(offset) + u64::from(written);
-        if end > self.bitstream_size {
-            return Err(Error::Overflow(self.bitstream_size));
-        }
-        if !self.bitstream_coherent {
-            let range = vk::MappedMemoryRange::default()
-                .memory(self.bitstream_memory)
-                .offset(0)
-                .size(vk::WHOLE_SIZE);
-            unsafe { self.device.device.invalidate_mapped_memory_ranges(&[range]) }?;
-        }
-        Ok(unsafe {
-            std::slice::from_raw_parts(self.bitstream_mapped.add(offset as usize), written as usize)
-        })
     }
 }
 
@@ -827,12 +886,8 @@ impl Drop for Encoder {
             if let Err(error) = device.queue_wait_idle(self.device.queue) {
                 tracing::warn!("the encode queue did not settle: {error}");
             }
-            device.unmap_memory(self.bitstream_memory);
-            device.destroy_buffer(self.bitstream, None);
-            device.free_memory(self.bitstream_memory, None);
             device.destroy_query_pool(self.queries, None);
             device.destroy_command_pool(self.commands, None);
-            device.destroy_fence(self.fence, None);
             device.destroy_semaphore(self.timeline, None);
         }
     }

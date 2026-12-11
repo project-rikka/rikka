@@ -3,20 +3,29 @@ use std::mem::MaybeUninit;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[repr(align(128))]
+struct Padded(AtomicUsize);
+
 struct Inner<T> {
+    head: Padded,
+    tail: Padded,
     mask: usize,
-    head: AtomicUsize,
-    tail: AtomicUsize,
     slots: Box<[UnsafeCell<MaybeUninit<T>>]>,
 }
 
 unsafe impl<T: Send> Send for Inner<T> {}
 unsafe impl<T: Send> Sync for Inner<T> {}
 
+impl<T> Inner<T> {
+    fn capacity(&self) -> usize {
+        self.mask + 1
+    }
+}
+
 impl<T> Drop for Inner<T> {
     fn drop(&mut self) {
-        let head = *self.head.get_mut();
-        let tail = *self.tail.get_mut();
+        let head = *self.head.0.get_mut();
+        let tail = *self.tail.0.get_mut();
         let mut index = head;
         while index != tail {
             unsafe { (*self.slots[index & self.mask].get()).assume_init_drop() };
@@ -27,10 +36,14 @@ impl<T> Drop for Inner<T> {
 
 pub struct Producer<T> {
     inner: Arc<Inner<T>>,
+    tail: usize,
+    head: usize,
 }
 
 pub struct Consumer<T> {
     inner: Arc<Inner<T>>,
+    head: usize,
+    tail: usize,
 }
 
 pub fn channel<T>(min_capacity: usize) -> (Producer<T>, Consumer<T>) {
@@ -39,42 +52,44 @@ pub fn channel<T>(min_capacity: usize) -> (Producer<T>, Consumer<T>) {
         .map(|_| UnsafeCell::new(MaybeUninit::uninit()))
         .collect();
     let inner = Arc::new(Inner {
+        head: Padded(AtomicUsize::new(0)),
+        tail: Padded(AtomicUsize::new(0)),
         mask: capacity - 1,
-        head: AtomicUsize::new(0),
-        tail: AtomicUsize::new(0),
         slots,
     });
     (
         Producer {
             inner: inner.clone(),
+            tail: 0,
+            head: 0,
         },
-        Consumer { inner },
+        Consumer {
+            inner,
+            head: 0,
+            tail: 0,
+        },
     )
 }
 
 pub struct Reservation<'a, T> {
-    inner: &'a Inner<T>,
-    tail: usize,
+    producer: &'a mut Producer<T>,
 }
 
 impl<T> Reservation<'_, T> {
     pub fn put(self, value: T) {
-        unsafe { (*self.inner.slots[self.tail & self.inner.mask].get()).write(value) };
-        self.inner
-            .tail
-            .store(self.tail.wrapping_add(1), Ordering::Release);
+        let producer = self.producer;
+        let inner = &*producer.inner;
+        unsafe { (*inner.slots[producer.tail & inner.mask].get()).write(value) };
+        producer.publish(1);
     }
 }
 
 impl<T> Producer<T> {
     pub fn reserve(&mut self) -> Option<Reservation<'_, T>> {
-        let inner = &*self.inner;
-        let tail = inner.tail.load(Ordering::Relaxed);
-        let head = inner.head.load(Ordering::Acquire);
-        if tail.wrapping_sub(head) > inner.mask {
-            return None;
+        match self.room(1) {
+            0 => None,
+            _ => Some(Reservation { producer: self }),
         }
-        Some(Reservation { inner, tail })
     }
 
     pub fn push(&mut self, value: T) -> Result<(), T> {
@@ -88,10 +103,8 @@ impl<T> Producer<T> {
     }
 
     pub fn len(&self) -> usize {
-        let inner = &*self.inner;
-        let tail = inner.tail.load(Ordering::Relaxed);
-        let head = inner.head.load(Ordering::Acquire);
-        tail.wrapping_sub(head)
+        self.tail
+            .wrapping_sub(self.inner.head.0.load(Ordering::Acquire))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -99,23 +112,35 @@ impl<T> Producer<T> {
     }
 
     pub fn free(&self) -> usize {
-        self.inner.mask + 1 - self.len()
+        self.inner.capacity() - self.len()
     }
 
     pub fn position(&self) -> u64 {
-        self.inner.tail.load(Ordering::Relaxed) as u64
+        self.tail as u64
+    }
+
+    fn room(&mut self, wanted: usize) -> usize {
+        let capacity = self.inner.capacity();
+        let free = capacity - self.tail.wrapping_sub(self.head);
+        if free >= wanted {
+            return free;
+        }
+        self.head = self.inner.head.0.load(Ordering::Acquire);
+        capacity - self.tail.wrapping_sub(self.head)
+    }
+
+    fn publish(&mut self, count: usize) {
+        self.tail = self.tail.wrapping_add(count);
+        self.inner.tail.0.store(self.tail, Ordering::Release);
     }
 }
 
 impl<T: Copy> Producer<T> {
     pub fn push_slice(&mut self, values: &[T]) -> usize {
+        let count = values.len().min(self.room(values.len()));
         let inner = &*self.inner;
-        let tail = inner.tail.load(Ordering::Relaxed);
-        let head = inner.head.load(Ordering::Acquire);
-        let free = inner.mask + 1 - tail.wrapping_sub(head);
-        let count = values.len().min(free);
-        let start = tail & inner.mask;
-        let first = count.min(inner.mask + 1 - start);
+        let start = self.tail & inner.mask;
+        let first = count.min(inner.capacity() - start);
         unsafe {
             std::ptr::copy_nonoverlapping(
                 values.as_ptr(),
@@ -130,31 +155,28 @@ impl<T: Copy> Producer<T> {
                 );
             }
         }
-        inner
-            .tail
-            .store(tail.wrapping_add(count), Ordering::Release);
+        self.publish(count);
         count
     }
 }
 
 impl<T> Consumer<T> {
     pub fn pop(&mut self) -> Option<T> {
-        let inner = &*self.inner;
-        let head = inner.head.load(Ordering::Relaxed);
-        let tail = inner.tail.load(Ordering::Acquire);
-        if head == tail {
+        if self.ready(1) == 0 {
             return None;
         }
-        let value = unsafe { (*inner.slots[head & inner.mask].get()).assume_init_read() };
-        inner.head.store(head.wrapping_add(1), Ordering::Release);
+        let inner = &*self.inner;
+        let value = unsafe { (*inner.slots[self.head & inner.mask].get()).assume_init_read() };
+        self.release(self.head.wrapping_add(1));
         Some(value)
     }
 
     pub fn len(&self) -> usize {
-        let inner = &*self.inner;
-        let head = inner.head.load(Ordering::Relaxed);
-        let tail = inner.tail.load(Ordering::Acquire);
-        tail.wrapping_sub(head)
+        self.inner
+            .tail
+            .0
+            .load(Ordering::Acquire)
+            .wrapping_sub(self.head)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -162,11 +184,25 @@ impl<T> Consumer<T> {
     }
 
     pub fn free(&self) -> usize {
-        self.inner.mask + 1 - self.len()
+        self.inner.capacity() - self.len()
     }
 
     pub fn position(&self) -> u64 {
-        self.inner.head.load(Ordering::Relaxed) as u64
+        self.head as u64
+    }
+
+    fn ready(&mut self, wanted: usize) -> usize {
+        let available = self.tail.wrapping_sub(self.head);
+        if available >= wanted {
+            return available;
+        }
+        self.tail = self.inner.tail.0.load(Ordering::Acquire);
+        self.tail.wrapping_sub(self.head)
+    }
+
+    fn release(&mut self, head: usize) {
+        self.head = head;
+        self.inner.head.0.store(head, Ordering::Release);
     }
 }
 
@@ -176,14 +212,13 @@ impl<T: Copy> Consumer<T> {
     }
 
     pub fn pop_slice_before(&mut self, values: &mut [T], end: u64) -> usize {
+        let before_end =
+            usize::try_from(end.saturating_sub(self.head as u64)).unwrap_or(usize::MAX);
+        let wanted = values.len().min(before_end);
+        let count = wanted.min(self.ready(wanted));
         let inner = &*self.inner;
-        let head = inner.head.load(Ordering::Relaxed);
-        let tail = inner.tail.load(Ordering::Acquire);
-        let before_end = usize::try_from(end.saturating_sub(head as u64)).unwrap_or(usize::MAX);
-        let available = tail.wrapping_sub(head).min(before_end);
-        let count = values.len().min(available);
-        let start = head & inner.mask;
-        let first = count.min(inner.mask + 1 - start);
+        let start = self.head & inner.mask;
+        let first = count.min(inner.capacity() - start);
         unsafe {
             std::ptr::copy_nonoverlapping(
                 inner.slots[start].get().cast::<T>(),
@@ -198,26 +233,22 @@ impl<T: Copy> Consumer<T> {
                 );
             }
         }
-        inner
-            .head
-            .store(head.wrapping_add(count), Ordering::Release);
+        self.release(self.head.wrapping_add(count));
         count
     }
 
     pub fn clear(&mut self) {
-        let inner = &*self.inner;
-        let tail = inner.tail.load(Ordering::Acquire);
-        inner.head.store(tail, Ordering::Release);
+        self.tail = self.inner.tail.0.load(Ordering::Acquire);
+        self.release(self.tail);
     }
 
     pub fn skip_to(&mut self, position: u64) {
-        let inner = &*self.inner;
-        let head = inner.head.load(Ordering::Relaxed);
-        let tail = inner.tail.load(Ordering::Acquire);
         let target = usize::try_from(position).unwrap_or(usize::MAX);
-        if target > head {
-            inner.head.store(target.min(tail), Ordering::Release);
+        if target <= self.head {
+            return;
         }
+        self.tail = self.inner.tail.0.load(Ordering::Acquire);
+        self.release(target.min(self.tail));
     }
 }
 
@@ -242,7 +273,7 @@ impl<T> std::fmt::Debug for Consumer<T> {
 impl<T> std::fmt::Debug for Reservation<'_, T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Reservation")
-            .field("tail", &self.tail)
+            .field("tail", &self.producer.tail)
             .finish()
     }
 }

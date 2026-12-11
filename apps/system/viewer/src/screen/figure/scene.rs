@@ -9,7 +9,7 @@ use rikka_model_gpu::{Error as UploadError, GpuModel, Prepared};
 use rikka_renderer::{Renderer, Uploads};
 use rikka_renderer_3d::{Frame, Light, Outline, ShadowQuality, ToneMapping};
 use rikka_types::PixelSize;
-use rikka_viewport::SceneCtx;
+use rikka_viewport::{SceneCtx, ViewportScene};
 
 use crate::screen::figure::orbit::Orbit;
 
@@ -22,6 +22,26 @@ const KEY: f32 = 3.0;
 const FILL: f32 = 0.8;
 
 pub(crate) type Shared = Arc<Mutex<Scene>>;
+
+pub(crate) struct Drawn(pub(crate) Shared);
+
+pub(crate) struct Draft {
+    prepared: Option<Prepared>,
+    elapsed: f32,
+    aspect: f32,
+}
+
+impl ViewportScene for Drawn {
+    type Draft = Draft;
+
+    fn build(&mut self, ctx: SceneCtx<'_>) -> Option<Draft> {
+        self.0.lock().draft(ctx)
+    }
+
+    fn record(&mut self, draft: Draft, renderer: &mut Renderer) -> Option<Frame> {
+        self.0.lock().record(draft, renderer)
+    }
+}
 
 pub(crate) struct Scene {
     loaded: Option<LoadedModel>,
@@ -151,44 +171,58 @@ impl Scene {
         self.uploads.clone()
     }
 
-    pub(crate) fn build(&mut self, ctx: SceneCtx<'_>) -> Option<Frame> {
+    fn draft(&mut self, ctx: SceneCtx<'_>) -> Option<Draft> {
         let aspect = ctx.aspect();
-        let SceneCtx {
-            renderer,
-            width,
-            height,
-        } = ctx;
-        self.uploads.get_or_insert_with(|| renderer.uploads());
-        if let Some(prepared) = self.desired.take() {
-            self.upload(renderer, prepared);
-        }
-        let size = PixelSize::new(width, height);
+        self.uploads.get_or_insert_with(|| ctx.uploads.clone());
+        let size = PixelSize::new(ctx.width, ctx.height);
         if self.size != size {
             self.size = size;
             self.dirty = true;
         }
         let elapsed = self.elapsed();
+        if let Some(prepared) = self.desired.take() {
+            return Some(Draft {
+                prepared: Some(prepared),
+                elapsed,
+                aspect,
+            });
+        }
+        self.advance(elapsed).then_some(Draft {
+            prepared: None,
+            elapsed,
+            aspect,
+        })
+    }
 
+    fn advance(&mut self, elapsed: f32) -> bool {
+        let Some(loaded) = self.loaded.as_mut() else {
+            return false;
+        };
+        if loaded.instance.player().is_playing() {
+            loaded.instance.advance(elapsed);
+            self.dirty = true;
+        }
+        std::mem::take(&mut self.dirty)
+    }
+
+    fn record(&mut self, draft: Draft, renderer: &mut Renderer) -> Option<Frame> {
+        if let Some(prepared) = draft.prepared {
+            self.upload(renderer, prepared);
+            if !self.advance(draft.elapsed) {
+                return None;
+            }
+        }
         let Self {
             loaded,
             orbit,
             error,
-            dirty,
             ..
         } = self;
         let loaded = loaded.as_mut()?;
-        if loaded.instance.player().is_playing() {
-            loaded.instance.advance(elapsed);
-            *dirty = true;
-        }
-        if !std::mem::take(dirty) {
-            return None;
-        }
-
         if let Err(refused) = loaded.gpu.refresh_materials(renderer, &loaded.instance) {
             *error = Some(refused);
         }
-        let mut frame = Frame::new(orbit.camera(aspect));
+        let mut frame = Frame::new(orbit.camera(draft.aspect));
         light(&mut frame, loaded.toon);
         frame.outline(Outline {
             enabled: false,

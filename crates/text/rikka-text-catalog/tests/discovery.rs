@@ -147,6 +147,50 @@ fn rewritten_user_font_keeps_the_bytes_its_face_was_loaded_from() {
     );
 }
 
+fn described(catalog: &Catalog, file: &str) -> Vec<String> {
+    let mut faces: Vec<String> = catalog
+        .faces()
+        .filter(|(_, face)| {
+            face.path()
+                .and_then(Path::file_name)
+                .is_some_and(|name| name == file)
+        })
+        .map(|(_, face)| {
+            format!(
+                "{} {} {} {:?} {:?} {:?} {:?} {:?} {} {:?} {:?} {}",
+                face.index(),
+                face.full_name(),
+                face.style_name(),
+                face.families().collect::<Vec<_>>(),
+                face.weight(),
+                face.width(),
+                face.style(),
+                face.axes(),
+                face.is_monospace(),
+                face.color_formats(),
+                face.scripts(),
+                face.coverage_count(),
+            )
+        })
+        .collect();
+    faces.sort();
+    faces
+}
+
+#[test]
+fn copied_collection_describes_like_installed_one() {
+    let fonts = scratch_dir("copied-collection");
+    std::fs::copy(session_font("Inter.ttc"), fonts.join("Inter.ttc")).expect("failed to copy font");
+    let copied = Catalog::load(
+        &CatalogConfig::default()
+            .font_dir(&fonts)
+            .cache_dir(scratch_dir("copied-collection-index")),
+    );
+    let faces = described(&copied, "Inter.ttc");
+    assert!(faces.len() > 1, "{faces:?}");
+    assert_eq!(faces, described(session(), "Inter.ttc"));
+}
+
 fn settle(path: &Path, modified: SystemTime) {
     std::fs::File::open(path)
         .and_then(|file| file.set_modified(modified))

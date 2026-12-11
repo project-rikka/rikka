@@ -4,6 +4,7 @@ use rikka_model_core::glam::{Vec2, Vec3, Vec4};
 
 use crate::document::Node;
 use crate::read::graph::Object;
+use rikka_model_core::ControlVertices;
 use rikka_model_core::ImportCtx;
 use rikka_model_core::Mesh;
 use rikka_model_core::Result;
@@ -14,7 +15,7 @@ use rikka_model_core::{Corner as MeshCorner, MeshAssembler};
 pub(crate) struct Shape {
     pub mesh: Mesh,
     pub slots: Vec<u32>,
-    pub vertices_of_control: Vec<Vec<u32>>,
+    pub control_vertices: ControlVertices,
 }
 
 pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Option<Shape>> {
@@ -33,16 +34,17 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
     let layers = Layers::read(node);
     warn_about_extras(node, &object.name, ctx);
 
+    let corners = corners.ints();
     let mut builder = Builder {
         points: &points,
         layers: &layers,
-        assembler: MeshAssembler::new(),
+        assembler: MeshAssembler::with_capacity(corners.len()),
         outline: Vec::new(),
         used: vec![false; points.len()],
     };
     let mut polygon = 0;
     let mut face: Vec<Corner> = Vec::new();
-    for (index, corner) in corners.ints().iter().enumerate() {
+    for (index, corner) in corners.iter().enumerate() {
         let last = *corner < 0;
         let control = match last {
             true => !*corner,
@@ -74,7 +76,7 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
 
     let assembled = builder.assembler.finish(&object.name);
     Ok(Some(Shape {
-        vertices_of_control: assembled.vertices_of_controls(points.len()),
+        control_vertices: assembled.control_vertices(points.len()),
         mesh: assembled.mesh,
         slots: assembled.slots,
     }))

@@ -99,7 +99,7 @@ impl Descent<'_> {
             }
             route
                 .ids
-                .extend(route.nodes.iter().map(|&step| table.get(step).id));
+                .extend(route.nodes.iter().map(|&step| table.id(step)));
             let within = route.nodes.iter().fold(point, |at, &step| {
                 Zoom::of(table, step).map_or(at, |zoom| zoom.unzoom(at))
             });
@@ -120,7 +120,7 @@ impl Descent<'_> {
             return false;
         }
         self.route.nodes.push(node);
-        self.route.ids.push(table.get(node).id);
+        self.route.ids.push(table.id(node));
         let within = zoom.map_or(point, |zoom| zoom.unzoom(point));
         let inside = seen.within(table, node);
         let children = layouts.children(node);

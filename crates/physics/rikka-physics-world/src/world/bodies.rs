@@ -2,7 +2,8 @@ use rikka_physics_collision::{Filter, Material};
 use rikka_physics_geometry::Shape;
 use rikka_physics_math::{Transform, Vec3};
 use rikka_physics_rigid::{
-    Axis, Body, BodyId, BodyKind, ContactData, D6, JointDef, JointEvent, JointId, ShapeDef, ShapeId,
+    Axis, AxisMotor, Body, BodyId, BodyKind, ContactData, D6, JointDef, JointEvent, JointId,
+    ShapeDef, ShapeId,
 };
 
 use super::World;
@@ -218,17 +219,31 @@ impl World {
         velocity: f32,
         max_effort: f32,
     ) -> Result<()> {
-        if !velocity.is_finite() || !max_effort.is_finite() {
+        self.set_joint_motors(
+            id,
+            &[AxisMotor {
+                axis,
+                velocity,
+                max_effort,
+            }],
+        )
+    }
+
+    pub fn set_joint_motors(&mut self, id: JointId, motors: &[AxisMotor]) -> Result<()> {
+        if motors
+            .iter()
+            .any(|motor| !motor.velocity.is_finite() || !motor.max_effort.is_finite())
+        {
             return Err(Error::NotFinite {
                 what: "joint motor",
             });
         }
-        self.rigid
-            .joint_mut::<D6>(id)?
-            .set_motor(axis, velocity, max_effort);
-        self.log(Scope::Input, || {
-            Call::JointMotor(id, axis, velocity, max_effort)
-        });
+        self.rigid.joint_mut::<D6>(id)?.set_motors(motors);
+        for motor in motors {
+            self.log(Scope::Input, || {
+                Call::JointMotor(id, motor.axis, motor.velocity, motor.max_effort)
+            });
+        }
         Ok(())
     }
 

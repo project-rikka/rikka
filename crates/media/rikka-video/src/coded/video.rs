@@ -33,13 +33,14 @@ impl VideoPackets {
     pub fn open(gpu: Option<&Gpu>, config: PacketConfig) -> Result<VideoPackets> {
         let video = VideoPackets::with_spec(gpu, config.spec())?;
         tracing::info!(
-            "coding {}x{} {:?} with {} ({:?}, {:?} feed)",
+            "coding {}x{} {:?} with {} ({:?}, {:?} feed, {:?} delivery)",
             video.spec.width,
             video.spec.height,
             video.spec.codec,
             video.name(),
             video.backend(),
             video.spec.feed,
+            video.spec.delivery,
         );
         Ok(video)
     }
@@ -151,7 +152,8 @@ impl VideoPackets {
                 "this encoder takes pictures in memory".into(),
             ));
         };
-        let coded = vec![coder.encode(source, at, keyframe)?];
+        let mut coded = Vec::new();
+        coder.encode(source, at, keyframe, &mut coded)?;
         self.keyed(&coded);
         Ok(coded)
     }
@@ -161,7 +163,7 @@ impl VideoPackets {
         match &mut self.coder {
             Coder::Ffmpeg(coder) => coder.finish(&mut coded)?,
             #[cfg(unix)]
-            Coder::Vulkan(_) => {}
+            Coder::Vulkan(coder) => coder.finish(&mut coded)?,
         }
         Ok(coded)
     }

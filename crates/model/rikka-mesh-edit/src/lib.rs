@@ -60,7 +60,7 @@ pub use select_ops::{Compare, SelectAction};
 pub use sets::{IdMap, IdSet, LocalSet, Marks};
 pub use similar::{SimilarFace, SimilarValue};
 pub use split::{EdgeSplit, FaceSplit};
-pub use tessellate::Tessellation;
+pub use tessellate::{FaceTriangulator, Tessellation};
 pub use walk::{Walk, WalkDelimit};
 pub use weld::WeldOptions;
 

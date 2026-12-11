@@ -8,7 +8,7 @@ use crate::layers::Layers;
 use crate::polymesh::Polymesh;
 use crate::shape_keys::{ShapeKey, ShapeKeys};
 use crate::values::Values;
-use crate::vertex_groups::{Influence, VertexGroup, VertexGroups};
+use crate::vertex_groups::{Influence, VertexGroup, VertexGroups, VertexWeights};
 
 fn put_list<T>(out: &mut Writer<'_>, items: &[T], put: impl Fn(&mut Writer<'_>, &T)) {
     out.count64(items.len());
@@ -187,12 +187,13 @@ impl Codec for VertexGroups {
             out.str(&group.name);
             out.put(&group.locked);
         });
-        put_list(out, &self.weights, |out, influences| {
+        out.count64(self.weights.len());
+        for influences in self.weights.rows() {
             put_list(out, influences, |out, influence| {
                 out.put(&influence.group);
                 out.put(&influence.weight);
             });
-        });
+        }
         put_index(out, self.active);
     }
 
@@ -204,17 +205,28 @@ impl Codec for VertexGroups {
                     locked: input.get()?,
                 })
             })?,
-            weights: list(input, 8, |input| {
-                list(input, 8, |input| {
-                    Ok(Influence {
-                        group: input.get()?,
-                        weight: input.get()?,
-                    })
-                })
-            })?,
+            weights: weights(input)?,
             active: index(input)?,
         })
     }
+}
+
+fn weights(input: &mut Reader<'_>) -> Result<VertexWeights, DecodeError> {
+    let rows = input.count64(8)?;
+    let mut weights = VertexWeights::new();
+    let mut row = Vec::new();
+    for _ in 0..rows {
+        row.clear();
+        let count = input.count64(8)?;
+        for _ in 0..count {
+            row.push(Influence {
+                group: input.get()?,
+                weight: input.get()?,
+            });
+        }
+        weights.push_row(row.iter().copied());
+    }
+    Ok(weights)
 }
 
 impl Codec for ShapeKeys {

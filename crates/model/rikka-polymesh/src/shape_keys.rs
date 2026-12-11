@@ -110,18 +110,6 @@ impl ShapeKeys {
         }
     }
 
-    pub fn copy(&mut self, from: usize, to: usize) {
-        for key in &mut self.keys {
-            key.positions[to] = key.positions[from];
-        }
-    }
-
-    pub fn interpolate(&mut self, sources: &[(u32, f32)], to: usize) {
-        for key in &mut self.keys {
-            key.positions[to] = mix(&key.positions, sources);
-        }
-    }
-
     pub fn push_copy(&mut self, from: usize) {
         for key in &mut self.keys {
             let copied = key.positions[from];

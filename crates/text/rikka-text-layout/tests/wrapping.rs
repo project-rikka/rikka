@@ -104,7 +104,7 @@ fn justified_rows_fill_width_except_last() {
         assert_close(row.left(), 0.0, "justified left edge");
         assert_close(row.width(), width, "justified width");
         let right = layout
-            .glyphs(row)
+            .row_glyphs(row)
             .iter()
             .filter(|glyph| !layout.text()[glyph.cluster()].trim().is_empty())
             .map(|glyph| glyph.x + glyph.advance)

@@ -1,9 +1,10 @@
 use glam::{Vec2, Vec3, Vec4};
-use rikka_polymesh::{
-    Attribute, AttributeValue, Attributes, Domain, Influence, Influences, Values,
-};
+use rikka_polymesh::{Attribute, AttributeValue, Attributes, Domain, Influence, Values};
+use smallvec::SmallVec;
 
 pub(crate) const KEY_INDEX_NONE: i32 = -1;
+
+pub(crate) type Influences = SmallVec<[Influence; 4]>;
 
 macro_rules! each_values {
     ($values:expr, $list:ident => $body:expr) => {
@@ -45,7 +46,7 @@ fn mix_vec3(list: &[Vec3], sources: &[(u32, f32)]) -> Vec3 {
 }
 
 pub(crate) fn mix_influences(rows: &[Influences], sources: &[(u32, f32)]) -> Influences {
-    let mut mixed: Influences = Vec::new();
+    let mut mixed = Influences::new();
     for &(row, share) in sources {
         for influence in &rows[row as usize] {
             let weight = influence.weight * share;
@@ -124,7 +125,7 @@ impl DataTable {
     pub(crate) fn push_default(&mut self, len_before: usize) {
         self.attributes.resize(self.domain, len_before + 1);
         if let Some(weights) = &mut self.weights {
-            weights.push(Vec::new());
+            weights.push(Influences::new());
         }
         for key in &mut self.keys {
             key.push(Vec3::ZERO);

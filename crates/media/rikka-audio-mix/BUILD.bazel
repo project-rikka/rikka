@@ -25,6 +25,7 @@ rikka_test(
         ":rikka-audio-mix",
         "//crates/foundation/rikka-test-alloc",
         "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-pan",
         "//crates/media/rikka-ring",
     ],
 )

@@ -1,14 +1,19 @@
 use crate::face::atomic_cache::AtomicCache;
 
-const SLOTS: usize = 4096;
 const MAPPED: u32 = 1 << 16;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct CmapCache {
-    glyphs: AtomicCache<SLOTS>,
+    glyphs: AtomicCache,
 }
 
 impl CmapCache {
+    pub(crate) fn new(glyph_count: u16) -> Self {
+        Self {
+            glyphs: AtomicCache::for_glyphs(glyph_count),
+        }
+    }
+
     #[inline]
     pub(crate) fn get(&self, codepoint: u32) -> Option<Option<u16>> {
         let value = self.glyphs.get(codepoint)?;

@@ -1,4 +1,4 @@
-use glam::{Mat4, Quat, Vec3};
+use glam::{Affine3A, Mat4, Quat, Vec3};
 use rikka_model_core::{Instance, NodeId};
 
 use super::air::air_at;
@@ -43,7 +43,7 @@ impl SpringDynamics {
         let transform = instance.transform();
         let animated = instance.animated_worlds();
         for (chain, tails) in rig.chains.iter().zip(&mut self.tails) {
-            let to_center = center_world(chain.center, transform, animated).inverse();
+            let to_center = affine_inverse(center_world(chain.center, transform, animated));
             for (link, tail) in chain.links.iter().zip(tails.iter_mut()) {
                 let head = transform * world_of(animated, link.head);
                 let point =
@@ -78,7 +78,7 @@ impl SpringDynamics {
                 .and_then(|center| self.worlds.get(center.index()))
                 .copied()
                 .unwrap_or(Mat4::IDENTITY);
-            let to_center = to_world.inverse();
+            let to_center = affine_inverse(to_world);
             for (link, tail) in chain.links.iter().zip(tails.iter_mut()) {
                 let parent = link
                     .parent
@@ -128,7 +128,7 @@ impl SpringDynamics {
             }
         }
         self.motion = motion;
-        let unplace = transform.inverse();
+        let unplace = affine_inverse(transform);
         instance.clear_driven();
         for chain in &rig.chains {
             for link in &chain.links {
@@ -143,7 +143,7 @@ fn place(worlds: &mut [Mat4], link: &SpringLink, world: Mat4, animated: &[Mat4])
         *slot = world;
     }
     for (node, parent) in &link.carried {
-        let local = world_of(animated, *parent).inverse() * world_of(animated, *node);
+        let local = affine_inverse(world_of(animated, *parent)) * world_of(animated, *node);
         let above = world_of(worlds, *parent);
         if let Some(slot) = worlds.get_mut(node.index()) {
             *slot = above * local;
@@ -158,9 +158,13 @@ fn world_of(worlds: &[Mat4], node: NodeId) -> Mat4 {
 fn local_of(animated: &[Mat4], link: &SpringLink) -> Mat4 {
     let head = world_of(animated, link.head);
     match link.parent {
-        Some(parent) => world_of(animated, parent).inverse() * head,
+        Some(parent) => affine_inverse(world_of(animated, parent)) * head,
         None => head,
     }
+}
+
+fn affine_inverse(world: Mat4) -> Mat4 {
+    Mat4::from(Affine3A::from_mat4(world).inverse())
 }
 
 fn center_world(center: Option<NodeId>, transform: Mat4, animated: &[Mat4]) -> Mat4 {

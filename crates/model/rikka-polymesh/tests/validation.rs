@@ -1,5 +1,5 @@
 use glam::Vec3;
-use rikka_polymesh::{Attribute, Domain, Influence, Polymesh, ShapeKey, Values};
+use rikka_polymesh::{Attribute, Domain, Influence, Polymesh, ShapeKey, Values, VertexWeights};
 
 use crate::support::{cube, points};
 
@@ -43,18 +43,19 @@ fn validation_rejects_broken_invariants() {
         ),
         (
             "weights",
-            broken(|mesh| mesh.vertex_groups.weights = vec![Vec::new(); 3]),
+            broken(|mesh| mesh.vertex_groups.weights = VertexWeights::with_rows(3)),
         ),
         (
             "weight group",
             broken(|mesh| {
-                mesh.vertex_groups.weights = vec![
-                    vec![Influence {
-                        group: 4,
-                        weight: 1.0
-                    }];
-                    8
-                ];
+                mesh.vertex_groups.weights = (0..8)
+                    .map(|_| {
+                        [Influence {
+                            group: 4,
+                            weight: 1.0,
+                        }]
+                    })
+                    .collect();
             }),
         ),
         (
@@ -114,10 +115,12 @@ fn sanitize_repairs_hostile_data() {
         Values::Float(vec![1.0; 2]),
     ));
     mesh.vertex_groups.add("Arm");
-    mesh.vertex_groups.weights = vec![vec![Influence {
+    mesh.vertex_groups.weights = [[Influence {
         group: 9,
         weight: 1.0,
-    }]];
+    }]]
+    .into_iter()
+    .collect();
     mesh.shape_keys.add(ShapeKey::new("Basis", vec![Vec3::ONE]));
     mesh.uv_maps.names.push("gone".into());
     mesh.uv_maps.active = Some(7);
@@ -129,7 +132,7 @@ fn sanitize_repairs_hostile_data() {
     assert_eq!(mesh.uv_map("UVMap").map(|uvs| uvs[4].x), Some(8.0));
     assert!(mesh.edges.iter().flatten().all(|&point| point < 8));
     assert_eq!(mesh.vertex_groups.weights.len(), 8);
-    assert!(mesh.vertex_groups.weights.iter().all(Vec::is_empty));
+    assert!(mesh.vertex_groups.weights.entries().is_empty());
     assert_eq!(mesh.shape_keys.keys[0].positions[1], mesh.positions[1]);
     assert_eq!(mesh.uv_maps.names, vec!["UVMap".to_owned()]);
     assert!(!mesh.sanitize());

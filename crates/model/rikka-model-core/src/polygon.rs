@@ -24,15 +24,53 @@ pub fn project(points: impl Iterator<Item = Vec3>, normal: Vec3) -> Vec<Vec2> {
         .collect()
 }
 
-#[must_use]
-pub fn triangulate(points: &[Vec3]) -> Vec<[u32; 3]> {
-    match points.len() {
-        0..=2 => Vec::new(),
-        3 => vec![[0, 1, 2]],
-        _ => {
-            let facing = normal(points.iter().copied()).unwrap_or(Vec3::Z);
-            triangulate_flat(&project(points.iter().copied(), facing))
+#[derive(Debug, Default)]
+pub struct Triangulator {
+    coords: Vec<Vec2>,
+    ring: Ring,
+    triangles: Vec<[u32; 3]>,
+}
+
+impl Triangulator {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn triangulate(&mut self, points: &[Vec3]) -> &[[u32; 3]] {
+        match points.len() {
+            0..=2 => {
+                self.triangles.clear();
+                &self.triangles
+            }
+            3 => {
+                self.triangles.clear();
+                self.triangles.push([0, 1, 2]);
+                &self.triangles
+            }
+            _ => {
+                let facing = normal(points.iter().copied()).unwrap_or(Vec3::Z);
+                self.triangulate_along(points.iter().copied(), facing)
+            }
         }
+    }
+
+    pub fn triangulate_along(
+        &mut self,
+        points: impl Iterator<Item = Vec3>,
+        normal: Vec3,
+    ) -> &[[u32; 3]] {
+        let (first, second) = basis(-normal);
+        self.coords.clear();
+        self.coords
+            .extend(points.map(|point| Vec2::new(first.dot(point), second.dot(point))));
+        clip(&self.coords, &mut self.ring, &mut self.triangles);
+        &self.triangles
+    }
+
+    pub fn triangulate_flat(&mut self, coords: &[Vec2]) -> &[[u32; 3]] {
+        clip(coords, &mut self.ring, &mut self.triangles);
+        &self.triangles
     }
 }
 
@@ -54,7 +92,7 @@ pub fn basis(normal: Vec3) -> (Vec3, Vec3) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Sign {
     Concave,
     Tangential,
@@ -74,6 +112,7 @@ fn sign(a: Vec2, b: Vec2, c: Vec2) -> Sign {
     }
 }
 
+#[derive(Debug, Default)]
 struct Ring {
     next: Vec<usize>,
     previous: Vec<usize>,
@@ -81,11 +120,11 @@ struct Ring {
     signs: Vec<Sign>,
 }
 
-#[must_use]
-pub fn triangulate_flat(coords: &[Vec2]) -> Vec<[u32; 3]> {
+fn clip(coords: &[Vec2], ring: &mut Ring, triangles: &mut Vec<[u32; 3]>) {
+    triangles.clear();
     let count = coords.len();
     if count < 3 {
-        return Vec::new();
+        return;
     }
     let mut cross = 0.0;
     let mut previous = coords[count - 1];
@@ -94,17 +133,18 @@ pub fn triangulate_flat(coords: &[Vec2]) -> Vec<[u32; 3]> {
         previous = current;
     }
     let forward = cross <= 0.0;
-    let mut ring = Ring {
-        next: (0..count).map(|slot| (slot + 1) % count).collect(),
-        previous: (0..count).map(|slot| (slot + count - 1) % count).collect(),
-        index: (0..count)
-            .map(|slot| match forward {
-                true => slot as u32,
-                false => (count - 1 - slot) as u32,
-            })
-            .collect(),
-        signs: vec![Sign::Convex; count],
-    };
+    ring.next.clear();
+    ring.next.extend((0..count).map(|slot| (slot + 1) % count));
+    ring.previous.clear();
+    ring.previous
+        .extend((0..count).map(|slot| (slot + count - 1) % count));
+    ring.index.clear();
+    ring.index.extend((0..count).map(|slot| match forward {
+        true => slot as u32,
+        false => (count - 1 - slot) as u32,
+    }));
+    ring.signs.clear();
+    ring.signs.resize(count, Sign::Convex);
     let point = |ring: &Ring, slot: usize| coords[ring.index[slot] as usize];
     let measure = |ring: &Ring, slot: usize| {
         sign(
@@ -115,19 +155,19 @@ pub fn triangulate_flat(coords: &[Vec2]) -> Vec<[u32; 3]> {
     };
     let mut concave = 0;
     for slot in 0..count {
-        ring.signs[slot] = measure(&ring, slot);
+        ring.signs[slot] = measure(ring, slot);
         if ring.signs[slot] != Sign::Convex {
             concave += 1;
         }
     }
 
-    let mut triangles = Vec::with_capacity(count - 2);
+    triangles.reserve(count - 2);
     let mut head = 0;
     let mut remaining = count;
     let mut ear_start = head;
     let mut reverse = false;
     while remaining > 3 {
-        let ear = find_ear(&ring, coords, ear_start, reverse, remaining, concave);
+        let ear = find_ear(ring, coords, ear_start, reverse, remaining, concave);
         if ring.signs[ear] != Sign::Convex {
             concave -= 1;
         }
@@ -143,7 +183,7 @@ pub fn triangulate_flat(coords: &[Vec2]) -> Vec<[u32; 3]> {
 
         for neighbour in [previous, next] {
             if ring.signs[neighbour] != Sign::Convex {
-                ring.signs[neighbour] = measure(&ring, neighbour);
+                ring.signs[neighbour] = measure(ring, neighbour);
                 if ring.signs[neighbour] == Sign::Convex {
                     concave -= 1;
                 }
@@ -167,7 +207,6 @@ pub fn triangulate_flat(coords: &[Vec2]) -> Vec<[u32; 3]> {
         let third = ring.next[second];
         triangles.push([ring.index[first], ring.index[second], ring.index[third]]);
     }
-    triangles
 }
 
 fn find_ear(

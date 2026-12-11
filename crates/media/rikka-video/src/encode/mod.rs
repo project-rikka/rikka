@@ -27,8 +27,8 @@ use rikka_coded::Coded;
 
 pub(crate) use backend::find_encoder;
 pub use backend::{EncoderBackend, EncoderChoice};
+pub(crate) use config::{Delivery, Latency, Spec};
 pub use config::{EncoderConfig, Feed, KeyframeSpacing, ParameterSets, RateControl, VideoCodec};
-pub(crate) use config::{Latency, Spec};
 pub(crate) use ffmpeg::{FfmpegCoder, attach_vaapi};
 pub use quality::EncodeSpeed;
 pub(crate) use quality::{

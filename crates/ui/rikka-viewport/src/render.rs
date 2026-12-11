@@ -2,12 +2,13 @@ use std::sync::Weak;
 
 use rikka_renderer::{Renderer, TextureId};
 use rikka_renderer_3d::{Frame, Pick, Three, Viewport, ViewportConfig, Warming};
-use rikka_ui::OffscreenRender;
+use rikka_ui::{OffscreenBuild, OffscreenRender};
 
 use crate::handle::{SceneCtx, Shared};
 
 pub(crate) struct Render {
     shared: Weak<Shared>,
+    size: (u32, u32),
     entry: Option<Entry>,
     retiring: Option<Viewport>,
 }
@@ -54,6 +55,7 @@ impl Render {
     pub(crate) fn new(shared: Weak<Shared>) -> Self {
         Self {
             shared,
+            size: (0, 0),
             entry: None,
             retiring: None,
         }
@@ -98,20 +100,29 @@ impl Render {
 }
 
 impl OffscreenRender for Render {
-    fn render(&mut self, renderer: &mut Renderer, width: u32, height: u32) -> Option<TextureId> {
+    fn build(&mut self, build: OffscreenBuild<'_>) {
+        self.size = (build.width, build.height);
+        if let Some(shared) = self.shared.upgrade() {
+            shared.build(SceneCtx {
+                gpu: build.gpu,
+                uploads: build.uploads,
+                width: build.width,
+                height: build.height,
+            });
+        }
+    }
+
+    fn record(&mut self, renderer: &mut Renderer) -> Option<TextureId> {
         self.retiring = None;
         let shared = self.shared.upgrade()?;
-        self.refresh(renderer, &shared, (width, height));
+        self.refresh(renderer, &shared, self.size);
+        if let Some(entry) = self.entry.as_mut() {
+            entry.answer(renderer, &shared);
+        }
+        let recorded = shared.record(renderer);
         let entry = self.entry.as_mut()?;
-        entry.answer(renderer, &shared);
-
         let texture = entry.viewport.texture();
-        let built = shared.build(SceneCtx {
-            renderer,
-            width,
-            height,
-        });
-        let scene = built.or_else(|| entry.held.take())?;
+        let scene = recorded.or_else(|| entry.held.take())?;
 
         if let Err(error) = renderer.three().render(&mut entry.viewport, &scene) {
             tracing::error!("failed to draw 3D frame: {error}");

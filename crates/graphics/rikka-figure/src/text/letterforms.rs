@@ -323,9 +323,9 @@ impl Letterforms {
                         degrees: pose.rotation,
                     },
                 };
-                for (glyph, pen) in &posed.letter.colored {
+                for (run, glyph, pen) in &posed.letter.colored {
                     let at = unturned.apply(*pen) + offset;
-                    if let Some(stamp) = stamp(raster, glyph, at, &inking) {
+                    if let Some(stamp) = stamp(raster, run, glyph, at, &inking) {
                         steps.push(Step::new(stamp));
                     }
                 }

@@ -1,7 +1,7 @@
 use rikka_model_core::glam::Vec3;
 use rikka_renderer_3d::{
     Camera, DEFAULT_LAYERS, DEFAULT_LIGHT_CHANNELS, Drape, Draw, FigureId, Frame,
-    Light as GpuLight, Wetness, orthographic_reversed, perspective_reversed_infinite,
+    Light as GpuLight, SkinRef, Wetness, orthographic_reversed, perspective_reversed_infinite,
 };
 
 use crate::gpu_model::GpuModel;
@@ -76,6 +76,7 @@ impl<'a> ModelDrawing<'a> {
             light_channels,
             selected,
         } = self;
+        let mut palettes: Vec<Option<SkinRef>> = vec![None; gpu.model().skins.len()];
         for (index, node) in gpu.model().nodes.iter().enumerate() {
             let Some(mesh) = node.mesh else {
                 continue;
@@ -84,7 +85,9 @@ impl<'a> ModelDrawing<'a> {
                 continue;
             };
             let id = NodeId(index as u32);
-            let skin = node.skin.map(|skin| frame.skin(instance.joints(skin)));
+            let skin = node.skin.map(|skin| {
+                *palettes[skin.index()].get_or_insert_with(|| frame.skin(instance.joints(skin)))
+            });
             let weights = match instance.morph_weights(id) {
                 [] => None,
                 weights => Some(frame.morphs(weights)),

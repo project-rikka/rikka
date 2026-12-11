@@ -248,6 +248,13 @@ impl RigidWorld {
     pub(crate) fn after_solve(&mut self) {
         let mut watch = Stopwatch::start(&self.profile);
         self.collect_finalize();
+        if self.config.sleeping {
+            self.islands.age_pokes(
+                self.solver.params.dt,
+                self.config.time_to_sleep,
+                &mut self.solver.awake_islands,
+            );
+        }
         self.solve_continuous();
         watch.lap(&mut self.profile, "continuous");
         self.events

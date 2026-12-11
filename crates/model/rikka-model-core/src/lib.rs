@@ -56,7 +56,7 @@ const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-
 pub use animation::{
     Animation, AnimationId, Channel, Curve, Interpolate, Interpolation, Track, Weights,
 };
-pub use assembly::{Assembled, Corner, MeshAssembler};
+pub use assembly::{Assembled, ControlVertices, Corner, MeshAssembler};
 pub use bounds::Bounds;
 pub use build::ModelBuilder;
 pub use bytes::{ByteReader, ByteWriter, Endian};

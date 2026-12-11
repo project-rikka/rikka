@@ -88,8 +88,8 @@ fn point_operations_carry_every_point_layer() {
         0.5
     );
     assert_eq!(
-        mesh.vertex_groups.weights[8],
-        vec![Influence {
+        mesh.vertex_groups.weights.row(8),
+        [Influence {
             group,
             weight: 0.75
         }]

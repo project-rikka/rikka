@@ -26,6 +26,12 @@ impl DmabufPlane {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DmabufIdentity {
+    pub(crate) device: u64,
+    pub(crate) inode: u64,
+}
+
 #[derive(Debug)]
 pub struct Dmabuf {
     pub(crate) size: Size<i32, Buffer>,
@@ -33,6 +39,7 @@ pub struct Dmabuf {
     pub(crate) flags: DmabufFlags,
     pub(crate) planes: Vec<DmabufPlane>,
     pub(crate) sampling_device: Option<Dev>,
+    pub(crate) identity: Option<DmabufIdentity>,
     pub(crate) fenced_planes: u8,
 }
 
@@ -55,6 +62,10 @@ impl Dmabuf {
 
     pub fn sampling_device(&self) -> Option<Dev> {
         self.sampling_device
+    }
+
+    pub fn identity(&self) -> Option<DmabufIdentity> {
+        self.identity
     }
 }
 

@@ -66,6 +66,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-cache",
         "//crates/foundation/rikka-fuzzy",
         "//crates/foundation/rikka-grammars",
         "//crates/graphics/rikka-text",

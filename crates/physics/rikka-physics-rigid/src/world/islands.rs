@@ -112,6 +112,12 @@ impl RigidWorld {
         }
     }
 
+    fn settle_poke(&mut self, body: u32, island: u32) {
+        let since = self.islands.get(island).since_poke;
+        let record = self.bodies.get_mut(body);
+        record.sleep_time = record.sleep_time.min(since);
+    }
+
     fn constraint_island(&self, a: u32, b: u32) -> (u32, u32) {
         (self.bodies.get(a).island, self.bodies.get(b).island)
     }
@@ -130,6 +136,9 @@ impl RigidWorld {
             let mut id = self.list(gone, member).head;
             while id != NONE {
                 let next = *self.links(member, id).2;
+                if member == Member::Body {
+                    self.settle_poke(id, gone);
+                }
                 self.detach(member, id);
                 self.append(keep, member, id);
                 id = next;
@@ -193,8 +202,10 @@ impl RigidWorld {
             }
         }
         for &body in &bodies {
+            self.settle_poke(body, island);
             self.detach(Member::Body, body);
         }
+        self.islands.unpoke(island);
         for &contact in &contacts {
             self.detach(Member::Contact, contact);
         }

@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
-use rikka_compositor_geometry::{Physical, Rect};
-use rikka_types::{Lens, RoundedRect};
+use rikka_compositor_geometry::{Damage, Physical, Rect};
+use rikka_types::{Lens, Rect as SceneRect, RoundedRect};
 use rustc_hash::FxHashMap;
 
 use super::placed::{Look, Pane};
@@ -76,10 +76,14 @@ pub(crate) struct StaleRegion {
 pub(crate) struct Repaint<K> {
     current: FxHashMap<Layer<K>, PaneState>,
     seen: FxHashMap<Layer<K>, PaneState>,
-    unlanded: FxHashMap<K, Vec<Rect<i32, Physical>>>,
+    unlanded: FxHashMap<K, Damage<Physical>>,
     changed: Vec<Rect<i32, Physical>>,
     left: Vec<(Rect<i32, Physical>, usize)>,
     bands: Vec<Rect<i32, Physical>>,
+    owed: Vec<StaleRegion>,
+    reached: Vec<SceneRect>,
+    reshaped: Vec<Rect<i32, Physical>>,
+    merged: Vec<Rect<i32, Physical>>,
 }
 
 impl<K> Default for Repaint<K> {
@@ -91,22 +95,31 @@ impl<K> Default for Repaint<K> {
             changed: Vec::new(),
             left: Vec::new(),
             bands: Vec::new(),
+            owed: Vec::new(),
+            reached: Vec::new(),
+            reshaped: Vec::new(),
+            merged: Vec::new(),
         }
     }
 }
 
 impl<K: Copy + Eq + Hash> Repaint<K> {
-    pub(crate) fn stale_regions(&mut self, painted: &[Occupant<'_, K>]) -> Vec<StaleRegion> {
+    fn remember(&mut self, surface: K, changed: &[Rect<i32, Physical>]) {
+        if !changed.is_empty() {
+            self.unlanded
+                .entry(surface)
+                .or_default()
+                .extend(changed.iter().copied());
+        }
+    }
+
+    pub(crate) fn stale_regions(&mut self, painted: &[Occupant<'_, K>]) -> &[StaleRegion] {
         for stood in painted {
             if let Occupant::Surface {
                 surface, changed, ..
             } = stood
-                && !changed.is_empty()
             {
-                self.unlanded
-                    .entry(*surface)
-                    .or_default()
-                    .extend_from_slice(changed);
+                self.remember(*surface, changed);
             }
         }
         if !painted
@@ -115,7 +128,8 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
         {
             self.current.clear();
             self.seen.clear();
-            return Vec::new();
+            self.owed.clear();
+            return &self.owed;
         }
 
         self.seen.clear();
@@ -157,14 +171,22 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
                 Occupant::Surface { .. } => None,
             }));
 
-        let mut owed = Vec::new();
+        let mut owed = std::mem::take(&mut self.owed);
+        let mut count = 0;
         self.changed.clear();
         for stood in painted {
             let now = self.seen[&stood.layer()];
             let was = self.current.get(&stood.layer()).copied();
             match stood {
                 Occupant::Pane(pane) => {
-                    owed.push(self.stale_region(pane, now, was));
+                    if count == owed.len() {
+                        owed.push(StaleRegion {
+                            key: pane.key,
+                            stale: Vec::new(),
+                        });
+                    }
+                    self.stale_region(pane, now, was, &mut owed[count]);
+                    count += 1;
                 }
                 Occupant::Surface {
                     surface,
@@ -187,7 +209,7 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
                                 && !now.reordered =>
                         {
                             if let Some(changed) = self.unlanded.get(surface) {
-                                self.changed.extend_from_slice(changed);
+                                self.changed.extend(changed.iter());
                             }
                         }
                         Some(was) => self.changed.extend([was.geometry, *rect]),
@@ -196,13 +218,23 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
                 }
             }
         }
-        owed
+        owed.truncate(count);
+        self.owed = owed;
+        &self.owed
     }
 
-    fn stale_region(&mut self, pane: &Pane, now: PaneState, was: Option<PaneState>) -> StaleRegion {
+    fn stale_region(
+        &mut self,
+        pane: &Pane,
+        now: PaneState,
+        was: Option<PaneState>,
+        region: &mut StaleRegion,
+    ) {
         let watched = pane.watched();
         let recut = was.is_some_and(|was| was.look != now.look);
-        let mut stale = Vec::new();
+        region.key = pane.key;
+        let stale = &mut region.stale;
+        stale.clear();
         match was.filter(|was| filter_of(was) == filter_of(&now) && !now.reordered) {
             Some(was) => {
                 let exposed = watched.subtract_rect(was.geometry.grown(pane.reads()));
@@ -213,12 +245,12 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
                     .map(|(rect, _)| rect)
                     .chain(self.changed.iter());
                 for rect in exposed.iter().chain(behind) {
-                    pane.touched_by(*rect, &mut stale);
+                    pane.touched_by(*rect, stale, &mut self.reached);
                 }
             }
             None => stale.push(watched),
         }
-        coalesce(&mut stale);
+        coalesce(stale, &mut self.merged);
         match was {
             Some(was) if was.geometry != now.geometry => {
                 self.changed.extend([was.geometry, now.geometry]);
@@ -227,13 +259,13 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
                 self.changed.push(now.geometry);
             }
             Some(was) if recut => {
-                let mut reshaped = Vec::new();
-                let corners = was
-                    .look
-                    .is_some_and(|look| pane.reshaped_from(look, &mut reshaped));
+                self.reshaped.clear();
+                let corners = was.look.is_some_and(|look| {
+                    pane.reshaped_from(look, &mut self.reshaped, &mut self.reached)
+                });
                 match corners {
                     true => self.changed.extend(
-                        reshaped
+                        self.reshaped
                             .iter()
                             .filter_map(|rect| rect.intersection(now.geometry)),
                     ),
@@ -247,10 +279,6 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
             ),
             _ => {}
         }
-        StaleRegion {
-            key: pane.key,
-            stale,
-        }
     }
 
     pub(crate) fn landed(&mut self) {
@@ -259,9 +287,9 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
     }
 }
 
-fn coalesce(rects: &mut Vec<Rect<i32, Physical>>) {
+fn coalesce(rects: &mut Vec<Rect<i32, Physical>>, merged: &mut Vec<Rect<i32, Physical>>) {
     rects.retain(|rect| !rect.is_empty());
-    let mut merged: Vec<Rect<i32, Physical>> = Vec::new();
+    merged.clear();
     while let Some(mut rect) = rects.pop() {
         loop {
             let before = rects.len();
@@ -279,8 +307,8 @@ fn coalesce(rects: &mut Vec<Rect<i32, Physical>>) {
         merged.push(rect);
     }
     match merged.len() > AT_MOST {
-        true => rects.extend(merged.into_iter().reduce(|all, rect| all.merge(rect))),
-        false => rects.append(&mut merged),
+        true => rects.extend(merged.drain(..).reduce(|all, rect| all.merge(rect))),
+        false => rects.append(merged),
     }
 }
 

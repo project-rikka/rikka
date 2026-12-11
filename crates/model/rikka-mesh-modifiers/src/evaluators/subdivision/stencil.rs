@@ -68,6 +68,24 @@ impl Stencil {
         output
     }
 
+    pub(crate) fn map_row_chunks<R: Send>(
+        &self,
+        work: impl Fn(&mut dyn Iterator<Item = &[(u32, f32)]>) -> R + Sync,
+    ) -> Vec<R> {
+        let ranges: Vec<Range<usize>> = (0..self.chunks.len())
+            .map(|index| index..index + 1)
+            .collect();
+        let chunks = &self.chunks;
+        PARALLEL.map_ranges(&ranges, |range| {
+            let chunk = &chunks[range.start];
+            let mut rows = chunk
+                .offsets
+                .windows(2)
+                .map(|pair| &chunk.entries[pair[0] as usize..pair[1] as usize]);
+            work(&mut rows)
+        })
+    }
+
     pub(crate) fn fill_rows<T: Send>(
         &self,
         output: &mut [T],

@@ -1,4 +1,4 @@
-use rikka_polymesh::{AttributeValue, Domain, Polymesh, Values};
+use rikka_polymesh::{AttributeValue, Domain, Polymesh, Values, VertexWeights};
 
 use super::stencil::Stencil;
 use crate::PARALLEL;
@@ -47,9 +47,16 @@ fn repeated<T: AttributeValue>(list: &[T], owners: &[u32]) -> Vec<T> {
 pub(super) fn interpolate(mesh: &mut Polymesh, domain: Domain, stencil: &Stencil) {
     if domain == Domain::Point && mesh.vertex_groups.has_weights() {
         let groups = &mesh.vertex_groups;
-        let mut weights = vec![Vec::new(); stencil.rows()];
-        stencil.fill_rows(&mut weights, |row| groups.mixed(row));
-        mesh.vertex_groups.weights = weights;
+        let parts = stencil.map_row_chunks(|rows| {
+            let mut part = VertexWeights::new();
+            let mut mixed = Vec::new();
+            for row in rows {
+                groups.mix_into(row, &mut mixed);
+                part.push_row(mixed.iter().copied());
+            }
+            part
+        });
+        mesh.vertex_groups.weights = VertexWeights::concat(parts);
     }
     for attribute in mesh.attributes.iter_mut() {
         if attribute.domain == domain {

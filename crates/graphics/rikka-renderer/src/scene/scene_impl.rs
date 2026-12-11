@@ -296,6 +296,14 @@ impl Scene {
         let Some(beneath) = self.get(id) else {
             return Some(area);
         };
+        if let Some(at) = self.settled_position(id, beneath) {
+            return self.order[at + 1..]
+                .iter()
+                .filter_map(|above| self.get(*above))
+                .filter(|node| node.paints())
+                .filter_map(|node| self.bounds_of(node).intersection(&area))
+                .reduce(|covered, more| covered.union(&more));
+        }
         let rank = beneath.rank();
         let layered = beneath.layer.is_some();
         self.nodes
@@ -307,6 +315,15 @@ impl Scene {
             })
             .filter_map(|(_, node)| self.bounds_of(node).intersection(&area))
             .reduce(|covered, more| covered.union(&more))
+    }
+
+    fn settled_position(&self, id: NodeId, node: &Node) -> Option<usize> {
+        let settled = !self.order_dirty
+            && !self.order_pruned
+            && !self.order_lost
+            && !self.layers_dirty
+            && self.layers.len() == 0;
+        settled.then(|| self.order_position(id, node)).flatten()
     }
 
     pub fn damage_node(&mut self, id: NodeId) -> bool {

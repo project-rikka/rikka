@@ -21,7 +21,7 @@ fn assert_fits(layout: &ParagraphLayout, width: f32) {
     let row = &layout.rows()[0];
     assert!(row.is_elided(), "{:?}", layout.visible_text());
     assert!(row.width() <= width + 0.01, "{} > {width}", row.width());
-    let glyphs = layout.glyphs(row);
+    let glyphs = layout.row_glyphs(row);
     let left = glyphs
         .iter()
         .map(|glyph| glyph.x)
@@ -44,7 +44,7 @@ fn assert_fits(layout: &ParagraphLayout, width: f32) {
 
 fn mark_glyph_x(layout: &ParagraphLayout) -> (f32, f32, f32) {
     let row = &layout.rows()[0];
-    let glyphs = layout.glyphs(row);
+    let glyphs = layout.row_glyphs(row);
     let mark = glyphs
         .iter()
         .find(|glyph| glyph.start == glyph.end)

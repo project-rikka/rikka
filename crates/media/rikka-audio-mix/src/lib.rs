@@ -9,6 +9,7 @@ mod pan;
 mod param;
 mod play_params;
 mod ramp;
+mod step;
 mod stream;
 mod time;
 mod voice;

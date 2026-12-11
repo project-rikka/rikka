@@ -402,12 +402,7 @@ pub(crate) fn placement(location: [f32; 3], rotation: [f32; 3], scale: [f32; 3])
 pub(crate) fn assert_groups(mesh: &Polymesh, expected: &[Vec<(u32, f32)>]) {
     assert_eq!(mesh.point_count(), expected.len(), "point count");
     for (point, expected) in expected.iter().enumerate() {
-        let actual = mesh
-            .vertex_groups
-            .weights
-            .get(point)
-            .cloned()
-            .unwrap_or_default();
+        let actual = mesh.vertex_groups.weights.get(point).unwrap_or_default();
         assert_eq!(
             actual.len(),
             expected.len(),

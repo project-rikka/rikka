@@ -5,7 +5,7 @@ use rikka_compositor_protocols::zwp_linux_buffer_params_v1::Error;
 use rikka_compositor_types::{Format, Fourcc, Modifier};
 use rustix::fs::{Dev, SeekFrom, seek};
 
-use super::buffer::{Dmabuf, DmabufFlags, DmabufPlane};
+use super::buffer::{Dmabuf, DmabufFlags, DmabufIdentity, DmabufPlane};
 use super::planes::plane_count;
 
 const MAX_PLANES: usize = 4;
@@ -139,13 +139,14 @@ impl Params {
         for (index, plane) in planes.iter().enumerate() {
             within_bounds(plane, index == 0, height.unsigned_abs())?;
         }
-        let fenced_planes = distinct_planes(&planes);
+        let (identity, fenced_planes) = identities(&planes);
         Ok(Dmabuf {
             size: Size::new(width, height),
             format,
             flags,
             planes,
             sampling_device: self.sampling_device,
+            identity,
             fenced_planes,
         })
     }
@@ -173,18 +174,25 @@ fn within_bounds(plane: &DmabufPlane, first: bool, height: u32) -> Result<(), In
     Ok(())
 }
 
-fn distinct_planes(planes: &[DmabufPlane]) -> u8 {
-    let mut identities = Vec::with_capacity(planes.len());
+fn identities(planes: &[DmabufPlane]) -> (Option<DmabufIdentity>, u8) {
+    let mut seen = Vec::with_capacity(planes.len());
+    let mut first = None;
     let mut distinct = 0;
     for (index, plane) in planes.iter().enumerate() {
         let identity = rustix::fs::fstat(&plane.fd)
             .ok()
-            .map(|stat| (stat.st_dev, stat.st_ino));
-        if identity.is_some_and(|identity| identities.contains(&identity)) {
+            .map(|stat| DmabufIdentity {
+                device: stat.st_dev,
+                inode: stat.st_ino,
+            });
+        if index == 0 {
+            first = identity;
+        }
+        if identity.is_some_and(|identity| seen.contains(&identity)) {
             continue;
         }
-        identities.extend(identity);
+        seen.extend(identity);
         distinct |= 1 << index;
     }
-    distinct
+    (first, distinct)
 }

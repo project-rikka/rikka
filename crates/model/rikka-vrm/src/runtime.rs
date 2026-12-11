@@ -24,7 +24,7 @@ pub struct Avatar {
     look_at: Option<Vec3>,
     gaze: Option<Gaze>,
     tints: Tints,
-    tinted: bool,
+    painted: Vec<f32>,
     order: Vec<(NodeId, Option<usize>)>,
     head_rest: Quat,
     eyes: [Option<Eye>; 2],
@@ -62,7 +62,7 @@ impl Avatar {
             resolved: vec![0.0; vrm.expressions.len()],
             look_at: None,
             gaze: None,
-            tinted: false,
+            painted: vec![0.0; vrm.expressions.len()],
             tints: bound_materials(model, vrm),
             order: dependency_order(model, |node| {
                 constrained[node.index()].map(|index| vrm.constraints[index].constraint.source())
@@ -312,40 +312,45 @@ fn tint(model: &Model, vrm: &Vrm, avatar: &mut Avatar) {
     if avatar.tints.is_empty() {
         return;
     }
-    let tinting = vrm
-        .expressions
-        .iter()
-        .zip(&avatar.resolved)
-        .any(|(expression, weight)| {
-            *weight > 0.0
-                && !(expression.material_color_binds.is_empty()
-                    && expression.texture_transform_binds.is_empty())
-        });
-    let was = std::mem::replace(&mut avatar.tinted, tinting);
-    if !tinting && !was {
-        return;
-    }
-    avatar.tints.restore(model);
-
+    let mut changed = false;
     for (index, expression) in vrm.expressions.iter().enumerate() {
-        let weight = avatar.resolved[index];
-        if weight <= 0.0 {
+        if expression.material_color_binds.is_empty()
+            && expression.texture_transform_binds.is_empty()
+        {
             continue;
         }
-        for bind in &expression.material_color_binds {
-            let base = model.material(bind.material);
-            if let Some(material) = avatar.tints.get_mut(bind.material) {
-                apply_color(material, base, bind.color, bind.value, weight);
-            }
-        }
-        for bind in &expression.texture_transform_binds {
-            let base = model.material(bind.material).uv_transform;
-            if let Some(material) = avatar.tints.get_mut(bind.material) {
-                material.uv_transform.offset += (bind.offset - base.offset) * weight;
-                material.uv_transform.scale += (bind.scale - base.scale) * weight;
-            }
+        let weight = avatar.resolved[index].max(0.0);
+        if avatar.painted[index] != weight {
+            avatar.painted[index] = weight;
+            changed = true;
         }
     }
+    if !changed {
+        return;
+    }
+
+    let resolved = &avatar.resolved;
+    avatar.tints.repaint(model, |id, material| {
+        for (index, expression) in vrm.expressions.iter().enumerate() {
+            let weight = resolved[index];
+            if weight <= 0.0 {
+                continue;
+            }
+            for bind in &expression.material_color_binds {
+                if bind.material == id {
+                    let base = model.material(bind.material);
+                    apply_color(material, base, bind.color, bind.value, weight);
+                }
+            }
+            for bind in &expression.texture_transform_binds {
+                if bind.material == id {
+                    let base = model.material(bind.material).uv_transform;
+                    material.uv_transform.offset += (bind.offset - base.offset) * weight;
+                    material.uv_transform.scale += (bind.scale - base.scale) * weight;
+                }
+            }
+        }
+    });
 }
 
 fn bound_materials(model: &Model, vrm: &Vrm) -> Tints {

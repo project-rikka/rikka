@@ -1,6 +1,6 @@
 use rikka_text_unicode::{BreakOpportunity, LineBreakClass, line_break_class, line_breaks};
 
-use crate::shaping::columns::{GlyphColumns, flag};
+use crate::shaping::columns::{ShapedColumns, flag};
 use crate::shaping::measure::Measure;
 use crate::shaping::run::{Run, RunStyle};
 
@@ -30,7 +30,7 @@ pub(crate) fn segments(
     text: &str,
     runs: &[Run],
     styles: &[RunStyle],
-    glyphs: &GlyphColumns,
+    glyphs: ShapedColumns<'_>,
     out: &mut Vec<Segment>,
 ) {
     out.clear();
@@ -71,7 +71,7 @@ pub(crate) fn segments(
 struct Builder<'a> {
     runs: &'a [Run],
     styles: &'a [RunStyle],
-    glyphs: &'a GlyphColumns,
+    glyphs: ShapedColumns<'a>,
     glyph: usize,
     run: usize,
     segment: Segment,

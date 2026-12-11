@@ -1,12 +1,13 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use rikka_compositor_geometry::{Point, Rect as Area, Size};
 use rikka_compositor_kms::{Framebuffer, FramebufferId, Output, Rect};
-use rikka_compositor_pixels::{write_deep_rows, write_rows};
+use rikka_compositor_pixels::{Channels, Readout, write_deep_rows, write_rows};
 use rikka_renderer::{
     CopySink, OffscreenTarget, Readback, RenderOutput, Renderer, Scene, SharedRows, TargetFormat,
     TexelRect,
 };
+use rustc_hash::FxHashMap;
 
 use super::LinkError;
 
@@ -22,7 +23,7 @@ pub(in crate::backend::kms) struct Staged {
 
 enum Sink {
     Mapped(Readback),
-    Rows(HashMap<FramebufferId, SharedRows>),
+    Rows(FxHashMap<FramebufferId, SharedRows>),
 }
 
 pub(in crate::backend::kms) struct Copying {
@@ -177,28 +178,42 @@ impl Staged {
                 }
                 let copying = self.copying.take()?;
                 let fourcc = output.swapchain().format().fourcc;
-                let write = match self.format {
-                    TargetFormat::Rgba8 => write_rows,
-                    TargetFormat::Rgb10a2 => write_deep_rows,
-                };
+                let format = self.format;
                 let filled = output
                     .swapchain_mut()
                     .mapped(copying.framebuffer.id())
                     .is_some_and(|mapped| {
                         let (width, height) = readback.extent();
                         let stride = mapped.stride() as usize;
-                        write(
+                        let size = (width as usize, height as usize);
+                        let pixels = readback.pixels();
+                        let areas = copying.areas.iter().map(|area| {
+                            Area::new(
+                                Point::new(area.x, area.y),
+                                Size::new(area.width.cast_signed(), area.height.cast_signed()),
+                            )
+                        });
+                        let channels = match format {
+                            TargetFormat::Rgba8 => Channels::Rgba,
+                            TargetFormat::Bgra8 => Channels::Bgra,
+                            TargetFormat::Rgb10a2 => {
+                                return write_deep_rows(
+                                    mapped.bytes_mut(),
+                                    fourcc,
+                                    stride,
+                                    size,
+                                    pixels,
+                                    areas,
+                                );
+                            }
+                        };
+                        write_rows(
                             mapped.bytes_mut(),
                             fourcc,
                             stride,
-                            (width as usize, height as usize),
-                            readback.pixels(),
-                            copying.areas.iter().map(|area| {
-                                Area::new(
-                                    Point::new(area.x, area.y),
-                                    Size::new(area.width.cast_signed(), area.height.cast_signed()),
-                                )
-                            }),
+                            size,
+                            Readout { pixels, channels },
+                            areas,
                         )
                     });
                 Some(if filled { Ok(copying) } else { Err(copying) })

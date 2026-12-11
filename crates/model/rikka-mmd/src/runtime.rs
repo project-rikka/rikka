@@ -22,6 +22,8 @@ const SHORTEST: f32 = 1.192_092_9e-7;
 
 const MAX_PASSES: f32 = 360.0;
 
+const UNMOVED: u32 = u32::MAX;
+
 #[derive(Clone, Debug)]
 pub struct Puppet {
     order: Vec<usize>,
@@ -32,10 +34,52 @@ pub struct Puppet {
     resting: Vec<bool>,
     weights: Vec<f32>,
     moved: Vec<(usize, Transform)>,
-    chain: Vec<NodeId>,
+    moved_slots: Vec<u32>,
+    chains: Vec<IkChain>,
     tints: Tints,
-    tinted: bool,
+    painted: Vec<f32>,
     rest: Vec<Vec3>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct IkChain {
+    nodes: Vec<NodeId>,
+    link_starts: Vec<usize>,
+}
+
+impl IkChain {
+    fn new(model: &Model, pmx: &Pmx, ik: Option<&PmxIk>) -> Self {
+        let Some(ik) = ik.filter(|ik| ik.target < pmx.bones.len()) else {
+            return Self::default();
+        };
+        let mut nodes = Vec::new();
+        let mut gather = |node: NodeId| {
+            let first = nodes.len();
+            let mut cursor = Some(node);
+            while let Some(node) = cursor.filter(|node| !nodes.contains(node)) {
+                nodes.push(node);
+                cursor = model.node(node).parent;
+            }
+            nodes[first..].reverse();
+        };
+        gather(pmx.bones[ik.target].node);
+        for link in &ik.links {
+            if let Some(bone) = pmx.bones.get(link.bone) {
+                gather(bone.node);
+            }
+        }
+        let link_starts = ik
+            .links
+            .iter()
+            .map(|link| {
+                pmx.bones
+                    .get(link.bone)
+                    .and_then(|bone| nodes.iter().position(|node| *node == bone.node))
+                    .unwrap_or(nodes.len())
+            })
+            .collect();
+        Self { nodes, link_starts }
+    }
 }
 
 impl Puppet {
@@ -57,6 +101,10 @@ impl Puppet {
             .copied()
             .filter(|bone| pmx.bones[*bone].ik.is_some())
             .collect();
+        let chains = reaching
+            .iter()
+            .map(|bone| IkChain::new(model, pmx, pmx.bones[*bone].ik.as_ref()))
+            .collect();
         Some(Self {
             after: order.iter().take_while(|bone| !late(**bone)).count(),
             reaching_after: reaching.iter().take_while(|bone| !late(**bone)).count(),
@@ -66,9 +114,10 @@ impl Puppet {
             resting: vec![false; pmx.bones.len()],
             weights: vec![0.0; pmx.morphs.len()],
             moved: Vec::new(),
-            chain: Vec::new(),
+            moved_slots: vec![UNMOVED; pmx.bones.len()],
+            chains,
             tints: bound_materials(model, pmx),
-            tinted: false,
+            painted: vec![0.0; pmx.morphs.len()],
             rest: model
                 .nodes
                 .iter()
@@ -172,7 +221,7 @@ fn evaluate(model: &Model, pmx: &Pmx, rig: &mut Puppet, state: PoseState<'_>, ph
                 break;
             }
             if !rig.resting[ik_bone] {
-                reach(model, pmx, rig, ik_bone, parents, locals, world);
+                reach(model, pmx, rig, reaching, parents, locals, world);
             }
             reaching += 1;
         }
@@ -218,7 +267,9 @@ fn resolve_weights(pmx: &Pmx, rig: &mut Puppet, weights: &mut [Vec<f32>]) {
 }
 
 fn bone_offsets(pmx: &Pmx, rig: &mut Puppet) {
-    rig.moved.clear();
+    for (bone, _) in rig.moved.drain(..) {
+        rig.moved_slots[bone] = UNMOVED;
+    }
     for (index, morph) in pmx.morphs.iter().enumerate() {
         let PmxOffsets::Bone(offsets) = &morph.offsets else {
             continue;
@@ -232,44 +283,54 @@ fn bone_offsets(pmx: &Pmx, rig: &mut Puppet) {
                 continue;
             }
             let turn = Quat::IDENTITY.slerp(offset.rotation, weight);
-            match rig.moved.iter_mut().find(|(bone, _)| *bone == offset.bone) {
-                Some((_, offset_transform)) => {
+            match rig.moved_slots[offset.bone] {
+                UNMOVED => {
+                    rig.moved_slots[offset.bone] = rig.moved.len() as u32;
+                    rig.moved.push((
+                        offset.bone,
+                        Transform {
+                            translation: offset.translation * weight,
+                            rotation: turn,
+                            scale: Vec3::ONE,
+                        },
+                    ));
+                }
+                slot => {
+                    let (_, offset_transform) = &mut rig.moved[slot as usize];
                     offset_transform.translation += offset.translation * weight;
                     offset_transform.rotation = (offset_transform.rotation * turn).normalize();
                 }
-                None => rig.moved.push((
-                    offset.bone,
-                    Transform {
-                        translation: offset.translation * weight,
-                        rotation: turn,
-                        scale: Vec3::ONE,
-                    },
-                )),
             }
         }
     }
 }
 
 fn apply_material_morphs(model: &Model, pmx: &Pmx, rig: &mut Puppet) {
-    let tinting = pmx.morphs.iter().enumerate().any(|(index, morph)| {
-        matches!(morph.offsets, PmxOffsets::Material(_))
-            && rig.weights.get(index).copied().unwrap_or(0.0) != 0.0
-    });
-    let was = std::mem::replace(&mut rig.tinted, tinting);
-    if !tinting && !was {
+    let mut changed = false;
+    for (index, morph) in pmx.morphs.iter().enumerate() {
+        if !matches!(morph.offsets, PmxOffsets::Material(_)) {
+            continue;
+        }
+        let weight = rig.weights.get(index).copied().unwrap_or(0.0);
+        if rig.painted[index] != weight {
+            rig.painted[index] = weight;
+            changed = true;
+        }
+    }
+    if !changed {
         return;
     }
-    for (id, material) in rig.tints.iter_mut() {
-        material.clone_from(model.material(id));
+    let weights = &rig.weights;
+    rig.tints.repaint(model, |id, material| {
         let Some(pmx_material) = pmx.materials.get(id.index()) else {
-            continue;
+            return;
         };
         let mut surface = Surface::from_material(pmx_material);
         for (index, morph) in pmx.morphs.iter().enumerate() {
             let PmxOffsets::Material(offsets) = &morph.offsets else {
                 continue;
             };
-            let weight = rig.weights.get(index).copied().unwrap_or(0.0);
+            let weight = weights.get(index).copied().unwrap_or(0.0);
             if weight == 0.0 {
                 continue;
             }
@@ -281,7 +342,7 @@ fn apply_material_morphs(model: &Model, pmx: &Pmx, rig: &mut Puppet) {
             }
         }
         surface.paint(material);
-    }
+    });
 }
 
 fn append(pmx: &Pmx, bone: usize, locals: &mut [Transform], rest: &[Vec3]) {
@@ -325,12 +386,12 @@ fn reach(
     model: &Model,
     pmx: &Pmx,
     rig: &mut Puppet,
-    bone: usize,
+    reaching: usize,
     parents: ParentWorlds<'_>,
     locals: &mut [Transform],
     world: &mut [Mat4],
 ) {
-    let pmx_bone = &pmx.bones[bone];
+    let pmx_bone = &pmx.bones[rig.reaching[reaching]];
     let Some(ik) = &pmx_bone.ik else {
         return;
     };
@@ -343,9 +404,10 @@ fn reach(
     let passes = passes(ik, step);
 
     let Puppet {
-        ik: turns, chain, ..
+        ik: turns, chains, ..
     } = rig;
-    gather_chain(model, pmx, ik, target, chain);
+    let chain = &chains[reaching];
+    let mut settled = false;
     for link in &ik.links {
         if let Some(turn) = turns.get_mut(link.bone) {
             *turn = Quat::IDENTITY;
@@ -399,31 +461,17 @@ fn reach(
             turns[link.bone] = rotation.normalize();
             locals[node.index()].rotation = turns[link.bone];
 
-            for node in chain.iter() {
+            let from = match settled {
+                true => chain.link_starts[depth],
+                false => 0,
+            };
+            for node in &chain.nodes[from..] {
                 parents.place(model, *node, locals, world);
             }
+            settled = true;
         }
         if reached {
             break;
-        }
-    }
-}
-
-fn gather_chain(model: &Model, pmx: &Pmx, ik: &PmxIk, target: NodeId, chain: &mut Vec<NodeId>) {
-    chain.clear();
-    let gather = |node: NodeId, chain: &mut Vec<NodeId>| {
-        let first = chain.len();
-        let mut cursor = Some(node);
-        while let Some(node) = cursor.filter(|node| !chain.contains(node)) {
-            chain.push(node);
-            cursor = model.node(node).parent;
-        }
-        chain[first..].reverse();
-    };
-    gather(target, chain);
-    for link in &ik.links {
-        if let Some(bone) = pmx.bones.get(link.bone) {
-            gather(bone.node, chain);
         }
     }
 }

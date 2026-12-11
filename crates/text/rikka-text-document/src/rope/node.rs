@@ -44,7 +44,7 @@ impl Extent {
 pub(crate) struct Node {
     pub(crate) left: Link,
     pub(crate) right: Link,
-    pub(crate) chunk: String,
+    pub(crate) chunk: Arc<String>,
     priority: u64,
     own: Extent,
     whole: Extent,
@@ -56,7 +56,7 @@ impl Node {
         Node {
             left: None,
             right: None,
-            chunk,
+            chunk: Arc::new(chunk),
             priority: priority(),
             own,
             whole: own,
@@ -77,13 +77,16 @@ impl Node {
             .joined(extent(&self.right));
     }
 
-    fn take_in(&mut self, at: usize, text: &str) -> bool {
-        if self.chunk.len() + text.len() > CHUNK_CAPACITY {
-            return false;
+    fn split_chunk(&mut self, at: usize) -> String {
+        match Arc::get_mut(&mut self.chunk) {
+            Some(chunk) => chunk.split_off(at),
+            None => {
+                let (head, tail) = self.chunk.split_at(at);
+                let tail = tail.to_owned();
+                self.chunk = Arc::new(head.to_owned());
+                tail
+            }
         }
-        self.chunk.insert_str(at, text);
-        self.measure();
-        true
     }
 }
 
@@ -134,7 +137,7 @@ pub(crate) fn split(link: Link, at: usize) -> (Link, Link) {
         node.total();
         return (Some(Arc::new(node)), tail);
     }
-    let later = Node::planted(node.chunk.split_off(at - before));
+    let later = Node::planted(node.split_chunk(at - before));
     let tail = merge(Some(Arc::new(later)), node.right.take());
     node.measure();
     node.total();
@@ -160,46 +163,101 @@ pub(crate) fn merge(head: Link, tail: Link) -> Link {
 }
 
 pub(crate) fn grow(link: &mut Link, at: usize, text: &str) -> bool {
-    let Some(shared) = link else {
+    let Some(route) = growth_route(link, at, text.len(), 0) else {
         return false;
     };
-    let before = extent(&shared.left).bytes;
-    let end = before + shared.chunk.len();
-    let node = Arc::make_mut(shared);
-    let grown = (at <= before && grow(&mut node.left, at, text))
-        || (before <= at && at <= end && node.take_in(at - before, text))
-        || (end <= at && grow(&mut node.right, at - end, text));
-    if grown {
-        node.total();
-    }
-    grown
+    follow(link, route, 0, &mut |chunk, offset| {
+        chunk.insert_str(offset, text)
+    });
+    true
 }
 
 pub(crate) fn shrink(link: &mut Link, range: Range<usize>) -> bool {
-    let Some(shared) = link else {
+    let Some(route) = shrink_route(link, range.clone(), 0) else {
         return false;
     };
-    let before = extent(&shared.left).bytes;
-    let end = before + shared.chunk.len();
-    let within = before <= range.start && range.end <= end && range.len() < shared.chunk.len();
-    if !within && range.start < end && before < range.end {
-        return false;
+    let removed = range.len();
+    follow(link, route, 0, &mut |chunk, offset| {
+        chunk.replace_range(offset..offset + removed, "");
+    });
+    true
+}
+
+#[derive(Clone, Copy)]
+struct Route {
+    rights: u128,
+    depth: u32,
+    offset: usize,
+}
+
+impl Route {
+    fn here(depth: u32, offset: usize) -> Route {
+        Route {
+            rights: 0,
+            depth,
+            offset,
+        }
     }
-    let node = Arc::make_mut(shared);
-    let shrunk = if within {
-        node.chunk
-            .replace_range(range.start - before..range.end - before, "");
-        node.measure();
-        true
-    } else if range.end <= before {
-        shrink(&mut node.left, range)
+
+    fn through_right(self, depth: u32) -> Route {
+        Route {
+            rights: self.rights | 1 << depth,
+            ..self
+        }
+    }
+}
+
+fn growth_route(link: &Link, at: usize, added: usize, depth: u32) -> Option<Route> {
+    let node = link.as_deref().filter(|_| depth < u128::BITS)?;
+    let before = extent(&node.left).bytes;
+    let end = before + node.chunk.len();
+    if at <= before
+        && let Some(route) = growth_route(&node.left, at, added, depth + 1)
+    {
+        return Some(route);
+    }
+    if before <= at && at <= end && node.chunk.len() + added <= CHUNK_CAPACITY {
+        return Some(Route::here(depth, at - before));
+    }
+    if end <= at {
+        return growth_route(&node.right, at - end, added, depth + 1)
+            .map(|route| route.through_right(depth));
+    }
+    None
+}
+
+fn shrink_route(link: &Link, range: Range<usize>, depth: u32) -> Option<Route> {
+    let node = link.as_deref().filter(|_| depth < u128::BITS)?;
+    let before = extent(&node.left).bytes;
+    let end = before + node.chunk.len();
+    if before <= range.start && range.end <= end && range.len() < node.chunk.len() {
+        return Some(Route::here(depth, range.start - before));
+    }
+    if range.start < end && before < range.end {
+        return None;
+    }
+    if range.end <= before {
+        shrink_route(&node.left, range, depth + 1)
     } else {
-        shrink(&mut node.right, range.start - end..range.end - end)
-    };
-    if shrunk {
-        node.total();
+        shrink_route(&node.right, range.start - end..range.end - end, depth + 1)
+            .map(|route| route.through_right(depth))
     }
-    shrunk
+}
+
+fn follow(link: &mut Link, route: Route, depth: u32, edit: &mut impl FnMut(&mut String, usize)) {
+    let Some(shared) = link else {
+        return;
+    };
+    let node = Arc::make_mut(shared);
+    if depth == route.depth {
+        edit(Arc::make_mut(&mut node.chunk), route.offset);
+        node.measure();
+    } else if route.rights >> depth & 1 == 0 {
+        follow(&mut node.left, route, depth + 1, edit);
+    } else {
+        follow(&mut node.right, route, depth + 1, edit);
+    }
+    node.total();
 }
 
 fn priority() -> u64 {

@@ -1,7 +1,6 @@
-use std::collections::HashMap;
-
 use rikka_compositor_surface::SurfaceId;
 use rikka_renderer::{ColorId, ImageColor, Renderer};
+use slotmap::SecondaryMap;
 
 #[derive(Debug, Clone, Copy)]
 struct Held {
@@ -17,7 +16,7 @@ enum Change {
 
 #[derive(Debug, Default)]
 pub(crate) struct SurfaceColors {
-    held: HashMap<SurfaceId, Held>,
+    held: SecondaryMap<SurfaceId, Held>,
     queued: Vec<Change>,
 }
 
@@ -28,7 +27,7 @@ impl SurfaceColors {
         image: ImageColor,
         renderer: &mut Renderer,
     ) -> bool {
-        let previous = self.held.get(&surface).copied();
+        let previous = self.held.get(surface).copied();
         if previous.is_some_and(|held| held.image == image) {
             return false;
         }
@@ -47,13 +46,11 @@ impl SurfaceColors {
     }
 
     pub(crate) fn color(&self, surface: SurfaceId) -> ColorId {
-        self.held
-            .get(&surface)
-            .map_or(ColorId::SRGB, |held| held.id)
+        self.held.get(surface).map_or(ColorId::SRGB, |held| held.id)
     }
 
     pub(crate) fn forget(&mut self, surface: SurfaceId) {
-        if let Some(held) = self.held.remove(&surface) {
+        if let Some(held) = self.held.remove(surface) {
             self.queued.push(Change::Release(held.id));
         }
     }

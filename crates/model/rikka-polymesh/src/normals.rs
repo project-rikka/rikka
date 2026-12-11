@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use glam::Vec3;
@@ -11,6 +12,17 @@ use crate::topology::GroupedIndices;
 const TRIGO_THRESHOLD: f32 = 1.0 - 1.0e-4;
 const SAME_NORMAL: f32 = 1.0e-4;
 const GRAIN: usize = 1 << 13;
+
+#[derive(Debug, Default)]
+pub(crate) struct ShadingTopology {
+    point_faces: OnceCell<GroupedIndices>,
+}
+
+impl ShadingTopology {
+    fn point_faces(&self, mesh: &Polymesh) -> &GroupedIndices {
+        self.point_faces.get_or_init(|| mesh.point_faces())
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Shading {
@@ -276,6 +288,10 @@ impl Polymesh {
 
     #[must_use]
     pub fn shade(&self, shading: Shading) -> Vec<Vec3> {
+        self.shade_with(shading, &ShadingTopology::default())
+    }
+
+    pub(crate) fn shade_with(&self, shading: Shading, topology: &ShadingTopology) -> Vec<Vec3> {
         if let Some(custom) = self.custom_normals() {
             return custom
                 .iter()
@@ -294,10 +310,10 @@ impl Polymesh {
             if sharp_face_count == self.face_count() {
                 return spread_faces();
             }
-            let points = self.point_normals_from(&faces, &self.point_faces());
+            let points = self.point_normals_from(&faces, topology.point_faces(self));
             return (0..self.face_count())
                 .flat_map(|face| {
-                    let flat = self.is_sharp_face(face);
+                    let flat = sharp_faces.get(face).copied().unwrap_or(false);
                     let (points, faces) = (&points, &faces);
                     self.face(face).map(move |corner| match flat {
                         true => faces[face],
@@ -314,7 +330,7 @@ impl Polymesh {
             return spread_faces();
         }
         if sharp_face_count == 0 && sharp_edge_count == 0 {
-            let points = self.point_normals_from(&faces, &self.point_faces());
+            let points = self.point_normals_from(&faces, topology.point_faces(self));
             return PARALLEL
                 .grain(GRAIN)
                 .collect(self.corner_count(), |corner| {
@@ -325,7 +341,7 @@ impl Polymesh {
             edges: sharp_edges,
             faces: sharp_faces,
         };
-        self.split_normals(&faces, &sharpness, None, None)
+        self.split_normals(&faces, topology.point_faces(self), &sharpness, None, None)
     }
 
     #[must_use]
@@ -336,7 +352,7 @@ impl Polymesh {
             faces: self.sharp_faces().unwrap_or_default(),
         };
         let encoded = (encoded.len() == self.corner_count()).then_some(encoded);
-        self.split_normals(&faces, &sharpness, encoded, None)
+        self.split_normals(&faces, &self.point_faces(), &sharpness, encoded, None)
     }
 
     #[must_use]
@@ -347,7 +363,13 @@ impl Polymesh {
             faces: self.sharp_faces().unwrap_or_default(),
         };
         let mut fans = Vec::new();
-        self.split_normals(&faces, &sharpness, None, Some(&mut fans));
+        self.split_normals(
+            &faces,
+            &self.point_faces(),
+            &sharpness,
+            None,
+            Some(&mut fans),
+        );
         fans.into_iter().map(|fan| fan.corners).collect()
     }
 
@@ -376,8 +398,10 @@ impl Polymesh {
             .map_or_else(|| vec![false; self.edge_count()], <[bool]>::to_vec);
         let sharp_faces = self.sharp_faces().unwrap_or_default().to_vec();
         let mut fans = Vec::new();
+        let point_faces = self.point_faces();
         let computed = self.split_normals(
             &faces,
+            &point_faces,
             &Sharpness {
                 edges: &sharp_edges,
                 faces: &sharp_faces,
@@ -439,6 +463,7 @@ impl Polymesh {
             fans.clear();
             self.split_normals(
                 &faces,
+                &point_faces,
                 &Sharpness {
                     edges: &sharp_edges,
                     faces: &sharp_faces,
@@ -534,16 +559,16 @@ impl Polymesh {
     fn split_normals(
         &self,
         faces: &[Vec3],
+        point_faces: &GroupedIndices,
         sharpness: &Sharpness<'_>,
         custom: Option<&[[i16; 2]]>,
         fans: Option<&mut Vec<Fan>>,
     ) -> Vec<Vec3> {
-        let point_faces = self.point_faces();
         let want_fans = fans.is_some();
         let parts = PARALLEL
             .grain(GRAIN)
             .map_chunks(self.point_count(), |range| {
-                self.split_range(range, &point_faces, faces, sharpness, custom, want_fans)
+                self.split_range(range, point_faces, faces, sharpness, custom, want_fans)
             });
         let mut normals = vec![Vec3::ZERO; self.corner_count()];
         let mut fans = fans;

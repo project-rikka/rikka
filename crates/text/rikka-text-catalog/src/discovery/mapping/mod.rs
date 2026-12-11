@@ -6,7 +6,7 @@ mod windows;
 use rikka_sync::{Mutex, MutexGuard};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
@@ -21,6 +21,14 @@ pub(crate) use windows::sealed;
 use windows::{map, mappable, unmap};
 
 use crate::discovery::stamp::FileStamp;
+
+const COLLECTION: &[u8; 4] = b"ttcf";
+const DIRECTORY_HEADER: usize = 12;
+const TABLE_RECORD: usize = 16;
+const DESCRIBING_TABLES: [&[u8; 4]; 13] = [
+    b"head", b"maxp", b"hhea", b"OS/2", b"name", b"cmap", b"post", b"fvar", b"avar", b"STAT",
+    b"GDEF", b"GSUB", b"GPOS",
+];
 
 #[derive(Debug)]
 pub(crate) enum FontData {
@@ -44,6 +52,15 @@ impl FontData {
                 Mapping::open(&immutable).map(|(mapping, stamp)| (Self::Mapped(mapping), stamp))
             }
             None => read_owned(path).map(|(bytes, stamp)| (Self::Owned(bytes), stamp)),
+        }
+    }
+
+    pub(crate) fn open_description(path: &Path) -> io::Result<(Self, FileStamp)> {
+        match mappable(path)? {
+            Some(immutable) => {
+                Mapping::open(&immutable).map(|(mapping, stamp)| (Self::Mapped(mapping), stamp))
+            }
+            None => read_description(path).map(|(bytes, stamp)| (Self::Owned(bytes), stamp)),
         }
     }
 
@@ -108,6 +125,76 @@ fn read_owned(path: &Path) -> io::Result<(Box<[u8]>, FileStamp)> {
         ));
     }
     Ok((bytes.into_boxed_slice(), stamp))
+}
+
+fn read_description(path: &Path) -> io::Result<(Box<[u8]>, FileStamp)> {
+    let mut file = File::open(path)?;
+    let stamp = FileStamp::of_file(&file)?;
+    let len = font_len(&stamp)?;
+    let mut bytes = vec![0u8; len].into_boxed_slice();
+    let mut sparse = Sparse {
+        file: &mut file,
+        bytes: &mut bytes,
+    };
+    sparse.fill(0, DIRECTORY_HEADER)?;
+    let directories: Vec<usize> = if sparse.bytes.starts_with(COLLECTION) {
+        let count = sparse.u32_at(8);
+        sparse.fill(DIRECTORY_HEADER, count.saturating_mul(4))?;
+        (0..count.min(len / 4))
+            .map(|face| sparse.u32_at(DIRECTORY_HEADER + face * 4))
+            .collect()
+    } else {
+        vec![0]
+    };
+    for directory in directories {
+        sparse.fill(directory, DIRECTORY_HEADER)?;
+        let tables = sparse.u16_at(directory + 4);
+        let records = directory + DIRECTORY_HEADER;
+        sparse.fill(records, tables * TABLE_RECORD)?;
+        for table in 0..tables {
+            let record = records + table * TABLE_RECORD;
+            let tag = sparse.bytes.get(record..record + 4);
+            if tag.is_some_and(|tag| DESCRIBING_TABLES.iter().any(|wanted| tag == *wanted)) {
+                let (offset, length) = (sparse.u32_at(record + 8), sparse.u32_at(record + 12));
+                sparse.fill(offset, length)?;
+            }
+        }
+    }
+    if !FileStamp::of_file(&file)?.same_content(&stamp) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "font file changed while it was read",
+        ));
+    }
+    Ok((bytes, stamp))
+}
+
+struct Sparse<'a> {
+    file: &'a mut File,
+    bytes: &'a mut [u8],
+}
+
+impl Sparse<'_> {
+    fn fill(&mut self, offset: usize, length: usize) -> io::Result<()> {
+        let end = offset.saturating_add(length).min(self.bytes.len());
+        if offset >= end {
+            return Ok(());
+        }
+        self.file.seek(SeekFrom::Start(offset as u64))?;
+        self.file.read_exact(&mut self.bytes[offset..end])
+    }
+
+    fn u16_at(&self, offset: usize) -> usize {
+        self.bytes.get(offset..offset + 2).map_or(0, |bytes| {
+            usize::from(u16::from_be_bytes([bytes[0], bytes[1]]))
+        })
+    }
+
+    fn u32_at(&self, offset: usize) -> usize {
+        self.bytes.get(offset..offset + 4).map_or(0, |bytes| {
+            u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize
+        })
+    }
 }
 
 fn registry() -> MutexGuard<'static, HashMap<FileStamp, &'static [u8]>> {

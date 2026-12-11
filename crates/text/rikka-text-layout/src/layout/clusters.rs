@@ -33,7 +33,7 @@ pub(crate) fn for_each_cluster(
     x: f32,
     mut visit: impl FnMut(&Cluster) -> ControlFlow<()>,
 ) {
-    let glyphs = &shaped.glyphs;
+    let glyphs = shaped.glyphs.columns();
     let count = glyphs.len();
     let mut index = glyphs.first_at_or_after(0..count, range.start);
     if index >= count {

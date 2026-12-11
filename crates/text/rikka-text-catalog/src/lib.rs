@@ -1,4 +1,3 @@
-mod cache;
 mod catalog;
 mod cjk;
 mod config;

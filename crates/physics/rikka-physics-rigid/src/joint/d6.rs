@@ -34,10 +34,20 @@ impl D6 {
         self.axes.target()
     }
 
-    pub fn set_motor(&mut self, axis: Axis, velocity: f32, max_effort: f32) {
-        self.axes.set_velocity(axis, velocity);
-        self.axes.set_motor(axis, max_effort.max(f32::MIN_POSITIVE));
+    pub fn set_motors(&mut self, motors: &[AxisMotor]) {
+        for motor in motors {
+            self.axes.set_velocity(motor.axis, motor.velocity);
+            self.axes
+                .set_motor(motor.axis, motor.max_effort.max(f32::MIN_POSITIVE));
+        }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisMotor {
+    pub axis: Axis,
+    pub velocity: f32,
+    pub max_effort: f32,
 }
 
 impl Joint<D6> {

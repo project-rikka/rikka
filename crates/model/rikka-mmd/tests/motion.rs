@@ -95,6 +95,36 @@ fn baked_motion_is_exact_at_keys_and_follows_curves_between() {
     assert!(keys_checked > 100, "{keys_checked}");
 }
 
+const RECORDED_POSES: u64 = 0x4acc_9849_b4af_5a4d;
+
+#[test]
+fn reaching_poses_match_full_chain_placement() {
+    let motion = motion();
+    let vmd = motion.extensions.get::<Vmd>().expect("a VMD motion");
+    let model = Arc::new(miku());
+    let animation = vmd.animation(&model);
+    let switches = vmd.switches(&model);
+    let mut instance = Instance::new(Arc::clone(&model));
+    let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+    for frame in 0..=vmd.last_frame() {
+        let time = frame as f32 / FRAMES_PER_SECOND;
+        instance.pose_mut().reset(&model);
+        animation.apply(time, instance.pose_mut());
+        if let Some(puppet) = instance.rig_as_mut::<Puppet>() {
+            switches.apply(time, puppet);
+        }
+        instance.refresh();
+        for value in instance
+            .worlds()
+            .iter()
+            .flat_map(|world| world.to_cols_array())
+        {
+            digest = (digest ^ u64::from(value.to_bits())).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    assert_eq!(digest, RECORDED_POSES, "{digest:#x}");
+}
+
 #[test]
 fn standard_skeleton_plays_motion_with_reaching_legs() {
     let motion = motion();

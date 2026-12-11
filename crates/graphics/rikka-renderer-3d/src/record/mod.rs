@@ -34,7 +34,6 @@ use crate::look::Look;
 use crate::look::gpu::{GpuLook, TRACED_LIGHTS, split};
 use crate::look::resolve::Resolved;
 use crate::look::tier::{Mode, Tiers};
-use crate::material::MaterialPool;
 use crate::overlay::OverlayFrame;
 use crate::ray;
 use crate::shader::Tracing;
@@ -516,7 +515,9 @@ impl<'a> Record<'a> {
         build::build(built, frame, look, &self.mesh.meshes, &self.mesh.materials)?;
         self.textures.take_over(
             ctx,
-            sampled_slots(built, &self.mesh.materials)
+            built
+                .materials()
+                .flat_map(|material| self.mesh.materials.texture_slots(material))
                 .chain(composite.texture_slots())
                 .chain(emitters.texture_slots()),
         );
@@ -809,19 +810,6 @@ fn imports(
         }
     }
     imports
-}
-
-fn sampled_slots<'b>(
-    built: &'b BuiltFrame,
-    materials: &'b MaterialPool,
-) -> impl Iterator<Item = u32> + 'b {
-    let mut seen = rustc_hash::FxHashSet::default();
-    built
-        .instances
-        .iter()
-        .map(|instance| instance.material)
-        .filter(move |&material| seen.insert(material))
-        .flat_map(|material| materials.texture_slots(material))
 }
 
 fn check_draw_counts(ctx: &GpuFrameCtx<'_>, built: &BuiltFrame) -> Result<()> {

@@ -1,6 +1,6 @@
 use glam::{Vec2, Vec3, Vec4};
 use rikka_model_core::{MaterialId, Mesh};
-use rikka_polymesh::{ColorSource, Domain, FromMesh, Influence, Polymesh, ShapeKey, ToMesh};
+use rikka_polymesh::{ColorSource, Domain, FromMesh, Polymesh, ShapeKey, ToMesh};
 
 use crate::support::{cube, points, prism, vec2, vec3};
 
@@ -152,14 +152,9 @@ fn skins_keep_four_strongest_normalized_influences() {
         mesh.vertex_groups.add(name);
     }
     mesh.vertex_groups.ensure_weights(8);
-    mesh.vertex_groups.weights[0] = [0.1, 0.4, 0.2, 0.3, 0.05]
-        .iter()
-        .enumerate()
-        .map(|(group, &weight)| Influence {
-            group: group as u32,
-            weight,
-        })
-        .collect();
+    for (group, weight) in [0.1, 0.4, 0.2, 0.3, 0.05].into_iter().enumerate() {
+        mesh.vertex_groups.set_weight(0, group as u32, weight);
+    }
     let converted =
         mesh.to_mesh(&ToMesh::new("cube").joints(vec![Some(0), Some(1), Some(2), Some(3), None]));
     let vertex = converted

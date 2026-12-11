@@ -5,7 +5,7 @@ use rikka_text_catalog::catalog;
 use rikka_text_font::{
     Color as GlyphColor, Font, GlyphId, OutlineSink, Tag, Transform as GlyphTransform,
 };
-use rikka_text_layout::{FaceId, Glyph, LocationId};
+use rikka_text_layout::{FaceId, GlyphRun, LocationId};
 use rikka_text_raster::{OutlineCache, Rasterizer};
 use rikka_types::{Point, Rect};
 use rikka_vector::{Path, Transform};
@@ -54,18 +54,19 @@ impl Glyphs {
 
     pub(crate) fn place(
         &mut self,
-        glyph: &Glyph,
+        run: &GlyphRun,
+        glyph: u16,
         transform: &Transform,
         ink: Option<&GlyphInk>,
         outlines: &mut Path,
         pictures: &mut Vec<GlyphPicture>,
     ) {
-        let Some(font) = catalog().font(glyph.face) else {
+        let Some(font) = catalog().font(run.face) else {
             return;
         };
-        let id = GlyphId(glyph.id);
-        if !is_colored(glyph, &font, id) {
-            self.trace(&font, glyph, transform, outlines);
+        let id = GlyphId(glyph);
+        if !is_colored(run, &font, id) {
+            self.trace(&font, run, glyph, transform, outlines);
             return;
         }
         let Some(ink) = ink else {
@@ -74,22 +75,22 @@ impl Glyphs {
         let vector = (self.svg_glyphs == SvgGlyphs::Embedded
             && font.color_glyph(id).is_none()
             && font.svg_document(id).is_some())
-        .then(|| self.picture(&font, glyph.face, id))
+        .then(|| self.picture(&font, run.face, id))
         .flatten();
         let content = match vector {
             Some(DocumentGlyph { node, parent }) => {
-                let scale = glyph.font_size / f32::from(font.units_per_em().max(1));
+                let scale = run.font_size / f32::from(font.units_per_em().max(1));
                 GlyphContent::Vector {
                     node,
                     placement: parent.then(Transform::scale(scale, scale)),
                 }
             }
             None => GlyphContent::Raster(RasterGlyph {
-                face: glyph.face,
-                location: glyph.location,
-                id: glyph.id,
-                size: glyph.font_size,
-                synthesis: glyph.synthesis,
+                face: run.face,
+                location: run.location,
+                id: glyph,
+                size: run.font_size,
+                synthesis: run.synthesis,
                 foreground: ink.foreground,
             }),
         };
@@ -99,7 +100,7 @@ impl Glyphs {
             }
             GlyphContent::Raster(_) => None,
         }
-        .unwrap_or_else(|| face_extent(&font, glyph));
+        .unwrap_or_else(|| face_extent(&font, run));
         pictures.push(GlyphPicture {
             transform: *transform,
             extent,
@@ -108,15 +109,22 @@ impl Glyphs {
         });
     }
 
-    fn trace(&mut self, font: &Font<'_>, glyph: &Glyph, transform: &Transform, path: &mut Path) {
+    fn trace(
+        &mut self,
+        font: &Font<'_>,
+        run: &GlyphRun,
+        glyph: u16,
+        transform: &Transform,
+        path: &mut Path,
+    ) {
         let Self {
             rasterizer,
             outlines,
             ..
         } = self;
-        let location = glyph.location.location();
-        let Ok(outline) = outlines.outline((glyph.face, glyph.location, glyph.id), |outline| {
-            rasterizer.prepare_outline(font, GlyphId(glyph.id), location, outline)
+        let location = run.location.location();
+        let Ok(outline) = outlines.outline((run.face, run.location, glyph), |outline| {
+            rasterizer.prepare_outline(font, GlyphId(glyph), location, outline)
         }) else {
             return;
         };
@@ -129,8 +137,8 @@ impl Glyphs {
             dy: transform.dy,
         };
         let mut sink = Sink { path };
-        if let Err(error) = outline.trace(glyph.synthesis, glyph.font_size, &device, &mut sink) {
-            tracing::debug!("skipping SVG glyph outline {}: {error}", glyph.id);
+        if let Err(error) = outline.trace(run.synthesis, run.font_size, &device, &mut sink) {
+            tracing::debug!("skipping SVG glyph outline {}: {error}", glyph);
         }
     }
 
@@ -165,18 +173,18 @@ impl Glyphs {
     }
 }
 
-fn is_colored(glyph: &Glyph, font: &Font<'_>, id: GlyphId) -> bool {
+fn is_colored(run: &GlyphRun, font: &Font<'_>, id: GlyphId) -> bool {
     font.outline_format().is_none()
-        || (glyph.color
+        || (run.color
             && (font.color_glyph(id).is_some()
                 || font.svg_document(id).is_some()
                 || font.has_table(COLOR_BITMAPS)
                 || font.has_table(APPLE_BITMAPS)))
 }
 
-fn face_extent(font: &Font<'_>, glyph: &Glyph) -> Rect {
-    let metrics = font.metrics(glyph.location.location());
-    let scale = glyph.font_size / f32::from(metrics.units_per_em.max(1));
+fn face_extent(font: &Font<'_>, run: &GlyphRun) -> Rect {
+    let metrics = font.metrics(run.location.location());
+    let scale = run.font_size / f32::from(metrics.units_per_em.max(1));
     let bounds = metrics.bounds;
     let (width, height) = (bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min);
     match width > 0.0 && height > 0.0 {
@@ -186,12 +194,7 @@ fn face_extent(font: &Font<'_>, glyph: &Glyph) -> Rect {
             width * scale,
             height * scale,
         ),
-        false => Rect::new(
-            0.0,
-            -glyph.font_size,
-            glyph.font_size,
-            glyph.font_size * 1.25,
-        ),
+        false => Rect::new(0.0, -run.font_size, run.font_size, run.font_size * 1.25),
     }
 }
 

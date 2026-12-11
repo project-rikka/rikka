@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use crate::atomic::AtomicF64;
 use crate::error::{Error, Result};
-use crate::frame::{Frame, MAX_CHANNELS, interpolate};
+use crate::frame::{MAX_BLOCK_FRAMES, TAPS, interpolate};
 use crate::play_params::PlayParams;
+use crate::step::{Position, Step};
 use crate::voice::VoiceShared;
 use rikka_audio_decode::Decoder;
 use rikka_resample::{ResampleQuality, Resampler};
@@ -14,6 +15,8 @@ use rikka_worker::{EventFd, EventNotifier, Stop, Worker, event_fd};
 
 const RING_SECONDS: f64 = 0.5;
 const MIN_RING_FRAMES: usize = 1024;
+const PRIMING_FRAMES: usize = TAPS - 1;
+const WINDOW_FRAMES: usize = TAPS + MAX_BLOCK_FRAMES;
 
 const STREAM_NORMAL: u8 = 0;
 const STREAM_SEEK_REQUESTED: u8 = 1;
@@ -190,10 +193,10 @@ pub struct StreamSource {
     ring: Consumer<f32>,
     shared: Arc<StreamShared>,
     channels: usize,
-    history: [Frame; 4],
-    history_head: usize,
-    history_frac: f64,
-    history_primed: bool,
+    window: Vec<f32>,
+    held: usize,
+    position: Position,
+    primed: bool,
     popped_this_block: usize,
 }
 
@@ -259,10 +262,10 @@ impl StreamSource {
             ring,
             shared,
             channels,
-            history: [[0.0; MAX_CHANNELS]; 4],
-            history_head: 0,
-            history_frac: 0.0,
-            history_primed: false,
+            window: vec![0.0; WINDOW_FRAMES * channels],
+            held: 0,
+            position: Position::ZERO,
+            primed: false,
             popped_this_block: 0,
         }
     }
@@ -282,8 +285,9 @@ impl StreamSource {
         self.ring.clear();
         if self.ring.is_empty() {
             self.shared.consumed_frames.store(0, Ordering::Relaxed);
-            self.history_primed = false;
-            self.history_frac = 0.0;
+            self.primed = false;
+            self.held = 0;
+            self.position = Position::ZERO;
             let flushed = self.shared.state.compare_exchange(
                 STREAM_FLUSHING,
                 STREAM_NORMAL,
@@ -302,63 +306,96 @@ impl StreamSource {
             && self.shared.state.load(Ordering::Relaxed) == STREAM_NORMAL
     }
 
-    pub(crate) fn read(&mut self, step: f64, out: &mut Frame) -> bool {
-        if !self.history_primed {
-            self.history = [[0.0; MAX_CHANNELS]; 4];
-            self.history_head = 0;
-            for slot in 1..4 {
-                if !self.pop_into(slot) {
-                    return false;
-                }
-            }
-            self.history_frac = 0.0;
-            self.history_primed = true;
+    pub(crate) fn fill(&mut self, step: Step, block: &mut [f32]) -> usize {
+        let wanted = block.len() / self.channels;
+        if wanted == 0 {
+            return 0;
         }
-
-        while self.history_frac >= 1.0 {
-            let slot = self.history_head;
-            self.history_head = (self.history_head + 1) & 3;
-            if !self.pop_into(slot) {
-                self.history_primed = false;
+        if !self.primed {
+            self.window[..self.channels].fill(0.0);
+            self.held = 1;
+            if self.pop_frames(PRIMING_FRAMES) < PRIMING_FRAMES {
+                return 0;
+            }
+            self.position = Position::ZERO;
+            self.primed = true;
+        }
+        let mut produced = 0;
+        loop {
+            produced += self.render(step, &mut block[produced * self.channels..]);
+            if produced == wanted {
+                return produced;
+            }
+            self.compact();
+            let remaining = (wanted - produced) as u64;
+            let last = self
+                .position
+                .advanced_by(step, remaining as usize - 1)
+                .frame();
+            let needed = (last as usize + TAPS).min(WINDOW_FRAMES);
+            self.pop_frames(needed.saturating_sub(self.held));
+            if self.position.frame() as usize + TAPS > self.held {
+                self.primed = false;
                 if !self.shared.ended.load(Ordering::Relaxed) {
                     self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 }
-                return false;
+                return produced;
             }
-            self.history_frac -= 1.0;
         }
-
-        let taps = self.taps();
-        interpolate(
-            taps[0],
-            taps[1],
-            taps[2],
-            taps[3],
-            self.history_frac as f32,
-            out,
-        );
-        self.history_frac += step;
-        true
     }
 
-    fn taps(&self) -> [&[f32]; 4] {
-        let h = self.history_head;
-        [
-            &self.history[h][..self.channels],
-            &self.history[(h + 1) & 3][..self.channels],
-            &self.history[(h + 2) & 3][..self.channels],
-            &self.history[(h + 3) & 3][..self.channels],
-        ]
+    fn render(&mut self, step: Step, block: &mut [f32]) -> usize {
+        let channels = self.channels;
+        let wanted = block.len() / channels;
+        let mut produced = 0;
+        while produced < wanted {
+            let at = self.position.frame() as usize;
+            if at + TAPS > self.held {
+                break;
+            }
+            if step == Step::ONE && self.position.is_whole() {
+                let run = (wanted - produced).min(self.held - at - (TAPS - 1));
+                block[produced * channels..(produced + run) * channels]
+                    .copy_from_slice(&self.window[(at + 1) * channels..(at + 1 + run) * channels]);
+                self.position = self.position.plus_frames(run);
+                produced += run;
+                continue;
+            }
+            let taps: [&[f32]; TAPS] = std::array::from_fn(|tap| {
+                &self.window[(at + tap) * channels..(at + tap + 1) * channels]
+            });
+            interpolate(
+                taps,
+                self.position.fraction(),
+                &mut block[produced * channels..(produced + 1) * channels],
+            );
+            self.position = self.position.advanced(step);
+            produced += 1;
+        }
+        produced
     }
 
-    fn pop_into(&mut self, slot: usize) -> bool {
-        if self.ring.len() < self.channels {
-            return false;
+    fn compact(&mut self) {
+        let dropped = (self.position.frame() as usize).min(self.held);
+        if dropped == 0 {
+            return;
         }
+        self.window
+            .copy_within(dropped * self.channels..self.held * self.channels, 0);
+        self.held -= dropped;
+        self.position = self.position.minus_frames(dropped);
+    }
+
+    fn pop_frames(&mut self, frames: usize) -> usize {
+        let frames = frames
+            .min(self.ring.len() / self.channels)
+            .min(WINDOW_FRAMES - self.held);
+        let start = self.held * self.channels;
         self.ring
-            .pop_slice(&mut self.history[slot][..self.channels]);
-        self.popped_this_block += 1;
-        true
+            .pop_slice(&mut self.window[start..start + frames * self.channels]);
+        self.held += frames;
+        self.popped_this_block += frames;
+        frames
     }
 
     pub(crate) fn publish_position(&mut self) {

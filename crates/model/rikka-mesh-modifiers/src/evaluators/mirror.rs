@@ -1,5 +1,5 @@
 use glam::{Mat4, Vec2, Vec3};
-use rikka_polymesh::{Influence, Influences, MergeData, Polymesh, VertexGroup};
+use rikka_polymesh::{Influence, MergeData, Polymesh, VertexGroup};
 
 use super::Scope;
 use super::bisect::bisect;
@@ -89,13 +89,21 @@ fn mirror_axis(
     if mesh.vertex_groups.has_weights() && mirror.use_mirror_vertex_groups {
         let flips = flip_map(&mesh.vertex_groups.groups);
         if flips.iter().any(Option::is_some) {
-            for (vertex, &merged_here) in merged.iter().enumerate() {
-                match (merged_here, mirror.use_correct_order_on_merge) {
-                    (true, true) => flip_merged(&mut mesh.vertex_groups.weights[vertex], &flips),
-                    (true, false) => flip_merged(&mut copy.vertex_groups.weights[vertex], &flips),
-                    _ => flip(&mut copy.vertex_groups.weights[vertex], &flips),
-                }
+            let correct_order = mirror.use_correct_order_on_merge;
+            if correct_order {
+                mesh.vertex_groups.weights.edit_rows(|vertex, influences| {
+                    if merged.get(vertex) == Some(&true) {
+                        flip_merged(influences, &flips);
+                    }
+                });
             }
+            copy.vertex_groups
+                .weights
+                .edit_rows(|vertex, influences| match merged.get(vertex) {
+                    Some(true) if !correct_order => flip_merged(influences, &flips),
+                    Some(false) => flip(influences, &flips),
+                    _ => {}
+                });
         }
     }
     mesh.append(&copy);
@@ -125,7 +133,7 @@ fn mirror_uv(mirror: &Mirror, uv: Vec2) -> Vec2 {
     uv + mirror.offset
 }
 
-fn flip(influences: &mut Influences, flips: &[Option<u32>]) {
+fn flip(influences: &mut [Influence], flips: &[Option<u32>]) {
     for influence in influences.iter_mut() {
         if let Some(Some(other)) = flips.get(influence.group as usize) {
             influence.group = *other;
@@ -133,7 +141,7 @@ fn flip(influences: &mut Influences, flips: &[Option<u32>]) {
     }
 }
 
-fn flip_merged(influences: &mut Influences, flips: &[Option<u32>]) {
+fn flip_merged(influences: &mut Vec<Influence>, flips: &[Option<u32>]) {
     let count = influences.len();
     for index in 0..count {
         let influence = influences[index];

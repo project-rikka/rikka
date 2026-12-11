@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use rikka_text_unicode::{Level, Script};
 
-use crate::shaping::{GlyphColumns, Shaped};
+use crate::shaping::{GlyphColumns, Shaped, ShapedColumns};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct RowPlan {
@@ -33,6 +33,7 @@ pub(crate) struct Piece {
     pub(crate) script: Script,
     pub(crate) hanging: bool,
     pub(crate) width: f32,
+    pub(crate) tabs: Range<u32>,
 }
 
 impl Piece {
@@ -46,10 +47,10 @@ impl Piece {
         &self,
         shaped: &'a Shaped,
         fragments: &'a GlyphColumns,
-    ) -> &'a GlyphColumns {
+    ) -> ShapedColumns<'a> {
         match self.source {
-            Source::Shaped => &shaped.glyphs,
-            Source::Fragment => fragments,
+            Source::Shaped => shaped.glyphs.columns(),
+            Source::Fragment => fragments.columns(),
         }
     }
 }

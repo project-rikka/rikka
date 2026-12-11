@@ -28,7 +28,6 @@ pub(crate) struct Line {
 
 #[derive(Debug)]
 pub(crate) struct ShapedLine {
-    text: Box<str>,
     key: ShapeKey,
     pub(crate) paragraph: ShapedParagraph,
     pub(crate) bytes: usize,
@@ -130,9 +129,8 @@ impl LineRequest<'_> {
             .tab_width(self.face.tab_width)
             .shape();
         ShapedLine {
-            text: self.text.into(),
             key: ShapeKey::new(self.face, self.spans.into()),
-            bytes: self.text.len() + paragraph.heap_bytes(),
+            bytes: paragraph.heap_bytes(),
             paragraph,
         }
     }
@@ -140,7 +138,7 @@ impl LineRequest<'_> {
 
 impl ShapedLine {
     pub(crate) fn is(&self, request: &LineRequest<'_>) -> bool {
-        *self.text == *request.text && self.key.is(request.face, request.spans)
+        self.paragraph.text() == request.text && self.key.is(request.face, request.spans)
     }
 }
 
@@ -233,25 +231,25 @@ impl Shaped {
     }
 }
 
-fn paragraphs(text: &str) -> Vec<(Range<usize>, usize)> {
+fn paragraphs(text: &str) -> impl Iterator<Item = (Range<usize>, usize)> + '_ {
     let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut at = 0;
-    while at < bytes.len() {
-        let ending = match bytes[at] {
-            b'\r' if bytes.get(at + 1) == Some(&b'\n') => 2,
-            b'\r' | b'\n' => 1,
-            _ => 0,
+    let mut start = Some(0);
+    std::iter::from_fn(move || {
+        let from = start?;
+        let Some(at) = bytes[from..]
+            .iter()
+            .position(|&byte| byte == b'\r' || byte == b'\n')
+            .map(|offset| from + offset)
+        else {
+            start = None;
+            return Some((from..text.len(), text.len()));
         };
-        if ending == 0 {
-            at += 1;
-            continue;
-        }
-        lines.push((start..at, at + ending));
-        at += ending;
-        start = at;
-    }
-    lines.push((start..text.len(), text.len()));
-    lines
+        let ending = if bytes[at] == b'\r' && bytes.get(at + 1) == Some(&b'\n') {
+            2
+        } else {
+            1
+        };
+        start = Some(at + ending);
+        Some((from..at, at + ending))
+    })
 }

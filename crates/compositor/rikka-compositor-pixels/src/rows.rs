@@ -3,8 +3,34 @@ use rikka_compositor_types::Fourcc;
 
 const BYTES_PER_PIXEL: usize = 4;
 
+const OPAQUE: u32 = 0xff << 24;
+const GREEN_AND_ALPHA: u32 = 0xff00_ff00;
+const CHANNEL: u32 = 0xff;
+
 const DEEP_OPAQUE: u32 = 0b11 << 30;
 const DEEP_CHANNEL: u32 = 0x3ff;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channels {
+    Rgba,
+    Bgra,
+}
+
+impl Channels {
+    pub fn of(format: Fourcc) -> Option<Self> {
+        match format {
+            Fourcc::ABGR8888 | Fourcc::XBGR8888 => Some(Self::Rgba),
+            Fourcc::ARGB8888 | Fourcc::XRGB8888 => Some(Self::Bgra),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Readout<'a> {
+    pub pixels: &'a [u8],
+    pub channels: Channels,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rows {
@@ -16,13 +42,12 @@ enum Rows {
 }
 
 impl Rows {
-    fn for_format(format: Fourcc) -> Option<Self> {
-        match format {
-            Fourcc::ABGR8888 => Some(Self::AsRead),
-            Fourcc::XBGR8888 => Some(Self::Opaque),
-            Fourcc::ARGB8888 => Some(Self::Swapped { opaque: false }),
-            Fourcc::XRGB8888 => Some(Self::Swapped { opaque: true }),
-            _ => None,
+    fn for_format(format: Fourcc, read: Channels) -> Option<Self> {
+        let opaque = matches!(format, Fourcc::XBGR8888 | Fourcc::XRGB8888);
+        match (Channels::of(format)? == read, opaque) {
+            (true, false) => Some(Self::AsRead),
+            (true, true) => Some(Self::Opaque),
+            (false, opaque) => Some(Self::Swapped { opaque }),
         }
     }
 
@@ -39,14 +64,11 @@ impl Rows {
     fn write(self, into: &mut [u8], read: &[u8]) {
         match self {
             Self::AsRead => into.copy_from_slice(read),
-            Self::Opaque => {
-                into.copy_from_slice(read);
-                for pixel in into.as_chunks_mut::<4>().0 {
-                    pixel[3] = u8::MAX;
-                }
-            }
-            Self::DeepOpaque => deep(into, read, |word| word | DEEP_OPAQUE),
-            Self::DeepSwapped { opaque } => deep(into, read, |word| {
+            Self::Opaque => words(into, read, |word| word | OPAQUE),
+            Self::Swapped { opaque: true } => words(into, read, |word| swapped(word) | OPAQUE),
+            Self::Swapped { opaque: false } => words(into, read, swapped),
+            Self::DeepOpaque => words(into, read, |word| word | DEEP_OPAQUE),
+            Self::DeepSwapped { opaque } => words(into, read, |word| {
                 let red = word & DEEP_CHANNEL;
                 let blue = (word >> 20) & DEEP_CHANNEL;
                 let alpha = match opaque {
@@ -55,24 +77,15 @@ impl Rows {
                 };
                 alpha | red << 20 | (word & (DEEP_CHANNEL << 10)) | blue
             }),
-            Self::Swapped { opaque } => {
-                for (pixel, read) in into
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .zip(read.as_chunks::<4>().0)
-                {
-                    pixel[0] = read[2];
-                    pixel[1] = read[1];
-                    pixel[2] = read[0];
-                    pixel[3] = if opaque { u8::MAX } else { read[3] };
-                }
-            }
         }
     }
 }
 
-fn deep(into: &mut [u8], read: &[u8], convert: impl Fn(u32) -> u32) {
+fn swapped(word: u32) -> u32 {
+    (word & GREEN_AND_ALPHA) | (word >> 16 & CHANNEL) | (word & CHANNEL) << 16
+}
+
+fn words(into: &mut [u8], read: &[u8], convert: impl Fn(u32) -> u32) {
     for (pixel, read) in into
         .as_chunks_mut::<4>()
         .0
@@ -88,10 +101,11 @@ pub fn write_rows(
     format: Fourcc,
     stride: usize,
     size: (usize, usize),
-    rgba: &[u8],
+    read: Readout<'_>,
     areas: impl IntoIterator<Item = Rect<i32, Buffer>>,
 ) -> bool {
-    Rows::for_format(format).is_some_and(|rows| write_with(rows, into, stride, size, rgba, areas))
+    Rows::for_format(format, read.channels)
+        .is_some_and(|rows| write_with(rows, into, stride, size, read.pixels, areas))
 }
 
 pub fn write_deep_rows(

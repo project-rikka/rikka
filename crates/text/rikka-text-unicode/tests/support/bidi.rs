@@ -1,4 +1,4 @@
-use rikka_text_unicode::{BaseDirection, Bidi, BidiClass, VisualLine, bidi_class};
+use rikka_text_unicode::{BaseDirection, Bidi, BidiClass, TextAnalysis, VisualLine, bidi_class};
 
 pub(crate) struct Resolution {
     pub(crate) paragraph_level: u8,
@@ -24,7 +24,9 @@ pub(crate) fn resolve(
     text: &str,
     direction: BaseDirection,
 ) -> Resolution {
-    bidi.analyze(text, direction);
+    let mut analysis = TextAnalysis::new();
+    analysis.analyze(text);
+    bidi.analyze(&analysis, direction);
     bidi.reorder_line(0..text.len(), line);
     let starts: Vec<usize> = text.char_indices().map(|(offset, _)| offset).collect();
     let levels = text

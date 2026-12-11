@@ -66,11 +66,18 @@ struct Place {
     generation: u64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ContentChange {
     Same,
-    Damaged(Vec<Rect<i32, Physical>>),
+    Damaged,
     Whole,
+}
+
+#[derive(Debug, Default)]
+struct Scratch {
+    damage: Vec<Rect<i32, Logical>>,
+    opaque: Vec<Rect<i32, Physical>>,
+    interior: Vec<Rect<i32, Physical>>,
 }
 
 #[derive(Debug)]
@@ -127,6 +134,7 @@ pub(crate) struct SurfaceTree {
     shape: Option<WindowShape>,
     edge: EdgeNode,
     caption: CaptionNodes,
+    scratch: Scratch,
 }
 
 impl SurfaceTree {
@@ -145,6 +153,7 @@ impl SurfaceTree {
             shape: None,
             edge: EdgeNode::default(),
             caption: CaptionNodes::default(),
+            scratch: Scratch::default(),
         }
     }
 
@@ -234,7 +243,10 @@ impl SurfaceTree {
     ) {
         let mut next_drawn = std::mem::take(&mut self.spare);
         next_drawn.clear();
-        let unclipped = placement.clip.map(interior);
+        let clipped = placement.clip.is_some();
+        if let Some(clip) = placement.clip {
+            interior_into(clip, &mut self.scratch.interior);
+        }
         for placed in &self.members {
             let Some(surface) = surfaces.get(placed.surface) else {
                 continue;
@@ -256,13 +268,36 @@ impl SurfaceTree {
                 },
             };
             let opacity = surface.alpha() as f32 * placement.alpha;
-            let opaque = match opacity >= 1.0 {
-                true => within(
-                    opaque_rects(surface.opaque(), origin, placement.scale, rect, look),
-                    unclipped.as_deref(),
-                ),
-                false => Vec::new(),
-            };
+            let mut previous = self
+                .drawn
+                .iter()
+                .position(|drawn| drawn.surface == placed.surface)
+                .map(|index| self.drawn.swap_remove(index));
+            let mut opaque = previous
+                .as_mut()
+                .map(|previous| std::mem::take(&mut previous.opaque))
+                .unwrap_or_default();
+            opaque.clear();
+            if opacity >= 1.0 {
+                let Scratch {
+                    opaque: scratch,
+                    interior,
+                    ..
+                } = &mut self.scratch;
+                let area = Area {
+                    origin,
+                    scale: placement.scale,
+                    rect,
+                };
+                match clipped {
+                    true => {
+                        scratch.clear();
+                        opaque_rects_into(surface.opaque(), area, look, scratch);
+                        within_into(scratch, interior, &mut opaque);
+                    }
+                    false => opaque_rects_into(surface.opaque(), area, look, &mut opaque),
+                }
+            }
             let z = depth.next();
             let place = Place {
                 rect,
@@ -272,37 +307,34 @@ impl SurfaceTree {
                 audience: self.audience,
                 generation,
             };
-            let previous = self
-                .drawn
-                .iter()
-                .position(|drawn| drawn.surface == placed.surface)
-                .map(|index| self.drawn.swap_remove(index));
             let drawn = match previous {
-                Some(previous) if previous.shape.redrawn_as(&shape) => {
+                Some(mut previous) if previous.shape.redrawn_as(&shape) => {
                     let swapped = previous.shape.swapped_texture(&shape);
+                    let damage = &mut self.scratch.damage;
                     let change = match (generation == previous.seen, swapped) {
                         (true, None) => ContentChange::Same,
                         (true, Some(_)) => ContentChange::Whole,
-                        (false, _) => match textures.damage_since(placed.surface, previous.seen) {
-                            Some(damage) => {
-                                let bleed = shape.bleed(rect, placement.scale);
-                                ContentChange::Damaged(
-                                    damage
-                                        .iter()
-                                        .filter_map(|damaged| {
-                                            physical(
-                                                origin + damaged.loc.to_f64(),
-                                                damaged.size.to_f64(),
-                                                placement.scale,
-                                            )
-                                            .grown(bleed)
-                                            .intersection(rect)
-                                        })
-                                        .collect(),
+                        (false, _)
+                            if textures.damage_since_into(
+                                placed.surface,
+                                previous.seen,
+                                damage,
+                            ) =>
+                        {
+                            let bleed = shape.bleed(rect, placement.scale);
+                            previous.changed.clear();
+                            previous.changed.extend(damage.iter().filter_map(|damaged| {
+                                physical(
+                                    origin + damaged.loc.to_f64(),
+                                    damaged.size.to_f64(),
+                                    placement.scale,
                                 )
-                            }
-                            None => ContentChange::Whole,
-                        },
+                                .grown(bleed)
+                                .intersection(rect)
+                            }));
+                            ContentChange::Damaged
+                        }
+                        (false, _) => ContentChange::Whole,
                     };
                     Drawn {
                         shape,
@@ -432,10 +464,10 @@ fn restyle(
         drawn.audience = audience;
         scene.edit(drawn.node).audience(audience);
     }
-    drawn.changed = match change {
-        ContentChange::Same => Vec::new(),
-        ContentChange::Damaged(changed) => {
-            let painted = changed.iter().copied().map(SceneRect::from);
+    match change {
+        ContentChange::Same => drawn.changed.clear(),
+        ContentChange::Damaged => {
+            let painted = drawn.changed.iter().copied().map(SceneRect::from);
             match swapped {
                 Some(texture) => {
                     scene.edit(drawn.node).repaint_image(texture, painted);
@@ -444,7 +476,6 @@ fn restyle(
                     scene.edit(drawn.node).repaint(painted);
                 }
             }
-            changed
         }
         ContentChange::Whole => {
             match swapped {
@@ -455,43 +486,47 @@ fn restyle(
                     scene.edit(drawn.node).repaint([SceneRect::from(rect)]);
                 }
             }
-            vec![rect]
+            drawn.changed.clear();
+            drawn.changed.push(rect);
         }
-    };
+    }
     drawn.seen = generation;
     drawn
 }
 
-fn opaque_rects(
-    opaque: &Region<Logical>,
+#[derive(Debug, Clone, Copy)]
+struct Area {
     origin: Point<f64, Logical>,
     scale: Scale<f64>,
     rect: Rect<i32, Physical>,
-    look: Look,
-) -> Vec<Rect<i32, Physical>> {
-    if let Look::Solid(color) = look {
-        return match color.a >= 1.0 {
-            true => vec![rect],
-            false => Vec::new(),
-        };
-    }
-    opaque
-        .iter()
-        .filter_map(|area| {
-            let inner = inside(origin + area.loc.to_f64(), area.size.to_f64(), scale)?;
-            inner.intersection(rect)
-        })
-        .collect()
 }
 
-fn interior(clip: RoundedRect) -> Vec<Rect<i32, Physical>> {
-    let mut cores: Vec<Rect<i32, Physical>> = clip
-        .cores()
-        .into_iter()
-        .filter_map(covered_pixels)
-        .collect();
+fn opaque_rects_into(
+    opaque: &Region<Logical>,
+    Area {
+        origin,
+        scale,
+        rect,
+    }: Area,
+    look: Look,
+    into: &mut Vec<Rect<i32, Physical>>,
+) {
+    if let Look::Solid(color) = look {
+        if color.a >= 1.0 {
+            into.push(rect);
+        }
+        return;
+    }
+    into.extend(opaque.iter().filter_map(|area| {
+        let inner = inside(origin + area.loc.to_f64(), area.size.to_f64(), scale)?;
+        inner.intersection(rect)
+    }));
+}
+
+fn interior_into(clip: RoundedRect, cores: &mut Vec<Rect<i32, Physical>>) {
+    cores.clear();
+    cores.extend(clip.cores().into_iter().filter_map(covered_pixels));
     cores.dedup();
-    cores
 }
 
 fn covered_pixels(rect: SceneRect) -> Option<Rect<i32, Physical>> {
@@ -503,21 +538,16 @@ fn covered_pixels(rect: SceneRect) -> Option<Rect<i32, Physical>> {
         .then(|| Rect::new(Point::new(left, top), Size::new(right - left, bottom - top)))
 }
 
-fn within(
-    opaque: Vec<Rect<i32, Physical>>,
-    unclipped: Option<&[Rect<i32, Physical>]>,
-) -> Vec<Rect<i32, Physical>> {
-    let Some(unclipped) = unclipped else {
-        return opaque;
-    };
-    opaque
-        .iter()
-        .flat_map(|area| {
-            unclipped
-                .iter()
-                .filter_map(|inner| area.intersection(*inner))
-        })
-        .collect()
+fn within_into(
+    opaque: &[Rect<i32, Physical>],
+    unclipped: &[Rect<i32, Physical>],
+    into: &mut Vec<Rect<i32, Physical>>,
+) {
+    into.extend(opaque.iter().flat_map(|area| {
+        unclipped
+            .iter()
+            .filter_map(|inner| area.intersection(*inner))
+    }));
 }
 
 pub(crate) fn physical(

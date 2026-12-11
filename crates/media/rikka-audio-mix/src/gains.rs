@@ -2,6 +2,8 @@ use rikka_pan::{Channels, StereoMatrix};
 
 use crate::frame::{Frame, MAX_CHANNELS};
 
+const STEREO: usize = 2;
+
 const SILENCE: f32 = 1e-4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +83,68 @@ impl BlockGains {
         self.rest += step.rest;
     }
 
+    fn is_still(&self) -> bool {
+        *self == BlockGains::ZERO
+    }
+
+    pub(crate) fn mix_block(
+        &mut self,
+        step: &BlockGains,
+        fold: Fold,
+        source: &[f32],
+        source_channels: usize,
+        destination: &mut [f32],
+        out_channels: usize,
+    ) {
+        match (fold, source_channels, out_channels) {
+            (Fold::Matched, STEREO, STEREO) => self.ramp(
+                step,
+                destination.as_chunks_mut::<STEREO>().0,
+                source.as_chunks::<STEREO>().0,
+                |gains, out, from| {
+                    out[0] += gains.ll * from[0] + gains.lr * from[1];
+                    out[1] += gains.rl * from[0] + gains.rr * from[1];
+                },
+            ),
+            (Fold::MonoToMulti, 1, STEREO) => self.ramp(
+                step,
+                destination.as_chunks_mut::<STEREO>().0,
+                source,
+                |gains, out, &value| {
+                    out[0] += gains.ll * value;
+                    out[1] += gains.rl * value;
+                },
+            ),
+            _ => self.ramp(
+                step,
+                destination.chunks_exact_mut(out_channels),
+                source.chunks_exact(source_channels),
+                |gains, out, from| gains.mix_frame(out, from, fold),
+            ),
+        }
+    }
+
+    #[inline(always)]
+    fn ramp<O, S>(
+        &mut self,
+        step: &BlockGains,
+        destination: impl IntoIterator<Item = O>,
+        source: impl IntoIterator<Item = S>,
+        mix: impl Fn(&BlockGains, O, S),
+    ) {
+        let frames = destination.into_iter().zip(source);
+        if step.is_still() {
+            for (out, from) in frames {
+                mix(self, out, from);
+            }
+            return;
+        }
+        for (out, from) in frames {
+            self.advance(step);
+            mix(self, out, from);
+        }
+    }
+
     pub(crate) fn is_silent(&self) -> bool {
         self.ll.abs() < SILENCE
             && self.lr.abs() < SILENCE
@@ -90,19 +154,14 @@ impl BlockGains {
     }
 
     #[inline]
-    pub(crate) fn mix_frame(
-        &self,
-        destination: &mut [f32],
-        source: &Frame,
-        source_channels: usize,
-        fold: Fold,
-    ) {
+    pub(crate) fn mix_frame(&self, destination: &mut [f32], source: &[f32], fold: Fold) {
+        let source_channels = source.len();
         match fold {
             Fold::ToMono => {
                 let value = if source_channels == 1 {
                     source[0]
                 } else {
-                    source[..source_channels].iter().sum::<f32>() / source_channels as f32
+                    source.iter().sum::<f32>() / source_channels as f32
                 };
                 destination[0] += self.rest * value;
             }
@@ -117,7 +176,7 @@ impl BlockGains {
             Fold::Matched => {
                 destination[0] += self.ll * source[0] + self.lr * source[1];
                 destination[1] += self.rl * source[0] + self.rr * source[1];
-                for (out, &value) in destination[2..].iter_mut().zip(&source[2..source_channels]) {
+                for (out, &value) in destination[2..].iter_mut().zip(&source[2..]) {
                     *out += self.rest * value;
                 }
             }
@@ -125,7 +184,7 @@ impl BlockGains {
                 let out_channels = destination.len();
                 let mut folded: Frame = [0.0; MAX_CHANNELS];
                 let mut channel = 0;
-                for &value in &source[..source_channels] {
+                for &value in source {
                     folded[channel] += value;
                     channel += 1;
                     if channel == out_channels {

@@ -45,6 +45,6 @@ pub use topology::{Components, EdgeKind, GroupedIndices};
 pub use triangulate::{NgonMethod, QuadMethod, Triangulation};
 pub use validate::ordered;
 pub use values::{AttributeValue, DataType, Values};
-pub use vertex_groups::{Influence, Influences, VertexGroup, VertexGroups};
+pub use vertex_groups::{Influence, VertexGroup, VertexGroups, VertexWeights};
 
 const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-polymesh");

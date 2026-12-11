@@ -9,7 +9,6 @@ mod lists;
 mod media;
 mod navigation;
 mod rows;
-mod sums;
 mod swap;
 mod text;
 

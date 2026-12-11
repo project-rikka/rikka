@@ -200,7 +200,18 @@ impl Axes {
 
     pub(crate) fn set_motor(&mut self, axis: Axis, max_effort: f32) {
         self.motor_caps[axis.index()] = max_effort;
-        self.relayout();
+        self.layout = self.layout & !(LINEAR_MOTORS | ANGULAR_MOTORS) | self.motor_layout();
+    }
+
+    fn motor_layout(&self) -> u32 {
+        let mut layout = 0;
+        if self.motor_caps[..3].iter().any(|&cap| cap > 0.0) {
+            layout |= LINEAR_MOTORS;
+        }
+        if self.motor_caps[3..].iter().any(|&cap| cap > 0.0) {
+            layout |= ANGULAR_MOTORS;
+        }
+        layout
     }
 
     pub(crate) fn motor_caps(&self) -> &[f32; 6] {
@@ -261,12 +272,7 @@ impl Axes {
         if (3..6).any(|slot| self.drives.has_spring(slot)) {
             layout |= ANGULAR_SPRINGS;
         }
-        if self.motor_caps[..3].iter().any(|&cap| cap > 0.0) {
-            layout |= LINEAR_MOTORS;
-        }
-        if self.motor_caps[3..].iter().any(|&cap| cap > 0.0) {
-            layout |= ANGULAR_MOTORS;
-        }
+        layout |= self.motor_layout();
         if self.drives.is_set(LINEAR_POSE) {
             layout |= POSE_LINEAR;
         }

@@ -102,9 +102,11 @@ impl Parts<'_> {
     }
 
     pub(crate) fn frames_done(&mut self, output: OutputId, frame: u64) {
-        for root in self.scenes.drawn(output, self.surfaces, monotonic(), frame) {
-            self.throttle.wait(root, HIDDEN_FRAME_INTERVAL);
-        }
+        let throttle = &mut *self.throttle;
+        self.scenes
+            .drawn(output, self.surfaces, monotonic(), frame, |root| {
+                throttle.wait(root, HIDDEN_FRAME_INTERVAL);
+            });
         if self.animations.needs_frame(output) {
             self.frames.request(output);
         }

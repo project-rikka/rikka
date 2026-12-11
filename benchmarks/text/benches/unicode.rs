@@ -140,9 +140,10 @@ fn nfd<U: Unicode>(bencher: Bencher, name: &str) {
 fn bidi_rikka(bencher: Bencher, name: &str) {
     let text = text(name);
     let mut bidi = rikka_text_unicode::Bidi::new();
+    let mut analysis = rikka_text_unicode::TextAnalysis::new();
     bencher
         .counter(BytesCount::of_str(&text))
-        .bench_local(|| rikka_bidi(&mut bidi, black_box(&text)));
+        .bench_local(|| rikka_bidi(&mut bidi, &mut analysis, black_box(&text)));
 }
 
 #[divan::bench(args = names())]

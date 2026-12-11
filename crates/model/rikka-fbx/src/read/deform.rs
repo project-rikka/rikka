@@ -34,9 +34,10 @@ pub(crate) fn skin(
         return Ok(None);
     };
 
+    let controls = shape.control_vertices.len();
     let mut joints: Vec<NodeId> = Vec::new();
     let mut inverse_bind: Vec<Mat4> = Vec::new();
-    let mut influences: Vec<Vec<(u16, f32)>> = vec![Vec::new(); shape.vertices_of_control.len()];
+    let mut found: Vec<(u32, (u16, f32))> = Vec::new();
 
     for (cluster, _) in graph.sources(deformer.id) {
         ctx.checkpoint()?;
@@ -73,10 +74,8 @@ pub(crate) fn skin(
             let Ok(control) = usize::try_from(control) else {
                 continue;
             };
-            if let Some(control_influences) = influences.get_mut(control)
-                && weight > 0.0
-            {
-                control_influences.push((slot, weight as f32));
+            if control < controls && weight > 0.0 {
+                found.push((control as u32, (slot, weight as f32)));
             }
         }
     }
@@ -84,7 +83,7 @@ pub(crate) fn skin(
     if joints.is_empty() {
         return Ok(None);
     }
-    bind_vertices(shape, &influences);
+    bind_vertices(shape, &found);
     Ok(Some(builder.add_skin(Skin {
         name: deformer.name.clone(),
         joints,
@@ -111,9 +110,25 @@ fn matrix(node: &Node, name: &str) -> Option<Mat4> {
     (matrix != Mat4::ZERO).then_some(matrix)
 }
 
-fn bind_vertices(shape: &mut Shape, influences: &[Vec<(u16, f32)>]) {
-    for (control, control_influences) in influences.iter().enumerate() {
-        for &vertex in &shape.vertices_of_control[control] {
+fn bind_vertices(shape: &mut Shape, found: &[(u32, (u16, f32))]) {
+    let controls = shape.control_vertices.len();
+    let mut offsets = vec![0usize; controls + 1];
+    for &(control, _) in found {
+        offsets[control as usize + 1] += 1;
+    }
+    for control in 0..controls {
+        offsets[control + 1] += offsets[control];
+    }
+    let mut cursor = offsets.clone();
+    let mut influences = vec![(0u16, 0.0f32); found.len()];
+    for &(control, influence) in found {
+        let slot = &mut cursor[control as usize];
+        influences[*slot] = influence;
+        *slot += 1;
+    }
+    for control in 0..controls {
+        let control_influences = &influences[offsets[control]..offsets[control + 1]];
+        for &vertex in shape.control_vertices.of(control) {
             shape
                 .mesh
                 .vertices
@@ -179,9 +194,7 @@ fn target(shape_object: &Object<'_>, name: &str, shape: &Shape) -> Option<MorphT
         let Ok(control) = usize::try_from(control) else {
             continue;
         };
-        let Some(vertices) = shape.vertices_of_control.get(control) else {
-            continue;
-        };
+        let vertices = shape.control_vertices.of(control);
         let Some(&position) = positions.get(slot) else {
             continue;
         };

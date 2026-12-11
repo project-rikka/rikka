@@ -51,39 +51,55 @@ impl Quantizer {
     }
 
     pub fn write(&mut self, samples: &[f32], out: &mut Vec<u8>) {
-        out.reserve(samples.len() * self.format.bytes());
         match self.format {
-            SampleFormat::F32 => {
-                for sample in samples {
-                    out.extend_from_slice(&sample.to_le_bytes());
-                }
-            }
-            SampleFormat::F64 => {
-                for sample in samples {
-                    out.extend_from_slice(&f64::from(*sample).to_le_bytes());
-                }
-            }
-            _ => self.write_integers(samples, out),
+            SampleFormat::F32 => encode(samples, out, f32::to_le_bytes),
+            SampleFormat::F64 => encode(samples, out, |sample| f64::from(sample).to_le_bytes()),
+            SampleFormat::S16 => self.write_integers::<2>(samples, out),
+            SampleFormat::S24Packed => self.write_integers::<3>(samples, out),
+            _ => self.write_integers::<4>(samples, out),
         }
     }
 
-    fn write_integers(&mut self, samples: &[f32], out: &mut Vec<u8>) {
-        let container = self.format.precision();
-        let shift = container - self.bits;
+    fn write_integers<const BYTES: usize>(&mut self, samples: &[f32], out: &mut Vec<u8>) {
         let scale = f64::from(1_u32 << (self.bits - 1));
         let highest = scale - 1.0;
-        for sample in samples {
-            let mut level = f64::from(*sample) * scale;
-            if let Some(dither) = &mut self.dither {
-                level += dither.next();
-            }
-            let quantized = (level.round().clamp(-scale, highest) as i64) << shift;
-            let bytes = (quantized as i32).to_le_bytes();
-            match self.format {
-                SampleFormat::S16 => out.extend_from_slice(&bytes[..2]),
-                SampleFormat::S24Packed => out.extend_from_slice(&bytes[..3]),
-                _ => out.extend_from_slice(&bytes),
-            }
+        match &mut self.dither {
+            None => encode(samples, out, |sample| {
+                narrowed::<BYTES>(quantized(f64::from(sample) * scale, scale, highest))
+            }),
+            Some(dither) => encode(samples, out, |sample| {
+                let level = f64::from(sample) * scale + dither.next();
+                narrowed::<BYTES>(quantized(level, scale, highest))
+            }),
         }
     }
+}
+
+fn encode<const BYTES: usize>(
+    samples: &[f32],
+    out: &mut Vec<u8>,
+    mut bytes_of: impl FnMut(f32) -> [u8; BYTES],
+) {
+    let start = out.len();
+    out.resize(start + samples.len() * BYTES, 0);
+    for (bytes, &sample) in out[start..]
+        .as_chunks_mut::<BYTES>()
+        .0
+        .iter_mut()
+        .zip(samples)
+    {
+        *bytes = bytes_of(sample);
+    }
+}
+
+fn quantized(level: f64, scale: f64, highest: f64) -> i32 {
+    let bounded = level.clamp(-scale, highest);
+    let whole = bounded as i64;
+    let rest = bounded - whole as f64;
+    (whole + i64::from(rest >= 0.5) - i64::from(rest <= -0.5)) as i32
+}
+
+fn narrowed<const BYTES: usize>(value: i32) -> [u8; BYTES] {
+    let bytes = value.to_le_bytes();
+    std::array::from_fn(|index| bytes[index])
 }

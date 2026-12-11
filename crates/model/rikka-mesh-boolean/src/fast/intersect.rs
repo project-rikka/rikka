@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use glam::{Affine3A, Vec3};
-use rikka_mesh_edit::{EdgeId, EditMesh, ElementKind, FaceId, IdMap, IdSet, LoopId, VertId};
+use rikka_mesh_edit::{
+    EdgeId, EditMesh, ElementKind, FaceId, FaceTriangulator, IdMap, IdSet, LoopId, VertId,
+};
 use rikka_spatial::{Aabb, Bvh, Culling, Ray, TriangleBvh};
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
@@ -545,7 +547,7 @@ fn dissolve_knife(mesh: &mut EditMesh, state: &mut State) -> Result<()> {
 
 fn point_in_face(mesh: &EditMesh, face: FaceId) -> Vec3 {
     let mut triangles: Vec<[LoopId; 3]> = Vec::new();
-    mesh.face_triangles(face, false, &mut triangles);
+    FaceTriangulator::new().triangulate(mesh, face, false, &mut triangles);
     let corners = |tri: &[LoopId; 3]| tri.map(|lp| mesh.position(mesh.loop_vert(lp)));
     let best = triangles
         .iter()

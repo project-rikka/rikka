@@ -1,5 +1,5 @@
 use glam::Vec3;
-use rikka_model_core::polygon;
+use rikka_model_core::polygon::Triangulator;
 
 use crate::PARALLEL;
 use crate::ids::{FaceId, LoopId, VertId};
@@ -49,10 +49,11 @@ impl Tessellation {
             }
         }
         let mut scratch = Vec::new();
+        let mut triangulator = FaceTriangulator::new();
         for face in faces.iter() {
             let start = self.face_starts[face.index()] as usize;
             scratch.clear();
-            mesh.face_triangles(face, false, &mut scratch);
+            triangulator.triangulate(mesh, face, false, &mut scratch);
             self.triangles[start..start + scratch.len()].copy_from_slice(&scratch);
         }
     }
@@ -65,9 +66,10 @@ impl EditMesh {
         let owned = PARALLEL.concat_chunks(faces.len(), |range| {
             let mut triangles = Vec::new();
             let mut owned = Vec::new();
+            let mut triangulator = FaceTriangulator::new();
             for &face in &faces[range] {
                 let start = triangles.len();
-                self.face_triangles(face, false, &mut triangles);
+                triangulator.triangulate(self, face, false, &mut triangles);
                 owned.extend(triangles[start..].iter().map(|&triangle| (triangle, face)));
             }
             owned
@@ -87,20 +89,39 @@ impl EditMesh {
         }
         tessellation
     }
+}
 
-    pub fn face_triangles(&self, face: FaceId, fixed_quad: bool, out: &mut Vec<[LoopId; 3]>) {
-        let first = self.face_first_loop(face);
-        match self.face_len(face) {
+#[derive(Debug, Default)]
+pub struct FaceTriangulator {
+    loops: Vec<LoopId>,
+    triangulator: Triangulator,
+}
+
+impl FaceTriangulator {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn triangulate(
+        &mut self,
+        mesh: &EditMesh,
+        face: FaceId,
+        fixed_quad: bool,
+        out: &mut Vec<[LoopId; 3]>,
+    ) {
+        let first = mesh.face_first_loop(face);
+        match mesh.face_len(face) {
             0..=2 => {}
             3 => {
-                let second = self.loop_next(first);
-                out.push([first, second, self.loop_next(second)]);
+                let second = mesh.loop_next(first);
+                out.push([first, second, mesh.loop_next(second)]);
             }
             4 => {
-                let second = self.loop_next(first);
-                let third = self.loop_next(second);
-                let fourth = self.loop_next(third);
-                let at = |lp: LoopId| self.position(self.loop_vert(lp));
+                let second = mesh.loop_next(first);
+                let third = mesh.loop_next(second);
+                let fourth = mesh.loop_next(third);
+                let at = |lp: LoopId| mesh.position(mesh.loop_vert(lp));
                 match !fixed_quad && quad_flips(at(first), at(second), at(third), at(fourth)) {
                     false => {
                         out.push([first, second, third]);
@@ -113,15 +134,19 @@ impl EditMesh {
                 }
             }
             _ => {
-                let loops = self.face_loops_vec(face);
-                let normal = self.calc_face_normal(face);
-                let projected = polygon::project(
-                    loops.iter().map(|&lp| self.position(self.loop_vert(lp))),
+                self.loops.clear();
+                self.loops.extend(mesh.face_loops(face));
+                let normal = mesh.calc_face_normal(face);
+                let loops = &self.loops;
+                let triangles = self.triangulator.triangulate_along(
+                    loops.iter().map(|&lp| mesh.position(mesh.loop_vert(lp))),
                     normal,
                 );
-                for triangle in polygon::triangulate_flat(&projected) {
-                    out.push(triangle.map(|slot| loops[slot as usize]));
-                }
+                out.extend(
+                    triangles
+                        .iter()
+                        .map(|triangle| triangle.map(|slot| loops[slot as usize])),
+                );
             }
         }
     }

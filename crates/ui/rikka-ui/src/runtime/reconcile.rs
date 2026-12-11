@@ -132,7 +132,7 @@ pub(crate) fn rebuild_walk(cx: &mut ReconcileCx<'_>, node: Node) -> bool {
     let replaceable = wanted.iter().any(|&child| dirty(cx.table.get(child)));
     let children = replaceable.then(|| cx.layouts.children(node).to_vec());
     let producer = producing(&instance, cx.producer);
-    let scopes = instance.scopes.clone();
+    let scopes = std::mem::take(&mut instance.scopes);
     let mut below = Below::default();
     let mut replaced: Vec<(Node, Node)> = Vec::new();
     let singular = cx.descend(&scopes, producer, |cx| {
@@ -158,6 +158,7 @@ pub(crate) fn rebuild_walk(cx: &mut ReconcileCx<'_>, node: Node) -> bool {
         }
         singular
     });
+    instance.scopes = scopes;
     match children {
         Some(children) if !replaced.is_empty() => {
             let next: Vec<Node> = children
@@ -294,9 +295,8 @@ fn build(cx: &mut ReconcileCx<'_>, instance: &mut Instance, env: Env, keeps: boo
             })
         })
     });
-    let producer = Producer::Build(instance.id);
-    cx.readers.remove(producer, &instance.build_reads);
-    cx.readers.add(producer, &keys);
+    cx.readers
+        .update(Producer::Build(instance.id), &instance.build_reads, &keys);
     instance.build_reads = keys;
     instance.build_stamp = replayed.map_or(stamp, |since| since.min(stamp));
     born
@@ -485,15 +485,18 @@ fn view_once(
     source: &dyn Source,
     parent_env: &Env,
 ) -> Vec<u64> {
-    let chain: Vec<Rc<Scoped>> = cx.chain.iter().chain(&element.scopes).cloned().collect();
+    let depth = cx.chain.len();
+    cx.chain.extend(element.scopes.iter().cloned());
     let theme = cx.theme;
     let state = &mut *cx.state;
+    let chain = &cx.chain;
     let (mut output, keys) = reads::recorded(|| {
         crate::stats::component_viewed();
         crate::ambient::with_env(theme, *parent_env, || {
-            source.view(&mut StateAccess::new(state, &chain))
+            source.view(&mut StateAccess::new(state, chain))
         })
     });
+    cx.chain.truncate(depth);
     adopt_outer(&mut output, element);
     *element = output;
     keys
@@ -536,14 +539,16 @@ fn resolve_deferred(
 }
 
 fn hold(cx: &mut ReconcileCx<'_>, instance: &mut Instance, component: Option<Box<ComponentSlot>>) {
-    let producer = Producer::View(instance.id);
-    if let Some(old) = instance.component.take() {
-        cx.readers.remove(producer, &old.reads);
-    }
-    if let Some(component) = &component {
-        cx.readers.add(producer, &component.reads);
-    }
+    cx.readers.update(
+        Producer::View(instance.id),
+        component_reads(instance.component.as_deref()),
+        component_reads(component.as_deref()),
+    );
     instance.component = component;
+}
+
+fn component_reads(component: Option<&ComponentSlot>) -> &[u64] {
+    component.map_or(&[], |component| &component.reads)
 }
 
 fn resolved(
@@ -686,7 +691,7 @@ fn instantiate(
         false => element.children,
     };
     let producer = producing(&instance, cx.producer);
-    let scopes = instance.scopes.clone();
+    let scopes = std::mem::take(&mut instance.scopes);
     let enters = arriving || (env.carried && !parent_env.carried);
     let arrivals = cx.arrivals;
     cx.arrivals = arrivals && !enters;
@@ -696,6 +701,7 @@ fn instantiate(
             .collect()
     });
     cx.arrivals = arrivals;
+    instance.scopes = scopes;
     cx.layouts.set_children(node, &children);
     let mut last = node;
     for &child in &children {
@@ -843,13 +849,14 @@ fn reconcile_children(
         return;
     }
     let producer = producing(parent, cx.producer);
-    let scopes = parent.scopes.clone();
+    let scopes = std::mem::take(&mut parent.scopes);
     let theme = cx.theme;
     crate::ambient::with_env(theme, *env, || {
         cx.descend(&scopes, producer, |cx| {
             match_children(cx, parent.node, elements, env);
         });
     });
+    parent.scopes = scopes;
 }
 
 fn match_children(cx: &mut ReconcileCx<'_>, parent: Node, elements: Vec<Element>, env: &Env) {
@@ -1123,6 +1130,55 @@ pub(crate) fn teardown(cx: &mut ReconcileCx<'_>, node: Node) {
         cx.table.islands.mark(parent);
     }
     discard(cx, node);
+}
+
+pub(crate) fn depart(cx: &mut ReconcileCx<'_>, departed: &mut Vec<Node>) {
+    departed.sort_unstable_by_key(|node| (cx.layouts.parent(*node).map(Node::slot), node.slot()));
+    departed.dedup();
+    let mut start = 0;
+    while start < departed.len() {
+        let parent = cx.layouts.parent(departed[start]);
+        let end = start
+            + departed[start..]
+                .iter()
+                .take_while(|node| cx.layouts.parent(**node) == parent)
+                .count();
+        let leaving: Scratch<Node> = departed[start..end]
+            .iter()
+            .copied()
+            .filter(|node| cx.table.holds(*node) && cx.layouts.parent(*node) == parent)
+            .collect();
+        start = end;
+        let Some(parent) = parent else {
+            for &node in leaving.iter() {
+                teardown(cx, node);
+            }
+            continue;
+        };
+        if leaving.is_empty() {
+            continue;
+        }
+        let staying: Scratch<Node> = cx
+            .layouts
+            .children(parent)
+            .iter()
+            .copied()
+            .filter(|child| {
+                leaving
+                    .binary_search_by_key(&child.slot(), |node| node.slot())
+                    .is_err()
+            })
+            .collect();
+        for &node in leaving.iter() {
+            unlabel(cx, node);
+        }
+        cx.table.islands.mark(parent);
+        cx.layouts.set_children(parent, &staying);
+        for &node in leaving.iter() {
+            discard(cx, node);
+        }
+    }
+    departed.clear();
 }
 
 fn unlabel(cx: &mut ReconcileCx<'_>, node: Node) {

@@ -6,13 +6,11 @@ use crate::buffer::glyph_info::GlyphInfo;
 use crate::buffer::glyph_position::GlyphPosition;
 use crate::face::atomic_cache::AtomicCache;
 
-const CACHED_ADVANCES: usize = 2048;
-
 #[derive(Debug)]
 pub(crate) struct Advances {
     font: Font<'static>,
     hmtx: Option<LongMetrics<'static>>,
-    cache: Option<AtomicCache<CACHED_ADVANCES>>,
+    cache: Option<AtomicCache>,
     deltas: OnceLock<AdvanceDeltas>,
     half_em: i32,
 }
@@ -28,7 +26,7 @@ impl Advances {
     pub(crate) fn new(font: Font<'static>, varied: bool) -> Self {
         Self {
             hmtx: font.hmtx(),
-            cache: varied.then(AtomicCache::default),
+            cache: varied.then(|| AtomicCache::for_glyphs(font.glyph_count())),
             deltas: OnceLock::new(),
             half_em: i32::from(font.units_per_em()) / 2,
             font,

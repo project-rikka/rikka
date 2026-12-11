@@ -86,11 +86,13 @@ fn draw(
     wake: Option<&Waking>,
 ) {
     let mut store = OffscreenStore::new();
+    let (gpu, uploads) = {
+        let renderer = renderer.lock();
+        (renderer.gpu().clone(), renderer.uploads())
+    };
     while requests.recv().is_ok() {
-        let frame = {
-            let mut renderer = renderer.lock();
-            store.advance(&mut renderer)
-        };
+        store.build(&gpu, &uploads);
+        let frame = store.record(&mut renderer.lock());
         let worth_hearing = !frame.updated.is_empty() || frame.appeared;
         if done.send(frame).is_err() {
             break;

@@ -11,6 +11,8 @@ use crate::Fnv1a;
 
 const ALIGN: usize = 16;
 
+const SWEEP_FLOOR: usize = 64;
+
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Chunk([u8; ALIGN]);
@@ -257,13 +259,32 @@ impl<H: Pod> BlobWriter<H> {
 }
 
 pub struct BlobCache<H> {
-    entries: Mutex<HashMap<u64, Vec<Weak<Stored>>>>,
+    entries: Mutex<Interned>,
     header: PhantomData<fn() -> H>,
+}
+
+#[derive(Default)]
+struct Interned {
+    buckets: HashMap<u64, Vec<Weak<Stored>>>,
+    sweep_at: usize,
+}
+
+impl Interned {
+    fn sweep_if_due(&mut self) {
+        if self.buckets.len() < self.sweep_at.max(SWEEP_FLOOR) {
+            return;
+        }
+        self.buckets.retain(|_, bucket| {
+            bucket.retain(|weak| weak.strong_count() > 0);
+            !bucket.is_empty()
+        });
+        self.sweep_at = 2 * self.buckets.len();
+    }
 }
 
 impl<H> fmt::Debug for BlobCache<H> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let entries = self.entries.lock().len();
+        let entries = self.entries.lock().buckets.len();
         f.debug_struct("BlobCache")
             .field("hashes", &entries)
             .finish()
@@ -279,14 +300,15 @@ impl<H: Pod> Default for BlobCache<H> {
 impl<H: Pod> BlobCache<H> {
     pub fn new() -> Self {
         Self {
-            entries: Mutex::new(HashMap::new()),
+            entries: Mutex::new(Interned::default()),
             header: PhantomData,
         }
     }
 
     pub fn intern(&self, blob: Blob<H>) -> Blob<H> {
         let mut entries = self.entries.lock();
-        let bucket = entries.entry(blob.content_hash()).or_default();
+        entries.sweep_if_due();
+        let bucket = entries.buckets.entry(blob.content_hash()).or_default();
         bucket.retain(|weak| weak.strong_count() > 0);
         for weak in bucket.iter() {
             if let Some(stored) = weak.upgrade()
@@ -305,6 +327,7 @@ impl<H: Pod> BlobCache<H> {
     pub fn len(&self) -> usize {
         let entries = self.entries.lock();
         entries
+            .buckets
             .values()
             .map(|bucket| bucket.iter().filter(|weak| weak.strong_count() > 0).count())
             .sum()

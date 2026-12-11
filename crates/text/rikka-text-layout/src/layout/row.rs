@@ -11,6 +11,7 @@ pub struct Row {
     pub(crate) ascent: f32,
     pub(crate) descent: f32,
     pub(crate) text: Range<u32>,
+    pub(crate) runs: Range<u32>,
     pub(crate) glyphs: Range<u32>,
     pub(crate) decorations: Range<u32>,
     pub(crate) rtl: bool,
@@ -81,6 +82,15 @@ impl Row {
     #[inline]
     pub fn ellipsis(&self) -> Option<&'static str> {
         self.ellipsis
+    }
+
+    #[inline]
+    pub fn glyph_count(&self) -> usize {
+        (self.glyphs.end - self.glyphs.start) as usize
+    }
+
+    pub(crate) fn run_range(&self) -> Range<usize> {
+        self.runs.start as usize..self.runs.end as usize
     }
 
     pub(crate) fn glyph_range(&self) -> Range<usize> {

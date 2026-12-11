@@ -91,6 +91,7 @@ impl PageTable {
 #[derive(Clone)]
 pub(crate) struct Coverage {
     bmp: [u64; 4],
+    below: [u16; 4],
     bmp_count: u32,
     pages: Box<[u16]>,
     slots: Box<[u32]>,
@@ -107,8 +108,13 @@ impl Coverage {
                 bmp_count += 1;
             }
         }
+        let mut below = [0u16; 4];
+        for word in 1..below.len() {
+            below[word] = below[word - 1] + bmp[word - 1].count_ones() as u16;
+        }
         Self {
             bmp,
+            below,
             bmp_count,
             pages: entries.iter().map(|&(page, _)| page).collect(),
             slots: entries.iter().map(|&(_, slot)| slot).collect(),
@@ -125,8 +131,8 @@ impl Coverage {
             if self.bmp[word] >> bit & 1 == 0 {
                 return false;
             }
-            let below: u32 = self.bmp[..word].iter().map(|bits| bits.count_ones()).sum();
-            (below + (self.bmp[word] & ((1u64 << bit) - 1)).count_ones()) as usize
+            (u32::from(self.below[word]) + (self.bmp[word] & ((1u64 << bit) - 1)).count_ones())
+                as usize
         } else {
             let start = self.bmp_count as usize;
             let Ok(found) = self.pages[start..].binary_search(&(number as u16)) else {

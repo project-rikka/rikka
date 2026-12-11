@@ -295,9 +295,7 @@ impl Animator {
         let render: SharedRender = Arc::new(Mutex::new(built));
         let sampling = Sampling::default();
         let viewport = Viewport3d::with_config(live_viewport());
-        let render_stage = Arc::clone(&stage);
-        let drawing = Arc::clone(&render);
-        viewport.set_scene(move |ctx| animator_stage::draw(&render_stage, &drawing, ctx));
+        viewport.set_scene(animator_stage::StageScene::new(&stage, &render));
         let (shelves, problems) = Shelves::open(&preferences, &sender);
         Self {
             cast: Cast::default(),

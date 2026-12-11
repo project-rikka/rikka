@@ -5,7 +5,7 @@ use rustc_hash::FxHashMap;
 use crate::domain::Domain;
 use crate::polymesh::Polymesh;
 use crate::shape_keys::ShapeKey;
-use crate::vertex_groups::{Influence, VertexGroup};
+use crate::vertex_groups::{Influence, VertexGroup, VertexWeights};
 
 const SAME_NORMAL: f32 = 1.0e-4;
 const DEFAULT_UV_MAP: &str = "UVMap";
@@ -186,13 +186,11 @@ impl Polymesh {
         }
         self.vertex_groups.groups = joint_names.iter().map(VertexGroup::new).collect();
         self.vertex_groups.active = Some(0);
-        self.vertex_groups.weights = first_vertex
-            .iter()
-            .map(|&vertex| {
-                let Some(influences) = vertices.influences(vertex as usize) else {
-                    return Vec::new();
-                };
-                let mut list: Vec<Influence> = Vec::new();
+        let mut weights = VertexWeights::new();
+        let mut list: Vec<Influence> = Vec::new();
+        for &vertex in first_vertex {
+            list.clear();
+            if let Some(influences) = vertices.influences(vertex as usize) {
                 for (joint, weight) in influences {
                     if weight <= 0.0 || joint as usize >= joint_names.len() {
                         continue;
@@ -208,9 +206,10 @@ impl Polymesh {
                         }),
                     }
                 }
-                list
-            })
-            .collect();
+            }
+            weights.push_row(list.iter().copied());
+        }
+        self.vertex_groups.weights = weights;
     }
 
     fn keys_from_morphs(&mut self, mesh: &Mesh, first_vertex: &[u32], deltas: &[Vec<Vec3>]) {

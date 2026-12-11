@@ -9,6 +9,7 @@ rikka_library(
         "//xtask:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-cache",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-file-format",
         "//crates/foundation/rikka-fs",

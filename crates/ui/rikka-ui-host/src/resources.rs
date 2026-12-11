@@ -5,7 +5,7 @@ use rikka_picture::consume::VideoConsumer;
 use rikka_picture::{Changes, Pulse, VideoController, VideoState};
 use rikka_renderer::{TextureId, Uploads};
 use rikka_theme::Theme;
-use rikka_ui::{ImageSource, SourceKey, TextureResolver};
+use rikka_ui::{ImageSource, SourceKey, TextureResolver, Ui};
 
 use crate::cache::ImageCache;
 use crate::video::{VideoFrame, VideoPlayback};
@@ -16,6 +16,8 @@ const NO_PLAYBACK: &str = "this program does not play video";
 pub struct Resources {
     images: ImageCache,
     videos: Option<Box<dyn VideoPlayback>>,
+    showing: Vec<u64>,
+    shown: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -43,8 +45,15 @@ impl Resources {
         self.images.has_work() || self.videos.as_ref().is_some_and(|videos| videos.has_work())
     }
 
-    pub fn shown<'a>(&mut self, drawn: impl Iterator<Item = &'a SourceKey>) {
-        self.images.shown(drawn);
+    pub fn show<'a>(&mut self, uis: impl Iterator<Item = &'a Ui> + Clone) {
+        self.showing.clear();
+        self.showing.extend(uis.clone().map(Ui::shown_revision));
+        self.showing.sort_unstable();
+        if self.showing == self.shown && !self.images.is_touched() {
+            return;
+        }
+        std::mem::swap(&mut self.showing, &mut self.shown);
+        self.images.shown(uis.flat_map(Ui::shown_images));
     }
 
     pub fn release(&mut self, uploads: &Uploads) {

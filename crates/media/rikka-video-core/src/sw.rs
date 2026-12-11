@@ -74,7 +74,9 @@ impl SwConverter {
             },
         )?;
 
-        rgba.resize(out_width as usize * out_height as usize * 4, 0);
+        let length = out_width as usize * out_height as usize * 4;
+        rgba.clear();
+        rgba.reserve(length);
         let data = [
             rgba.as_mut_ptr(),
             ptr::null_mut(),
@@ -91,6 +93,7 @@ impl SwConverter {
                 ),
                 (data.as_ptr(), linesize.as_ptr(), out_height as i32),
             )?;
+            rgba.set_len(length);
         }
         Ok(())
     }

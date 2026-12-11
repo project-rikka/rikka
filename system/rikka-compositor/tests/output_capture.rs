@@ -15,6 +15,8 @@ const EXTENT: Extent = Extent {
 const RED_ARGB: [u8; 4] = [0, 0, 255, 255];
 const GREEN_ARGB: [u8; 4] = [0, 255, 0, 255];
 
+const UNWRITTEN: [u8; 4] = [1, 2, 3, 4];
+
 fn close(pixel: [u8; 4], expected: [u8; 4]) -> bool {
     pixel
         .iter()
@@ -23,7 +25,7 @@ fn close(pixel: [u8; 4], expected: [u8; 4]) -> bool {
 }
 
 #[test]
-fn output_shm_capture_reports_damage() {
+fn output_shm_capture_reports_and_writes_only_its_damage() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
     let output = client.output();
@@ -80,6 +82,7 @@ fn output_shm_capture_reports_damage() {
     surface.damage_buffer(0, 0, 16, 16);
     surface.commit();
     client.received.captured.damage.clear();
+    copy.fill(0..96, UNWRITTEN);
     frame.destroy();
     let frame = session.create_frame().with_key(2u32);
     frame.attach_buffer(&copy.buffer);
@@ -103,6 +106,18 @@ fn output_shm_capture_reports_damage() {
         damage.iter().all(|(_, _, w, h)| w * h < 128 * 96),
         "damage limited to window: {damage:?}"
     );
+    for y in 0..96 {
+        for x in 0..128 {
+            let reported = damage.iter().any(|(left, top, w, h)| {
+                (*left..left + w).contains(&x) && (*top..top + h).contains(&y)
+            });
+            assert_eq!(
+                copy.read(x, y) == UNWRITTEN,
+                !reported,
+                "only reported damage is written, at {x},{y}: {damage:?}"
+            );
+        }
+    }
 }
 
 fn copy_of(

@@ -381,7 +381,7 @@ impl UiTree {
         let mut at = self.live(id);
         while let Some(step) = at {
             if self.table.behavior(step).focusable() {
-                return Some(self.table.get(step).id);
+                return Some(self.table.id(step));
             }
             at = self.layouts.parent(step);
         }
@@ -518,7 +518,7 @@ impl UiTree {
     fn within_modal(&self, id: u64) -> bool {
         let mut at = self.live(id);
         while let Some(node) = at {
-            if self.modals.contains(&self.table.get(node).id) {
+            if self.modals.contains(&self.table.id(node)) {
                 return true;
             }
             at = self.layouts.parent(node);
@@ -566,10 +566,10 @@ impl UiTree {
                     .copied()
                     .find(|id| self.table.find(*id).is_some())
             })
-            .or_else(|| self.root.map(|root| self.table.get(root).id));
+            .or_else(|| self.root.map(|root| self.table.id(root)));
         match self.top_modal_node() {
             Some(modal) if !target.is_some_and(|id| self.within_top_modal(id)) => {
-                Some(self.table.get(modal).id)
+                Some(self.table.id(modal))
             }
             _ => target,
         }
@@ -732,7 +732,7 @@ impl DispatchCx<'_> {
         self.exclusive
             && path
                 .last()
-                .is_some_and(|node| Some(self.table.get(*node).id) == self.capture)
+                .is_some_and(|node| Some(self.table.id(*node)) == self.capture)
     }
 
     fn enter_path(&mut self, path: &[Node]) {
@@ -749,7 +749,7 @@ fn collect_tab_stops(table: &Table, layouts: &Layouts, node: Node, out: &mut Vec
         return;
     }
     if behavior.tab_stop() {
-        out.push(table.get(node).id);
+        out.push(table.id(node));
     }
     for &child in layouts.children(node) {
         collect_tab_stops(table, layouts, child, out);
@@ -885,7 +885,7 @@ fn intercepted(path: &[Node], event: &Event, cx: &mut DispatchCx<'_>) -> bool {
         if at < floor || !cx.table.behavior(node).has(Behavior::INTERCEPTS) {
             continue;
         }
-        let id = cx.table.get(node).id;
+        let id = cx.table.id(node);
         let handled = cx.shared.handled;
         let handler = cx.handler;
         deliver(node, event, cx);

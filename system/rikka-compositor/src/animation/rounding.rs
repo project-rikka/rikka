@@ -1,8 +1,8 @@
-use std::collections::HashMap;
 use std::time::Instant;
 
 use rikka_animation::{Curve, Motion, Property};
 use rikka_compositor_desktop::WindowId;
+use slotmap::SecondaryMap;
 
 use super::stepper::Stepper;
 use super::track::Track;
@@ -17,7 +17,7 @@ pub(crate) struct Rounding {
 
 #[derive(Debug, Default)]
 pub(crate) struct Roundings {
-    tracks: HashMap<WindowId, Track>,
+    tracks: SecondaryMap<WindowId, Track>,
     stepper: Stepper,
 }
 
@@ -30,10 +30,13 @@ impl Roundings {
     }
 
     pub(crate) fn follow(&mut self, window: WindowId, target: f32, animate: bool) -> Rounding {
-        let track = self
-            .tracks
-            .entry(window)
-            .or_insert_with(|| Track::new(target, ROUNDING));
+        let Some(track) = self.tracks.entry(window) else {
+            return Rounding {
+                value: target,
+                settled: true,
+            };
+        };
+        let track = track.or_insert_with(|| Track::new(target, ROUNDING));
         if track.target() != target {
             match animate {
                 true => track.aim(target, ROUNDING),
@@ -47,10 +50,10 @@ impl Roundings {
     }
 
     pub(crate) fn current(&self, window: WindowId) -> Option<f32> {
-        self.tracks.get(&window).map(Track::value)
+        self.tracks.get(window).map(Track::value)
     }
 
     pub(crate) fn forget(&mut self, window: WindowId) {
-        self.tracks.remove(&window);
+        self.tracks.remove(window);
     }
 }

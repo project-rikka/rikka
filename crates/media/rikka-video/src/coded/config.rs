@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use crate::encode::{
-    EncodeSpeed, EncoderChoice, Feed, KeyframeSpacing, Latency, ParameterSets, RateControl, Spec,
-    VideoCodec,
+    Delivery, EncodeSpeed, EncoderChoice, Feed, KeyframeSpacing, Latency, ParameterSets,
+    RateControl, Spec, VideoCodec,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +26,7 @@ impl PacketConfig {
                 feed: Feed::Memory,
                 parameter_sets: ParameterSets::OutOfBand,
                 latency: Latency::Immediate,
+                delivery: Delivery::Immediate,
             },
         }
     }
@@ -73,6 +74,10 @@ impl PacketConfig {
 
     pub fn parameter_sets(self, parameter_sets: ParameterSets) -> PacketConfig {
         self.with(|spec| spec.parameter_sets = parameter_sets)
+    }
+
+    pub fn pipelined(self) -> PacketConfig {
+        self.with(|spec| spec.delivery = Delivery::Pipelined)
     }
 
     pub(crate) fn spec(self) -> Spec {

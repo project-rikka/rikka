@@ -25,6 +25,7 @@ impl RigidWorld {
         if record.constraint_removed > 0 && record.bodies.count > 1 {
             return;
         }
+        self.islands.unpoke(island);
         let sleep = self.sets.allocate_sleeping();
         let mut body = record.bodies.head;
         while body != NONE {

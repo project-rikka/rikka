@@ -9,7 +9,7 @@ use crate::layout::paragraph_layout::ParagraphLayout;
 use crate::layout::params::LayoutParams;
 use crate::layout::pieces::{Pieces, TabAdvance};
 use crate::layout::plan::{Piece, RowPlan, Source};
-use crate::shaping::{GlyphColumns, Shaped, ShapedParagraph};
+use crate::shaping::{GlyphColumns, Shaped, ShapedGlyph, ShapedParagraph};
 
 #[derive(Default)]
 struct Scratch {
@@ -61,6 +61,13 @@ impl Scratch {
             .width
             .filter(|width| width.is_finite())
             .unwrap_or(widest);
+        let emitted: usize = self
+            .plans
+            .iter()
+            .flat_map(|plan| &self.pieces[plan.pieces.start as usize..plan.pieces.end as usize])
+            .map(|piece| piece.glyph_range().len())
+            .sum();
+        out.glyphs.begin(emitted);
         let mut emitter = Emitter {
             shaped,
             params,
@@ -73,6 +80,7 @@ impl Scratch {
         };
         let mut output = RowOutput {
             rows: &mut out.rows,
+            runs: &mut out.runs,
             glyphs: &mut out.glyphs,
             decorations: &mut out.decorations,
         };
@@ -155,7 +163,15 @@ impl Scratch {
             if let Some((face, ellipsis)) = ellipsis {
                 let first = self.fragments.len();
                 for glyph in ellipsis.glyphs.iter() {
-                    self.fragments.push_ellipsis_glyph(glyph, cut.end);
+                    self.fragments.push(ShapedGlyph {
+                        id: glyph.id,
+                        advance: glyph.advance,
+                        x_offset: glyph.x_offset,
+                        y_offset: glyph.y_offset,
+                        cluster: cut.end,
+                        cluster_end: cut.end,
+                        flags: 0,
+                    });
                 }
                 self.pieces.push(Piece {
                     source: Source::Fragment,
@@ -166,6 +182,7 @@ impl Scratch {
                     script: rikka_text_unicode::Script::Common,
                     hanging: false,
                     width: ellipsis_width,
+                    tabs: 0..0,
                 });
                 range.end = self.pieces.len() as u32;
             }

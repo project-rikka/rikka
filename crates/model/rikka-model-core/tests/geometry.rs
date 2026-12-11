@@ -2,7 +2,7 @@ use rikka_model_core::glam::{Mat4, Quat, Vec3, Vec4};
 use rikka_model_core::{
     Animation, Camera, Channel, CoordinateSystem, Corner, Curve, Light, LightKind, MaterialId,
     Mesh, MeshAssembler, MeshId, Model, ModelBuilder, MorphTarget, Node, Projection, Repeats, Skin,
-    Track, Transform, Vertices, convert_coordinates,
+    Track, Transform, Vertices, convert_coordinates, polygon::Triangulator,
 };
 
 use crate::support::triangle;
@@ -281,6 +281,49 @@ fn smoothed_normals_weld_split_corners() {
             "corner {position} should point along its diagonal, got {normal}"
         );
     }
+}
+
+#[test]
+fn reused_triangulator_matches_fresh_runs() {
+    let flat = |points: &[[f32; 2]]| -> Vec<Vec3> {
+        points.iter().map(|&[x, y]| Vec3::new(x, y, 0.0)).collect()
+    };
+    let notched = flat(&[
+        [0.0, 0.0],
+        [2.0, 0.0],
+        [2.0, 1.0],
+        [1.0, 1.0],
+        [1.0, 2.0],
+        [0.0, 2.0],
+    ]);
+    let standing: Vec<Vec3> = (0..7)
+        .map(|corner| {
+            let angle = corner as f32 * std::f32::consts::TAU / 7.0;
+            Vec3::new(0.0, angle.cos(), angle.sin() * (1.0 + (corner % 2) as f32))
+        })
+        .collect();
+    let polygons = [
+        notched.clone(),
+        flat(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]),
+        standing,
+        flat(&[[0.0, 0.0], [1.0, 0.0]]),
+        notched.clone(),
+    ];
+    let mut reused = Triangulator::new();
+    for points in &polygons {
+        let fresh = Triangulator::new().triangulate(points).to_vec();
+        assert_eq!(reused.triangulate(points), fresh.as_slice());
+        assert_eq!(fresh.len(), points.len().saturating_sub(2));
+    }
+    let area: f32 = reused
+        .triangulate(&notched)
+        .iter()
+        .map(|&[a, b, c]| {
+            let [a, b, c] = [a, b, c].map(|corner| notched[corner as usize]);
+            (b - a).cross(c - a).length() * 0.5
+        })
+        .sum();
+    assert_eq!(area, 3.0);
 }
 
 #[test]

@@ -20,6 +20,8 @@ pub enum Error {
     Overflow(u64),
     #[error("frame {0} is no longer held as a reference")]
     Evicted(u32),
+    #[error("frame {0} was not submitted to this encoder or was already collected")]
+    Collected(u32),
 }
 
 impl From<rikka_dmabuf_convert::Error> for Error {

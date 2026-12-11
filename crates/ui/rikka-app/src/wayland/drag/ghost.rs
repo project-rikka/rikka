@@ -72,7 +72,7 @@ impl Ghost {
     }
 
     pub(crate) fn settle_pictures(&mut self) {
-        self.resources.shown(self.ui.shown_images());
+        self.resources.show(std::iter::once(&self.ui));
         if !self.resources.wants_commit() {
             return;
         }

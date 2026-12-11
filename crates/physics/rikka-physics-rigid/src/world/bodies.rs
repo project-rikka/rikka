@@ -254,16 +254,14 @@ impl RigidWorld {
         if set >= FIRST_SLEEPING_SET {
             self.wake_set(set);
         }
-        let island = self.bodies.get(body).island;
+        if !self.config.sleeping {
+            return;
+        }
         let record = self.bodies.get_mut(body);
         record.sleep_time = 0.0;
+        let island = record.island;
         if island != NONE {
-            let mut key = self.islands.get(island).bodies.head;
-            while key != NONE {
-                let member = self.bodies.get_mut(key);
-                member.sleep_time = 0.0;
-                key = member.island_next;
-            }
+            self.islands.poke(island);
         }
     }
 

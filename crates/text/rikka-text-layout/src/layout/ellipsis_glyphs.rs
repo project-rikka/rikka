@@ -14,19 +14,21 @@ fn shape_ellipsis(face: &FaceInstance) -> Option<EllipsisGlyphs> {
     let text = ELLIPSIS_TEXTS
         .into_iter()
         .find(|text| text.chars().all(|character| face.maps(character)))?;
-    let mut columns = GlyphColumns::default();
+    let mut shaped = GlyphColumns::default();
     shape_run(
         &RunRequest {
             text,
             range: 0..text.len(),
+            analysis: None,
             face,
             script: Script::Common,
             rtl: false,
             context: Context::FULL,
             features: Features::default(),
         },
-        &mut columns,
+        &mut shaped,
     );
+    let columns = shaped.columns();
     let glyphs: Box<[EllipsisGlyph]> = (0..columns.len())
         .map(|index| EllipsisGlyph {
             id: columns.ids[index],

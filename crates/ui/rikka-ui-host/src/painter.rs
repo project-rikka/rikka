@@ -1,7 +1,7 @@
 use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -36,6 +36,22 @@ pub(crate) struct PaintResult<K, W> {
     pub(crate) settling: bool,
 }
 
+enum Painted<K, W> {
+    Done(PaintResult<K, W>),
+    Exited(K),
+}
+
+struct Leaving<K: Clone, W> {
+    key: K,
+    done: Sender<Painted<K, W>>,
+}
+
+impl<K: Clone, W> Drop for Leaving<K, W> {
+    fn drop(&mut self) {
+        let _ = self.done.send(Painted::Exited(self.key.clone()));
+    }
+}
+
 struct Hand<W> {
     orders: Sender<Order<W>>,
     returned: Receiver<Box<SceneFrame>>,
@@ -58,15 +74,15 @@ pub(crate) struct Painter<K, W> {
     renderer: Arc<Mutex<Renderer>>,
     uploads: Uploads,
     hands: FxHashMap<K, Hand<W>>,
-    done: Sender<PaintResult<K, W>>,
-    painted: Receiver<PaintResult<K, W>>,
+    done: Sender<Painted<K, W>>,
+    painted: Receiver<Painted<K, W>>,
     wake: Option<Waking>,
     parting: Vec<JoinHandle<()>>,
 }
 
 impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
     pub(crate) fn start(renderer: Renderer, wake: Option<Waking>) -> Painter<K, W> {
-        let (done, painted) = channel::<PaintResult<K, W>>();
+        let (done, painted) = channel::<Painted<K, W>>();
         Painter {
             uploads: renderer.uploads(),
             renderer: Arc::new(Mutex::new(renderer)),
@@ -144,13 +160,14 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
         let thread = std::thread::Builder::new()
             .name(String::from("rikka-ui-painter"))
             .spawn(move || {
+                let leaving = Leaving { key: named, done };
                 let preparer = renderer.lock().preparer();
                 paint(Painting {
-                    key: named,
+                    key: leaving.key.clone(),
                     renderer: &renderer,
                     preparer,
                     receiver: &receiver,
-                    done: &done,
+                    done: &leaving.done,
                     spent,
                     wake: wake.as_ref(),
                     closing: &mine,
@@ -182,31 +199,30 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
     }
 
     pub(crate) fn next_painted(&self, while_painting: &K) -> Option<PaintResult<K, W>> {
+        if self
+            .hands
+            .get(while_painting)
+            .is_none_or(|hand| hand.thread.is_finished())
+        {
+            return None;
+        }
         loop {
-            match self.painted.recv_timeout(SLICE) {
-                Ok(one) => return Some(one),
-                Err(RecvTimeoutError::Disconnected) => return None,
-                Err(RecvTimeoutError::Timeout) => {
-                    let painting = self
-                        .hands
-                        .get(while_painting)
-                        .is_some_and(|hand| !hand.thread.is_finished());
-                    if !painting {
-                        return None;
-                    }
-                }
+            match self.painted.recv().ok()? {
+                Painted::Done(one) => return Some(one),
+                Painted::Exited(key) if key == *while_painting => return None,
+                Painted::Exited(_) => {}
             }
         }
     }
 
     pub(crate) fn take_painted(&self) -> Vec<PaintResult<K, W>> {
-        let mut painted = Vec::new();
-        loop {
-            match self.painted.try_recv() {
-                Ok(one) => painted.push(one),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return painted,
-            }
-        }
+        self.painted
+            .try_iter()
+            .filter_map(|painted| match painted {
+                Painted::Done(one) => Some(one),
+                Painted::Exited(_) => None,
+            })
+            .collect()
     }
 
     fn reap(&mut self) {
@@ -240,7 +256,7 @@ struct Painting<'a, K, W> {
     renderer: &'a Mutex<Renderer>,
     preparer: Preparer,
     receiver: &'a Receiver<Order<W>>,
-    done: &'a Sender<PaintResult<K, W>>,
+    done: &'a Sender<Painted<K, W>>,
     spent: Sender<Box<SceneFrame>>,
     wake: Option<&'a Waking>,
     closing: &'a AtomicBool,
@@ -286,13 +302,13 @@ fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
         if recorded.as_ref().is_some_and(Recorded::is_presentable) {
             drew = Some(Instant::now());
         }
-        let sent = painting.done.send(PaintResult {
+        let sent = painting.done.send(Painted::Done(PaintResult {
             key: painting.key.clone(),
             surface: *surface,
             recorded,
             again,
             settling: mirror.is_animating(),
-        });
+        }));
         if sent.is_err() {
             return;
         }

@@ -6,6 +6,7 @@ use rikka_polymesh::{
     UV_SELECT_EDGE, UV_SELECT_FACE, UV_SELECT_VERT, Values, VertexGroup, uv_pin_name,
 };
 
+use crate::data::Influences;
 use crate::error::{Error, Result};
 use crate::ids::{EdgeId, ElementKind, FaceId, LoopId, VertId};
 use crate::mesh::{EditMesh, Flags, KeyBlock};
@@ -452,7 +453,7 @@ impl EditMesh {
 
     fn ensure_weights(&mut self) {
         if self.vert_data.weights.is_none() {
-            self.vert_data.weights = Some(vec![Vec::new(); self.verts.capacity()]);
+            self.vert_data.weights = Some(vec![Influences::new(); self.verts.capacity()]);
         }
     }
 

@@ -5,7 +5,7 @@ use smallvec::SmallVec;
 use crate::layout::breaking::{widest_cluster, widest_segment};
 use crate::layout::decoration::Decoration;
 use crate::layout::engine::layout_into;
-use crate::layout::glyph::Glyph;
+use crate::layout::glyph::{GlyphRun, GlyphStore, Glyphs};
 use crate::layout::params::{LayoutParams, Wrap};
 use crate::layout::row::Row;
 use crate::shaping::ShapedParagraph;
@@ -15,7 +15,8 @@ pub struct ParagraphLayout {
     pub(crate) paragraph: ShapedParagraph,
     pub(crate) params: LayoutParams,
     pub(crate) rows: SmallVec<[Row; 1]>,
-    pub(crate) glyphs: Vec<Glyph>,
+    pub(crate) runs: SmallVec<[GlyphRun; 1]>,
+    pub(crate) glyphs: GlyphStore,
     pub(crate) decorations: Vec<Decoration>,
     pub(crate) width: f32,
 }
@@ -26,7 +27,8 @@ impl ParagraphLayout {
             paragraph: ShapedParagraph::empty(),
             params: LayoutParams::new(0.0, 0.0),
             rows: SmallVec::new(),
-            glyphs: Vec::new(),
+            runs: SmallVec::new(),
+            glyphs: GlyphStore::default(),
             decorations: Vec::new(),
             width: 0.0,
         }
@@ -38,6 +40,7 @@ impl ParagraphLayout {
         }
         self.params = params;
         self.rows.clear();
+        self.runs.clear();
         self.glyphs.clear();
         self.decorations.clear();
         self.width = 0.0;
@@ -59,16 +62,28 @@ impl ParagraphLayout {
         &self.rows
     }
 
-    pub fn glyphs(&self, row: &Row) -> &[Glyph] {
-        &self.glyphs[row.glyph_range()]
+    pub fn runs(&self, row: &Row) -> &[GlyphRun] {
+        &self.runs[row.run_range()]
+    }
+
+    pub fn glyphs(&self, run: &GlyphRun) -> Glyphs<'_> {
+        self.glyphs.slice(run.glyph_range())
+    }
+
+    pub fn row_glyphs(&self, row: &Row) -> Glyphs<'_> {
+        self.glyphs.slice(row.glyph_range())
     }
 
     pub fn decorations(&self, row: &Row) -> &[Decoration] {
         &self.decorations[row.decoration_range()]
     }
 
-    pub fn all_glyphs(&self) -> &[Glyph] {
-        &self.glyphs
+    pub fn all_runs(&self) -> &[GlyphRun] {
+        &self.runs
+    }
+
+    pub fn all_glyphs(&self) -> Glyphs<'_> {
+        self.glyphs.slice(0..self.glyphs.len())
     }
 
     pub fn rows_between(&self, top: f32, bottom: f32) -> &[Row] {
@@ -107,7 +122,12 @@ impl ParagraphLayout {
             true => self.rows.capacity() * size_of::<Row>(),
             false => 0,
         };
-        rows + self.glyphs.capacity() * size_of::<Glyph>()
+        let runs = match self.runs.spilled() {
+            true => self.runs.capacity() * size_of::<GlyphRun>(),
+            false => 0,
+        };
+        rows + runs
+            + self.glyphs.heap_bytes()
             + self.decorations.capacity() * size_of::<Decoration>()
     }
 }

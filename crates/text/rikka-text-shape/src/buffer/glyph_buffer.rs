@@ -1,5 +1,5 @@
 use rikka_text_font::OutlineScratch;
-use rikka_text_unicode::Script;
+use rikka_text_unicode::{Character, Properties, Script};
 
 use crate::buffer::glyph_info::GlyphInfo;
 use crate::buffer::glyph_position::GlyphPosition;
@@ -21,6 +21,7 @@ pub struct Buffer {
     pub(crate) info: Vec<GlyphInfo>,
     pub(crate) pos: Vec<GlyphPosition>,
     pub(crate) out: Vec<GlyphInfo>,
+    pub(crate) properties: Vec<Properties>,
     pub(crate) len: usize,
     pub(crate) idx: usize,
     pub(crate) out_len: usize,
@@ -54,6 +55,7 @@ impl Buffer {
             info: Vec::new(),
             pos: Vec::new(),
             out: Vec::new(),
+            properties: Vec::new(),
             len: 0,
             idx: 0,
             out_len: 0,
@@ -77,6 +79,7 @@ impl Buffer {
     }
 
     pub fn clear(&mut self) {
+        self.properties.clear();
         self.len = 0;
         self.idx = 0;
         self.out_len = 0;
@@ -99,6 +102,22 @@ impl Buffer {
         if self.ensure(self.len + 1) {
             self.info[self.len] = GlyphInfo::new(character as u32, cluster);
             self.len += 1;
+        }
+    }
+
+    pub fn push_characters(&mut self, characters: &[Character]) {
+        self.start_text();
+        let known = self.properties.len() == self.len;
+        if !self.ensure(self.len + characters.len()) {
+            return;
+        }
+        for character in characters {
+            self.info[self.len] = GlyphInfo::new(character.value as u32, character.offset);
+            self.len += 1;
+        }
+        if known {
+            self.properties
+                .extend(characters.iter().map(|character| character.properties));
         }
     }
 

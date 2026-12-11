@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use crate::atomic::AtomicF32;
 use crate::buffered::BufferedSource;
-use crate::frame::{Frame, MAX_CHANNELS};
 use crate::gains::{BlockGains, Fold};
 use crate::listeners::Listeners;
 use crate::play_params::PlayParams;
+use crate::step::Step;
 use crate::stream::StreamSource;
 use crate::time::{duration_to_frames, frames_to_duration};
 
@@ -191,6 +191,7 @@ impl Voice {
         mix: &mut [f32],
         out_channels: usize,
         output_rate: u32,
+        block: &mut [f32],
     ) -> VoiceStatus {
         let frames = mix.len() / out_channels;
 
@@ -227,27 +228,24 @@ impl Voice {
             };
         }
 
-        let step = speed * f64::from(self.source_rate) / f64::from(output_rate);
-        let destination = &mut mix[..frames * out_channels];
+        let step = Step::from_ratio(speed * f64::from(self.source_rate) / f64::from(output_rate));
+        let source = &mut block[..frames * source_channels];
+        let produced = match &mut self.source {
+            VoiceSource::Buffered(buffered) => buffered.fill(step, looping, source),
+            VoiceSource::Stream(stream) => stream.fill(step, source),
+        };
+        let source_ended = produced < frames && matches!(self.source, VoiceSource::Buffered(_));
 
-        let fold = Fold::select(source_channels, out_channels);
         let mut gains = self.gains;
         let gain_step = gains.step_towards(&target, frames);
-        let mut sample: Frame = [0.0; MAX_CHANNELS];
-
-        let mut source_ended = false;
-        for out_frame in destination.chunks_exact_mut(out_channels) {
-            let have_frame = match &mut self.source {
-                VoiceSource::Buffered(buffered) => buffered.read(step, looping, &mut sample),
-                VoiceSource::Stream(stream) => stream.read(step, &mut sample),
-            };
-            if !have_frame {
-                source_ended = matches!(self.source, VoiceSource::Buffered(_));
-                break;
-            }
-            gains.advance(&gain_step);
-            gains.mix_frame(out_frame, &sample, source_channels, fold);
-        }
+        gains.mix_block(
+            &gain_step,
+            Fold::select(source_channels, out_channels),
+            &source[..produced * source_channels],
+            source_channels,
+            &mut mix[..produced * out_channels],
+            out_channels,
+        );
         self.gains = target;
 
         self.publish_position();

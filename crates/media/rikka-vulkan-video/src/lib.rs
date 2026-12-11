@@ -7,11 +7,12 @@ mod picture;
 mod profile;
 mod ring;
 mod session;
+mod slot;
 mod syntax;
 
 use std::fmt;
 
-pub use encoder::{Encoded, Encoder, EncoderBuilder, Quality, Rate, Request};
+pub use encoder::{Encoded, Encoder, EncoderBuilder, Pending, Quality, Rate, Request};
 pub use error::{Error, Result};
 pub use rikka_dmabuf_convert::Imported;
 

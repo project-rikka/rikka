@@ -14,7 +14,7 @@ mod row;
 mod tabs;
 
 pub use decoration::{Decoration, DecorationKind};
-pub use glyph::Glyph;
+pub use glyph::{Glyph, GlyphRun, Glyphs};
 pub use paragraph_layout::ParagraphLayout;
 pub use params::{Align, LayoutParams, Wrap};
 pub use row::Row;

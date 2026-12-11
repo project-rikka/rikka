@@ -9,7 +9,7 @@ use animator_wind::WindMotion;
 use rikka_model::glam::Mat4;
 use rikka_model_gpu::{GpuModel, Prepared, UploadOptions};
 use rikka_physics::{Bake, FigureKey, Playback, ProgressCallback, SceneFrame, SceneSource};
-use rikka_renderer::{Renderer, Uploads};
+use rikka_renderer::{Gpu, Renderer, Uploads};
 use rikka_renderer_3d::{Camera, DEFAULT_LAYERS, DEFAULT_LIGHT_CHANNELS, Frame, Outline};
 use rikka_types::PixelSize;
 use rikka_viewport::SceneCtx;
@@ -31,6 +31,35 @@ pub(crate) const FIGURE_LAYERS: u32 = DEFAULT_LAYERS | animator_look::FIGURE_LAY
 
 fn figure_channel(at: usize) -> u32 {
     1 << (1 + at % FIGURE_CHANNELS)
+}
+
+pub struct Draft {
+    input: Input,
+    now: Instant,
+    size: PixelSize,
+    aspect: f32,
+    uploads: Uploads,
+    staged: Staged,
+}
+
+enum Staged {
+    Deferred,
+    Posed(Box<Posed>),
+    Idle,
+}
+
+struct Posed {
+    camera: Camera,
+    time: f32,
+    poured: Option<SceneFrame>,
+}
+
+impl std::fmt::Debug for Draft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Draft")
+            .field("size", &self.size)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -268,42 +297,76 @@ impl Render {
         }
     }
 
-    pub(super) fn draw(
-        &mut self,
-        mut input: Input,
-        ctx: SceneCtx<'_>,
-        now: Instant,
-    ) -> (Option<Frame>, Published) {
-        let SceneCtx {
-            renderer,
-            width,
-            height,
-        } = ctx;
-        let uploads = renderer.uploads();
+    pub(super) fn draft(&mut self, mut input: Input, ctx: SceneCtx<'_>, now: Instant) -> Draft {
         self.sync(&mut input);
-        let input = input;
+        let size = PixelSize::new(ctx.width, ctx.height);
+        let aspect = ctx.aspect();
+        let staged = match self.awaits_upload(&input.scene) || !self.captures.is_empty() {
+            true => Staged::Deferred,
+            false if self.pacer.is_due(now) => self
+                .pose(&input, ctx.gpu, size, aspect, now)
+                .map_or(Staged::Idle, |posed| Staged::Posed(Box::new(posed))),
+            false => Staged::Idle,
+        };
+        Draft {
+            input,
+            now,
+            size,
+            aspect,
+            uploads: ctx.uploads.clone(),
+            staged,
+        }
+    }
+
+    pub(super) fn record(
+        &mut self,
+        draft: Draft,
+        renderer: &mut Renderer,
+    ) -> (Option<Frame>, Published) {
+        let Draft {
+            input,
+            now,
+            size,
+            aspect,
+            uploads,
+            staged,
+        } = draft;
         self.upload(renderer, &input.scene);
-        self.render_captures(renderer, &input.scene);
-        let mut frame = None;
-        if self.pacer.is_due(now) {
-            frame = self.build(
-                &input,
-                SceneCtx {
-                    renderer,
-                    width,
-                    height,
-                },
-                now,
-            );
-            if frame.is_some() {
-                self.pacer.drew(now);
+        let posed = match staged {
+            Staged::Deferred => {
+                self.render_captures(renderer, &input.scene);
+                match self.pacer.is_due(now) {
+                    true => self.pose(&input, renderer.gpu(), size, aspect, now),
+                    false => None,
+                }
             }
+            Staged::Posed(posed) => Some(*posed),
+            Staged::Idle => None,
+        };
+        let frame = posed.map(|posed| self.finish(renderer, &input.scene, posed));
+        if frame.is_some() {
+            self.pacer.drew(now);
         }
         if input.wants_snapshot {
             self.snapshot_cloth();
         }
         let drew = frame.is_some();
         (frame, self.published(&input, now, drew, uploads))
+    }
+
+    fn awaits_upload(&self, scene: &Scene) -> bool {
+        let figures = scene.members.iter().any(|member| {
+            !self.gpus.contains_key(&member.id)
+                && !self.unloadable.contains(&member.id)
+                && self.prepared.contains_key(&member.id)
+        });
+        let props = scene.props.iter().any(|member| {
+            let id = member.id();
+            !self.prop_gpus.contains_key(&id)
+                && !self.unloadable_props.contains(&id)
+                && self.prop_prepared.contains_key(&id)
+        });
+        figures || props
     }
 
     fn published(
@@ -363,15 +426,15 @@ impl Render {
         }
     }
 
-    fn build(&mut self, input: &Input, ctx: SceneCtx<'_>, now: Instant) -> Option<Frame> {
-        let aspect = ctx.aspect();
-        let SceneCtx {
-            renderer,
-            width,
-            height,
-        } = ctx;
+    fn pose(
+        &mut self,
+        input: &Input,
+        gpu: &Gpu,
+        size: PixelSize,
+        aspect: f32,
+        now: Instant,
+    ) -> Option<Posed> {
         let scene = &input.scene;
-        let size = PixelSize::new(width, height);
         if self.size != size {
             self.size = size;
             self.dirty = true;
@@ -388,7 +451,7 @@ impl Render {
         }
         let estimated = self.actors.iter().any(Actor::is_estimated);
         if moved || estimated || self.simulation.is_restless() {
-            self.step_physics(renderer, scene, time, running, now);
+            self.step_physics(gpu, scene, time, running, now);
             self.posed_at = Some(time);
             self.dirty = true;
         }
@@ -414,8 +477,22 @@ impl Render {
             self.project_wind(scene, camera.view_projection(), shot.focus(mount), time);
         self.outputs.paint_surface =
             self.paint_surface_at(scene, camera.view_projection(), camera.position());
+        let poured = self.pour(gpu, time);
+        Some(Posed {
+            camera,
+            time,
+            poured,
+        })
+    }
+
+    fn finish(&mut self, renderer: &mut Renderer, scene: &Scene, posed: Posed) -> Frame {
+        let Posed {
+            camera,
+            time,
+            poured,
+        } = posed;
         let view_projection = camera.view_projection();
-        let mut frame = self.compose(renderer, scene, camera, time);
+        let mut frame = self.dress(renderer, scene, camera, time, poured);
         self.outputs.prop_frame = self.project_prop(scene, view_projection);
         self.hear(scene, camera.view, time);
         self.outputs.speaker_frames = self.project_speakers(scene, view_projection, time);
@@ -433,7 +510,7 @@ impl Render {
             frame.cut();
         }
         self.drawn_at = Some(time);
-        Some(frame)
+        frame
     }
 
     pub(super) fn mount(&self, follow: Option<&Anchor>) -> Option<Mat4> {
@@ -444,11 +521,11 @@ impl Render {
             .bone_frame(&follow.bone)
     }
 
-    pub(super) fn pose_at(&mut self, renderer: &Renderer, scene: &Scene, time: f32) -> f32 {
+    pub(super) fn pose_at(&mut self, gpu: &Gpu, scene: &Scene, time: f32) -> f32 {
         self.request_cloth_assets(scene);
         let mut shown = time;
         for lead_time in self.simulation.lead_in(time, &self.actors) {
-            shown = self.step_physics(renderer, scene, lead_time, true, Instant::now());
+            shown = self.step_physics(gpu, scene, lead_time, true, Instant::now());
         }
         self.posed_at = None;
         shown
@@ -489,7 +566,7 @@ impl Render {
 
     fn step_physics(
         &mut self,
-        renderer: &Renderer,
+        gpu: &Gpu,
         scene: &Scene,
         time: f32,
         running: bool,
@@ -502,9 +579,7 @@ impl Render {
             stepping: !self.cloth_from_liquid(),
             wind: scene.wind_at(time),
         };
-        let output = self
-            .simulation
-            .step(&mut self.actors, renderer.gpu().compute(), input);
+        let output = self.simulation.step(&mut self.actors, gpu.compute(), input);
         if let Some(error) = output.error {
             self.fail(StageError::Physics(error));
         }
@@ -519,8 +594,8 @@ impl Render {
             && !SceneSource::emitters(self.liquid_scene.as_ref()).is_empty()
     }
 
-    fn pour(&mut self, renderer: &Renderer, time: f32) -> Option<SceneFrame> {
-        let compute = renderer.gpu().compute().ok()?;
+    fn pour(&mut self, gpu: &Gpu, time: f32) -> Option<SceneFrame> {
+        let compute = gpu.compute().ok()?;
         let scene_source = self.scene_source();
         match self.liquid.frame(&compute, &scene_source, step_of(time)) {
             Ok(scene_frame) => scene_frame,
@@ -538,12 +613,23 @@ impl Render {
         camera: Camera,
         time: f32,
     ) -> Frame {
+        let poured = self.pour(renderer.gpu(), time);
+        self.dress(renderer, scene, camera, time, poured)
+    }
+
+    fn dress(
+        &mut self,
+        renderer: &mut Renderer,
+        scene: &Scene,
+        camera: Camera,
+        time: f32,
+        scene_frame: Option<SceneFrame>,
+    ) -> Frame {
         let mut frame = Frame::new(camera);
         frame.time(time).outline(Outline {
             enabled: false,
             ..Outline::default()
         });
-        let scene_frame = self.pour(renderer, time);
         self.place_props(scene, time);
         let dressed_props = self.dressed_props();
         let wets = matches!(scene.liquids.settings.wetness, Wetness::On { .. });

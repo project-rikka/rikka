@@ -4,8 +4,8 @@ use glam::{Mat4, Quat, Vec3};
 use rikka_model_core::{Instance, NodeId};
 use rikka_physics_tailor::Airflow;
 use rikka_physics_world::{
-    Axis, Body, BodyId, Capsule, Cuboid, D6, Filter, JointId, Material, Motion, Plane, ShapeDef,
-    Sphere, Transform, World,
+    Axis, AxisMotor, Body, BodyId, Capsule, Cuboid, D6, Filter, JointId, Material, Motion, Plane,
+    ShapeDef, Sphere, Transform, World,
 };
 
 use super::Environment;
@@ -32,6 +32,7 @@ struct Part {
     mass: f32,
     last: Transform,
     next: Transform,
+    held: bool,
 }
 
 impl Part {
@@ -107,6 +108,7 @@ impl RigidDynamics {
                 mass: part.mass,
                 last: rest,
                 next: rest,
+                held: false,
             });
         }
         let mut springs = Vec::new();
@@ -199,17 +201,19 @@ impl RigidDynamics {
             self.gravity = environment.gravity;
         }
         let place = transform_of(instance.transform());
-        let held = |node: Option<NodeId>| node.is_some_and(|node| environment.held.contains(&node));
         let animated = instance.animated_worlds();
         for part in &mut self.parts {
             part.next = part.target(&place, animated);
+            part.held = part
+                .node
+                .is_some_and(|node| environment.held.contains(&node));
         }
         let subtick = f64::from(self.world.tick_rate()).recip();
         let airflow = environment.wind.airflow_at(environment.clock);
         for tick in 1..=SUBTICKS {
-            self.follow(tick as f32 / SUBTICKS as f32, &held)?;
+            self.follow(tick as f32 / SUBTICKS as f32)?;
             self.drive_springs()?;
-            self.blow(&airflow, environment.clock, &held)?;
+            self.blow(&airflow, environment.clock)?;
             self.world.advance(subtick);
         }
         for part in &mut self.parts {
@@ -219,7 +223,7 @@ impl RigidDynamics {
         self.drives.clear();
         for (node, index) in &self.drivers {
             let part = &self.parts[*index];
-            if held(Some(*node)) {
+            if part.held {
                 continue;
             }
             let pose = self.world.latest_pose(part.id)?;
@@ -248,7 +252,7 @@ impl RigidDynamics {
         Ok(())
     }
 
-    fn follow(&mut self, along: f32, held: &impl Fn(Option<NodeId>) -> bool) -> Result<()> {
+    fn follow(&mut self, along: f32) -> Result<()> {
         let ticks_per_second = self.world.tick_rate() as f32;
         for part in &self.parts {
             let target = Transform::new(
@@ -257,7 +261,7 @@ impl RigidDynamics {
             );
             match part.motion {
                 PartMotion::Follow => self.world.move_to(part.id, target)?,
-                _ if held(part.node) => {
+                _ if part.held => {
                     let before = self.world.latest_pose(part.id)?;
                     self.world.set_pose(part.id, target)?;
                     self.world
@@ -295,6 +299,12 @@ impl RigidDynamics {
                 swing_y,
                 twist,
             ];
+            let mut motors = [AxisMotor {
+                axis: Axis::LinearX,
+                velocity: 0.0,
+                max_effort: 0.0,
+            }; 6];
+            let mut count = 0;
             for (index, axis) in Axis::ALL.into_iter().enumerate() {
                 let stiffness = spring.stiffness[index];
                 if stiffness <= 0.0 {
@@ -305,28 +315,25 @@ impl RigidDynamics {
                     true => 1.0,
                     false => self.angular_unit,
                 };
-                self.world.set_joint_motor(
-                    spring.joint,
+                motors[count] = AxisMotor {
                     axis,
-                    -gain * force,
-                    force.abs() * unit,
-                )?;
+                    velocity: -gain * force,
+                    max_effort: force.abs() * unit,
+                };
+                count += 1;
             }
+            self.world
+                .set_joint_motors(spring.joint, &motors[..count])?;
         }
         Ok(())
     }
 
-    fn blow(
-        &mut self,
-        airflow: &Airflow,
-        clock: f64,
-        held: &impl Fn(Option<NodeId>) -> bool,
-    ) -> Result<()> {
+    fn blow(&mut self, airflow: &Airflow, clock: f64) -> Result<()> {
         if airflow.velocity == Vec3::ZERO {
             return Ok(());
         }
         for part in &self.parts {
-            if !part.is_simulated() || held(part.node) {
+            if !part.is_simulated() || part.held {
                 continue;
             }
             let at = self.world.latest_pose(part.id)?.p;

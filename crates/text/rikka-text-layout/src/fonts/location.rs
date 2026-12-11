@@ -1,52 +1,59 @@
 use rikka_sync::RwLock;
-use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::ptr;
 use std::sync::LazyLock;
 
 use rikka_text_font::Location;
+use rustc_hash::FxHashSet;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct LocationId(u32);
+#[derive(Clone, Copy, Debug)]
+pub struct LocationId(&'static Location);
 
-#[derive(Default)]
-struct Interned {
-    locations: Vec<&'static Location>,
-    ids: HashMap<&'static Location, LocationId>,
-}
+static DEFAULT: LazyLock<&'static Location> = LazyLock::new(|| Box::leak(Box::default()));
 
-static INTERNED: LazyLock<RwLock<Interned>> = LazyLock::new(|| {
-    let default: &'static Location = Box::leak(Box::default());
-    RwLock::new(Interned {
-        locations: vec![default],
-        ids: HashMap::from([(default, LocationId::DEFAULT)]),
-    })
-});
+static INTERNED: LazyLock<RwLock<FxHashSet<&'static Location>>> = LazyLock::new(RwLock::default);
 
 impl LocationId {
-    pub const DEFAULT: Self = Self(0);
-
+    #[inline]
     pub fn location(self) -> &'static Location {
-        INTERNED.read().locations[self.0 as usize]
-    }
-
-    pub fn is_default(self) -> bool {
-        self == Self::DEFAULT
+        self.0
     }
 
     pub(crate) fn intern(location: Location) -> Self {
         if location.is_default() {
-            return Self::DEFAULT;
+            return Self::default();
         }
-        if let Some(&id) = INTERNED.read().ids.get(&location) {
-            return id;
+        if let Some(&found) = INTERNED.read().get(&location) {
+            return Self(found);
         }
         let mut interned = INTERNED.write();
-        if let Some(&id) = interned.ids.get(&location) {
-            return id;
+        if let Some(&found) = interned.get(&location) {
+            return Self(found);
         }
-        let id = Self(interned.locations.len() as u32);
         let leaked: &'static Location = Box::leak(Box::new(location));
-        interned.locations.push(leaked);
-        interned.ids.insert(leaked, id);
-        id
+        interned.insert(leaked);
+        Self(leaked)
+    }
+}
+
+impl Default for LocationId {
+    fn default() -> Self {
+        Self(*DEFAULT)
+    }
+}
+
+impl PartialEq for LocationId {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        ptr::eq(self.0, other.0)
+    }
+}
+
+impl Eq for LocationId {}
+
+impl Hash for LocationId {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        ptr::hash(self.0, state);
     }
 }

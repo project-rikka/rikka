@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::frame::{MAX_BLOCK_FRAMES, MAX_CHANNELS};
 use crate::param::Param;
 use crate::ramp::Ramp;
 use crate::voice::{Voice, VoiceStatus};
 
 const MAX_VOICES: usize = 64;
-const MAX_BLOCK_FRAMES: usize = 1024;
 
 pub type Retired = Box<Voice>;
 
@@ -32,6 +32,7 @@ pub struct Mixer {
     master_gain: Ramp,
     channels: usize,
     mix: Vec<f32>,
+    block: Vec<f32>,
     sample_rate: u32,
     silence: Silence,
 }
@@ -55,6 +56,7 @@ impl Mixer {
             master_gain: Ramp::default(),
             channels: usize::from(channels),
             mix: vec![0.0; block],
+            block: vec![0.0; MAX_BLOCK_FRAMES * MAX_CHANNELS],
             sample_rate,
             silence,
         }
@@ -91,7 +93,7 @@ impl Mixer {
 
         for slot in &mut self.voices {
             let Some(voice) = slot.as_mut() else { continue };
-            let status = voice.render(mix, self.channels, self.sample_rate);
+            let status = voice.render(mix, self.channels, self.sample_rate, &mut self.block);
             if let VoiceStatus::Finished = status
                 && let Some(reservation) = self.retired.reserve()
                 && let Some(voice) = slot.take()

@@ -40,6 +40,8 @@ pub struct ImageCache {
     in_flight: Vec<SourceKey>,
     backlog: bool,
     tick: u64,
+    showing: u64,
+    touched: bool,
     off_screen: usize,
     failures: usize,
     swept: Instant,
@@ -55,6 +57,7 @@ struct Entry {
     bytes: usize,
     last_used: u64,
     shown: bool,
+    showing: u64,
     asked: ColorScheme,
     follows_scheme: bool,
     stale: Option<Uploaded>,
@@ -206,6 +209,8 @@ impl ImageCache {
             in_flight: Vec::new(),
             backlog: false,
             tick: 0,
+            showing: 0,
+            touched: false,
             off_screen,
             failures: 0,
             swept: Instant::now(),
@@ -221,20 +226,30 @@ impl ImageCache {
     }
 
     pub fn shown<'a>(&mut self, drawn: impl Iterator<Item = &'a SourceKey>) {
-        for entry in self.entries.values_mut() {
-            entry.shown = false;
-        }
-        let tick = self.tick;
+        self.touched = false;
+        self.showing += 1;
+        let showing = self.showing;
         for key in drawn {
-            let Some(entry) = self.entries.get_mut(key) else {
-                continue;
-            };
-            entry.shown = true;
-            entry.last_used = tick;
-            if let State::Failed { at } = &mut entry.state {
-                *at = Instant::now();
+            if let Some(entry) = self.entries.get_mut(key) {
+                entry.showing = showing;
             }
         }
+        let tick = self.tick;
+        let now = Instant::now();
+        for entry in self.entries.values_mut() {
+            let shown = entry.showing == showing;
+            if shown || entry.shown {
+                entry.last_used = tick;
+            }
+            if let (State::Failed { at }, true) = (&mut entry.state, entry.shown) {
+                *at = now;
+            }
+            entry.shown = shown;
+        }
+    }
+
+    pub(crate) fn is_touched(&self) -> bool {
+        self.touched
     }
 
     pub fn commit(
@@ -593,6 +608,7 @@ impl ImageCache {
             entries,
             in_flight,
             tick,
+            touched,
             failures,
             uploads,
             scheme,
@@ -622,7 +638,8 @@ impl ImageCache {
                     state,
                     bytes,
                     last_used: *tick,
-                    shown: true,
+                    shown: false,
+                    showing: 0,
                     asked: *scheme,
                     follows_scheme: false,
                     stale: None,
@@ -630,6 +647,7 @@ impl ImageCache {
             }
         };
         entry.last_used = *tick;
+        *touched |= !entry.shown;
         entry.shown = true;
         if entry.follows_scheme && entry.asked != *scheme && matches!(entry.state, State::Ready(_))
         {

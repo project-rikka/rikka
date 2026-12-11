@@ -34,10 +34,10 @@ pub use rikka_physics_geometry::{
 };
 pub use rikka_physics_math::{Aabb, Mat3, Plane, Quat, Simd, Transform, Vec2, Vec3, Vec4};
 pub use rikka_physics_rigid::{
-    Axes, Axis, AxisLocks, Body, BodyId, BodyKind, BodyMoveEvent, Character, CharacterContact,
-    ClosestPoint, ContactBeginEvent, ContactData, ContactEndEvent, ContactHitEvent, D6, Distance,
-    Drive, FilterJoint, Ground, HumanBone, Joint, JointDef, JointEvent, JointEventKind, JointId,
-    JointType, Motion, Motor, Parallel, Prismatic, Ragdoll, RagdollBodies, RayHit, Revolute,
-    SensorBeginEvent, SensorEndEvent, ShapeDef, ShapeId, ShapeQuery, Spherical, Spring,
-    SpringDamping, SpringStiffness, Weld, Wheel,
+    Axes, Axis, AxisLocks, AxisMotor, Body, BodyId, BodyKind, BodyMoveEvent, Character,
+    CharacterContact, ClosestPoint, ContactBeginEvent, ContactData, ContactEndEvent,
+    ContactHitEvent, D6, Distance, Drive, FilterJoint, Ground, HumanBone, Joint, JointDef,
+    JointEvent, JointEventKind, JointId, JointType, Motion, Motor, Parallel, Prismatic, Ragdoll,
+    RagdollBodies, RayHit, Revolute, SensorBeginEvent, SensorEndEvent, ShapeDef, ShapeId,
+    ShapeQuery, Spherical, Spring, SpringDamping, SpringStiffness, Weld, Wheel,
 };

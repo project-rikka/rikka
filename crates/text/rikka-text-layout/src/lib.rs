@@ -10,7 +10,8 @@ pub use editing::{
 };
 pub use fonts::LocationId;
 pub use layout::{
-    Align, Decoration, DecorationKind, Glyph, LayoutParams, ParagraphLayout, Row, Wrap,
+    Align, Decoration, DecorationKind, Glyph, GlyphRun, Glyphs, LayoutParams, ParagraphLayout, Row,
+    Wrap,
 };
 pub use rikka_text_catalog::{FaceId, Family, FontStyle, Weight, Width};
 pub use rikka_text_font::Synthesis;

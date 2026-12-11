@@ -1,4 +1,5 @@
 use rikka_model_core::Model;
+use rustc_hash::FxHashMap;
 
 use super::super::pmx::Pmx;
 use super::super::runtime::Puppet;
@@ -24,6 +25,12 @@ impl Vmd {
         let Some(pmx) = model.extensions.get::<Pmx>() else {
             return VmdSwitches::default();
         };
+        let mut reachers: FxHashMap<&str, usize> = FxHashMap::default();
+        for (index, bone) in pmx.bones.iter().enumerate() {
+            if bone.ik.is_some() {
+                reachers.entry(bone.name.as_str()).or_insert(index);
+            }
+        }
         let mut frames: Vec<Switched> = self
             .properties
             .iter()
@@ -33,13 +40,7 @@ impl Vmd {
                 reaching: frame
                     .ik
                     .iter()
-                    .filter_map(|(name, reaching)| {
-                        let bone = pmx
-                            .bones
-                            .iter()
-                            .position(|bone| bone.name == *name && bone.ik.is_some())?;
-                        Some((bone, *reaching))
-                    })
+                    .filter_map(|(name, reaching)| Some((*reachers.get(name.as_str())?, *reaching)))
                     .collect(),
             })
             .collect();

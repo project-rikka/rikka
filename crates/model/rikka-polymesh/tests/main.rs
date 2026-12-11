@@ -7,3 +7,4 @@ mod normals;
 mod support;
 mod triangulation;
 mod validation;
+mod weights;

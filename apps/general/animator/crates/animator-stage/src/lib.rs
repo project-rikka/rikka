@@ -39,11 +39,11 @@ use rikka_model::{Bounds, MaterialId};
 use rikka_model_gpu::Prepared;
 use rikka_physics::Progress;
 use rikka_physics_tailor::Quality;
-use rikka_renderer::Uploads;
+use rikka_renderer::{Renderer, Uploads};
 use rikka_sync::Mutex;
 use rikka_types::PixelSize;
 use rikka_ui::Watchers;
-use rikka_viewport::SceneCtx;
+use rikka_viewport::{SceneCtx, ViewportScene};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 pub use actor::Projection;
@@ -63,7 +63,7 @@ use pour::CastMember;
 pub use pour::{bake, frame_at_step};
 pub use props::PropFrame;
 pub use recorder::Recorder;
-pub use render::Render;
+pub use render::{Draft, Render};
 pub use rikka_physics::ProgressCallback as Notify;
 use scene::Scene;
 pub use speaker::SpeakerFrame;
@@ -654,17 +654,40 @@ impl Stage {
     }
 }
 
-pub fn draw(
-    stage: &SharedStage,
-    render: &SharedRender,
-    ctx: SceneCtx<'_>,
-) -> Option<rikka_renderer_3d::Frame> {
-    let now = Instant::now();
-    let mut render = render.lock();
-    let input = stage.lock().take_input(now);
-    let (frame, published) = render.draw(input, ctx, now);
-    stage.lock().publish(published);
-    frame
+#[derive(Debug)]
+pub struct StageScene {
+    stage: SharedStage,
+    render: SharedRender,
+}
+
+impl StageScene {
+    pub fn new(stage: &SharedStage, render: &SharedRender) -> Self {
+        Self {
+            stage: Arc::clone(stage),
+            render: Arc::clone(render),
+        }
+    }
+}
+
+impl ViewportScene for StageScene {
+    type Draft = Draft;
+
+    fn build(&mut self, ctx: SceneCtx<'_>) -> Option<Draft> {
+        let now = Instant::now();
+        let mut render = self.render.lock();
+        let input = self.stage.lock().take_input(now);
+        Some(render.draft(input, ctx, now))
+    }
+
+    fn record(
+        &mut self,
+        draft: Draft,
+        renderer: &mut Renderer,
+    ) -> Option<rikka_renderer_3d::Frame> {
+        let (frame, published) = self.render.lock().record(draft, renderer);
+        self.stage.lock().publish(published);
+        frame
+    }
 }
 
 pub struct Replica {

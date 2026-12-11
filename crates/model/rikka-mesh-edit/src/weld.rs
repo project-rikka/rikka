@@ -328,12 +328,13 @@ impl History {
     }
 
     fn restore(&self, mesh: &mut EditMesh) {
-        mesh.history_clear();
-        for &element in &self.elements {
-            if mesh.contains_element(element) {
-                mesh.history_store(element);
-            }
-        }
+        mesh.history = self
+            .elements
+            .iter()
+            .copied()
+            .filter(|&element| mesh.contains_element(element))
+            .collect();
+        mesh.touch_selection();
         mesh.set_active_face(self.active_face);
     }
 }

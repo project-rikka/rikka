@@ -39,7 +39,8 @@ impl Pan {
             for (slot, value) in scaled.iter_mut().zip(from) {
                 *slot = value * amplitude;
             }
-            self.gains.mix_frame(into, &scaled, self.source, self.fold);
+            self.gains
+                .mix_frame(into, &scaled[..self.source], self.fold);
         }
     }
 }

@@ -1,18 +1,21 @@
 use std::ops::{AddAssign, Range, SubAssign};
 
-use crate::sums::Sums;
+use rikka_sum_tree::SumTree;
 
 const OVERSCAN: f32 = 0.5;
 
 #[derive(Debug, Default)]
 pub(crate) struct Spans {
-    heights: Vec<Option<f32>>,
-    index: Index,
+    bands: SumTree<Weighed>,
     estimate: f32,
     average: f32,
-    measured: f64,
-    counted: usize,
     fixed: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Moved {
+    pub(crate) was: usize,
+    pub(crate) now: usize,
 }
 
 impl Spans {
@@ -20,20 +23,58 @@ impl Spans {
         self.estimate = estimate.max(1.0);
         if self.fixed != fixed {
             self.fixed = fixed;
-            self.heights.clear();
+            self.bands = SumTree::default();
         }
-        if self.heights.len() != count {
-            self.heights.resize(count, None);
-            self.rebuild();
+        let held = self.bands.len();
+        if held != count {
+            match held < count {
+                true => self.bands.splice(held..held, guessed(count - held)),
+                false => self.bands.splice(count..held, []),
+            }
+            self.settle_average();
         }
     }
 
-    pub(crate) fn remap(&mut self, count: usize, from: impl Fn(usize) -> Option<usize>) {
-        let heights = (0..count)
-            .map(|band| from(band).and_then(|was| self.heights.get(was).copied().flatten()))
+    pub(crate) fn remap(
+        &mut self,
+        count: usize,
+        window: &Range<usize>,
+        ends: Option<(Moved, Moved)>,
+        pairs: impl Iterator<Item = Moved>,
+    ) {
+        let carried: Vec<(usize, Weighed)> = pairs
+            .filter_map(|pair| Some((pair.now, self.bands.get(pair.was)?)))
             .collect();
-        self.heights = heights;
-        self.rebuild();
+        match ends {
+            Some((first, last)) => self.shift(count, window, first, last),
+            None => self.bands = guessed(count).collect(),
+        }
+        for (now, band) in carried {
+            self.bands.set(now, band);
+        }
+        self.settle_average();
+    }
+
+    fn shift(&mut self, count: usize, window: &Range<usize>, first: Moved, last: Moved) {
+        let held = self.bands.len();
+        let head = first.now as isize - first.was as isize;
+        let tail = last.now as isize - last.was as isize;
+        let middle_start = (window.start as isize + head).max(0) as usize;
+        let middle_end = ((window.end as isize + tail) as usize).min(count);
+        let kept_end = match middle_end < count {
+            true => (count as isize - tail).clamp(window.end as isize, held as isize) as usize,
+            false => window.end,
+        };
+        let filled = count - middle_end - (kept_end - window.end);
+        self.bands.splice(kept_end..held, guessed(filled));
+        self.bands
+            .splice(window.clone(), guessed(middle_end - middle_start));
+        match head >= 0 {
+            true => self.bands.splice(0..0, guessed(head as usize)),
+            false => self
+                .bands
+                .splice(0..head.unsigned_abs().min(window.start), []),
+        }
     }
 
     pub(crate) fn measures(&self) -> bool {
@@ -44,44 +85,33 @@ impl Spans {
         if !self.measures() {
             return;
         }
-        self.heights.iter_mut().for_each(|height| *height = None);
-        self.rebuild();
+        self.bands = guessed(self.bands.len()).collect();
+        self.settle_average();
     }
+
     pub(crate) fn measured(&mut self, index: usize, height: f32) -> bool {
         if !self.measures() {
             return false;
         }
-        let Some(slot) = self.heights.get_mut(index) else {
-            return false;
-        };
-        if *slot == Some(height) {
-            return false;
-        }
-        let previous = slot.replace(height);
-        match previous {
-            Some(was) => {
-                self.measured += f64::from(height) - f64::from(was);
-                self.index
-                    .measure(index, f64::from(height) - f64::from(was), 0);
+        let measured = Weighed::measured(height);
+        match self.bands.get(index) {
+            Some(band) if band != measured => {
+                self.bands.set(index, measured);
+                self.settle_average();
+                true
             }
-            None => {
-                self.measured += f64::from(height);
-                self.counted += 1;
-                self.index.measure(index, f64::from(height), -1);
-            }
+            _ => false,
         }
-        self.settle_average();
-        true
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.heights.len()
+        self.bands.len()
     }
 
     pub(crate) fn top(&self, index: usize) -> f32 {
         match self.fixed {
             Some(height) => index.min(self.count()) as f32 * height,
-            None => self.index.top(index, f64::from(self.average)) as f32,
+            None => self.bands.before(index).height(f64::from(self.average)) as f32,
         }
     }
 
@@ -121,41 +151,48 @@ impl Spans {
         let last = self.count().saturating_sub(1);
         match self.fixed {
             Some(height) => ((down / height.max(1.0)).floor().max(0.0) as usize).min(last),
-            None => self
-                .index
-                .at(f64::from(down.max(0.0)), f64::from(self.average))
-                .min(last),
+            None => {
+                let (down, average) = (f64::from(down.max(0.0)), f64::from(self.average));
+                let (band, _) = self.bands.find(|above| above.height(average) <= down);
+                band.min(last)
+            }
         }
     }
 
     fn settle_average(&mut self) {
-        if self.counted > 0 {
-            self.average = (self.measured / self.counted as f64) as f32;
+        let total = self.bands.total();
+        let counted = self.bands.len() as i64 - total.guessed;
+        if counted > 0 {
+            self.average = (total.measured / counted as f64) as f32;
         } else if self.average <= 0.0 {
             self.average = self.estimate;
         }
     }
-
-    fn rebuild(&mut self) {
-        self.measured = self
-            .heights
-            .iter()
-            .flatten()
-            .map(|&height| f64::from(height))
-            .sum();
-        self.counted = self.heights.iter().flatten().count();
-        self.settle_average();
-        self.index.rebuild(&self.heights);
-    }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+fn guessed(count: usize) -> impl Iterator<Item = Weighed> {
+    std::iter::repeat_n(Weighed::GUESSED, count)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Weighed {
     measured: f64,
     guessed: i64,
 }
 
 impl Weighed {
+    const GUESSED: Weighed = Weighed {
+        measured: 0.0,
+        guessed: 1,
+    };
+
+    fn measured(height: f32) -> Weighed {
+        Weighed {
+            measured: f64::from(height),
+            guessed: 0,
+        }
+    }
+
     fn height(self, average: f64) -> f64 {
         self.measured + self.guessed as f64 * average
     }
@@ -172,45 +209,5 @@ impl SubAssign for Weighed {
     fn sub_assign(&mut self, other: Weighed) {
         self.measured -= other.measured;
         self.guessed -= other.guessed;
-    }
-}
-
-#[derive(Debug, Default)]
-struct Index {
-    sums: Sums<Weighed>,
-}
-
-impl Index {
-    fn rebuild(&mut self, heights: &[Option<f32>]) {
-        self.sums = Sums::from_values(heights.iter().map(|height| Weighed {
-            measured: height.map_or(0.0, f64::from),
-            guessed: i64::from(height.is_none()),
-        }));
-    }
-
-    fn measure(&mut self, index: usize, height: f64, guessed: i64) {
-        self.sums.add(
-            index,
-            Weighed {
-                measured: height,
-                guessed,
-            },
-        );
-    }
-
-    fn top(&self, index: usize, average: f64) -> f64 {
-        self.sums.before(index).height(average)
-    }
-
-    fn at(&self, down: f64, average: f64) -> usize {
-        let mut left = down;
-        self.sums.find(|span| {
-            let height = span.height(average);
-            let fits = height <= left;
-            if fits {
-                left -= height;
-            }
-            fits
-        })
     }
 }

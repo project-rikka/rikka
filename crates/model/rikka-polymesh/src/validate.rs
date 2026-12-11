@@ -141,8 +141,8 @@ impl Polymesh {
         }
         if groups
             .weights
+            .entries()
             .iter()
-            .flatten()
             .any(|influence| influence.group as usize >= groups.groups.len())
         {
             return invalid("a vertex weight names a missing vertex group".to_owned());
@@ -327,14 +327,20 @@ impl Polymesh {
         let mut repaired = false;
         let groups = &mut self.vertex_groups;
         if groups.has_weights() && groups.weights.len() != points {
-            groups.weights.resize(points, Vec::new());
+            groups.weights.resize(points);
             repaired = true;
         }
         let group_count = groups.groups.len();
-        for influences in &mut groups.weights {
-            let before = influences.len();
-            influences.retain(|influence| (influence.group as usize) < group_count);
-            repaired |= before != influences.len();
+        if groups
+            .weights
+            .entries()
+            .iter()
+            .any(|influence| influence.group as usize >= group_count)
+        {
+            groups.weights.edit_rows(|_, influences| {
+                influences.retain(|influence| (influence.group as usize) < group_count);
+            });
+            repaired = true;
         }
         if groups.active.is_some_and(|active| active >= group_count) {
             groups.active = (group_count > 0).then_some(0);

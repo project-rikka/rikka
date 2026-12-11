@@ -47,7 +47,7 @@ pub(crate) fn build(document: Document, name: &str, generator: Option<String>) -
 }
 
 fn mesh(name: &str, solid: &Solid, painted: Option<[u8; 3]>) -> Mesh {
-    let mut assembler = MeshAssembler::new();
+    let mut assembler = MeshAssembler::with_capacity(solid.facets.len() * 3);
     for facet in &solid.facets {
         let normal = facing(facet);
         let color = painted.map(|unpainted| facet.color.map_or(unpainted, linear_bytes));

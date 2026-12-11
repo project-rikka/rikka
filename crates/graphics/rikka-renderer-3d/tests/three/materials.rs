@@ -3,9 +3,9 @@ use rikka_renderer_3d::Error;
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Mat4, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Background, BuiltinTemplate, Camera, Draw, Frame, MaterialDesc, MaterialId, MaterialState,
-    MaterialTemplate, MeshId, Outline, ParameterError, ShaderCompiler, ToneMapping, Value,
-    Viewport, ViewportConfig,
+    Background, BuiltinTemplate, Camera, Draw, Figure, Frame, MaterialDesc, MaterialId,
+    MaterialState, MaterialTemplate, MeshId, Outline, Overrides, ParameterError, ShaderCompiler,
+    ToneMapping, Value, Viewport, ViewportConfig,
 };
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
@@ -292,6 +292,52 @@ fn reload_keeps_values_and_changes_the_image() {
         template.reload(&compiler, "import rikka;\nstruct Surface {};\n"),
         Err(Error::Slang(_))
     ));
+}
+
+#[test]
+fn figure_overrides_follow_a_template_reload() {
+    let mut renderer = renderer();
+    let compiler = compiler();
+    let template = compiler.template("overridden", GLOW).expect("a template");
+    let desc = MaterialDesc::new(&template)
+        .with("tint", Vec3::new(0.0, 0.0, 1.0))
+        .expect("a blue tint");
+    let material = renderer.three().create_material(desc).expect("a material");
+    let mesh = quad(&mut renderer);
+    let mut view = viewport(&mut renderer);
+    let mut frame = frame();
+    let figure = frame.figure(Figure::new(
+        Overrides::new().with("tint", Vec3::new(1.0, 0.0, 0.0)),
+    ));
+    frame.draw(Draw::new(mesh, material).figure(figure));
+    let before = at(
+        &pixels(&mut renderer, &mut view, &frame),
+        SIZE / 2,
+        SIZE / 2,
+    );
+    assert!(
+        before[0] > 240 && before[2] < 10,
+        "the red override before the reload: {before:?}"
+    );
+
+    template
+        .reload(&compiler, DIMMED)
+        .expect("the new source compiles");
+    let (ready, built) = std::sync::mpsc::channel();
+    template.on_ready(move || ready.send(()).expect("the test waits"));
+    pixels(&mut renderer, &mut view, &frame);
+    built
+        .recv_timeout(PIPELINE_BUILD)
+        .expect("the reloaded template's pipelines are built");
+    let after = at(
+        &pixels(&mut renderer, &mut view, &frame),
+        SIZE / 2,
+        SIZE / 2,
+    );
+    assert!(
+        (100..200).contains(&after[0]) && after[1] < 10 && after[2] < 10,
+        "the red override, dimmed by the reloaded template: {after:?}"
+    );
 }
 
 #[test]

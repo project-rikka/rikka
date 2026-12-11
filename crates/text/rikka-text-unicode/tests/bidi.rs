@@ -1,7 +1,7 @@
 use crate::support::bidi::{parse_levels, parse_order, resolve};
 use crate::support::codepoints::parse_codepoints;
 use rikka_text_unicode::{
-    BaseDirection, Bidi, Level, VisualLine, logical_to_visual, visual_to_logical,
+    BaseDirection, Bidi, Level, TextAnalysis, VisualLine, logical_to_visual, visual_to_logical,
 };
 
 fn representative(class: &str) -> char {
@@ -137,7 +137,9 @@ fn visual_line_reverses_rtl_runs() {
     let mut bidi = Bidi::new();
     let mut line = VisualLine::new();
     let text = "abc \u{05D0}\u{05D1} 12 \u{05D2} def";
-    bidi.analyze(text, BaseDirection::LeftToRight);
+    let mut analysis = TextAnalysis::new();
+    analysis.analyze(text);
+    bidi.analyze(&analysis, BaseDirection::LeftToRight);
     bidi.reorder_line(0..text.len(), &mut line);
     let runs: Vec<(&str, u8)> = line
         .runs()

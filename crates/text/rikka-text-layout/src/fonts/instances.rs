@@ -1,38 +1,58 @@
-use rikka_sync::{Mutex, RwLock};
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use rikka_sync::Mutex;
+use std::sync::{Arc, LazyLock, Weak};
 
+use rikka_cache::Cache;
 use rikka_text_catalog::{FaceId, FaceMatch, catalog};
 use rikka_text_font::{Location, Synthesis, Tag};
+use rustc_hash::FxHashMap;
 
 use crate::fonts::face_instance::FaceInstance;
 use crate::fonts::location::LocationId;
 
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
 const ANY_SIZE: f32 = 0.0;
-const MATCH_CAPACITY: usize = 4096;
-const INSTANCE_CAPACITY: usize = 256;
+const KEPT_MATCHES: usize = 4096;
+const KEPT_INSTANCES: usize = 256;
+const ENTRY_COST: usize = 1;
+const FEWEST_PRUNED: usize = 64;
 
-type InstanceKey = (FaceId, LocationId, Synthesis);
-
-static BY_MATCH: LazyLock<RwLock<HashMap<FaceMatch, Option<Arc<FaceInstance>>>>> =
-    LazyLock::new(RwLock::default);
-static BY_INSTANCE: LazyLock<Mutex<HashMap<InstanceKey, Arc<FaceInstance>>>> =
-    LazyLock::new(Mutex::default);
-
-pub(crate) fn face_instance(face_match: &FaceMatch) -> Option<Arc<FaceInstance>> {
-    if let Some(found) = BY_MATCH.read().get(face_match) {
-        return found.clone();
-    }
-    let created = create(face_match);
-    let mut by_match = BY_MATCH.write();
-    if by_match.len() >= MATCH_CAPACITY {
-        by_match.clear();
-    }
-    by_match.entry(*face_match).or_insert(created).clone()
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct InstanceKey {
+    face: FaceId,
+    location: LocationId,
+    synthesis: Synthesis,
 }
 
-fn create(face_match: &FaceMatch) -> Option<Arc<FaceInstance>> {
+#[derive(Default)]
+struct Live {
+    instances: FxHashMap<InstanceKey, Weak<FaceInstance>>,
+    prune_at: usize,
+}
+
+static BY_MATCH: LazyLock<Cache<FaceMatch, Option<InstanceKey>>> =
+    LazyLock::new(|| Cache::new(KEPT_MATCHES));
+static KEPT: LazyLock<Cache<InstanceKey, Arc<FaceInstance>>> =
+    LazyLock::new(|| Cache::new(KEPT_INSTANCES));
+static LIVE: LazyLock<Mutex<Live>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn face_instance(face_match: &FaceMatch) -> Option<Arc<FaceInstance>> {
+    let key = match BY_MATCH.get(face_match) {
+        Some(key) => key?,
+        None => {
+            let key = resolve(face_match);
+            BY_MATCH.insert(*face_match, key, ENTRY_COST);
+            key?
+        }
+    };
+    if let Some(kept) = KEPT.get(&key) {
+        return Some(kept);
+    }
+    let instance = live_instance(key)?;
+    KEPT.insert(key, Arc::clone(&instance), ENTRY_COST);
+    Some(instance)
+}
+
+fn resolve(face_match: &FaceMatch) -> Option<InstanceKey> {
     let catalog = catalog();
     let face = face_match.face();
     let font = catalog.font(face)?;
@@ -45,24 +65,31 @@ fn create(face_match: &FaceMatch) -> Option<Arc<FaceInstance>> {
     } else {
         Location::default()
     };
-    let synthesis = face_match.synthesis();
-    let location_id = LocationId::intern(location.clone());
-    let mut instances = BY_INSTANCE.lock();
-    if instances.len() >= INSTANCE_CAPACITY {
-        BY_MATCH.write().clear();
-        instances.retain(|_, instance| Arc::strong_count(instance) > 1);
+    Some(InstanceKey {
+        face,
+        location: LocationId::intern(location),
+        synthesis: face_match.synthesis(),
+    })
+}
+
+fn live_instance(key: InstanceKey) -> Option<Arc<FaceInstance>> {
+    let mut live = LIVE.lock();
+    if let Some(instance) = live.instances.get(&key).and_then(Weak::upgrade) {
+        return Some(instance);
     }
-    let instance = instances
-        .entry((face, location_id, synthesis))
-        .or_insert_with(|| {
-            Arc::new(FaceInstance::new(
-                face,
-                font,
-                location,
-                location_id,
-                synthesis,
-                catalog.face(face).is_color(),
-            ))
-        });
-    Some(Arc::clone(instance))
+    let catalog = catalog();
+    let instance = Arc::new(FaceInstance::new(
+        key.face,
+        catalog.font(key.face)?,
+        key.location,
+        key.synthesis,
+        catalog.face(key.face).is_color(),
+    ));
+    if live.instances.len() >= live.prune_at {
+        live.instances
+            .retain(|_, instance| instance.strong_count() > 0);
+        live.prune_at = (live.instances.len() * 2).max(FEWEST_PRUNED);
+    }
+    live.instances.insert(key, Arc::downgrade(&instance));
+    Some(instance)
 }

@@ -85,8 +85,16 @@ impl GlyphInfo {
     }
 
     pub(crate) fn init_unicode_props(&mut self, scratch: &mut u32) {
+        let properties = rikka_text_unicode::properties(to_char(self.codepoint));
+        self.init_unicode_props_from(properties, scratch);
+    }
+
+    pub(crate) fn init_unicode_props_from(
+        &mut self,
+        properties: rikka_text_unicode::Properties,
+        scratch: &mut u32,
+    ) {
         let codepoint = self.codepoint;
-        let properties = rikka_text_unicode::properties(to_char(codepoint));
         let category = properties.general_category();
         let mut props = category as u16;
         if codepoint >= 0x80 {

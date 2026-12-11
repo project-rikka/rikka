@@ -2,15 +2,25 @@ use rikka_sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
-use rikka_renderer::{Renderer, TextureId};
+use rikka_renderer::{Gpu, Renderer, TextureId, Uploads};
 use rikka_types::Rect;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 static LIVE: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
 
+#[derive(Clone, Copy, Debug)]
+pub struct OffscreenBuild<'a> {
+    pub gpu: &'a Gpu,
+    pub uploads: &'a Uploads,
+    pub width: u32,
+    pub height: u32,
+}
+
 pub trait OffscreenRender: Send {
-    fn render(&mut self, renderer: &mut Renderer, width: u32, height: u32) -> Option<TextureId>;
+    fn build(&mut self, build: OffscreenBuild<'_>);
+
+    fn record(&mut self, renderer: &mut Renderer) -> Option<TextureId>;
 }
 
 type Source = dyn Fn() -> Box<dyn OffscreenRender> + Send + Sync;

@@ -127,7 +127,7 @@ fn same_groups(a: &VertexGroups, b: &VertexGroups) -> bool {
     a.groups == b.groups
         && a.active == b.active
         && a.weights.len() == b.weights.len()
-        && a.weights.iter().zip(&b.weights).all(|(a, b)| {
+        && a.weights.rows().zip(b.weights.rows()).all(|(a, b)| {
             a.len() == b.len()
                 && a.iter()
                     .zip(b)

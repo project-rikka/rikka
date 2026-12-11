@@ -59,6 +59,31 @@ fn sixteen_bit_survives_thirty_two_bit_container() {
 }
 
 #[test]
+fn halves_round_away_from_zero() {
+    let steps = [
+        0.5, -0.5, 1.5, -1.5, 2.5, -2.5, 0.49, -0.49, 32_767.5, -32_768.5,
+    ];
+    let samples: Vec<f32> = steps.iter().map(|step| step / 32_768.0).collect();
+    let mut out = Vec::new();
+    Quantizer::new(SampleFormat::S16).write(&samples, &mut out);
+    let written: Vec<i16> = out
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|bytes| i16::from_le_bytes(*bytes))
+        .collect();
+    assert_eq!(written, [1, -1, 2, -2, 3, -3, 0, 0, 32_767, -32_768]);
+}
+
+#[test]
+fn non_finite_samples_stay_bounded() {
+    let mut out = Vec::new();
+    Quantizer::new(SampleFormat::S24Packed)
+        .write(&[f32::NAN, f32::INFINITY, f32::NEG_INFINITY], &mut out);
+    assert_eq!(out, [0, 0, 0, 0xFF, 0xFF, 0x7F, 0x00, 0x00, 0x80]);
+}
+
+#[test]
 fn full_scale_clips_instead_of_wrapping() {
     let mut out = Vec::new();
     Quantizer::new(SampleFormat::S16).write(&[1.5, -1.5], &mut out);

@@ -44,6 +44,15 @@ impl History {
     }
 
     pub(crate) fn call(&mut self, call: Call) {
+        if let Some(setting) = call.setting()
+            && let Some(entry) =
+                self.entries.iter_mut().rev().find(
+                    |entry| matches!(entry, Entry::Call(kept) if kept.setting() == Some(setting)),
+                )
+        {
+            *entry = Entry::Call(call);
+            return;
+        }
         self.entries.push(Entry::Call(call));
     }
 

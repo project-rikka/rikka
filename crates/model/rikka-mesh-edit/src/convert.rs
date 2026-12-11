@@ -2,11 +2,11 @@ use glam::Vec3;
 use rikka_polymesh::{
     Attribute, Attributes, Domain, HIDE_EDGE, HIDE_POLY, HIDE_VERT, MATERIAL_INDEX, Polymesh,
     SELECT_EDGE, SELECT_POLY, SELECT_VERT, SHARP_EDGE, SHARP_FACE, ShapeKey, ShapeKeys, UV_SEAM,
-    Values, VertexGroups,
+    Values, VertexGroups, VertexWeights,
 };
 
 use crate::arena::Arena;
-use crate::data::{KEY_INDEX_NONE, each_values};
+use crate::data::{Influences, KEY_INDEX_NONE, each_values};
 use crate::error::Result;
 use crate::ids::{FaceId, NONE};
 use crate::mesh::{EditMesh, Flags, KeyBlock};
@@ -116,7 +116,14 @@ impl EditMesh {
         mesh.layout.vertex_groups = source.vertex_groups.groups.clone();
         mesh.layout.active_vertex_group = source.vertex_groups.active;
         if source.vertex_groups.has_weights() {
-            mesh.vert_data.weights = Some(source.vertex_groups.weights.clone());
+            mesh.vert_data.weights = Some(
+                source
+                    .vertex_groups
+                    .weights
+                    .rows()
+                    .map(Influences::from_slice)
+                    .collect(),
+            );
         }
         mesh.layout.key_blocks = keys
             .keys
@@ -186,7 +193,7 @@ impl EditMesh {
             color_attributes: self.layout.color_attributes.clone(),
             vertex_groups: VertexGroups {
                 groups: self.layout.vertex_groups.clone(),
-                weights: Vec::new(),
+                weights: VertexWeights::new(),
                 active: self.layout.active_vertex_group,
             },
             shape_keys: ShapeKeys::default(),
@@ -264,7 +271,7 @@ impl EditMesh {
         if let Some(weights) = &self.vert_data.weights {
             mesh.vertex_groups.weights = verts
                 .iter()
-                .map(|&vert| weights[vert as usize].clone())
+                .map(|&vert| weights[vert as usize].iter().copied())
                 .collect();
         }
         self.write_shape_keys(&verts, &mut mesh);

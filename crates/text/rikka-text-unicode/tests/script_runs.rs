@@ -1,7 +1,10 @@
-use rikka_text_unicode::{Script, script_runs};
+use rikka_text_unicode::{Script, TextAnalysis};
 
 fn runs(text: &str) -> Vec<(&str, Script)> {
-    script_runs(text)
+    let mut analysis = TextAnalysis::new();
+    analysis.analyze(text);
+    analysis
+        .script_runs()
         .map(|run| (&text[run.range], run.script))
         .collect()
 }

@@ -67,7 +67,11 @@ impl Table {
         self.pended.push(node);
         self.labels.single(node);
         self.islands.insert(node);
-        (u64::from(self.generation[at]) << 32) | u64::from(node.slot())
+        self.id(node)
+    }
+
+    pub(crate) fn id(&self, node: Node) -> u64 {
+        (u64::from(self.generation[node.index()]) << 32) | u64::from(node.slot())
     }
 
     pub(crate) fn put(&mut self, node: Node, instance: Box<Instance>) {

@@ -8,6 +8,7 @@ static REVISIONS: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, Debug, Default)]
 pub struct Tints {
     materials: Vec<(MaterialId, Material)>,
+    canvas: Material,
     revision: u64,
 }
 
@@ -25,6 +26,7 @@ impl Tints {
                 .into_iter()
                 .map(|id| (id, model.material(id).clone()))
                 .collect(),
+            canvas: Material::default(),
             revision: next_revision(),
         }
     }
@@ -48,31 +50,31 @@ impl Tints {
         Some(&self.materials[position].1)
     }
 
-    pub fn get_mut(&mut self, id: MaterialId) -> Option<&mut Material> {
-        let position = self
-            .materials
-            .binary_search_by_key(&id, |(materials, _)| *materials)
-            .ok()?;
-        self.revision = next_revision();
-        Some(&mut self.materials[position].1)
-    }
-
     pub fn iter(&self) -> impl Iterator<Item = (MaterialId, &Material)> {
         self.materials.iter().map(|(id, material)| (*id, material))
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (MaterialId, &mut Material)> {
-        self.revision = next_revision();
-        self.materials
-            .iter_mut()
-            .map(|(id, material)| (*id, material))
-    }
-
-    pub fn restore(&mut self, model: &Model) {
-        self.revision = next_revision();
-        for (id, material) in &mut self.materials {
-            material.clone_from(model.material(*id));
+    pub fn repaint(
+        &mut self,
+        model: &Model,
+        mut paint: impl FnMut(MaterialId, &mut Material),
+    ) -> bool {
+        let Self {
+            materials, canvas, ..
+        } = self;
+        let mut changed = false;
+        for (id, material) in materials {
+            canvas.clone_from(model.material(*id));
+            paint(*id, canvas);
+            if canvas != material {
+                std::mem::swap(canvas, material);
+                changed = true;
+            }
         }
+        if changed {
+            self.revision = next_revision();
+        }
+        changed
     }
 }
 

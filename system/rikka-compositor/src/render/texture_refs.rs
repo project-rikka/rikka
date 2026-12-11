@@ -1,16 +1,17 @@
-use std::collections::HashMap;
 use std::hash::Hash;
+
+use rustc_hash::FxHashMap;
 
 #[derive(Debug)]
 pub(crate) struct TextureRefs<T> {
-    holders: HashMap<T, usize>,
+    holders: FxHashMap<T, usize>,
     retired: Vec<T>,
 }
 
 impl<T> Default for TextureRefs<T> {
     fn default() -> Self {
         Self {
-            holders: HashMap::new(),
+            holders: FxHashMap::default(),
             retired: Vec::new(),
         }
     }

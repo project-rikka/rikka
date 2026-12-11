@@ -1,8 +1,8 @@
 use rikka_test_property::{Source, check};
 use rikka_text_unicode::{
-    BaseDirection, Bidi, Level, LineBreaks, WordRule, WordSegments, graphemes, is_nfc, is_nfd,
-    line_breaks, logical_to_visual, nfc, nfc_into, nfd, nfd_into, nfkc, nfkc_into, nfkd, nfkd_into,
-    visual_to_logical, word_segments,
+    BaseDirection, Bidi, Level, LineBreaks, TextAnalysis, WordRule, WordSegments, graphemes,
+    is_nfc, is_nfd, line_breaks, logical_to_visual, nfc, nfc_into, nfd, nfd_into, nfkc, nfkc_into,
+    nfkd, nfkd_into, visual_to_logical, word_segments,
 };
 
 const PIECES: [&str; 12] = [
@@ -126,8 +126,10 @@ fn bidi_levels_stay_in_bounds_and_reorderings_are_inverse_permutations() {
             (text(source), direction, levels)
         },
         |(text, direction, numbers)| {
+            let mut analysis = TextAnalysis::new();
+            analysis.analyze(&text);
             let mut bidi = Bidi::new();
-            bidi.analyze(&text, direction);
+            bidi.analyze(&analysis, direction);
             assert_eq!(bidi.levels().len(), text.len());
             assert!(
                 bidi.levels()

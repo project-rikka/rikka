@@ -3,10 +3,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rikka_text_catalog::{FaceMatch, catalog};
-use rikka_text_unicode::{BaseDirection, Bidi, Level, Script};
+use rikka_text_unicode::{BaseDirection, Bidi, Level, Script, TextAnalysis};
 
 use crate::fonts::{FaceInstance, face_instance};
-use crate::shaping::columns::{GlyphColumns, flag};
+use crate::shaping::columns::{GlyphColumns, PackedColumns, flag};
 use crate::shaping::itemize::{Item, Itemizer};
 use crate::shaping::paragraph::Paragraph;
 use crate::shaping::run::{Run, RunStyle};
@@ -17,6 +17,7 @@ use crate::style::{Features, StyleSpan};
 
 #[derive(Default)]
 struct Scratch {
+    analysis: TextAnalysis,
     bidi: Bidi,
     items: Vec<Item>,
     spans: Vec<(Range<usize>, u16)>,
@@ -49,7 +50,8 @@ impl Scratch {
         let text = paragraph.text;
         self.features = paragraph.style.features;
         self.resolve_styles(paragraph);
-        self.bidi.analyze(text, BaseDirection::Auto);
+        self.analysis.analyze(text);
+        self.bidi.analyze(&self.analysis, BaseDirection::Auto);
         let base_level = self
             .bidi
             .paragraphs()
@@ -58,6 +60,7 @@ impl Scratch {
         Itemizer {
             catalog: catalog(),
             text,
+            analysis: &self.analysis,
             levels: self.bidi.levels(),
             spans: &self.spans,
             primaries: &self.primaries,
@@ -96,11 +99,11 @@ impl Scratch {
             text,
             &self.runs,
             &self.styles,
-            &self.glyphs,
+            self.glyphs.columns(),
             &mut self.segments,
         );
         let bidi = base_level.is_rtl() || self.runs.iter().any(|run| run.level != base_level);
-        let tabs = self.glyphs.flags.iter().any(|flags| flags & flag::TAB != 0);
+        let tabs = self.glyphs.has_flag(flag::TAB);
         Shaped {
             text: text.into(),
             base_level,
@@ -109,7 +112,7 @@ impl Scratch {
             faces: self.faces.as_slice().into(),
             styles: self.styles.as_slice().into(),
             runs: self.runs.as_slice().into(),
-            glyphs: self.glyphs.clone(),
+            glyphs: PackedColumns::new(&self.glyphs),
             segments: self.segments.as_slice().into(),
             bidi,
             tabs,
@@ -220,6 +223,7 @@ impl Scratch {
             &RunRequest {
                 text,
                 range: start..end,
+                analysis: Some(&self.analysis),
                 face,
                 script: first.script,
                 rtl: first.level.is_rtl(),
@@ -237,13 +241,12 @@ impl Scratch {
             level: first.level,
             script: first.script,
         };
+        let columns = self.glyphs.columns();
         for item in &unit[1..] {
             if item.style == run.style {
                 continue;
             }
-            let at = self
-                .glyphs
-                .first_at_or_after(run.glyphs.start as usize..glyphs_end, item.start);
+            let at = columns.first_at_or_after(run.glyphs.start as usize..glyphs_end, item.start);
             if at == glyphs_end {
                 break;
             }
@@ -251,7 +254,7 @@ impl Scratch {
                 run.style = item.style;
                 continue;
             }
-            let boundary = self.glyphs.clusters[at];
+            let boundary = columns.clusters[at];
             self.runs.push(Run {
                 text: run.text.start..boundary,
                 glyphs: run.glyphs.start..at as u32,

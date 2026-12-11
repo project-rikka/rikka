@@ -9,7 +9,7 @@ mod shape_run;
 mod shaped_paragraph;
 mod shaper;
 
-pub(crate) use columns::{GlyphColumns, flag};
+pub(crate) use columns::{GlyphColumns, ShapedColumns, ShapedGlyph, flag};
 pub use paragraph::Paragraph;
 pub(crate) use run::Run;
 pub(crate) use segments::Segment;

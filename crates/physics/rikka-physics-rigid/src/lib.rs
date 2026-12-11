@@ -30,9 +30,9 @@ pub use events::{
 pub use hooks::{CollisionFilter, PreSolve};
 pub use ids::{BodyId, ContactId, JointId, ShapeId};
 pub use joint::{
-    Axes, Axis, D6, Distance, Drive, FilterJoint, HumanBone, Joint, JointDef, JointKind, JointType,
-    Motion, Motor, Parallel, Prismatic, Ragdoll, RagdollBodies, Revolute, Spherical, Spring,
-    SpringDamping, SpringStiffness, Weld, Wheel,
+    Axes, Axis, AxisMotor, D6, Distance, Drive, FilterJoint, HumanBone, Joint, JointDef, JointKind,
+    JointType, Motion, Motor, Parallel, Prismatic, Ragdoll, RagdollBodies, Revolute, Spherical,
+    Spring, SpringDamping, SpringStiffness, Weld, Wheel,
 };
 pub use query::ShapeQuery;
 pub use shape::ShapeDef;

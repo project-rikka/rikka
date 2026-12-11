@@ -11,6 +11,7 @@ use rikka_gpu::reclaim::{Deferred, TargetLease};
 pub enum TargetFormat {
     #[default]
     Rgba8,
+    Bgra8,
     Rgb10a2,
 }
 
@@ -18,6 +19,7 @@ impl TargetFormat {
     pub(crate) fn vk_format(self) -> vk::Format {
         match self {
             Self::Rgba8 => FX_FORMAT,
+            Self::Bgra8 => vk::Format::B8G8R8A8_UNORM,
             Self::Rgb10a2 => vk::Format::A2B10G10R10_UNORM_PACK32,
         }
     }
@@ -25,6 +27,7 @@ impl TargetFormat {
 
 pub struct OffscreenTarget {
     pub(crate) image: Deferred<GpuImage>,
+    pub(crate) format: TargetFormat,
     pub(crate) lease: TargetLease,
     pub(crate) transform: Transform,
     pub(crate) viewer: Viewer,
@@ -54,6 +57,10 @@ impl OffscreenTarget {
 
     pub fn height(&self) -> u32 {
         self.image.extent().height
+    }
+
+    pub fn format(&self) -> TargetFormat {
+        self.format
     }
 }
 

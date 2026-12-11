@@ -1,15 +1,15 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 use rikka_compositor_kms::{FramebufferId, Output};
 use rikka_renderer::{DmabufTarget, Renderer};
+use rustc_hash::FxHashMap;
 
 use super::LinkError;
 use crate::render::with_kms_spec;
 
 #[derive(Default)]
 pub(in crate::backend::kms) struct Direct {
-    targets: HashMap<FramebufferId, DmabufTarget>,
+    targets: FxHashMap<FramebufferId, DmabufTarget>,
 }
 
 impl Direct {

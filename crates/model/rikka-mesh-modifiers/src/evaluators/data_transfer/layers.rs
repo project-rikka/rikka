@@ -468,10 +468,10 @@ pub(super) fn transfer_vertex_groups(
     }
     mesh.vertex_groups.ensure_weights(mesh.point_count());
     for (from, to) in pairs {
-        for (point, sources) in map.iter().enumerate() {
-            if sources.is_empty() {
-                continue;
-            }
+        mesh.vertex_groups.weights.edit_rows(|point, influences| {
+            let Some(sources) = map.get(point).filter(|sources| !sources.is_empty()) else {
+                return;
+            };
             let mut weight_source = 0.0f32;
             let mut found = false;
             for &(index, weight) in sources.iter().rev() {
@@ -488,13 +488,12 @@ pub(super) fn transfer_vertex_groups(
                     found = true;
                 }
             }
-            let influences = &mut mesh.vertex_groups.weights[point];
             let existing = influences
                 .iter()
                 .position(|influence| influence.group == to);
             let weight_destination = match existing {
                 Some(slot) => influences[slot].weight,
-                None if mix.mode == MixMode::ReplaceAboveThreshold => continue,
+                None if mix.mode == MixMode::ReplaceAboveThreshold => return,
                 None => 0.0,
             };
             let mixed = mix_float(
@@ -512,6 +511,6 @@ pub(super) fn transfer_vertex_groups(
                     weight: mixed,
                 }),
             }
-        }
+        });
     }
 }

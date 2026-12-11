@@ -62,6 +62,12 @@ pub(crate) enum Latency {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Delivery {
+    Immediate,
+    Pipelined,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spec {
     pub(crate) width: u32,
     pub(crate) height: u32,
@@ -74,6 +80,7 @@ pub(crate) struct Spec {
     pub(crate) feed: Feed,
     pub(crate) parameter_sets: ParameterSets,
     pub(crate) latency: Latency,
+    pub(crate) delivery: Delivery,
 }
 
 impl Spec {
@@ -219,6 +226,7 @@ impl EncoderConfig {
             feed: self.feed,
             parameter_sets,
             latency: Latency::Buffered,
+            delivery: Delivery::Pipelined,
         }
     }
 }

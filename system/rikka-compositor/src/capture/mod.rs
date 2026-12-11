@@ -14,7 +14,7 @@ use rikka_compositor_output::{
 use rikka_compositor_pixels::SHM_FORMATS;
 use rikka_compositor_protocols::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1;
 use rikka_compositor_types::{Fourcc, Modifier, OutputId};
-use rikka_renderer::{DmabufOutput, DmabufTarget, OffscreenTarget, Readback, Renderer};
+use rikka_renderer::{DmabufOutput, DmabufTarget, Readback, Renderer};
 use slotmap::SecondaryMap;
 
 use crate::context::{CaptureCtx, CaptureRef, capture_ctx, capture_ref};
@@ -32,7 +32,7 @@ pub(crate) struct Capture {
 #[derive(Default)]
 struct Session {
     delivered: bool,
-    target: Option<OffscreenTarget>,
+    target: Option<serve::MemoryTarget>,
     readback: Option<Readback>,
     reading: Option<serve::Reading>,
     destination: Option<DmabufOutput>,

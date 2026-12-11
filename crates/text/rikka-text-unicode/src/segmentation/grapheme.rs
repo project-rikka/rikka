@@ -1,6 +1,8 @@
 use std::iter::FusedIterator;
+use std::ops::Range;
 
-use crate::properties::{Properties, properties};
+use crate::analysis::{Characters, Decoding, Source};
+use crate::properties::Properties;
 use crate::tables::enums::{GraphemeClusterBreak, IndicConjunctBreak};
 
 const CLASS_COUNT: usize = 16;
@@ -96,35 +98,48 @@ impl ClusterState {
     }
 }
 
-pub(crate) fn cluster_end(text: &str, start: usize) -> usize {
-    let mut characters = text[start..].char_indices();
-    let Some((_, first)) = characters.next() else {
-        return start;
+fn cluster_end(cursor: &mut impl Characters) -> usize {
+    let Some(first) = cursor.next_character() else {
+        return cursor.offset();
     };
-    let first = properties(first);
-    let mut previous = first.grapheme_cluster_break();
+    let mut previous = first.properties.grapheme_cluster_break();
     let mut state = ClusterState::default();
-    state.advance(first, previous);
-    for (offset, character) in characters {
-        let properties = properties(character);
+    state.advance(first.properties, previous);
+    while let Some(character) = cursor.peek() {
+        let properties = character.properties;
         let class = properties.grapheme_cluster_break();
         if !state.joins(previous, class, properties) {
-            return start + offset;
+            return character.offset as usize;
         }
+        cursor.skip();
         state.advance(properties, class);
         previous = class;
     }
-    text.len()
+    cursor.end()
 }
 
 #[derive(Clone, Debug)]
 pub struct Graphemes<'a> {
     text: &'a str,
-    position: usize,
+    source: Source<'a>,
 }
 
 pub fn graphemes(text: &str) -> Graphemes<'_> {
-    Graphemes { text, position: 0 }
+    Graphemes::new(text, Source::Text(Decoding::new(text)))
+}
+
+impl<'a> Graphemes<'a> {
+    pub(crate) fn new(text: &'a str, source: Source<'a>) -> Self {
+        Self { text, source }
+    }
+}
+
+fn next_cluster(characters: &mut impl Characters) -> Option<Range<usize>> {
+    let start = characters.offset();
+    if start >= characters.end() {
+        return None;
+    }
+    Some(start..cluster_end(characters))
 }
 
 impl<'a> Iterator for Graphemes<'a> {
@@ -132,13 +147,11 @@ impl<'a> Iterator for Graphemes<'a> {
 
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        let start = self.position;
-        if start >= self.text.len() {
-            return None;
-        }
-        let end = cluster_end(self.text, start);
-        self.position = end;
-        Some((start, &self.text[start..end]))
+        let cluster = match &mut self.source {
+            Source::Text(characters) => next_cluster(characters),
+            Source::Analyzed(characters) => next_cluster(characters),
+        }?;
+        Some((cluster.start, &self.text[cluster]))
     }
 }
 

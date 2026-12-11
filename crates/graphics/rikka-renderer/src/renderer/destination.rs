@@ -34,6 +34,7 @@ impl Renderer {
         )?;
         Ok(OffscreenTarget {
             image: self.reclaimer.defer(image),
+            format,
             lease: self.lease(),
             transform: Transform::Normal,
             viewer: Viewer::Screen,

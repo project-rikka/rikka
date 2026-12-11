@@ -11,7 +11,6 @@ mod icon_raster;
 mod icon_spec;
 mod layout_row;
 mod layouts;
-mod lru_cache;
 mod paint;
 mod rows;
 mod shaped;
@@ -36,7 +35,6 @@ pub use icon_key::IconKey;
 pub use icon_spec::IconSpec;
 pub use layout_row::{LayoutRow, PlacedGlyph};
 pub use layouts::{layout, layout_approx, recent_layout};
-pub use lru_cache::LruCache;
 pub use paint::TextPaint;
 pub use shaped::Shaped;
 pub use shapes::shaped;
@@ -49,8 +47,8 @@ pub use text_layout::TextLayout;
 pub use rikka_svg::ColorScheme;
 pub use rikka_text_font::OutlineSink as GlyphPath;
 pub use rikka_text_layout::{
-    Affinity, Align, Caret, Decoration, DecorationKind, Family, FontStyle, Glyph, Movement,
-    Numerals, ParagraphLayout, TextSource, Weight, WordRule, Wrap, next_word_boundary,
+    Affinity, Align, Caret, Decoration, DecorationKind, Family, FontStyle, Glyph, GlyphRun, Glyphs,
+    Movement, Numerals, ParagraphLayout, TextSource, Weight, WordRule, Wrap, next_word_boundary,
     previous_word_boundary, word_range_at,
 };
 pub use rikka_text_raster::{CurveBlob, CurveHeader};

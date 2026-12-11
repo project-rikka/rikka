@@ -25,8 +25,8 @@ use crate::runtime::layout::{Layouts, Node};
 use crate::runtime::presses::Presses;
 use crate::runtime::readers::{Producer, Readers};
 use crate::runtime::reconcile::{
-    ReconcileCx, create, current_element, last_of, rebuild_walk, reconcile, remeasure, restyle,
-    teardown,
+    ReconcileCx, create, current_element, depart, last_of, rebuild_walk, reconcile, remeasure,
+    restyle, teardown,
 };
 use crate::runtime::route::{HitOrders, HitRoute};
 use crate::runtime::scene_sync::{Sink, refresh_images, reveal_images};
@@ -385,8 +385,8 @@ impl UiTree {
     }
 
     pub(crate) fn read_at_root(&mut self, reads: Vec<u64>, built: u64) {
-        self.readers.remove(Producer::Root, &self.root_reads);
-        self.readers.add(Producer::Root, &reads);
+        self.readers
+            .update(Producer::Root, &self.root_reads, &reads);
         self.root_reads = reads;
         self.root_built = built;
     }
@@ -813,6 +813,10 @@ impl UiTree {
         self.images.shown()
     }
 
+    pub(crate) fn shown_revision(&self) -> u64 {
+        self.images.revision()
+    }
+
     pub(crate) fn shows_image(&self, key: &SourceKey) -> bool {
         self.images.shows(key)
     }
@@ -1017,13 +1021,7 @@ impl UiTree {
         }
         if !walked.departed.is_empty() {
             let departed = &mut walked.departed;
-            self.reconciling(scene, &mut (), true, false, |cx, _| {
-                for node in departed.drain(..) {
-                    if cx.table.holds(node) {
-                        teardown(cx, node);
-                    }
-                }
-            });
+            self.reconciling(scene, &mut (), true, false, |cx, _| depart(cx, departed));
             self.reshaped();
             self.needs_frame = true;
         }

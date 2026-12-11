@@ -404,6 +404,10 @@ impl Ui {
         self.tree.shown_images()
     }
 
+    pub fn shown_revision(&self) -> u64 {
+        self.tree.shown_revision()
+    }
+
     pub fn render<'a>(&mut self, rendering: impl Into<Rendering<'a>>) {
         let _identified = self.identified();
         let rendering = rendering.into();

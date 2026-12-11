@@ -1,5 +1,5 @@
 use glam::{Mat3, Vec2, Vec3};
-use rikka_model_core::polygon;
+use rikka_model_core::polygon::Triangulator;
 use rikka_spatial::{
     Candidate, Culling, PointTree, Ray, SegmentBvh, TriangleBvh, closest_point_on_segment,
 };
@@ -436,7 +436,7 @@ pub(super) fn fill_polygon_2d(points: &[Vec2]) -> Vec<[u32; 3]> {
         0..=2 => Vec::new(),
         3 => vec![[2, 1, 0]],
         4 => vec![[0, 1, 2], [0, 2, 3]],
-        _ => polygon::triangulate_flat(points),
+        _ => Triangulator::new().triangulate_flat(points).to_vec(),
     }
 }
 

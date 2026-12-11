@@ -1,7 +1,7 @@
 use rikka_svg::Svg;
 use rikka_text_catalog::{FaceId, catalog};
 use rikka_text_font::{Font, GlyphId, OutlineSink, Transform};
-use rikka_text_layout::{Glyph, LocationId};
+use rikka_text_layout::{Glyph, GlyphRun, LocationId};
 use rikka_text_raster::{CurveBlob, CurveHeader, GlyphRequest, OutlineCache, Rasterizer, Rendered};
 
 use crate::glyph_image::{GlyphImage, GlyphKind};
@@ -82,15 +82,16 @@ impl GlyphRaster {
 
     pub fn outline(
         &mut self,
+        run: &GlyphRun,
         glyph: &Glyph,
         origin: (f32, f32),
         scale: f32,
         path: &mut impl OutlineSink,
     ) -> bool {
-        if glyph.color {
+        if run.color {
             return false;
         }
-        let Some(font) = catalog().font(glyph.face) else {
+        let Some(font) = catalog().font(run.face) else {
             return false;
         };
         if font.outline_format().is_none() {
@@ -101,8 +102,8 @@ impl GlyphRaster {
             outlines,
             ..
         } = self;
-        let location = glyph.location.location();
-        let Ok(outline) = outlines.outline((glyph.face, glyph.location, glyph.id), |outline| {
+        let location = run.location.location();
+        let Ok(outline) = outlines.outline((run.face, run.location, glyph.id), |outline| {
             rasterizer.prepare_outline(&font, GlyphId(glyph.id), location, outline)
         }) else {
             return false;
@@ -114,7 +115,7 @@ impl GlyphRaster {
             ..Transform::IDENTITY
         };
         outline
-            .trace(glyph.synthesis, glyph.font_size * scale, &pen, path)
+            .trace(run.synthesis, run.font_size * scale, &pen, path)
             .is_ok()
     }
 

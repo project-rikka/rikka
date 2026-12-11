@@ -1,6 +1,10 @@
 use rikka_physics_geometry::{Cuboid, Sphere};
-use rikka_physics_math::Vec3;
-use rikka_physics_rigid::{Body, RigidWorld};
+use rikka_physics_math::{Transform, Vec3};
+use rikka_physics_rigid::{Axis, Body, D6, Motion, RigidWorld};
+
+const DT: f32 = 1.0 / 60.0;
+
+const TIME_TO_SLEEP: f32 = 0.5;
 
 #[test]
 fn resting_island_sleeps_and_wakes_on_impact() {
@@ -71,4 +75,60 @@ fn resting_island_sleeps_and_wakes_on_impact() {
         .apply_linear_impulse(boxes[0], Vec3::X, Vec3::ZERO)
         .unwrap();
     assert!(boxes.iter().all(|&id| world.is_awake(id).unwrap()));
+}
+
+#[test]
+fn island_sleeps_exactly_the_sleep_time_after_its_last_poke() {
+    let mut world = RigidWorld::builder().build().unwrap();
+    world
+        .create_body(
+            Body::fixed()
+                .position(Vec3::new(0.0, -1.0, 0.0))
+                .shape(Cuboid::new(Vec3::new(10.0, 1.0, 10.0))),
+        )
+        .unwrap();
+    let place = |x: f32| Vec3::new(x, 0.5, 0.0);
+    let [poked, linked] = [-0.75, 0.75].map(|x| {
+        world
+            .create_body(
+                Body::dynamic()
+                    .position(place(x))
+                    .shape(Cuboid::new(Vec3::splat(0.5))),
+            )
+            .unwrap()
+    });
+    let mut link = D6::new(poked, linked).local_frames(
+        Transform::from_translation(Vec3::new(0.75, 0.0, 0.0)),
+        Transform::from_translation(Vec3::new(-0.75, 0.0, 0.0)),
+    );
+    for axis in Axis::ALL {
+        link = link.motion(axis, Motion::Free);
+    }
+    world.create_joint(link).unwrap();
+    let mut settled = false;
+    for _ in 0..240 {
+        world.step(DT);
+        settled |= !world.is_awake(linked).unwrap();
+    }
+    assert!(settled, "the pair never slept");
+
+    for _ in 0..20 {
+        world.wake(poked).unwrap();
+        world.step(DT);
+    }
+    let mut expected = 0;
+    let mut timer = 0.0f32;
+    while timer < TIME_TO_SLEEP {
+        timer += DT;
+        expected += 1;
+    }
+    world.wake(poked).unwrap();
+    for step in 1..=expected {
+        world.step(DT);
+        let awake = [poked, linked].map(|id| world.is_awake(id).unwrap());
+        match step == expected {
+            true => assert_eq!(awake, [false; 2], "asleep at step {step}"),
+            false => assert_eq!(awake, [true; 2], "awake at step {step}"),
+        }
+    }
 }

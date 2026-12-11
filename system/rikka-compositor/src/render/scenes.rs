@@ -6,7 +6,7 @@ use rikka_compositor_desktop::{Drawn, SnapshotId};
 use rikka_compositor_geometry::{Logical, Physical, Rect};
 use rikka_compositor_output::CaptureSessionId;
 use rikka_compositor_planes::Surface as Candidate;
-use rikka_compositor_surface::{Dmabuf, Feedback, PlacedSurface, SurfaceId, Surfaces};
+use rikka_compositor_surface::{Dmabuf, Feedback, SurfaceId, Surfaces};
 use rikka_compositor_types::OutputId;
 use rikka_renderer::{Audience, Renderer, Scene};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
@@ -258,16 +258,16 @@ impl Scenes {
         surfaces: &mut Surfaces,
         time: Duration,
         frame: u64,
-    ) -> Vec<SurfaceId> {
+        mut occluded: impl FnMut(SurfaceId),
+    ) {
         let Some(composition) = self.by_output.get_mut(&output) else {
-            return Vec::new();
+            return;
         };
         composition.landed();
         let now = Instant::now();
-        let mut occluded = Vec::new();
         for tree in composition.drawn_trees() {
             if !tree.is_shown() {
-                occluded.push(tree.root());
+                occluded(tree.root());
                 continue;
             }
             surfaces.frame_done_for(tree.members(), time);
@@ -275,7 +275,6 @@ impl Scenes {
         }
         self.textures.read(composition.surfaces(), frame);
         self.watch_kept_textures();
-        occluded
     }
 
     pub(crate) fn capture_drawn(
@@ -358,12 +357,13 @@ impl Scenes {
                 {
                     None => composited.absorb(surfaces.take_feedback_for(members)),
                     Some(scanned) => {
-                        let (on_plane, rest): (Vec<PlacedSurface>, Vec<PlacedSurface>) = members
-                            .iter()
-                            .copied()
-                            .partition(|placed| placed.surface == scanned);
-                        zero_copy.absorb(surfaces.take_feedback_for(&on_plane));
-                        composited.absorb(surfaces.take_feedback_for(&rest));
+                        for placed in members {
+                            let taken = surfaces.take_feedback_for(std::slice::from_ref(placed));
+                            match placed.surface == scanned {
+                                true => zero_copy.absorb(taken),
+                                false => composited.absorb(taken),
+                            }
+                        }
                     }
                 }
             }

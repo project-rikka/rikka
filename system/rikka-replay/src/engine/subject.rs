@@ -135,8 +135,21 @@ impl Subject {
     }
 
     pub(crate) fn end(&mut self, store: &SharedStore) {
+        if let Some(coder) = self.coder.take() {
+            self.drain(coder, store);
+        }
         if let Some(pictures) = self.pictures.take() {
             store.lock().end(pictures);
+        }
+    }
+
+    fn drain(&self, coder: Coder, store: &SharedStore) {
+        let Some(pictures) = self.pictures else {
+            return;
+        };
+        match coder.video.finish() {
+            Ok(coded) => keep(store, pictures, coded),
+            Err(error) => tracing::debug!("the last pictures in flight were lost: {error}"),
         }
     }
 
@@ -162,10 +175,14 @@ impl Subject {
             (Some(_), None) => (even(size), Feed::Dmabuf),
             (None, _) => (even(size), Feed::Memory),
         };
-        let kept = self
-            .coder
-            .take()
-            .filter(|coder| coder.canvas == canvas && coder.feed == feed);
+        let kept = match self.coder.take() {
+            Some(coder) if coder.canvas == canvas && coder.feed == feed => Some(coder),
+            Some(replaced) => {
+                self.drain(replaced, store);
+                None
+            }
+            None => None,
+        };
         let reopen = kept.is_none();
         let coder = match kept {
             Some(coder) => coder,

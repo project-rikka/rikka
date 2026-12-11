@@ -2,11 +2,12 @@ use std::ops::Range;
 
 use crate::layout::plan::{Piece, Source};
 use crate::layout::tabs::{tab_advance, tab_stop};
-use crate::shaping::{Context, GlyphColumns, Run, RunRequest, Shaped, flag, shape_run};
+use crate::shaping::{
+    Context, GlyphColumns, Run, RunRequest, Shaped, ShapedColumns, flag, shape_run,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TabAdvance {
-    pub(crate) piece: u32,
     pub(crate) glyph: u32,
     pub(crate) advance: f32,
 }
@@ -44,7 +45,7 @@ impl Pieces<'_> {
 
     fn collect_run(&mut self, run: &Run, row: Range<u32>) {
         let shaped = self.shaped;
-        let glyphs = &shaped.glyphs;
+        let glyphs = shaped.glyphs.columns();
         let start = row.start.max(run.text.start);
         let end = row.end.min(run.text.end);
         if start >= end {
@@ -114,6 +115,7 @@ impl Pieces<'_> {
             &RunRequest {
                 text: &shaped.text,
                 range: range.start as usize..range.end as usize,
+                analysis: None,
                 face: &shaped.faces[usize::from(run.face)],
                 script: run.script,
                 rtl: run.level.is_rtl(),
@@ -136,6 +138,7 @@ impl Pieces<'_> {
             script: run.script,
             hanging: false,
             width: 0.0,
+            tabs: 0..0,
         });
     }
 
@@ -168,45 +171,36 @@ impl Pieces<'_> {
     fn isolate_separators(&mut self, first: usize) {
         let shaped = self.shaped;
         let base = shaped.base_level;
-        let mut index = first;
-        while index < self.pieces.len() {
-            let piece = &self.pieces[index];
-            if piece.hanging || piece.level == base {
-                index += 1;
+        let end = self.pieces.len();
+        for index in first..end {
+            let mut rest = self.pieces[index].clone();
+            if rest.hanging || rest.level == base {
+                keep(self.pieces, rest);
                 continue;
             }
-            let columns = piece.columns(shaped, self.fragments);
-            let range = piece.glyph_range();
-            let Some(separator) = range
-                .clone()
+            let columns = rest.columns(shaped, self.fragments);
+            while let Some(separator) = rest
+                .glyph_range()
                 .find(|&glyph| columns.flags[glyph] & flag::SEPARATOR != 0)
-            else {
-                index += 1;
-                continue;
-            };
-            let mut from = separator;
-            while from > range.start && columns.flags[from - 1] & flag::WHITESPACE != 0 {
-                from -= 1;
+            {
+                let mut from = separator;
+                while from > rest.glyph_range().start
+                    && columns.flags[from - 1] & flag::WHITESPACE != 0
+                {
+                    from -= 1;
+                }
+                let mut head = rest.clone();
+                head.glyphs.end = from as u32;
+                let mut middle = rest.clone();
+                middle.glyphs = from as u32..separator as u32 + 1;
+                middle.level = base;
+                keep(self.pieces, head);
+                keep(self.pieces, middle);
+                rest.glyphs.start = separator as u32 + 1;
             }
-            let mut middle = piece.clone();
-            middle.glyphs = from as u32..separator as u32 + 1;
-            middle.level = base;
-            let mut tail = piece.clone();
-            tail.glyphs.start = separator as u32 + 1;
-            self.pieces[index].glyphs.end = from as u32;
-            self.pieces.insert(index + 1, middle);
-            self.pieces.insert(index + 2, tail);
-            index += 2;
+            keep(self.pieces, rest);
         }
-        let pieces = &mut *self.pieces;
-        let mut len = first;
-        for index in first..pieces.len() {
-            if pieces[index].glyphs.start < pieces[index].glyphs.end {
-                pieces.swap(len, index);
-                len += 1;
-            }
-        }
-        pieces.truncate(len);
+        self.pieces.drain(first..end);
     }
 
     pub(crate) fn measure(&mut self, pieces: Range<u32>) -> Measured {
@@ -225,11 +219,11 @@ impl Pieces<'_> {
                     size,
                     shaped.tab_width,
                 );
+                let first_tab = self.tabs.len() as u32;
                 for glyph in piece.glyph_range() {
                     let advance = if columns.flags[glyph] & flag::TAB != 0 {
                         let advance = tab_advance(x + width, stop);
                         self.tabs.push(TabAdvance {
-                            piece: index as u32,
                             glyph: glyph as u32,
                             advance,
                         });
@@ -239,6 +233,7 @@ impl Pieces<'_> {
                     };
                     width += advance + self.spacing_after(columns, glyph);
                 }
+                self.pieces[index].tabs = first_tab..self.tabs.len() as u32;
             } else {
                 let range = piece.glyph_range();
                 width = columns.advances[range.clone()].iter().sum::<f32>() * size;
@@ -261,7 +256,7 @@ impl Pieces<'_> {
     }
 
     #[inline]
-    fn spacing_after(&self, columns: &GlyphColumns, glyph: usize) -> f32 {
+    fn spacing_after(&self, columns: ShapedColumns<'_>, glyph: usize) -> f32 {
         if columns.ends_spaced_cluster(glyph) {
             self.letter_spacing
         } else {
@@ -270,17 +265,23 @@ impl Pieces<'_> {
     }
 }
 
-fn is_safe_boundary(glyphs: &GlyphColumns, index: usize) -> bool {
+fn keep(pieces: &mut Vec<Piece>, piece: Piece) {
+    if piece.glyphs.start < piece.glyphs.end {
+        pieces.push(piece);
+    }
+}
+
+fn is_safe_boundary(glyphs: ShapedColumns<'_>, index: usize) -> bool {
     glyphs.clusters[index] != glyphs.clusters[index - 1] && glyphs.safe_before(index)
 }
 
-fn next_safe(glyphs: &GlyphColumns, from: usize, last: usize) -> usize {
+fn next_safe(glyphs: ShapedColumns<'_>, from: usize, last: usize) -> usize {
     (from..last)
         .find(|&index| is_safe_boundary(glyphs, index))
         .unwrap_or(last)
 }
 
-fn previous_safe(glyphs: &GlyphColumns, floor: usize, last: usize) -> usize {
+fn previous_safe(glyphs: ShapedColumns<'_>, floor: usize, last: usize) -> usize {
     (floor + 1..last)
         .rev()
         .find(|&index| is_safe_boundary(glyphs, index))

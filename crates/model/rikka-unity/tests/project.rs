@@ -80,3 +80,46 @@ fn project_materials_dress_model() {
     };
     assert_eq!((pbr.metallic, pbr.roughness), (0.0, 0.25));
 }
+
+#[test]
+fn reimport_sees_changed_meta_files() {
+    let folder = tempfile::tempdir().expect("scratch folder");
+    let skin = |guid: &str| Asset {
+        guid: SKIN,
+        path: "Assets/Avatar/Materials/Skin.mat",
+        bytes: LEGACY_STANDARD.as_bytes().to_vec(),
+        meta: format!("fileFormatVersion: 2\nguid: {guid}\n"),
+    };
+    project(
+        folder.path(),
+        &[
+            Asset {
+                guid: MODEL,
+                path: "Assets/Avatar/Avatar.fbx",
+                bytes: avatar(&["Body"]),
+                meta: model_meta(MODEL, &[("Body", SKIN)]),
+            },
+            skin(SKIN),
+            Asset {
+                guid: SKIN_TEXTURE,
+                path: "Assets/Avatar/Textures/Skin.png",
+                bytes: SKIN_PIXELS.to_vec(),
+                meta: texture_meta(SKIN_TEXTURE),
+            },
+        ],
+    );
+    let dressed = || {
+        let model =
+            import(folder.path().join("Assets/Avatar/Avatar.fbx")).expect("the avatar is read");
+        texture_bytes(&model, material(&model, "Body").textures.base_color) == Some(SKIN_PIXELS)
+    };
+
+    assert!(dressed());
+    project(folder.path(), &[skin("0123456789abcdef0123456789abcdef0")]);
+    assert!(
+        !dressed(),
+        "the material no longer carries the remapped guid"
+    );
+    project(folder.path(), &[skin(SKIN)]);
+    assert!(dressed());
+}

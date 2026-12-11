@@ -3,7 +3,7 @@ use smallvec::SmallVec;
 
 use crate::fonts::EmMetrics;
 use crate::layout::decoration::{Decoration, DecorationKind};
-use crate::layout::glyph::Glyph;
+use crate::layout::glyph::{Glyph, GlyphRun, GlyphStore};
 use crate::layout::params::{Align, LayoutParams};
 use crate::layout::pieces::TabAdvance;
 use crate::layout::plan::{Piece, RowPlan};
@@ -14,7 +14,8 @@ const DECORATION_JOIN: f32 = 1e-3;
 
 pub(crate) struct RowOutput<'a> {
     pub(crate) rows: &'a mut SmallVec<[Row; 1]>,
-    pub(crate) glyphs: &'a mut Vec<Glyph>,
+    pub(crate) runs: &'a mut SmallVec<[GlyphRun; 1]>,
+    pub(crate) glyphs: &'a mut GlyphStore,
     pub(crate) decorations: &'a mut Vec<Decoration>,
 }
 
@@ -54,6 +55,7 @@ impl Emitter<'_> {
         let top = index as f32 * line_height;
         let baseline = top + (line_height - (ascent + descent)) / 2.0 + ascent;
         let placement = self.placement(plan, last);
+        let runs_start = out.runs.len();
         let glyphs_start = out.glyphs.len();
         let decorations_start = out.decorations.len();
         let mut pen = placement.origin;
@@ -64,11 +66,10 @@ impl Emitter<'_> {
                 position
             };
             let piece = &pieces[logical];
-            let piece_index = plan.pieces.start as usize + logical;
             let size = shaped.styles[usize::from(piece.style)].size(font_size);
             let from = pen;
             let extra = if piece.hanging { 0.0 } else { placement.extra };
-            pen = self.emit_piece(piece, piece_index, size, extra, pen, out.glyphs);
+            pen = self.emit_piece(piece, size, extra, pen, out);
             if !piece.hanging {
                 self.decorate(piece, size, from..pen, decorations_start, out.decorations);
             }
@@ -83,6 +84,7 @@ impl Emitter<'_> {
             ascent,
             descent,
             text: plan.start..plan.end,
+            runs: runs_start as u32..out.runs.len() as u32,
             glyphs: glyphs_start as u32..out.glyphs.len() as u32,
             decorations: decorations_start as u32..out.decorations.len() as u32,
             rtl: shaped.base_level.is_rtl(),
@@ -148,40 +150,31 @@ impl Emitter<'_> {
     fn emit_piece(
         &self,
         piece: &Piece,
-        piece_index: usize,
         size: f32,
         extra: f32,
         mut pen: f32,
-        glyphs: &mut Vec<Glyph>,
+        out: &mut RowOutput<'_>,
     ) -> f32 {
         let shaped = self.shaped;
         let face = &shaped.faces[usize::from(piece.face)];
         let columns = piece.columns(shaped, self.fragments);
-        let tabs = shaped.tabs;
+        let mut tabs = &self.tabs[piece.tabs.start as usize..piece.tabs.end as usize];
         let rtl = piece.level.is_rtl();
         let letter_spacing = self.params.letter_spacing;
         let range = piece.glyph_range();
-        glyphs.reserve(range.len());
-        let template = Glyph {
-            face: face.face,
-            location: face.location,
-            id: 0,
-            synthesis: face.synthesis,
-            color: face.color,
-            level: piece.level,
-            x: 0.0,
-            y: 0.0,
-            advance: 0.0,
-            font_size: size,
-            start: 0,
-            end: 0,
-        };
+        if range.is_empty() {
+            return pen;
+        }
+        let glyphs = &mut *out.glyphs;
+        let first = glyphs.len();
         let mut place = |index: usize| {
             let flags = columns.flags[index];
             let separator = f32::from(u8::from(flags & flag::WORD_SEPARATOR != 0));
             let mut advance = columns.advances[index] * size + extra * separator;
-            if tabs && flags & flag::TAB != 0 {
-                advance = self.tab_advance(piece_index, index).unwrap_or(advance);
+            if flags & flag::TAB != 0
+                && let Some(tab) = next_tab(&mut tabs, index, rtl)
+            {
+                advance = tab;
             }
             let spacing = if columns.ends_spaced_cluster(index) {
                 letter_spacing
@@ -197,7 +190,6 @@ impl Emitter<'_> {
                 advance,
                 start: columns.clusters[index],
                 end: columns.cluster_ends[index],
-                ..template
             });
             pen += advance;
         };
@@ -206,14 +198,17 @@ impl Emitter<'_> {
         } else {
             range.for_each(&mut place)
         }
+        out.runs.push(GlyphRun {
+            face: face.face,
+            location: face.location,
+            synthesis: face.synthesis,
+            color: face.color,
+            level: piece.level,
+            font_size: size,
+            first: first as u32,
+            end: out.glyphs.len() as u32,
+        });
         pen
-    }
-
-    fn tab_advance(&self, piece: usize, glyph: usize) -> Option<f32> {
-        self.tabs
-            .iter()
-            .find(|tab| tab.piece as usize == piece && tab.glyph as usize == glyph)
-            .map(|tab| tab.advance)
     }
 
     fn decorate(
@@ -274,4 +269,18 @@ impl Emitter<'_> {
             }
         }
     }
+}
+
+fn next_tab(tabs: &mut &[TabAdvance], glyph: usize, rtl: bool) -> Option<f32> {
+    let (tab, rest) = if rtl {
+        let (tab, rest) = tabs.split_last()?;
+        (tab, rest)
+    } else {
+        tabs.split_first()?
+    };
+    if tab.glyph as usize != glyph {
+        return None;
+    }
+    *tabs = rest;
+    Some(tab.advance)
 }

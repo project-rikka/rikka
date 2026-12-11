@@ -6,7 +6,7 @@ use super::classes::{
     strong_direction,
 };
 use super::level::{BaseDirection, Level};
-use crate::properties::properties;
+use crate::analysis::{Analyzed, Characters, TextAnalysis};
 use crate::tables::enums::BidiClass;
 
 use BidiClass as B;
@@ -54,23 +54,27 @@ impl Bidi {
         Self::default()
     }
 
-    pub fn analyze(&mut self, text: &str, direction: BaseDirection) {
+    pub fn analyze(&mut self, analysis: &TextAnalysis, direction: BaseDirection) {
+        let cursor = analysis.cursor();
+        let text_len = cursor.end();
         self.paragraphs.clear();
         self.levels.clear();
         self.characters.clear();
         self.offsets.clear();
         self.original.clear();
-        self.text_len = text.len();
-        self.uniform = direction != BaseDirection::RightToLeft && self.analyze_uniform(text);
+        self.text_len = text_len;
+        self.uniform =
+            direction != BaseDirection::RightToLeft && self.analyze_uniform(cursor.clone());
         if self.uniform {
             return;
         }
         let mut present = 0u32;
-        for (offset, character) in text.char_indices() {
-            let class = properties(character).bidi_class();
+        let mut characters = cursor;
+        while let Some(character) = characters.next_character() {
+            let class = character.properties.bidi_class();
             present |= ClassSet::bit(class);
-            self.characters.push(character);
-            self.offsets.push(offset);
+            self.characters.push(character.value);
+            self.offsets.push(character.offset as usize);
             self.original.push(class);
         }
         let count = self.characters.len();
@@ -88,7 +92,7 @@ impl Bidi {
                 .position(|&class| class == B::ParagraphSeparator)
                 .map_or(count, |position| start + position + 1);
             let level = self.resolve_paragraph(start, end, direction, simple);
-            let byte_end = self.offsets.get(end).copied().unwrap_or(text.len());
+            let byte_end = self.offsets.get(end).copied().unwrap_or(text_len);
             self.paragraphs.push(BidiParagraph {
                 range: self.offsets[start]..byte_end,
                 level: Level::from_resolved(level),
@@ -96,25 +100,26 @@ impl Bidi {
             start = end;
         }
         self.mixed = self.resolved.iter().any(|&level| level != 0);
-        self.levels.reserve(text.len());
+        self.levels.reserve(text_len);
         for (index, &level) in self.resolved.iter().enumerate() {
-            let end = self.offsets.get(index + 1).copied().unwrap_or(text.len());
+            let end = self.offsets.get(index + 1).copied().unwrap_or(text_len);
             let width = end - self.offsets[index];
             self.levels
                 .extend(std::iter::repeat_n(Level::from_resolved(level), width));
         }
     }
 
-    fn analyze_uniform(&mut self, text: &str) -> bool {
+    fn analyze_uniform(&mut self, mut characters: Analyzed<'_>) -> bool {
+        let text_len = characters.end();
         let mut start = 0;
-        for (offset, character) in text.char_indices() {
-            let class = properties(character).bidi_class();
+        while let Some(character) = characters.next_character() {
+            let class = character.properties.bidi_class();
             if NEEDS_RESOLUTION.has(class) {
                 self.paragraphs.clear();
                 return false;
             }
             if class == B::ParagraphSeparator {
-                let end = offset + character.len_utf8();
+                let end = characters.offset();
                 self.paragraphs.push(BidiParagraph {
                     range: start..end,
                     level: Level::LEFT_TO_RIGHT,
@@ -122,13 +127,13 @@ impl Bidi {
                 start = end;
             }
         }
-        if start < text.len() {
+        if start < text_len {
             self.paragraphs.push(BidiParagraph {
-                range: start..text.len(),
+                range: start..text_len,
                 level: Level::LEFT_TO_RIGHT,
             });
         }
-        self.levels.resize(text.len(), Level::LEFT_TO_RIGHT);
+        self.levels.resize(text_len, Level::LEFT_TO_RIGHT);
         self.mixed = false;
         true
     }

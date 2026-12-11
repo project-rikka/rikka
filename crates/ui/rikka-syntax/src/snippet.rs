@@ -1,8 +1,7 @@
-use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use rikka_text::LruCache;
+use rikka_cache::Cache;
 use rikka_text_document::Rope;
 use rustc_hash::FxHasher;
 use tree_sitter as ts;
@@ -17,7 +16,7 @@ const CACHE_BUDGET: usize = 4 * 1024 * 1024;
 const MAX_SNIPPET_LEN: usize = 256 * 1024;
 
 thread_local! {
-    static SNIPPETS: RefCell<LruCache<SnippetKey, CachedSnippet>> = RefCell::new(LruCache::new(CACHE_BUDGET));
+    static SNIPPETS: Cache<SnippetKey, CachedSnippet> = Cache::new(CACHE_BUDGET);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,9 +40,12 @@ pub(crate) fn regions_of(language: Language, text: &str) -> Arc<[Region]> {
         length: text.len(),
         digest: digest_of(text),
     };
-    let cached = SNIPPETS.with_borrow_mut(|cache| {
-        let snippet = cache.get(key)?;
-        (&*snippet.text == text).then(|| Arc::clone(&snippet.regions))
+    let cached = SNIPPETS.with(|cache| {
+        cache
+            .get_with(&key, |snippet| {
+                (&*snippet.text == text).then(|| Arc::clone(&snippet.regions))
+            })
+            .flatten()
     });
     if let Some(cached) = cached {
         return cached;
@@ -55,7 +57,7 @@ pub(crate) fn regions_of(language: Language, text: &str) -> Arc<[Region]> {
         regions: Arc::clone(&regions),
     };
     let bytes = text.len() + std::mem::size_of_val(&*regions);
-    SNIPPETS.with_borrow_mut(|cache| cache.insert(key, snippet, bytes));
+    SNIPPETS.with(|cache| cache.insert(key, snippet, bytes));
     regions
 }
 

@@ -1,9 +1,13 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use rikka_renderer::TextureId;
 use rustc_hash::FxHashMap;
 
 use crate::paint::Primitive;
 use crate::picture::SourceKey;
 use crate::runtime::layout::Node;
+
+static REVISIONS: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug)]
 struct ImageUse {
@@ -51,6 +55,7 @@ pub(crate) struct Images {
     free: Vec<u32>,
     arrived: Vec<u32>,
     everything: bool,
+    revision: u64,
 }
 
 impl Images {
@@ -97,11 +102,24 @@ impl Images {
     pub(crate) fn show(&mut self, hold: ImageHold, shown: bool) {
         for id in hold.ids() {
             let uses = self.entry(id);
-            match shown {
-                true => uses.shown += 1,
-                false => uses.shown -= 1,
+            let crossed = match shown {
+                true => {
+                    uses.shown += 1;
+                    uses.shown == 1
+                }
+                false => {
+                    uses.shown -= 1;
+                    uses.shown == 0
+                }
+            };
+            if crossed {
+                self.revision = REVISIONS.fetch_add(1, Ordering::Relaxed);
             }
         }
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub(crate) fn resolved(&mut self, hold: ImageHold, resolved: Resolved) {

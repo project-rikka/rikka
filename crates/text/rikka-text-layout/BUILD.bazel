@@ -9,11 +9,14 @@ rikka_library(
         "//xtask:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-cache",
         "//crates/foundation/rikka-sync",
         "//crates/text/rikka-text-catalog",
         "//crates/text/rikka-text-font",
         "//crates/text/rikka-text-shape",
         "//crates/text/rikka-text-unicode",
+        "@crates//:bytemuck",
+        "@crates//:rustc-hash",
         "@crates//:smallvec",
     ],
 )

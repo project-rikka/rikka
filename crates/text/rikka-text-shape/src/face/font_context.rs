@@ -81,7 +81,7 @@ impl FontContext {
             classes: OnceLock::new(),
             advances: Advances::new(font, varied),
             layout_variations: OnceLock::new(),
-            cmap_cache: CmapCache::default(),
+            cmap_cache: CmapCache::new(font.glyph_count()),
             location,
             font,
         }

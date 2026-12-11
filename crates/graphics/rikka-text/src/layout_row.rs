@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use rikka_text_layout::{Decoration, Glyph, ParagraphLayout, Row};
+use rikka_text_layout::{Decoration, Glyph, GlyphRun, Glyphs, ParagraphLayout, Row};
 
 use crate::glyph_key::GlyphKey;
 
@@ -90,8 +90,18 @@ impl<'a> LayoutRow<'a> {
     }
 
     #[must_use]
-    pub fn glyphs(&self) -> &'a [Glyph] {
-        self.layout.glyphs(self.row)
+    pub fn runs(&self) -> &'a [GlyphRun] {
+        self.layout.runs(self.row)
+    }
+
+    #[must_use]
+    pub fn run_glyphs(&self, run: &GlyphRun) -> Glyphs<'a> {
+        self.layout.glyphs(run)
+    }
+
+    #[must_use]
+    pub fn glyphs(&self) -> Glyphs<'a> {
+        self.layout.row_glyphs(self.row)
     }
 
     #[must_use]
@@ -106,14 +116,16 @@ impl<'a> LayoutRow<'a> {
 
     pub fn placed(&self, origin: (f32, f32), scale: f32) -> impl Iterator<Item = PlacedGlyph> + 'a {
         let row = *self;
-        self.glyphs().iter().map(move |glyph| {
-            let (key, x, y) = GlyphKey::place(glyph, origin, scale);
-            PlacedGlyph {
-                key,
-                x,
-                y,
-                offset: row.offset_of(glyph),
-            }
+        self.runs().iter().flat_map(move |run| {
+            row.run_glyphs(run).iter().map(move |glyph| {
+                let (key, x, y) = GlyphKey::place(run, &glyph, origin, scale);
+                PlacedGlyph {
+                    key,
+                    x,
+                    y,
+                    offset: row.offset_of(&glyph),
+                }
+            })
         })
     }
 }

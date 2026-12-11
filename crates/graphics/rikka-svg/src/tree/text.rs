@@ -3,7 +3,8 @@ use std::ops::Range;
 
 use rikka_text_catalog::catalog;
 use rikka_text_layout::{
-    Caps, Family, FontStyle, Glyph, LayoutParams, Paragraph, TextStyle, Weight, Width, Wrap,
+    Caps, Family, FontStyle, Glyph, GlyphRun, LayoutParams, Paragraph, TextStyle, Weight, Width,
+    Wrap,
 };
 use rikka_types::{Point, Rect};
 use rikka_vector::{Antialiasing, Path, Transform, Verb};
@@ -162,7 +163,7 @@ struct Cluster {
     stretch: f32,
     ascent: f32,
     descent: f32,
-    glyphs: Vec<(Glyph, Point)>,
+    glyphs: Vec<(GlyphRun, Glyph, Point)>,
 }
 
 impl Content {
@@ -466,7 +467,7 @@ impl Metrics {
     }
 }
 
-fn metrics(glyph: Option<&Glyph>, size: f32) -> Metrics {
+fn metrics(run: Option<&GlyphRun>, size: f32) -> Metrics {
     let fallback = Metrics {
         ascent: size * 0.8,
         descent: -size * 0.2,
@@ -478,13 +479,13 @@ fn metrics(glyph: Option<&Glyph>, size: f32) -> Metrics {
         strikeout: -size * STRIKEOUT_SHARE,
         strikeout_thickness: size * LINE_THICKNESS_SHARE,
     };
-    let Some(glyph) = glyph else {
+    let Some(run) = run else {
         return fallback;
     };
-    let Some(font) = catalog().font(glyph.face) else {
+    let Some(font) = catalog().font(run.face) else {
         return fallback;
     };
-    let metrics = font.metrics(glyph.location.location());
+    let metrics = font.metrics(run.location.location());
     let scale = size / f32::from(metrics.units_per_em.max(1));
     let ascent = metrics.ascender * scale;
     let descent = metrics.descender * scale;
@@ -575,8 +576,12 @@ fn shaped(content: &Content, characters: &[usize]) -> Vec<Cluster> {
             wrap: Wrap::None,
             ..LayoutParams::new(style.size, style.size)
         });
-        let glyphs = layout.all_glyphs();
-        let metrics = metrics(glyphs.first(), style.size);
+        let glyphs: Vec<(GlyphRun, Glyph)> = layout
+            .all_runs()
+            .iter()
+            .flat_map(|run| layout.glyphs(run).iter().map(|glyph| (*run, glyph)))
+            .collect();
+        let metrics = metrics(glyphs.first().map(|(run, _)| run), style.size);
         let owner = |byte: u32| {
             let at = owners.partition_point(|(offset, _)| *offset <= byte as usize);
             owners[at.saturating_sub(1)].1
@@ -584,7 +589,7 @@ fn shaped(content: &Content, characters: &[usize]) -> Vec<Cluster> {
         let mut pen = 0.0;
         let mut at = 0;
         while at < glyphs.len() {
-            let cluster_start = glyphs[at].start;
+            let cluster_start = glyphs[at].1.start;
             let origin = pen;
             let mut cluster = Cluster {
                 character: owner(cluster_start),
@@ -597,11 +602,11 @@ fn shaped(content: &Content, characters: &[usize]) -> Vec<Cluster> {
                 descent: metrics.descent,
                 glyphs: Vec::new(),
             };
-            while at < glyphs.len() && glyphs[at].start == cluster_start {
-                let glyph = glyphs[at];
+            while at < glyphs.len() && glyphs[at].1.start == cluster_start {
+                let (glyph_run, glyph) = glyphs[at];
                 cluster
                     .glyphs
-                    .push((glyph, Point::new(glyph.x - origin, glyph.y)));
+                    .push((glyph_run, glyph, Point::new(glyph.x - origin, glyph.y)));
                 pen += glyph.advance;
                 cluster.width += glyph.advance;
                 at += 1;
@@ -747,12 +752,13 @@ pub(crate) fn lay_out(content: &Content, glyphs: &mut Glyphs) -> Laid {
             };
             extend_bounds(&mut laid.bounds, cluster, &transform);
             let typeset = &mut laid.runs[cluster.run];
-            for (glyph, offset) in &cluster.glyphs {
+            for (glyph_run, glyph, offset) in &cluster.glyphs {
                 let placement = Transform::translate(offset.x, offset.y)
                     .then(Transform::scale(cluster.stretch, 1.0))
                     .then(transform);
                 glyphs.place(
-                    glyph,
+                    glyph_run,
+                    glyph.id,
                     &placement,
                     inks[cluster.run].as_ref(),
                     &mut typeset.outlines,
@@ -857,7 +863,7 @@ fn linear(
 }
 
 fn metrics_of(cluster: &Cluster, size: f32) -> Metrics {
-    let mut found = metrics(cluster.glyphs.first().map(|(glyph, _)| glyph), size);
+    let mut found = metrics(cluster.glyphs.first().map(|(run, _, _)| run), size);
     found.ascent = cluster.ascent;
     found.descent = cluster.descent;
     found

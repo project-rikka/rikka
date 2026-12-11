@@ -1,14 +1,42 @@
 use rikka_sync::Mutex;
 use std::sync::Arc;
 
-use rikka_renderer::{Renderer, TextureId};
+use rikka_renderer::{Gpu, Renderer, TextureId, Uploads};
 use rikka_renderer_3d::{Frame, ViewportConfig};
 use rikka_types::{Point, Rect};
 use rikka_ui::Offscreen;
 
 use crate::render::Render;
 
-type SceneFn = dyn FnMut(SceneCtx<'_>) -> Option<Frame> + Send;
+pub trait ViewportScene: Send + 'static {
+    type Draft: Send;
+
+    fn build(&mut self, ctx: SceneCtx<'_>) -> Option<Self::Draft>;
+
+    fn record(&mut self, draft: Self::Draft, renderer: &mut Renderer) -> Option<Frame>;
+}
+
+trait Drafting: Send {
+    fn build(&mut self, ctx: SceneCtx<'_>);
+
+    fn record(&mut self, renderer: &mut Renderer) -> Option<Frame>;
+}
+
+struct Drafted<S: ViewportScene> {
+    scene: S,
+    draft: Option<S::Draft>,
+}
+
+impl<S: ViewportScene> Drafting for Drafted<S> {
+    fn build(&mut self, ctx: SceneCtx<'_>) {
+        self.draft = self.scene.build(ctx);
+    }
+
+    fn record(&mut self, renderer: &mut Renderer) -> Option<Frame> {
+        let draft = self.draft.take()?;
+        self.scene.record(draft, renderer)
+    }
+}
 
 #[derive(Clone)]
 pub struct Viewport3d {
@@ -18,7 +46,7 @@ pub struct Viewport3d {
 
 pub(crate) struct Shared {
     shape: Mutex<Shape>,
-    scene: Mutex<Option<Box<SceneFn>>>,
+    scene: Mutex<Option<Box<dyn Drafting>>>,
 }
 
 struct Shape {
@@ -28,9 +56,10 @@ struct Shape {
     pick_result: Option<Option<u32>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct SceneCtx<'a> {
-    pub renderer: &'a mut Renderer,
+    pub gpu: &'a Gpu,
+    pub uploads: &'a Uploads,
     pub width: u32,
     pub height: u32,
 }
@@ -71,8 +100,8 @@ impl Viewport3d {
         }
     }
 
-    pub fn set_scene(&self, scene: impl FnMut(SceneCtx<'_>) -> Option<Frame> + Send + 'static) {
-        *self.shared.scene.lock() = Some(Box::new(scene));
+    pub fn set_scene(&self, scene: impl ViewportScene) {
+        *self.shared.scene.lock() = Some(Box::new(Drafted { scene, draft: None }));
     }
 
     #[must_use]
@@ -157,7 +186,16 @@ impl Shared {
         self.shape.lock().pick_result = Some(id);
     }
 
-    pub(crate) fn build(&self, ctx: SceneCtx<'_>) -> Option<Frame> {
-        self.scene.lock().as_mut().and_then(|scene| scene(ctx))
+    pub(crate) fn build(&self, ctx: SceneCtx<'_>) {
+        if let Some(scene) = self.scene.lock().as_mut() {
+            scene.build(ctx);
+        }
+    }
+
+    pub(crate) fn record(&self, renderer: &mut Renderer) -> Option<Frame> {
+        self.scene
+            .lock()
+            .as_mut()
+            .and_then(|scene| scene.record(renderer))
     }
 }

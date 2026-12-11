@@ -80,11 +80,17 @@ impl Pane {
         &self,
         changed: Rect<i32, Physical>,
         stale: &mut Vec<Rect<i32, Physical>>,
+        reached: &mut Vec<SceneRect>,
     ) {
-        self.touched_by_scene(changed.into(), stale);
+        self.touched_by_scene(changed.into(), stale, reached);
     }
 
-    pub(super) fn reshaped_from(&self, was: Look, stale: &mut Vec<Rect<i32, Physical>>) -> bool {
+    pub(super) fn reshaped_from(
+        &self,
+        was: Look,
+        stale: &mut Vec<Rect<i32, Physical>>,
+        reached: &mut Vec<SceneRect>,
+    ) -> bool {
         let (now, then) = (self.piece, was.piece);
         let plain = now.joined.is_none() && then.joined.is_none() && now.hollow == then.hollow;
         if !plain || was.radius != self.radius || was.lens != self.lens {
@@ -94,15 +100,20 @@ impl Pane {
             return false;
         };
         for corner in corners {
-            self.touched_by_scene(corner, stale);
+            self.touched_by_scene(corner, stale, reached);
         }
         true
     }
 
-    fn touched_by_scene(&self, changed: SceneRect, stale: &mut Vec<Rect<i32, Physical>>) {
-        let mut touched = Vec::new();
-        self.spread.stale_regions(changed, &mut touched);
-        stale.extend(touched.iter().copied().map(Rect::covering));
+    fn touched_by_scene(
+        &self,
+        changed: SceneRect,
+        stale: &mut Vec<Rect<i32, Physical>>,
+        reached: &mut Vec<SceneRect>,
+    ) {
+        reached.clear();
+        self.spread.stale_regions(changed, reached);
+        stale.extend(reached.iter().copied().map(Rect::covering));
     }
 
     pub(super) fn look(&self) -> Look {

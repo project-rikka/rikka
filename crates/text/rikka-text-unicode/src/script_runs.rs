@@ -1,8 +1,9 @@
 use std::iter::FusedIterator;
 use std::ops::Range;
 
+use crate::analysis::{Analyzed, Characters};
 use crate::mirroring::paired_bracket;
-use crate::properties::{BracketType, properties};
+use crate::properties::BracketType;
 use crate::script::script_extensions;
 use crate::tables::enums::Script;
 
@@ -21,37 +22,44 @@ struct OpenBracket {
 }
 
 #[derive(Clone, Debug)]
-pub struct ScriptRuns<'a> {
-    text: &'a str,
-    position: usize,
-    brackets: [OpenBracket; BRACKET_DEPTH],
+struct Brackets {
+    open: [OpenBracket; BRACKET_DEPTH],
     depth: usize,
     unresolved: usize,
     carried: Option<Script>,
 }
 
-pub fn script_runs(text: &str) -> ScriptRuns<'_> {
-    ScriptRuns {
-        text,
-        position: 0,
-        brackets: [OpenBracket {
-            closing: '\0',
-            script: Script::Common,
-        }; BRACKET_DEPTH],
-        depth: 0,
-        unresolved: 0,
-        carried: None,
+#[derive(Clone, Debug)]
+pub struct ScriptRuns<'a> {
+    characters: Analyzed<'a>,
+    brackets: Brackets,
+}
+
+impl<'a> ScriptRuns<'a> {
+    pub(crate) fn new(characters: Analyzed<'a>) -> Self {
+        ScriptRuns {
+            characters,
+            brackets: Brackets {
+                open: [OpenBracket {
+                    closing: '\0',
+                    script: Script::Common,
+                }; BRACKET_DEPTH],
+                depth: 0,
+                unresolved: 0,
+                carried: None,
+            },
+        }
     }
 }
 
-impl ScriptRuns<'_> {
+impl Brackets {
     fn open(&mut self, closing: char, script: Script) {
         if self.depth == BRACKET_DEPTH {
-            self.brackets.copy_within(1.., 0);
+            self.open.copy_within(1.., 0);
             self.depth -= 1;
             self.unresolved = self.unresolved.min(self.depth);
         }
-        self.brackets[self.depth] = OpenBracket { closing, script };
+        self.open[self.depth] = OpenBracket { closing, script };
         self.depth += 1;
         if script == Script::Common {
             self.unresolved += 1;
@@ -59,10 +67,10 @@ impl ScriptRuns<'_> {
     }
 
     fn close(&mut self, closing: char) -> Option<Script> {
-        let found = self.brackets[..self.depth]
+        let found = self.open[..self.depth]
             .iter()
             .rposition(|bracket| bracket.closing == closing)?;
-        let script = self.brackets[found].script;
+        let script = self.open[found].script;
         self.depth = found;
         self.unresolved = self.unresolved.min(self.depth);
         Some(script)
@@ -70,31 +78,28 @@ impl ScriptRuns<'_> {
 
     fn resolve(&mut self, script: Script) {
         let start = self.depth - self.unresolved;
-        for bracket in &mut self.brackets[start..self.depth] {
+        for bracket in &mut self.open[start..self.depth] {
             bracket.script = script;
         }
         self.unresolved = 0;
     }
-}
 
-impl Iterator for ScriptRuns<'_> {
-    type Item = ScriptRun;
-
-    fn next(&mut self) -> Option<ScriptRun> {
-        let start = self.position;
-        if start >= self.text.len() {
+    fn next_run(&mut self, characters: &mut Analyzed<'_>) -> Option<ScriptRun> {
+        let start = characters.offset();
+        let end = characters.end();
+        if start >= end {
             return None;
         }
-        let (mut current, skip) = match self.carried.take() {
-            Some(script) => (
-                script,
-                self.text[start..].chars().next().map_or(0, char::len_utf8),
-            ),
-            None => (Script::Common, 0),
+        let mut current = match self.carried.take() {
+            Some(script) => {
+                characters.skip();
+                script
+            }
+            None => Script::Common,
         };
-        for (offset, character) in self.text[start + skip..].char_indices() {
-            let offset = offset + skip;
-            let properties = properties(character);
+        while let Some(analyzed) = characters.peek() {
+            let character = analyzed.value;
+            let properties = analyzed.properties;
             let mut script = properties.script();
             if matches!(script, Script::Common | Script::Inherited) {
                 match properties.bracket_type() {
@@ -111,30 +116,36 @@ impl Iterator for ScriptRuns<'_> {
                     None => {}
                 }
             }
-            if matches!(script, Script::Common | Script::Inherited) || script == current {
-                continue;
+            let continues = matches!(script, Script::Common | Script::Inherited)
+                || script == current
+                || current == Script::Common
+                || properties.has_script_extensions()
+                    && script_extensions(character).contains(&current);
+            if !continues {
+                self.carried = Some(script);
+                return Some(ScriptRun {
+                    range: start..analyzed.offset as usize,
+                    script: current,
+                });
             }
-            if current == Script::Common {
+            if current == Script::Common && !matches!(script, Script::Common | Script::Inherited) {
                 current = script;
                 self.resolve(script);
-                continue;
             }
-            if properties.has_script_extensions() && script_extensions(character).contains(&current)
-            {
-                continue;
-            }
-            self.position = start + offset;
-            self.carried = Some(script);
-            return Some(ScriptRun {
-                range: start..start + offset,
-                script: current,
-            });
+            characters.skip();
         }
-        self.position = self.text.len();
         Some(ScriptRun {
-            range: start..self.text.len(),
+            range: start..end,
             script: current,
         })
+    }
+}
+
+impl Iterator for ScriptRuns<'_> {
+    type Item = ScriptRun;
+
+    fn next(&mut self) -> Option<ScriptRun> {
+        self.brackets.next_run(&mut self.characters)
     }
 }
 

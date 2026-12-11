@@ -3,8 +3,8 @@ use std::sync::OnceLock;
 
 use rikka_text_catalog::{Catalog, Face, FaceMatch, FallbackRequest};
 use rikka_text_unicode::{
-    EmojiPresentation, GeneralCategory, Level, Properties, Script, emoji_presentation, graphemes,
-    properties, script_runs,
+    EmojiPresentation, GeneralCategory, Level, Properties, Script, TextAnalysis,
+    emoji_presentation, properties,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +20,7 @@ pub(crate) struct Item {
 pub(crate) struct Itemizer<'a> {
     pub(crate) catalog: &'a Catalog,
     pub(crate) text: &'a str,
+    pub(crate) analysis: &'a TextAnalysis,
     pub(crate) levels: &'a [Level],
     pub(crate) spans: &'a [(Range<usize>, u16)],
     pub(crate) primaries: &'a [Option<FaceMatch>],
@@ -91,22 +92,28 @@ impl Itemizer<'_> {
                 ascii_coverage(self.catalog.face(primary.face()))
             }));
         }
-        for run in script_runs(self.text) {
+        let characters = self.analysis.characters();
+        let mut first = 0;
+        for run in self.analysis.script_runs() {
             let run_text = &self.text[run.range.clone()];
             if run_text
                 .bytes()
                 .all(|byte| byte.is_ascii() && byte != b'\r')
             {
                 self.place_ascii(&mut placement, run.range, run.script);
-            } else {
-                for (offset, cluster) in graphemes(run_text) {
-                    self.place(
-                        &mut placement,
-                        run.range.start + offset,
-                        cluster,
-                        run.script,
-                    );
+                continue;
+            }
+            for (offset, cluster) in self.analysis.graphemes(self.text, run.range.clone()) {
+                while (characters[first].offset as usize) < offset {
+                    first += 1;
                 }
+                self.place(
+                    &mut placement,
+                    offset,
+                    cluster,
+                    characters[first].properties,
+                    run.script,
+                );
             }
         }
     }
@@ -136,7 +143,9 @@ impl Itemizer<'_> {
                 start
             };
             if end == start {
-                self.place(placement, start, &self.text[start..start + 1], script);
+                let cluster = &self.text[start..start + 1];
+                let first = properties(char::from(bytes[start]));
+                self.place(placement, start, cluster, first, script);
                 start += 1;
                 continue;
             }
@@ -152,9 +161,16 @@ impl Itemizer<'_> {
         }
     }
 
-    fn place(&self, placement: &mut Placement<'_>, start: usize, cluster: &str, script: Script) {
+    fn place(
+        &self,
+        placement: &mut Placement<'_>,
+        start: usize,
+        cluster: &str,
+        first: Properties,
+        script: Script,
+    ) {
         let style = self.style_at(placement, start);
-        let face = self.face_for(placement, cluster, style, script);
+        let face = self.face_for(placement, cluster, first, style, script);
         placement.push(Item {
             start: start as u32,
             end: (start + cluster.len()) as u32,
@@ -191,6 +207,7 @@ impl Itemizer<'_> {
         &self,
         placement: &mut Placement<'_>,
         cluster: &str,
+        first_properties: Properties,
         style: u16,
         script: Script,
     ) -> Option<u16> {
@@ -204,7 +221,6 @@ impl Itemizer<'_> {
         }
         let mut characters = cluster.chars();
         let first = characters.next()?;
-        let first_properties = properties(first);
         let single = characters.next().is_none();
         let prefers_color = if single {
             first_properties.is_emoji_presentation()

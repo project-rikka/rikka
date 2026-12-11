@@ -1,7 +1,7 @@
 use rikka_svg::ColorScheme;
 use rikka_text_catalog::FaceId;
 use rikka_text_font::{GlyphId, Synthesis};
-use rikka_text_layout::{Glyph, LocationId};
+use rikka_text_layout::{Glyph, GlyphRun, LocationId};
 use rikka_text_raster::GlyphRequest;
 
 const SUBPIXEL_BINS: f32 = 4.0;
@@ -28,20 +28,25 @@ pub struct CurveKey {
 
 impl GlyphKey {
     #[must_use]
-    pub fn place(glyph: &Glyph, origin: (f32, f32), scale: f32) -> (GlyphKey, i32, i32) {
+    pub fn place(
+        run: &GlyphRun,
+        glyph: &Glyph,
+        origin: (f32, f32),
+        scale: f32,
+    ) -> (GlyphKey, i32, i32) {
         let x = origin.0 + glyph.x * scale;
         let quarters = (x * SUBPIXEL_BINS).round();
         let whole = (quarters / SUBPIXEL_BINS).floor();
         let x_bin = (quarters - whole * SUBPIXEL_BINS) as u8;
         let y = (origin.1 + glyph.y * scale).round();
         let key = GlyphKey {
-            face: glyph.face,
-            location: glyph.location,
-            size_bits: (glyph.font_size * scale).to_bits(),
+            face: run.face,
+            location: run.location,
+            size_bits: (run.font_size * scale).to_bits(),
             glyph: glyph.id,
             x_bin,
-            color: glyph.color,
-            synthesis: glyph.synthesis,
+            color: run.color,
+            synthesis: run.synthesis,
             scheme: ColorScheme::default(),
         };
         (key, whole as i32, y as i32)

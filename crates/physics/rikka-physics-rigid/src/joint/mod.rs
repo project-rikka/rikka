@@ -37,7 +37,7 @@ pub(crate) use batch::{
 };
 pub(crate) use builder::{Anchor, JointBase};
 pub use builder::{Joint, JointDef};
-pub use d6::D6;
+pub use d6::{AxisMotor, D6};
 pub use distance::Distance;
 pub use drive::Drive;
 pub use filter::FilterJoint;

@@ -9,6 +9,7 @@ rikka_library(
         "//xtask:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-cache",
         "//crates/foundation/rikka-deflate",
         "//crates/foundation/rikka-simd",
         "//crates/foundation/rikka-types",
@@ -16,7 +17,6 @@ rikka_library(
         "//crates/graphics/rikka-png",
         "//crates/graphics/rikka-vector",
         "//crates/text/rikka-text-font",
-        "@crates//:rustc-hash",
         "@crates//:thiserror",
     ],
 )

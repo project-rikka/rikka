@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -18,24 +20,27 @@ pub(crate) struct ScannedFile {
 }
 
 pub(crate) fn scan_files(paths: &[&Path]) -> Vec<io::Result<ScannedFile>> {
-    let loaded = SCAN.map(paths, |path| FontData::open(path));
-    let sources: Vec<(&[u8], String)> = loaded
-        .iter()
-        .zip(paths)
-        .map(|(data, path)| {
-            let bytes = data.as_ref().map_or(&[][..], |(data, _)| data.bytes());
-            (bytes, stem(path))
-        })
-        .collect();
-    let scanned = scan_bytes(&sources);
-    loaded
-        .into_iter()
-        .zip(scanned)
-        .map(|(data, faces)| {
-            let (_, stamp) = data?;
-            Ok(ScannedFile { stamp, faces })
-        })
-        .collect()
+    let mut order: Vec<usize> = (0..paths.len()).collect();
+    order.sort_by_cached_key(|&index| {
+        Reverse(fs::metadata(paths[index]).map_or(0, |metadata| metadata.len()))
+    });
+    let scanned = SCAN.map_with(
+        order.iter().copied(),
+        CoverageBuilder::new,
+        |coverage, index| {
+            let path = paths[index];
+            let (data, stamp) = FontData::open_description(path)?;
+            Ok(ScannedFile {
+                stamp,
+                faces: scan_faces(data.bytes(), &stem(path), coverage),
+            })
+        },
+    );
+    let mut files: Vec<Option<io::Result<ScannedFile>>> = paths.iter().map(|_| None).collect();
+    for (index, file) in order.into_iter().zip(scanned) {
+        files[index] = Some(file);
+    }
+    files.into_iter().flatten().collect()
 }
 
 pub(crate) fn sealed_files(paths: &[&Path]) -> Vec<bool> {
@@ -43,30 +48,18 @@ pub(crate) fn sealed_files(paths: &[&Path]) -> Vec<bool> {
 }
 
 pub(crate) fn scan_bytes(sources: &[(&[u8], String)]) -> Vec<Vec<ScannedFace>> {
-    let mut jobs: Vec<(usize, u32)> = Vec::new();
-    for (file, (bytes, _)) in sources.iter().enumerate() {
-        if let Ok(font_file) = FontFile::new(bytes) {
-            jobs.extend((0..font_file.face_count()).map(|face| (file, face)));
-        }
-    }
-    jobs.sort_by_key(|&(file, _)| std::cmp::Reverse(sources[file].0.len()));
-    let faces = SCAN.map_with(&jobs, CoverageBuilder::new, |coverage, &(file, face)| {
-        let (bytes, stem) = &sources[file];
-        let font = FontFile::new(bytes).ok()?.face(face).ok()?;
-        Some(extract(&font, stem, coverage))
-    });
-    let mut grouped: Vec<Vec<(u32, ScannedFace)>> = sources.iter().map(|_| Vec::new()).collect();
-    for (&(file, index), face) in jobs.iter().zip(faces) {
-        if let Some(face) = face {
-            grouped[file].push((index, face));
-        }
-    }
-    grouped
-        .into_iter()
-        .map(|mut faces| {
-            faces.sort_by_key(|&(index, _)| index);
-            faces.into_iter().map(|(_, face)| face).collect()
-        })
+    SCAN.map_with(sources, CoverageBuilder::new, |coverage, (bytes, stem)| {
+        scan_faces(bytes, stem, coverage)
+    })
+}
+
+fn scan_faces(bytes: &[u8], stem: &str, coverage: &mut CoverageBuilder) -> Vec<ScannedFace> {
+    let Ok(file) = FontFile::new(bytes) else {
+        return Vec::new();
+    };
+    file.faces()
+        .filter_map(Result::ok)
+        .map(|font| extract(&font, stem, coverage))
         .collect()
 }
 

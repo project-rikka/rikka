@@ -81,12 +81,12 @@ impl FaceInstance {
     pub(crate) fn new(
         face: FaceId,
         font: Font<'static>,
-        location: Location,
-        location_id: LocationId,
+        location: LocationId,
         synthesis: Synthesis,
         color: bool,
     ) -> Self {
-        let metrics = EmMetrics::measure(&font, &location);
+        let coordinates = location.location();
+        let metrics = EmMetrics::measure(&font, coordinates);
         let units_scale = 1.0 / f32::from(font.units_per_em().max(1));
         let extra_advance = synthesis.extra_advance_em();
         let space_glyph = font
@@ -94,14 +94,14 @@ impl FaceInstance {
             .and_then(|charmap| charmap.map(SPACE))
             .map_or(0, |glyph| glyph.0);
         let space_advance = font
-            .glyph_metrics(&location)
+            .glyph_metrics(coordinates)
             .advance_width(rikka_text_font::GlyphId(space_glyph))
             .map_or(FALLBACK_SPACE_ADVANCE, |advance| advance * units_scale)
             + extra_advance;
         Self {
             face,
-            shaping: ShapeFace::new(font, location),
-            location: location_id,
+            shaping: ShapeFace::new(font, coordinates.clone()),
+            location,
             synthesis,
             color,
             font,

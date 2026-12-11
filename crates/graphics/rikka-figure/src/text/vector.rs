@@ -1,5 +1,5 @@
 use rikka_image_edit::{Path, PathBuilder, Stamp};
-use rikka_text::{Glyph, GlyphImage, GlyphKey, GlyphKind, GlyphPath, GlyphRaster};
+use rikka_text::{Glyph, GlyphImage, GlyphKey, GlyphKind, GlyphPath, GlyphRaster, GlyphRun};
 use rikka_types::{Color, Point, Rect};
 
 use super::raster::with_glyphs;
@@ -10,7 +10,7 @@ use crate::frame::enclosing;
 #[derive(Clone, Debug)]
 pub(crate) struct Letterform {
     pub(crate) outline: Option<Path>,
-    pub(crate) colored: Vec<(Glyph, Point)>,
+    pub(crate) colored: Vec<(GlyphRun, Glyph, Point)>,
     pub(crate) centre: Point,
     pub(crate) frame: Rect,
     pub(crate) ink: Rect,
@@ -57,7 +57,7 @@ impl GlyphPath for Builder {
 #[derive(Default)]
 struct GlyphAccumulator {
     outline: Builder,
-    colored: Vec<(Glyph, Point)>,
+    colored: Vec<(GlyphRun, Glyph, Point)>,
     advance: Option<Rect>,
 }
 
@@ -108,8 +108,12 @@ pub(crate) fn letterforms(typeset: &Typeset, text: &str, scale: f32) -> Vec<Opti
             let pen = (origin.x, origin.y + row.baseline() * scale);
             let top = origin.y + row.top() * scale;
             let height = row.height() * scale;
-            for glyph in row.glyphs() {
-                let byte = row.offset_of(glyph);
+            for (run, glyph) in row
+                .runs()
+                .iter()
+                .flat_map(|run| row.run_glyphs(run).iter().map(move |glyph| (run, glyph)))
+            {
+                let byte = row.offset_of(&glyph);
                 let letter = byte.map_or(last, |byte| {
                     starts.partition_point(|start| *start < byte).min(last)
                 });
@@ -126,8 +130,10 @@ pub(crate) fn letterforms(typeset: &Typeset, text: &str, scale: f32) -> Vec<Opti
                         None => advance,
                     });
                 }
-                if !raster.outline(glyph, pen, scale, &mut builder.outline) {
-                    builder.colored.push((*glyph, Point::new(pen.0, pen.1)));
+                if !raster.outline(run, &glyph, pen, scale, &mut builder.outline) {
+                    builder
+                        .colored
+                        .push((*run, glyph, Point::new(pen.0, pen.1)));
                 }
             }
         }
@@ -147,11 +153,12 @@ pub(crate) struct Inking {
 
 pub(crate) fn stamp(
     raster: &mut GlyphRaster,
+    run: &GlyphRun,
     glyph: &Glyph,
     pen: Point,
     inking: &Inking,
 ) -> Option<Stamp> {
-    let (key, x, y) = GlyphKey::place(glyph, (pen.x, pen.y), inking.scale);
+    let (key, x, y) = GlyphKey::place(run, glyph, (pen.x, pen.y), inking.scale);
     let image = raster.raster(key)?;
     match inking.turn.degrees.rem_euclid(360.0) == 0.0 {
         true => stamped(image, x, y, inking.color, inking.opacity),

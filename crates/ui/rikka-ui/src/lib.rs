@@ -32,7 +32,7 @@ pub use motion::{
     Animatable, Edge, Transition, Wipe, container_transform, drift, emerge, fade, fade_scale,
     fade_through, offset, pop, scale, shared_axis_x, shared_axis_y, shared_axis_z, slide, wipe,
 };
-pub use offscreen::{Offscreen, OffscreenRender};
+pub use offscreen::{Offscreen, OffscreenBuild, OffscreenRender};
 pub use paint::{
     DocumentMeasure, Ink, MeasureSpec, PaintCtx, Quad, Ring, Shadow, Sprite, measure_text,
     text_width,

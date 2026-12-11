@@ -2,11 +2,11 @@ use rikka_sync::RwLock;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
+use rikka_cache::Cache;
 use rikka_text_font::{Font, FontFile, Location};
 use rikka_text_unicode::Script;
 use rustc_hash::FxHashMap;
 
-use crate::cache::ShardedCache;
 use crate::catalog::chains::Chains;
 use crate::catalog::config::CatalogConfig;
 use crate::catalog::families::{FamilyId, FamilyTable};
@@ -22,6 +22,10 @@ use crate::matching::{FaceMatch, best_face};
 use crate::query::Query;
 use crate::report::LoadReport;
 
+const ANSWER_SHARDS: usize = 16;
+const KEPT_ANSWERS: usize = 1 << 17;
+pub(crate) const ANSWER_COST: usize = 1;
+
 const DEFAULT_SAMPLE: char = 'a';
 const REGULAR_WEIGHT: f32 = 400.0;
 
@@ -30,7 +34,7 @@ pub struct Catalog {
     pub(crate) families: FamilyTable,
     pub(crate) generics: Generics,
     pub(crate) chains: Chains,
-    pub(crate) fallbacks: ShardedCache<Box<[u8]>, FaceMatch>,
+    pub(crate) fallbacks: Cache<Box<[u8]>, FaceMatch>,
     pub(crate) codepoints: OnceLock<CodepointIndex>,
     pub(crate) script_faces: RwLock<FxHashMap<Script, Arc<[FaceId]>>>,
     aliases: Aliases,
@@ -38,7 +42,7 @@ pub struct Catalog {
     locale: Option<Locale>,
     report: LoadReport,
     fonts: Box<[OnceLock<Option<Font<'static>>>]>,
-    queries: ShardedCache<Query, Option<FaceMatch>>,
+    queries: Cache<Query, Option<FaceMatch>>,
 }
 
 impl Catalog {
@@ -57,14 +61,14 @@ impl Catalog {
             families,
             generics,
             chains: Chains::default(),
-            fallbacks: ShardedCache::new(),
+            fallbacks: Cache::with_shards(KEPT_ANSWERS, ANSWER_SHARDS),
             codepoints: OnceLock::new(),
             script_faces: RwLock::default(),
             aliases,
             default_family,
             locale: config.locale,
             report,
-            queries: ShardedCache::new(),
+            queries: Cache::with_shards(KEPT_ANSWERS, ANSWER_SHARDS),
         }
     }
 
@@ -109,7 +113,7 @@ impl Catalog {
             return found;
         }
         let found = self.resolve_query(query);
-        self.queries.insert(query.clone(), found);
+        self.queries.insert(query.clone(), found, ANSWER_COST);
         found
     }
 

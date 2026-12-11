@@ -2,11 +2,11 @@ use std::cell::RefCell;
 use std::ops::Range;
 
 use rikka_text_shape::{Buffer, BufferFlags};
-use rikka_text_unicode::Script;
+use rikka_text_unicode::{Script, TextAnalysis};
 
 use crate::fonts::FaceInstance;
-use crate::shaping::classify::{INVISIBLE, classify};
-use crate::shaping::columns::{GlyphColumns, flag};
+use crate::shaping::classify::{Classifier, INVISIBLE};
+use crate::shaping::columns::{GlyphColumns, ShapedGlyph, flag};
 use crate::style::Features;
 
 thread_local! {
@@ -30,6 +30,7 @@ impl Context {
 pub(crate) struct RunRequest<'a> {
     pub(crate) text: &'a str,
     pub(crate) range: Range<usize>,
+    pub(crate) analysis: Option<&'a TextAnalysis>,
     pub(crate) face: &'a FaceInstance,
     pub(crate) script: Script,
     pub(crate) rtl: bool,
@@ -45,6 +46,7 @@ fn shape_with(request: &RunRequest<'_>, buffer: &mut Buffer, out: &mut GlyphColu
     let RunRequest {
         text,
         ref range,
+        analysis,
         face,
         script,
         rtl,
@@ -52,7 +54,11 @@ fn shape_with(request: &RunRequest<'_>, buffer: &mut Buffer, out: &mut GlyphColu
         features,
     } = *request;
     buffer.clear();
-    buffer.push_str(&text[range.clone()], range.start as u32);
+    let characters = analysis.map(|analysis| analysis.within(range.clone()));
+    match characters {
+        Some(characters) => buffer.push_characters(characters),
+        None => buffer.push_str(&text[range.clone()], range.start as u32),
+    }
     if context.before {
         buffer.set_pre_context(&text[..range.start]);
     }
@@ -72,58 +78,55 @@ fn shape_with(request: &RunRequest<'_>, buffer: &mut Buffer, out: &mut GlyphColu
     let positions = buffer.glyph_positions();
     let first = out.len();
     let count = infos.len();
-    let order = |step: usize| if rtl { count - 1 - step } else { step };
     let scale = face.units_scale;
     let extra = face.extra_advance;
-    out.flags.extend((0..count).map(|step| {
-        let info = &infos[order(step)];
+    out.reserve(count);
+    let mut classifier = Classifier::new(text, characters.unwrap_or_default());
+    for step in 0..count {
+        let at = if rtl { count - 1 - step } else { step };
+        let (info, position) = (&infos[at], &positions[at]);
+        let cluster = info.cluster();
+        let classified = classifier.classify(cluster as usize);
+        let invisible = classified & INVISIBLE != 0;
+        let advance = position.x_advance as f32 * scale;
         let unsafe_to_break = if info.unsafe_to_break() {
             flag::UNSAFE_TO_BREAK
         } else {
             0
         };
-        classify(text, info.cluster() as usize) | unsafe_to_break
-    }));
-    let flags = &out.flags[first..];
-    out.ids.extend((0..count).map(|step| {
-        if flags[step] & INVISIBLE != 0 {
-            face.space_glyph
-        } else {
-            infos[order(step)].glyph().0
-        }
-    }));
-    out.advances.extend((0..count).map(|step| {
-        let advance = positions[order(step)].x_advance as f32 * scale;
-        match (flags[step] & INVISIBLE != 0, advance > 0.0) {
-            (true, _) => 0.0,
-            (false, true) => advance + extra,
-            (false, false) => advance,
-        }
-    }));
-    out.x_offsets
-        .extend((0..count).map(|step| positions[order(step)].x_offset as f32 * scale));
-    out.y_offsets
-        .extend((0..count).map(|step| positions[order(step)].y_offset as f32 * scale));
-    out.clusters
-        .extend((0..count).map(|step| infos[order(step)].cluster()));
-    out.cluster_ends.resize(first + count, 0);
-    for flags in &mut out.flags[first..] {
-        *flags &= !INVISIBLE;
+        out.push(ShapedGlyph {
+            id: if invisible {
+                face.space_glyph
+            } else {
+                info.glyph().0
+            },
+            advance: match (invisible, advance > 0.0) {
+                (true, _) => 0.0,
+                (false, true) => advance + extra,
+                (false, false) => advance,
+            },
+            x_offset: position.x_offset as f32 * scale,
+            y_offset: position.y_offset as f32 * scale,
+            cluster,
+            cluster_end: 0,
+            flags: classified & !INVISIBLE | unsafe_to_break,
+        });
     }
     fill_cluster_ends(out, first, range.end as u32);
 }
 
 fn fill_cluster_ends(out: &mut GlyphColumns, first: usize, end: u32) {
+    let (clusters, cluster_ends) = out.cluster_ends_mut();
     let mut cluster_end = end;
     let mut current = None;
-    for index in (first..out.len()).rev() {
-        let cluster = out.clusters[index];
+    for index in (first..clusters.len()).rev() {
+        let cluster = clusters[index];
         if current != Some(cluster) {
             if let Some(later) = current {
                 cluster_end = later;
             }
             current = Some(cluster);
         }
-        out.cluster_ends[index] = cluster_end;
+        cluster_ends[index] = cluster_end;
     }
 }

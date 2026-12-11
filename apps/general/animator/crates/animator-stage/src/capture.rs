@@ -122,7 +122,7 @@ impl Render {
         view: CaptureView,
         renders: usize,
     ) -> Result<f32, StageError> {
-        let shown = self.pose_at(renderer, scene, time);
+        let shown = self.pose_at(renderer.gpu(), scene, time);
         let (shot, follow) = match view {
             CaptureView::CameraMotion => (
                 scene

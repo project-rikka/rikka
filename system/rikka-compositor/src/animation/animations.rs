@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::time::Instant;
 
 use rikka_animation::{Curve, DurationToken, Easing, Spring};
@@ -7,6 +6,7 @@ use rikka_compositor_desktop::{SnapshotId, WindowId};
 use rikka_compositor_geometry::{Direction, Logical, Rect, Size};
 use rikka_compositor_shell::LayerId;
 use rikka_compositor_types::OutputId;
+use slotmap::SecondaryMap;
 
 use super::closing::Closing;
 use super::fades::{Fade, Fades};
@@ -43,7 +43,7 @@ pub(crate) enum Finished {
 #[derive(Debug)]
 pub(crate) struct Animations {
     enabled: bool,
-    motions: HashMap<WindowId, WindowMotion>,
+    motions: SecondaryMap<WindowId, WindowMotion>,
     closing: Vec<Closing>,
     slides: Vec<Slide>,
     outlines: Fades<WindowId>,
@@ -62,7 +62,7 @@ impl Default for Animations {
     fn default() -> Self {
         Self {
             enabled: true,
-            motions: HashMap::new(),
+            motions: SecondaryMap::new(),
             closing: Vec::new(),
             outlines: Fades::new(OUTLINE_FADE),
             preselections: Fades::new(OUTLINE_FADE),
@@ -152,13 +152,13 @@ impl Animations {
     }
 
     pub(crate) fn stop_travel(&mut self, window: WindowId) {
-        if let Some(motion) = self.motions.get_mut(&window) {
+        if let Some(motion) = self.motions.get_mut(window) {
             motion.stop_travel();
         }
     }
 
     pub(crate) fn forget(&mut self, window: WindowId) {
-        self.motions.remove(&window);
+        self.motions.remove(window);
         self.outlines.forget(window);
         self.preselections.retain(|(marked, _)| marked != window);
         self.caption_focus.forget(window);
@@ -169,11 +169,10 @@ impl Animations {
         if !self.enabled {
             return;
         }
-        let motion = self
-            .motions
-            .entry(window)
-            .or_insert_with(WindowMotion::at_rest);
-        begin(motion, Instant::now());
+        let Some(motion) = self.motions.entry(window) else {
+            return;
+        };
+        begin(motion.or_insert_with(WindowMotion::at_rest), Instant::now());
     }
 
     pub(crate) fn close(
@@ -313,7 +312,7 @@ impl Animations {
         geometry: Rect<i32, Logical>,
         now: Instant,
     ) -> Option<Visual> {
-        self.motions.get_mut(&window)?.sample(now, geometry)
+        self.motions.get_mut(window)?.sample(now, geometry)
     }
 
     pub(crate) fn exiting(

@@ -6,12 +6,15 @@ use crate::support::{family, layout_text, row_texts, wrapped};
 const THAI: &str = "ภาษาไทยเป็นภาษาที่มีระดับเสียงของคำแน่นอนหรือวรรณยุกต์เช่นเดียวกับภาษาจีนและออกเสียงแยกคำต่อคำ";
 fn row_ends(text: &str, width: f32) -> Vec<usize> {
     let layout = layout_text(text, &wrapped(width, Wrap::Word));
-    for glyph in layout.all_glyphs() {
-        assert_ne!(glyph.id, 0, "{text} has a missing glyph");
+    for run in layout.all_runs() {
         assert!(
-            family(glyph.face).starts_with("Noto Sans") || family(glyph.face) == "Inter",
+            !layout.glyphs(run).ids.contains(&0),
+            "{text} has a missing glyph"
+        );
+        assert!(
+            family(run.face).starts_with("Noto Sans") || family(run.face) == "Inter",
             "{text} falls back to {}",
-            family(glyph.face)
+            family(run.face)
         );
     }
     assert_eq!(row_texts(&layout).concat(), text);

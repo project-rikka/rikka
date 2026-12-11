@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rikka_text_unicode::{EmojiPresentation, Script};
 
-use crate::catalog::{Catalog, FamilyId};
+use crate::catalog::{ANSWER_COST, Catalog, FamilyId};
 use crate::cjk::CjkRegion;
 use crate::face::{Face, FaceId};
 use crate::fallback::affinity::{ScriptAffinity, UNRELATED};
@@ -59,7 +59,7 @@ impl Catalog {
             let found = self
                 .search(cluster, primary, request.locale)
                 .unwrap_or(primary);
-            self.fallbacks.insert(key.into(), found);
+            self.fallbacks.insert(key.into(), found, ANSWER_COST);
             found
         })
     }

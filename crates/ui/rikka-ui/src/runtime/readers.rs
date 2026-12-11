@@ -21,33 +21,72 @@ pub(crate) struct Readers {
 
 impl Readers {
     pub(crate) fn add(&mut self, producer: Producer, keys: &[u64]) {
-        let mut first: SmallVec<[u64; FEW]> = SmallVec::new();
-        for key in keys {
-            let readers = match self.by_key.entry(*key) {
-                Entry::Occupied(readers) => readers.into_mut(),
-                Entry::Vacant(place) => {
-                    first.push(*key);
-                    place.insert(Producers::default())
-                }
-            };
-            readers.insert(producer);
-        }
-        fetch::hold(first);
+        self.update(producer, &[], keys);
     }
 
     pub(crate) fn remove(&mut self, producer: Producer, keys: &[u64]) {
+        self.update(producer, keys, &[]);
+    }
+
+    pub(crate) fn update(&mut self, producer: Producer, was: &[u64], now: &[u64]) {
+        let mut first: SmallVec<[u64; FEW]> = SmallVec::new();
         let mut last: SmallVec<[u64; FEW]> = SmallVec::new();
-        for key in keys {
-            let Some(readers) = self.by_key.get_mut(key) else {
-                continue;
+        let (mut old, mut new) = (was.iter().peekable(), now.iter().peekable());
+        loop {
+            let (dropped, read) = match (old.peek(), new.peek()) {
+                (None, None) => break,
+                (Some(&&dropped), None) => (Some(dropped), None),
+                (None, Some(&&read)) => (None, Some(read)),
+                (Some(&&dropped), Some(&&read)) => match dropped.cmp(&read) {
+                    std::cmp::Ordering::Less => (Some(dropped), None),
+                    std::cmp::Ordering::Greater => (None, Some(read)),
+                    std::cmp::Ordering::Equal => {
+                        old.next();
+                        new.next();
+                        continue;
+                    }
+                },
             };
-            readers.remove(producer);
-            if readers.list.is_empty() {
-                self.by_key.remove(key);
-                last.push(*key);
+            if let Some(key) = dropped {
+                old.next();
+                if self.forget(producer, key) {
+                    last.push(key);
+                }
+            }
+            if let Some(key) = read {
+                new.next();
+                if self.note(producer, key) {
+                    first.push(key);
+                }
             }
         }
         fetch::release(last);
+        fetch::hold(first);
+    }
+
+    fn note(&mut self, producer: Producer, key: u64) -> bool {
+        match self.by_key.entry(key) {
+            Entry::Occupied(readers) => {
+                readers.into_mut().insert(producer);
+                false
+            }
+            Entry::Vacant(place) => {
+                place.insert(Producers::default()).insert(producer);
+                true
+            }
+        }
+    }
+
+    fn forget(&mut self, producer: Producer, key: u64) -> bool {
+        let Some(readers) = self.by_key.get_mut(&key) else {
+            return false;
+        };
+        readers.remove(producer);
+        if !readers.list.is_empty() {
+            return false;
+        }
+        self.by_key.remove(&key);
+        true
     }
 
     pub(crate) fn producers(&self, key: u64) -> &[Producer] {

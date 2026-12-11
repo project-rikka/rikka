@@ -75,7 +75,7 @@ impl<'a> Scanner<'a> {
                 }
                 _ => break,
             }
-            match self.peek()? == Token::Symbol(b',') {
+            match *self.peek()? == Token::Symbol(b',') {
                 true => {
                     self.next()?;
                 }
@@ -83,10 +83,10 @@ impl<'a> Scanner<'a> {
             }
         }
 
-        if self.peek()? == Token::Symbol(b'{') {
+        if *self.peek()? == Token::Symbol(b'{') {
             self.next()?;
-            while self.peek()? != Token::Symbol(b'}') {
-                if self.peek()? == Token::End {
+            while *self.peek()? != Token::Symbol(b'}') {
+                if *self.peek()? == Token::End {
                     return Err(self.damaged("unterminated record"));
                 }
                 node.children.push(self.node(depth + 1, ctx)?);
@@ -100,7 +100,7 @@ impl<'a> Scanner<'a> {
         let Token::Integer(count) = self.next()? else {
             return Err(self.damaged("array is missing a length"));
         };
-        if self.peek()? != Token::Symbol(b'{') {
+        if *self.peek()? != Token::Symbol(b'{') {
             node.values.push(Value::I64(count));
             return Ok(());
         }
@@ -138,13 +138,13 @@ impl<'a> Scanner<'a> {
         })
     }
 
-    fn peek(&mut self) -> Result<Token> {
+    fn peek(&mut self) -> Result<&Token> {
         if self.peeked.is_none() {
             self.peeked = Some(self.scan()?);
         }
         Ok(self
             .peeked
-            .clone()
+            .as_ref()
             .expect("tokens are buffered before being taken"))
     }
 

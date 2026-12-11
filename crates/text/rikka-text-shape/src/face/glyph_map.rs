@@ -44,8 +44,14 @@ impl GlyphMap {
     }
 
     pub(crate) fn from_class_def(class_def: &ClassDef<'_>) -> Self {
-        let entries = class_def
-            .ranges()
+        let ranges = class_def.ranges();
+        if class_def.is_ordered() {
+            let entries = ranges.flat_map(|(first, last, class)| {
+                (first.0..=last.0).map(move |glyph| (glyph, class))
+            });
+            return Self::build(entries, 0);
+        }
+        let entries = ranges
             .flat_map(|(first, last, _)| first.0..=last.0)
             .map(|glyph| (glyph, class_def.get(GlyphId(glyph))));
         Self::build(entries, 0)

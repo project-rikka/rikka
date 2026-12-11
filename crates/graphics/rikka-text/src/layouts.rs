@@ -1,7 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+use rikka_cache::Cache;
 
 use crate::front;
-use crate::shapes::{ShardedLruCache, shaped};
+use crate::shapes::{SHARDS, shaped};
 use crate::shaping::{LayoutRequest, TextShape};
 use crate::text_layout::TextLayout;
 
@@ -13,7 +15,8 @@ const GOLDEN_GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
 
 type Layouts = Vec<Arc<TextLayout>>;
 
-static LAYOUT_CACHE: ShardedLruCache<Layouts> = ShardedLruCache::new(CACHE_BUDGET);
+static LAYOUT_CACHE: LazyLock<Cache<u64, Layouts>> =
+    LazyLock::new(|| Cache::with_shards(CACHE_BUDGET, SHARDS));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reuse {
@@ -75,28 +78,34 @@ fn lookup(
     if let Some(found) = recall(front_key, shape, request) {
         return Some(found);
     }
-    let mut shard = LAYOUT_CACHE.shard(key);
-    let widths = shard.get(key)?;
     let bits = width.map(f32::to_bits);
-    let exact =
-        || matching(widths, shape, request).find(|layout| layout.width().map(f32::to_bits) == bits);
-    let compatible = || matching(widths, shape, request).find(|layout| layout.serves(width, false));
-    let near = || {
-        matching(widths, shape, request)
-            .filter(|layout| layout.serves(width, true))
-            .min_by(|one, other| {
-                let gap = |layout: &Arc<TextLayout>| {
-                    (layout.width().unwrap_or(f32::INFINITY) - width.unwrap_or(f32::INFINITY)).abs()
-                };
-                gap(one).total_cmp(&gap(other))
-            })
-    };
-    let found = match reuse {
-        Reuse::Compatible => exact().or_else(compatible),
-        Reuse::Nearest => exact().or_else(compatible).or_else(near),
-    }
-    .cloned()?;
-    drop(shard);
+    let found = LAYOUT_CACHE
+        .get_with(&key, |widths| {
+            let exact = || {
+                matching(widths, shape, request)
+                    .find(|layout| layout.width().map(f32::to_bits) == bits)
+            };
+            let compatible =
+                || matching(widths, shape, request).find(|layout| layout.serves(width, false));
+            let near = || {
+                matching(widths, shape, request)
+                    .filter(|layout| layout.serves(width, true))
+                    .min_by(|one, other| {
+                        let gap = |layout: &Arc<TextLayout>| {
+                            (layout.width().unwrap_or(f32::INFINITY)
+                                - width.unwrap_or(f32::INFINITY))
+                            .abs()
+                        };
+                        gap(one).total_cmp(&gap(other))
+                    })
+            };
+            match reuse {
+                Reuse::Compatible => exact().or_else(compatible),
+                Reuse::Nearest => exact().or_else(compatible).or_else(near),
+            }
+            .cloned()
+        })
+        .flatten()?;
     if found.serves(width, false) {
         front::keep(front_key, &found);
     }
@@ -109,19 +118,21 @@ fn front_key(key: u64, width: Option<f32>) -> u64 {
 }
 
 fn store(key: u64, shape: &TextShape<'_>, layout: &Arc<TextLayout>) {
-    let mut shard = LAYOUT_CACHE.shard(key);
     let bits = layout.width().map(f32::to_bits);
-    let mut widths: Layouts = shard.get(key).map_or_else(Vec::new, |widths| {
-        matching(widths, shape, layout.request())
-            .filter(|cached| cached.width().map(f32::to_bits) != bits)
-            .cloned()
-            .collect()
+    LAYOUT_CACHE.replace_with(key, |cached| {
+        let mut widths: Layouts = Vec::with_capacity(MAX_LAYOUTS_PER_KEY);
+        widths.push(Arc::clone(layout));
+        if let Some(cached) = cached {
+            widths.extend(
+                matching(cached, shape, layout.request())
+                    .filter(|kept| kept.width().map(f32::to_bits) != bits)
+                    .take(MAX_LAYOUTS_PER_KEY - 1)
+                    .cloned(),
+            );
+        }
+        let bytes = widths.iter().map(|layout| layout.bytes()).sum();
+        (widths, bytes)
     });
-    widths.insert(0, Arc::clone(layout));
-    widths.truncate(MAX_LAYOUTS_PER_KEY);
-    let bytes = widths.iter().map(|layout| layout.bytes()).sum();
-    shard.insert(key, widths, bytes);
-    drop(shard);
     front::keep(front_key(key, layout.width()), layout);
 }
 

@@ -5,6 +5,7 @@ use rikka_spatial::{FillRule, point_in_polygon};
 use crate::ids::{EdgeId, FaceId, LoopId, VertId};
 use crate::math::{AxisProjection, angle_normalized, angle_three, normalize};
 use crate::mesh::EditMesh;
+use crate::tessellate::FaceTriangulator;
 
 impl EditMesh {
     #[must_use]
@@ -190,9 +191,10 @@ impl EditMesh {
     pub fn volume(&self, signed: bool) -> f64 {
         let mut volume = 0.0f64;
         let mut triangles = Vec::new();
+        let mut triangulator = FaceTriangulator::new();
         for face in self.faces() {
             triangles.clear();
-            self.face_triangles(face, false, &mut triangles);
+            triangulator.triangulate(self, face, false, &mut triangles);
             for triangle in &triangles {
                 let [a, b, c] = triangle.map(|lp| self.position(self.loop_vert(lp)).as_dvec3());
                 volume += a.dot(b.cross(c));

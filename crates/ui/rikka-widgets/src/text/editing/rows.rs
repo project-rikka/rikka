@@ -1,16 +1,18 @@
 use rikka_sync::Mutex;
-use std::ops::Range;
+use std::ops::{AddAssign, Range, SubAssign};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use rikka_sum_tree::SumTree;
+use rikka_text::{Text, TextShape};
 use rikka_ui::Family;
 use rikka_ui::in_background;
 use rikka_ui::text::{BULLET, DisplayText, TextRun};
 use rustc_hash::FxHashMap;
 
-use crate::sums::Sums;
-
 const WIDEST_ADVANCE_PER_BYTE: f32 = 1.0;
+
+const AVERAGE_ADVANCE_PER_BYTE: f32 = 0.5;
 
 const KEPT_LINES: usize = 4096;
 
@@ -130,18 +132,12 @@ impl Rows {
             composing: shown.composing_line(),
             composed: shown.content().preedit_revision(),
         };
-        let mut counting = RowMeasurer {
-            template,
-            width,
-            certain: width / (template.size * WIDEST_ADVANCE_PER_BYTE),
-            measured: std::mem::take(&mut self.measured),
-            line: String::new(),
-        };
+        let mut counting = RowMeasurer::new(template, width, std::mem::take(&mut self.measured));
         match &self.shaping {
             Some(cached) if *cached == shaping => {
                 self.take_counted(read, &shaping);
                 if self.read != Some(read) && !self.caught_up(shown, read, &mut counting) {
-                    self.count_all(shown, read, &mut counting);
+                    self.recount(shown, read, &mut counting, near);
                 }
             }
             Some(cached) if cached.widened(&shaping) && self.guesses(read) => {
@@ -153,11 +149,8 @@ impl Rows {
             _ => {
                 self.forget();
                 counting.measured.clear();
-                self.count_all(shown, read, &mut counting);
+                self.recount(shown, read, &mut counting, near);
             }
-        }
-        if counting.measured.len() > KEPT_LINES {
-            counting.measured.clear();
         }
         self.measured = counting.measured;
         self.shaping = Some(shaping);
@@ -180,13 +173,8 @@ impl Rows {
         if guessed.is_empty() {
             return false;
         }
-        let mut counting = RowMeasurer {
-            template,
-            width: shaping.width,
-            certain: shaping.width / (template.size * WIDEST_ADVANCE_PER_BYTE),
-            measured: std::mem::take(&mut self.measured),
-            line: String::new(),
-        };
+        let mut counting =
+            RowMeasurer::new(template, shaping.width, std::mem::take(&mut self.measured));
         for line in guessed {
             let rows = counting.rows(shown, line, read.composing);
             self.index.settle(line, rows);
@@ -211,25 +199,56 @@ impl Rows {
         near: Range<usize>,
         was: f32,
     ) {
-        let near = near.start.saturating_sub(MARGIN)..(near.end + MARGIN).min(self.lines);
+        let near = around(near, self.lines);
         let stretch = was / counting.width;
-        let mut heights = Vec::with_capacity(self.lines);
-        let mut guessed = Vec::with_capacity(self.lines);
-        for line in 0..self.lines {
-            if near.contains(&line) || read.composing == Some(line) {
-                heights.push(counting.rows(shown, line, read.composing));
-                guessed.push(false);
-                continue;
-            }
-            let cached = self.index.height(line);
-            let rows = match cached {
-                1 if stretch <= 1.0 => 1,
-                _ => ((cached as f32 * stretch).round() as u32).max(1),
-            };
-            heights.push(rows);
-            guessed.push(cached > 1 || stretch > 1.0);
+        let index = &self.index;
+        let rows: Vec<LineRows> = (0..self.lines)
+            .map(|line| {
+                if near.contains(&line) || read.composing == Some(line) {
+                    return LineRows::counted(counting.rows(shown, line, read.composing));
+                }
+                let cached = index.height(line);
+                let rows = match cached {
+                    1 if stretch <= 1.0 => 1,
+                    _ => ((cached as f32 * stretch).round() as u32).max(1),
+                };
+                match cached > 1 || stretch > 1.0 {
+                    true => LineRows::guessed(rows),
+                    false => LineRows::counted(rows),
+                }
+            })
+            .collect();
+        self.index.fill(rows);
+    }
+
+    fn recount(
+        &mut self,
+        shown: &DisplayText<'_>,
+        read: Read,
+        counting: &mut RowMeasurer<'_>,
+        near: Range<usize>,
+    ) {
+        self.pending = None;
+        if self.lines < WORTH_GUESSING {
+            let rows: Vec<LineRows> = (0..self.lines)
+                .map(|line| LineRows::counted(counting.rows(shown, line, read.composing)))
+                .collect();
+            self.index.fill(rows);
+            return;
         }
-        self.index.fill_guessed(heights, guessed);
+        let near = around(near, self.lines);
+        let per_row = counting.width / (counting.template.size * AVERAGE_ADVANCE_PER_BYTE);
+        let rows: Vec<LineRows> = (0..self.lines)
+            .map(|line| {
+                if near.contains(&line) || read.composing == Some(line) {
+                    return LineRows::counted(counting.rows(shown, line, read.composing));
+                }
+                let drawn = shown.line_range(line);
+                let bytes = (drawn.end - drawn.start) as f32;
+                LineRows::guessed(((bytes / per_row).ceil() as u32).max(1))
+            })
+            .collect();
+        self.index.fill(rows);
     }
 
     fn count_behind(
@@ -247,6 +266,7 @@ impl Rows {
         let handoff = Arc::new(Handoff::default());
         let job = Arc::clone(&handoff);
         let template = template.clone();
+        let certain = certain_bytes(&template, width);
         in_background(move || {
             let mut text = String::new();
             let mut counted = Vec::with_capacity(lines.len());
@@ -263,7 +283,11 @@ impl Rows {
                     }
                     false => text.extend(rope.chunks(drawn)),
                 }
-                counted.push((line, rows_of(&template, width, &text)));
+                let rows = match (text.len() as f32) < certain && !text.contains('\t') {
+                    true => 1,
+                    false => rows_of(&template, width, &text),
+                };
+                counted.push((line, rows));
             }
             job.hand_over(counted);
         });
@@ -308,19 +332,29 @@ impl Rows {
         let Some(mut splices) = shown.content().changes_since(cached.revision) else {
             return false;
         };
-        let edit = splices.next();
-        if splices.next().is_some() {
-            return false;
-        }
-
-        if let Some(splice) = edit {
-            let first = splice.start_place.row;
-            let before = splice.old_end_place.row + 1 - first;
-            let now = splice.new_end_place.row + 1 - first;
-            let counted: Vec<u32> = (first..first + now)
-                .map(|line| counting.rows(shown, line, read.composing))
-                .collect();
-            self.index.splice(first, before, &counted);
+        match (splices.next(), splices.next()) {
+            (Some(only), None) => {
+                let first = only.start_place.row;
+                let before = only.old_end_place.row + 1 - first;
+                let now = only.new_end_place.row + 1 - first;
+                let counted: Vec<LineRows> = (first..first + now)
+                    .map(|line| LineRows::counted(counting.rows(shown, line, read.composing)))
+                    .collect();
+                self.index.splice(first, before, counted);
+            }
+            (Some(one), Some(two)) => {
+                for splice in [one, two].into_iter().chain(splices) {
+                    let first = splice.start_place.row;
+                    let before = splice.old_end_place.row + 1 - first;
+                    let now = splice.new_end_place.row + 1 - first;
+                    self.index.splice(
+                        first,
+                        before,
+                        std::iter::repeat_n(LineRows::guessed(1), now),
+                    );
+                }
+            }
+            (None, _) => {}
         }
 
         for line in [cached.composing, read.composing].into_iter().flatten() {
@@ -330,15 +364,6 @@ impl Rows {
             }
         }
         self.index.len() == self.lines
-    }
-
-    fn count_all(&mut self, shown: &DisplayText<'_>, read: Read, counting: &mut RowMeasurer<'_>) {
-        let mut heights = Vec::with_capacity(self.lines);
-        for line in 0..self.lines {
-            heights.push(counting.rows(shown, line, read.composing));
-        }
-        self.pending = None;
-        self.index.fill(heights);
     }
 
     fn forget(&mut self) {
@@ -379,107 +404,91 @@ impl Rows {
     }
 }
 
+fn around(near: Range<usize>, lines: usize) -> Range<usize> {
+    near.start.saturating_sub(MARGIN)..(near.end + MARGIN).min(lines)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct LineRows {
+    rows: u32,
+    guessed: u32,
+}
+
+impl LineRows {
+    fn counted(rows: u32) -> LineRows {
+        LineRows { rows, guessed: 0 }
+    }
+
+    fn guessed(rows: u32) -> LineRows {
+        LineRows { rows, guessed: 1 }
+    }
+}
+
+impl AddAssign for LineRows {
+    fn add_assign(&mut self, other: LineRows) {
+        self.rows += other.rows;
+        self.guessed += other.guessed;
+    }
+}
+
+impl SubAssign for LineRows {
+    fn sub_assign(&mut self, other: LineRows) {
+        self.rows -= other.rows;
+        self.guessed -= other.guessed;
+    }
+}
+
 #[derive(Debug, Default)]
 struct Index {
-    heights: Vec<u32>,
-    sums: Sums<u32>,
-    guessed: Vec<bool>,
-    guesses: usize,
+    lines: SumTree<LineRows>,
 }
 
 impl Index {
     fn is_empty(&self) -> bool {
-        self.heights.is_empty()
+        self.lines.is_empty()
     }
 
     fn len(&self) -> usize {
-        self.heights.len()
+        self.lines.len()
     }
 
     fn height(&self, line: usize) -> u32 {
-        self.heights.get(line).copied().unwrap_or(1)
+        self.lines.get(line).map_or(1, |counted| counted.rows)
     }
 
     fn guessing(&self) -> bool {
-        self.guesses > 0
+        self.lines.total().guessed > 0
     }
 
     fn guessed(&self, line: usize) -> bool {
-        self.guessed.get(line).copied().unwrap_or(false)
+        self.lines
+            .get(line)
+            .is_some_and(|counted| counted.guessed > 0)
     }
 
-    fn fill(&mut self, heights: Vec<u32>) {
-        self.guessed = vec![false; heights.len()];
-        self.guesses = 0;
-        self.heights = heights;
-        self.gather();
+    fn fill(&mut self, rows: Vec<LineRows>) {
+        self.lines = rows.into_iter().collect();
     }
 
-    fn fill_guessed(&mut self, heights: Vec<u32>, guessed: Vec<bool>) {
-        self.guesses = guessed.iter().filter(|guess| **guess).count();
-        self.guessed = guessed;
-        self.heights = heights;
-        self.gather();
-    }
-
-    fn splice(&mut self, at: usize, removed: usize, counted: &[u32]) {
-        let at = at.min(self.heights.len());
-        let end = (at + removed).min(self.heights.len());
-        if removed == counted.len() {
-            for (line, rows) in counted.iter().enumerate() {
-                self.settle(at + line, *rows);
-            }
-            return;
-        }
-        let removed_guesses = self.guessed[at..end].iter().filter(|guess| **guess).count();
-        self.guesses -= removed_guesses;
-        self.guessed
-            .splice(at..end, std::iter::repeat_n(false, counted.len()));
-        self.heights.splice(at..end, counted.iter().copied());
-        self.gather();
+    fn splice(&mut self, at: usize, removed: usize, rows: impl IntoIterator<Item = LineRows>) {
+        let at = at.min(self.lines.len());
+        let end = (at + removed).min(self.lines.len());
+        self.lines.splice(at..end, rows);
     }
 
     fn settle(&mut self, line: usize, rows: u32) {
-        if let Some(guess) = self.guessed.get_mut(line)
-            && std::mem::replace(guess, false)
-        {
-            self.guesses -= 1;
-        }
-        self.set(line, rows);
-    }
-
-    fn set(&mut self, line: usize, rows: u32) {
-        let Some(cached) = self.heights.get_mut(line) else {
-            return;
-        };
-        if *cached == rows {
-            return;
-        }
-        let was = std::mem::replace(cached, rows);
-        match rows >= was {
-            true => self.sums.add(line, rows - was),
-            false => self.sums.subtract(line, was - rows),
+        if line < self.lines.len() {
+            self.lines.set(line, LineRows::counted(rows));
         }
     }
 
     fn before(&self, line: usize) -> u32 {
-        self.sums.before(line.min(self.heights.len()))
+        self.lines.before(line).rows
     }
 
     fn at(&self, row: u32, lines: usize) -> (usize, u32) {
-        let mut left = row;
-        let line = self.sums.find(|rows| {
-            let fits = rows <= left;
-            if fits {
-                left -= rows;
-            }
-            fits
-        });
-        (line.min(lines.saturating_sub(1)), left)
-    }
-
-    fn gather(&mut self) {
-        self.sums = Sums::from_values(self.heights.iter().copied());
+        let (line, above) = self.lines.find(|above| above.rows <= row);
+        (line.min(lines.saturating_sub(1)), row - above.rows)
     }
 }
 
@@ -491,7 +500,17 @@ struct RowMeasurer<'a> {
     line: String,
 }
 
-impl RowMeasurer<'_> {
+impl<'a> RowMeasurer<'a> {
+    fn new(template: &'a TextRun, width: f32, measured: FxHashMap<Box<str>, u32>) -> Self {
+        RowMeasurer {
+            template,
+            width,
+            certain: certain_bytes(template, width),
+            measured,
+            line: String::new(),
+        }
+    }
+
     fn rows(&mut self, shown: &DisplayText<'_>, line: usize, composing: Option<usize>) -> u32 {
         let composed = composing == Some(line);
         let drawn = shown.line_range(line);
@@ -515,22 +534,27 @@ impl RowMeasurer<'_> {
             return *rows;
         }
         let rows = rows_of(self.template, self.width, line);
-        self.measured.insert(line.into(), rows);
+        if self.measured.len() < KEPT_LINES {
+            self.measured.insert(line.into(), rows);
+        }
         rows
     }
+}
+
+fn certain_bytes(template: &TextRun, width: f32) -> f32 {
+    width / (template.size * WIDEST_ADVANCE_PER_BYTE)
 }
 
 fn rows_of(template: &TextRun, width: f32, line: &str) -> u32 {
     if line.is_empty() {
         return 1;
     }
-    let run = TextRun {
-        content: line.into(),
-        ..template.clone()
+    let text = Text::new(line);
+    let shape = TextShape {
+        text: &text,
+        ..template.as_shape()
     };
-    rikka_text::layout(run.as_shape(), Some(width))
-        .row_count()
-        .max(1) as u32
+    rikka_text::layout(shape, Some(width)).row_count().max(1) as u32
 }
 
 fn tabbed(shown: &DisplayText<'_>, line: usize) -> bool {

@@ -11,4 +11,5 @@ mod state;
 pub use config::CatalogConfig;
 pub(crate) use families::FamilyId;
 pub use global::catalog;
+pub(crate) use state::ANSWER_COST;
 pub use state::Catalog;

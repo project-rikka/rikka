@@ -12,6 +12,14 @@ pub(crate) struct Clusters {
     redirect: Vec<u32>,
     links: Vec<Vec<u32>>,
     growth: Growth,
+    ring: Ring,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Ring {
+    nodes: Vec<u32>,
+    reached: Vec<bool>,
+    stack: Vec<usize>,
 }
 
 pub(crate) struct Clustered {
@@ -41,6 +49,7 @@ impl Clusters {
             pinned,
             links,
             growth: Growth::default(),
+            ring: Ring::default(),
         }
     }
 
@@ -110,36 +119,41 @@ impl Clusters {
         joined
     }
 
-    fn joinable(&self, a: u32, b: u32) -> bool {
-        let (around_a, around_b) = (&self.links[a as usize], &self.links[b as usize]);
-        let mut ring: Vec<u32> = around_a
-            .iter()
-            .chain(around_b)
-            .copied()
-            .filter(|node| *node != a && *node != b)
-            .collect();
-        ring.sort_unstable();
-        ring.dedup();
-        if ring.is_empty() {
+    fn joinable(&mut self, a: u32, b: u32) -> bool {
+        let Self { links, ring, .. } = self;
+        let (around_a, around_b) = (&links[a as usize], &links[b as usize]);
+        ring.nodes.clear();
+        ring.nodes.extend(
+            around_a
+                .iter()
+                .chain(around_b)
+                .copied()
+                .filter(|node| *node != a && *node != b),
+        );
+        ring.nodes.sort_unstable();
+        ring.nodes.dedup();
+        if ring.nodes.is_empty() {
             return false;
         }
         if around_a.binary_search(&b).is_err() {
             return true;
         }
-        let mut reached = vec![false; ring.len()];
-        let mut stack = vec![0usize];
-        reached[0] = true;
-        while let Some(at) = stack.pop() {
-            for next in &self.links[ring[at] as usize] {
-                if let Ok(slot) = ring.binary_search(next)
-                    && !reached[slot]
+        ring.reached.clear();
+        ring.reached.resize(ring.nodes.len(), false);
+        ring.stack.clear();
+        ring.stack.push(0);
+        ring.reached[0] = true;
+        while let Some(at) = ring.stack.pop() {
+            for next in &links[ring.nodes[at] as usize] {
+                if let Ok(slot) = ring.nodes.binary_search(next)
+                    && !ring.reached[slot]
                 {
-                    reached[slot] = true;
-                    stack.push(slot);
+                    ring.reached[slot] = true;
+                    ring.stack.push(slot);
                 }
             }
         }
-        reached.iter().all(|reached| *reached)
+        ring.reached.iter().all(|reached| *reached)
     }
 
     fn join(&mut self, a: u32, b: u32) {

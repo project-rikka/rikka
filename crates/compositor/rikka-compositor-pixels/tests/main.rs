@@ -1,5 +1,7 @@
 use rikka_compositor_geometry::{Buffer, Rect, Size};
-use rikka_compositor_pixels::{area_to_rgba, damaged_rects, write_deep_rows, write_rows};
+use rikka_compositor_pixels::{
+    Channels, Readout, area_to_rgba, damaged_rects, write_deep_rows, write_rows,
+};
 use rikka_compositor_types::Fourcc;
 
 fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Buffer> {
@@ -137,9 +139,101 @@ fn damage_stays_sparse_until_it_covers_most_of_its_bounds() {
     assert!(rects.is_empty());
 }
 
+fn expected_texel(format: Fourcc, read: Channels, texel: [u8; 4]) -> [u8; 4] {
+    let [red, green, blue, alpha] = match read {
+        Channels::Rgba => texel,
+        Channels::Bgra => [texel[2], texel[1], texel[0], texel[3]],
+    };
+    match format {
+        Fourcc::ABGR8888 => [red, green, blue, alpha],
+        Fourcc::XBGR8888 => [red, green, blue, u8::MAX],
+        Fourcc::ARGB8888 => [blue, green, red, alpha],
+        Fourcc::XRGB8888 => [blue, green, red, u8::MAX],
+        _ => unreachable!("only 8-bit formats are written"),
+    }
+}
+
+#[test]
+fn rows_match_texel_by_texel_conversion_for_every_format() {
+    const SENTINEL: u8 = 0xee;
+    let (width, height, stride) = (9usize, 4usize, 9 * 4 + 12);
+    let read: Vec<u8> = (0..width * height * 4)
+        .map(|at| (at * 97 % 251) as u8)
+        .collect();
+    let areas = [rect(1, 0, 5, 2), rect(7, 2, 2, 2), rect(0, 3, 1, 1)];
+    let written = |x: usize, y: usize| {
+        areas.iter().any(|area| {
+            (area.loc.x as usize..(area.loc.x + area.size.w) as usize).contains(&x)
+                && (area.loc.y as usize..(area.loc.y + area.size.h) as usize).contains(&y)
+        })
+    };
+    for format in [
+        Fourcc::ABGR8888,
+        Fourcc::XBGR8888,
+        Fourcc::ARGB8888,
+        Fourcc::XRGB8888,
+    ] {
+        for channels in [Channels::Rgba, Channels::Bgra] {
+            let mut into = vec![SENTINEL; stride * height];
+            let readout = Readout {
+                pixels: &read,
+                channels,
+            };
+            assert!(write_rows(
+                &mut into,
+                format,
+                stride,
+                (width, height),
+                readout,
+                areas
+            ));
+            for y in 0..height {
+                for x in 0..width {
+                    let at = y * stride + x * 4;
+                    let from = y * width * 4 + x * 4;
+                    let texel: [u8; 4] = read[from..from + 4].try_into().expect("a texel");
+                    let expected = match written(x, y) {
+                        true => expected_texel(format, channels, texel),
+                        false => [SENTINEL; 4],
+                    };
+                    assert_eq!(
+                        into[at..at + 4],
+                        expected,
+                        "{format:?} {channels:?} at {x},{y}"
+                    );
+                }
+                assert_eq!(
+                    into[y * stride + width * 4..(y + 1) * stride],
+                    [SENTINEL; 12],
+                    "{format:?} {channels:?} row {y} padding"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn channels_name_the_byte_order_of_eight_bit_formats() {
+    let cases = [
+        (Fourcc::ABGR8888, Some(Channels::Rgba)),
+        (Fourcc::XBGR8888, Some(Channels::Rgba)),
+        (Fourcc::ARGB8888, Some(Channels::Bgra)),
+        (Fourcc::XRGB8888, Some(Channels::Bgra)),
+        (Fourcc::XRGB2101010, None),
+        (Fourcc::RGB565, None),
+    ];
+    for (format, channels) in cases {
+        assert_eq!(Channels::of(format), channels, "{format:?}");
+    }
+}
+
 #[test]
 fn rows_are_written_in_the_buffer_format() {
-    let rgba: Vec<u8> = (0..2 * 2 * 4).map(|byte| byte as u8).collect();
+    let rgba_bytes: Vec<u8> = (0..2 * 2 * 4).map(|byte| byte as u8).collect();
+    let rgba_read = Readout {
+        pixels: &rgba_bytes,
+        channels: Channels::Rgba,
+    };
     let whole = [rect(0, 0, 2, 2)];
     let stride = 12;
 
@@ -149,7 +243,7 @@ fn rows_are_written_in_the_buffer_format() {
         Fourcc::ARGB8888,
         stride,
         (2, 2),
-        &rgba,
+        rgba_read,
         whole
     ));
     assert_eq!(swapped[..8], [2, 1, 0, 3, 6, 5, 4, 7]);
@@ -162,7 +256,7 @@ fn rows_are_written_in_the_buffer_format() {
         Fourcc::XBGR8888,
         stride,
         (2, 2),
-        &rgba,
+        rgba_read,
         whole
     ));
     assert_eq!(opaque[..8], [0, 1, 2, 255, 4, 5, 6, 255]);
@@ -174,7 +268,7 @@ fn rows_are_written_in_the_buffer_format() {
         Fourcc::ABGR8888,
         stride,
         (2, 2),
-        &rgba,
+        rgba_read,
         corner
     ));
     assert_eq!(partly[..16], [0xee; 16]);
@@ -186,7 +280,7 @@ fn rows_are_written_in_the_buffer_format() {
         Fourcc::ABGR8888,
         stride,
         (2, 2),
-        &rgba,
+        rgba_read,
         whole
     ));
     assert!(!write_rows(
@@ -194,7 +288,7 @@ fn rows_are_written_in_the_buffer_format() {
         Fourcc::RGB565,
         stride,
         (2, 2),
-        &rgba,
+        rgba_read,
         whole
     ));
 }

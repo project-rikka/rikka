@@ -6,7 +6,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
-        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-cache",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-svg",
         "//crates/text/rikka-text-catalog",

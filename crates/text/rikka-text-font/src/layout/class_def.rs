@@ -74,6 +74,19 @@ impl<'a> ClassDef<'a> {
         Self::default()
     }
 
+    pub fn is_ordered(&self) -> bool {
+        match self.kind {
+            ClassDefKind::Empty | ClassDefKind::Glyphs { .. } => true,
+            ClassDefKind::Ranges(ranges) => {
+                ranges.iter().all(|range| range.start <= range.end)
+                    && ranges
+                        .iter()
+                        .zip(ranges.iter().skip(1))
+                        .all(|(previous, next)| previous.end < next.start)
+            }
+        }
+    }
+
     #[inline]
     pub fn get(&self, glyph: GlyphId) -> u16 {
         match self.kind {
