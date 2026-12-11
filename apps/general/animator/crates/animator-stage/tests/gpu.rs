@@ -6,12 +6,12 @@ use animator_look::{Look, Name, SCREEN_MATERIAL, screen_material, shared_library
 use animator_prop::{Board, BuiltinModel, PropLevels};
 use animator_screen::{Display, Fit, Source};
 use animator_shader::{SharedCompiler, SharedShaders};
-use animator_stage::{Capture, CaptureView, Dressing, Render, Stage, draw};
+use animator_stage::{Capture, CaptureView, Dressing, Render, Stage, StageScene};
 use rikka_physics_tailor::Quality;
 use rikka_shader_graph::{Builder, Graph, GraphKind, NodeKind};
 use rikka_sync::Mutex;
 use rikka_types::PixelSize;
-use rikka_viewport::SceneCtx;
+use rikka_viewport::{SceneCtx, ViewportScene};
 
 const SIZE: u32 = 48;
 const WALL: &str = "Wall";
@@ -128,17 +128,19 @@ fn a_board_shows_what_a_camera_item_films() {
         false,
         Dressing::new(shaders, compiler),
     )));
+    let mut scene = StageScene::new(&stage, &render);
+    let uploads = renderer.uploads();
     let deadline = Instant::now() + PATIENCE;
     let picture = loop {
-        draw(
-            &stage,
-            &render,
-            SceneCtx {
-                renderer: &mut renderer,
-                width: SIZE,
-                height: SIZE,
-            },
-        );
+        let draft = scene.build(SceneCtx {
+            gpu: renderer.gpu(),
+            uploads: &uploads,
+            width: SIZE,
+            height: SIZE,
+        });
+        if let Some(draft) = draft {
+            scene.record(draft, &mut renderer);
+        }
         match pictures.try_recv() {
             Ok(result) => break result.expect("the capture renders").remove(0),
             Err(_) => assert!(Instant::now() < deadline, "the capture finishes in time"),

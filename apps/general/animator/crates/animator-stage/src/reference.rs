@@ -4,10 +4,10 @@ use std::time::{Duration, Instant};
 
 use animator_cast::{SharedClock, with_clock};
 use rikka_gpu::{TextureFormat, TextureId};
-use rikka_renderer::Renderer;
+use rikka_renderer::{Renderer, Uploads};
 use rikka_sync::Mutex;
 use rikka_types::{PixelSize, Rect};
-use rikka_ui::{Offscreen, OffscreenRender};
+use rikka_ui::{Offscreen, OffscreenBuild, OffscreenRender};
 use rikka_video::{Pace, TextureFrame};
 
 use crate::videos::{VideoWake, Videos};
@@ -85,6 +85,7 @@ struct OverlayRender {
     clock: SharedClock,
     wake: VideoWake,
     videos: Videos,
+    changed: Option<TextureId>,
 }
 
 impl OverlayRender {
@@ -96,12 +97,13 @@ impl OverlayRender {
             clock,
             wake,
             videos,
+            changed: None,
         }
     }
 
     fn picture_at(
         &mut self,
-        renderer: &Renderer,
+        uploads: &Uploads,
         traced: &Traced,
         bounds: PixelSize,
     ) -> Option<TextureFrame> {
@@ -130,22 +132,25 @@ impl OverlayRender {
         let at = Duration::from_secs_f64(local);
         let shown = self
             .videos
-            .frame(&renderer.uploads(), &traced.path, at, pace, Some(fit));
+            .frame(uploads, &traced.path, at, pace, Some(fit));
         shown.shown().copied()
     }
 }
 
 impl OffscreenRender for OverlayRender {
-    fn render(&mut self, renderer: &mut Renderer, width: u32, height: u32) -> Option<TextureId> {
+    fn build(&mut self, build: OffscreenBuild<'_>) {
+        self.changed = None;
         let (traced, shown, before) = {
             let overlay = self.shared.lock();
             (overlay.traced.clone(), overlay.shown, overlay.picture)
         };
         self.videos.begin();
         let picture = match (&traced, shown) {
-            (Some(traced), true) => {
-                self.picture_at(renderer, traced, PixelSize::new(width, height))
-            }
+            (Some(traced), true) => self.picture_at(
+                build.uploads,
+                traced,
+                PixelSize::new(build.width, build.height),
+            ),
             (Some(traced), false) => {
                 self.videos.hold(&traced.path);
                 before
@@ -154,13 +159,17 @@ impl OffscreenRender for OverlayRender {
         };
         self.videos.end();
         if picture == before {
-            return None;
+            return;
         }
         self.shared.lock().picture = picture;
         let moved = picture.map(|picture| picture.texture) != before.map(|before| before.texture);
         if moved {
             (self.wake)();
         }
-        picture.map(|picture| picture.texture)
+        self.changed = picture.map(|picture| picture.texture);
+    }
+
+    fn record(&mut self, _renderer: &mut Renderer) -> Option<TextureId> {
+        self.changed.take()
     }
 }
