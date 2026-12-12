@@ -7,6 +7,7 @@
 }:
 
 {
+  config,
   lib,
   pkgs,
   modulesPath,
@@ -17,6 +18,8 @@ let
   branding = pkgs.callPackage ./branding.nix { };
 
   user = "nixos";
+
+  mediumLabel = "RIKKAOS";
 
   overImageMedia = lib.mkOverride 50;
 
@@ -95,14 +98,27 @@ in
   image.baseName = lib.mkForce "rikkaos-${version}-x86_64";
 
   isoImage = {
-    volumeID = "RIKKAOS_${lib.replaceStrings [ "." ] [ "_" ] version}";
+    volumeID = mediumLabel;
     makeBiosBootable = false;
     makeEfiBootable = true;
     makeUsbBootable = true;
-    grubTheme = null;
+    grubTheme = branding.grubTheme;
     efiSplashImage = branding.splash;
     squashfsCompression = "xz -Xdict-size 100% -Xbcj x86";
   };
+
+  fileSystems = overImageMedia (
+    config.lib.isoFileSystems
+    // {
+      "/iso" = {
+        device = "/dev/disk/by-label/${mediumLabel}";
+        fsType = "auto";
+        options = [ "ro" ];
+        neededForBoot = true;
+        noCheck = true;
+      };
+    }
+  );
 
   documentation.enable = overImageMedia false;
   documentation.nixos.enable = overImageMedia false;
