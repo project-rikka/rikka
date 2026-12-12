@@ -12,7 +12,8 @@ use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::pipe::{PipeFlags, pipe_with};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask, PropMode,
+    AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
+    ConnectionExt as _, EventMask, PropMode,
 };
 use x11rb::wrapper::ConnectionExt as _;
 
@@ -296,6 +297,29 @@ fn x11_windows_are_managed() {
         session.xwm.configure(menu, shape),
         Err(Error::OverrideRedirect(_))
     ));
+}
+
+#[test]
+fn windows_that_drop_override_redirect_before_mapping_are_managed() {
+    let mut session = Session::start();
+    let app = session.client();
+    let app_window = window(&app, true, EventMask::STRUCTURE_NOTIFY);
+    app.change_window_attributes(
+        app_window,
+        &ChangeWindowAttributesAux::new().override_redirect(0),
+    )
+    .unwrap();
+    app.map_window(app_window).unwrap();
+    drain(&app);
+
+    let id = map_requested(&mut session, app_window);
+    assert!(!session.xwm.window(id).unwrap().override_redirect);
+    session.xwm.map(id).unwrap();
+    session.wait_for(
+        "the window to map",
+        |event| matches!(event, XwmEvent::Mapped { window } if *window == id),
+    );
+    assert_eq!(words(&app, app_window, "WM_STATE").first(), Some(&1));
 }
 
 #[test]

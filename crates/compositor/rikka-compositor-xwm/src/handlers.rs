@@ -169,11 +169,12 @@ impl Xwm {
     }
 
     fn map_requested(&mut self, window: XWindowId) -> Outcome {
-        match self.window(window) {
-            Some(tracked) if !tracked.override_redirect => {
+        match self.windows.get_mut(&window) {
+            Some(record) => {
+                record.window.override_redirect = false;
                 self.events.push(XwmEvent::MapRequest { window });
             }
-            _ => {
+            None => {
                 self.link.wire.send(MapWindowRequest {
                     window: window.raw(),
                 })?;
