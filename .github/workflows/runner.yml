@@ -31,14 +31,28 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/nix
+        with:
+          free-disk: false
 
       - name: Wait for the executor images this commit names
         timeout-minutes: 120
         run: |
           images="$(nix eval --raw .#bazel.description --apply \
             'd: builtins.concatStringsSep " " [ d.image d.cross_image d.languages_image d.graphics_image d.gecko_image ]')"
+          published() {
+            local repository="${1#ghcr.io/}"
+            local tag="${repository##*:}"
+            repository="${repository%:*}"
+            local token
+            token="$(curl --fail --silent "https://ghcr.io/token?scope=repository:$repository:pull" |
+              sed -E 's/.*"token":"([^"]+)".*/\1/')" || return 1
+            curl --fail --silent --head --output /dev/null \
+              --header "Authorization: Bearer $token" \
+              --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json' \
+              "https://ghcr.io/v2/$repository/manifests/$tag"
+          }
           for image in $images; do
-            until nix run nixpkgs#skopeo -- inspect --raw "docker://$image" > /dev/null 2>&1; do
+            until published "$image"; do
               echo "waiting for $image"
               sleep "$IMAGE_POLL_SECONDS"
             done
