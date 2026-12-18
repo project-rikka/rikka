@@ -1,0 +1,26 @@
+pub mod account;
+pub mod channel_admin;
+pub mod chat;
+pub mod conversation;
+pub mod desk;
+pub mod finding;
+pub mod friends;
+pub mod manage;
+pub mod member_menu;
+pub mod members;
+pub mod menus;
+pub mod notices;
+pub mod permission_catalog;
+pub mod pictures;
+pub mod profile;
+pub mod rail;
+pub mod screen;
+pub mod settings;
+pub mod sidebar;
+pub mod signing;
+pub mod space_admin;
+pub mod space_sheet;
+pub mod surface;
+pub mod voice;
+
+pub static CATALOGS: &[(&str, &str)] = rikka_i18n::catalogs!();

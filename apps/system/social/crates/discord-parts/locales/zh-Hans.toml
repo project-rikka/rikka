@@ -1,0 +1,29 @@
+[i18n]
+locale = "zh-Hans"
+name = "简体中文"
+
+[discord.status]
+online = "在线"
+idle = "闲置"
+busy = "请勿打扰"
+invisible = "隐身"
+offline = "离线"
+
+[discord.voice]
+live = "直播"
+
+[discord.conversation]
+unknown-user = "未知用户"
+unknown-role = "已删除的身份组"
+unknown-channel = "未知"
+
+[discord.menu]
+invite = "邀请其他人"
+app-directory = "应用目录"
+leave = "离开服务器"
+
+[discord.moderation]
+timeout = "禁言"
+kick = "踢出"
+ban = "封禁"
+transfer = "转让所有权"

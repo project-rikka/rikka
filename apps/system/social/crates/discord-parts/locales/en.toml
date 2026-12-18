@@ -1,0 +1,29 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[discord.status]
+online = "Online"
+idle = "Idle"
+busy = "Do Not Disturb"
+invisible = "Invisible"
+offline = "Offline"
+
+[discord.voice]
+live = "LIVE"
+
+[discord.conversation]
+unknown-user = "unknown-user"
+unknown-role = "deleted-role"
+unknown-channel = "unknown"
+
+[discord.menu]
+invite = "Invite People"
+app-directory = "App Directory"
+leave = "Leave Server"
+
+[discord.moderation]
+timeout = "Timeout"
+kick = "Kick"
+ban = "Ban"
+transfer = "Transfer Ownership"

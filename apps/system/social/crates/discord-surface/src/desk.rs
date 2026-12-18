@@ -1,28 +1,19 @@
+use discord_admin::{channel_admin, manage, space_admin};
+use discord_conversation::conversation;
 use discord_core::ChannelKind;
+use discord_hub::account::Scope;
+use discord_hub::chat::{Chat, Stage};
+use discord_hub::desk::body;
+use discord_panels::voice::talk_area;
+use discord_panels::{
+    banner, friends, member_menu, members, menus, profile, rail, screen, settings, sidebar,
+    signing, space_sheet, voice,
+};
 use discord_voice::InputMode;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
-use crate::account::{LinkedAccount, Location, Scope};
-use crate::chat::{Chat, Stage};
 use crate::keys;
-use crate::voice::talk_area;
-use crate::{
-    banner, channel_admin, conversation, friends, manage, member_menu, members, menus, profile,
-    rail, screen, settings, sidebar, signing, space_admin, space_sheet, voice,
-};
-
-const BODY: &str = "discord-desk";
-
-pub(crate) type Body = (&'static str, social_kit::ViewId);
-
-pub(crate) fn body() -> Body {
-    here_key(BODY)
-}
-
-pub(crate) fn here_key(name: &'static str) -> Body {
-    (name, Chat::here_id())
-}
 
 const SIGN_IN: usize = 0;
 const CONNECTING: usize = 1;
@@ -278,23 +269,4 @@ fn back_bar(title: Label, back: fn(&mut Chat), page: Element) -> Element {
     }
     .fill()
     .any()
-}
-
-pub(crate) fn place_title(linked: &LinkedAccount, location: &Location) -> String {
-    let channel = location
-        .channel
-        .as_ref()
-        .and_then(|channel| linked.channel(channel))
-        .map(|channel_info| linked.channel_title(channel_info));
-    let space = location
-        .scope
-        .space()
-        .and_then(|space| linked.space(space))
-        .map(|space_info| space_info.name.clone());
-    match (space, channel) {
-        (Some(space), Some(channel)) => format!("{channel} · {space}"),
-        (Some(space), None) => space,
-        (None, Some(channel)) => channel,
-        (None, None) => tr!("discord.title").to_string(),
-    }
 }

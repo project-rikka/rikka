@@ -39,11 +39,13 @@ pub(crate) fn open(
 }
 
 pub(crate) fn catalogs(builder: I18nBuilder) -> I18nBuilder {
+    let builder = discord_surface::catalogs()
+        .into_iter()
+        .fold(builder, I18nBuilder::embedded);
     builder
         .embedded(rikka_translators::CATALOGS)
         .embedded(social_surface::CATALOGS)
         .embedded(social_lightbox::CATALOGS)
-        .embedded(discord_surface::CATALOGS)
         .embedded(twitter_surface::CATALOGS)
         .embedded(youtube_surface::CATALOGS)
         .embedded(pixiv_surface::CATALOGS)

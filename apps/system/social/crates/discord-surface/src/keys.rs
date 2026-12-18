@@ -1,7 +1,6 @@
+use discord_hub::chat::Chat;
+use discord_hub::settings::Section;
 use rikka_app::prelude::*;
-
-use crate::chat::Chat;
-use crate::settings::Section;
 
 pub(crate) fn bind(frame: Container) -> Container {
     frame

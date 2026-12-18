@@ -1,0 +1,29 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[discord.status]
+online = "オンライン"
+idle = "退席中"
+busy = "取り込み中"
+invisible = "オンライン状態を隠す"
+offline = "オフライン"
+
+[discord.voice]
+live = "ライブ"
+
+[discord.conversation]
+unknown-user = "不明なユーザー"
+unknown-role = "削除されたロール"
+unknown-channel = "不明"
+
+[discord.menu]
+invite = "友達を招待"
+app-directory = "アプリディレクトリ"
+leave = "サーバーから脱退"
+
+[discord.moderation]
+timeout = "タイムアウト"
+kick = "キック"
+ban = "BAN"
+transfer = "所有権を移譲"
