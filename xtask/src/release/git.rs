@@ -112,25 +112,6 @@ impl<'a> Git<'a> {
         ])
     }
 
-    pub(super) fn commit_all(&self, message: &str) -> Result<bool> {
-        self.run(&["add", "--all"])?;
-        let unchanged = self
-            .command()?
-            .args(["diff", "--cached", "--quiet"])
-            .status()
-            .context("failed to run git diff")?
-            .success();
-        if unchanged {
-            return Ok(false);
-        }
-        self.run(&["commit", "--quiet", "--message", message])?;
-        Ok(true)
-    }
-
-    pub(super) fn push_head(&self) -> Result<()> {
-        self.push(&[&format!("HEAD:refs/heads/{BRANCH}")])
-    }
-
     fn push(&self, refspecs: &[&str]) -> Result<()> {
         host::run(
             self.command()?
