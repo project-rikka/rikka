@@ -55,6 +55,7 @@ rikka_test(
     deps = [
         ":rikka-web",
         "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-picture",
         "//crates/graphics/rikka-png",
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-theme",

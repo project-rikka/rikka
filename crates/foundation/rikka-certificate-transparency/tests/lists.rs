@@ -118,9 +118,9 @@ async fn unreachable_source_leaves_list_unusable_without_retrying_at_once() {
         };
 
         assert!(unusable(&lists.fresh(at(later)).await));
-        let requests = server.requests();
-        assert!(requests > 0);
+        let attempts = server.list_requests();
+        assert!(attempts > 0);
         assert!(unusable(&lists.fresh(at(later)).await));
-        assert_eq!(server.requests(), requests);
+        assert_eq!(server.list_requests(), attempts);
     }
 }

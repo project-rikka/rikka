@@ -154,12 +154,14 @@ Display* Display::Get() {
   }
   sDisplay = new Display(std::move(socket));
   sDisplay->Start();
-  RunOnShutdown([] {
-    if (RefPtr<Display> display = sDisplay.get()) {
-      display->Shutdown();
-    }
-    sDisplay = nullptr;
-  });
+  RunOnShutdown(
+      [] {
+        if (RefPtr<Display> display = sDisplay.get()) {
+          display->Shutdown();
+        }
+        sDisplay = nullptr;
+      },
+      ShutdownPhase::XPCOMWillShutdown);
   return sDisplay;
 }
 

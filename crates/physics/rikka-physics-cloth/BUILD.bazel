@@ -29,6 +29,7 @@ rikka_test(
     ],
     gpu = True,
     limit = 300,
+    shards = 3,
     shared = True,
     deps = [
         ":rikka-physics-cloth",

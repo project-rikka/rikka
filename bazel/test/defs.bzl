@@ -1,16 +1,16 @@
 """The hermetic launcher every Rikka test runs its program through."""
 
 load("@nix//:paths.bzl", "NIX")
-load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rustfmt_aspect")
 load("//bazel/nix:defs.bzl", "REALISED")
 load("//bazel/platforms:defs.bzl", "GRAPHICS", "LANGUAGES")
+load("//bazel/rust:lints.bzl", "LINT_ASPECTS", "lint_groups")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 
 LIBTEST = "libtest"
 
-PROGRAM = "program"
+SHARED = "shared"
 
-_LINT_GROUPS = ["clippy_checks", "clippy_output", "rustfmt_checks"]
+PROGRAM = "program"
 
 _GRAPHICS_TAG = "gpu"
 
@@ -45,14 +45,12 @@ def _hermetic_test_impl(ctx):
         environment = SHIPPED_ENV | inherited.environment,
         inherited_environment = inherited.inherited_environment,
     )
-    groups = ctx.attr.binary[OutputGroupInfo] if OutputGroupInfo in ctx.attr.binary else None
-    lints = {group: getattr(groups, group) for group in _LINT_GROUPS if groups and hasattr(groups, group)}
     return [
         DefaultInfo(
             executable = launcher,
             runfiles = ctx.runfiles(files = [executable]).merge(binary.default_runfiles),
         ),
-        OutputGroupInfo(**lints),
+        OutputGroupInfo(**lint_groups(ctx.attr.binary)),
         environment,
     ]
 
@@ -62,15 +60,17 @@ _hermetic_test = rule(
     doc = """Runs `binary` from the runfiles root with a scratch home, XDG and runtime tree and no session sockets.
 
     The `libtest` runner lists the binary's tests and runs each in its own process and scratch tree with
-    `limit` seconds, up to `jobs` at once, in one test action; the `program` runner runs the binary
-    once. Test arguments reach the binary, and its environment is the binary's own. A Rust binary's
+    `limit` seconds, up to `jobs` at once, timing each into the JUnit report Bazel asks for; the
+    `shared` runner runs the listed tests in one process; the `program` runner runs the binary once.
+    Both libtest runners keep only their shard's tests when Bazel shards the target. Test arguments
+    reach the binary, and its environment is the binary's own. A Rust binary's
     clippy and rustfmt checks are the launcher's own output groups, so `--config=check` lints it
     through the launcher. A `graphics` program sees only lavapipe, the pinned Mesa's software Vulkan
     driver, unless `RIKKA_TEST_GPU=system` hands it this machine's drivers.
     """,
     attrs = {
         "binary": attr.label(
-            aspects = [rust_clippy_aspect, rustfmt_aspect],
+            aspects = LINT_ASPECTS,
             cfg = "target",
             executable = True,
             mandatory = True,
@@ -80,18 +80,18 @@ _hermetic_test = rule(
         "languages": attr.bool(doc = "Whether the program needs the language toolchains on `PATH`."),
         "limit": attr.int(default = 60, doc = "Seconds each test may take."),
         "realised": attr.label_list(doc = "The Nix bundles the program runs on, from `REALISED`."),
-        "runner": attr.string(default = PROGRAM, values = [LIBTEST, PROGRAM]),
+        "runner": attr.string(default = PROGRAM, values = [LIBTEST, SHARED, PROGRAM]),
         "_launcher": attr.label(default = ":hermetic.sh.tpl", allow_single_file = True),
     },
 )
 
-def hermetic_test(name, languages = False, graphics = False, large = False, jobs = 1, tags = [], **kwargs):
+def hermetic_test(name, languages = False, graphics = False, large = False, jobs = 1, shards = 1, tags = [], **kwargs):
     """The hermetic launcher of a test program; tests run only on Linux.
 
-    A test action never shards: Bazel runs the whole program as one remote action, which pays one
-    runner start instead of one per shard. It reserves a CPU per test that runs at once, and a
-    `graphics` program also the threads of each test's software rasterizer and the memory its
-    pipelines take.
+    Bazel runs the whole program as one remote action unless `shards` splits a libtest program's
+    tests across that many actions, each paying its own runner start and cold driver shader cache.
+    Each action reserves a CPU per test that runs at once, and a `graphics` program also the threads
+    of each test's software rasterizer and the memory its pipelines take.
 
     Args:
         name: target name.
@@ -101,6 +101,7 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         large: the program is heavy (oracle sweeps, long simulations, exhaustive corpora); it runs
             only with `--config=full`.
         jobs: tests that run at once.
+        shards: test actions a libtest program's tests are split across.
         tags: the launcher's tags.
         **kwargs: passed to the launcher rule.
     """
@@ -120,6 +121,7 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         jobs = jobs,
         languages = languages,
         realised = realised,
+        shard_count = shards if shards > 1 else None,
         size = "large" if large else "medium",
         tags = tags,
         exec_compatible_with = platform,

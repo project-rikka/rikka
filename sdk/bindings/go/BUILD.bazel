@@ -28,6 +28,7 @@ rikka_go_library(
     srcs = glob(["*.go"]) + ["go.mod"],
     headers = ["//sdk/bindings/c:include/rikka/rikka.h"],
     include = "sdk/bindings/c/include",
+    interface = "//sdk/native:interface",
     library = "//sdk/native:versioned",
     pkgconfig = "rikka",
     visibility = ["//visibility:public"],

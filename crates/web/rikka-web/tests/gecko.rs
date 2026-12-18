@@ -17,7 +17,9 @@ use rikka_web::{
 };
 use serde_json::json;
 
-use crate::support::{block_on, block_on_within, next, next_matching, next_matching_within};
+use crate::support::{
+    block_on, block_on_within, headless, next, next_matching, next_matching_within,
+};
 
 const STARTUP: Duration = Duration::from_secs(45);
 
@@ -58,7 +60,10 @@ fn opened_by(
     builder: RuntimeBuilder,
     settings: SessionSettings,
 ) -> (Engine, Session, UnboundedReceiver<Event>) {
-    let runtime = builder.start().expect("the installed engine starts");
+    let runtime = builder
+        .gpu(headless())
+        .start()
+        .expect("the installed engine starts");
     let mut runtime_events = runtime.events().expect("the first to ask takes the events");
     next_matching_within(STARTUP, &mut runtime_events, |event| match event {
         RuntimeEvent::Started { .. } => Some(()),

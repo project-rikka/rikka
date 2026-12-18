@@ -12,7 +12,6 @@ use rikka_gecko_protocol::{
     CallbackId, EmbedderMessage, EventMessage, GeckoMessage, PROTOCOL, Reply, Target, WindowId,
     read_frame, write_frame,
 };
-use rikka_picture::SharedGpu;
 use rikka_web::{Runtime, RuntimeBuilder};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{CWD, Mode, OFlags, mkfifoat, open};
@@ -22,7 +21,7 @@ use rustix::process::{
 };
 use serde_json::Value;
 
-use crate::support::PATIENCE;
+use crate::support::{PATIENCE, headless};
 
 mod display;
 
@@ -52,11 +51,6 @@ impl FakeGecko {
 
     pub(crate) fn start_with(builder: RuntimeBuilder) -> (Runtime, FakeGecko) {
         let handoff = install();
-        let headless = SharedGpu {
-            primary_node: None,
-            render_node: None,
-            texture_formats: Vec::new(),
-        };
         let _starting = STARTING.lock();
         let reports = open(
             handoff,
@@ -65,7 +59,7 @@ impl FakeGecko {
         )
         .expect("the fake engine's handoff opens");
         let runtime = builder
-            .gpu(headless)
+            .gpu(headless())
             .start()
             .expect("the runtime starts the fake engine");
         (runtime, FakeGecko::adopt(&receive_handoff(&reports)))

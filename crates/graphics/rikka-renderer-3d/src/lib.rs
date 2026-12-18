@@ -52,7 +52,7 @@ pub use crate::camera::{
     Camera, CameraWindow, frustum_reversed_infinite, orthographic_reversed,
     perspective_reversed_infinite,
 };
-pub use crate::compiler::ShaderCompiler;
+pub use crate::compiler::{Builds, ShaderCompiler};
 pub use crate::composite::{
     AgxLook, Composite, CompositeInput, CompositeNode, DepthOfField, Exposure, Glow, Grade, Lens,
     Metering, MotionBlur, Operation, RenderLayer, Tone, ToneCurve, Tonemap,

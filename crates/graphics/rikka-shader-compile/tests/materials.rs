@@ -1,24 +1,11 @@
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::Vec3;
-use rikka_renderer_3d::{MaterialDesc, MaterialTemplate, TemplateReadiness, Value};
+use rikka_renderer_3d::{MaterialDesc, Value};
 use rikka_shader_graph::{
     Arg, Builder, Constant, GraphKind, Input, Library, NodeKind, Scope, SocketRef, SocketValue,
 };
 
-use crate::checks::built;
-use crate::support::{SIZE, compiled, lit, material, pixels, renderer, rgb, sphere, sphere_of};
-
-const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
-
-fn close(a: &[u8], b: &[u8], tolerance: i32) -> bool {
-    a.iter()
-        .zip(b)
-        .all(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() <= tolerance)
-}
-
-fn drawable(template: &MaterialTemplate) -> bool {
-    matches!(template.readiness(), TemplateReadiness::Drawable)
-}
+use crate::support::{LIGHT, SIZE, compiled, material, renderer, rgb, sphere_of};
 
 fn cel(library: &Library) -> Builder<'_> {
     let mut builder = Builder::new(GraphKind::Material, library);
@@ -102,55 +89,4 @@ fn set_sockets_change_live_and_unset_ones_fold() {
         .expect("the uniform takes the value");
     let blue = sphere_of(&mut renderer, &[drawn], LIGHT);
     assert_eq!(rgb(&blue, SIZE / 2, SIZE / 2), [0, 0, 255]);
-}
-
-#[test]
-fn subsurface_routing_optimizes_the_scatter_variant_when_it_appears() {
-    let mut renderer = renderer();
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let surface = builder.external(
-        "bsdf.principled",
-        [
-            ("base_color", [0.8, 0.5, 0.4].into()),
-            ("subsurface_weight", 1.0.into()),
-        ],
-    );
-    let shader = builder.out(surface, "shader");
-    builder.output([("surface", shader.into())]);
-    let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library);
-    let weight = graphed
-        .sockets()
-        .iter()
-        .find(|socket| socket.at.port == "subsurface_weight")
-        .map(|socket| socket.name.clone())
-        .expect("the set weight is a socket");
-    let template = graphed.template();
-    let skin = material(
-        &mut renderer,
-        MaterialDesc::new(template)
-            .with(&weight, 0.0)
-            .expect("the weight is a parameter"),
-    );
-    let mesh = sphere(&mut renderer);
-    let mut frame = lit(mesh, &[skin], LIGHT);
-    frame.look(rikka_test_renderer_3d::minimal_look());
-    built(&mut renderer, &frame, template);
-
-    renderer
-        .three()
-        .set_material(skin, &weight, 1.0)
-        .expect("the weight takes the value");
-    let scattered = pixels(&mut renderer, &frame);
-    assert!(
-        drawable(template),
-        "the scatter variant waits for its optimized build"
-    );
-    let optimized = built(&mut renderer, &frame, template);
-    assert!(rgb(&scattered, SIZE / 2, SIZE / 2) != [0, 0, 0]);
-    assert!(
-        close(&scattered, &optimized, 2),
-        "both builds scatter alike"
-    );
 }

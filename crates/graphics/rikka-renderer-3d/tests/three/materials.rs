@@ -3,7 +3,7 @@ use rikka_renderer_3d::Error;
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Mat4, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Background, BuiltinTemplate, Camera, Draw, Figure, Frame, MaterialDesc, MaterialId,
+    Background, Builds, BuiltinTemplate, Camera, Draw, Figure, Frame, MaterialDesc, MaterialId,
     MaterialState, MaterialTemplate, MeshId, Outline, Overrides, ParameterError, ShaderCompiler,
     ToneMapping, Value, Viewport, ViewportConfig,
 };
@@ -173,7 +173,7 @@ fn centre(renderer: &mut Renderer, material: MaterialId) -> [u8; 4] {
 }
 
 fn compiler() -> ShaderCompiler {
-    ShaderCompiler::new().expect("libslang loads")
+    ShaderCompiler::with_builds(Builds::Drafts).expect("libslang loads")
 }
 
 #[test]

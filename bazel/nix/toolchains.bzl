@@ -141,7 +141,6 @@ def _cc_gnu(nix):
             "-Wl,-z,pack-relative-relocs",
             "-Wl,--hash-style=gnu",
             "-Wl,--icf=all",
-            "-Wl,--compress-debug-sections=zlib",
         ],
         link_libs = ["-lstdc++", "-lm"],
         opt_compile_flags = ["-O2", "-DNDEBUG", "-ffunction-sections", "-fdata-sections"],

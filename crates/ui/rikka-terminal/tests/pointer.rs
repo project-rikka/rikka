@@ -29,18 +29,15 @@ fn mouse_reporting_encodes_position() {
     let output = loop {
         running.click(Point::new(0.5, 0.5), Modifiers::NONE);
         let output = running.swept(Modifiers::SHIFT);
-        if output.contains("^[[<0;1;1M") {
+        if output.contains("^[[<0;1;1m") {
             break output;
         }
         assert!(
             Instant::now() < deadline,
-            "no mouse report received, saw {output:?}",
+            "no release report received, saw {output:?}",
         );
         std::thread::sleep(POLL_INTERVAL);
     };
 
-    assert!(
-        output.contains("^[[<0;1;1m"),
-        "no release report: {output:?}",
-    );
+    assert!(output.contains("^[[<0;1;1M"), "no press report: {output:?}",);
 }

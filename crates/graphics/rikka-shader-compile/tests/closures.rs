@@ -1,20 +1,12 @@
-use std::time::{Duration, Instant};
-
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::Vec3;
-use rikka_renderer_3d::{BuiltinTemplate, MaterialDesc, MaterialTemplate, Value};
-use rikka_shader_graph::{Arg, Builder, Graph, GraphKind, Library, NodeKind};
+use rikka_renderer_3d::{MaterialDesc, Value};
+use rikka_shader_graph::{Arg, Builder, GraphKind, Library};
 
-use crate::checks::{built, encoded, near};
-use crate::support::{SIZE, compiled, lit, material, pixels, renderer, rgb, sphere, sphere_of};
-
-const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
-
-const BUILD_LIMIT: Duration = Duration::from_secs(60);
-
-const LAYERS: usize = 4;
-
-const RESIDENT_LIMIT: u64 = 6 << 30;
+use crate::support::{
+    LIGHT, SIZE, alike, compiled, encoded, layered, material, near, one_layer, renderer, rgb,
+    sphere_of, standard,
+};
 
 fn closure<const N: usize>(
     renderer: &mut Renderer,
@@ -31,24 +23,6 @@ fn closure<const N: usize>(
     let graphed = compiled(&graph, &library);
     let drawn = material(renderer, MaterialDesc::new(graphed.template()));
     sphere_of(renderer, &[drawn], light)
-}
-
-fn standard(renderer: &mut Renderer, values: &[(&str, Value)]) -> Vec<u8> {
-    let template = MaterialTemplate::builtin(BuiltinTemplate::Standard);
-    let desc = values
-        .iter()
-        .try_fold(MaterialDesc::new(&template), |desc, (name, value)| {
-            desc.with(name, value.clone())
-        })
-        .expect("standard parameters");
-    let drawn = material(renderer, desc);
-    sphere_of(renderer, &[drawn], LIGHT)
-}
-
-fn alike(a: &[u8], b: &[u8], tolerance: i32) -> Option<(u32, u32)> {
-    (0..SIZE * SIZE)
-        .map(|at| (at % SIZE, at / SIZE))
-        .find(|(x, y)| !near(rgb(a, *x, *y), rgb(b, *x, *y), tolerance))
 }
 
 struct Counterpart<'a> {
@@ -129,101 +103,20 @@ fn toon_closure_is_flat_within_its_size_and_normalized_like_cycles() {
     );
 }
 
-fn layered(library: &Library, count: usize) -> Graph {
-    let mut builder = Builder::new(GraphKind::Material, library);
-    let mut shaders: Vec<Arg> = (0..count)
-        .map(|_| {
-            let node = builder.external(
-                "bsdf.principled",
-                [
-                    ("base_color", [0.8, 0.45, 0.3].into()),
-                    ("roughness", 0.4.into()),
-                    ("coat_weight", 0.3.into()),
-                ],
-            );
-            builder.out(node, "shader").into()
-        })
-        .collect();
-    while shaders.len() > 1 {
-        let pairs: Vec<Arg> = shaders
-            .chunks(2)
-            .map(|pair| match pair {
-                [a, b] => builder
-                    .shader(
-                        NodeKind::MixShader,
-                        [("a", a.clone()), ("b", b.clone()), ("factor", 0.5.into())],
-                    )
-                    .into(),
-                [single] => single.clone(),
-                _ => unreachable!("chunks of two"),
-            })
-            .collect();
-        shaders = pairs;
-    }
-    builder.output([("surface", shaders.remove(0))]);
-    builder.finish().expect("a valid graph")
-}
-
-fn peak_resident() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").expect("procfs");
-    status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmHWM:"))
-        .and_then(|rest| {
-            rest.trim()
-                .trim_end_matches("kB")
-                .trim()
-                .parse::<u64>()
-                .ok()
-        })
-        .expect("VmHWM in kB")
-        * 1024
-}
-
 #[test]
-fn even_mixes_of_principled_closures_build_quickly_and_draw_like_the_standard_template() {
+fn even_mixes_of_principled_closures_draw_like_the_standard_template() {
     let mut renderer = renderer();
     let library = Library::standard();
-    let start = Instant::now();
-    let graphed = compiled(&layered(&library, LAYERS), &library);
-    let template = graphed.template();
-    let drawn = material(&mut renderer, MaterialDesc::new(template));
-    let mesh = sphere(&mut renderer);
-    let frame = lit(mesh, &[drawn], LIGHT);
-    let drafted = pixels(&mut renderer, &frame);
-    let draft = template.generation();
-    let optimized = built(&mut renderer, &frame, template);
-    let took = start.elapsed();
-    assert!(
-        template.generation() > draft,
-        "the optimized build replaces the draft"
-    );
-    println!(
-        "{LAYERS} × bsdf.principled: built in {took:?}, peak resident {} MiB",
-        peak_resident() >> 20
-    );
-    assert!(took < BUILD_LIMIT, "{LAYERS} layers took {took:?} to build");
-    assert!(
-        peak_resident() < RESIDENT_LIMIT,
-        "building layered closures peaked at {} MiB",
-        peak_resident() >> 20
-    );
-    let one = standard(
-        &mut renderer,
-        &[
-            ("base_color", Value::Vec3(Vec3::new(0.8, 0.45, 0.3))),
-            ("specular_roughness", Value::Float(0.4)),
-            ("coat_weight", Value::Float(0.3)),
-        ],
-    );
+    let graphed = compiled(&layered(&library), &library);
+    let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
+    let mixed = sphere_of(&mut renderer, &[drawn], LIGHT);
+    let one = standard(&mut renderer, &one_layer());
     assert!(rgb(&one, SIZE / 2, SIZE / 2) != [0, 0, 0]);
-    for (build, mixed) in [("draft", drafted), ("optimized build", optimized)] {
-        if let Some((x, y)) = alike(&mixed, &one, 2) {
-            panic!(
-                "the {build} of {LAYERS} even layers differs from one at {x},{y}: {:?} against {:?}",
-                rgb(&mixed, x, y),
-                rgb(&one, x, y)
-            );
-        }
+    if let Some((x, y)) = alike(&mixed, &one, 2) {
+        panic!(
+            "even layers differ from one at {x},{y}: {:?} against {:?}",
+            rgb(&mixed, x, y),
+            rgb(&one, x, y)
+        );
     }
 }

@@ -12,7 +12,8 @@ RikkaGoInfo = provider(
         "files": "the module's files, go.mod included",
         "headers": "headers of the C library it links",
         "include": "the include directory those headers live under",
-        "library": "the shared library it links",
+        "interface": "the interface library programs link against",
+        "library": "the shared library programs load",
         "pkgconfig": "the pkg-config name the module asks for",
     },
 )
@@ -25,6 +26,7 @@ def _library_impl(ctx):
             files = ctx.files.srcs,
             headers = ctx.files.headers,
             include = ctx.attr.include,
+            interface = ctx.file.interface,
             library = library,
             pkgconfig = ctx.attr.pkgconfig,
         ),
@@ -38,6 +40,7 @@ rikka_go_library = rule(
         "srcs": attr.label_list(allow_files = [".go", ".mod"], mandatory = True),
         "headers": attr.label_list(allow_files = [".h"], doc = "Headers of the linked library."),
         "include": attr.string(mandatory = True, doc = "Workspace-relative include directory."),
+        "interface": attr.label(allow_single_file = True, mandatory = True, doc = "The library's `rikka_interface_library`, linked in place of it."),
         "library": attr.label(allow_single_file = True, mandatory = True, doc = "The versioned shared library."),
         "pkgconfig": attr.string(mandatory = True, doc = "The name in `#cgo pkg-config`."),
     },
@@ -52,8 +55,7 @@ module="$scratch/module"
 mkdir -p "$module/{package}" "$scratch/lib" "$scratch/pkgconfig"
 for file in {sources}; do cp "$file" "$module/"; done
 for file in {programs}; do cp "$file" "$module/{package}/"; done
-ln -s "$root/{library}" "$scratch/lib/{soname}"
-ln -s "{soname}" "$scratch/lib/lib{link}.so"
+ln -s "$root/{interface}" "$scratch/lib/lib{link}.so"
 cat > "$scratch/pkgconfig/{pkgconfig}.pc" <<EOF
 Name: {pkgconfig}
 Description: {pkgconfig} for Go programs built by Bazel
@@ -82,14 +84,13 @@ def _program_impl(ctx, build):
     ctx.actions.run(
         executable = NIX["bash"],
         outputs = [binary],
-        inputs = library.files + library.headers + [shared] + ctx.files.srcs,
+        inputs = library.files + library.headers + [library.interface] + ctx.files.srcs,
         arguments = ["-c", _BUILD.format(
             sources = " ".join([file.path for file in library.files]),
             programs = " ".join([file.path for file in ctx.files.srcs]),
             package = build.package,
             command = build.command,
-            library = shared.path,
-            soname = shared.basename,
+            interface = library.interface.path,
             link = shared.basename.removeprefix("lib").partition(".so")[0],
             pkgconfig = library.pkgconfig,
             include = library.include,

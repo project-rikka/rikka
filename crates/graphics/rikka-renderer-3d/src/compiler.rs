@@ -20,8 +20,16 @@ pub struct ShaderCompiler {
     compilers: Arc<Compilers>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Builds {
+    #[default]
+    Optimized,
+    Drafts,
+}
+
 #[derive(Debug)]
 pub(crate) struct Compilers {
+    builds: Builds,
     optimized: Arc<Compiler>,
     pub draft: Compiler,
     probe: Compiler,
@@ -43,6 +51,10 @@ struct Job {
 
 impl ShaderCompiler {
     pub fn new() -> Result<Self> {
+        Self::with_builds(Builds::default())
+    }
+
+    pub fn with_builds(builds: Builds) -> Result<Self> {
         let compiler = |optimization| {
             Compiler::builder()
                 .modules(shaders_3d::SLANG_LIBRARY)
@@ -51,6 +63,7 @@ impl ShaderCompiler {
         };
         Ok(Self {
             compilers: Arc::new(Compilers {
+                builds,
                 optimized: Arc::new(compiler(Optimization::High)?),
                 draft: compiler(Optimization::None)?,
                 probe: compiler(Optimization::None)?,
@@ -77,6 +90,10 @@ impl ShaderCompiler {
 }
 
 impl Compilers {
+    pub(crate) fn optimizes(&self) -> bool {
+        self.builds == Builds::Optimized
+    }
+
     pub(crate) fn probe_unless_probed(&self, source: &str) -> Option<&Compiler> {
         (!self.probed.lock().contains(&digest(source))).then_some(&self.probe)
     }

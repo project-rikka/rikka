@@ -18,7 +18,7 @@ const SIGNATURE_PATH: &str = "/log_list.sig";
 pub struct LogListServer {
     address: String,
     files: Arc<Mutex<HashMap<&'static str, Vec<u8>>>>,
-    requests: Arc<AtomicUsize>,
+    list_requests: Arc<AtomicUsize>,
 }
 
 impl LogListServer {
@@ -31,7 +31,7 @@ impl LogListServer {
         let server = LogListServer {
             address: format!("http://{address}"),
             files: Arc::default(),
-            requests: Arc::default(),
+            list_requests: Arc::default(),
         };
         let serving = server.clone();
         thread::spawn(move || {
@@ -60,8 +60,8 @@ impl LogListServer {
     }
 
     #[must_use]
-    pub fn requests(&self) -> usize {
-        self.requests.load(Ordering::SeqCst)
+    pub fn list_requests(&self) -> usize {
+        self.list_requests.load(Ordering::SeqCst)
     }
 
     fn answer(&self, mut stream: TcpStream) {
@@ -73,9 +73,11 @@ impl LogListServer {
                 Ok(read) => request.extend_from_slice(&chunk[..read]),
             }
         }
-        self.requests.fetch_add(1, Ordering::SeqCst);
         let request = String::from_utf8_lossy(&request);
         let path = request.split_whitespace().nth(1).unwrap_or_default();
+        if path == LIST_PATH {
+            self.list_requests.fetch_add(1, Ordering::SeqCst);
+        }
         let body = self.files.lock().get(path).cloned();
         let (status, body) = match body {
             Some(body) => ("200 OK", body),

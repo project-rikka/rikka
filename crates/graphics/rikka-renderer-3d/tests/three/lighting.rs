@@ -2,8 +2,8 @@ use rikka_renderer::Renderer;
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Draw, Frame, Light, MaterialDesc, MaterialPass, MaterialState, ShaderCompiler, ShadowQuality,
-    ToneMapping,
+    Builds, Draw, Frame, Light, MaterialDesc, MaterialPass, MaterialState, ShaderCompiler,
+    ShadowQuality, ToneMapping,
 };
 
 use crate::support::{SIZE, ambient_frame, flat, quad, read, renderer, viewport};
@@ -133,7 +133,7 @@ fn area_light_irradiance_matches_the_analytic_integral() {
     let mut renderer = renderer();
     let mut view = viewport(&mut renderer, 1);
     let receiver = quad(&mut renderer, 0.0, 1.0);
-    let template = ShaderCompiler::new()
+    let template = ShaderCompiler::with_builds(Builds::Drafts)
         .and_then(|compiler| compiler.template("irradiance", IRRADIANCE))
         .expect("the irradiance template compiles");
     let material = renderer
@@ -182,7 +182,7 @@ fn shadow_map_holds_every_caster_but_transparent_ones_that_write_no_depth() {
     let mut view = viewport(&mut renderer, 1);
     let floor = quad(&mut renderer, 0.0, 1.5);
     let pane = quad(&mut renderer, 0.0, 0.3);
-    let template = ShaderCompiler::new()
+    let template = ShaderCompiler::with_builds(Builds::Drafts)
         .and_then(|compiler| compiler.template("shadow_map", SHADOW_MAP))
         .expect("the shadow map template compiles");
     let receiver = renderer

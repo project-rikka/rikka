@@ -1,9 +1,9 @@
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3};
 use rikka_renderer_3d::{
-    Background, Camera, CameraWindow, Draw, Error, Frame, Indices, MAX_SCREENS, MaterialDesc,
-    MaterialId, MaterialTemplate, MeshData, MeshId, OffscreenViewport, Outline, Screen,
-    ShaderCompiler, Three, ToneMapping, UvFrame, Value, ViewportConfig,
+    Background, Builds, Camera, CameraWindow, Draw, Error, Frame, Indices, MAX_SCREENS,
+    MaterialDesc, MaterialId, MaterialTemplate, MeshData, MeshId, OffscreenViewport, Outline,
+    Screen, ShaderCompiler, Three, ToneMapping, UvFrame, Value, ViewportConfig,
 };
 use rikka_test_renderer::TestRenderer;
 
@@ -56,7 +56,7 @@ fn renderer() -> TestRenderer {
 }
 
 fn compiler() -> ShaderCompiler {
-    ShaderCompiler::new().expect("libslang loads")
+    ShaderCompiler::with_builds(Builds::Drafts).expect("libslang loads")
 }
 
 fn quad(renderer: &mut Renderer, low: Vec2, high: Vec2) -> MeshId {

@@ -60,9 +60,64 @@ if [ "$runner" = program ]; then
     exit
 fi
 
+isolate list
+listing="$("$binary" "${arguments[@]}" --list --format=terse)"
+listed=()
+while IFS= read -r line; do
+    case $line in
+        *": test") listed+=("${line%: test}") ;;
+    esac
+done <<<"$listing"
+
+selected=("${listed[@]}")
+if [ -n "${TEST_TOTAL_SHARDS:-}" ]; then
+    touch "${TEST_SHARD_STATUS_FILE:?Bazel names the shard status file with the shard count}"
+    selected=()
+    for position in "${!listed[@]}"; do
+        if [ $((position % TEST_TOTAL_SHARDS)) -eq "$TEST_SHARD_INDEX" ]; then
+            selected+=("${listed[$position]}")
+        fi
+    done
+fi
+
+if [ "$runner" = shared ]; then
+    if [ "${#selected[@]}" -gt 0 ]; then
+        isolate shared
+        "$binary" "${arguments[@]}" --exact "${selected[@]}"
+    fi
+    exit
+fi
+
 names=()
 logs=()
+started=()
 failed=()
+cases="$scratch/cases.xml"
+: >"$cases"
+suite="${TEST_TARGET:-{binary}}"
+
+microseconds() {
+    local now=$EPOCHREALTIME
+    echo "${now/./}"
+}
+
+xml_escape() {
+    sed -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g' <<<"$1"
+}
+
+record() {
+    local name=$1 status=$2 elapsed=$3 log=$4 seconds_taken
+    seconds_taken=$(printf '%d.%06d' $((elapsed / 1000000)) $((elapsed % 1000000)))
+    {
+        printf '<testcase name="%s" classname="%s" time="%s">' "$(xml_escape "$name")" "$suite" "$seconds_taken"
+        if [ "$status" -ne 0 ]; then
+            printf '<failure message="%s"><![CDATA[' "$([ "$status" -eq 124 ] && echo "timed out" || echo "exit $status")"
+            tr -d '\000-\010\013\014\016-\037' <"$log" | sed 's/]]>/]]]]><![CDATA[>/g'
+            printf ']]></failure>'
+        fi
+        printf '</testcase>\n'
+    } >>"$cases"
+}
 
 start() {
     local index=$1 name=$2
@@ -73,11 +128,13 @@ start() {
     ) &
     names[$!]=$name
     logs[$!]="$scratch/$index.log"
+    started[$!]=$(microseconds)
 }
 
 collect() {
-    local pid status=0
+    local pid status=0 elapsed
     wait -n -p pid || status=$?
+    elapsed=$(($(microseconds) - started[pid]))
     cat "${logs[$pid]}"
     if [ "$status" -eq 124 ]; then
         echo "test ${names[$pid]} timed out after $seconds seconds" >&2
@@ -85,26 +142,31 @@ collect() {
     if [ "$status" -ne 0 ]; then
         failed+=("${names[$pid]}")
     fi
-    unset "names[$pid]" "logs[$pid]"
+    printf 'took %d.%03d s: %s\n' $((elapsed / 1000000)) $((elapsed / 1000 % 1000)) "${names[$pid]}"
+    record "${names[$pid]}" "$status" "$elapsed" "${logs[$pid]}"
+    unset "names[$pid]" "logs[$pid]" "started[$pid]"
 }
 
-isolate list
-listed="$("$binary" "${arguments[@]}" --list --format=terse)"
 index=0
-while IFS= read -r line; do
-    case $line in
-        *": test") name=${line%: test} ;;
-        *) continue ;;
-    esac
+for name in "${selected[@]}"; do
     if [ "${#names[@]}" -ge "$jobs" ]; then
         collect
     fi
     start "$index" "$name"
     index=$((index + 1))
-done <<<"$listed"
+done
 while [ "${#names[@]}" -gt 0 ]; do
     collect
 done
+
+if [ -n "${XML_OUTPUT_FILE:-}" ]; then
+    {
+        printf '<?xml version="1.0" encoding="UTF-8"?>\n'
+        printf '<testsuites><testsuite name="%s" tests="%d" failures="%d">\n' "$suite" "$index" "${#failed[@]}"
+        cat "$cases"
+        printf '</testsuite></testsuites>\n'
+    } >"$XML_OUTPUT_FILE"
+fi
 
 if [ "${#failed[@]}" -gt 0 ]; then
     printf 'failed: %s\n' "${failed[@]}" >&2

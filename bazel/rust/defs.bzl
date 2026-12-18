@@ -2,8 +2,9 @@
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_test")
 load("//bazel/config:linkage.bzl", "linkage")
+load("//bazel/rust:lints.bzl", "program_lints")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
-load("//bazel/test:defs.bzl", "LIBTEST", "PROGRAM", "hermetic_test")
+load("//bazel/test:defs.bzl", "LIBTEST", "SHARED", "hermetic_test")
 
 _VERSION = "0.1.0"
 
@@ -12,6 +13,8 @@ _EDITION = "2024"
 _LINTS = Label("//bazel/rust:lints")
 
 _GECKO_LAUNCHER = Label("//engine/gecko:launcher")
+
+_PROGRAM = "program"
 
 _CHECKED = [
     "-Cdebuginfo=line-tables-only",
@@ -123,7 +126,9 @@ def _with_gecko(kwargs):
 def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
     """An executable linked with the session's RUNPATH.
 
-    Its sources are `src/**/*.rs` with `src/main.rs` as the crate root unless named.
+    Its sources are `src/**/*.rs` with `src/main.rs` as the crate root unless named. The
+    executable is tagged `program`, which `--config=check` filters out, and `<name>_lint` holds its
+    clippy and rustfmt checks, so a check lints the program without linking it.
 
     Args:
         name: target name and the built executable's file name.
@@ -135,7 +140,14 @@ def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
     if gecko:
         kwargs = _with_gecko(kwargs)
     kwargs["env"] = SHIPPED_ENV | kwargs.get("env", {})
+    kwargs["tags"] = kwargs.get("tags", []) + [_PROGRAM]
     rust_binary(name = name, **_crate(kwargs, cranelift, linkage(executable = True, prefix = _LINK_ARG)))
+    program_lints(
+        name = name + "_lint",
+        program = ":" + name,
+        tags = [tag for tag in kwargs["tags"] if tag == "manual"],
+        testonly = kwargs.get("testonly", False),
+    )
 
 def rikka_shared_library(name, soname, cranelift = True, **kwargs):
     """A C-ABI shared library linked with the session's RUNPATH.
@@ -159,14 +171,14 @@ def rikka_shared_library(name, soname, cranelift = True, **kwargs):
     kwargs = _layout(kwargs | {"rustc_flags": rustc_flags}, "src", "src/lib.rs")
     rust_shared_library(name = name, **_crate(kwargs, cranelift, linkage(executable = False, prefix = _LINK_ARG)))
 
-def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, limit = 60, **kwargs):
+def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, limit = 60, shards = 1, **kwargs):
     """A crate's test binary, run hermetically and remotely.
 
     Its sources are `tests/**/*.rs` with `tests/<name>.rs` as the crate root, and every other
     file under `tests/` is its data, unless `srcs`, `crate_root` or `data` say otherwise.
     `<name>` is the hermetic launcher; it runs every test of the `<name>_bin` binary in its own
     process and scratch tree with `limit` seconds, several at once unless `shared`, as one test
-    action that may take Bazel's `long` timeout.
+    action, or `shards` actions, that may take Bazel's `long` timeout.
 
     Args:
         name: target name.
@@ -177,6 +189,8 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
         large: the tests are heavy (oracle sweeps, long simulations, exhaustive corpora); they run
             only with `--config=full`.
         limit: seconds each test may take.
+        shards: test actions the tests are split across, for suites long enough to outweigh a
+            runner start and a cold driver shader cache per action.
         **kwargs: passed to `rust_test`.
     """
     kwargs = _layout(kwargs, "tests", "tests/" + name + ".rs")
@@ -199,7 +213,8 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
         jobs = 1 if shared else _TEST_JOBS,
         large = large,
         limit = limit,
-        runner = PROGRAM if shared else LIBTEST,
+        runner = SHARED if shared else LIBTEST,
+        shards = shards,
         tags = tags,
         timeout = "long",
         visibility = visibility,

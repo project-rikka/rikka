@@ -281,7 +281,9 @@ fn restyled_models_draw_through_the_template_with_their_textures() {
     let model = quad_model();
     let gpu = GpuModel::upload(&mut renderer, Arc::clone(&model)).expect("an uploaded model");
     let instance = gpu.instance();
-    let compiler = rikka_renderer_3d::ShaderCompiler::new().expect("libslang loads");
+    let compiler =
+        rikka_renderer_3d::ShaderCompiler::with_builds(rikka_renderer_3d::Builds::Drafts)
+            .expect("libslang loads");
     let template = compiler
         .template("swizzled", SWIZZLED)
         .expect("the template compiles");

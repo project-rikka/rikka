@@ -86,7 +86,10 @@ common:clippy --output_groups=+clippy_checks
 common:rustfmt --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
 common:rustfmt --output_groups=+rustfmt_checks
 
-common:check --config=clippy
-common:check --config=rustfmt
+common:lint --config=clippy
+common:lint --config=rustfmt
+
+common:check --config=lint
+common:check --build_tag_filters=-program
 
 try-import %workspace%/user.bazelrc

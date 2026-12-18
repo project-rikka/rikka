@@ -40,9 +40,10 @@ A Linux-only operating system built around its own Wayland compositor. This file
 | Task | Command |
 |---|---|
 | Build | `bazel build <targets>` |
-| Check (build, clippy, format, tests) | `bazel test --config=check <targets>` |
+| Check (build, clippy, format, tests; programs are linked only where tests run them) | `bazel test --config=check <targets>` |
+| Full verification (also links every program, as CI does) | `bazel test --config=lint <targets>` |
 | Heavy (`large`) tests too | `bazel test --config=full <targets>` |
-| Build and lint for Windows | `bazel build --config=windows --config=check <targets>` |
+| Build and lint for Windows | `bazel build --config=windows --config=lint <targets>` |
 | A GPU suite on this machine's GPU (debugging only) | `RIKKA_TEST_GPU=system bazel run <test target> -- <test>` |
 | Format edited files | `rustfmt --edition 2024 <files>` |
 | Run the compositor and shell in a window | `bazel run //xtask -- compositor` |

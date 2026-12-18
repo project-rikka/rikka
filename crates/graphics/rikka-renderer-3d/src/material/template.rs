@@ -285,6 +285,9 @@ impl MaterialTemplate {
         let Some(origin) = program.origin() else {
             return;
         };
+        if !origin.compilers.optimizes() {
+            return;
+        }
         let current = self.program();
         if current.generation != program.generation {
             if current.revision == program.revision {

@@ -2,8 +2,17 @@ use std::time::Duration;
 
 use futures_channel::mpsc::UnboundedReceiver;
 use futures_util::StreamExt;
+use rikka_picture::SharedGpu;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
+
+pub(crate) fn headless() -> SharedGpu {
+    SharedGpu {
+        primary_node: None,
+        render_node: None,
+        texture_formats: Vec::new(),
+    }
+}
 
 pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     block_on_within(PATIENCE, future)

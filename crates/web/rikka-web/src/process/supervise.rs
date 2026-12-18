@@ -194,6 +194,7 @@ pub(crate) fn watch(
         .name("rikka-gecko-watch".into())
         .spawn(move || {
             if !ended(&process, &stopped) && !wait_for_exit(&process, GRACE) {
+                tracing::warn!(grace = ?GRACE, "the engine did not quit in time, killing it");
                 kill(&mut child);
             }
             let status = child.wait();

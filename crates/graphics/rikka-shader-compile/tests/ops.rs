@@ -4,8 +4,9 @@ use rikka_shader_graph::{
     NodeSpec, Op, PortSpec, SocketRef, SocketValue, Symbol, ValueType, Wire,
 };
 
-use crate::checks::{encoded, near};
-use crate::support::{SCREEN_HALF, SIZE, compiled, frame, material, pixels, quad, renderer, rgb};
+use crate::support::{
+    SCREEN_HALF, SIZE, compiled, encoded, frame, material, near, pixels, quad, renderer, rgb,
+};
 
 const PROBE: ValueType = ValueType::Record(Symbol::fixed("probe"));
 const COLUMNS: usize = 5;

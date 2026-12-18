@@ -1,4 +1,3 @@
-mod checks;
 mod closures;
 mod composites;
 mod gates;
