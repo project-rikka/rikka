@@ -47,6 +47,8 @@
           rikka-fonts = import ./nix/packages/fonts.nix final;
 
           rikka-fonts-conf = final.makeFontsConf { fontDirectories = final.rikka-fonts; };
+
+          rikka-bazel = final.callPackage ./nix/packages/bazel.nix { };
         }
       );
 
@@ -60,6 +62,7 @@
         rbe-graphics-image = bazel.graphicsImage;
         rbe-gecko-image = bazel.geckoImage;
         bazel-toolchain = bazel.toolchain;
+        inherit (pkgs) rikka-bazel;
       };
 
       legacyPackages.${system}.bazel = { inherit (bazel) description bundles shipped; };

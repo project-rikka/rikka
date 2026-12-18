@@ -4,7 +4,7 @@
   callPackage,
   runCommandLocal,
   bashNonInteractive,
-  bazel_9,
+  rikka-bazel,
   bazel-buildtools,
   cachix,
   rikka-fonts-conf,
@@ -60,7 +60,7 @@ in
   };
 
   bazel = shell {
-    packages = [ bazel_9 ];
+    packages = [ rikka-bazel ];
     environment = {
       RIKKA_BAZEL = "local";
       BAZEL_SH = lib.getExe bashNonInteractive;

@@ -22,6 +22,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  shells:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/nix
+        with:
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      - name: Build both development shells, so the rikka cache serves what nixpkgs' cache lacks
+        run: nix build --no-link .#devShells.x86_64-linux.bazel .#devShells.x86_64-linux.default
+
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 120

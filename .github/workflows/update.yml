@@ -28,8 +28,8 @@ jobs:
       - name: Update the flake inputs but the Gecko toolchain's nixpkgs, which gecko-follow moves
         run: nix flake update nixpkgs rust-overlay 2>&1 | tee "$RUNNER_TEMP/update.log"
 
-      - name: Follow nixpkgs' Bazel
-        run: nix eval --raw --inputs-from . nixpkgs#bazel_9.version > .bazelversion && echo >> .bazelversion
+      - name: Follow the development shell's Bazel
+        run: nix eval --raw .#rikka-bazel.version > .bazelversion && echo >> .bazelversion
 
       - name: Refresh MODULE.bazel.lock for that Bazel
         run: nix develop .#bazel --command bazel mod deps --config=local --lockfile_mode=update
@@ -47,7 +47,7 @@ jobs:
           body="$(printf -- '- Mesa %s\n- linuxPackages_latest %s\n- Bazel %s\n\n```\n%s\n```\n' \
             "$(version mesa.version)" \
             "$(version linuxPackages_latest.kernel.version)" \
-            "$(version bazel_9.version)" \
+            "$(nix eval --raw .#rikka-bazel.version)" \
             "$(sed -n '/^•/,$p' "$RUNNER_TEMP/update.log")")"
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"

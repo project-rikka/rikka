@@ -44,5 +44,14 @@ jobs:
             done
           done
 
-      - name: Build, lint and test every target on the runner
-        run: nix develop --command bazel test --config=check --keep_going //...
+      - name: Wait for the rikka cache to serve the Bazel shell this commit names
+        timeout-minutes: 120
+        run: |
+          shell="$(nix eval --raw .#devShells.x86_64-linux.bazel.outPath)"
+          until nix path-info --store https://rikka.cachix.org "$shell" > /dev/null 2>&1; do
+            echo "waiting for $shell"
+            sleep "$IMAGE_POLL_SECONDS"
+          done
+
+      - name: Build and link, lint and test every target on the runner
+        run: nix develop --command bazel test --config=lint --keep_going //...
