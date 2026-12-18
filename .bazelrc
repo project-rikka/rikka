@@ -88,8 +88,11 @@ common:rustfmt --output_groups=+rustfmt_checks
 
 common:lint --config=clippy
 common:lint --config=rustfmt
+common:lint --aspects=//bazel/rust:cranelift.bzl%cranelift_traps
+common:lint --output_groups=+cranelift_traps
 
 common:check --config=lint
 common:check --build_tag_filters=-program
+common:check --output_groups=-cranelift_traps
 
 try-import %workspace%/user.bazelrc

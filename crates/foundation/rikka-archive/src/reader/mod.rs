@@ -24,6 +24,10 @@ pub(crate) const MAX_ENTRIES: usize = 1 << 23;
 const MOST_PREALLOCATED: usize = 1 << 20;
 const LONGEST_LINK_TARGET: u64 = 64 * 1024;
 
+pub(crate) trait Source: Read + Seek {}
+
+impl<T: Read + Seek> Source for T {}
+
 pub(crate) trait ReaderBackend {
     fn entries(&self) -> &[Entry];
 
@@ -63,7 +67,10 @@ impl Archive {
         path: impl AsRef<Path>,
         password: impl Into<Password>,
     ) -> Result<Archive> {
-        let path = path.as_ref();
+        Archive::open_path(path.as_ref(), password.into())
+    }
+
+    fn open_path(path: &Path, password: Password) -> Result<Archive> {
         let mut source = BufReader::new(File::open(path)?);
 
         let format = match detect::detect_reader(&mut source) {
@@ -72,7 +79,7 @@ impl Archive {
         };
         let name_hint = path.file_name().and_then(|name| name.to_str());
 
-        Archive::with_source(format, source, password.into(), name_hint)
+        Archive::with_source(format, Box::new(source), password, name_hint)
     }
 
     pub fn from_reader<R: Read + Seek + 'static>(source: R) -> Result<Archive> {
@@ -80,16 +87,20 @@ impl Archive {
     }
 
     pub fn from_reader_with_password<R: Read + Seek + 'static>(
-        mut source: R,
+        source: R,
         password: impl Into<Password>,
     ) -> Result<Archive> {
-        let format = detect::detect_reader(&mut source)?;
-        Archive::with_source(format, source, password.into(), None)
+        Archive::from_source(Box::new(source), password.into())
     }
 
-    fn with_source<R: Read + Seek + 'static>(
+    fn from_source(mut source: Box<dyn Source>, password: Password) -> Result<Archive> {
+        let format = detect::detect_reader(&mut source)?;
+        Archive::with_source(format, source, password, None)
+    }
+
+    fn with_source(
         format: Format,
-        source: R,
+        source: Box<dyn Source>,
         password: Password,
         name_hint: Option<&str>,
     ) -> Result<Archive> {

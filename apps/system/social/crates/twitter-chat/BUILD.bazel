@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "twitter-chat",
+    cranelift = False,
     visibility = [
         "//apps/system/social:__subpackages__",
     ],

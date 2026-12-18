@@ -53,6 +53,10 @@ impl NewEntry {
     }
 }
 
+pub(crate) trait Sink: Write + Seek {}
+
+impl<T: Write + Seek> Sink for T {}
+
 pub(crate) trait WriterBackend {
     fn add_file(&mut self, entry: &NewEntry, data: &mut dyn Read) -> Result<()>;
 
@@ -98,12 +102,28 @@ impl<'a> ArchiveWriter<'a> {
         format: Format,
         options: CreateOptions<'a>,
     ) -> Result<ArchiveWriter<'a>> {
+        ArchiveWriter::create_path(path.as_ref(), format, options)
+    }
+
+    fn create_path(
+        path: &Path,
+        format: Format,
+        options: CreateOptions<'a>,
+    ) -> Result<ArchiveWriter<'a>> {
         let file = BufWriter::new(File::create(path)?);
-        ArchiveWriter::new(file, format, options)
+        ArchiveWriter::with_sink(Box::new(file), format, options)
     }
 
     pub fn new<W: Write + Seek + 'static>(
         sink: W,
+        format: Format,
+        options: CreateOptions<'a>,
+    ) -> Result<ArchiveWriter<'a>> {
+        ArchiveWriter::with_sink(Box::new(sink), format, options)
+    }
+
+    fn with_sink(
+        sink: Box<dyn Sink>,
         format: Format,
         options: CreateOptions<'a>,
     ) -> Result<ArchiveWriter<'a>> {

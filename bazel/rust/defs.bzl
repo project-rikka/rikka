@@ -2,6 +2,7 @@
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_test")
 load("//bazel/config:linkage.bzl", "linkage")
+load("//bazel/rust:cranelift.bzl", "CRANELIFT")
 load("//bazel/rust:lints.bzl", "program_lints")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/test:defs.bzl", "LIBTEST", "SHARED", "hermetic_test")
@@ -28,8 +29,6 @@ _DEVELOPMENT = ["-Copt-level=1"] + _CHECKED
 
 _TEST_DEVELOPMENT = ["-Copt-level=0"] + _CHECKED
 
-_CRANELIFT = "-Zcodegen-backend=cranelift"
-
 _LINK_ARG = "-Clink-arg="
 
 _LOCALES = "RIKKA_LOCALES"
@@ -48,7 +47,7 @@ def _profile(cranelift, test):
     if not cranelift:
         return development
     return development + select({
-        Label("//bazel/config:cranelift"): [_CRANELIFT],
+        Label("//bazel/config:cranelift"): [CRANELIFT],
         "//conditions:default": [],
     })
 
