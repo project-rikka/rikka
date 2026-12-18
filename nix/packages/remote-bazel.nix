@@ -76,8 +76,8 @@ let
     ];
     text = ''
       cpus=16
-      memory=32GB
-      disk=100GB
+      memory=16GB
+      disk=50GB
       default_branch=main
 
       workspace="$(git rev-parse --show-toplevel 2>/dev/null)" || {
