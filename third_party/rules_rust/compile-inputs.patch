@@ -1,0 +1,176 @@
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+index 55de849..2e61f9f 100644
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -162,6 +162,7 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         dep_info,
+         build_info,
+         lint_files,
++        check_only = True,
+     )
+ 
+     if clippy_diagnostics_file:
+@@ -187,6 +188,7 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         build_env_files = build_env_files,
+         build_flags_files = build_flags_files,
+         emit = ["dep-info", "metadata"],
++        check_only = True,
+         skip_expanding_rustc_env = True,
+         use_json_output = bool(clippy_diagnostics_file),
+         error_format = error_format,
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 72d776f..6cecd15 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -309,7 +309,6 @@ def collect_deps(
+                 direct_build_infos.append(build_info)
+                 if build_info.link_search_paths:
+                     direct_link_search_paths.append(build_info.link_search_paths)
+-                transitive_data.append(build_info.compile_data)
+         else:
+             fail("rust targets can only depend on rust_library, rust_*_library or cc_library " +
+                  "targets.")
+@@ -710,7 +709,7 @@ def _disambiguate_libs(actions, toolchain, crate_info, dep_info, use_pic):
+             visited_libs[name] = artifact
+     return ambiguous_libs
+ 
+-def _depend_on_metadata(crate_info, force_depend_on_objects):
++def _depend_on_metadata(crate_info, force_depend_on_objects, check_only = False):
+     """Determines if we can depend on metadata for this crate.
+ 
+     By default (when pipelining is disabled or when the crate type needs to link against
+@@ -727,6 +726,9 @@ def _depend_on_metadata(crate_info, force_depend_on_objects):
+     Returns:
+         Whether we can depend on metadata for this crate.
+     """
++    if check_only:
++        return True
++
+     if force_depend_on_objects:
+         return False
+ 
+@@ -748,7 +750,8 @@ def collect_inputs(
+         force_depend_on_objects = False,
+         experimental_use_cc_common_link = False,
+         include_linker_inputs = False,
+-        include_link_flags = True):
++        include_link_flags = True,
++        check_only = False):
+     """Gather's the inputs and required input information for a rustc action
+ 
+     Args:
+@@ -772,6 +775,8 @@ def collect_inputs(
+             rust binaries.
+         include_linker_inputs (bool, optional): Whether to include linker inputs in transitive dependencies.
+         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
++        check_only (bool, optional): Whether the action only checks the crate (clippy), so it reads its
++            dependencies' metadata and never links, whatever the crate type.
+ 
+     Returns:
+         tuple: A tuple: A tuple of the following items:
+@@ -811,7 +816,8 @@ def collect_inputs(
+     # flattened on each transitive rust_library dependency.
+     libs_from_linker_inputs = []
+     ambiguous_libs = {}
+-    if crate_info.type not in ("lib", "rlib") or include_linker_inputs:
++    links = not check_only and (crate_info.type not in ("lib", "rlib") or include_linker_inputs)
++    if links:
+         linker_inputs = dep_info.transitive_noncrates.to_list()
+         ambiguous_libs = _disambiguate_libs(ctx.actions, toolchain, crate_info, dep_info, use_pic)
+         libs_from_linker_inputs = _collect_libs_from_linker_inputs(linker_inputs, use_pic) + [
+@@ -826,7 +832,7 @@ def collect_inputs(
+     linkstamp_outs = []
+ 
+     transitive_crate_outputs = dep_info.transitive_crate_outputs
+-    if _depend_on_metadata(crate_info, force_depend_on_objects):
++    if _depend_on_metadata(crate_info, force_depend_on_objects, check_only):
+         transitive_crate_outputs = dep_info.transitive_metadata_outputs
+ 
+     nolinkstamp_compile_direct_inputs = []
+@@ -847,7 +853,7 @@ def collect_inputs(
+     if linker_script:
+         nolinkstamp_compile_direct_inputs.append(linker_script)
+ 
+-    if not cc_toolchain:
++    if not cc_toolchain or not links:
+         runtime_libs = depset()
+     elif crate_info.type in ["dylib", "cdylib"]:
+         # For shared libraries we want to link C++ runtime library dynamically
+@@ -865,7 +871,7 @@ def collect_inputs(
+             crate_info.compile_data,
+             dep_info.transitive_proc_macro_data,
+             toolchain.all_files,
+-        ] + ([] if experimental_use_cc_common_link else [
++        ] + ([] if experimental_use_cc_common_link or not links else [
+             runtime_libs,
+             linker_depset,
+         ]),
+@@ -917,6 +923,7 @@ def collect_inputs(
+         is_test = crate_info.is_test,
+         include_link_flags = include_link_flags,
+         include_transitive_data = not toolchain._incompatible_do_not_include_transitive_data_in_compile_inputs,
++        include_dependency_out_dirs = links,
+     )
+ 
+     # TODO(parkmycar): Cleanup the handling of lint_files here.
+@@ -1047,6 +1054,7 @@ def construct_arguments(
+         use_json_output = False,
+         build_metadata = False,
+         force_depend_on_objects = False,
++        check_only = False,
+         skip_expanding_rustc_env = False,
+         require_explicit_unstable_features = False,
+         error_format = None,
+@@ -1120,6 +1128,7 @@ def construct_arguments(
+         use_json_output (bool): Have rustc emit json and process_wrapper parse json messages to output rendered output.
+         build_metadata (bool): Generate CLI arguments for building *only* .rmeta files. This requires use_json_output.
+         force_depend_on_objects (bool): Force using `.rlib` object files instead of metadata (`.rmeta`) files even if they are available.
++        check_only (bool): Whether the action only checks the crate (clippy), naming dependencies' metadata whatever the crate type.
+         skip_expanding_rustc_env (bool): Whether to skip expanding CrateInfo.rustc_env_attr
+         require_explicit_unstable_features (bool): Whether to require all unstable features to be explicitly opted in to using `-Zallow-features=...`.
+         error_format (str, optional): Error format to pass to the `--error-format` command line argument. If set to None, uses the "_error_format" entry in `attr`.
+@@ -1478,7 +1487,7 @@ def construct_arguments(
+         if crate_info.type == "dylib" and toolchain.target_os in ["macos", "darwin"]:
+             rustc_flags.add("--codegen=link-arg=-Wl,-install_name,@rpath/" + crate_info.output.basename)
+ 
+-    use_metadata = _depend_on_metadata(crate_info, force_depend_on_objects)
++    use_metadata = _depend_on_metadata(crate_info, force_depend_on_objects, check_only)
+ 
+     # These always need to be added, even if not linking this crate.
+     add_crate_link_flags(rustc_flags, dep_info, force_all_deps_direct, use_metadata)
+@@ -2624,7 +2633,8 @@ def _process_build_scripts(
+         crate_type,
+         is_test = False,
+         include_link_flags = True,
+-        include_transitive_data = False):
++        include_transitive_data = False,
++        include_dependency_out_dirs = True):
+     """Gathers the outputs from a target's `cargo_build_script` action.
+ 
+     Args:
+@@ -2634,6 +2644,8 @@ def _process_build_scripts(
+         is_test (bool): Whether the consumer is a test harness.
+         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
+         include_transitive_data (bool, optional): Whether to include transitive data dependencies in compile inputs.
++        include_dependency_out_dirs (bool, optional): Whether to include the `OUT_DIR`s of dependencies' build
++            scripts, which only linking needs.
+ 
+     Returns:
+         tuple: A tuple: A tuple of the following items:
+@@ -2676,12 +2688,12 @@ def _process_build_scripts(
+ 
+         transitive_inputs.append(build_info.compile_data)
+ 
+-    # We include transitive dep build_infos because cargo build scripts may generate files which get linked into the final binary.
+-    # This should probably only actually be exposed to actions which link.
+-    for dep_build_info in dep_info.transitive_build_infos.to_list():
++    # Dependencies' build scripts may generate files which get linked into the final binary, so only
++    # actions which link see their `OUT_DIR`s. Their compile data (the crate sources and runfiles the
++    # script ran with) only serves compiling the crate the script belongs to.
++    for dep_build_info in (dep_info.transitive_build_infos.to_list() if include_dependency_out_dirs else []):
+         if dep_build_info.out_dir:
+             direct_inputs.append(dep_build_info.out_dir)
+-        transitive_inputs.append(dep_build_info.compile_data)
+ 
+         # `cargo::rustc-cdylib-link-arg` applies only to cdylib targets, and (like
+         # cargo, see rust-lang/cargo#9562) propagates transitively to them. The

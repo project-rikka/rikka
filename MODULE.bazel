@@ -5,6 +5,11 @@ bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_cc", version = "0.2.30")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "rules_rust", version = "0.75.0")
+single_version_override(
+    module_name = "rules_rust",
+    patch_strip = 1,
+    patches = ["//third_party/rules_rust:compile-inputs.patch"],
+)
 
 nix = use_extension("//bazel/nix:extension.bzl", "nix")
 use_repo(
