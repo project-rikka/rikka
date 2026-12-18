@@ -106,7 +106,7 @@ struct Stage {
     near: MeshId,
     far: MeshId,
     grey: MaterialId,
-    pattern: EffectId,
+    pattern: Option<EffectId>,
 }
 
 type Image = Vec<u8>;
@@ -114,6 +114,22 @@ type Image = Vec<u8>;
 impl Stage {
     fn new() -> Stage {
         let mut renderer = renderer();
+        let near = quad(&mut renderer, 1.0, 0.4);
+        let far = quad(&mut renderer, 0.0, 4.0);
+        let grey = flat(&mut renderer, [0.6, 0.6, 0.6, 1.0]);
+        Stage {
+            renderer,
+            near,
+            far,
+            grey,
+            pattern: None,
+        }
+    }
+
+    fn pattern_effect(&mut self) -> EffectId {
+        if let Some(pattern) = self.pattern {
+            return pattern;
+        }
         let compiler = ShaderCompiler::new().expect("libslang loads");
         let code = compiler
             .effect_code("pattern", PATTERN, "paint")
@@ -123,20 +139,13 @@ impl Stage {
                 .write("target", EffectOutput::Image)
                 .uniform("size", EffectUniform::Size),
         );
-        let pattern = renderer
+        let pattern = self
+            .renderer
             .three()
             .create_effect(&effect)
             .expect("the pattern is valid");
-        let near = quad(&mut renderer, 1.0, 0.4);
-        let far = quad(&mut renderer, 0.0, 4.0);
-        let grey = flat(&mut renderer, [0.6, 0.6, 0.6, 1.0]);
-        Stage {
-            renderer,
-            near,
-            far,
-            grey,
-            pattern,
-        }
+        self.pattern = Some(pattern);
+        pattern
     }
 
     fn create(&mut self, builtin: BuiltinEffect) -> (EffectId, Placement) {
@@ -152,8 +161,8 @@ impl Stage {
         (id, placement)
     }
 
-    fn pattern(&self, pattern: Pattern, placement: Placement, gain: f32) -> Placed {
-        let instance = EffectInstance::new(self.pattern)
+    fn pattern(&mut self, pattern: Pattern, placement: Placement, gain: f32) -> Placed {
+        let instance = EffectInstance::new(self.pattern_effect())
             .set("pattern", Value::Enum(pattern.option().into()))
             .set("gain", gain);
         (placement, instance)

@@ -90,6 +90,7 @@ rikka_test(
     name = "large",
     gpu = True,
     large = True,
+    shards = 2,
     deps = [
         ":rikka-shader-presets-gpu",
         "//crates/foundation/rikka-types",

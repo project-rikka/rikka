@@ -44,9 +44,12 @@ impl LogListServer {
     }
 
     pub fn publish(&self, list: &[u8], signature: &[u8]) {
-        let mut files = self.files.lock();
-        files.insert(LIST_PATH, list.to_vec());
-        files.insert(SIGNATURE_PATH, signature.to_vec());
+        self.files.lock().insert(LIST_PATH, list.to_vec());
+        self.publish_signature(signature);
+    }
+
+    pub fn publish_signature(&self, signature: &[u8]) {
+        self.files.lock().insert(SIGNATURE_PATH, signature.to_vec());
     }
 
     #[must_use]

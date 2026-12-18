@@ -73,23 +73,28 @@ impl Machine {
     fn agrees(&self) {
         assert_eq!(self.tree.len(), self.model.len());
         assert_eq!(self.tree.total(), self.model.iter().sum::<i64>());
-        let mut prefix = 0;
+        let prefixes: Vec<i64> = std::iter::once(0)
+            .chain(self.model.iter().scan(0, |sum, value| {
+                *sum += value;
+                Some(*sum)
+            }))
+            .collect();
         for (index, value) in self.model.iter().enumerate() {
-            assert_eq!(self.tree.before(index), prefix, "prefix before {index}");
+            assert_eq!(
+                self.tree.before(index),
+                prefixes[index],
+                "prefix before {index}"
+            );
             assert_eq!(self.tree.get(index), Some(*value), "value at {index}");
-            prefix += value;
         }
-        assert_eq!(self.tree.before(self.model.len()), prefix);
+        let total = prefixes[self.model.len()];
+        assert_eq!(self.tree.before(self.model.len()), total);
         assert_eq!(self.tree.get(self.model.len()), None);
-        for limit in [0, 1, 7, prefix / 3, prefix / 2, prefix, prefix + 1] {
-            let expected = (0..=self.model.len())
-                .rev()
-                .find(|&count| self.model[..count].iter().sum::<i64>() <= limit)
-                .unwrap_or(0);
-            let expected_sum: i64 = self.model[..expected].iter().sum();
+        for limit in [0, 1, 7, total / 3, total / 2, total, total + 1] {
+            let expected = prefixes.iter().rposition(|&sum| sum <= limit).unwrap_or(0);
             assert_eq!(
                 self.tree.find(|sum| sum <= limit),
-                (expected, expected_sum),
+                (expected, prefixes[expected]),
                 "find within {limit}"
             );
         }

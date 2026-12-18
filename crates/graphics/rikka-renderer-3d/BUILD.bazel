@@ -33,7 +33,7 @@ rikka_library(
 rikka_test(
     name = "main",
     gpu = True,
-    shards = 2,
+    shards = 4,
     deps = [
         ":rikka-renderer-3d",
         "//crates/foundation/rikka-test-alloc",
@@ -49,6 +49,7 @@ rikka_test(
     name = "large",
     gpu = True,
     large = True,
+    shards = 4,
     deps = [
         ":rikka-renderer-3d",
         "//crates/foundation/rikka-color-lookup",

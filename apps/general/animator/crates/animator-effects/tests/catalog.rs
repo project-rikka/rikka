@@ -7,17 +7,17 @@ use rikka_shader_graph::{GraphKind, Hint, PortType, Scope};
 
 fn wanted() -> BTreeSet<String> {
     let library = shared_library();
+    let composite = default_composite(library).expect("the default composite builds");
+    let world = default_world(library).expect("the default world builds");
+    let material = animator_effects::new_material(library).expect("a new material builds");
     let mut keys: BTreeSet<String> = Family::ALL.into_iter().map(family_key).collect();
     for recipe in recipes() {
         keys.insert(recipe.title_key());
         let mut graph = match recipe.graph() {
-            GraphKind::Composite => default_composite(library),
-            GraphKind::World => default_world(library),
-            GraphKind::Material => {
-                animator_effects::new_material(library).map_err(|error| panic!("{error}"))
-            }
-        }
-        .expect("a starting graph builds");
+            GraphKind::Composite => composite.clone(),
+            GraphKind::World => world.clone(),
+            GraphKind::Material => material.clone(),
+        };
         let node = match recipe.is_base() {
             true => {
                 let stack = animator_effects::Stack::read(&graph, library);

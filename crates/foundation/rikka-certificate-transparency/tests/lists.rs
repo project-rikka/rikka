@@ -106,6 +106,7 @@ async fn unreachable_source_leaves_list_unusable_without_retrying_at_once() {
 
     for cached in [false, true] {
         let server = LogListServer::start();
+        server.publish_signature(&signer.sign(&list));
         let mut builder = LogLists::builder().source(server.source(signer.key()));
         if cached {
             builder = builder.cache_dir(cache.path());

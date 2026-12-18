@@ -90,8 +90,9 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
 
     Bazel runs the whole program as one remote action unless `shards` splits a libtest program's
     tests across that many actions, each paying its own runner start and cold driver shader cache.
-    Each action reserves a CPU per test that runs at once, and a `graphics` program also the threads
-    of each test's software rasterizer and the memory its pipelines take.
+    Each action asks for a CPU per test that runs at once, and a `graphics` program also for the
+    threads of each test's software rasterizer and the memory its pipelines take. Bazel reserves
+    them locally; BuildBuddy sizes remote test actions by its own prediction instead.
 
     Args:
         name: target name.

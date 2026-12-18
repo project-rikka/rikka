@@ -15,6 +15,7 @@ rikka_library(
 rikka_test(
     name = "main",
     gpu = True,
+    shards = 4,
     deps = [
         ":rikka-shader-compile",
         "//crates/foundation/rikka-types",
