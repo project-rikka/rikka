@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 pub(crate) const PICKER: &str = "--picker";
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> ExitCode {
     rikka_log::install("warn");

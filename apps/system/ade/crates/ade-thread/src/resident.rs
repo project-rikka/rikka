@@ -31,6 +31,13 @@ pub(crate) fn keep(body: &Arc<Body>) {
     make_room(&mut cache);
 }
 
+pub(crate) fn forget(body: &Arc<Body>) {
+    let mut cache = shelf();
+    if let Some(gone) = cache.bodies.remove(&(Arc::as_ptr(body) as usize)) {
+        cache.bytes -= gone.bytes;
+    }
+}
+
 fn make_room(shelf: &mut Shelf) {
     if shelf.bytes <= BUDGET {
         return;

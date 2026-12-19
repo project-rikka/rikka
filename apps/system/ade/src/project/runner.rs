@@ -357,6 +357,14 @@ impl Runner {
         self.desk.is_occupied()
     }
 
+    pub(crate) fn is_idle(&self) -> bool {
+        self.desk.is_idle()
+            && !self.driving
+            && self
+                .computer()
+                .is_none_or(|computer| !computer.status().is_open())
+    }
+
     pub(crate) fn stop(&mut self) -> Vec<Ask> {
         let unheard = self.desk.stop();
         self.mirror_desk();

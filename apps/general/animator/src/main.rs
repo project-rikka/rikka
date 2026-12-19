@@ -23,7 +23,7 @@ const SIZE: (f32, f32) = (1360.0, 900.0);
 const SMALLEST: (f32, f32) = (760.0, 560.0);
 const SPIRV_VALIDATION: (&str, &str) = ("SLANG_RUN_SPIRV_VALIDATION", "1");
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     if rikka_assist::relaying() {

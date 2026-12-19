@@ -9,7 +9,7 @@ use rikka_ui::search::{Action, Step};
 use crate::log::Log;
 use crate::updates::Updates;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     App::new("rikka-updates")

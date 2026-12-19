@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use ade_thread::{Answer, Assistant, CallResult, Desk, Replies, Reply, Thread};
+use ade_thread::{Answer, Assistant, CallResult, Desk, Replies, Reply, Store, Thread};
 use ade_tools::{ASK, BASH, Toolbox, facts};
 use futures_util::StreamExt;
-use rikka_agent::CompactionPrompts;
+use rikka_agent::{CompactionPrompts, Notice};
 use rikka_llm::{Effort, ModelInfo, Usage, json};
 use rikka_llm_accounts::ConnectedModel;
 use rikka_prompt::{Facts, Prompt};
@@ -327,6 +327,94 @@ async fn subagent_report_reaches_parent() {
         }),
         "the agent it started works with neither an agent tool nor a person to ask"
     );
+
+    drop(folder);
+}
+
+#[tokio::test]
+async fn desk_is_idle_only_while_nothing_runs_or_waits() {
+    let (folder, assistant) = project();
+    let scripted = Scripted::new();
+    scripted.says("Hello.");
+    let mut desk = equipped(assistant);
+    assert!(desk.is_idle());
+
+    let replies = desk
+        .ask(connected_model(&scripted), "hi")
+        .expect("agent should build");
+    assert!(!desk.is_idle(), "an answering desk is busy");
+    applied(&mut desk, replies).await;
+    assert!(desk.is_idle());
+
+    self::assistant(&desk)
+        .notices()
+        .post(Notice::new("a job ended").held());
+    assert!(!desk.is_idle(), "a held notice waits for the next ask");
+
+    drop(folder);
+}
+
+#[tokio::test]
+async fn resumed_agent_carries_its_kept_conversation() {
+    let (folder, assistant) = project();
+    let kept = tempfile::tempdir().expect("temp dir should be created");
+    let mut desk = Desk::new(Thread::new());
+    desk.keep_in(Store::new(kept.path()));
+    let _unequipped = desk.equip(assistant);
+
+    let first = Scripted::new();
+    first
+        .asks(
+            &tool("agent"),
+            json!({ "tasks": [{ "label": "a.txt", "task": "Say what a.txt holds." }] }),
+        )
+        .says("a.txt holds hello.")
+        .says("a.txt holds hello.")
+        .says("a.txt holds hello.");
+    answered(&mut desk, connected_model(&first), "what is in a.txt?").await;
+    let _reported = self::assistant(&desk).notices().wait().await;
+
+    let again = Scripted::new();
+    again
+        .asks(
+            &tool("agent"),
+            json!({ "tasks": [{ "label": "a.txt", "job": 1, "task": "And what else?" }] }),
+        )
+        .says("Nothing else.")
+        .says("Nothing else.")
+        .says("Nothing else.");
+    answered(&mut desk, connected_model(&again), "ask it again").await;
+    let _reported = self::assistant(&desk).notices().wait().await;
+
+    let agent_messages: Vec<Vec<serde_json::Value>> = first
+        .requests()
+        .into_iter()
+        .chain(again.requests())
+        .filter(|request| !request.tools().contains(&tool("agent")))
+        .map(|request| {
+            request.body()["messages"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect();
+    let [sent, resumed] = agent_messages.as_slice() else {
+        panic!("the agent should ask once and once again: {agent_messages:#?}");
+    };
+    assert_eq!(
+        resumed.get(..sent.len()),
+        Some(sent.as_slice()),
+        "the resumed agent replays exactly what it sent before"
+    );
+    let carried_on: Vec<String> = resumed[sent.len()..]
+        .iter()
+        .map(|message| message.to_string())
+        .collect();
+    let [report, more] = carried_on.as_slice() else {
+        panic!("its report and the new task follow: {carried_on:#?}");
+    };
+    assert!(report.contains("a.txt holds hello."), "{report}");
+    assert!(more.contains("And what else?"), "{more}");
 
     drop(folder);
 }

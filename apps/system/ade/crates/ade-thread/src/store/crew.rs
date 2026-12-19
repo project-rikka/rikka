@@ -154,6 +154,7 @@ impl Crew {
             if let Some(transcript) = &known.transcript {
                 return Ok(Some(Thread::clone(transcript)));
             }
+            self.inner.writer.settle(&id);
             let read = match folder.join(&id).join(META).exists() {
                 true => self.inner.writer.read(&id)?,
                 false => Thread::with_id(id),
@@ -170,14 +171,9 @@ impl Crew {
     fn with_kept<R>(&self, act: impl FnOnce(&mut BTreeMap<u64, Kept>) -> R) -> R {
         let mut kept = self.inner.kept.lock();
         let kept = kept.get_or_insert_with(|| {
-            read_members(
-                &self
-                    .inner
-                    .writer
-                    .folder
-                    .join(&self.inner.thread)
-                    .join(AGENTS),
-            )
+            let writer = &self.inner.writer;
+            writer.settle_under(&format!("{}/{AGENTS}/", self.inner.thread));
+            read_members(&writer.folder.join(&self.inner.thread).join(AGENTS))
         });
         act(kept)
     }

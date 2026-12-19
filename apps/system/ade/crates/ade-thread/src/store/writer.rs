@@ -237,9 +237,22 @@ impl WriterState {
         }
     }
 
-    fn settle(&self, id: &str) {
+    pub(super) fn settle(&self, id: &str) {
+        self.settle_where(|pending| pending == id);
+    }
+
+    pub(super) fn settle_under(&self, folder: &str) {
+        self.settle_where(|pending| pending.starts_with(folder));
+    }
+
+    fn settle_where(&self, matches: impl Fn(&str) -> bool) {
         let mut queue = self.queue();
-        while queue.waiting.contains_key(id) || queue.writing.contains(id) {
+        while queue
+            .waiting
+            .keys()
+            .chain(&queue.writing)
+            .any(|id| matches(id))
+        {
             queue = self.written.wait(queue);
         }
     }

@@ -206,6 +206,15 @@ pub(crate) fn app(
     println!("\n===== starting {} as {TAG} =====", program.display());
     println!("  app id `{named}-{TAG}`; settings and data are shared with the installed {named}");
 
+    if profile == Profile::Heap {
+        println!(
+            "  attach a heap profiler after `sudo sysctl kernel.yama.ptrace_scope=0` (set it back \
+             to 1 afterwards) with `nix shell --inputs-from . nixpkgs#heaptrack nixpkgs#gdb -c \
+             heaptrack --record-only -p {}`",
+            std::process::id()
+        );
+    }
+
     let mut command = host::clean_command(program);
     command.args(arguments).env(TAG_ENV, TAG);
     for (shared, path) in tree::development_paths(workspace, &built, &used)? {

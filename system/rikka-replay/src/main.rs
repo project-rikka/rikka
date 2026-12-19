@@ -25,7 +25,7 @@ use crate::service::ReplayService;
 
 const SOCKET: &str = "replay";
 
-rikka_heap::mimalloc!();
+rikka_heap::global_allocator!();
 
 fn main() -> ExitCode {
     rikka_heap::return_large_glibc_blocks();

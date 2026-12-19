@@ -17,7 +17,7 @@ use rikka_app::prelude::*;
 
 use crate::installer::Installer;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 const NAME: &str = "rikka-installer";
 

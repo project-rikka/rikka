@@ -17,4 +17,4 @@ mod view;
 mod wake_lock;
 mod window;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();

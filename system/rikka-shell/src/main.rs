@@ -33,7 +33,7 @@ use shell_wallpaper::{Backdrop, MaterialTheme};
 
 const NAME: &str = "rikka-shell";
 
-rikka_heap::mimalloc!();
+rikka_heap::global_allocator!();
 
 fn main() -> Result<()> {
     rikka_heap::return_large_glibc_blocks();

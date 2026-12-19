@@ -31,7 +31,7 @@ mod wording;
 
 use rikka_app::prelude::*;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     if rikka_assist::relaying() {

@@ -438,8 +438,7 @@ impl Subagents {
             let mut prompt = task;
             loop {
                 let outcome = session.send(prompt).await;
-                let history = session.history().to_vec();
-                match subagents.settle(job, ticket, history, outcome) {
+                match subagents.settle(job, ticket, session.history(), outcome) {
                     Some((pending, more)) => (ticket, prompt) = (pending, more),
                     None => return,
                 }
@@ -451,7 +450,7 @@ impl Subagents {
         &self,
         job: u64,
         ticket: Ticket,
-        history: Vec<Message>,
+        history: &[Message],
         outcome: rikka_agent::Result<Outcome>,
     ) -> Option<(Ticket, String)> {
         let jobs = self.inner.toolbox.jobs();
@@ -479,7 +478,7 @@ impl Subagents {
             }
         }
 
-        worker.history = Some(history);
+        worker.history = (!worker.kept).then(|| history.to_vec());
         worker.running = false;
         let end = ended(&outcome);
         let model = worker.model().to_owned();

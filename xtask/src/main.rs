@@ -99,6 +99,13 @@ enum Task {
         application: String,
         #[command(flatten)]
         build: DevBuild,
+        #[arg(
+            long,
+            conflicts_with = "release",
+            help = "build with the system allocator and line tables, ready for a heap profiler to \
+                    attach"
+        )]
+        heap_profile: bool,
         #[arg(last = true, help = "arguments for the application")]
         arguments: Vec<String>,
     },
@@ -312,8 +319,15 @@ fn main() -> Result<()> {
         Task::App {
             application,
             build,
+            heap_profile,
             arguments,
-        } => run::app(&workspace, &application, build.profile(), &arguments),
+        } => {
+            let profile = match heap_profile {
+                true => Profile::Heap,
+                false => build.profile(),
+            };
+            run::app(&workspace, &application, profile, &arguments)
+        }
         Task::EmojiData => unicode::emoji(&workspace),
         Task::FfmpegLayout => ffmpeg_layout::run(&workspace),
         Task::Ltc => ltc::run(&workspace),

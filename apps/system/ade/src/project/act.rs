@@ -1,6 +1,12 @@
+use rikka_app::prelude::*;
+
 use crate::ade::Ade;
 use crate::project::state::Project;
 use crate::setup::Setup;
+
+pub(crate) fn dispose(value: impl Send + 'static) {
+    spawn_blocking(move || drop(value), |(): ()| skip_view());
+}
 
 pub(crate) fn act(act: impl Fn(&mut Project) + 'static) -> impl Fn(&mut Project) + 'static {
     move |project: &mut Project| {

@@ -84,7 +84,7 @@ fn window(social: Social) -> Window<Shared<Social>> {
     })
 }
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths::resolve()?;

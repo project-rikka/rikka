@@ -153,6 +153,17 @@ impl Desk {
             })
     }
 
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        !self.is_occupied()
+            && self.run.queued().is_empty()
+            && self.questions.is_empty()
+            && self
+                .assistant
+                .as_ref()
+                .is_none_or(|assistant| assistant.notices().is_empty())
+    }
+
     pub fn connect(&mut self, llm: &Llm) -> rikka_llm_accounts::Result<ConnectedModel> {
         self.thread_mut().connect_model(llm)
     }

@@ -27,5 +27,5 @@ pub use lifecycle::{Dispatcher, Residency, dispatcher, quit};
 pub use sender::Sender;
 pub use window::{Factory, IntoWindows, Opening, Window, WindowParent, WindowShape, open_window};
 
-pub use rikka_heap::mimalloc;
+pub use rikka_heap::global_allocator;
 pub use rikka_instance::LaunchRequest;

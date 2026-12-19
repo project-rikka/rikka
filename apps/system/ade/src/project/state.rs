@@ -355,7 +355,7 @@ impl Project {
                 return;
             }
         }
-        self.release_idle_threads();
+        self.release_idle();
     }
 
     fn unmake(&mut self) {
@@ -378,7 +378,7 @@ impl Project {
         let root = self.shown_root();
         self.enter(root, setup);
         self.read_history();
-        self.release_idle_threads();
+        self.release_idle();
     }
 
     fn stash_draft(&mut self) {

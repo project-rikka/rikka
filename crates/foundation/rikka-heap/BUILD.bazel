@@ -1,13 +1,29 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+bool_flag(
+    name = "system_allocator",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "system_allocator_enabled",
+    flag_values = {":system_allocator": "True"},
+)
 
 rikka_library(
     name = "rikka-heap",
+    crate_features = select({
+        ":system_allocator_enabled": ["system"],
+        "//conditions:default": [],
+    }),
     visibility = [
         "//visibility:public",
     ],
-    deps = [
-        "@crates//:mimalloc",
-    ] + select({
+    deps = select({
+        ":system_allocator_enabled": [],
+        "//conditions:default": ["@crates//:mimalloc"],
+    }) + select({
         "@platforms//os:linux": ["@crates//:libc"],
         "@platforms//os:windows": [],
     }),

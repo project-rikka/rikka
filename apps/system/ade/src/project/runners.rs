@@ -31,6 +31,18 @@ impl Runners {
         self.runners.remove(thread)
     }
 
+    pub(crate) fn release_unless(&mut self, keep: impl Fn(&str, &Runner) -> bool) -> Vec<Runner> {
+        let released: Vec<Runner> = self
+            .runners
+            .extract_if(|thread, runner| !keep(thread, runner))
+            .map(|(_, runner)| runner)
+            .collect();
+        if !released.is_empty() {
+            self.roster.changed();
+        }
+        released
+    }
+
     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Runner> {
         self.runners.values_mut()
     }

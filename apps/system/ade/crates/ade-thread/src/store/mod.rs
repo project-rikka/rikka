@@ -81,9 +81,13 @@ impl Store {
     }
 
     pub fn discard(&self, id: &str) {
+        self.release(id);
+        self.writer_state().put(id, Entry::Gone);
+    }
+
+    pub fn release(&self, id: &str) {
         self.histories.lock().remove(id);
         self.crews.lock().remove(id);
-        self.writer_state().put(id, Entry::Gone);
     }
 
     #[must_use]

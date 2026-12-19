@@ -12,7 +12,7 @@ mod window;
 
 use rikka_app::prelude::*;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     let launched = LaunchRequest::from_arguments(std::env::args_os());

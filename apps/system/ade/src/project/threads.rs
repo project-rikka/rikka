@@ -107,16 +107,15 @@ impl Threads {
         }
     }
 
-    pub(crate) fn release_unless(&mut self, keep: impl Fn(&str) -> bool) {
-        let removed: Vec<String> = self
-            .loaded
-            .keys()
-            .filter(|id| !keep(id) && self.is_listed(id))
-            .cloned()
-            .collect();
-        if removed.is_empty() {
-            return;
+    pub(crate) fn release_unless(&mut self, keep: impl Fn(&str) -> bool) -> Vec<Thread> {
+        let Self { listed, loaded } = self;
+        let released = |id: &str| !keep(id) && listed.iter().any(|summary| summary.id() == id);
+        if !loaded.keys().any(|id| released(id)) {
+            return Vec::new();
         }
-        self.loaded.retain(|id, _| !removed.contains(id));
+        loaded
+            .extract_if(|id, _| released(id))
+            .map(|(_, thread)| thread)
+            .collect()
     }
 }

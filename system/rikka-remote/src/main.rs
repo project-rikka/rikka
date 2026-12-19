@@ -30,7 +30,7 @@ use crate::service::RemoteService;
 const SOCKET: &str = "remote";
 const IO_WORKERS: usize = 2;
 
-rikka_heap::mimalloc!();
+rikka_heap::global_allocator!();
 
 fn main() -> ExitCode {
     rikka_heap::return_large_glibc_blocks();

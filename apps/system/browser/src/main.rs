@@ -121,7 +121,7 @@ fn open_windows(boot: &Rc<Boot>, open: LaunchRequest) -> Vec<Window<Shell>> {
     }
 }
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     let boot = Boot::begin();

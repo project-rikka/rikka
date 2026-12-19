@@ -13,7 +13,7 @@ use rikka_app::prelude::*;
 use crate::opening::Opening;
 use crate::terminal::window;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     let started = LaunchRequest::from_arguments(std::env::args_os());

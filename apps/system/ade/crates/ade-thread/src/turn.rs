@@ -403,3 +403,13 @@ impl Turn {
         self.holding.lock()
     }
 }
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Holding::Away { last, .. } = self.holding.get_mut()
+            && let Some(body) = last.upgrade()
+        {
+            resident::forget(&body);
+        }
+    }
+}

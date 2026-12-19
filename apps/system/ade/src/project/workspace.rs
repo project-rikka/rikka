@@ -11,7 +11,7 @@ use ade_watch::Watch;
 use rikka_app::prelude::*;
 
 use crate::project::QUIET;
-use crate::project::act::given;
+use crate::project::act::{dispose, given};
 use crate::project::assembly::{self, Assembly};
 use crate::project::catalogs::Catalogs;
 use crate::project::explorer::Explorer;
@@ -187,7 +187,7 @@ impl Workspace {
         self.language = assembly.language.clone();
 
         if let Some(previous) = self.assistant.take() {
-            spawn_blocking(move || drop(previous), |(): ()| skip_view());
+            dispose(previous);
         }
 
         self.stale = false;

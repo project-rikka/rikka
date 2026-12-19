@@ -2,13 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ade_chat::{Attached, Builtin, Gathered, Picking, gather, invoked, mentioned, needs_mcp};
-use ade_thread::{Ask, Attachment, ConnectedModel, DeskEvent, Reply, RunOutcome, Thread};
+use ade_thread::{Ask, Attachment, ConnectedModel, Desk, DeskEvent, Reply, RunOutcome, Thread};
 use rikka_app::prelude::*;
 use rikka_llm::Effort;
 use rikka_llm_accounts::{AccountId, Selection};
 
 use crate::labels;
-use crate::project::act::given_with_setup;
+use crate::project::act::{dispose, given_with_setup};
 use crate::project::agent_folder;
 use crate::project::attaching;
 use crate::project::catalogs::Catalogs;
@@ -89,6 +89,9 @@ impl Project {
             let thread = thread.to_owned();
             self.handle
                 .say_with_setup(move |project, setup| project.woke(&thread, setup));
+        }
+        if moved {
+            self.release_idle();
         }
     }
 
@@ -228,9 +231,29 @@ impl Project {
         self.keep(id);
     }
 
-    pub(super) fn release_idle_threads(&mut self) {
-        let Self { threads, open, .. } = self;
-        threads.release_unless(|id| id == open.as_str());
+    pub(super) fn release_idle(&mut self) {
+        let Self {
+            threads,
+            runners,
+            open,
+            store,
+            ..
+        } = self;
+        let Some(store) = store.as_ref() else {
+            return;
+        };
+        let threads = threads.release_unless(|id| id == open.as_str());
+        let desks: Vec<Desk> = runners
+            .release_unless(|id, runner| id == open.as_str() || !runner.is_idle())
+            .into_iter()
+            .map(Runner::into_desk)
+            .collect();
+        for desk in &desks {
+            store.release(desk.thread().id());
+        }
+        if !threads.is_empty() || !desks.is_empty() {
+            dispose((threads, desks));
+        }
     }
 
     pub(in crate::project) fn send(&mut self, setup: &mut Setup) {
@@ -480,7 +503,7 @@ impl Project {
         };
         if let Some(runner) = self.runners.get_mut(thread) {
             if let Some(ended) = runner.equip(fitted) {
-                spawn_blocking(move || drop(ended), |(): ()| skip_view());
+                dispose(ended);
             }
             return Ok(());
         }
@@ -559,6 +582,7 @@ impl Project {
                 self.list(thread);
                 self.unheard(thread, carried_on);
                 self.wake(thread);
+                self.release_idle();
                 self.sync_agent_folder();
                 self.settle();
             }
@@ -613,8 +637,7 @@ impl Project {
     pub(in crate::project) fn delete(&mut self, thread: String) {
         if let Some(mut runner) = self.runners.remove(&thread) {
             runner.halt();
-            let desk = runner.into_desk();
-            spawn_blocking(move || drop(desk), |(): ()| skip_view());
+            dispose(runner.into_desk());
         }
         self.forget(thread);
     }

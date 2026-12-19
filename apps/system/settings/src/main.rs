@@ -45,7 +45,7 @@ use rikka_app::prelude::*;
 
 use crate::settings::Settings;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     App::new("rikka-settings")

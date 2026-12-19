@@ -17,7 +17,7 @@ const SMALLEST: (f32, f32) = (420.0, 300.0);
 const LARGEST: (f32, f32) = (1600.0, 1000.0);
 const CHROME: f32 = 52.0;
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     App::new("rikka-viewer")

@@ -78,7 +78,7 @@ fn bench(bench: &Bench) -> impl View {
     }
 }
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> ExitCode {
     let scenario = match Scenario::from_args() {

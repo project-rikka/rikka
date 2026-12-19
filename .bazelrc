@@ -80,6 +80,11 @@ common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none
 common:bench --copt=-fno-stack-protector
 common:bench --copt=-fomit-frame-pointer
 
+common:heapprofile -c opt
+common:heapprofile --//crates/foundation/rikka-heap:system_allocator
+common:heapprofile --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
+common:heapprofile --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none
+
 common:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
 common:clippy --output_groups=+clippy_checks
 

@@ -40,7 +40,7 @@ use rikka_app::prelude::*;
 
 const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     if rikka_assist::relaying() {

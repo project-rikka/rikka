@@ -79,7 +79,7 @@ fn local_library(roots: &Roots, playlists: &Path) -> Option<Library> {
         .ok()
 }
 
-rikka_app::mimalloc!();
+rikka_app::global_allocator!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths::resolve()?;

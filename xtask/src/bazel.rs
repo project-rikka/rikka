@@ -58,6 +58,7 @@ const EXECUTABLE_SUFFIX: &str = ".exe";
 pub(crate) enum Profile {
     Release,
     Dev,
+    Heap,
     Dist,
     Windows,
 }
@@ -67,6 +68,7 @@ impl Profile {
         match self {
             Self::Release => "release",
             Self::Dev => "dev",
+            Self::Heap => "heapprofile",
             Self::Dist => "dist",
             Self::Windows => "windows",
         }
@@ -76,6 +78,7 @@ impl Profile {
         match self {
             Self::Release => &["--config=release"],
             Self::Dev => &[],
+            Self::Heap => &["--config=heapprofile"],
             Self::Dist => &["--config=dist"],
             Self::Windows => &["--config=windows", "--config=release"],
         }

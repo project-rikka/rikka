@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use crate::text_layout::TextLayout;
 
@@ -7,9 +7,7 @@ const WAYS: usize = 4;
 
 const SETS: usize = 2048;
 
-const LARGEST_KEPT: usize = 1024;
-
-type Slot = Option<(u64, Arc<TextLayout>)>;
+type Slot = Option<(u64, Weak<TextLayout>)>;
 
 #[derive(Clone, Default)]
 #[repr(align(64))]
@@ -28,27 +26,32 @@ pub(crate) fn recall(
         let way = set
             .iter()
             .position(|slot| slot.as_ref().is_some_and(|(kept, _)| *kept == key))?;
-        let found = set[way].as_ref().map(|(_, layout)| layout)?;
-        if !serves(found) {
+        let Some(found) = set[way].as_ref().and_then(|(_, layout)| layout.upgrade()) else {
+            set[way] = None;
+            return None;
+        };
+        if !serves(&found) {
             return None;
         }
-        let found = Arc::clone(found);
         set[..=way].rotate_right(1);
         Some(found)
     })
 }
 
 pub(crate) fn keep(key: u64, layout: &Arc<TextLayout>) {
-    if layout.bytes() > LARGEST_KEPT {
-        return;
-    }
     FRONT.with_borrow_mut(|sets| {
         let Set(set) = &mut sets[set(key)];
         let way = set
             .iter()
             .position(|slot| slot.as_ref().is_some_and(|(kept, _)| *kept == key))
+            .or_else(|| {
+                set.iter().position(|slot| {
+                    slot.as_ref()
+                        .is_none_or(|(_, layout)| layout.strong_count() == 0)
+                })
+            })
             .unwrap_or(WAYS - 1);
-        set[way] = Some((key, Arc::clone(layout)));
+        set[way] = Some((key, Arc::downgrade(layout)));
         set[..=way].rotate_right(1);
     });
 }
