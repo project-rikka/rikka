@@ -55,7 +55,10 @@ pub(crate) fn playback(player: &Player) -> Playback {
             art: now
                 .artwork
                 .fitting(ART_WIDTH)
-                .map(|url| Art::Web(url.to_owned())),
+                .map(|url| match rikka_open::uri_to_path(url) {
+                    Some(path) => Art::File(path),
+                    None => Art::Web(url.to_owned()),
+                }),
             url: None,
             number: Some(now.number).filter(|number| *number > 0),
         }),

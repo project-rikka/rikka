@@ -16,6 +16,7 @@ rikka_library(
         "//crates/daemons/rikka-power-profiles",
         "//crates/daemons/rikka-privacy",
         "//crates/daemons/rikka-sound",
+        "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-net",
         "//crates/foundation/rikka-sync",
@@ -33,6 +34,7 @@ rikka_library(
         "@crates//:futures-util",
         "@crates//:jiff",
         "@crates//:serde_json",
+        "@crates//:tokio",
         "@crates//:tracing",
     ],
 )

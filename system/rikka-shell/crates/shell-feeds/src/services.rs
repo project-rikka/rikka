@@ -4,7 +4,6 @@ use futures_util::{Stream, StreamExt};
 use rikka_battery::Battery;
 use rikka_bluetooth::Bluetooth;
 use rikka_brightness::Brightness;
-use rikka_mpris::Players;
 use rikka_network::{Connectivity, Network};
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
@@ -14,6 +13,7 @@ use rikka_weather::{Place, Weather};
 use shell_activity::{Activities, ActivityEvent, ActivityMonitor, Sources};
 
 use crate::daemons::Daemons;
+use crate::media::Media;
 
 #[derive(Clone)]
 pub struct Services(Arc<Parts>);
@@ -21,7 +21,7 @@ pub struct Services(Arc<Parts>);
 struct Parts {
     place: Option<Place>,
     daemons: Daemons,
-    media: OnceLock<Players>,
+    media: OnceLock<Media>,
     machine: OnceLock<Machine>,
     weather: OnceLock<Weather>,
     profiles: OnceLock<PowerProfiles>,
@@ -57,8 +57,8 @@ impl Services {
         self.0.daemons.bluetooth()
     }
 
-    pub fn media(&self) -> &Players {
-        self.0.media.get_or_init(Players::start)
+    pub fn media(&self) -> &Media {
+        self.0.media.get_or_init(Media::start)
     }
 
     pub fn profiles(&self) -> &PowerProfiles {
@@ -96,7 +96,7 @@ impl Services {
                 brightness: daemons.brightness().clone(),
                 network: daemons.network().clone(),
                 profiles: self.profiles().clone(),
-                media: self.media().clone(),
+                media: self.media().observable(),
                 privacy: Privacy::start(),
             })
         })

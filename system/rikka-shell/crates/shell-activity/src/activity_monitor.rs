@@ -5,7 +5,6 @@ use futures_util::{Stream, StreamExt};
 use rikka_battery::Battery;
 use rikka_bluetooth::Bluetooth;
 use rikka_brightness::Brightness;
-use rikka_mpris::Players;
 use rikka_network::Network;
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
@@ -28,7 +27,7 @@ pub struct Sources {
     pub brightness: Brightness,
     pub network: Network,
     pub profiles: PowerProfiles,
-    pub media: Players,
+    pub media: Observable<rikka_mpris::State>,
     pub privacy: Privacy,
 }
 
@@ -156,7 +155,7 @@ async fn monitor(
     tracker.brightness(&sources.brightness.state());
     tracker.network(&sources.network.state());
     tracker.profiles(&sources.profiles.state());
-    tracker.media(sources.media.state());
+    tracker.media(sources.media.get());
     tracker.privacy(sources.privacy.state());
     activities.update(tracker.activities());
 

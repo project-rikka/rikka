@@ -1,5 +1,7 @@
 use rikka_types::{CornerRadii, Point, Rect, Size};
-use rikka_ui::{Curve, IconGlyph, Length, MaterialSymbol, PaintCtx, Quad, Sprite, Styled, motion};
+use rikka_ui::{
+    Curve, IconGlyph, ImageSource, Length, MaterialSymbol, PaintCtx, Quad, Sprite, Styled, motion,
+};
 use rikka_widgets::{Spacer, spacer};
 use shell_feeds::{BLANK_SYMBOL, Cover};
 
@@ -84,6 +86,24 @@ pub(super) struct CoverTransition {
 #[derive(Debug, Default)]
 pub(crate) struct CoverTransitionState {
     cover: Option<Cover>,
+    previous: Option<ImageSource>,
+}
+
+impl CoverTransitionState {
+    fn show(&mut self, cover: &Cover) {
+        if self.cover.as_ref() == Some(cover) {
+            return;
+        }
+        self.previous = match self.cover.replace(cover.clone()) {
+            Some(Cover::Picture(source)) => Some(source),
+            Some(Cover::Blank) | None => None,
+        };
+    }
+
+    fn clear(&mut self) {
+        self.cover = None;
+        self.previous = None;
+    }
 }
 
 impl CoverTransition {
@@ -129,7 +149,7 @@ impl CoverTransition {
             (None, None) => (Rect::from_center(face.center(), Size::ZERO), 0.0, 0.0, None),
         };
         if let Some(cover) = cover {
-            flown.cover = Some(cover.clone());
+            flown.show(cover);
         }
         let place = ctx.animate_curve(PLACE, place, curve);
         let rounding = ctx.animate_curve(ROUNDING, rounding, curve);
@@ -138,22 +158,37 @@ impl CoverTransition {
             .clamp(0.0, 1.0);
         if shown <= f32::EPSILON || place.width() < 1.0 || place.height() < 1.0 {
             if cover.is_none() {
-                flown.cover = None;
+                flown.clear();
             }
             return;
         }
         let Some(cover) = flown.cover.as_ref() else {
             return;
         };
+        let previous = flown.previous.as_ref();
         let radii = CornerRadii::uniform(rounding.clamp(0.0, place.width() / 2.0));
         let place = place.translate(ctx.bounds().origin);
-        ctx.topmost(|ctx| ctx.with_opacity(shown, |ctx| draw(ctx, cover, place, radii)));
+        ctx.topmost(|ctx| {
+            ctx.with_opacity(shown, |ctx| draw(ctx, cover, previous, place, radii));
+        });
     }
 }
 
-fn draw(ctx: &mut PaintCtx<'_>, cover: &Cover, place: Rect, radii: CornerRadii) {
+fn draw(
+    ctx: &mut PaintCtx<'_>,
+    cover: &Cover,
+    previous: Option<&ImageSource>,
+    place: Rect,
+    radii: CornerRadii,
+) {
     match cover {
-        Cover::Picture(source) => ctx.draw_sprite(Sprite::new(place, source.clone()).radius(radii)),
+        Cover::Picture(source) => {
+            let sprite = Sprite::new(place, source.clone()).radius(radii);
+            ctx.draw_sprite(match previous {
+                Some(previous) => sprite.placeholder(previous.clone()),
+                None => sprite,
+            });
+        }
         Cover::Blank => {
             let palette = ctx.palette();
             ctx.draw_quad(Quad::new(place).fill(palette.surface_variant).radius(radii));
