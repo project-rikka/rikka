@@ -126,7 +126,7 @@ impl WidgetTransitions {
             self.leaving.push(ExitingWidget {
                 key: self.keys[&widget.id],
                 widget: widget.clone(),
-                rect: before.area.place(widget.size, widget.spot),
+                rect: widget.rect(&before.area),
                 transition_style,
                 until: None,
             });

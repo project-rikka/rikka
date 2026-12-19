@@ -1,5 +1,6 @@
 use desk_layout::{
-    Area, Content, GAP, Kind, Layout, Size, Spot, Widget, WidgetId, first_vacant, vacant,
+    Area, Content, Frame, GAP, Kind, Layout, Place, Size, Spot, Widget, WidgetId, first_vacant,
+    vacant,
 };
 use rikka_seam::SeamClient;
 use rikka_settings::session::appearance::UNSET;
@@ -7,7 +8,7 @@ use rikka_types::{Point, Rect};
 use shell_desk::Board;
 use shell_kit::appearance;
 
-use crate::history::History;
+use crate::history::{Gesture, History};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Editing {
@@ -44,69 +45,107 @@ impl Editing {
     pub(crate) fn place(&self, widget: WidgetId, rect: Rect, area: &Area) {
         self.commit(|layout| {
             if let Some(placed) = layout.get_mut(widget) {
-                placed.spot = area.spot_of(rect);
+                placed.place = placed.place.moved_to(rect, area);
             }
         });
     }
 
     pub(crate) fn nudge(&self, widget: WidgetId, by: Point, area: &Area) -> Option<Rect> {
-        let wallpaper = self.board.showing();
-        let before = self.board.layout(wallpaper.as_deref());
-        let rect = area.contain(before.rect_of(widget, area)?.translate(by));
-        let changed = self.board.change(wallpaper.as_deref(), |layout| {
+        let shown = self.layout().get(widget)?.clone();
+        let rect = shown.place.held(shown.rect(area).translate(by), area);
+        self.continuing(widget, Gesture::Nudge, |layout| {
             if let Some(moved) = layout.get_mut(widget) {
-                moved.spot = area.spot_of(rect);
+                moved.place = moved.place.moved_to(rect, area);
             }
         });
-        if changed {
-            self.history.record_nudge(widget, (wallpaper, before));
-        }
         Some(rect)
+    }
+
+    pub(super) fn tune(&self, widget: WidgetId, content: Content) {
+        self.continuing(widget, Gesture::Tune, |layout| {
+            if let Some(tuned) = layout.get_mut(widget)
+                && tuned.kind() == content.kind()
+            {
+                tuned.content = content;
+            }
+        });
+    }
+
+    pub(super) fn reframe(&self, widget: WidgetId, frame: Frame) {
+        self.continuing(widget, Gesture::Reframe, |layout| {
+            if let Some(framed) = layout.get_mut(widget)
+                && framed.place.is_free()
+            {
+                framed.place = Place::Free(frame);
+            }
+        });
+    }
+
+    pub(super) fn span(&self, widget: WidgetId) {
+        self.commit(|layout| {
+            if let Some(spanned) = layout.get_mut(widget)
+                && let Place::Free(frame) = spanned.place
+            {
+                spanned.place = Place::Free(Frame::new(0.0, frame.top, 1.0, frame.height));
+            }
+        });
+    }
+
+    pub(super) fn settle(&self) {
+        self.history.settle();
     }
 
     pub(crate) fn insert(
         &self,
         preferred_id: WidgetId,
         content: Content,
-        size: Size,
+        place: Place,
         rect: Rect,
         area: &Area,
     ) -> WidgetId {
         let id = preferred_id.max(self.board.fresh_id());
         let widget = Widget {
             id,
-            size,
-            spot: area.spot_of(rect),
+            place: place.moved_to(rect, area),
             content,
         };
         self.commit(|layout| layout.widgets.push(widget));
         id
     }
 
-    pub(crate) fn add(&self, kind: Kind, size: Size, area: &Area) -> WidgetId {
-        let others = self.layout().rects(area);
-        let others: Vec<Rect> = others.into_iter().map(|(_, rect)| rect).collect();
-        let extent = size.extent();
-        let rect = first_vacant(extent, &others, area)
-            .unwrap_or_else(|| vacant(area.place_extent(extent, Spot::CENTER), &others, area));
-        self.insert(self.board.fresh_id(), Content::new(kind), size, rect, area)
+    pub(crate) fn add(&self, kind: Kind, place: Place, area: &Area) -> WidgetId {
+        let rect = match place {
+            Place::Grid { size, .. } => {
+                let others = self.layout().obstacles_except(None, area);
+                let extent = size.extent();
+                first_vacant(extent, &others, area).unwrap_or_else(|| {
+                    vacant(area.place_extent(extent, Spot::CENTER), &others, area)
+                })
+            }
+            Place::Free(frame) => area.frame_rect(frame),
+        };
+        self.insert(self.board.fresh_id(), Content::new(kind), place, rect, area)
     }
 
     pub(super) fn duplicate(&self, widget: WidgetId, area: &Area) -> Option<WidgetId> {
         let layout = self.layout();
         let original = layout.get(widget)?.clone();
-        let rect = layout.rect_of(widget, area)?;
-        let others: Vec<Rect> = layout
-            .rects(area)
-            .into_iter()
-            .map(|(_, rect)| rect)
-            .collect();
-        let candidate = rect.translate(Point::new(rect.width() + GAP, 0.0));
-        let rect = vacant(candidate, &others, area);
+        let rect = original.rect(area);
+        let rect = match original.place {
+            Place::Grid { .. } => {
+                let others = layout.obstacles_except(None, area);
+                vacant(
+                    rect.translate(Point::new(rect.width() + GAP, 0.0)),
+                    &others,
+                    area,
+                )
+            }
+            Place::Free(_) => area.hold(rect.translate(Point::new(0.0, -(rect.height() + GAP)))),
+        };
         Some(self.insert(
             self.board.fresh_id(),
             original.content,
-            original.size,
+            original.place,
             rect,
             area,
         ))
@@ -114,23 +153,20 @@ impl Editing {
 
     pub(crate) fn resize(&self, widget: WidgetId, size: Size, area: &Area) {
         let layout = self.layout();
-        let Some(rect) = layout.rect_of(widget, area) else {
+        let Some(shown) = layout.get(widget).filter(|shown| shown.kind().fits(size)) else {
             return;
         };
-        let fits = layout
-            .get(widget)
-            .is_some_and(|shown| shown.kind().fits(size));
-        if !fits {
-            return;
-        }
-        let others = layout.rects_except(widget, area);
+        let rect = shown.rect(area);
+        let others = layout.obstacles_except(Some(widget), area);
         let extent = size.extent();
         let grown = Rect::new(rect.min_x(), rect.min_y(), extent.width, extent.height);
         let rect = vacant(grown, &others, area);
         self.commit(|layout| {
             if let Some(resized) = layout.get_mut(widget) {
-                resized.size = size;
-                resized.spot = area.spot_of(rect);
+                resized.place = Place::Grid {
+                    size,
+                    spot: area.spot_of(rect),
+                };
             }
         });
     }
@@ -175,6 +211,15 @@ impl Editing {
             let id = wallpaper.unwrap_or_else(|| UNSET.to_owned());
             self.seam
                 .notify(appearance::write(appearance::WALLPAPER, id));
+        }
+    }
+
+    fn continuing(&self, widget: WidgetId, gesture: Gesture, edit: impl FnOnce(&mut Layout)) {
+        let wallpaper = self.board.showing();
+        let before = self.board.layout(wallpaper.as_deref());
+        if self.board.change(wallpaper.as_deref(), edit) {
+            self.history
+                .record_continuing(widget, gesture, (wallpaper, before));
         }
     }
 

@@ -1,6 +1,6 @@
 use std::mem::discriminant;
 
-use rikka_sound::Spectrum;
+use rikka_sound::Tap;
 use rikka_theme::{Corner, Palette};
 use rikka_types::Color;
 use rikka_ui::{
@@ -138,7 +138,7 @@ fn content(island: &Island, lead: Option<&Live>, axis: Axis) -> Element {
     let middle = middle(island, lead, axis)
         .map(|middle| glide(axis, middle, settles(), (Middle::of(lead), title(lead))));
     let trailing = lead.and_then(|live| {
-        let trail = trailing(live, island, island.spectrum(), axis)?;
+        let trail = trailing(live, island, island.tap(), axis)?;
         Some(glide(
             axis,
             container(trail).padding(axis::inset(axis, SPACING.px(), 0.0)),
@@ -228,16 +228,11 @@ fn leading(live: &Live) -> Element {
     }
 }
 
-fn trailing(
-    live: &Live,
-    island: &Island,
-    spectrum: Option<Spectrum>,
-    axis: Axis,
-) -> Option<Element> {
+fn trailing(live: &Live, island: &Island, tap: Option<Tap>, axis: Axis) -> Option<Element> {
     let palette = palette();
     match (live, axis) {
         (Live::Media(_), _) => Some(
-            waveform(spectrum, WAVE_BARS, WAVE_HEIGHT)
+            waveform(tap, WAVE_BARS, WAVE_HEIGHT)
                 .color(palette.accent)
                 .build(),
         ),

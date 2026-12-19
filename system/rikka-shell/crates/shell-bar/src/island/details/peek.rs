@@ -43,7 +43,7 @@ fn playing(track: &Track, island: &Island) -> Element {
         }
         .gap(LINE / 2.0)
         .grow(1.0);
-        waveform(island.spectrum(), WAVE_BARS, WAVE_HEIGHT).color(palette().accent)
+        waveform(island.tap(), WAVE_BARS, WAVE_HEIGHT).color(palette().accent)
     }
     .gap(Space::NORMAL)
     .align_items(Align::Center)

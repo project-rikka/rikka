@@ -1,11 +1,11 @@
 use std::time::{Duration, Instant};
 
-use rikka_sound::Spectrum;
+use rikka_sound::Tap;
 use rikka_types::{Point, PointerButton, Rect};
 use rikka_ui::{
     Action, Behavior, Event, EventCtx, IntoHandler, Layout, PaintCtx, Quad, Style, Widget,
 };
-use shell_feeds::{Levels, same_spectrum};
+use shell_feeds::{Levels, same_tap};
 
 const BAR_SHARE: f32 = 0.5;
 const MIN_BAR: f32 = 2.0;
@@ -18,7 +18,7 @@ const SEEK_PATIENCE: Duration = Duration::from_secs(2);
 
 #[derive(Widget)]
 pub(crate) struct Scrubber {
-    spectrum: Option<Spectrum>,
+    tap: Option<Tap>,
     bars: usize,
     #[debug]
     at: Option<f32>,
@@ -56,9 +56,9 @@ impl Scrubbing {
 }
 
 #[must_use]
-pub(super) fn scrubber(spectrum: Option<Spectrum>, bars: usize, at: Option<f32>) -> Scrubber {
+pub(super) fn scrubber(tap: Option<Tap>, bars: usize, at: Option<f32>) -> Scrubber {
     Scrubber {
-        spectrum,
+        tap,
         bars: bars.max(2),
         at: at.map(|at| at.clamp(0.0, 1.0)),
         on_seek: Action::default(),
@@ -110,7 +110,7 @@ impl Widget for Scrubber {
         if let Some(until) = state.sought.as_ref().and_then(|sought| sought.until) {
             ctx.wake_at(until);
         }
-        let shown = state.levels.listen(self.spectrum.as_ref(), self.bars, ctx);
+        let shown = state.levels.listen(self.tap.as_ref(), self.bars, ctx);
         for (index, level) in shown.iter().enumerate() {
             let tall = resting + room * level;
             let middle = (index as f32 + 0.5) / self.bars as f32;
@@ -191,7 +191,7 @@ impl Widget for Scrubber {
     }
 
     fn same(&self, other: &Self) -> bool {
-        same_spectrum(self.spectrum.as_ref(), other.spectrum.as_ref())
+        same_tap(self.tap.as_ref(), other.tap.as_ref())
             && self.bars == other.bars
             && self.at == other.at
             && self.on_seek == other.on_seek

@@ -20,11 +20,39 @@ const DANGER_ALPHA: f32 = 0.14;
 const RADIUS: f32 = Corner::Panel.radius();
 const CHIP_RADIUS: f32 = Corner::Panel.nested(PAD);
 
+pub(super) enum Chips {
+    Sizes { sizes: &'static [Size], size: Size },
+    Span { spanning: bool },
+}
+
 pub(super) struct Bar {
     pub(super) widget: WidgetId,
-    pub(super) sizes: &'static [Size],
-    pub(super) size: Size,
+    pub(super) chips: Chips,
     pub(super) hovered: Option<Tool>,
+}
+
+enum Face {
+    Size(Size),
+    Glyph(MaterialSymbol),
+}
+
+impl Chips {
+    fn faces(&self) -> Vec<(Tool, Face)> {
+        match self {
+            Chips::Sizes { sizes, .. } => sizes
+                .iter()
+                .map(|size| (Tool::Size(*size), Face::Size(*size)))
+                .collect(),
+            Chips::Span { .. } => vec![(Tool::Span, Face::Glyph(MaterialSymbol::WIDTH_FULL))],
+        }
+    }
+
+    fn selected(&self) -> Option<usize> {
+        match self {
+            Chips::Sizes { sizes, size } => sizes.iter().position(|each| each == size),
+            Chips::Span { spanning } => spanning.then_some(0),
+        }
+    }
 }
 
 impl Bar {
@@ -37,17 +65,26 @@ impl Bar {
         theme: &Theme,
         ctx: &mut PaintCtx<'_>,
     ) -> Vec<(Tool, Rect)> {
-        let bar = self.place(ring, card, others);
+        let faces = self.chips.faces();
+        let bar = self.place(faces.len(), ring, card, others);
         let pivot = match bar.center().y < ring.center().y {
             true => Point::new(bar.center().x, bar.max_y()),
             false => Point::new(bar.center().x, bar.min_y()),
         };
         let mut tools = Vec::new();
-        ctx.emerged(shown, pivot, |ctx| tools = self.paint(bar, theme, ctx));
+        ctx.emerged(shown, pivot, |ctx| {
+            tools = self.paint(bar, &faces, theme, ctx)
+        });
         tools
     }
 
-    fn paint(&self, bar: Rect, theme: &Theme, ctx: &mut PaintCtx<'_>) -> Vec<(Tool, Rect)> {
+    fn paint(
+        &self,
+        bar: Rect,
+        faces: &[(Tool, Face)],
+        theme: &Theme,
+        ctx: &mut PaintCtx<'_>,
+    ) -> Vec<(Tool, Rect)> {
         let palette = theme.palette();
         ctx.draw_pane(
             Quad::new(bar)
@@ -64,47 +101,60 @@ impl Bar {
                 CHIP,
             )
         };
-        let selected_index = self
-            .sizes
-            .iter()
-            .position(|size| *size == self.size)
-            .map(|index| index as f32);
-        let seat = selected_index
-            .map(|index| ctx.animate_curve(("seat", self.widget.0), index, motion::INDICATOR));
+        let selected_index = self.chips.selected().map(|index| index as f32);
+        let seat = ctx.animate_curve(
+            ("seat", self.widget.0),
+            selected_index.unwrap_or_default(),
+            motion::INDICATOR,
+        );
+        let lit = ctx.animate_curve(
+            ("lit", self.widget.0),
+            f32::from(u8::from(selected_index.is_some())),
+            motion::COLOR,
+        );
 
-        let mut tools = Vec::with_capacity(self.sizes.len() + 1);
-        for (index, size) in self.sizes.iter().enumerate() {
+        let mut tools = Vec::with_capacity(faces.len() + 1);
+        for (index, (tool, _)) in faces.iter().enumerate() {
             let rect = chip(index as f32);
-            if self.hovered == Some(Tool::Size(*size)) && Some(index as f32) != selected_index {
+            if self.hovered == Some(*tool) && Some(index as f32) != selected_index {
                 ctx.draw_quad(
                     Quad::new(rect)
                         .radius(CHIP_RADIUS)
                         .fill(theme.hover_layer()),
                 );
             }
-            tools.push((Tool::Size(*size), rect));
+            tools.push((*tool, rect));
         }
-        if let Some(seat) = seat {
+        if lit > 0.0 {
             ctx.draw_quad(
                 Quad::new(chip(seat))
                     .radius(CHIP_RADIUS)
-                    .fill(palette.selection),
+                    .fill(palette.selection.scale_alpha(lit)),
             );
         }
-        for (index, size) in self.sizes.iter().enumerate() {
+        for (index, (_, face)) in faces.iter().enumerate() {
             let rect = chip(index as f32);
-            let emphasis = seat.map_or(0.0, |seat| (1.0 - (seat - index as f32).abs()).max(0.0));
-            let ink = palette.text_muted.mix(palette.on_selection, emphasis);
-            let label = sizes::short(*size);
-            let run = TextRun::new(label.as_str(), TEXT)
-                .no_wrap()
-                .medium()
-                .align(TextAlign::Center);
-            let line = Rect::new(rect.min_x(), rect.center().y - LINE / 2.0, CHIP, LINE);
-            ctx.draw_text(line, run, ink);
+            let emphasis = (1.0 - (seat - index as f32).abs()).max(0.0);
+            let ink = palette.text_muted.mix(palette.on_selection, emphasis * lit);
+            match face {
+                Face::Size(size) => {
+                    let label = sizes::short(*size);
+                    let run = TextRun::new(label.as_str(), TEXT)
+                        .no_wrap()
+                        .medium()
+                        .align(TextAlign::Center);
+                    let line = Rect::new(rect.min_x(), rect.center().y - LINE / 2.0, CHIP, LINE);
+                    ctx.draw_text(line, run, ink);
+                }
+                Face::Glyph(symbol) => ctx.draw_icon(
+                    Rect::from_center(rect.center(), Extent::new(GLYPH, GLYPH)),
+                    IconGlyph::from(*symbol).spec(GLYPH),
+                    ink,
+                ),
+            }
         }
 
-        let divider = chip(self.sizes.len() as f32).min_x() - GAP + DIVIDE / 2.0;
+        let divider = chip(faces.len() as f32).min_x() - GAP + DIVIDE / 2.0;
         ctx.draw_quad(
             Quad::new(Rect::new(
                 divider - BORDER / 2.0,
@@ -136,8 +186,8 @@ impl Bar {
         tools
     }
 
-    fn place(&self, ring: Rect, card: Rect, others: &[Rect]) -> Rect {
-        let count = self.sizes.len() as f32;
+    fn place(&self, chips: usize, ring: Rect, card: Rect, others: &[Rect]) -> Rect {
+        let count = chips as f32;
         let width = PAD * 2.0 + count * CHIP + (count - 1.0).max(0.0) * GAP + DIVIDE + CHIP;
         let height = PAD * 2.0 + CHIP;
         let x = (ring.center().x - width / 2.0)
@@ -145,13 +195,16 @@ impl Bar {
             .max(card.min_x() + PAD);
         let above = Rect::new(x, ring.min_y() - LIFT - height, width, height);
         let below = Rect::new(x, ring.max_y() + LIFT, width, height);
+        let inside = Rect::new(x, ring.max_y() - LIFT - height, width, height);
         let fits = |bar: &Rect| {
             card.contains_rect(bar) && !others.iter().any(|other| other.intersects(bar))
         };
         match (fits(&above), fits(&below)) {
+            (true, _) => above,
             (false, true) => below,
-            (false, false) if above.min_y() < card.min_y() => below,
-            _ => above,
+            (false, false) if card.contains_rect(&above) => above,
+            (false, false) if card.contains_rect(&below) => below,
+            (false, false) => inside,
         }
     }
 }

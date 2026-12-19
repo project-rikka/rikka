@@ -1,9 +1,11 @@
 use desk_layout::{Area, GAP, Size, first_vacant, overlaps, vacant};
 use rikka_types::Rect;
 
+const SCREEN: Rect = Rect::new(0.0, 0.0, 1200.0, 800.0);
+
 #[test]
 fn occupied_spot_moves_to_nearest_free() {
-    let area = Area::for_desk(Rect::new(0.0, 0.0, 1200.0, 800.0));
+    let area = Area::new(SCREEN, SCREEN);
     let others = [
         Rect::new(100.0, 100.0, 352.0, 168.0),
         Rect::new(468.0, 100.0, 168.0, 168.0),
@@ -27,7 +29,7 @@ fn occupied_spot_moves_to_nearest_free() {
 
 #[test]
 fn new_widgets_fill_first_free_spot() {
-    let area = Area::for_desk(Rect::new(0.0, 0.0, 1200.0, 800.0));
+    let area = Area::new(SCREEN, SCREEN);
     let room = area.room();
     let small = Size::Small.extent();
     let cases: [(&str, Vec<Rect>, Option<Rect>); 4] = [

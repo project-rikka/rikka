@@ -1,9 +1,16 @@
 use desk_layout::{
-    Clock, Content, Desks, Face, Kind, Meter, Monitor, Note, Photos, Size, Spot, Widget, WidgetId,
+    Clock, Content, Desks, Face, Kind, Meter, Monitor, Note, Photos, Place, Size, Spot, Widget,
+    WidgetId,
 };
 
 fn widget(id: u64, content: Content) -> Widget {
-    Widget::new(WidgetId(id), content, Spot::new(0.25, 0.75))
+    Widget {
+        place: Place::Grid {
+            size: Size::Medium,
+            spot: Spot::new(0.25, 0.75),
+        },
+        ..Widget::new(WidgetId(id), content)
+    }
 }
 
 #[test]
@@ -31,7 +38,10 @@ fn desk_round_trips() {
         }),
     ));
     let mut photos = widget(4, Content::Photos(Photos::default()));
-    photos.size = Size::ExtraLarge;
+    photos.place = Place::Grid {
+        size: Size::ExtraLarge,
+        spot: Spot::new(0.25, 0.75),
+    };
     desks.layout_mut(None).widgets.push(photos);
 
     let read = Desks::parse(&desks.document()).expect("its own document");
@@ -79,8 +89,13 @@ fn skips_unknown_or_broken_widgets() {
     let kinds: Vec<Kind> = layout.widgets.iter().map(Widget::kind).collect();
     assert_eq!(kinds, [Kind::Clock, Kind::Power]);
     let power = &layout.widgets[1];
-    assert_eq!(power.size, Kind::Power.default_size());
-    assert_eq!(power.spot, Spot::new(1.0, 0.0));
+    assert_eq!(
+        power.place,
+        Place::Grid {
+            size: Size::Small,
+            spot: Spot::new(1.0, 0.0),
+        }
+    );
 
     assert!(Desks::parse("[[desk]\nwallpaper = ").is_err());
 }

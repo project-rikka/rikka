@@ -3,7 +3,7 @@ use rikka_ui::{
     Align, Counting, Element, Justify, Label, Length, MaterialSymbol, Space, Styled, Text,
     TextStyled, View, motion, palette, text,
 };
-use rikka_widgets::{column, grid_of, icon, row, rule, spacer};
+use rikka_widgets::{ControlSize, Slider, column, grid_of, icon, row, rule, spacer};
 use shell_feeds::marks::span;
 
 pub(crate) const LINE: f32 = 2.0;
@@ -197,6 +197,32 @@ pub(crate) fn paired(cells: impl IntoIterator<Item = Element>) -> Element {
 
 fn hairline() -> Element {
     rule().width(Length::px(0.0)).grow(1.0).build()
+}
+
+#[must_use]
+pub fn dial(
+    label: impl Into<Label>,
+    reading: impl Into<Label>,
+    value: f32,
+    slider: Slider,
+) -> Element {
+    column! {
+        row! {
+            text(label).muted().no_wrap();
+            spacer().grow(1.0).min_width(Space::SNUG.px());
+            figures(reading)
+                .caption()
+                .muted()
+                .no_wrap()
+                .odometer(Counting::Value(f64::from(value)));
+        }
+        .align_items(Align::Center)
+        .fill_width();
+        slider.control_size(ControlSize::Small).fill_width();
+    }
+    .gap(Space::HAIR)
+    .fill_width()
+    .build()
 }
 
 #[must_use]

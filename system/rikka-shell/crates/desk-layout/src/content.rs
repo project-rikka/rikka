@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::visualizer::Visualizer;
 use crate::widget::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -67,6 +68,7 @@ pub enum Content {
     Power(Power),
     Note(Note),
     Photos(Photos),
+    Visualizer(Visualizer),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +164,7 @@ impl Content {
             Kind::Power => Content::Power(Power::default()),
             Kind::Note => Content::Note(Note::default()),
             Kind::Photos => Content::Photos(Photos::default()),
+            Kind::Visualizer => Content::Visualizer(Visualizer::default()),
         }
     }
 
@@ -176,6 +179,7 @@ impl Content {
             Content::Power(_) => Kind::Power,
             Content::Note(_) => Kind::Note,
             Content::Photos(_) => Kind::Photos,
+            Content::Visualizer(_) => Kind::Visualizer,
         }
     }
 
@@ -189,6 +193,7 @@ impl Content {
                 ..clock
             }),
             Content::Monitor(monitor) => Content::Monitor(monitor.sanitized()),
+            Content::Visualizer(visualizer) => Content::Visualizer(visualizer.sanitized()),
             other => other,
         }
     }

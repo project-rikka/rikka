@@ -1,6 +1,7 @@
-use rikka_types::{Point, Rect};
+use rikka_types::{Point, Rect, ResizeEdge};
 
 use crate::area::GAP;
+use crate::grip::{End, horizontal, vertical};
 
 pub const REACH: f32 = 8.0;
 
@@ -72,6 +73,45 @@ impl<'a> Snapper<'a> {
             rect,
             guides: self.matches(rect),
         }
+    }
+
+    #[must_use]
+    pub fn stretch(&self, moving: Rect, edge: ResizeEdge) -> Snapped {
+        let (mut left, mut right) = (moving.min_x(), moving.max_x());
+        let (mut top, mut bottom) = (moving.min_y(), moving.max_y());
+        let edges = [
+            (Axis::X, horizontal(edge), &mut left, &mut right),
+            (Axis::Y, vertical(edge), &mut top, &mut bottom),
+        ];
+        for (axis, end, start, finish) in edges {
+            let edge = match end {
+                Some(End::Start) => start,
+                Some(End::Finish) => finish,
+                None => continue,
+            };
+            if let Some(line) = self.nearest_line(axis, *edge) {
+                *edge = line;
+            }
+        }
+        let rect = Rect::new(left, top, right - left, bottom - top);
+        Snapped {
+            rect,
+            guides: self.matches(rect),
+        }
+    }
+
+    fn nearest_line(&self, axis: Axis, at: f32) -> Option<f32> {
+        let room = run(self.room, axis);
+        let lines =
+            [room.start, room.center(), room.end]
+                .into_iter()
+                .chain(self.others.iter().flat_map(move |other| {
+                    let theirs = run(*other, axis);
+                    [theirs.start, theirs.center(), theirs.end]
+                }));
+        lines
+            .filter(|line| (line - at).abs() <= self.reach)
+            .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()))
     }
 
     #[must_use]

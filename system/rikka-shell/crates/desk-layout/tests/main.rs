@@ -1,8 +1,10 @@
 mod area;
 mod desks;
+mod grip;
 mod layout;
 mod morph;
 mod projection;
 mod snap;
 mod undo;
 mod vacancy;
+mod visualizer;

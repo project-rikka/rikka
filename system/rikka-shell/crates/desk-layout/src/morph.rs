@@ -54,8 +54,9 @@ pub fn pair(before: &[Widget], after: &[Widget]) -> WidgetMatch {
 }
 
 fn apart(a: &Widget, b: &Widget) -> f32 {
-    let dx = a.spot.x - b.spot.x;
-    let dy = a.spot.y - b.spot.y;
+    let (a, b) = (a.place.anchor(), b.place.anchor());
+    let dx = a.x - b.x;
+    let dy = a.y - b.y;
     dx * dx + dy * dy
 }
 

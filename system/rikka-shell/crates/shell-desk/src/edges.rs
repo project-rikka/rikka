@@ -46,7 +46,7 @@ impl Edges {
             .taskbar
             .get()
             .map_or(output, |shape| shape.desktop(output).rect);
-        Area::for_desk(desktop)
+        Area::new(output, desktop)
     }
 
     fn alter(&self, taskbar: Option<Shape>) {

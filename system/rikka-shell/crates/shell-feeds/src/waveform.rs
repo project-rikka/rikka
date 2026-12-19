@@ -1,34 +1,41 @@
-use std::time::{Duration, Instant};
-
-use rikka_sound::Spectrum;
+use rikka_audio_spectrum::{Analyzer, Bands, Channels, Dynamics, Sensitivity, Tuning};
+use rikka_sound::Tap;
 use rikka_types::{Color, Rect};
 use rikka_ui::{Element, Layout, Length, PaintCtx, Quad, View, Widget};
 
-const RISE: Duration = Duration::from_millis(40);
-const FALL: Duration = Duration::from_millis(180);
-const SETTLED: f32 = 0.004;
-const LISTEN: Duration = Duration::from_millis(120);
-const HEARD: Duration = Duration::from_millis(16);
-const BAR_SHARE: f32 = 0.6;
+use crate::listener::{Listener, fitted, same_tap};
 
+const BAR_SHARE: f32 = 0.6;
+const LOWEST: f32 = 50.0;
+const HIGHEST: f32 = 16_000.0;
+const HOUSE: Tuning = Tuning {
+    sensitivity: Sensitivity::Fixed(12.0),
+    range: 54.0,
+    smoothing: 0.2,
+    fall: 0.6,
+    spread: 0.0,
+};
+
+#[derive(Debug)]
 pub struct Waveform {
-    spectrum: Option<Spectrum>,
+    tap: Option<Tap>,
     bars: usize,
     height: f32,
     bar: f32,
     color: Color,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Levels {
-    event: Vec<f32>,
-    shown: Vec<f32>,
-    painted: Option<Instant>,
+    listener: Listener,
+    analyzer: Option<Analyzer>,
+    dynamics: Dynamics,
+    quiet: Vec<f32>,
 }
 
-pub fn waveform(spectrum: Option<Spectrum>, bars: usize, height: f32) -> Waveform {
+pub fn waveform(tap: Option<Tap>, bars: usize, height: f32) -> Waveform {
     Waveform {
-        spectrum,
+        tap,
         bars: bars.max(1),
         height,
         bar: (height / 5.0).max(2.0),
@@ -49,35 +56,38 @@ impl Waveform {
     }
 }
 
+impl Default for Levels {
+    fn default() -> Levels {
+        Levels {
+            listener: Listener::default(),
+            analyzer: None,
+            dynamics: Dynamics::new(HOUSE),
+            quiet: Vec::new(),
+        }
+    }
+}
+
 impl Levels {
-    pub fn listen(
-        &mut self,
-        spectrum: Option<&Spectrum>,
-        bars: usize,
-        ctx: &mut PaintCtx<'_>,
-    ) -> &[f32] {
-        self.event.resize(bars, 0.0);
-        self.shown.resize(bars, 0.0);
-        let now = ctx.now();
-        let elapsed = self
-            .painted
-            .replace(now)
-            .map_or(Duration::ZERO, |then| now.saturating_duration_since(then));
-        let fresh = spectrum.is_some_and(|spectrum| spectrum.read(&mut self.event));
-        if !fresh {
-            self.event.fill(0.0);
+    pub fn listen(&mut self, tap: Option<&Tap>, bars: usize, ctx: &mut PaintCtx<'_>) -> &[f32] {
+        let heard = self.listener.hear(tap, ctx.now());
+        let (elapsed, fresh) = (heard.elapsed, heard.fresh);
+        if let Some(tap) = tap {
+            let bands = Bands {
+                count: bars,
+                lowest: LOWEST,
+                highest: HIGHEST,
+            };
+            fitted(&mut self.analyzer, bands, Channels::Mono, tap.sample_rate()).hear(heard.frames);
         }
-        let mut moving = false;
-        for (shown, event) in self.shown.iter_mut().zip(&self.event) {
-            *shown = follow(*shown, *event, elapsed);
-            moving |= (*shown - *event).abs() > SETTLED;
-        }
-        if moving {
-            ctx.request_frame();
-        } else if spectrum.is_some() {
-            ctx.wake_at(now + if fresh { HEARD } else { LISTEN });
-        }
-        &self.shown
+        match self.analyzer.as_mut().filter(|_| fresh) {
+            Some(analyzer) => self.dynamics.advance(analyzer.analyse(), elapsed),
+            None => {
+                self.quiet.resize(bars, 0.0);
+                self.dynamics.settle(&self.quiet, elapsed)
+            }
+        };
+        Listener::pace(ctx, tap, fresh || !self.dynamics.is_still());
+        self.dynamics.values()
     }
 }
 
@@ -94,7 +104,7 @@ impl Widget for Waveform {
         let bounds = ctx.bounds();
         let pitch = self.bar / BAR_SHARE;
         let room = bounds.height() - self.bar;
-        let shown = levels.listen(self.spectrum.as_ref(), self.bars, ctx);
+        let shown = levels.listen(self.tap.as_ref(), self.bars, ctx);
         for (index, shown) in shown.iter().enumerate() {
             let tall = self.bar + room * shown;
             ctx.draw_quad(
@@ -111,7 +121,7 @@ impl Widget for Waveform {
     }
 
     fn same(&self, other: &Self) -> bool {
-        same_spectrum(self.spectrum.as_ref(), other.spectrum.as_ref())
+        same_tap(self.tap.as_ref(), other.tap.as_ref())
             && self.bars == other.bars
             && self.height == other.height
             && self.color == other.color
@@ -119,33 +129,6 @@ impl Widget for Waveform {
 
     fn debug_name(&self) -> &'static str {
         "Waveform"
-    }
-}
-
-#[must_use]
-pub fn same_spectrum(mine: Option<&Spectrum>, theirs: Option<&Spectrum>) -> bool {
-    match (mine, theirs) {
-        (Some(mine), Some(theirs)) => mine.is(theirs),
-        (None, None) => true,
-        _ => false,
-    }
-}
-
-fn follow(shown: f32, event: f32, elapsed: Duration) -> f32 {
-    let pace = match event > shown {
-        true => RISE,
-        false => FALL,
-    };
-    let decay = (-elapsed.as_secs_f32() / pace.as_secs_f32()).exp();
-    event + (shown - event) * decay
-}
-
-impl std::fmt::Debug for Waveform {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Waveform")
-            .field("bars", &self.bars)
-            .field("listening", &self.spectrum.is_some())
-            .finish_non_exhaustive()
     }
 }
 

@@ -10,8 +10,8 @@ mod peaks;
 mod service;
 mod session;
 mod snapshot;
-mod spectrum;
 mod state;
+mod tap;
 mod volume;
 
 pub mod config;
@@ -26,6 +26,6 @@ pub use node::{Node, NodeKind};
 pub use peaks::Peaks;
 pub use rikka_pipewire::RATES;
 pub use snapshot::Snapshot;
-pub use spectrum::Spectrum;
 pub use state::Sound;
+pub use tap::{Cursor, Frame, Tap};
 pub use volume::Volume;

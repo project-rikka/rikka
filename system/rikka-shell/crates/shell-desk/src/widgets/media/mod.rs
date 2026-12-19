@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use desk_layout::{Media, Size};
 use rikka_mpris::{Control, Player, Track};
-use rikka_sound::Spectrum;
+use rikka_sound::Tap;
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, tr,
 };
@@ -36,7 +36,7 @@ const LARGE_BARS: usize = 44;
 
 struct Playing<'a> {
     player: &'a Player,
-    spectrum: Option<Spectrum>,
+    tap: Option<Tap>,
     length: Option<Duration>,
     at: Duration,
 }
@@ -58,8 +58,8 @@ pub(crate) fn view(media: &Media, size: Size, sources: &Sources) -> Element {
     }
     let playing = Playing {
         player: &player,
-        spectrum: (media.waveform && player.is_playing())
-            .then(|| sources.audio_capture.spectrum())
+        tap: (media.waveform && player.is_playing())
+            .then(|| sources.audio_capture.tap())
             .flatten(),
         length,
         at: length.map_or(Duration::ZERO, |length| player.position_now().min(length)),
@@ -79,7 +79,7 @@ impl Playing<'_> {
         let fraction = self
             .length
             .map(|length| self.at.as_secs_f32() / length.as_secs_f32());
-        let scrubbing = scrubber(self.spectrum.clone(), bars, fraction)
+        let scrubbing = scrubber(self.tap.clone(), bars, fraction)
             .height(Length::px(height))
             .fill_width();
         match self.length.filter(|_| self.player.abilities.seek) {

@@ -4,9 +4,9 @@ mod paint;
 
 use std::sync::Arc;
 
-use desk_layout::{Area, Content, Layout, Projection, Size as Step, WidgetId};
+use desk_layout::{Area, Content, Layout, Place, Projection, WidgetId};
 pub(crate) use paint::card_radius;
-use rikka_types::{Point, Rect};
+use rikka_types::{CursorShape, Point, Rect, ResizeEdge};
 use rikka_ui::{Behavior, Element, Event, EventCtx, Layout as Flow, Length, PaintCtx, Widget};
 use shell_kit::DesktopFrost;
 use shell_kit::taskbar::Shape;
@@ -77,7 +77,15 @@ struct Press {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Pressed {
-    Widget { id: WidgetId, rect: Rect },
+    Widget {
+        id: WidgetId,
+        rect: Rect,
+    },
+    Edge {
+        id: WidgetId,
+        edge: ResizeEdge,
+        rect: Rect,
+    },
     Offer(Offer),
     Thumb(usize),
     Tool(Tool),
@@ -89,11 +97,23 @@ enum Pressed {
 #[derive(Clone, Debug)]
 struct Drag {
     id: WidgetId,
-    size: Step,
-    grab: Point,
+    place: Place,
+    hold: Hold,
     adding: Option<Content>,
     rect: Option<Rect>,
     pointer: Point,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Hold {
+    Moving {
+        grab: Point,
+    },
+    Stretching {
+        edge: ResizeEdge,
+        from: Rect,
+        start: Point,
+    },
 }
 
 impl Widget for EditorCanvas {
@@ -113,6 +133,23 @@ impl Widget for EditorCanvas {
 
     fn behavior(&self, _state: &EditorCanvasState) -> Behavior {
         Behavior::FOCUSABLE | Behavior::AUTOFOCUS | Behavior::TAKES_TAB
+    }
+
+    fn cursor(
+        &self,
+        state: &EditorCanvasState,
+        _bounds: Rect,
+        point: Point,
+    ) -> Option<CursorShape> {
+        let edge = match &state.drag {
+            Some(Drag {
+                hold: Hold::Stretching { edge, .. },
+                ..
+            }) => *edge,
+            Some(_) => return None,
+            None => self.edge_at(state, point)?.1,
+        };
+        Some(CursorShape::Resize(edge))
     }
 
     fn relocated(&self, state: &mut EditorCanvasState, by: Point) {

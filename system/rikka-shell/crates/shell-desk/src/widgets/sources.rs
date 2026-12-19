@@ -72,7 +72,7 @@ impl Sources {
 impl Listening {
     #[must_use]
     pub(crate) fn start(sources: &Rc<Sources>) -> Listening {
-        sources.audio_capture.hold(&sources.feeds.audio_spectrum);
+        sources.audio_capture.hold(&sources.feeds.audio_tap);
         Listening(Rc::clone(sources))
     }
 }

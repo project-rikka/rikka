@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use desk_layout::{Guide, Kind, Layout, Projection, Size, WidgetId};
-use rikka_types::{Point, Rect};
+use rikka_types::{Point, Rect, ResizeEdge, Size as Extent};
 use rikka_ui::Observers;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,12 +23,14 @@ pub(crate) struct Draft {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tool {
     Size(Size),
+    Span,
     Remove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hovered {
     Widget(WidgetId),
+    Edge(ResizeEdge),
     Tool(Tool),
 }
 
@@ -41,7 +43,7 @@ pub(crate) struct Offer {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct DragPreview {
     pub(crate) kind: Kind,
-    pub(crate) size: Size,
+    pub(crate) extent: Extent,
     pub(crate) at: Point,
     pub(crate) grab: Point,
 }

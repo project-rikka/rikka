@@ -1,12 +1,12 @@
-use desk_layout::{Content, Kind, Spot, Widget, WidgetId};
+use desk_layout::{Content, Kind, Place, Spot, Widget, WidgetId};
 use rikka_types::Size;
 use rikka_ui::scroll::bar::LANE;
 use rikka_ui::{
     Align, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, text, tr,
 };
 use rikka_widgets::{
-    ButtonVariant, ControlSize, button, column, column_of, container, row, row_of, scrollable,
-    search_field, status_page,
+    ButtonVariant, ControlSize, button, column, column_of, container, icon, row, row_of,
+    scrollable, search_field, status_page,
 };
 use shell_desk::widgets::{self, Mode};
 use shell_kit::framed;
@@ -21,6 +21,8 @@ const SAMPLE: WidgetId = WidgetId(0);
 const LISTING: &str = "listing";
 const NO_MATCH: &str = "no-match";
 const ROOM: f32 = PANEL_WIDTH - PADDING * 2.0 - LANE;
+const FREE_SAMPLE: Size = Size::new(640.0, 160.0);
+const ADD_GLYPH: f32 = 14.0;
 
 pub(super) fn view(editor: &Editor) -> impl View {
     let search = editor.search();
@@ -71,10 +73,14 @@ fn filter(editor: &Editor) -> impl View {
 
 fn entry(editor: &Editor, kind: Kind) -> impl View {
     let name = widgets::about(kind).name;
-    let sample = Widget::new(SAMPLE, Content::new(kind), Spot::CENTER);
+    let sample = Widget::new(SAMPLE, Content::new(kind));
+    let extent = match sample.place {
+        Place::Grid { size, .. } => size.extent(),
+        Place::Free(_) => FREE_SAMPLE,
+    };
     let preview = shrunk(
-        widgets::widget(&sample, editor.live(), Mode::Shown),
-        sample.extent(),
+        widgets::widget(&sample, extent, editor.live(), Mode::Shown),
+        extent,
     );
     column! {
         carry(kind, editor.session().clone(), preview);
@@ -103,16 +109,34 @@ fn shrunk(preview: Element, natural: Size) -> Element {
         .build()
 }
 
-fn chips(kind: Kind) -> impl View {
+fn chips(kind: Kind) -> Element {
+    if kind.sizes().is_empty() {
+        return button(icon(MaterialSymbol::ADD).extent(Length::px(ADD_GLYPH)))
+            .variant(ButtonVariant::Secondary)
+            .control_size(ControlSize::Small)
+            .icon_only()
+            .focusless()
+            .on_press(move |editor: &mut Editor| editor.add(kind, kind.default_place()))
+            .build();
+    }
     row_of(kind.sizes().iter().copied().map(move |size| {
         button(text(sizes::short(size)).caption())
             .variant(ButtonVariant::Secondary)
             .control_size(ControlSize::Small)
             .focusless()
-            .on_press(move |editor: &mut Editor| editor.add(kind, size))
+            .on_press(move |editor: &mut Editor| {
+                editor.add(
+                    kind,
+                    Place::Grid {
+                        size,
+                        spot: Spot::CENTER,
+                    },
+                );
+            })
     }))
     .gap(Space::HAIR)
     .shrink(0.0)
+    .build()
 }
 
 fn matches(kind: Kind, search: &str) -> bool {

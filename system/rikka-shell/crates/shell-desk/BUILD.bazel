@@ -19,6 +19,7 @@ rikka_library(
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",
         "//crates/graphics/rikka-theme",
+        "//crates/media/rikka-audio-spectrum",
         "//crates/media/rikka-media-format",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",

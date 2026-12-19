@@ -2,7 +2,7 @@ use rikka_settings::session::weather::{self, DOMAIN, PLACE, PLACES, TEMPERATURE_
 use rikka_weather::Place;
 use shell_kit::{Shell, WallClock};
 
-use crate::audio_spectrum::AudioSpectrum;
+use crate::audio_tap::AudioTap;
 use crate::daemons::Daemons;
 use crate::osd::Osd;
 use crate::places::{self, Places};
@@ -13,7 +13,7 @@ use crate::services::Services;
 pub struct Feeds {
     pub services: Services,
     pub places: Places,
-    pub audio_spectrum: AudioSpectrum,
+    pub audio_tap: AudioTap,
     pub scale: Scale,
     pub wall: WallClock,
     pub osd: Osd,
@@ -28,7 +28,7 @@ impl Feeds {
         let feeds = Feeds {
             services: Services::start(daemons, place),
             places: Places::new(shell.seam(), saved),
-            audio_spectrum: AudioSpectrum::default(),
+            audio_tap: AudioTap::default(),
             scale: Scale::default(),
             wall: shell.wall(),
             osd: Osd::default(),

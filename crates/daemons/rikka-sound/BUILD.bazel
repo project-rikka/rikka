@@ -14,7 +14,6 @@ rikka_library(
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-worker",
         "//crates/media/rikka-audio",
-        "//crates/media/rikka-fft",
         "@crates//:futures-util",
         "@crates//:libspa",
         "@crates//:pipewire",

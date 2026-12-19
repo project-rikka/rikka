@@ -1,6 +1,6 @@
-use desk_layout::{Area, Layout, Projection, Widget, WidgetId};
+use desk_layout::{Area, EDGES, Layout, Place, Projection, Widget, WidgetId, handle};
 use rikka_theme::{Corner, Theme};
-use rikka_types::{Color, Point, Rect, Size};
+use rikka_types::{Color, Point, Rect, ResizeEdge, Size};
 use rikka_ui::{IconGlyph, PaintCtx, Quad, motion};
 use shell_desk::widgets;
 
@@ -15,6 +15,11 @@ const GHOST_ALPHA: f32 = 0.82;
 const GHOST_SYMBOL: f32 = 32.0;
 const GHOST_SHARE: f32 = 0.4;
 const SEAT: &str = "ring";
+const HANDLE_LENGTH: f32 = 18.0;
+const HANDLE_THICKNESS: f32 = 5.0;
+const HANDLE_CORNER: f32 = 9.0;
+const HANDLE_BORDER: f32 = 1.5;
+const HANDLE_GROWTH: f32 = 1.35;
 
 pub(super) struct Shown<'a> {
     pub(super) layout: &'a Layout,
@@ -60,7 +65,7 @@ impl Shown<'_> {
         ctx: &mut PaintCtx<'_>,
     ) -> Option<Selection<'_>> {
         let widget = self.layout.get(id)?;
-        let desk = self.area.place(widget.size, widget.spot);
+        let desk = widget.rect(self.area);
         if fresh || self.grabbed == Some(id) {
             ctx.jump(SEAT, desk);
         }
@@ -83,11 +88,60 @@ impl Shown<'_> {
             Some(Hovered::Tool(tool)) => Some(tool),
             _ => None,
         };
+        let chips = match widget.place {
+            Place::Grid { size, .. } => toolbar::Chips::Sizes {
+                sizes: widget.kind().sizes(),
+                size,
+            },
+            Place::Free(frame) => toolbar::Chips::Span {
+                spanning: frame.width >= 1.0,
+            },
+        };
         toolbar::Bar {
             widget: widget.id,
-            sizes: widget.kind().sizes(),
-            size: widget.size,
+            chips,
             hovered,
+        }
+    }
+
+    pub(super) fn handles(
+        &self,
+        widget: &Widget,
+        rect: Rect,
+        hovered: Option<Hovered>,
+        ctx: &mut PaintCtx<'_>,
+    ) {
+        if !widget.place.is_free() {
+            return;
+        }
+        let palette = self.theme.palette();
+        let lit = match hovered {
+            Some(Hovered::Edge(edge)) => Some(edge),
+            _ => None,
+        };
+        for edge in EDGES {
+            let growth = ctx.animate_curve(
+                ("handle", edge),
+                if lit == Some(edge) {
+                    HANDLE_GROWTH
+                } else {
+                    1.0
+                },
+                motion::MORPH,
+            );
+            let center = handle(edge, rect.inflate(RING_GAP));
+            let (width, height) = match edge {
+                ResizeEdge::Left | ResizeEdge::Right => (HANDLE_THICKNESS, HANDLE_LENGTH),
+                ResizeEdge::Top | ResizeEdge::Bottom => (HANDLE_LENGTH, HANDLE_THICKNESS),
+                _ => (HANDLE_CORNER, HANDLE_CORNER),
+            };
+            let shape = Rect::from_center(center, Size::new(width * growth, height * growth));
+            ctx.draw_quad(
+                Quad::new(shape)
+                    .radius(shape.width().min(shape.height()) / 2.0)
+                    .fill(palette.surface)
+                    .stroke(HANDLE_BORDER, palette.accent),
+            );
         }
     }
 }
@@ -109,7 +163,7 @@ pub(super) fn drag_preview(
 ) {
     let palette = theme.palette();
     let scale = projection.scale();
-    let extent = drag_preview.size.extent();
+    let extent = drag_preview.extent;
     let size = Size::new(extent.width * scale, extent.height * scale);
     let rect = Rect::from_origin_size(
         Point::new(

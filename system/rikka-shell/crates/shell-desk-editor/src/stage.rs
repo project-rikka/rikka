@@ -1,15 +1,14 @@
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use desk_layout::{Area, Content, Kind, Layout, Size as Step, Widget, WidgetId};
+use desk_layout::{Area, Content, Frame, Kind, Layout, Place, Size as Step, Widget, WidgetId};
 use rikka_session::wallpaper::{self, Preview, Thumbnail, WallpaperEntry};
 use rikka_types::{Rect, Size};
 use rikka_ui::{
     ImageSource, State, TextDocument, after, after_keyed, skip_view, spawn_blocking, stream,
     stream_keyed,
 };
-use shell_desk::widgets::Live;
+use shell_desk::widgets::{Live, Restyle};
 use shell_kit::taskbar::Shape;
 use shell_kit::toplevels::{self, Toplevels};
 use shell_kit::{DesktopFrost, Placement, appearance};
@@ -165,13 +164,25 @@ impl Editor {
         self.shared.close();
     }
 
-    pub(crate) fn add(&mut self, kind: Kind, size: Step) {
-        let id = self.editing().add(kind, size, &self.area());
+    pub(crate) fn add(&mut self, kind: Kind, place: Place) {
+        let id = self.editing().add(kind, place, &self.area());
         self.select(Some(id));
     }
 
     pub(crate) fn resize(&mut self, widget: WidgetId, size: Step) {
         self.editing().resize(widget, size, &self.area());
+    }
+
+    pub(crate) fn reframe(&mut self, widget: WidgetId, frame: Frame) {
+        self.editing().reframe(widget, frame);
+    }
+
+    pub(crate) fn settle(&mut self) {
+        self.editing().settle();
+    }
+
+    pub(crate) fn span(&mut self, widget: WidgetId) {
+        self.editing().span(widget);
     }
 
     pub(super) fn duplicate(&mut self, widget: WidgetId) {
@@ -319,9 +330,17 @@ impl Editor {
         self.shared.desk_scene.board.with_shown(Layout::is_empty)
     }
 
-    pub(super) fn restyler(&self, widget: WidgetId) -> Rc<dyn Fn(Content)> {
-        let editing = self.editing().clone();
-        Rc::new(move |content: Content| editing.restyle(widget, content))
+    pub(super) fn restyler(&self, widget: WidgetId) -> Restyle {
+        let (changing, tuning, settling) = (
+            self.editing().clone(),
+            self.editing().clone(),
+            self.editing().clone(),
+        );
+        Restyle::new(
+            move |content: Content| changing.restyle(widget, content),
+            move |content: Content| tuning.tune(widget, content),
+            move || settling.settle(),
+        )
     }
 
     #[must_use]
@@ -347,7 +366,7 @@ impl Editor {
                 layout
                     .widgets
                     .iter()
-                    .map(|widget| area.place(widget.size, widget.spot))
+                    .map(|widget| widget.rect(&area))
                     .collect()
             })
         };

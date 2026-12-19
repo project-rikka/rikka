@@ -32,15 +32,19 @@ impl Layout {
 
     #[must_use]
     pub fn rect_of(&self, id: WidgetId, area: &Area) -> Option<Rect> {
-        self.get(id)
-            .map(|widget| area.place(widget.size, widget.spot))
+        self.get(id).map(|widget| widget.rect(area))
+    }
+
+    pub fn stacked(&self) -> impl Iterator<Item = &Widget> {
+        let free = self.widgets.iter().filter(|widget| widget.place.is_free());
+        let grid = self.widgets.iter().filter(|widget| !widget.place.is_free());
+        free.chain(grid)
     }
 
     #[must_use]
     pub fn rects(&self, area: &Area) -> Vec<(WidgetId, Rect)> {
-        self.widgets
-            .iter()
-            .map(|widget| (widget.id, area.place(widget.size, widget.spot)))
+        self.stacked()
+            .map(|widget| (widget.id, widget.rect(area)))
             .collect()
     }
 
@@ -54,10 +58,18 @@ impl Layout {
 
     #[must_use]
     pub fn rects_except(&self, id: WidgetId, area: &Area) -> Vec<Rect> {
+        self.stacked()
+            .filter(|widget| widget.id != id)
+            .map(|widget| widget.rect(area))
+            .collect()
+    }
+
+    #[must_use]
+    pub fn obstacles_except(&self, id: Option<WidgetId>, area: &Area) -> Vec<Rect> {
         self.widgets
             .iter()
-            .filter(|widget| widget.id != id)
-            .map(|widget| area.place(widget.size, widget.spot))
+            .filter(|widget| !widget.place.is_free() && Some(widget.id) != id)
+            .map(|widget| widget.rect(area))
             .collect()
     }
 }

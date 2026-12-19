@@ -1,7 +1,13 @@
-use desk_layout::{Content, Kind, Spot, Widget, WidgetId, WidgetMatch, pair};
+use desk_layout::{Content, Kind, Place, Size, Spot, Widget, WidgetId, WidgetMatch, pair};
 
 fn at(id: u64, kind: Kind, x: f32) -> Widget {
-    Widget::new(WidgetId(id), Content::new(kind), Spot::new(x, 0.5))
+    Widget {
+        place: Place::Grid {
+            size: Size::Medium,
+            spot: Spot::new(x, 0.5),
+        },
+        ..Widget::new(WidgetId(id), Content::new(kind))
+    }
 }
 
 #[test]

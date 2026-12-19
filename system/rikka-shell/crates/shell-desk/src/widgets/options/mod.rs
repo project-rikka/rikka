@@ -2,6 +2,7 @@ mod clock;
 mod folder;
 mod monitor;
 mod photos;
+mod visualizer;
 mod weather;
 mod zones;
 
@@ -17,17 +18,47 @@ pub(crate) type Change = Rc<dyn Fn(Content)>;
 
 const PICKER: f32 = 180.0;
 
+#[derive(Clone)]
+pub struct Restyle {
+    change: Change,
+    tune: Change,
+    settle: Rc<dyn Fn()>,
+}
+
+impl Restyle {
+    #[must_use]
+    pub fn new(
+        change: impl Fn(Content) + 'static,
+        tune: impl Fn(Content) + 'static,
+        settle: impl Fn() + 'static,
+    ) -> Restyle {
+        Restyle {
+            change: Rc::new(change),
+            tune: Rc::new(tune),
+            settle: Rc::new(settle),
+        }
+    }
+}
+
+impl std::fmt::Debug for Restyle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Restyle").finish_non_exhaustive()
+    }
+}
+
 #[must_use]
-pub fn options(widget: &Widget, live: &Live, change: Rc<dyn Fn(Content)>) -> Element {
+pub fn options(widget: &Widget, live: &Live, restyle: &Restyle) -> Element {
+    let change = &restyle.change;
     match &widget.content {
-        Content::Clock(clock) => clock::options(clock, &change),
-        Content::Calendar(calendar) => calendar_options(calendar, &change),
-        Content::Weather(weather) => weather::options(weather, live.sources(), &change),
-        Content::Media(media) => media_options(media, &change),
-        Content::Monitor(monitor) => monitor::options(monitor, &change),
-        Content::Power(power) => power_options(power, &change),
-        Content::Note(note) => note_options(note, &change),
-        Content::Photos(photos) => photos::options(photos, &change),
+        Content::Clock(clock) => clock::options(clock, change),
+        Content::Calendar(calendar) => calendar_options(calendar, change),
+        Content::Weather(weather) => weather::options(weather, live.sources(), change),
+        Content::Media(media) => media_options(media, change),
+        Content::Monitor(monitor) => monitor::options(monitor, change),
+        Content::Power(power) => power_options(power, change),
+        Content::Note(note) => note_options(note, change),
+        Content::Photos(photos) => photos::options(photos, change),
+        Content::Visualizer(visualizer) => visualizer::options(visualizer, restyle),
     }
 }
 

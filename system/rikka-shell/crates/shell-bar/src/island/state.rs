@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rikka_mpris::{Control, Player};
-use rikka_sound::Spectrum;
+use rikka_sound::Tap;
 use rikka_ui::{State, after_keyed, cancel, skip_view, stream};
 use rikka_weather::TemperatureUnit;
 use shell_activity::{Activity, ActivityEvent};
@@ -43,7 +43,7 @@ pub(crate) struct Island {
     readout: Option<Readout>,
     holding_readout: bool,
     activities: Vec<Activity>,
-    listening: Option<Rc<Spectrum>>,
+    listening: Option<Rc<Tap>>,
     #[untracked]
     minutes: Need,
     #[untracked]
@@ -169,9 +169,7 @@ impl Island {
     fn event(&mut self, activities: Vec<Activity>) {
         let playing = live::player(&activities).is_some_and(Player::is_playing);
         if playing != self.listening.is_some() {
-            self.listening = playing
-                .then(|| self.feeds.audio_spectrum.listen())
-                .flatten();
+            self.listening = playing.then(|| self.feeds.audio_tap.listen()).flatten();
         }
         self.activities = activities;
         self.pace();
@@ -379,7 +377,7 @@ impl Island {
     }
 
     #[must_use]
-    pub(crate) fn spectrum(&self) -> Option<Spectrum> {
+    pub(crate) fn tap(&self) -> Option<Tap> {
         self.listening.as_deref().cloned()
     }
 }

@@ -16,6 +16,7 @@ rikka_library(
         "//crates/ui/rikka-widgets",
         "//system/rikka-shell/crates/desk-layout",
         "//system/rikka-shell/crates/shell-desk",
+        "//system/rikka-shell/crates/shell-feeds",
         "//system/rikka-shell/crates/shell-kit",
         "//system/rikka-shell/crates/shell-wallpaper",
         "@crates//:futures-util",

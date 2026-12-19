@@ -103,7 +103,10 @@ impl Widget for Overlay {
                 let steady = self.selected.is_some() && !shot.moving && grabbed.is_none();
                 let tools_present = ctx.progress(TOOLS, steady, motion::BOUNCE, motion::POP_OUT);
                 if let Some(selection) = shown.selection(id, fresh, ctx) {
-                    ctx.with_opacity(ring_present, |ctx| shown.ring(selection.rect, ctx));
+                    ctx.with_opacity(ring_present, |ctx| {
+                        shown.ring(selection.rect, ctx);
+                        shown.handles(selection.widget, selection.rect, marks.hovered, ctx);
+                    });
                     if tools_present > 0.0 {
                         let bar = shown.bar(selection.widget, marks.hovered);
                         let laid = bar.draw(

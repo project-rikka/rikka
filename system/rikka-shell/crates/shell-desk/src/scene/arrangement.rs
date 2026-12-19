@@ -1,4 +1,5 @@
 use desk_layout::Widget as Placed;
+use rikka_types::Size;
 use rikka_ui::{Element, Event, EventCtx, Layout, Length, PaintCtx, View, Widget, component_with};
 
 use crate::scene::Scene;
@@ -21,6 +22,7 @@ pub(super) struct ArrangementState {
 #[derive(PartialEq)]
 struct Showing {
     widget: Placed,
+    extent: Size,
     mode: Mode,
 }
 
@@ -51,10 +53,10 @@ impl Widget for Arrangement {
             };
             seated(seat, &leaver.widget, scene.mode, leaver.key)
         });
-        let staying = scene.layout.widgets.iter().map(|widget| {
+        let staying = scene.layout.stacked().map(|widget| {
             let seat = Seat {
                 widget: widget.id,
-                rect: scene.area.place(widget.size, widget.spot),
+                rect: widget.rect(&scene.area),
                 transition_style,
                 leaving: false,
                 grabbed: scene.grabbed == Some(widget.id),
@@ -95,6 +97,7 @@ impl Widget for Arrangement {
 fn seated(seat: Seat, widget: &Placed, mode: Mode, key: u64) -> Element {
     let showing = Showing {
         widget: widget.clone(),
+        extent: seat.rect.size,
         mode,
     };
     seat.holding(component_with(live, showing, shown))
@@ -106,7 +109,7 @@ fn live(live: &Live) -> &Live {
 }
 
 fn shown(live: &Live, showing: &Showing) -> Element {
-    widgets::widget(&showing.widget, live, showing.mode)
+    widgets::widget(&showing.widget, showing.extent, live, showing.mode)
 }
 
 impl View for Arrangement {

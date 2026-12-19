@@ -18,6 +18,7 @@ pub fn about(kind: Kind) -> About {
         Kind::Power => ("power", MaterialSymbol::BATTERY_FULL),
         Kind::Note => ("note", MaterialSymbol::STICKY_NOTE_2),
         Kind::Photos => ("photos", MaterialSymbol::PHOTO_LIBRARY),
+        Kind::Visualizer => ("visualizer", MaterialSymbol::GRAPHIC_EQ),
     };
     About {
         name: tr!(&format!("shell.desk.widget.{label}.name")),

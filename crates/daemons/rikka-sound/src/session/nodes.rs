@@ -11,7 +11,7 @@ use pipewire::registry::GlobalObject;
 
 use crate::config::DeviceTuning;
 use crate::node::{Node, NodeKind};
-use crate::spectrum;
+use crate::tap;
 use crate::volume::Volume;
 
 use super::alsa::{self, Pins};
@@ -43,10 +43,8 @@ impl Session {
         else {
             return;
         };
-        if matches!(
-            props.get(*keys::NODE_NAME),
-            Some(meters::METER | spectrum::NAME)
-        ) || rikka_pipewire::is_exclusive_monitor(|key| props.get(key))
+        if matches!(props.get(*keys::NODE_NAME), Some(meters::METER | tap::NAME))
+            || rikka_pipewire::is_exclusive_monitor(|key| props.get(key))
         {
             return;
         }

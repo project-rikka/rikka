@@ -18,6 +18,7 @@ const PLAYER: &str = "desk.widgets.player";
 const MACHINE: &str = "desk.widgets.machine";
 const BATTERY: &str = "desk.widgets.battery";
 const BLUETOOTH: &str = "desk.widgets.bluetooth";
+const SOUND: &str = "desk.widgets.sound";
 const KEEPING: &str = "desk.widgets.note";
 
 const KEEP_AFTER: Duration = Duration::from_millis(600);
@@ -36,6 +37,8 @@ pub struct Live {
     cadence: Option<(Period, Need)>,
     #[untracked]
     listening: Option<Listening>,
+    #[untracked]
+    audible: bool,
 }
 
 impl Live {
@@ -49,6 +52,7 @@ impl Live {
             following: Needs::default(),
             cadence: None,
             listening: None,
+            audible: false,
         }
     }
 
@@ -164,6 +168,9 @@ impl Live {
         if needs.power != was.power {
             self.follow_battery(needs.power);
         }
+        if needs.visualizer != was.visualizer {
+            self.follow_sound(needs.visualizer);
+        }
         let devices = needs.power && needs.devices;
         if devices != (was.power && was.devices) {
             self.follow_bluetooth(devices);
@@ -238,6 +245,23 @@ impl Live {
         );
     }
 
+    fn follow_sound(&mut self, on: bool) {
+        if !on {
+            self.audible = false;
+            return cancel(SOUND);
+        }
+        let sound = self.desk_scene.feeds.services.sound();
+        self.audible = sound.read(audible);
+        stream_keyed(
+            SOUND,
+            sound.changes(),
+            |live: &mut Live, snapshot: rikka_sound::Snapshot| {
+                live.audible = audible(&snapshot);
+                live.listen();
+            },
+        );
+    }
+
     fn on_player(&mut self, state: rikka_mpris::State) {
         self.sources.player.set(state.active().cloned());
         self.listen();
@@ -251,7 +275,8 @@ impl Live {
     }
 
     fn listen(&mut self) {
-        let should_listen = self.following.waveform && self.playing();
+        let should_listen = (self.following.waveform && self.playing())
+            || (self.following.visualizer && self.audible);
         match (should_listen, self.listening.is_some()) {
             (true, false) => self.listening = Some(Listening::start(&self.sources)),
             (false, true) => self.listening = None,
@@ -273,4 +298,10 @@ impl Live {
         }
         self.cadence = Some((cadence, self.sources.feeds.wall.need(cadence)));
     }
+}
+
+fn audible(snapshot: &rikka_sound::Snapshot) -> bool {
+    snapshot
+        .nodes_of_kind(rikka_sound::NodeKind::Playback)
+        .any(|node| node.running)
 }

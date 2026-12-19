@@ -28,7 +28,7 @@ pub(crate) fn cover_target(player: &Player) -> CoverTarget {
 
 pub(crate) fn card(player: &Player, island: &Island) -> impl View {
     let track = player.track.as_ref();
-    let spectrum = player.is_playing().then(|| island.spectrum()).flatten();
+    let tap = player.is_playing().then(|| island.tap()).flatten();
     let title = live::title(player);
     column! {
         row! {
@@ -42,7 +42,7 @@ pub(crate) fn card(player: &Player, island: &Island) -> impl View {
             }
             .gap(LINE)
             .grow(1.0);
-            waveform(spectrum, WAVE_BARS, WAVE_HEIGHT).color(palette().accent)
+            waveform(tap, WAVE_BARS, WAVE_HEIGHT).color(palette().accent)
         }
         .gap(Space::NORMAL)
         .align_items(Align::Center)

@@ -86,6 +86,7 @@ pub use media::avatar::{Avatar, avatar};
 pub use media::fit::ImageFit;
 pub use media::icon::{Icon, icon};
 pub use media::image::{Image, image};
+pub use media::monotone::{Monotone, Tracer};
 pub use media::pan_zoom::{PanZoom, Zoom};
 pub use media::sparkline::{Sparkline, sparkline};
 pub use media::video::video;

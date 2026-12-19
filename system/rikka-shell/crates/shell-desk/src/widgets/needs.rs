@@ -1,3 +1,4 @@
+use desk_layout::visualizer::Style;
 use desk_layout::{Content, Layout};
 use shell_kit::Period;
 
@@ -8,6 +9,7 @@ pub(super) struct Needs {
     pub(crate) weather: bool,
     pub(crate) player: bool,
     pub(crate) waveform: bool,
+    pub(crate) visualizer: bool,
     pub(crate) timeline: bool,
     pub(crate) machine: bool,
     pub(crate) power: bool,
@@ -20,6 +22,7 @@ impl Needs {
         weather: true,
         player: true,
         waveform: true,
+        visualizer: true,
         timeline: true,
         machine: true,
         power: true,
@@ -45,6 +48,10 @@ impl Needs {
                     needs.timeline = true;
                 }
                 Content::Monitor(_) => needs.machine = true,
+                Content::Visualizer(visualizer) => {
+                    needs.visualizer = true;
+                    needs.player |= visualizer.style == Style::Radial && visualizer.art;
+                }
                 Content::Power(power) => {
                     needs.power = true;
                     needs.devices |= power.devices;
