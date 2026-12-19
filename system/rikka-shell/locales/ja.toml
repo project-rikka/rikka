@@ -193,10 +193,14 @@ search = "検索"
 empty = "見つかりませんでした"
 
 [shell.launcher.provider]
+applications = "アプリケーション"
 calculator = "電卓"
 commands = "コマンド"
 programs = "プログラム"
 web = "ウェブ"
+
+[shell.launcher.apps]
+launch-on = "{gpu} で起動"
 
 [shell.launcher.command]
 theme = "テーマ"

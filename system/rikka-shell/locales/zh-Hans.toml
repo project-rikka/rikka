@@ -193,10 +193,14 @@ search = "搜索"
 empty = "未找到任何内容"
 
 [shell.launcher.provider]
+applications = "应用程序"
 calculator = "计算器"
 commands = "命令"
 programs = "程序"
 web = "网页"
+
+[shell.launcher.apps]
+launch-on = "使用 {gpu} 启动"
 
 [shell.launcher.command]
 theme = "主题"

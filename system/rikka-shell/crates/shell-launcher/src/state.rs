@@ -5,7 +5,7 @@ use shell_kit::{CLOSE, copy_to_clipboard};
 
 use crate::CAPABILITY;
 use crate::gallery::Turn;
-use crate::provider::{Activation, Layout, ProviderInfo, Within};
+use crate::provider::{Activation, Layout, ProviderInfo, Way, Within};
 use crate::registry::{Providers, Ranked};
 
 #[derive(Debug, State)]
@@ -115,10 +115,23 @@ impl Launcher {
     }
 
     pub(crate) fn activate(&mut self, index: usize) {
+        self.take(index, Way::Primary);
+    }
+
+    pub(crate) fn activate_alternative(&mut self, provider: usize, key: &str, alternative: usize) {
+        let shown = self
+            .shown()
+            .position(|ranked| ranked.provider == provider && ranked.hit.key() == key);
+        if let Some(index) = shown {
+            self.take(index, Way::Alternative(alternative));
+        }
+    }
+
+    fn take(&mut self, index: usize, way: Way) {
         let Some(ranked) = self.shown().nth(index).cloned() else {
             return;
         };
-        match self.providers.activate(&ranked) {
+        match self.providers.activate(&ranked, way) {
             Activation::Ask(request) => {
                 self.seam.notify(*request);
                 self.close();

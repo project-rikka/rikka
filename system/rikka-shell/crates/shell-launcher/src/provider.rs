@@ -34,6 +34,10 @@ pub(super) trait Provider: 'static {
 
     fn activate(&mut self, hit: &Hit) -> Activation;
 
+    fn activate_alternative(&mut self, _hit: &Hit, _alternative: usize) -> Activation {
+        Activation::Ignore
+    }
+
     fn within(&self) -> Option<Within> {
         None
     }
@@ -240,6 +244,36 @@ impl Query {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Way {
+    Primary,
+    Alternative(usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Alternative {
+    label: Label,
+    icon: MaterialSymbol,
+}
+
+impl Alternative {
+    #[must_use]
+    pub(crate) fn new(label: impl Into<Label>, icon: MaterialSymbol) -> Alternative {
+        Alternative {
+            label: label.into(),
+            icon,
+        }
+    }
+
+    pub(super) fn label(&self) -> Label {
+        self.label.retranslated()
+    }
+
+    pub(super) fn icon(&self) -> MaterialSymbol {
+        self.icon
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Hit {
     id: Box<str>,
@@ -248,6 +282,7 @@ pub(crate) struct Hit {
     icon: Option<IconSource>,
     preview: Option<Preview>,
     completion: Option<Box<str>>,
+    alternatives: Vec<Alternative>,
     in_use: bool,
     echo: bool,
     arrival: Option<u64>,
@@ -264,6 +299,7 @@ impl Hit {
             icon: None,
             preview: None,
             completion: None,
+            alternatives: Vec::new(),
             in_use: false,
             echo: false,
             arrival: None,
@@ -314,6 +350,12 @@ impl Hit {
     }
 
     #[must_use]
+    pub(crate) fn alternative(mut self, alternative: Alternative) -> Hit {
+        self.alternatives.push(alternative);
+        self
+    }
+
+    #[must_use]
     pub(super) fn completes(mut self, typed: impl Into<Box<str>>) -> Hit {
         self.completion = Some(typed.into());
         self
@@ -344,6 +386,10 @@ impl Hit {
 
     pub(super) fn completion(&self) -> Option<&str> {
         self.completion.as_deref()
+    }
+
+    pub(super) fn alternatives(&self) -> &[Alternative] {
+        &self.alternatives
     }
 
     pub(crate) fn picture(&self) -> Option<&Preview> {

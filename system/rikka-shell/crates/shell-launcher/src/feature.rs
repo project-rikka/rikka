@@ -1,5 +1,6 @@
 use rikka_seam::Request;
 use rikka_session::shortcuts::Shortcut;
+use rikka_switcheroo::Switcheroo;
 use shell_apps::Apps;
 use shell_kit::{Feature, KeyboardMode, PresenceService, Shell, SurfaceDesc, TOGGLE, appearance};
 
@@ -37,7 +38,7 @@ impl Feature for Search {
         let installed = self.apps.installed().clone();
         let arrivals = Arrivals::follow(&installed);
         let providers = Providers::new()
-            .with(AppsProvider::new(self.apps, arrivals))
+            .with(AppsProvider::new(self.apps, arrivals, Switcheroo::start()))
             .away(CalcProvider::default())
             .with(
                 CommandsProvider::new()

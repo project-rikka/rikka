@@ -5,13 +5,13 @@ use rikka_ui::{
     Motion, Property, Space, Styled, View, fade, is_exiting, motion, offset, palette, scale, tr,
 };
 use rikka_widgets::{
-    ControlSize, Rearrange, badge, column, container, list, list_item, row, search_field, spacer,
-    status_page,
+    ControlSize, MenuItem, Rearrange, badge, column, container, list, list_item, menu_item, row,
+    search_field, spacer, status_page,
 };
 use shell_kit::{scrim, sheet};
 
 use crate::gallery::{self, Tile};
-use crate::provider::{Layout, Preview};
+use crate::provider::{Alternative, Layout, Preview};
 use crate::state::Launcher;
 
 const WIDTH: f32 = 720.0;
@@ -202,9 +202,17 @@ fn lines(launcher: &Launcher) -> impl View {
             .keyed((ranked.provider, hit.key()))
             .icon(drawn)
             .tint(palette.accent);
-        match hit.second_line() {
+        let item = match hit.second_line() {
             Some(subtitle) => item.secondary(subtitle),
             None => item,
+        };
+        let alternatives = hit.alternatives().to_vec();
+        match alternatives.is_empty() {
+            true => item,
+            false => {
+                let (provider, key) = (ranked.provider, hit.key().to_owned());
+                item.menu(move || alternatives_menu(provider, &key, &alternatives))
+            }
         }
     });
 
@@ -216,6 +224,21 @@ fn lines(launcher: &Launcher) -> impl View {
         .on_select(|launcher: &mut Launcher, index| launcher.select(index))
         .on_activate(|launcher: &mut Launcher, index| launcher.activate(index))
         .max_height(RESULTS_HEIGHT)
+}
+
+fn alternatives_menu(provider: usize, key: &str, alternatives: &[Alternative]) -> Vec<MenuItem> {
+    alternatives
+        .iter()
+        .enumerate()
+        .map(|(index, alternative)| {
+            let key = key.to_owned();
+            menu_item(alternative.label())
+                .icon(alternative.icon())
+                .on_press(move |launcher: &mut Launcher| {
+                    launcher.activate_alternative(provider, &key, index);
+                })
+        })
+        .collect()
 }
 
 fn nothing_found() -> impl View {

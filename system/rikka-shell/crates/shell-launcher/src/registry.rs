@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use futures_util::stream::{Stream, StreamExt};
 
-use crate::provider::{Activation, Hit, Provider, ProviderInfo, Query, RemoteSearch, Within};
+use crate::provider::{Activation, Hit, Provider, ProviderInfo, Query, RemoteSearch, Way, Within};
 use crate::remote::RemoteProvider;
 use crate::usage::Usage;
 
@@ -250,15 +250,22 @@ impl Providers {
         recalled
     }
 
-    pub(crate) fn activate(&self, ranked: &Ranked) -> Activation {
+    pub(crate) fn activate(&self, ranked: &Ranked, way: Way) -> Activation {
         let mut inner = self.0.borrow_mut();
         let Some(entry) = inner.entries.get_mut(ranked.provider) else {
             return Activation::Ignore;
         };
-        let activation = match (ranked.hit.completion(), &mut entry.slot) {
-            (Some(completion), _) => Activation::Complete(entry.info.typed(completion).into()),
-            (None, ProviderSlot::Local(provider)) => provider.activate(&ranked.hit),
-            (None, ProviderSlot::Remote(remote)) => remote.activate(&ranked.hit),
+        let hit = &ranked.hit;
+        let activation = match (way, hit.completion(), &mut entry.slot) {
+            (Way::Primary, Some(completion), _) => {
+                Activation::Complete(entry.info.typed(completion).into())
+            }
+            (Way::Primary, None, ProviderSlot::Local(provider)) => provider.activate(hit),
+            (Way::Primary, None, ProviderSlot::Remote(remote)) => remote.activate(hit),
+            (Way::Alternative(alternative), _, ProviderSlot::Local(provider)) => {
+                provider.activate_alternative(hit, alternative)
+            }
+            (Way::Alternative(_), _, ProviderSlot::Remote(_)) => Activation::Ignore,
         };
         if matches!(activation, Activation::Ignore) {
             return activation;

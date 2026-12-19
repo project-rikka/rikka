@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
+use futures_util::StreamExt;
 use rikka_fuzzy::{Haystack, Score, ranked};
+use rikka_switcheroo::{GpuPreference, State as Gpus, Switcheroo};
 use rikka_ui::{MaterialSymbol, tr};
 use rikka_xdg::Catalog;
 use shell_apps::{AppIcons, Apps, DesktopEntry, searchable};
 use shell_kit::launch::Spawn;
 
 use crate::arrivals::Arrivals;
-use crate::provider::{Activation, Hit, Provider, ProviderInfo, Query};
+use crate::provider::{Activation, Alternative, ChangeStream, Hit, Provider, ProviderInfo, Query};
 
 pub(crate) const ID: &str = "apps";
 
@@ -15,18 +17,47 @@ pub(crate) const ID: &str = "apps";
 pub(super) struct AppsProvider {
     apps: Apps,
     arrivals: Arrivals,
+    switcheroo: Switcheroo,
     keyed: Option<Keyed>,
 }
 
 impl AppsProvider {
     #[must_use]
-    pub(crate) fn new(apps: Apps, arrivals: Arrivals) -> AppsProvider {
+    pub(crate) fn new(apps: Apps, arrivals: Arrivals, switcheroo: Switcheroo) -> AppsProvider {
         AppsProvider {
             apps,
             arrivals,
+            switcheroo,
             keyed: None,
         }
     }
+
+    fn launch(
+        &self,
+        id: &str,
+        preference: impl FnOnce(&DesktopEntry) -> GpuPreference,
+    ) -> Activation {
+        self.apps.installed().with(|catalogue| {
+            let Some(entry) = catalogue.listable().find(|entry| entry.id == id) else {
+                return Activation::Dismiss;
+            };
+            let Some(argv) = entry.command() else {
+                tracing::warn!("{}: no program in `Exec={}`", entry.id, entry.exec);
+                return Activation::Dismiss;
+            };
+
+            let mut spawn = Spawn::new(argv);
+            spawn.cwd = entry.working_dir.clone();
+            spawn.env = self
+                .switcheroo
+                .read(|gpus| gpus.environment(preference(entry)).to_vec());
+            Activation::spawn(spawn)
+        })
+    }
+}
+
+fn preferred(entry: &DesktopEntry) -> GpuPreference {
+    GpuPreference::of(entry.prefers_non_default_gpu)
 }
 
 type Fields = Box<[(Haystack, f32)]>;
@@ -91,11 +122,21 @@ impl std::fmt::Debug for Keyed {
     }
 }
 
-fn row(icons: &AppIcons, entry: &DesktopEntry) -> Hit {
+fn row(icons: &AppIcons, gpus: &Gpus, entry: &DesktopEntry) -> Hit {
     let hit = Hit::new(entry.id.as_str(), entry.name.as_str()).icon(icons.icon_for(Some(entry)));
-    match entry.description() {
+    let hit = match entry.description() {
         Some(description) => hit.subtitle(description),
         None => hit,
+    };
+    match gpus.offers_choice() {
+        true => match gpus.gpu(preferred(entry).other()) {
+            Some(gpu) => hit.alternative(Alternative::new(
+                tr!("shell.launcher.apps.launch-on", gpu = gpu.name.as_str()),
+                MaterialSymbol::MEMORY,
+            )),
+            None => hit,
+        },
+        false => hit,
     }
 }
 
@@ -122,9 +163,10 @@ impl Provider for AppsProvider {
                 let score = query.best_found(fields.iter())?;
                 (score > Score::NEUTRAL).then_some((score, entry))
             });
+        let gpus = self.switcheroo.state();
         ranked(matches)
             .into_iter()
-            .map(|(score, entry)| row(self.apps.icons(), entry).score(score))
+            .map(|(score, entry)| row(self.apps.icons(), &gpus, entry).score(score))
             .collect()
     }
 
@@ -133,13 +175,14 @@ impl Provider for AppsProvider {
         let keyed = Keyed::cached(&mut self.keyed, &catalogue, &self.arrivals);
         let listable: Vec<&DesktopEntry> = catalogue.listable().collect();
         let icons = self.apps.icons();
+        let gpus = self.switcheroo.state();
         self.arrivals.read(|arrivals| {
             keyed
                 .alphabetical
                 .iter()
                 .map(|&at| {
                     let entry = listable[at];
-                    let hit = row(icons, entry);
+                    let hit = row(icons, &gpus, entry);
                     match arrivals.arrived(&entry.id) {
                         Some(arrival) => hit.arrived(arrival),
                         None => hit,
@@ -151,25 +194,22 @@ impl Provider for AppsProvider {
 
     fn recall(&mut self, id: &str) -> Option<Hit> {
         let apps = &self.apps;
+        let gpus = self.switcheroo.state();
         apps.installed().with(|catalogue| {
             let entry = catalogue.listable().find(|entry| entry.id == id)?;
-            Some(row(apps.icons(), entry))
+            Some(row(apps.icons(), &gpus, entry))
         })
     }
 
     fn activate(&mut self, hit: &Hit) -> Activation {
-        self.apps.installed().with(|catalogue| {
-            let Some(entry) = catalogue.listable().find(|entry| entry.id == hit.id()) else {
-                return Activation::Dismiss;
-            };
-            let Some(argv) = entry.command() else {
-                tracing::warn!("{}: no program in `Exec={}`", entry.id, entry.exec);
-                return Activation::Dismiss;
-            };
+        self.launch(hit.id(), preferred)
+    }
 
-            let mut spawn = Spawn::new(argv);
-            spawn.cwd = entry.working_dir.clone();
-            Activation::spawn(spawn)
-        })
+    fn activate_alternative(&mut self, hit: &Hit, _alternative: usize) -> Activation {
+        self.launch(hit.id(), |entry| preferred(entry).other())
+    }
+
+    fn changes(&self) -> Option<ChangeStream> {
+        Some(self.switcheroo.changes().map(drop).boxed())
     }
 }
