@@ -1,11 +1,14 @@
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
 use ash::vk;
 use rikka_types::Rect;
 
-use crate::renderer::canvas::{Canvas, Onto, Painted, Plan};
+use crate::renderer::canvas::{Canvas, Onto, Painted};
+#[cfg(unix)]
+use crate::renderer::dmabuf::{DmabufFrame, finished, signalling};
 use crate::renderer::draw::RenderOutput;
-use crate::renderer::history::DamageSource;
 use crate::renderer::readback::Readback;
 use crate::target::OffscreenTarget;
 use rikka_gpu::core::barrier::{MemoryAccess, record_memory_barrier};
@@ -115,7 +118,7 @@ impl CopyTarget<'_> {
         regions.clear();
         let areas = drawn
             .into_iter()
-            .filter_map(texels_of)
+            .filter_map(TexelRect::covering)
             .chain(self.missed.iter().copied());
         for area in areas {
             if let Some(copy) = region(area, extent, self.row_texels)
@@ -127,17 +130,80 @@ impl CopyTarget<'_> {
     }
 }
 
+#[cfg(unix)]
+#[derive(Debug)]
+#[must_use = "a target is drawn and copied for another process by handing this to draw()"]
+pub struct SharedCopy<'a> {
+    copy: CopiedDraw<'a>,
+    rows: &'a SharedRows,
+    released: Option<OwnedFd>,
+}
+
+#[cfg(unix)]
+impl OffscreenTarget {
+    pub fn shared_into<'a>(
+        &'a mut self,
+        rows: &'a SharedRows,
+        missed: &'a [TexelRect],
+    ) -> SharedCopy<'a> {
+        SharedCopy {
+            copy: self.copied_into(rows, missed),
+            rows,
+            released: None,
+        }
+    }
+}
+
+#[cfg(unix)]
+impl SharedCopy<'_> {
+    pub fn with_release_fence(mut self, released: OwnedFd) -> Self {
+        self.released = Some(released);
+        self
+    }
+}
+
+#[cfg(unix)]
+impl Onto for SharedCopy<'_> {
+    type Output = DmabufFrame;
+
+    fn canvas(&mut self) -> Canvas {
+        signalling(self.copy.canvas(), self.rows.fence.as_deref())
+    }
+
+    fn released_by(&mut self) -> Option<OwnedFd> {
+        self.released.take()
+    }
+
+    fn copies_out(&mut self) -> Result<Option<CopyOut<'_>>> {
+        self.copy.copies_out()
+    }
+
+    fn has_copy_work(&self) -> bool {
+        self.copy.has_copy_work()
+    }
+
+    fn undrawn(&mut self, output: RenderOutput) -> DmabufFrame {
+        DmabufFrame {
+            output,
+            fence: None,
+        }
+    }
+
+    fn drawn(&mut self, mut painted: Painted<'_>) -> Result<DmabufFrame> {
+        let fence = finished(self.rows.fence.as_deref(), &mut painted)?;
+        Ok(DmabufFrame {
+            output: self.copy.drawn(painted)?,
+            fence,
+        })
+    }
+}
+
 impl Onto for CopiedDraw<'_> {
     type Output = RenderOutput;
 
     fn canvas(&mut self) -> Canvas {
+        let plan = self.target.plan();
         let image = &*self.target.image;
-        let plan = Plan::new(self.target.lease.id, image.extent())
-            .transformed(self.target.transform)
-            .damaged(DamageSource::CompleteForBuffer)
-            .read_back(true)
-            .viewed_by(self.target.viewer)
-            .blended_in(self.target.space);
         Canvas::new(plan, image.handle(), image.view(), image.format())
             .with_layouts(image.access(), ImageAccess::TRANSFER_SRC)
     }
@@ -147,9 +213,9 @@ impl Onto for CopiedDraw<'_> {
             #[cfg(unix)]
             CopySink::Rows(rows) => {
                 let extent = self.target.image.extent();
-                if (rows.width, rows.height) != (extent.width, extent.height) {
+                if rows.width < extent.width || rows.height < extent.height {
                     return Err(Error::Invalid(format!(
-                        "{}x{} rows do not match a {}x{} target",
+                        "{}x{} rows cannot hold a {}x{} target",
                         rows.width, rows.height, extent.width, extent.height
                     )));
                 }
@@ -245,14 +311,6 @@ pub(crate) fn region(
                 depth: 1,
             }),
     )
-}
-
-fn texels_of(rect: Rect) -> Option<TexelRect> {
-    let x = rect.min_x().max(0.0).floor();
-    let y = rect.min_y().max(0.0).floor();
-    let width = (rect.max_x().ceil() - x).max(0.0) as u32;
-    let height = (rect.max_y().ceil() - y).max(0.0) as u32;
-    (width > 0 && height > 0).then(|| TexelRect::new([x as u32, y as u32], [width, height]))
 }
 
 fn same_region(a: &vk::BufferImageCopy, b: &vk::BufferImageCopy) -> bool {

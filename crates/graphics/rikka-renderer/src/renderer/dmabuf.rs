@@ -221,10 +221,7 @@ impl Onto for DmabufDraw<'_> {
             .with_extent(whole)
             .with_layouts(image.access(), ImageAccess::EXTERNAL)
             .transferred(acquire, QueueTransfer::release(family));
-        match self.buffer.fence.as_deref() {
-            Some(fence) => canvas.signals(fence.handle(), 0, vk::PipelineStageFlags2::ALL_COMMANDS),
-            None => canvas,
-        }
+        signalling(canvas, self.buffer.fence.as_deref())
     }
 
     fn released_by(&mut self) -> Option<OwnedFd> {
@@ -240,13 +237,27 @@ impl Onto for DmabufDraw<'_> {
 
     fn drawn(&mut self, mut painted: Painted<'_>) -> Result<DmabufFrame> {
         self.buffer.image.set_access(ImageAccess::EXTERNAL);
-        let fence = match self.buffer.fence.as_deref() {
-            Some(fence) => fence.export()?.map(DmabufFence::SyncFile),
-            None => Some(DmabufFence::Readable(painted.readable_when_done()?)),
-        };
+        let fence = finished(self.buffer.fence.as_deref(), &mut painted)?;
         Ok(DmabufFrame {
             output: painted.output,
             fence,
         })
     }
+}
+
+pub(crate) fn signalling(canvas: Canvas, fence: Option<&ExportSemaphore>) -> Canvas {
+    match fence {
+        Some(fence) => canvas.signals(fence.handle(), 0, vk::PipelineStageFlags2::ALL_COMMANDS),
+        None => canvas,
+    }
+}
+
+pub(crate) fn finished(
+    fence: Option<&ExportSemaphore>,
+    painted: &mut Painted<'_>,
+) -> Result<Option<DmabufFence>> {
+    Ok(match fence {
+        Some(fence) => fence.export()?.map(DmabufFence::SyncFile),
+        None => Some(DmabufFence::Readable(painted.readable_when_done()?)),
+    })
 }

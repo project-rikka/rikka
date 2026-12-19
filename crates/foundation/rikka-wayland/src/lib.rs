@@ -1,6 +1,7 @@
 mod clock;
 mod configures;
 mod display;
+mod dmabuf;
 mod error;
 mod event_loop;
 mod host;
@@ -12,6 +13,7 @@ mod serials;
 pub use clock::Clock;
 pub use configures::Configures;
 pub use display::Display;
+pub use dmabuf::{DeviceNumber, main_device};
 pub use error::{Error, Result};
 pub use event_loop::EventLoop;
 pub use host::Host;

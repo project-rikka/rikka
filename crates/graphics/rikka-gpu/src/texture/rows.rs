@@ -14,6 +14,15 @@ impl TexelRect {
         Self { offset, extent }
     }
 
+    #[must_use]
+    pub fn covering(rect: rikka_types::Rect) -> Option<Self> {
+        let x = rect.min_x().max(0.0).floor();
+        let y = rect.min_y().max(0.0).floor();
+        let width = (rect.max_x().ceil() - x).max(0.0) as u32;
+        let height = (rect.max_y().ceil() - y).max(0.0) as u32;
+        (width > 0 && height > 0).then(|| Self::new([x as u32, y as u32], [width, height]))
+    }
+
     pub(crate) fn fits(&self, whole: [u32; 2]) -> bool {
         let fits = |at: u32, size: u32, whole: u32| {
             size > 0 && at.checked_add(size).is_some_and(|end| end <= whole)

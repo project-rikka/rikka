@@ -29,6 +29,8 @@ use crate::win32::Win32Device;
 use queues::FamilyQueue;
 
 pub use request::DeviceRequest;
+#[cfg(unix)]
+pub use request::DrmNode;
 
 pub struct RenderDevice {
     instance: VulkanInstance,

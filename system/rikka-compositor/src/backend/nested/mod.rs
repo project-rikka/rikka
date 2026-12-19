@@ -101,15 +101,20 @@ impl Nested {
         }
         queue.roundtrip(&mut host).map_err(lost)?;
 
-        let renderer = Renderer::new(
-            &rikka_gpu::Gpu::builder()
-                .app_name(COMPOSITOR)
-                .latency_critical()
-                .upload_queue()
-                .build()
-                .map_err(Error::Renderer)?,
-        )
-        .map_err(Error::Renderer)?;
+        let builder = rikka_gpu::Gpu::builder()
+            .app_name(COMPOSITOR)
+            .latency_critical()
+            .upload_queue();
+        let builder = match rikka_wayland::main_device(&display) {
+            Ok(Some(host)) => builder.presented_by(host.major, host.minor),
+            Ok(None) => builder,
+            Err(error) => {
+                tracing::warn!("failed to ask the host compositor for its GPU: {error}");
+                builder
+            }
+        };
+        let renderer =
+            Renderer::new(&builder.build().map_err(Error::Renderer)?).map_err(Error::Renderer)?;
         nice.leave_state_thread();
         let mut renderer = renderer;
         let presenter = Presenter::new(

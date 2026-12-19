@@ -49,7 +49,6 @@ pub(super) struct Finish {
 impl RenderDevice {
     pub fn new(instance: VulkanInstance, request: DeviceRequest) -> Result<Self> {
         let candidate = Self::pick_physical_device(&instance, request)?;
-        tracing::info!("selected GPU: {}", candidate.name);
         let video = detect_video(&instance, &candidate, request);
         let plan = QueuePlan::new(&instance, &candidate, request, video.as_ref());
         let enabled = EnabledExtensions::negotiate(&instance, &candidate, request, video.as_ref());

@@ -2,18 +2,28 @@ use std::os::fd::{AsRawFd, OwnedFd};
 
 use rikka_gpu::DRM_FORMAT_MOD_LINEAR;
 use rikka_gpu::DrmFormat;
+use rikka_renderer::SharedRows;
+use rikka_wayland::DeviceNumber;
 
 const TABLE_ENTRY: usize = 16;
 
+const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+const ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
+const XBGR8888: u32 = u32::from_le_bytes(*b"XB24");
+const ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
+
+const SEE_THROUGH: [u32; 2] = [ARGB8888, ABGR8888];
+const OPAQUE: [u32; 4] = [XRGB8888, XBGR8888, ARGB8888, ABGR8888];
+const ROWS: [u32; 2] = [XBGR8888, SharedRows::FOURCC];
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Feedback {
-    pub(crate) main: Option<u64>,
+    pub(crate) main: Option<DeviceNumber>,
     pub(crate) tranches: Vec<Tranche>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Tranche {
-    pub(crate) device: Option<u64>,
     pub(crate) scanout: bool,
     pub(crate) formats: Vec<DrmFormat>,
 }
@@ -23,12 +33,19 @@ pub(crate) struct Choice {
     pub(crate) fourcc: u32,
     pub(crate) modifiers: Vec<u64>,
     pub(crate) scanout: bool,
+    pub(crate) route: Route,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Route {
+    Drawn,
+    Copied,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Gathering {
     table: Vec<DrmFormat>,
-    main: Option<u64>,
+    main: Option<DeviceNumber>,
     tranches: Vec<Tranche>,
     tranche: Tranche,
 }
@@ -42,11 +59,7 @@ impl Gathering {
     }
 
     pub(crate) fn main_device(&mut self, device: &[u8]) {
-        self.main = device_number(device);
-    }
-
-    pub(crate) fn tranche_device(&mut self, device: &[u8]) {
-        self.tranche.device = device_number(device);
+        self.main = DeviceNumber::from_wire(device);
     }
 
     pub(crate) fn tranche_formats(&mut self, indices: &[u8]) {
@@ -81,19 +94,24 @@ impl Gathering {
 impl Feedback {
     pub(crate) fn choices(
         &self,
-        fourccs: &[u32],
+        transparent: bool,
         exportable: &[DrmFormat],
         local: bool,
     ) -> Vec<Choice> {
-        self.tranches
+        let fourccs: &[u32] = match transparent {
+            true => &SEE_THROUGH,
+            false => &OPAQUE,
+        };
+        let drawn = self
+            .tranches
             .iter()
+            .filter(|_| local)
             .filter_map(|tranche| {
                 fourccs.iter().find_map(|&fourcc| {
                     let modifiers: Vec<u64> = tranche
                         .formats
                         .iter()
                         .filter(|format| format.fourcc == fourcc)
-                        .filter(|format| local || format.modifier == DRM_FORMAT_MOD_LINEAR)
                         .filter(|format| exportable.contains(format))
                         .map(|format| format.modifier)
                         .collect();
@@ -101,15 +119,29 @@ impl Feedback {
                         fourcc,
                         modifiers,
                         scanout: tranche.scanout,
+                        route: Route::Drawn,
                     })
                 })
-            })
-            .collect()
+            });
+        let copied = self.tranches.iter().find_map(|tranche| {
+            fourccs
+                .iter()
+                .filter(|fourcc| ROWS.contains(fourcc))
+                .find(|&&fourcc| {
+                    tranche.formats.contains(&DrmFormat {
+                        fourcc,
+                        modifier: DRM_FORMAT_MOD_LINEAR,
+                    })
+                })
+                .map(|&fourcc| Choice {
+                    fourcc,
+                    modifiers: vec![DRM_FORMAT_MOD_LINEAR],
+                    scanout: tranche.scanout,
+                    route: Route::Copied,
+                })
+        });
+        drawn.chain(copied).collect()
     }
-}
-
-fn device_number(bytes: &[u8]) -> Option<u64> {
-    Some(u64::from_ne_bytes(bytes.try_into().ok()?))
 }
 
 fn read_table(fd: &OwnedFd, size: usize) -> std::io::Result<Vec<DrmFormat>> {

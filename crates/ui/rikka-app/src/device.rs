@@ -30,8 +30,10 @@ impl Device {
     }
 
     fn renderer(self, app_name: &str) -> Result<Renderer, Error> {
-        let gpu = self.ask(Gpu::builder().app_name(app_name)).build()?;
-        Renderer::new(&gpu)
+        let builder = self.ask(Gpu::builder().app_name(app_name));
+        #[cfg(unix)]
+        let builder = rikka_present::follow_compositor(builder);
+        Renderer::new(&builder.build()?)
     }
 }
 
