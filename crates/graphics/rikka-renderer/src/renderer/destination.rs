@@ -4,9 +4,9 @@ use rikka_types::Transform;
 
 use crate::renderer::Renderer;
 use crate::renderer::canvas::{Canvas, Onto, Painted, Plan};
-use crate::renderer::draw::RenderOutput;
+use crate::renderer::draw::{FrameStart, RenderOutput};
 use crate::renderer::history::DamageSource;
-use crate::scene::Viewer;
+use crate::scene::{Scene, Viewer};
 use crate::target::{OffscreenTarget, TargetFormat};
 use rikka_gpu::core::image::{GpuImage, ImageAccess};
 use rikka_gpu::error::Result;
@@ -42,8 +42,27 @@ impl Renderer {
         })
     }
 
+    pub fn start_target(
+        &mut self,
+        scene: &mut Scene,
+        target: &OffscreenTarget,
+    ) -> Result<FrameStart> {
+        self.start_plan(scene, target.plan())
+    }
+
     pub(crate) fn lease(&mut self) -> TargetLease {
         self.reclaimer.lease(self.targets.new_target())
+    }
+}
+
+impl OffscreenTarget {
+    pub(crate) fn plan(&self) -> Plan {
+        Plan::new(self.lease.id, self.image.extent())
+            .transformed(self.transform)
+            .damaged(DamageSource::CompleteForBuffer)
+            .read_back(true)
+            .viewed_by(self.viewer)
+            .blended_in(self.space)
     }
 }
 
@@ -51,13 +70,8 @@ impl Onto for &mut OffscreenTarget {
     type Output = RenderOutput;
 
     fn canvas(&mut self) -> Canvas {
+        let plan = self.plan();
         let image = &*self.image;
-        let plan = Plan::new(self.lease.id, image.extent())
-            .transformed(self.transform)
-            .damaged(DamageSource::CompleteForBuffer)
-            .read_back(true)
-            .viewed_by(self.viewer)
-            .blended_in(self.space);
         Canvas::new(plan, image.handle(), image.view(), image.format())
             .with_layouts(image.access(), ImageAccess::COLOR_ATTACHMENT)
     }

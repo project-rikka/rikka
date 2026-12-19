@@ -5,6 +5,7 @@ use ash::vk;
 
 use crate::core::device::RenderDevice;
 use crate::drm::export::{Placement, memory_type};
+use crate::drm::fence::ExportSemaphore;
 use crate::error::{Error, Result};
 use crate::reclaim::Deferred;
 
@@ -22,6 +23,7 @@ pub struct SharedRows {
     pub height: u32,
     pub stride: u32,
     pub memory: Deferred<RowsMemory>,
+    pub fence: Option<Deferred<ExportSemaphore>>,
 }
 
 impl SharedRows {

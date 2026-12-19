@@ -57,3 +57,26 @@ Comment=Command line
         "Terminal"
     );
 }
+
+#[test]
+fn reads_the_gpu_preference_with_the_standard_key_first() {
+    let cases: [(&str, bool); 6] = [
+        ("", false),
+        ("PrefersNonDefaultGPU=true\n", true),
+        ("PrefersNonDefaultGPU=false\n", false),
+        ("X-KDE-RunOnDiscreteGpu=true\n", true),
+        (
+            "PrefersNonDefaultGPU=false\nX-KDE-RunOnDiscreteGpu=true\n",
+            false,
+        ),
+        (
+            "PrefersNonDefaultGPU=true\nX-KDE-RunOnDiscreteGpu=false\n",
+            true,
+        ),
+    ];
+    for (keys, expected) in cases {
+        let text = format!("[Desktop Entry]\nType=Application\nName=Game\nExec=game\n{keys}");
+        let entry = parsed(&text).expect("a listable application");
+        assert_eq!(entry.prefers_non_default_gpu, expected, "{keys:?}");
+    }
+}

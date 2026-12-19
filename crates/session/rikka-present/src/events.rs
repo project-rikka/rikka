@@ -35,7 +35,6 @@ pub(crate) fn on_zwp_linux_dmabuf_feedback_v1(
     match event {
         Event::FormatTable { fd, size } => gathering.table(&fd, size),
         Event::MainDevice { device } => gathering.main_device(&device),
-        Event::TrancheTargetDevice { device } => gathering.tranche_device(&device),
         Event::TrancheFormats { indices } => gathering.tranche_formats(&indices),
         Event::TrancheFlags { flags } => {
             gathering.tranche_scanout(flags.contains(TrancheFlags::SCANOUT));

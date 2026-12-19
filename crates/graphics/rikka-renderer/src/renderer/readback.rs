@@ -10,7 +10,7 @@ use rikka_gpu::core::device::RenderDevice;
 use rikka_gpu::core::image::ImageAccess;
 use rikka_gpu::core::memory::Placement;
 #[cfg(unix)]
-use rikka_gpu::drm::{SharedRows, export_rows};
+use rikka_gpu::drm::{ExportSemaphore, SharedRows, export_rows};
 use rikka_gpu::error::Result;
 use rikka_gpu::reclaim::{Deferred, Reclaimer};
 use rikka_gpu::texture::TexelRect;
@@ -62,13 +62,16 @@ impl Renderer {
 
     #[cfg(unix)]
     pub fn export_rows(&mut self, width: u32, height: u32) -> Result<SharedRows> {
-        let (memory, fd, stride) = export_rows(self.gpu.device().clone(), width, height)?;
+        let device = self.gpu.device().clone();
+        let (memory, fd, stride) = export_rows(device.clone(), width, height)?;
+        let fence = ExportSemaphore::new(device)?;
         Ok(SharedRows {
             fd,
             width,
             height,
             stride,
             memory: self.reclaimer.defer(memory),
+            fence: fence.map(|fence| self.reclaimer.defer(fence)),
         })
     }
 

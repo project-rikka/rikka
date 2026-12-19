@@ -8,6 +8,7 @@ rikka_library(
     ],
     deps = [
         "//apps/system/files/crates/files-core",
+        "//crates/daemons/rikka-switcheroo",
         "//crates/desktop/rikka-mime",
         "//crates/desktop/rikka-open",
         "//crates/desktop/rikka-xdg",

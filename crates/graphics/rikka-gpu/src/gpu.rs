@@ -1,6 +1,8 @@
 use std::sync::{Arc, OnceLock};
 
 use crate::compute::Compute;
+#[cfg(unix)]
+use crate::core::device::DrmNode;
 use crate::core::device::{DeviceRequest, RenderDevice};
 #[cfg(unix)]
 use crate::core::dmabuf_support::DrmNodeIds;
@@ -57,7 +59,13 @@ impl GpuBuilder {
 
     #[cfg(unix)]
     pub fn drm_node(mut self, major: u32, minor: u32) -> Self {
-        self.request.drm_node = Some((major, minor));
+        self.request.drm_node = DrmNode::Required((major, minor));
+        self
+    }
+
+    #[cfg(unix)]
+    pub fn presented_by(mut self, major: u32, minor: u32) -> Self {
+        self.request.drm_node = DrmNode::PresentedBy((major, minor));
         self
     }
 

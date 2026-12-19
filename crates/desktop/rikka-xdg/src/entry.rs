@@ -32,6 +32,7 @@ pub struct DesktopEntry {
     pub startup_wm_class: Option<String>,
     pub working_dir: Option<PathBuf>,
     pub terminal: bool,
+    pub prefers_non_default_gpu: bool,
     pub no_display: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
@@ -72,6 +73,10 @@ impl DesktopEntry {
                 .filter(|path| !path.is_empty())
                 .map(PathBuf::from),
             terminal: fields.boolean("Terminal"),
+            prefers_non_default_gpu: match fields.raw("PrefersNonDefaultGPU") {
+                Some(_) => fields.boolean("PrefersNonDefaultGPU"),
+                None => fields.boolean("X-KDE-RunOnDiscreteGpu"),
+            },
             no_display: fields.boolean("NoDisplay"),
             only_show_in: fields.list("OnlyShowIn", &[]),
             not_show_in: fields.list("NotShowIn", &[]),

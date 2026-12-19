@@ -14,6 +14,8 @@ use crate::external::ExternalDevice;
 use super::creation::Finish;
 use super::request::DeviceRequest;
 #[cfg(unix)]
+use super::request::DrmNode;
+#[cfg(unix)]
 use super::selection::device_extensions;
 use super::{Interop, RenderDevice};
 
@@ -111,7 +113,7 @@ fn borrowed_interop(_instance: &VulkanInstance, _physical: vk::PhysicalDevice) -
 fn refuse_beside_external(request: DeviceRequest) -> Result<()> {
     let refused = [
         #[cfg(unix)]
-        (request.drm_node.is_some(), "a DRM node"),
+        (request.drm_node != DrmNode::Any, "a DRM node"),
         (request.background, "background compute"),
         (request.video.any(), "video coding"),
         (request.prioritized, "latency-critical queues"),

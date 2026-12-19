@@ -7,6 +7,7 @@ rikka_library(
         "//system/rikka-shell:__subpackages__",
     ],
     deps = [
+        "//crates/daemons/rikka-switcheroo",
         "//crates/desktop/rikka-open",
         "//crates/desktop/rikka-xdg",
         "//crates/foundation/rikka-fuzzy",

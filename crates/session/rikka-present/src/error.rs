@@ -9,9 +9,6 @@ pub enum Error {
     #[error("buffer synchronization failed")]
     Sync(#[from] std::io::Error),
 
-    #[error("GPU cannot export dmabufs")]
-    NoExport,
-
     #[error("compositor accepts no buffer format this GPU can export")]
     NoLayout,
 

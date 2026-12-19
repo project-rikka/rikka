@@ -21,6 +21,11 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-wayland",
+        "//crates/compositor/rikka-compositor-server",
+        "//crates/compositor/rikka-compositor-surface",
+        "//crates/compositor/rikka-compositor-types",
+        "//crates/compositor/rikka-test-display",
         "//crates/foundation/rikka-wayland-client",
+        "@crates//:rustix",
     ],
 )

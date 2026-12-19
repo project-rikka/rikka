@@ -18,7 +18,7 @@ pub use renderer::{
     TRIM_AFTER, Textures,
 };
 #[cfg(unix)]
-pub use renderer::{DmabufDraw, DmabufFence, DmabufFrame, DmabufOutput};
+pub use renderer::{DmabufDraw, DmabufFence, DmabufFrame, DmabufOutput, SharedCopy};
 #[cfg(windows)]
 pub use renderer::{SwapchainDraw, SwapchainFrame, SwapchainOutput};
 #[cfg(windows)]

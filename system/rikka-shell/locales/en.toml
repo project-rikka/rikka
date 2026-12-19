@@ -193,10 +193,14 @@ search = "Search"
 empty = "Nothing found"
 
 [shell.launcher.provider]
+applications = "Applications"
 calculator = "Calculator"
 commands = "Commands"
 programs = "Programs"
 web = "Web"
+
+[shell.launcher.apps]
+launch-on = "Launch on {gpu}"
 
 [shell.launcher.command]
 theme = "Theme"

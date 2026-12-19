@@ -294,6 +294,7 @@ in
         services.udisks2.enable = lib.mkDefault true;
         services.accounts-daemon.enable = lib.mkDefault true;
         services.upower.enable = lib.mkDefault true;
+        services.switcherooControl.enable = lib.mkDefault true;
         services.power-profiles-daemon.enable = lib.mkDefault (
           !config.services.tlp.enable && !config.services.auto-cpufreq.enable
         );

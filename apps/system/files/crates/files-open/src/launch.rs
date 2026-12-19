@@ -3,17 +3,26 @@ use std::process::Command;
 
 use files_core::Location;
 use rikka_open::{Error, Result, spawn_detached};
+use rikka_switcheroo::{GpuPreference, State as Gpus};
 use rikka_xdg::{DesktopEntry, Target, Terminals};
 
 const TERMINAL: &str = "terminal";
 
 pub fn launch(entry: &DesktopEntry, targets: &[Location]) -> Result<()> {
+    let environment = match entry.prefers_non_default_gpu {
+        true => Gpus::read().environment(GpuPreference::NonDefault).to_vec(),
+        false => Vec::new(),
+    };
     for arguments in entry.command_lines(&opened(targets)) {
         let mut arguments = arguments.into_iter();
         let Some(program) = arguments.next() else {
             continue;
         };
-        spawn_detached(Command::new(program).args(arguments))?;
+        spawn_detached(
+            Command::new(program)
+                .args(arguments)
+                .envs(environment.iter().map(|(name, value)| (name, value))),
+        )?;
     }
     Ok(())
 }

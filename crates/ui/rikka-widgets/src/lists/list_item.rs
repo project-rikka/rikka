@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::rc::Rc;
 use std::time::Instant;
 
 use rikka_symbols::MaterialSymbol;
@@ -7,7 +8,7 @@ use rikka_types::{Color, Key, PointerButton, Rect};
 use rikka_ui::text::{Label, TextRun};
 use rikka_ui::{
     Action, Behavior, Element, Event, EventCtx, Handler, IconSource, IntoHandler, Layout, Length,
-    PaintCtx, Widget, hash_of, motion,
+    PaintCtx, Styled, View, Widget, hash_of, motion,
 };
 
 use crate::control::ControlSize;
@@ -16,6 +17,8 @@ use crate::controls::mark::MarkMotion;
 use crate::controls::{choice, spinner};
 use crate::fade_in::fade_in;
 use crate::lists::disclosure::paint_twistie;
+use crate::navigation::context_area::context_area;
+use crate::navigation::menu::MenuItem;
 use crate::rows::{self, draw_cell};
 use crate::swap::Swap;
 
@@ -61,6 +64,7 @@ pub struct ListItem {
     on_check: Action<(bool,)>,
     on_expand: Action,
     on_action: Action,
+    menu: Option<Rc<dyn Fn() -> Vec<MenuItem>>>,
 }
 
 pub fn list_item(label: impl Into<Label>) -> ListItem {
@@ -83,6 +87,7 @@ pub fn list_item(label: impl Into<Label>) -> ListItem {
         on_check: Action::default(),
         on_expand: Action::default(),
         on_action: Action::default(),
+        menu: None,
     }
 }
 
@@ -174,6 +179,11 @@ impl ListItem {
     ) -> Self {
         self.action = Some(symbol);
         self.on_action = Action::new(on_action);
+        self
+    }
+
+    pub fn menu(mut self, items: impl Fn() -> Vec<MenuItem> + 'static) -> Self {
+        self.menu = Some(Rc::new(items));
         self
     }
 
@@ -354,14 +364,21 @@ pub(crate) struct Row {
     selected: bool,
 }
 
-pub(crate) fn row(item: ListItem, metrics: Metrics, selected: bool) -> Element {
+pub(crate) fn row(mut item: ListItem, metrics: Metrics, selected: bool) -> Element {
     let name = item.name();
-    Element::new(Row {
+    let menu = item.menu.take();
+    let row = Element::new(Row {
         item,
         metrics,
         selected,
-    })
-    .keyed(name)
+    });
+    match menu {
+        Some(items) => context_area(row, move || items())
+            .fill_width()
+            .build()
+            .keyed(name),
+        None => row.keyed(name),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

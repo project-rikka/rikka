@@ -2,6 +2,8 @@ use std::collections::HashSet;
 use std::ffi::{CStr, CString};
 
 use ash::{ext, khr, vk};
+#[cfg(unix)]
+use rikka_gpu_drivers::{Adapter, AdapterKind, PciAddress, Selection};
 
 use crate::core::caps::{FeatureChain, FeatureRequest};
 #[cfg(unix)]
@@ -14,6 +16,8 @@ use crate::win32;
 
 use super::RenderDevice;
 use super::request::DeviceRequest;
+#[cfg(unix)]
+use super::request::DrmNode;
 
 #[cfg(windows)]
 const PREFERRED_SCORE: u32 = 1000;
@@ -44,7 +48,10 @@ pub(super) struct Candidate {
     pub(super) physical: vk::PhysicalDevice,
     pub(super) queue_family: u32,
     pub(super) queue_count: u32,
+    #[cfg(windows)]
     score: u32,
+    #[cfg(unix)]
+    adapter: Adapter,
     pub(super) name: String,
     #[cfg(unix)]
     pub(super) dmabuf: Option<DmabufSupport>,
@@ -102,7 +109,7 @@ impl RenderDevice {
     ) -> Result<Candidate> {
         let physical_devices = unsafe { instance.handle().enumerate_physical_devices()? };
 
-        let mut best: Option<Candidate> = None;
+        let mut usable = Vec::new();
         let mut rejections = Vec::new();
         let mut lacking_mesh = Vec::new();
         #[cfg(windows)]
@@ -126,22 +133,25 @@ impl RenderDevice {
                             candidate.name,
                             missing.join(", ")
                         ));
-                    } else if best.as_ref().is_none_or(|b| candidate.score > b.score) {
-                        best = Some(candidate);
+                    } else {
+                        usable.push(candidate);
                     }
                 }
                 Err(reason) => rejections.push(reason),
             }
         }
 
-        best.ok_or_else(|| match (lacking_mesh.is_empty(), rejections.is_empty()) {
-            (false, _) => Error::Unsupported(format!(
-                "no GPU supports 3D rendering ({})",
-                lacking_mesh.join("; ")
-            )),
-            (true, true) => Error::NoSuitableDevice("no Vulkan devices found".to_owned()),
-            (true, false) => Error::NoSuitableDevice(rejections.join("; ")),
-        })
+        if usable.is_empty() {
+            return Err(match (lacking_mesh.is_empty(), rejections.is_empty()) {
+                (false, _) => Error::Unsupported(format!(
+                    "no GPU supports 3D rendering ({})",
+                    lacking_mesh.join("; ")
+                )),
+                (true, true) => Error::NoSuitableDevice("no Vulkan devices found".to_owned()),
+                (true, false) => Error::NoSuitableDevice(rejections.join("; ")),
+            });
+        }
+        choose_among(usable, request)
     }
 
     #[cfg_attr(
@@ -189,7 +199,7 @@ impl RenderDevice {
         #[cfg(unix)]
         let dmabuf = dmabuf_support::probe(instance, physical, &extensions);
         #[cfg(unix)]
-        if let Some(requested) = request.drm_node {
+        if let DrmNode::Required(requested) = request.drm_node {
             let Some(nodes) = drm_nodes else {
                 return Err(format!("{name}: VK_EXT_physical_device_drm not supported"));
             };
@@ -201,18 +211,31 @@ impl RenderDevice {
             }
         }
 
-        let score = match properties.device_type {
-            vk::PhysicalDeviceType::DISCRETE_GPU => 100,
-            vk::PhysicalDeviceType::INTEGRATED_GPU => 50,
-            vk::PhysicalDeviceType::VIRTUAL_GPU => 25,
-            _ => 10,
+        #[cfg(unix)]
+        let adapter = Adapter {
+            vendor: properties.vendor_id,
+            device: properties.device_id,
+            kind: adapter_kind(properties.device_type),
+            pci: pci_address(instance, physical, &extensions),
+            presents: match request.drm_node {
+                DrmNode::PresentedBy(node) => drm_nodes.is_some_and(|nodes| nodes.matches(node)),
+                DrmNode::Any | DrmNode::Required(_) => false,
+            },
         };
 
         Ok(Candidate {
             physical,
             queue_family: queue_family as u32,
             queue_count: family.queue_count,
-            score,
+            #[cfg(windows)]
+            score: match properties.device_type {
+                vk::PhysicalDeviceType::DISCRETE_GPU => 100,
+                vk::PhysicalDeviceType::INTEGRATED_GPU => 50,
+                vk::PhysicalDeviceType::VIRTUAL_GPU => 25,
+                _ => 10,
+            },
+            #[cfg(unix)]
+            adapter,
             name,
             #[cfg(unix)]
             dmabuf,
@@ -232,4 +255,66 @@ impl RenderDevice {
             extensions,
         })
     }
+}
+
+#[cfg(unix)]
+fn choose_among(mut usable: Vec<Candidate>, request: DeviceRequest) -> Result<Candidate> {
+    let selection = match request.drm_node {
+        DrmNode::Required(_) => Selection::default(),
+        DrmNode::Any | DrmNode::PresentedBy(_) => Selection::from_env(),
+    };
+    let adapters: Vec<Adapter> = usable.iter().map(|candidate| candidate.adapter).collect();
+    let chosen = rikka_gpu_drivers::choose(&adapters, &selection)
+        .map_err(|refusal| Error::NoSuitableDevice(refusal.to_string()))?;
+    let candidate = usable.swap_remove(chosen.index);
+    tracing::info!("selected GPU: {} ({})", candidate.name, chosen.reason);
+    Ok(candidate)
+}
+
+#[cfg(windows)]
+fn choose_among(usable: Vec<Candidate>, _request: DeviceRequest) -> Result<Candidate> {
+    let candidate = usable
+        .into_iter()
+        .reduce(|best, candidate| match candidate.score > best.score {
+            true => candidate,
+            false => best,
+        })
+        .ok_or_else(|| Error::NoSuitableDevice("no usable GPU".to_owned()))?;
+    tracing::info!("selected GPU: {}", candidate.name);
+    Ok(candidate)
+}
+
+#[cfg(unix)]
+fn adapter_kind(device_type: vk::PhysicalDeviceType) -> AdapterKind {
+    match device_type {
+        vk::PhysicalDeviceType::DISCRETE_GPU => AdapterKind::Discrete,
+        vk::PhysicalDeviceType::INTEGRATED_GPU => AdapterKind::Integrated,
+        vk::PhysicalDeviceType::VIRTUAL_GPU => AdapterKind::Virtual,
+        vk::PhysicalDeviceType::CPU => AdapterKind::Cpu,
+        _ => AdapterKind::Other,
+    }
+}
+
+#[cfg(unix)]
+fn pci_address(
+    instance: &VulkanInstance,
+    physical: vk::PhysicalDevice,
+    extensions: &HashSet<CString>,
+) -> Option<PciAddress> {
+    if !extensions.contains(vk::EXT_PCI_BUS_INFO_NAME) {
+        return None;
+    }
+    let mut bus = vk::PhysicalDevicePCIBusInfoPropertiesEXT::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut bus);
+    unsafe {
+        instance
+            .handle()
+            .get_physical_device_properties2(physical, &mut properties);
+    }
+    Some(PciAddress {
+        domain: bus.pci_domain,
+        bus: bus.pci_bus,
+        device: bus.pci_device,
+        function: bus.pci_function,
+    })
 }

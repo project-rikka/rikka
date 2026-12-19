@@ -1,13 +1,13 @@
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use std::task::Waker;
 use std::time::{Duration, Instant};
 
 use drm::control::syncobj;
-use rikka_gpu::{DrmFormat, DrmNodeIds};
+use rikka_gpu::{DRM_FORMAT_MOD_LINEAR, DrmFormat, DrmNodeIds};
 use rikka_renderer::{
-    Acquired, DamageSource, DmabufFence, DmabufOutput, DmabufTarget, ExportedDmabuf, FrameStart,
-    Recorded, Renderer, Scene, Sizing, Transform,
+    Acquired, DamageSource, DmabufFence, DmabufFrame, DmabufOutput, DmabufTarget, ExportedDmabuf,
+    FrameStart, Recorded, Renderer, Scene, SharedRows, Sizing, Transform,
 };
 use rikka_types::Rect;
 use rikka_wayland::{Display, EventLoop};
@@ -22,16 +22,9 @@ use rikka_wayland_client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
 use crate::error::{Error, Result};
 use crate::events::{Events, Signal, on_wl_buffer, on_zwp_linux_dmabuf_feedback_v1};
-use crate::feedback::{Choice, Feedback};
+use crate::feedback::{Choice, Feedback, Route};
+use crate::staging::Staging;
 use crate::sync::{RenderNode, readers_of, wait_signalled, written_by};
-
-const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
-const ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
-const XBGR8888: u32 = u32::from_le_bytes(*b"XB24");
-const ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
-
-const SEE_THROUGH: [u32; 2] = [ARGB8888, ABGR8888];
-const OPAQUE: [u32; 4] = [XRGB8888, XBGR8888, ARGB8888, ABGR8888];
 
 #[derive(Debug)]
 pub(crate) enum Acquisition {
@@ -55,15 +48,44 @@ struct Timeline {
 }
 
 #[derive(Debug)]
+enum Storage {
+    Drawn(Box<DmabufTarget>),
+    Copied {
+        rows: SharedRows,
+        written: Option<u64>,
+    },
+}
+
+impl Storage {
+    fn route(&self) -> Route {
+        match self {
+            Storage::Drawn(_) => Route::Drawn,
+            Storage::Copied { .. } => Route::Copied,
+        }
+    }
+}
+
+#[derive(Debug)]
 struct Buffer {
     id: u32,
-    target: DmabufTarget,
+    storage: Storage,
     wire: WlBuffer,
     size: (u32, u32),
     dmabuf: OwnedFd,
     timeline: Option<Timeline>,
     era: u64,
     state: State,
+}
+
+enum Made {
+    Drawn(Box<ExportedDmabuf>),
+    Copied(SharedRows),
+}
+
+struct Plane<'a> {
+    fd: BorrowedFd<'a>,
+    offset: u32,
+    stride: u32,
 }
 
 #[derive(Debug)]
@@ -75,6 +97,8 @@ struct Explicit {
 
 pub(crate) struct Pool {
     output: DmabufOutput,
+    staging: Option<Staging>,
+    route: Route,
     buffers: Vec<Buffer>,
     next_id: u32,
     event_loop: EventLoop<Events>,
@@ -104,9 +128,6 @@ impl Pool {
         transparent: bool,
     ) -> Result<Pool> {
         let exportable = renderer.gpu().dmabuf_export_formats().to_vec();
-        if exportable.is_empty() {
-            return Err(Error::NoExport);
-        }
         let mut event_loop = display.event_loop::<Events>();
         event_loop.on::<WlBuffer>(on_wl_buffer);
         event_loop.on::<ZwpLinuxDmabufFeedbackV1>(on_zwp_linux_dmabuf_feedback_v1);
@@ -119,6 +140,8 @@ impl Pool {
         let signal = Arc::new(Signal::default());
         let mut pool = Pool {
             output: renderer.create_dmabuf_output(DamageSource::SinceLastFrame),
+            staging: None,
+            route: Route::Drawn,
             buffers: Vec::new(),
             next_id: 0,
             event_loop,
@@ -155,6 +178,9 @@ impl Pool {
 
     pub(crate) fn set_transform(&mut self, transform: Transform) {
         self.output.set_transform(transform);
+        if let Some(staging) = &mut self.staging {
+            staging.target.set_transform(transform);
+        }
     }
 
     pub(crate) fn start(
@@ -169,7 +195,18 @@ impl Pool {
             scene.damage_all();
         }
         let (width, height) = self.sizing.visible;
-        Ok(renderer.start_dmabuf(scene, &self.output, width, height)?)
+        match self.route {
+            Route::Drawn => Ok(renderer.start_dmabuf(scene, &self.output, width, height)?),
+            Route::Copied => {
+                let staging = Staging::sized(
+                    &mut self.staging,
+                    renderer,
+                    self.sizing.visible,
+                    self.output.transform(),
+                )?;
+                Ok(renderer.start_target(scene, &staging.target)?)
+            }
+        }
     }
 
     pub(crate) fn acquire(&mut self, timeout: Duration) -> Result<Acquired<Acquisition>> {
@@ -229,24 +266,15 @@ impl Pool {
             Acquisition::Reuse { id, released } => (self.index_of(id)?, released),
             Acquisition::Fresh => (self.allocate(renderer)?, None),
         };
-        let (width, height) = self.sizing.visible;
-        let buffer = &mut self.buffers[index];
-        let mut onto = self
-            .output
-            .with_target(&mut buffer.target)
-            .visible(width, height);
-        if let Some(released) = released {
-            onto = onto.with_release_fence(released);
-        }
-        let frame = match renderer.draw(scene, onto) {
+        let frame = match self.render(index, renderer, scene, released) {
             Ok(frame) => frame,
             Err(error) => {
-                buffer.state = State::Free;
-                return Err(error.into());
+                self.buffers[index].state = State::Free;
+                return Err(error);
             }
         };
         if !frame.output.rendered() {
-            buffer.state = State::Free;
+            self.buffers[index].state = State::Free;
             return Ok(Recorded::default());
         }
         if let Err(error) = self.sign(index, frame.fence) {
@@ -312,12 +340,55 @@ impl Pool {
                 false => index += 1,
             }
         }
+        if self.buffers.is_empty() {
+            self.staging = None;
+        }
         if self.buffers.len() < count {
             tracing::debug!(
                 retained = self.buffers.len(),
                 dropped = count - self.buffers.len(),
                 "trimming idle buffers"
             );
+        }
+    }
+
+    fn render(
+        &mut self,
+        index: usize,
+        renderer: &mut Renderer,
+        scene: &mut Scene,
+        released: Option<OwnedFd>,
+    ) -> Result<DmabufFrame> {
+        let visible = self.sizing.visible;
+        match &mut self.buffers[index].storage {
+            Storage::Drawn(target) => {
+                let mut onto = self
+                    .output
+                    .with_target(target)
+                    .visible(visible.0, visible.1);
+                if let Some(released) = released {
+                    onto = onto.with_release_fence(released);
+                }
+                Ok(renderer.draw(scene, onto)?)
+            }
+            Storage::Copied { rows, written } => {
+                let staging = Staging::sized(
+                    &mut self.staging,
+                    renderer,
+                    visible,
+                    self.output.transform(),
+                )?;
+                let missed = staging.missed(*written);
+                let mut onto = staging.target.shared_into(rows, &missed);
+                if let Some(released) = released {
+                    onto = onto.with_release_fence(released);
+                }
+                let frame = renderer.draw(scene, onto)?;
+                if frame.output.rendered() {
+                    *written = Some(staging.drew(&frame.output.damage));
+                }
+                Ok(frame)
+            }
         }
     }
 
@@ -451,12 +522,19 @@ impl Pool {
         let (width, height) = self.sizing.allocation();
         let mut refused = None;
         for choice in &self.choices {
-            match renderer.export_dmabuf(width, height, choice.fourcc, &choice.modifiers) {
-                Ok(exported) => return self.adopt(exported, (width, height)),
+            let made = match choice.route {
+                Route::Drawn => renderer
+                    .export_dmabuf(width, height, choice.fourcc, &choice.modifiers)
+                    .map(|exported| Made::Drawn(Box::new(exported))),
+                Route::Copied => renderer.export_rows(width, height).map(Made::Copied),
+            };
+            match made {
+                Ok(made) => return self.adopt(made, choice.fourcc, (width, height)),
                 Err(error) => {
                     tracing::debug!(
                         fourcc = choice.fourcc,
                         scanout = choice.scanout,
+                        route = ?choice.route,
                         "failed to export buffer: {error}"
                     );
                     refused = Some(error);
@@ -469,53 +547,64 @@ impl Pool {
         })
     }
 
-    fn adopt(&mut self, exported: ExportedDmabuf, size: (u32, u32)) -> Result<usize> {
-        let ExportedDmabuf {
-            target,
-            format,
-            planes,
-        } = exported;
-        let dmabuf = planes.first().ok_or(Error::NoLayout)?.fd.try_clone()?;
+    fn adopt(&mut self, made: Made, fourcc: u32, size: (u32, u32)) -> Result<usize> {
+        let id = self.next_id;
+        let (storage, wire, dmabuf, format) = match made {
+            Made::Drawn(exported) => {
+                let ExportedDmabuf {
+                    target,
+                    format,
+                    planes,
+                } = *exported;
+                let dmabuf = planes.first().ok_or(Error::NoLayout)?.fd.try_clone()?;
+                let planes = planes.iter().map(|plane| Plane {
+                    fd: plane.fd.as_fd(),
+                    offset: plane.offset,
+                    stride: plane.stride,
+                });
+                let wire = self.wire(id, format, size, planes);
+                (Storage::Drawn(Box::new(target)), wire, dmabuf, format)
+            }
+            Made::Copied(rows) => {
+                let format = DrmFormat {
+                    fourcc,
+                    modifier: DRM_FORMAT_MOD_LINEAR,
+                };
+                let dmabuf = rows.fd.try_clone()?;
+                let plane = Plane {
+                    fd: rows.fd.as_fd(),
+                    offset: 0,
+                    stride: rows.stride,
+                };
+                let wire = self.wire(id, format, size, std::iter::once(plane));
+                let storage = Storage::Copied {
+                    rows,
+                    written: None,
+                };
+                (storage, wire, dmabuf, format)
+            }
+        };
+        let timeline = match self.timeline() {
+            Ok(timeline) => timeline,
+            Err(error) => {
+                wire.destroy();
+                return Err(error);
+            }
+        };
         tracing::debug!(
             width = size.0,
             height = size.1,
             fourcc = format.fourcc,
             modifier = format.modifier,
+            route = ?storage.route(),
             buffers = self.buffers.len(),
             "allocated buffer"
         );
-        let timeline = match &self.explicit {
-            Some(explicit) => {
-                let (handle, fd) = explicit.node.timeline()?;
-                let proxy = explicit.manager.import_timeline(fd.as_fd());
-                Some(Timeline {
-                    handle,
-                    proxy,
-                    released_at: 0,
-                })
-            }
-            None => None,
-        };
-        let id = self.next_id;
-        self.next_id = self.next_id.wrapping_add(1);
-        let params = self.factory.create_params();
-        for (plane, layout) in planes.iter().enumerate() {
-            params.add(
-                layout.fd.as_fd(),
-                plane as u32,
-                layout.offset,
-                layout.stride,
-                (format.modifier >> 32) as u32,
-                format.modifier as u32,
-            );
-        }
-        let wire = params
-            .create_immed(size.0 as i32, size.1 as i32, format.fourcc, Flags::empty())
-            .with_key(id);
-        params.destroy();
+        self.follow(storage.route());
+        self.next_id = id.wrapping_add(1);
         self.buffers.push(Buffer {
             id,
-            target,
+            storage,
             wire,
             size,
             dmabuf,
@@ -524,6 +613,61 @@ impl Pool {
             state: State::Drawing,
         });
         Ok(self.buffers.len() - 1)
+    }
+
+    fn timeline(&self) -> Result<Option<Timeline>> {
+        let Some(explicit) = &self.explicit else {
+            return Ok(None);
+        };
+        let (handle, fd) = explicit.node.timeline()?;
+        let proxy = explicit.manager.import_timeline(fd.as_fd());
+        Ok(Some(Timeline {
+            handle,
+            proxy,
+            released_at: 0,
+        }))
+    }
+
+    fn wire<'a>(
+        &self,
+        id: u32,
+        format: DrmFormat,
+        size: (u32, u32),
+        planes: impl Iterator<Item = Plane<'a>>,
+    ) -> WlBuffer {
+        let params = self.factory.create_params();
+        for (index, plane) in planes.enumerate() {
+            params.add(
+                plane.fd,
+                index as u32,
+                plane.offset,
+                plane.stride,
+                (format.modifier >> 32) as u32,
+                format.modifier as u32,
+            );
+        }
+        let wire = params
+            .create_immed(size.0 as i32, size.1 as i32, format.fourcc, Flags::empty())
+            .with_key(id);
+        params.destroy();
+        wire
+    }
+
+    fn follow(&mut self, route: Route) {
+        if route == self.route {
+            return;
+        }
+        self.route = route;
+        self.era += 1;
+        match route {
+            Route::Copied => {
+                tracing::info!("compositor cannot read buffers this GPU draws; presenting copies");
+            }
+            Route::Drawn => {
+                self.staging = None;
+                tracing::info!("presenting buffers this GPU draws");
+            }
+        }
     }
 
     fn discard(&mut self, index: usize) {
@@ -549,14 +693,10 @@ impl Pool {
             return;
         };
         let local = match (formats.main, self.nodes) {
-            (Some(main), Some(nodes)) => nodes.matches((libc::major(main), libc::minor(main))),
+            (Some(main), Some(nodes)) => nodes.matches((main.major, main.minor)),
             _ => true,
         };
-        let fourccs: &[u32] = match self.transparent {
-            true => &SEE_THROUGH,
-            false => &OPAQUE,
-        };
-        let choices = formats.choices(fourccs, &self.exportable, local);
+        let choices = formats.choices(self.transparent, &self.exportable, local);
         if choices.first() != self.choices.first() {
             self.era += 1;
         }
@@ -607,6 +747,7 @@ impl std::fmt::Debug for Pool {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Pool")
             .field("buffers", &self.buffers.len())
+            .field("route", &self.route)
             .field("explicit", &self.explicit.is_some())
             .field("sizing", &self.sizing)
             .finish_non_exhaustive()

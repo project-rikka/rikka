@@ -32,6 +32,8 @@ use painter::Painter;
 use sources::Sources;
 
 pub use colors::{AlphaMode, ColorId, Colors, ImageColor};
+#[cfg(unix)]
+pub use copy_out::SharedCopy;
 pub use copy_out::{CopiedDraw, CopySink};
 #[cfg(unix)]
 pub use dmabuf::{DmabufDraw, DmabufFence, DmabufFrame, DmabufOutput};
