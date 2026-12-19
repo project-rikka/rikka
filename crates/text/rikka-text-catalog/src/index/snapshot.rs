@@ -33,12 +33,16 @@ impl Snapshot {
         self.key == key && self.cwd.as_deref().is_none_or(|used| Some(used) == cwd)
     }
 
+    /// Sealed files are checked too: their content never changes, but
+    /// `nix-store --optimise` swaps one for a hard link to an identical file,
+    /// which moves its inode, and `file_bytes` refuses a face whose stamp
+    /// moved, so trusting the old stamp would leave every such face unloadable.
     pub(crate) fn holds(&self, indexed: &HashMap<PathBuf, IndexedFile>) -> bool {
         self.witnesses.iter().all(Witness::holds)
             && self.files.iter().all(|listed| {
                 indexed
                     .get(&listed.path)
-                    .is_some_and(|entry| listed.sealed || still(&listed.path, &entry.stamp))
+                    .is_some_and(|entry| still(&listed.path, &entry.stamp))
             })
     }
 
