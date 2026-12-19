@@ -6,11 +6,12 @@ use rikka_compositor_desktop::{Drawn, SnapshotId};
 use rikka_compositor_geometry::{Logical, Physical, Rect};
 use rikka_compositor_output::CaptureSessionId;
 use rikka_compositor_planes::Surface as Candidate;
+use rikka_compositor_reactor::Reactor;
 use rikka_compositor_surface::{Dmabuf, Feedback, SurfaceId, Surfaces};
 use rikka_compositor_types::OutputId;
-use rikka_renderer::{Audience, Renderer, Scene};
+use rikka_renderer::{Audience, Renderer, Scene, TextureId};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::DragIcon;
 use super::composition::Composition;
@@ -24,6 +25,7 @@ use super::view::View;
 use crate::cursor::Cursor;
 use crate::outputs::Output;
 use crate::policy::Decor;
+use crate::state::Compositor;
 
 const BACKGROUND: Color = Color::rgba(0.06, 0.06, 0.08, 1.0);
 
@@ -35,6 +37,9 @@ pub(crate) struct Scenes {
     by_output: BTreeMap<OutputId, Composition>,
     by_capture: HashMap<CaptureSessionId, Composition>,
     textures: ClientTextures,
+    drawn_textures: FxHashSet<TextureId>,
+    reclaim_at: Option<Instant>,
+    reactor: Reactor<Compositor>,
     drawn_at: FxHashMap<SurfaceId, Instant>,
     recycled: Vec<Vec<Drawn>>,
     spare_staging: Staging,
@@ -66,11 +71,14 @@ pub(crate) enum Framing {
 }
 
 impl Scenes {
-    pub(crate) fn new(watch: TimelineWatch, decor: Decor) -> Self {
+    pub(crate) fn new(reactor: &Reactor<Compositor>, watch: TimelineWatch, decor: Decor) -> Self {
         Self {
             by_output: BTreeMap::new(),
             by_capture: HashMap::new(),
             textures: ClientTextures::default(),
+            drawn_textures: FxHashSet::default(),
+            reclaim_at: None,
+            reactor: reactor.clone(),
             drawn_at: FxHashMap::default(),
             recycled: Vec::new(),
             spare_staging: Staging::default(),
@@ -89,7 +97,7 @@ impl Scenes {
         stage: Stage<'_>,
         renderer: &mut Renderer,
     ) -> &mut Scene {
-        self.textures.reclaim(stage.surfaces, renderer);
+        self.textures.apply_colors(renderer);
         let decor = self.decor;
         let view = View::from_output(output);
         let composition = self
@@ -130,6 +138,7 @@ impl Scenes {
         let replaced = std::mem::replace(&mut composition.composed, composed);
         recycle(&mut self.recycled, replaced.drawn);
         self.spare_staging = replaced.staging;
+        self.textures.redrawn();
         &mut composition.scene
     }
 
@@ -141,7 +150,7 @@ impl Scenes {
         stage: Stage<'_>,
         renderer: &mut Renderer,
     ) -> &mut Scene {
-        self.textures.reclaim(stage.surfaces, renderer);
+        self.textures.apply_colors(renderer);
         let decor = self.decor;
         let composition = self
             .by_capture
@@ -187,7 +196,36 @@ impl Scenes {
                 composition.place_pointer(image, at, true, Audience::Everyone, renderer);
             }
         }
+        self.textures.redrawn();
         &mut composition.scene
+    }
+
+    pub(crate) fn reclaim(&mut self, surfaces: &mut Surfaces, renderer: &mut Renderer) {
+        self.textures.orphan_destroyed(surfaces);
+        let now = Instant::now();
+        if self.textures.is_reclaim_due(now) {
+            self.drawn_textures.clear();
+            for composition in self.by_output.values().chain(self.by_capture.values()) {
+                self.drawn_textures.extend(composition.textures());
+            }
+            self.textures.reclaim(&self.drawn_textures, renderer, now);
+        }
+        if let Some(expiry) = self.textures.next_expiry() {
+            self.reclaim_by(expiry);
+        }
+    }
+
+    fn reclaim_by(&mut self, expiry: Instant) {
+        if self.reclaim_at.is_some_and(|armed| armed <= expiry) {
+            return;
+        }
+        self.reclaim_at = Some(expiry);
+        self.reactor
+            .timer(expiry, move |compositor: &mut Compositor| {
+                if compositor.scenes.reclaim_at == Some(expiry) {
+                    compositor.scenes.reclaim_at = None;
+                }
+            });
     }
 
     pub(crate) fn spare_drawn(&mut self) -> Vec<Drawn> {
@@ -226,6 +264,7 @@ impl Scenes {
         if let Some(mut composition) = self.by_capture.remove(&session) {
             composition.hide_pointer(renderer);
             self.textures.unkeep(composition.staged.thaw_all());
+            self.textures.redrawn();
         }
     }
 
@@ -405,6 +444,7 @@ impl Scenes {
         if let Some(mut composition) = self.by_output.remove(&output) {
             composition.hide_pointer(renderer);
             self.textures.unkeep(composition.staged.thaw_all());
+            self.textures.redrawn();
         }
     }
 

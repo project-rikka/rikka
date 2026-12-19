@@ -254,7 +254,7 @@ impl Launch {
             locking: Locking::default(),
             presence: Presence::default(),
             frames: FrameScheduler::new(&reactor),
-            scenes: Scenes::new(watch, policy.decor()),
+            scenes: Scenes::new(&reactor, watch, policy.decor()),
             throttle: Throttle::new(&reactor),
             resting: Resting::new(&reactor),
             captures: Captures::new(),

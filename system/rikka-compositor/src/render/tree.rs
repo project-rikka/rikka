@@ -108,6 +108,10 @@ impl Drawn {
         (self.shape.look, self.shape.source)
     }
 
+    pub(crate) fn texture(&self) -> Option<TextureId> {
+        self.shape.look.texture()
+    }
+
     pub(crate) fn opacity(&self) -> f32 {
         self.opacity
     }

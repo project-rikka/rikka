@@ -3,7 +3,7 @@ use rikka_compositor_geometry::{Direction, Logical, Physical, Point, Rect, Regio
 use rikka_compositor_output::shadow_region;
 use rikka_compositor_planes::Surface as Candidate;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
-use rikka_renderer::{Renderer, Scene};
+use rikka_renderer::{Renderer, Scene, TextureId};
 use rikka_types::RoundedRect;
 
 use super::DragIcon;
@@ -129,6 +129,12 @@ impl Composition {
     pub(super) fn drawn_trees(&self) -> impl Iterator<Item = &SurfaceTree> + '_ {
         self.drawn_trees_iter()
             .filter(|tree| !tree.drawn().is_empty())
+    }
+
+    pub(super) fn textures(&self) -> impl Iterator<Item = TextureId> + '_ {
+        self.drawn_trees_iter()
+            .flat_map(|tree| tree.drawn().iter().filter_map(DrawnSurface::texture))
+            .chain(self.staged.textures())
     }
 
     pub(super) fn surfaces(&self) -> impl Iterator<Item = SurfaceId> + '_ {

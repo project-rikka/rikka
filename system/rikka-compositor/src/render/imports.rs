@@ -103,9 +103,13 @@ impl DmabufImports {
         self.changed || self.next_expiry.is_some_and(|expiry| expiry <= now)
     }
 
+    pub(crate) fn next_expiry(&self) -> Option<Instant> {
+        self.next_expiry
+    }
+
     pub(crate) fn expire(
         &mut self,
-        in_use: impl Fn(TextureId) -> bool,
+        mut in_use: impl FnMut(TextureId) -> bool,
         renderer: &mut Renderer,
         now: Instant,
     ) {

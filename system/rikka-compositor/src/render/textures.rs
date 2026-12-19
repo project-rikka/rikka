@@ -11,7 +11,7 @@ use rikka_compositor_types::{Format, Fourcc};
 use rikka_gpu::{Pixels, Rows, Ycbcr};
 use rikka_renderer::{ColorId, Renderer, TexelRect, TextureId};
 use rikka_types::Color;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use slotmap::SecondaryMap;
 
 use super::colors::SurfaceColors;
@@ -29,7 +29,7 @@ pub(crate) enum Look {
 }
 
 impl Look {
-    fn texture(self) -> Option<TextureId> {
+    pub(crate) fn texture(self) -> Option<TextureId> {
         match self {
             Look::Texture(texture, _) => Some(texture),
             Look::Solid(_) => None,
@@ -89,6 +89,7 @@ pub(crate) struct ClientTextures {
     retired: Vec<TextureId>,
     shown: FxHashMap<TextureId, usize>,
     uses_changed: bool,
+    held_for_scenes: bool,
     imports: DmabufImports,
     colors: SurfaceColors,
     holds: GpuHolds,
@@ -123,9 +124,15 @@ impl ClientTextures {
         self.colors.forget(surface);
         if let Some(entry) = self.entries.remove(surface) {
             self.unshow(entry.look);
-            self.retired
-                .extend(entry.uploaded.map(|uploaded| uploaded.texture));
+            if let Some(uploaded) = entry.uploaded {
+                self.retire(uploaded.texture);
+            }
         }
+    }
+
+    fn retire(&mut self, texture: TextureId) {
+        self.retired.push(texture);
+        self.uses_changed = true;
     }
 
     pub(crate) fn look(&self, surface: SurfaceId) -> Option<(Look, u64)> {
@@ -226,32 +233,68 @@ impl ClientTextures {
     pub(crate) fn unkeep(&mut self, looks: impl IntoIterator<Item = Look>) {
         for look in looks {
             if let Look::Texture(texture, color) = look {
-                let freed = self.refs.release([texture]);
-                self.retired.extend(freed);
+                for freed in self.refs.release([texture]) {
+                    self.retire(freed);
+                }
                 self.colors.unkeep(color);
                 self.uses_changed = true;
             }
         }
     }
 
-    pub(crate) fn reclaim(&mut self, surfaces: &mut Surfaces, renderer: &mut Renderer) {
+    pub(crate) fn apply_colors(&mut self, renderer: &mut Renderer) {
         self.colors.reclaim(renderer);
+    }
+
+    pub(crate) fn orphan_destroyed(&mut self, surfaces: &mut Surfaces) {
         self.imports.orphan(surfaces.take_destroyed_dmabufs());
-        for texture in self.retired.drain(..) {
-            if !self.refs.outlive(texture) {
+    }
+
+    pub(crate) fn redrawn(&mut self) {
+        self.uses_changed |= std::mem::take(&mut self.held_for_scenes);
+    }
+
+    pub(crate) fn is_reclaim_due(&self, now: Instant) -> bool {
+        self.uses_changed || self.imports.is_due(now)
+    }
+
+    pub(crate) fn next_expiry(&self) -> Option<Instant> {
+        self.imports.next_expiry()
+    }
+
+    pub(crate) fn reclaim(
+        &mut self,
+        drawn: &FxHashSet<TextureId>,
+        renderer: &mut Renderer,
+        now: Instant,
+    ) {
+        self.uses_changed = false;
+        let mut held_for_scenes = false;
+        let refs = &mut self.refs;
+        self.retired.retain(|&texture| {
+            if drawn.contains(&texture) {
+                held_for_scenes = true;
+                return true;
+            }
+            if !refs.outlive(texture) {
                 renderer.textures().destroy(texture);
             }
-        }
-        let now = Instant::now();
-        if !std::mem::take(&mut self.uses_changed) && !self.imports.is_due(now) {
-            return;
-        }
+            false
+        });
         let (shown, refs) = (&self.shown, &self.refs);
         self.imports.expire(
-            |texture| shown.contains_key(&texture) || refs.holds(texture),
+            |texture| {
+                if shown.contains_key(&texture) || refs.holds(texture) {
+                    return true;
+                }
+                let drawn = drawn.contains(&texture);
+                held_for_scenes |= drawn;
+                drawn
+            },
             renderer,
             now,
         );
+        self.held_for_scenes = held_for_scenes;
     }
 
     pub(crate) fn refresh(
@@ -379,11 +422,7 @@ impl ClientTextures {
         let Some(entry) = self.entries.get_mut(surface) else {
             return;
         };
-        if let Some(old) = entry.uploaded
-            && Some(old) != uploaded
-        {
-            self.retired.push(old.texture);
-        }
+        let replaced = entry.uploaded.filter(|old| Some(*old) != uploaded);
         entry.look = look;
         entry.uploaded = uploaded;
         entry.scanout = scanout;
@@ -402,6 +441,9 @@ impl ClientTextures {
             generation: entry.generation,
             damage,
         });
+        if let Some(old) = replaced {
+            self.retire(old.texture);
+        }
         if shown.and_then(Look::texture) != look.texture() {
             if let Some(shown) = shown {
                 self.unshow(shown);

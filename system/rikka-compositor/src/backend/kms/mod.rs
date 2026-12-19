@@ -992,7 +992,7 @@ impl Backend for Kms {
         !lit.is_empty()
     }
 
-    fn wake_displays(&mut self, parts: &mut Parts<'_>) {
+    fn wake_displays(&mut self, parts: &mut Parts<'_>) -> bool {
         let configs: Vec<(OutputId, OutputConfig)> = parts
             .outputs
             .iter()
@@ -1005,6 +1005,7 @@ impl Backend for Kms {
         }
         self.load_cursor_theme(parts);
         self.publish_route(parts);
+        !self.screens.is_empty()
     }
 
     fn interacted(&mut self) {

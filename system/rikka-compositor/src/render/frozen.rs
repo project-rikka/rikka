@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use rikka_compositor_desktop::SnapshotId;
 use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Scale, Size, Transform};
-use rikka_renderer::{Audience, ImageSource, Node, NodeId, Scene};
+use rikka_renderer::{Audience, ImageSource, Node, NodeId, Scene, TextureId};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 
 use super::caption::{CaptionNodes, CaptionPaint};
@@ -130,6 +130,7 @@ impl Frozen {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct PlacedNode {
     node: NodeId,
+    texture: Option<TextureId>,
     rect: SceneRect,
     opacity: f32,
     clip: Option<RoundedRect>,
@@ -243,6 +244,7 @@ impl FrozenNodes {
                             Some(clip) => node.clip(clip),
                             None => node,
                         }),
+                        texture: piece.look.texture(),
                         rect,
                         opacity,
                         clip,
@@ -271,6 +273,12 @@ impl FrozenNodes {
             },
         );
         self.seen.push(snapshot);
+    }
+
+    pub(crate) fn textures(&self) -> impl Iterator<Item = TextureId> + '_ {
+        self.drawn
+            .values()
+            .flat_map(|placed| placed.pieces.iter().filter_map(|piece| piece.texture))
     }
 
     pub(crate) fn sweep(&mut self, scene: &mut Scene) {

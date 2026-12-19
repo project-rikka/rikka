@@ -132,7 +132,7 @@ impl Session {
         if let Some(context) = seam.register(lock_seam::CAPABILITY, LockService) {
             guarded.attach(context.publisher().clone());
         }
-        let mut slumber = Slumber::new(display_power_seam::CHANGED);
+        let mut slumber = Slumber::new();
         if let Some(context) = seam.register(display_power_seam::CAPABILITY, DisplayPowerService) {
             slumber.attach(context.publisher().clone());
         }

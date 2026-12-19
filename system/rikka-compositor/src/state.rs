@@ -159,6 +159,8 @@ impl Compositor {
         self.settle();
         capture_ctx!(self).place_capture_cursors();
         windows_ctx!(self).flush_x11();
+        let renderer = self.backend.renderer();
+        self.scenes.reclaim(&mut self.surfaces, renderer);
     }
 
     pub(crate) fn dispatch_frames(&mut self) {

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use rikka_compositor_desktop::{SnapshotId, WindowId};
 use rikka_compositor_geometry::{Logical, Physical, Rect};
-use rikka_renderer::Scene;
+use rikka_renderer::{Scene, TextureId};
 use rikka_types::{Color, RoundedRect};
 
 use super::depth::Depth;
@@ -105,6 +105,10 @@ impl Staged {
 
     pub(crate) fn draw_into(&mut self, scene: &mut Scene, staging: &Staging, depth: &mut Depth) {
         self.over.show(scene, staging.over.as_ref(), depth);
+    }
+
+    pub(crate) fn textures(&self) -> impl Iterator<Item = TextureId> + '_ {
+        self.frozen.textures()
     }
 
     pub(crate) fn frost(&self, snapshot: SnapshotId) -> Option<&Frost> {
