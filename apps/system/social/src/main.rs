@@ -22,7 +22,7 @@ use rikka_app::prelude::*;
 use rikka_dirs::Paths;
 use rikka_ui_video::VideoStore;
 use social_kit::Saves;
-use social_surface::{Opener, Translations};
+use social_surface::{Context, Opener, Translations};
 use social_workspace::{Direction, Layouts};
 
 use crate::social::Social;
@@ -92,7 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&folder)?;
     let (opener, requests) = Opener::new();
     let translations = Translations::open();
-    let services = services::open(&paths, &opener, &translations)?;
+    let services = services::open(&Context::new(&paths, &opener, &translations))?;
     let social = Social::new(
         services,
         opener,

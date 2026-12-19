@@ -1,0 +1,15 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "pixiv-browser",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/social/crates/fanbox:__subpackages__",
+        "//apps/system/social/crates/pixiv:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-sync",
+        "//crates/web/rikka-web",
+        "@crates//:tracing",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "pixiv-account",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/social/crates/fanbox:__subpackages__",
+        "//apps/system/social/crates/pixiv:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/social/crates/pixiv/pixiv-api",
+        "//apps/system/social/crates/pixiv/pixiv-browser",
+        "//apps/system/social/crates/pixiv/pixiv-client",
+        "//crates/desktop/rikka-account-book",
+        "//crates/foundation/rikka-sync",
+        "//crates/web/rikka-web",
+        "@crates//:futures-channel",
+        "@crates//:serde",
+        "@crates//:tracing",
+    ],
+)

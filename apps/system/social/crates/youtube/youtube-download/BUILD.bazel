@@ -1,0 +1,16 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "youtube-download",
+    visibility = [
+        "//apps/system/social/crates/youtube:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/social/crates/social/social-download",
+        "//apps/system/social/crates/youtube/youtube-api",
+        "//apps/system/social/crates/youtube/youtube-stream",
+        "//crates/foundation/rikka-types",
+        "//crates/web/rikka-innertube",
+        "@crates//:thiserror",
+    ],
+)

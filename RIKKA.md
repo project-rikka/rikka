@@ -14,7 +14,7 @@ A Linux-only operating system built around its own Wayland compositor. This file
 
 ## Layout
 
-- Libraries live only in `crates/<layer>/rikka-<name>`, named after their folder; app-private ones in `apps/<group>/<app>/crates/`. Executables live only in `apps/system/` (Linux-only session apps), `apps/general/` (also Windows) and `system/` (compositor, shell, services).
+- Libraries live only in `crates/<layer>/rikka-<name>`, named after their folder; app-private ones in `apps/<group>/<app>/crates/`, grouped as `crates/<prefix>/<prefix>-<name>` with visibility per group where an app's crates span several prefixes (Social's services). Executables live only in `apps/system/` (Linux-only session apps), `apps/general/` (also Windows) and `system/` (compositor, shell, services).
 - Layers are Bazel visibility: internal crates serve only `crates/`, `benchmarks/` and `xtask`; public crates are `//visibility:public`; app-private crates serve only their app. There is no facade crate.
 - `sdk/rikka.ridl` is the SDK's single source of truth; after changing it run `bazel run //xtask -- sdk`. Usage examples exist only in `sdk/examples/<language>/`, with the same programs in every language.
 - `engine/gecko/` builds Gecko from source. Change `rikka-gecko-protocol` and `rikka-web` together, and edit patches through `xtask gecko`.
