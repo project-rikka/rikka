@@ -1,15 +1,11 @@
-use std::sync::Arc;
-
 use rikka_mpris::{Art, Track};
 use rikka_theme::Corner;
-use rikka_ui::{Element, ImageSource, Length, MaterialSymbol, Styled, View, fetch, palette};
+use rikka_ui::{Element, ImageSource, Length, MaterialSymbol, Styled, View, palette};
 use rikka_widgets::{ImageFit, container, icon, image};
 
 pub const BLANK_SYMBOL: f32 = 0.55;
 
-const FETCHED: &str = "island.art";
-
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Cover {
     Picture(ImageSource),
     Blank,
@@ -17,14 +13,9 @@ pub enum Cover {
 
 #[must_use]
 pub fn cover(track: Option<&Track>) -> Cover {
-    match track.and_then(|track| track.art.clone()) {
-        Some(Art::File(path)) => Cover::Picture(ImageSource::file(path)),
-        Some(Art::Web(url)) => fetch((FETCHED, url.clone()), move || download(url))
-            .ready()
-            .map_or(Cover::Blank, |bytes: &Arc<[u8]>| {
-                Cover::Picture(ImageSource::Bytes(Arc::clone(bytes)))
-            }),
-        None => Cover::Blank,
+    match track.and_then(|track| track.art.as_ref()) {
+        Some(Art::File(path)) => Cover::Picture(ImageSource::file(path.as_path())),
+        Some(Art::Web(_)) | None => Cover::Blank,
     }
 }
 
@@ -48,8 +39,4 @@ pub fn art(track: Option<&Track>, side: f32, corner: Corner) -> Element {
         .height(Length::px(side))
         .build(),
     }
-}
-
-async fn download(url: String) -> rikka_net::Result<Arc<[u8]>> {
-    Ok(Arc::from(&rikka_net::get_bytes(url.as_str()).await?[..]))
 }
