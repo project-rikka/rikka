@@ -3,7 +3,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 rikka_library(
     name = "rikka-rate-control",
     visibility = [
-        "//apps/system/social:__subpackages__",
+        "//apps/system/social/crates/discord:__subpackages__",
         "//benchmarks:__subpackages__",
         "//crates:__subpackages__",
         "//system/rikka-remote:__subpackages__",

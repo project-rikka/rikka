@@ -1,0 +1,30 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "twitter-web",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/social/crates/twitter:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/social/crates/twitter/twitter-core",
+        "//crates/web/rikka-html",
+        "@crates//:base64",
+        "@crates//:jiff",
+        "@crates//:percent-encoding",
+        "@crates//:regex",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":twitter-web",
+        "//apps/system/social/crates/twitter/twitter-core",
+        "@crates//:percent-encoding",
+        "@crates//:serde_json",
+    ],
+)

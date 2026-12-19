@@ -1,0 +1,36 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "twitter-juicebox",
+    visibility = [
+        "//apps/system/social/crates/twitter:__subpackages__",
+    ],
+    deps = [
+        "@crates//:argon2",
+        "@crates//:blake2",
+        "@crates//:chacha20poly1305",
+        "@crates//:curve25519-dalek",
+        "@crates//:futures-util",
+        "@crates//:hkdf",
+        "@crates//:rand",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:subtle",
+        "@crates//:thiserror",
+        "@crates//:zeroize",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":twitter-juicebox",
+        "@crates//:argon2",
+        "@crates//:blake2",
+        "@crates//:chacha20poly1305",
+        "@crates//:curve25519-dalek",
+        "@crates//:sha2",
+        "@crates//:tokio",
+    ],
+)
