@@ -1,5 +1,5 @@
 use rikka_sync::{Mutex, MutexGuard};
-use rikka_types::Locator;
+use rikka_types::{Locator, MediaClock};
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -9,10 +9,13 @@ use rikka_types::Size;
 use rikka_worker::Observable;
 
 use crate::consume::VideoConsumer;
+use crate::handoff::announce_arrival;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 const SIZE_UNKNOWN: u64 = u64::MAX;
+
+const OPENING_SEEKS: u64 = 1;
 
 type Listener = dyn Fn(VideoEvent) + Send + Sync;
 
@@ -56,23 +59,31 @@ impl std::fmt::Debug for VideoWatch {
 struct Shared {
     id: u64,
     locator: Locator,
-    commands: Mutex<Vec<VideoCommand>>,
+    commands: Mutex<Commands>,
     size: AtomicU64,
     error: Mutex<Option<String>>,
     position_us: AtomicI64,
     duration_us: AtomicI64,
     state: AtomicU8,
+    settled_seeks: AtomicU64,
     changed: Observable<()>,
     listeners: Mutex<Vec<Weak<Listener>>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+struct Commands {
+    queued: Vec<VideoCommand>,
+    seeks: u64,
+    taken_seeks: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum VideoCommand {
     Play,
     Pause,
     Seek(Duration),
     SetLooping(bool),
     SetSpeed(f32),
+    Follow(Option<MediaClock>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -114,12 +125,17 @@ impl VideoController {
         VideoController(Arc::new(Shared {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             locator: locator.into(),
-            commands: Mutex::new(Vec::new()),
+            commands: Mutex::new(Commands {
+                queued: Vec::new(),
+                seeks: OPENING_SEEKS,
+                taken_seeks: OPENING_SEEKS,
+            }),
             size: AtomicU64::new(SIZE_UNKNOWN),
             error: Mutex::new(None),
             position_us: AtomicI64::new(0),
             duration_us: AtomicI64::new(-1),
             state: AtomicU8::new(VideoState::Opening.code()),
+            settled_seeks: AtomicU64::new(0),
             changed: Observable::default(),
             listeners: Mutex::new(Vec::new()),
         }))
@@ -140,6 +156,16 @@ impl VideoController {
 
     pub fn seek(&self, position: Duration) {
         self.0.push(VideoCommand::Seek(position));
+    }
+
+    pub fn follow(&self, clock: Option<MediaClock>) {
+        self.0.push(VideoCommand::Follow(clock));
+    }
+
+    #[must_use]
+    pub fn is_seeking(&self) -> bool {
+        self.state() != VideoState::Failed
+            && self.0.commands.lock().seeks != self.0.settled_seeks.load(Ordering::Acquire)
     }
 
     pub fn set_looping(&self, looping: bool) {
@@ -203,7 +229,13 @@ impl VideoController {
 
 impl Shared {
     fn push(&self, command: VideoCommand) {
-        self.commands.lock().push(command);
+        let mut commands = self.commands.lock();
+        if matches!(command, VideoCommand::Seek(_)) {
+            commands.seeks += 1;
+        }
+        commands.queued.push(command);
+        drop(commands);
+        announce_arrival();
     }
 
     fn lock_error(&self) -> MutexGuard<'_, Option<String>> {
@@ -229,7 +261,9 @@ impl Shared {
 
 impl VideoConsumer for VideoController {
     fn take_commands(&self) -> Vec<VideoCommand> {
-        std::mem::take(&mut *self.0.commands.lock())
+        let mut commands = self.0.commands.lock();
+        commands.taken_seeks = commands.seeks;
+        std::mem::take(&mut commands.queued)
     }
 
     fn set_size(&self, size: Size) {
@@ -249,6 +283,13 @@ impl VideoConsumer for VideoController {
         let micros = position.as_micros().min(i64::MAX as u128) as i64;
         if self.0.position_us.swap(micros, Ordering::Relaxed) != micros {
             self.0.tell(VideoEvent::Progressed);
+        }
+    }
+
+    fn settle(&self) {
+        let seeks = self.0.commands.lock().taken_seeks;
+        if self.0.settled_seeks.swap(seeks, Ordering::AcqRel) != seeks {
+            self.0.changed();
         }
     }
 

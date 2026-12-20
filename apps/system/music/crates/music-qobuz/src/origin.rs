@@ -57,10 +57,14 @@ impl Origin for QobuzOrigin {
                 }
             };
             let key = content_key(self.api.secret(), &session.infos, &located.key)?;
-            let head = sealed::head(&self.vault.seal(&key)?, &init)?;
+            let records = self
+                .cdn
+                .measure(&located.template, described.lengths.len())
+                .await?;
+            let head = sealed::head(&self.vault.seal(&key)?, &init, &records)?;
             return self
                 .cdn
-                .segments(head, &located.template, described.lengths.len(), spool)
+                .segments(head, &located.template, &records, spool)
                 .await;
         }
         Err(Error::Missing(format!("a stream of {track}")))

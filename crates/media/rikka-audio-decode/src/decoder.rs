@@ -19,6 +19,14 @@ impl Interrupter {
     pub fn interrupt(&self) {
         self.0.interrupt();
     }
+
+    pub fn abort(&self) {
+        self.0.abort();
+    }
+
+    pub fn resume(&self) {
+        self.0.resume();
+    }
 }
 
 impl Decoder {

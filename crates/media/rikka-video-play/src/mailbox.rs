@@ -82,7 +82,13 @@ impl Mailbox {
     }
 
     pub(crate) fn send(&self, control: Control) {
-        self.post().controls.push_back(control);
+        let mut post = self.post();
+        if matches!(control, Control::Seek { .. }) {
+            post.controls
+                .retain(|queued| !matches!(queued, Control::Seek { .. }));
+        }
+        post.controls.push_back(control);
+        drop(post);
         self.changed.notify_all();
     }
 

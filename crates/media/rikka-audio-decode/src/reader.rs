@@ -5,12 +5,12 @@ use crate::decoding::{Input, Media, Pipeline};
 use crate::error::Result;
 
 pub trait StreamReader: Read + Seek + Send + Sync {
-    fn complete_len(&self) -> Option<u64>;
+    fn seekable_len(&self) -> Option<u64>;
 }
 
 impl<R: StreamReader + ?Sized> StreamReader for Box<R> {
-    fn complete_len(&self) -> Option<u64> {
-        (**self).complete_len()
+    fn seekable_len(&self) -> Option<u64> {
+        (**self).seekable_len()
     }
 }
 
@@ -38,6 +38,6 @@ impl<R: StreamReader> Seek for Reader<R> {
 
 impl<R: StreamReader> Media for Reader<R> {
     fn byte_len(&self) -> Option<u64> {
-        self.0.complete_len()
+        self.0.seekable_len()
     }
 }

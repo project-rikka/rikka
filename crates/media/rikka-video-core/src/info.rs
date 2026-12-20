@@ -5,6 +5,8 @@ use crate::demux::Demuxer;
 use crate::error::{Error, Result};
 use crate::init;
 
+const FALLBACK_FRAME_INTERVAL: Duration = Duration::from_micros(33_333);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VideoInfo {
     pub width: u32,
@@ -15,6 +17,14 @@ pub struct VideoInfo {
 }
 
 impl VideoInfo {
+    #[must_use]
+    pub fn frame_interval(&self) -> Duration {
+        match self.frame_rate > 0.0 {
+            true => Duration::from_secs_f64(1.0 / self.frame_rate),
+            false => FALLBACK_FRAME_INTERVAL,
+        }
+    }
+
     pub fn from_demuxer(demuxer: &Demuxer) -> Result<VideoInfo> {
         let parameters = demuxer.stream().codecpar;
         let (width, height) = unsafe { ((*parameters).width, (*parameters).height) };

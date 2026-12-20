@@ -10,7 +10,7 @@ use bilibili_api::{
 use bilibili_danmaku::{Item, Kind};
 use futures_channel::mpsc::UnboundedSender;
 use rikka_app::prelude::*;
-use rikka_movie::{Movie, MovieEvent, Soundtrack};
+use rikka_movie::{Movie, MovieEvent};
 use rikka_ui::Observers;
 
 use crate::preferences::Preferences;
@@ -479,11 +479,7 @@ impl Player {
 
     pub(crate) fn is_buffering(&self) -> bool {
         self.seen.read();
-        self.status == Status::Resolving
-            || self.movie.as_ref().is_some_and(|movie| {
-                movie.picture() == VideoState::Opening
-                    || matches!(movie.soundtrack(), Soundtrack::Opening)
-            })
+        self.status == Status::Resolving || self.movie.as_ref().is_some_and(Movie::is_buffering)
     }
 
     pub(crate) fn failure(&self) -> Option<String> {

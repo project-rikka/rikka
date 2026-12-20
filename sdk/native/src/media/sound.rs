@@ -149,6 +149,7 @@ impl Sound {
     fn heard(self: &Arc<Self>, event: PlaybackEvent) {
         match event {
             PlaybackEvent::Progressed => self.signals.position_changed(),
+            PlaybackEvent::Waiting | PlaybackEvent::Buffered => {}
             PlaybackEvent::Finished => self.update(|_| ()),
         }
     }

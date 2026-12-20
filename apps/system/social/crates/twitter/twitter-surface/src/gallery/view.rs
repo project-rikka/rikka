@@ -63,7 +63,7 @@ pub(crate) fn video_frame(gallery: &Gallery, media: &Media, width: f32, height: 
             .size(Length::px(width), Length::px(height))
             .any(),
     ];
-    if gallery.is_opening() {
+    if gallery.is_buffering() {
         layers.push(
             container(spinner())
                 .center()

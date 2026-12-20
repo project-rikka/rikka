@@ -50,6 +50,9 @@ impl VideoPlayback for VideoStore {
                 }
             }
             let state = slot.player.state();
+            if slot.player.is_settled() {
+                controller.settle();
+            }
             controller.set_position(slot.player.position());
             controller.set_state(match state {
                 PlaybackState::Playing => VideoState::Playing,
@@ -160,5 +163,6 @@ fn apply(player: &mut VideoPlayer, command: VideoCommand) {
         VideoCommand::Seek(position) => player.seek(position),
         VideoCommand::SetLooping(looping) => player.set_looping(looping),
         VideoCommand::SetSpeed(speed) => player.set_speed(speed),
+        VideoCommand::Follow(clock) => player.follow(clock),
     }
 }

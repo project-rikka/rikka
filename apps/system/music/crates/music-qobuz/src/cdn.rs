@@ -1,11 +1,11 @@
+use futures_util::{StreamExt, TryStreamExt, stream};
 use music_core::Result;
 use music_stream::{Fetcher, Plan, Spool, answer_bytes};
-
-use crate::sealed;
 
 const AGENT: &str = "Mozilla/5.0";
 const AHEAD: usize = 3;
 const RESUMES: u32 = 2;
+const MEASURED_AT_ONCE: usize = 32;
 const SEGMENT: &str = "$SEGMENT$";
 
 pub(crate) struct Cdn {
@@ -24,18 +24,27 @@ impl Cdn {
         Ok(answer_bytes(request).await?.to_vec())
     }
 
+    pub(crate) async fn measure(&self, template: &str, count: usize) -> Result<Vec<u64>> {
+        stream::iter(1..=count)
+            .map(|index| async move { self.fetcher.length(&address(template, index)).await })
+            .buffered(MEASURED_AT_ONCE)
+            .try_collect()
+            .await
+    }
+
     pub(crate) async fn segments(
         &self,
         head: Vec<u8>,
         template: &str,
-        count: usize,
+        lengths: &[u64],
         spool: &mut Spool,
     ) -> Result<()> {
-        let plan = (1..=count)
-            .fold(Plan::new().lead(head), |plan, index| {
-                plan.piece(address(template, index), None)
-            })
-            .framed(|length| sealed::record_len(length).map(Vec::from));
+        let plan = lengths
+            .iter()
+            .enumerate()
+            .fold(Plan::new().lead(head), |plan, (index, length)| {
+                plan.piece(address(template, index + 1), Some(*length))
+            });
         self.fetcher.fetch(plan, spool).await
     }
 }

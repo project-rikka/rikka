@@ -15,7 +15,7 @@ use crate::output::{OutputDevice, OutputPlan};
 use crate::suspend::Activity;
 use rikka_audio_decode::{Decoder, Sound};
 use rikka_audio_mix::{
-    BufferedSource, Mixer, Param, PlayParams, Retired, StreamSource, Voice, VoiceShared,
+    BufferedSource, Buffering, Mixer, Param, PlayParams, Retired, StreamSource, Voice, VoiceShared,
     VoiceSource, frames_to_duration,
 };
 
@@ -111,6 +111,7 @@ impl AudioEngine {
             source_rate,
             waker: self.host.waker().clone(),
             watched: self.host.watched(),
+            latency: Arc::clone(&self.latency),
             duration: Some(sound.duration()),
         })
     }
@@ -124,10 +125,20 @@ impl AudioEngine {
         locator: impl Into<Locator>,
         params: PlayParams,
     ) -> Result<PlaybackHandle> {
-        self.stream_decoder(Decoder::open(&locator.into())?, params)
+        let locator = locator.into();
+        let buffering = match &locator {
+            Locator::File(_) => Buffering::LOCAL,
+            Locator::Remote(_) => Buffering::REMOTE,
+        };
+        self.stream_decoder(Decoder::open(&locator)?, params, buffering)
     }
 
-    fn stream_decoder(&self, decoder: Decoder, params: PlayParams) -> Result<PlaybackHandle> {
+    fn stream_decoder(
+        &self,
+        decoder: Decoder,
+        params: PlayParams,
+        buffering: Buffering,
+    ) -> Result<PlaybackHandle> {
         check_channels(decoder.info().channels, Role::Source)?;
         let shared = Arc::new(VoiceShared::from(&params));
         let source = StreamSource::open(
@@ -136,6 +147,7 @@ impl AudioEngine {
             shared.clone(),
             self.output_rate,
             RESAMPLE_QUALITY,
+            buffering,
         )?;
         let stream_shared = source.shared().clone();
         let duration = stream_shared.duration();
@@ -153,6 +165,7 @@ impl AudioEngine {
             source_rate: self.output_rate,
             waker: self.host.waker().clone(),
             watched: self.host.watched(),
+            latency: Arc::clone(&self.latency),
             duration,
         })
     }
@@ -181,6 +194,7 @@ impl AudioEngine {
             source_rate: self.output_rate,
             waker: self.host.waker().clone(),
             watched: self.host.watched(),
+            latency: Arc::clone(&self.latency),
             duration: None,
         };
         Ok((handle, fed.feed))

@@ -12,5 +12,6 @@ rikka_library(
         "//crates/media/rikka-audio",
         "//crates/media/rikka-audio-decode",
         "@crates//:thiserror",
+        "@crates//:tracing",
     ],
 )

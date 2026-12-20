@@ -1,7 +1,9 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use rikka_audio_mix::{PlaybackEvent, PlaybackWatch, StreamShared, VoiceShared};
+use rikka_types::{ClockReading, ClockSource, MediaClock};
 
 use crate::suspend::OutputWaker;
 use crate::watch::Watched;
@@ -15,6 +17,7 @@ pub struct PlaybackHandle {
     pub(crate) duration: Option<Duration>,
     pub(crate) waker: OutputWaker,
     pub(crate) watched: Weak<Watched>,
+    pub(crate) latency: Arc<AtomicU64>,
 }
 
 impl PlaybackHandle {
@@ -114,9 +117,57 @@ impl PlaybackHandle {
         self.stream.as_ref().map_or(0, |stream| stream.underruns())
     }
 
+    pub fn is_buffered(&self) -> bool {
+        self.stream
+            .as_ref()
+            .is_none_or(|stream| stream.is_buffered())
+    }
+
+    pub fn is_starving(&self) -> bool {
+        self.stream
+            .as_ref()
+            .is_some_and(|stream| stream.is_starving())
+    }
+
+    pub fn clock(&self) -> Option<MediaClock> {
+        let stream = self.stream.as_ref()?;
+        Some(MediaClock::new(AudibleClock {
+            voice: Arc::clone(&self.shared),
+            stream: Arc::clone(stream),
+            latency: Arc::clone(&self.latency),
+        }))
+    }
+
     fn notify_producer(&self) {
         if let Some(stream) = &self.stream {
             stream.notify_producer();
+        }
+    }
+}
+
+struct AudibleClock {
+    voice: Arc<VoiceShared>,
+    stream: Arc<StreamShared>,
+    latency: Arc<AtomicU64>,
+}
+
+impl ClockSource for AudibleClock {
+    fn read(&self) -> ClockReading {
+        let reading = self.stream.reading();
+        let rate = f64::from(self.stream.output_rate());
+        let speed = f64::from(self.voice.speed());
+        let running = !self.voice.is_paused() && !self.voice.is_finished() && rate > 0.0;
+        let elapsed = reading.stamp.elapsed().as_secs_f64() * rate * speed;
+        let rendered = (reading.start as f64 + elapsed).min(reading.end as f64);
+        let latency = self.latency.load(Ordering::Relaxed) as f64 * speed;
+        let heard = match rate > 0.0 {
+            true => (rendered - latency).max(0.0) / rate,
+            false => 0.0,
+        };
+        ClockReading {
+            position: reading.base + Duration::from_secs_f64(heard),
+            lap: reading.lap,
+            rate: if running { speed } else { 0.0 },
         }
     }
 }

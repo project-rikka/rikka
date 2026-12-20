@@ -57,11 +57,9 @@ impl Gallery {
         self.playing.as_deref() == Some(media.key.as_str())
     }
 
-    pub(crate) fn is_opening(&self) -> bool {
+    pub(crate) fn is_buffering(&self) -> bool {
         self.clock.read();
-        self.movie
-            .as_ref()
-            .is_some_and(|movie| movie.picture() == VideoState::Opening)
+        self.movie.as_ref().is_some_and(Movie::is_buffering)
     }
 
     pub(crate) fn is_paused(&self) -> bool {

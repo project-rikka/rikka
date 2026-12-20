@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use std::time::Duration;
 
 use rikka_ffmpeg::Interrupt;
-use rikka_types::Locator;
+use rikka_types::{Locator, MediaClock};
 use rikka_worker::Stop;
 
 use rikka_gpu::TextureFormat;
@@ -19,6 +19,7 @@ use rikka_video_core::demux::Demuxer;
 use rikka_video_core::hw::HwDevice;
 use rikka_video_core::init;
 use rikka_video_core::interop;
+use rikka_video_core::readahead::{Reach, Readahead};
 use rikka_video_core::reaper::{self, Reaped};
 use rikka_video_core::{Error, Result};
 
@@ -45,14 +46,37 @@ enum Feed {
     Draining,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Now {
+    lap: Option<u64>,
+    us: i64,
+    rate: f64,
+}
+
+impl Now {
+    fn ahead_us(self, frame: &DecodedFrame) -> Option<i64> {
+        match self.lap {
+            Some(lap) if frame.lap < lap => Some(i64::MIN),
+            Some(lap) if frame.lap > lap => None,
+            _ => Some(frame.pts_us - PRESENT_SLACK_US - self.us),
+        }
+    }
+
+    fn is_due(self, frame: &DecodedFrame) -> bool {
+        self.ahead_us(frame).is_some_and(|ahead| ahead <= 0)
+    }
+}
+
 pub struct VideoPlayer {
     texture: TextureId,
     info: VideoInfo,
     accelerated: bool,
     clock: PlaybackClock,
+    follow: Option<MediaClock>,
     state: PlaybackState,
     feed: Feed,
     generation: u64,
+    settled: bool,
     video_device: Option<VideoDeviceHandles>,
     stashed: Option<DecodedFrame>,
     running: Running,
@@ -61,6 +85,7 @@ pub struct VideoPlayer {
 
 struct Running {
     mailbox: Arc<Mailbox>,
+    readahead: Arc<Readahead>,
     _worker: Reaped<Halt>,
 }
 
@@ -145,9 +170,11 @@ impl Ready {
             info: self.info,
             accelerated: self.accelerated,
             clock: PlaybackClock::new(),
+            follow: None,
             state: PlaybackState::Paused,
             feed: Feed::Anchoring,
             generation: 0,
+            settled: false,
             video_device: self.video_device,
             stashed: None,
             running: self.running,
@@ -242,7 +269,30 @@ impl VideoPlayer {
     }
 
     pub fn position(&self) -> Duration {
-        Duration::from_micros(self.clock.now_us().max(0) as u64)
+        match &self.follow {
+            Some(clock) => clock.read().position,
+            None => Duration::from_micros(self.clock.now_us().max(0) as u64),
+        }
+    }
+
+    #[must_use]
+    pub fn is_settled(&self) -> bool {
+        self.settled
+    }
+
+    pub fn follow(&mut self, clock: Option<MediaClock>) {
+        if clock == self.follow {
+            return;
+        }
+        if let Some(previous) = self.follow.take() {
+            let reached = previous.read().position;
+            self.clock.pause();
+            self.clock.set(micros(reached));
+            if self.state == PlaybackState::Playing && self.feed != Feed::Anchoring {
+                self.clock.resume();
+            }
+        }
+        self.follow = clock;
     }
 
     pub fn play(&mut self) {
@@ -263,11 +313,14 @@ impl VideoPlayer {
     }
 
     pub fn seek(&mut self, position: Duration) {
-        let target_us = position.as_micros().min(i64::MAX as u128) as i64;
+        let target_us = micros(position);
         self.generation += 1;
+        self.settled = false;
+        let serial = self.running.readahead.seek(target_us);
         self.running.mailbox.send(Control::Seek {
             target_us,
             generation: self.generation,
+            serial,
         });
         self.stashed = None;
         if self.state == PlaybackState::Ended {
@@ -291,10 +344,32 @@ impl VideoPlayer {
             return None;
         }
         let stashed = self.stashed.as_ref()?;
-        let ahead = self
-            .clock
-            .wall_us(stashed.pts_us - PRESENT_SLACK_US - self.clock.now_us());
-        Some(Duration::from_micros(ahead.max(0) as u64))
+        let now = self.now();
+        if now.rate <= 0.0 {
+            return None;
+        }
+        Some(match now.ahead_us(stashed) {
+            Some(ahead) => Duration::from_micros((ahead.max(0) as f64 / now.rate) as u64),
+            None => self.info.frame_interval(),
+        })
+    }
+
+    fn now(&self) -> Now {
+        match &self.follow {
+            Some(clock) => {
+                let reading = clock.read();
+                Now {
+                    lap: Some(reading.lap),
+                    us: micros(reading.position),
+                    rate: reading.rate,
+                }
+            }
+            None => Now {
+                lap: None,
+                us: self.clock.now_us(),
+                rate: self.clock.rate(),
+            },
+        }
     }
 
     pub fn advance(&mut self, uploads: &Uploads) -> Result<bool> {
@@ -313,6 +388,7 @@ impl VideoPlayer {
         let Some(frame) = candidate else {
             if self.feed == Feed::Draining && self.stashed.is_none() {
                 self.state = PlaybackState::Ended;
+                self.settled = true;
                 self.clock.pause();
             }
             return Ok(false);
@@ -325,18 +401,19 @@ impl VideoPlayer {
             }
             self.feed = Feed::Flowing;
         }
+        self.settled = true;
         self.present(uploads, frame)?;
         Ok(true)
     }
 
     fn next_due_frame(&mut self) -> Option<DecodedFrame> {
         let anchoring = self.feed == Feed::Anchoring;
-        let deadline = (!anchoring).then(|| self.clock.now_us() + PRESENT_SLACK_US);
+        let now = (!anchoring).then(|| self.now());
         let mut candidate = None;
 
         if let Some(frame) = self.stashed.take() {
             if frame.generation != self.generation {
-            } else if deadline.is_none_or(|deadline| frame.pts_us <= deadline) {
+            } else if now.is_none_or(|now| now.is_due(&frame)) {
                 candidate = Some(frame);
             } else {
                 self.stashed = Some(frame);
@@ -353,8 +430,8 @@ impl VideoPlayer {
                     if frame.generation != self.generation {
                         continue;
                     }
-                    if let Some(deadline) = deadline
-                        && frame.pts_us > deadline
+                    if let Some(now) = now
+                        && !now.is_due(&frame)
                     {
                         self.stashed = Some(frame);
                         break;
@@ -371,6 +448,7 @@ impl VideoPlayer {
                         self.feed = Feed::Draining;
                     }
                 }
+                Event::Looped if self.follow.is_some() => {}
                 Event::Looped => {
                     self.feed = Feed::Anchoring;
                     break;
@@ -449,6 +527,10 @@ fn prepare(
         }
     };
     let info = VideoInfo::from_demuxer(&demuxer)?;
+    let reach = match locator {
+        Locator::File(_) => Reach::LOCAL,
+        Locator::Remote(_) => Reach::REMOTE,
+    };
 
     let hw_device = hardware(device, &demuxer, backend)?;
     let decoder = Decoder::open(
@@ -468,8 +550,14 @@ fn prepare(
         false => tracing::info!("playing {}x{} via software decode", info.width, info.height),
     }
 
+    let readahead = Arc::new(Readahead::start(demuxer, interrupt.clone(), reach)?);
     let mailbox = Arc::new(Mailbox::new(wake));
-    let worker = Worker::new(demuxer, decoder, Arc::clone(&mailbox))?;
+    let worker = Worker::new(
+        Arc::clone(&readahead),
+        decoder,
+        Arc::clone(&mailbox),
+        info.frame_interval(),
+    )?;
     let halt = Halt {
         mailbox: Arc::clone(&mailbox),
         interrupt,
@@ -485,9 +573,14 @@ fn prepare(
         video_device,
         running: Running {
             mailbox,
+            readahead,
             _worker: running,
         },
     })
+}
+
+fn micros(position: Duration) -> i64 {
+    i64::try_from(position.as_micros()).unwrap_or(i64::MAX)
 }
 
 fn hardware(
