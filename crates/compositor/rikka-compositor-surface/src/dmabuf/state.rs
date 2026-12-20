@@ -1,5 +1,5 @@
 use rikka_compositor_protocols::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1;
-use rikka_compositor_types::Format;
+use rikka_compositor_types::{Format, Fourcc};
 use slotmap::SlotMap;
 
 use super::feedback::DmabufFeedback;
@@ -17,6 +17,15 @@ pub(crate) struct DmabufState {
 impl DmabufState {
     pub(crate) fn supports(&self, format: &Format) -> bool {
         self.supported.binary_search(format).is_ok()
+    }
+
+    pub(crate) fn offers(&self, fourcc: Fourcc) -> bool {
+        let first = self
+            .supported
+            .partition_point(|format| format.fourcc < fourcc);
+        self.supported
+            .get(first)
+            .is_some_and(|format| format.fourcc == fourcc)
     }
 
     pub(crate) fn rebuild(&mut self, surfaces: &SlotMap<SurfaceId, Surface>) {

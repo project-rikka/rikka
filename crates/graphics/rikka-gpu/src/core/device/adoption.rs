@@ -102,6 +102,7 @@ fn borrowed_interop(instance: &VulkanInstance, physical: vk::PhysicalDevice) -> 
         dmabuf: None,
         drm_nodes: device_extensions(instance, physical)
             .and_then(|offered| dmabuf_support::drm_nodes(instance, physical, &offered)),
+        implicit: std::sync::OnceLock::new(),
     }
 }
 

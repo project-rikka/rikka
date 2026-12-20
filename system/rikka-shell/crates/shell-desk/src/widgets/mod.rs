@@ -25,7 +25,7 @@ use desk_layout::visualizer::Backing;
 use desk_layout::{Content, Place, Widget};
 pub use kit::dial;
 pub use live::Live;
-pub use options::{Restyle, options};
+pub use options::{Dialog, Restyle, options};
 use rikka_types::Size as Extent;
 use rikka_ui::{Element, View};
 use rikka_widgets::spacer;

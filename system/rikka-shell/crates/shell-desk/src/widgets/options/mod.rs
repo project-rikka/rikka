@@ -16,6 +16,8 @@ use crate::widgets::live::Live;
 
 pub(crate) type Change = Rc<dyn Fn(Content)>;
 
+pub type Dialog = Box<dyn FnOnce() -> Option<Content> + Send>;
+
 const PICKER: f32 = 180.0;
 
 #[derive(Clone)]
@@ -23,6 +25,7 @@ pub struct Restyle {
     change: Change,
     tune: Change,
     settle: Rc<dyn Fn()>,
+    ask: Rc<dyn Fn(Dialog)>,
 }
 
 impl Restyle {
@@ -31,12 +34,18 @@ impl Restyle {
         change: impl Fn(Content) + 'static,
         tune: impl Fn(Content) + 'static,
         settle: impl Fn() + 'static,
+        ask: impl Fn(Dialog) + 'static,
     ) -> Restyle {
         Restyle {
             change: Rc::new(change),
             tune: Rc::new(tune),
             settle: Rc::new(settle),
+            ask: Rc::new(ask),
         }
+    }
+
+    pub(crate) fn ask(&self, dialog: Dialog) {
+        (self.ask)(dialog);
     }
 }
 
@@ -57,7 +66,7 @@ pub fn options(widget: &Widget, live: &Live, restyle: &Restyle) -> Element {
         Content::Monitor(monitor) => monitor::options(monitor, change),
         Content::Power(power) => power_options(power, change),
         Content::Note(note) => note_options(note, change),
-        Content::Photos(photos) => photos::options(photos, change),
+        Content::Photos(photos) => photos::options(photos, restyle),
         Content::Visualizer(visualizer) => visualizer::options(visualizer, restyle),
     }
 }

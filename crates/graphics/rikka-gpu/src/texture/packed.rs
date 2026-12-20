@@ -41,6 +41,21 @@ pub(crate) const COLOR_FORMATS: [ColorFormat; 11] = [
     color(b"RG16", vk::Format::R5G6B5_UNORM_PACK16, true),
 ];
 
+pub(crate) fn texel_bytes(format: vk::Format) -> Option<u32> {
+    match format {
+        vk::Format::R8_UNORM => Some(1),
+        vk::Format::R5G6B5_UNORM_PACK16
+        | vk::Format::R10X6_UNORM_PACK16
+        | vk::Format::R16_UNORM => Some(2),
+        vk::Format::B8G8R8A8_UNORM
+        | vk::Format::R8G8B8A8_UNORM
+        | vk::Format::A2R10G10B10_UNORM_PACK32
+        | vk::Format::A2B10G10R10_UNORM_PACK32 => Some(4),
+        vk::Format::R16G16B16A16_SFLOAT => Some(8),
+        _ => None,
+    }
+}
+
 pub(crate) fn color_format(code: u32) -> Option<ColorFormat> {
     COLOR_FORMATS
         .iter()
@@ -58,11 +73,7 @@ pub(crate) struct Packed {
 impl Packed {
     pub(crate) fn from_fourcc(fourcc: u32) -> Option<Self> {
         let found = color_format(fourcc)?;
-        let texel_bytes = match found.image {
-            vk::Format::R5G6B5_UNORM_PACK16 => 2,
-            vk::Format::R16G16B16A16_SFLOAT => 8,
-            _ => 4,
-        };
+        let texel_bytes = texel_bytes(found.image)?;
         let components = match found.opaque {
             true => vk::ComponentMapping::default().a(vk::ComponentSwizzle::ONE),
             false => vk::ComponentMapping::default(),

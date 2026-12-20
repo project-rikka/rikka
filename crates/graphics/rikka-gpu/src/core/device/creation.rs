@@ -377,6 +377,7 @@ fn open_interop(instance: &VulkanInstance, device: &ash::Device, candidate: &Can
             .clone()
             .map(|support| open_dmabuf(instance, device, support)),
         drm_nodes: candidate.drm_nodes,
+        implicit: std::sync::OnceLock::new(),
     }
 }
 

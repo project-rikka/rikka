@@ -2,33 +2,29 @@ use std::path::Path;
 use std::rc::Rc;
 
 use desk_layout::{Content, PhotoInterval, Photos};
-use rikka_ui::{Align, Element, Label, Space, Styled, TextStyled, View, spawn_blocking, text, tr};
+use rikka_ui::{Align, Element, Label, Space, Styled, TextStyled, View, text, tr};
 use rikka_widgets::{ControlSize, button, column, field, row};
 
 use crate::widgets::options::folder::choose;
-use crate::widgets::options::{Change, chooser, edited, toggle};
+use crate::widgets::options::{Restyle, chooser, edited, toggle};
 use crate::widgets::photos::folder_name;
 
 #[must_use]
-pub(crate) fn options(photos: &Photos, change: &Change) -> Element {
+pub(crate) fn options(photos: &Photos, restyle: &Restyle) -> Element {
+    let change = &restyle.change;
     let folder = folder_name(photos.folder.as_deref().map(Path::new));
     let picking = {
-        let (change, photos) = (Rc::clone(change), photos.clone());
+        let (restyle, photos) = (restyle.clone(), photos.clone());
         move || {
-            let (change, photos) = (Rc::clone(&change), photos.clone());
+            let photos = photos.clone();
             let title = tr!("shell.desk.widget.options.choose-folder").to_string();
-            let from = photos.folder.clone();
-            spawn_blocking(
-                move || choose(title, from),
-                move |chosen: Option<String>| {
-                    if let Some(folder) = chosen {
-                        change(Content::Photos(Photos {
-                            folder: Some(folder),
-                            ..photos.clone()
-                        }));
-                    }
-                },
-            );
+            restyle.ask(Box::new(move || {
+                let folder = choose(title, photos.folder.clone())?;
+                Some(Content::Photos(Photos {
+                    folder: Some(folder),
+                    ..photos
+                }))
+            }));
         }
     };
     let pictures = {

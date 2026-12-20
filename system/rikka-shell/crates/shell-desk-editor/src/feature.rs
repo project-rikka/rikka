@@ -45,7 +45,7 @@ impl Feature for DeskEditor {
             }
         });
         let frost = DesktopFrost::default();
-        let shared = Shared::new(self.desk_scene, frost.clone());
+        let shared = Shared::new(self.desk_scene, frost.clone(), presence.clone());
         shell
             .surface(frost.surface(presence.clone(), EXIT_DURATION))
             .surface(

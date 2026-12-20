@@ -218,14 +218,14 @@ impl Gpu {
     fn dmabuf_formats<'a>(
         &self,
         cache: &'a OnceLock<Vec<DrmFormat>>,
-        query: fn(&VulkanInstance, ash::vk::PhysicalDevice) -> Vec<DrmFormat>,
+        query: fn(&RenderDevice) -> Vec<DrmFormat>,
     ) -> &'a [DrmFormat] {
         cache.get_or_init(|| {
             let device = &self.shared.device;
             if device.dmabuf().is_none() {
                 return Vec::new();
             }
-            query(device.instance(), device.physical())
+            query(device)
         })
     }
 }

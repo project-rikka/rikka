@@ -102,7 +102,7 @@ impl Params {
         height: i32,
         format: u32,
         flags: DmabufFlags,
-        supported: impl Fn(&Format) -> bool,
+        offered: impl Fn(Fourcc) -> bool,
     ) -> Result<Dmabuf, Invalid> {
         if std::mem::replace(&mut self.used, true) {
             return Err(Invalid::AlreadyUsed);
@@ -122,7 +122,7 @@ impl Params {
             .as_ref()
             .map_or(Modifier::INVALID, |plane| Modifier(plane.modifier));
         let format = Format::new(Fourcc(format), modifier);
-        if !supported(&format) {
+        if !offered(format.fourcc) {
             return Err(Invalid::Format);
         }
         let implicit = matches!(format.modifier, Modifier::INVALID | Modifier::LINEAR);

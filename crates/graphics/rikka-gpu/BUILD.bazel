@@ -41,6 +41,7 @@ rikka_library(
     ] + select({
         "@platforms//os:linux": [
             "//crates/graphics/rikka-gpu-drivers",
+            "//crates/graphics/rikka-implicit-modifier",
             "@crates//:libloading",
         ],
         "@platforms//os:windows": ["@crates//:windows"],
