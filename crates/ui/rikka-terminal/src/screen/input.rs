@@ -31,7 +31,7 @@ pub struct ScreenState {
     pointer: Pointer,
     pub(crate) modifiers: Modifiers,
     caret: Option<Rect>,
-    hover: Option<GridPoint<usize>>,
+    hover: Option<Point>,
     pub(crate) link: Option<Link>,
     linked: Option<Linked>,
     zoom_travel: ZoomTravel,
@@ -93,13 +93,14 @@ impl ScreenState {
         Some(self.measured.as_ref()?.cell)
     }
 
-    pub(crate) fn relink<T>(&mut self, term: &Term<T>, generation: u64) -> bool {
+    pub(crate) fn relink<T>(&mut self, term: &Term<T>, generation: u64, bounds: Rect) -> bool {
         let reports = reports_pointer(*term.mode(), self.modifiers);
-        let hovered = self.hover.filter(|_| !reports);
+        let hovered = self.hovered_cell(term, bounds).filter(|_| !reports);
         let stamp = Linked {
             generation,
             display_offset: term.grid().display_offset(),
             columns: term.columns(),
+            screen_lines: term.screen_lines(),
             hovered,
         };
         let previous = self.linked.replace(stamp);
@@ -125,6 +126,11 @@ impl ScreenState {
         self.link = link;
         true
     }
+
+    fn hovered_cell<T>(&self, term: &Term<T>, bounds: Rect) -> Option<GridPoint<usize>> {
+        let position = self.hover.filter(|position| bounds.contains(*position))?;
+        Some(cell_at(bounds, self.cell()?, term, position))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +138,7 @@ struct Linked {
     generation: u64,
     display_offset: usize,
     columns: usize,
+    screen_lines: usize,
     hovered: Option<GridPoint<usize>>,
 }
 
@@ -342,7 +349,7 @@ impl Screen {
         state.zoom_travel.reset();
         let across = detents(content.x, cell.width);
         let up = detents(content.y, cell.height);
-        let at = cell_at(ctx.bounds(), cell, self.session.layout(), position);
+        let at = cell_at(ctx.bounds(), cell, &self.session.layout(), position);
         if self
             .session
             .wheel(across, up, at.column.0, at.line, modifiers)
@@ -373,7 +380,7 @@ impl Screen {
             return;
         };
         let bounds = ctx.bounds();
-        let at = cell_at(bounds, cell, self.session.layout(), position);
+        let at = cell_at(bounds, cell, &self.session.layout(), position);
 
         let mode = self.session.mode();
         if reports_pointer(mode, modifiers)
@@ -430,7 +437,7 @@ impl Screen {
             return;
         };
         let bounds = ctx.bounds();
-        let at = cell_at(bounds, cell, self.session.layout(), position);
+        let at = cell_at(bounds, cell, &self.session.layout(), position);
         match state.pointer {
             Pointer::Selecting => {
                 let side = side_at(bounds, cell, position);
@@ -441,7 +448,7 @@ impl Screen {
             Pointer::Reporting { button, at: was } => {
                 state.pointer = Pointer::Reporting { button, at };
                 if button.is_none() {
-                    self.hover(state, ctx, Some(at));
+                    self.hover(state, ctx, Some(position));
                 }
                 if was != at {
                     let mode = self.session.mode();
@@ -450,7 +457,7 @@ impl Screen {
                 ctx.set_handled();
             }
             Pointer::Idle if ctx.hovered() => {
-                self.hover(state, ctx, Some(at));
+                self.hover(state, ctx, Some(position));
                 let mode = self.session.mode();
                 if !mode.contains(TermMode::MOUSE_MOTION) {
                     return;
@@ -475,7 +482,7 @@ impl Screen {
         let Some(cell) = state.cell() else {
             return;
         };
-        let at = cell_at(ctx.bounds(), cell, self.session.layout(), position);
+        let at = cell_at(ctx.bounds(), cell, &self.session.layout(), position);
         match state.pointer {
             Pointer::Selecting => {
                 state.pointer = Pointer::Idle;
@@ -505,16 +512,20 @@ impl Screen {
         self.hover(state, ctx, None);
     }
 
-    fn hover(&self, state: &mut ScreenState, ctx: &mut EventCtx<'_>, at: Option<GridPoint<usize>>) {
-        if state.hover == at {
+    fn hover(&self, state: &mut ScreenState, ctx: &mut EventCtx<'_>, position: Option<Point>) {
+        if state.hover == position {
             return;
         }
-        state.hover = at;
+        state.hover = position;
         self.hover_link(state, ctx);
     }
 
     fn hover_link(&self, state: &mut ScreenState, ctx: &mut EventCtx<'_>) {
-        let relinked = state.relink(&self.session.term().lock(), self.session.generation());
+        let relinked = state.relink(
+            &self.session.term().lock(),
+            self.session.generation(),
+            ctx.bounds(),
+        );
         if relinked {
             ctx.request_paint();
         }
