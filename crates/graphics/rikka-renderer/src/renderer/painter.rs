@@ -219,7 +219,7 @@ impl Painter {
         );
         self.fx.keep_alive(scene.kept_blur_keys());
         scene.restage_settling();
-        let padding = FxExecutor::chain_spread(scene.effects(), viewport.size);
+        let padding = self.fx.chain_spread(scene.effects(), viewport.size);
         rects.entry.clear();
         rects.entry.extend(
             rects

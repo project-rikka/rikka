@@ -1,4 +1,4 @@
-use rikka_sync::Mutex;
+use rikka_pool::IdlePool;
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ pub struct Store {
 struct Inner {
     location: Location,
     messages: Sender<Message>,
-    readers: Mutex<Vec<Connection>>,
+    readers: IdlePool<Connection>,
     sequences: Sequences,
     session: SessionSlot,
     writer: Option<JoinHandle<()>>,
@@ -55,7 +55,7 @@ impl Store {
             inner: Arc::new(Inner {
                 location,
                 messages,
-                readers: Mutex::default(),
+                readers: IdlePool::new(IDLE_READERS),
                 sequences,
                 session,
                 writer: Some(writer),
@@ -91,20 +91,15 @@ impl Store {
     }
 
     pub(crate) fn read<T>(&self, query: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        let idle = self.inner.readers.lock().pop();
-        let connection = match idle {
-            Some(connection) => connection,
-            None => self.inner.location.open_reader()?,
-        };
-        let outcome = connection
-            .unchecked_transaction()
-            .map_err(Error::from)
-            .and_then(|snapshot| query(&snapshot));
-        let mut readers = self.inner.readers.lock();
-        if readers.len() < IDLE_READERS {
-            readers.push(connection);
-        }
-        outcome
+        self.inner.readers.with(
+            || self.inner.location.open_reader(),
+            |connection| {
+                connection
+                    .unchecked_transaction()
+                    .map_err(Error::from)
+                    .and_then(|snapshot| query(&snapshot))
+            },
+        )?
     }
 
     pub(crate) fn write(

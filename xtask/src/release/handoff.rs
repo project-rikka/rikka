@@ -7,8 +7,6 @@ use serde::{Deserialize, Serialize};
 use crate::dist::{read_json, write_json};
 use crate::release::Version;
 
-/// What the packages stage leaves the later stages: the release commit it tagged, the component
-/// ids whose packages the flake gains, and the store path of every tree it pushed, by pin.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Plan {
     pub(super) version: String,
@@ -17,8 +15,6 @@ pub(super) struct Plan {
     pub(super) sources: BTreeMap<String, PathBuf>,
 }
 
-/// What the assets stage leaves the publish stage: the GitHub release files it built, relative to
-/// the work folder.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Shipment {
     pub(super) version: String,

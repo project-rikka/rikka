@@ -1,8 +1,9 @@
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rikka_instance::LaunchRequest;
 use rikka_swapchain::Presented;
+use rikka_sync::Mutex;
 use rikka_types::{PixelSize, Size};
 use rikka_ui::{Command, Handler, Ui, WindowChrome, WindowRef, WindowRequest, request_window};
 use windows::Win32::Foundation::{HWND, RECT};

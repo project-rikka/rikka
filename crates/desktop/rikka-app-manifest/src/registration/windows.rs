@@ -15,13 +15,11 @@ use crate::error::{Error, Result};
 const ICON_SIZE: u32 = 256;
 const CLASSES: &str = r"Software\Classes";
 const REGISTERED_APPLICATIONS: &str = r"Software\RegisteredApplications";
-/// Marks a scheme key this registration created, so uninstalling removes only its own.
 const OWNER: &str = "RikkaApplication";
 
 struct Key(HKEY);
 
 impl Key {
-    /// Opens a key under `root` for reading; an absent key is `None`.
     fn open(root: HKEY, path: &str) -> Result<Option<Key>> {
         let mut opened = HKEY::default();
         let status =
@@ -54,7 +52,6 @@ impl Key {
         Ok(Key(created))
     }
 
-    /// Sets a text value and says whether it differed.
     fn set(&self, name: &str, value: &str) -> Result<bool> {
         if self.get(name).as_deref() == Some(value) {
             return Ok(false);
@@ -268,7 +265,6 @@ fn url_program(id: &str, index: usize) -> String {
     format!("{id}.url{index}")
 }
 
-/// Writes a URL protocol handler under a class key and says whether anything changed.
 fn register_protocol(path: &str, name: &str, open: &str) -> Result<bool> {
     let key = Key::create(path)?;
     let mut changed = key.set("", name)?;
@@ -277,8 +273,6 @@ fn register_protocol(path: &str, name: &str, open: &str) -> Result<bool> {
     Ok(changed)
 }
 
-/// Whether a scheme is free for this application to handle: no program, the system's included,
-/// handles it yet, or this application created its handler.
 fn owns_or_lacks(scheme: &str, id: &str) -> Result<bool> {
     Ok(match Key::open(HKEY_CLASSES_ROOT, scheme)? {
         None => true,
@@ -293,7 +287,6 @@ fn absent_is_fine(status: WIN32_ERROR) -> Result<()> {
     }
 }
 
-/// Writes a file unless it already holds the bytes, and says whether it wrote.
 fn write(path: &Path, bytes: &[u8]) -> Result<bool> {
     if std::fs::read(path).is_ok_and(|current| current == bytes) {
         return Ok(false);

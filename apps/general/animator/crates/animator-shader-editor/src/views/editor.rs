@@ -247,7 +247,7 @@ pub(crate) fn material_items(desk: Desk<'_>, chosen: Option<String>, at: Place) 
             studio.add_material(Starter::Empty);
         })),
     ];
-    for preset in rikka_shader_presets::presets() {
+    for &preset in rikka_shader_presets::presets() {
         starters.push(
             menu_item(Label::from(preset.title)).on_press(desk.act(move |studio| {
                 studio.add_material(Starter::Preset(preset));

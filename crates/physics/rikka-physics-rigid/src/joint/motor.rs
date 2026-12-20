@@ -1,6 +1,6 @@
 use rikka_physics_math::{Transform, Vec3};
 
-use super::axes::Axes;
+use super::axes::{Axes, axes_codec};
 use super::builder::Joint;
 use super::drive::Drive;
 use super::motion::Motion;
@@ -79,16 +79,4 @@ impl Joint<Motor> {
     }
 }
 
-impl rikka_file_format::Codec for Motor {
-    type Error = crate::Error;
-
-    fn encode(&self, out: &mut rikka_file_format::Writer<'_>) {
-        self.axes.encode(out);
-    }
-
-    fn decode(input: &mut rikka_file_format::Reader<'_>) -> crate::Result<Self> {
-        Ok(Self {
-            axes: Axes::decode(input)?,
-        })
-    }
-}
+axes_codec!(Motor);

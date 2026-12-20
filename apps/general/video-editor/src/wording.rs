@@ -239,12 +239,15 @@ pub(crate) fn refused(error: &Error) -> Label {
     match error {
         Error::Locked => tr!("video-editor.refused.locked"),
         Error::OutOfReach => tr!("video-editor.refused.out_of_reach"),
-        Error::TooShort(path) => tr!("video-editor.refused.too_short", name = &file_name(path)),
+        Error::TooShort(path) => tr!(
+            "video-editor.refused.too_short",
+            name = &rikka_format::display_file_name(path)
+        ),
         Error::NothingToPaste => tr!("video-editor.refused.nothing_to_paste"),
         Error::NoEffects => tr!("video-editor.refused.no_effects"),
         Error::Mismatch { path, reason } => tr!(
             "video-editor.refused.mismatch",
-            name = &file_name(path),
+            name = &rikka_format::display_file_name(path),
             reason = &mismatch(*reason).to_string()
         ),
         other => tr!("video-editor.refused.other", reason = &other.to_string()),
@@ -267,23 +270,16 @@ pub(crate) fn unimported(path: &Path, error: &ProbeError, count: usize) -> Label
     match count {
         1 => tr!(
             "video-editor.import.refused",
-            name = &file_name(path),
+            name = &rikka_format::display_file_name(path),
             reason = &reason
         ),
         _ => tr!(
             "video-editor.import.refused_many",
-            name = &file_name(path),
+            name = &rikka_format::display_file_name(path),
             reason = &reason,
             others = count - 1
         ),
     }
-}
-
-pub(crate) fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 pub(crate) fn trimmer(trimmer: Trimmer) -> Label {

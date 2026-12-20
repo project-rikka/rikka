@@ -2,9 +2,11 @@ use animator_panorama::Panorama;
 use animator_transport::MixLayout;
 use rikka_audio_decode::WavDepth;
 use rikka_i18n::{Label, tr};
-use rikka_video::{EncodeSpeed, EncoderBackend, EncoderChoice, VideoCodec};
+use rikka_video::{
+    Container, EncodeSpeed, EncoderBackend, EncoderChoice, RateMode, SoundFormat, VideoCodec,
+};
 
-use crate::encoding::{AudioCodec, Container, Rate, Target};
+use crate::encoding::Target;
 use crate::export::sound_bitrate;
 
 pub fn container_label(container: Container) -> Label {
@@ -51,10 +53,10 @@ pub fn speed_label(speed: EncodeSpeed) -> Label {
     }
 }
 
-pub fn rate_label(rate: Rate) -> Label {
+pub fn rate_label(rate: RateMode) -> Label {
     match rate {
-        Rate::Quality => tr!("animator.export.rate_quality"),
-        Rate::Bitrate => tr!("animator.export.rate_bitrate"),
+        RateMode::Quality => tr!("animator.export.rate_quality"),
+        RateMode::Bitrate => tr!("animator.export.rate_bitrate"),
     }
 }
 
@@ -65,10 +67,10 @@ pub fn target_label(target: Target) -> Label {
     }
 }
 
-pub fn audio_codec_label(codec: AudioCodec) -> Label {
-    Label::from(match codec {
-        AudioCodec::Wav => "WAV",
-        AudioCodec::Aac => "AAC (M4A)",
+pub fn sound_format_label(format: SoundFormat) -> Label {
+    Label::from(match format {
+        SoundFormat::Wav => "WAV",
+        SoundFormat::Aac => "AAC (M4A)",
     })
 }
 

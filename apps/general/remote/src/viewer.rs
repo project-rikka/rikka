@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rikka_app::prelude::*;
 use rikka_remote_link::Pin;
@@ -17,11 +16,6 @@ use crate::tokens;
 const FOLDER: &str = "remote-viewer";
 const HOSTS: &str = "hosts.json";
 const LIST: f32 = 520.0;
-const DEPARTING: &str = "departing";
-const DEPARTURE: Duration = match motion::COLLAPSE {
-    Curve::Tween { duration, .. } => duration.duration(),
-    Curve::Spring(_) => panic!("departure must be a tween"),
-};
 
 #[derive(State)]
 pub(crate) struct Viewer {
@@ -33,7 +27,7 @@ pub(crate) struct Viewer {
     live: Option<Live>,
     device: String,
     fullscreen: bool,
-    leaving: Vec<String>,
+    departed: Vec<Host>,
     departures: Departures,
 }
 
@@ -63,7 +57,7 @@ impl Viewer {
             live: None,
             device,
             fullscreen: false,
-            leaving: Vec::new(),
+            departed: Vec::new(),
             departures: Departures::default(),
         }
     }
@@ -87,12 +81,13 @@ impl Viewer {
             address,
             name: target.host,
             pin: None,
-            used: now(),
+            used: rikka_types::unix_seconds(),
         });
         self.open(host);
     }
 
     fn open(&mut self, host: Host) {
+        self.departed.clear();
         match host.pin {
             Some(pin) => spawn(tokens::token(pin), move |viewer: &mut Viewer, token| {
                 viewer.start(host.clone(), token);
@@ -142,7 +137,7 @@ impl Viewer {
         let signed_in = match &report {
             Report::SignedIn { token } => {
                 live.host.pin = seen;
-                live.host.used = now();
+                live.host.used = rikka_types::unix_seconds();
                 Some((live.host.clone(), token.clone()))
             }
             _ => None,
@@ -241,30 +236,28 @@ impl Viewer {
     }
 
     fn dismiss(&mut self, address: &str) {
-        if self.leaving.iter().any(|leaving| leaving == address) {
+        let Some(host) = self.hosts.forget(address) else {
             return;
+        };
+        if let Some(pin) = host.pin {
+            spawn(tokens::forget(pin), |_: &mut Viewer, (): ()| {});
         }
-        let address = address.to_owned();
-        self.leaving.push(address.clone());
-        after_keyed(
-            (DEPARTING, address.clone()),
-            DEPARTURE,
-            move |viewer: &mut Viewer| viewer.forget(&address),
-        );
+        self.save();
+        self.departed.push(host);
     }
 
-    fn is_leaving(&self, address: &str) -> bool {
-        self.leaving.iter().any(|leaving| leaving == address)
-    }
-
-    fn forget(&mut self, address: &str) {
-        self.leaving.retain(|leaving| leaving != address);
-        if let Some(host) = self.hosts.forget(address) {
-            if let Some(pin) = host.pin {
-                spawn(tokens::forget(pin), |_: &mut Viewer, (): ()| {});
-            }
-            self.save();
-        }
+    fn rows(&self) -> Vec<(&Host, bool)> {
+        let listed = self.hosts.list();
+        let departed = self
+            .departed
+            .iter()
+            .filter(|gone| listed.iter().all(|host| host.address != gone.address))
+            .map(|gone| (gone, false))
+            .collect::<Vec<_>>();
+        let mut rows: Vec<(&Host, bool)> = listed.into_iter().map(|host| (host, true)).collect();
+        rows.extend(departed);
+        rows.sort_by(|(one, _), (another, _)| one.listing_order(another));
+        rows
     }
 
     fn save(&mut self) {
@@ -286,12 +279,6 @@ impl std::fmt::Debug for Viewer {
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
-
 pub(crate) fn view(viewer: &Viewer) -> impl View {
     let stage = match &viewer.live {
         Some(live) => motion::through("session", live::view(live, viewer.fullscreen)),
@@ -305,6 +292,7 @@ pub(crate) fn view(viewer: &Viewer) -> impl View {
 
 fn hosts(viewer: &Viewer) -> impl View {
     let listed = viewer.hosts.list();
+    let rows = viewer.rows();
     let list = column! {
         text(tr!("remote.hosts.heading")).title();
         row! {
@@ -338,11 +326,7 @@ fn hosts(viewer: &Viewer) -> impl View {
             )
             .lead(Space::NORMAL)
             .fill_width();
-            column_of(
-                listed
-                    .iter()
-                    .map(|host| known(host, viewer.is_leaving(&host.address))),
-            )
+            column_of(rows.into_iter().map(|(host, shown)| known(host, shown)))
             .fill_width();
         }
         .fill_width();
@@ -360,7 +344,7 @@ fn hosts(viewer: &Viewer) -> impl View {
     .fill()
 }
 
-fn known(host: &Host, leaving: bool) -> Element {
+fn known(host: &Host, shown: bool) -> Element {
     let opened = host.clone();
     let forgotten = host.address.clone();
     let key = host.address.clone();
@@ -391,7 +375,7 @@ fn known(host: &Host, leaving: bool) -> Element {
     .gap(Space::NORMAL)
     .align_items(Align::Center)
     .fill_width();
-    collapsible((!leaving).then_some(row))
+    collapsible(shown.then_some(row))
         .lead(Space::NORMAL)
         .fill_width()
         .build()

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pixiv_account::{Account, Change, Enrollment, Observed, Stage, Step};
+use pixiv_account::{Account, Change, Enrollment, Observed, Step};
 use pixiv_api::{Address, Notification, Page, Work};
 use pixiv_client::Link;
 use rikka_app::prelude::*;
@@ -36,8 +36,7 @@ impl Pixiv {
             Change::Joined(key) => {
                 let enrolling = self.views.values().any(|view| {
                     view.signing
-                        .enrollment
-                        .as_ref()
+                        .enrollment()
                         .is_some_and(|enrollment| enrollment.key() == key)
                 });
                 if self.linked(&key).is_none() && !enrolling {
@@ -222,43 +221,18 @@ impl Pixiv {
     }
 
     fn open_enrollment(&mut self, enrollment: pixiv_api::Result<Enrollment>) {
-        let signing = &mut self.here_mut().signing;
-        signing.attempt += 1;
-        signing.checking = false;
-        signing.verifying.set(false);
-        signing.open.set(true);
-        let attempt = signing.attempt;
-        match enrollment {
-            Ok(enrollment) => {
-                let events = enrollment.session().events();
-                signing.enrollment = Some(enrollment);
-                signing.error.set(None);
-                signing.shown.changed();
-                if let Some(events) = events {
-                    stream_keyed(PORTAL, events, move |pixiv: &mut Pixiv, event: Event| {
-                        pixiv.portal_event(attempt, event);
-                    });
-                }
-            }
-            Err(error) => {
-                signing.enrollment = None;
-                signing.shown.changed();
-                signing.error.set(Some(error.to_string()));
-            }
+        let (attempt, events) = self.here_mut().signing.begin(enrollment);
+        if let Some(events) = events {
+            stream_keyed(PORTAL, events, move |pixiv: &mut Pixiv, event: Event| {
+                pixiv.portal_event(attempt, event);
+            });
         }
     }
 
     pub(crate) fn leave_sign_in(&mut self) {
         cancel(PORTAL);
         cancel(SIGN_IN);
-        let signing = &mut self.here_mut().signing;
-        signing.attempt += 1;
-        signing.enrollment = None;
-        signing.checking = false;
-        signing.open.set(false);
-        signing.verifying.set(false);
-        signing.error.set(None);
-        signing.shown.changed();
+        self.here_mut().signing.leave();
         if self.here_linked().is_some() && self.here().feeds.is_empty() {
             self.arrive();
         }
@@ -266,54 +240,30 @@ impl Pixiv {
 
     fn portal_event(&mut self, attempt: u64, event: Event) {
         skip_view();
-        if self.here().signing.attempt != attempt {
-            return;
-        }
-        let Some(enrollment) = self.here_mut().signing.enrollment.as_mut() else {
-            return;
-        };
-        match enrollment.observe(event) {
+        match self.here_mut().signing.observe(attempt, event) {
             Observed::Moved => self.check_enrollment(attempt),
             Observed::Quiet => {}
             Observed::Closed => {
                 cancel(PORTAL);
-                let signing = &mut self.here_mut().signing;
-                signing.enrollment = None;
-                signing.shown.changed();
-                signing
-                    .error
-                    .set(Some(tr!("pixiv.signing.page-closed").to_string()));
+                let message = tr!("pixiv.signing.page-closed").to_string();
+                self.here_mut().signing.close(message);
             }
         }
     }
 
     fn check_enrollment(&mut self, attempt: u64) {
         let language = self.language.clone();
-        let signing = &mut self.here_mut().signing;
-        let Some(enrollment) = signing.enrollment.as_mut() else {
-            return;
-        };
-        if signing.checking && enrollment.stage() == Stage::Fanbox {
-            return;
-        }
-        match enrollment.next(&language) {
-            Some(Step::Exchange(exchange)) => {
-                signing.verifying.set(true);
-                signing.shown.changed();
-                spawn_keyed(
-                    SIGN_IN,
-                    exchange,
-                    move |pixiv: &mut Pixiv, linked: pixiv_api::Result<Link>| {
-                        pixiv.exchanged(attempt, linked);
-                    },
-                );
-            }
+        match self.here_mut().signing.advance(&language) {
+            Some(Step::Exchange(exchange)) => spawn_keyed(
+                SIGN_IN,
+                exchange,
+                move |pixiv: &mut Pixiv, linked: pixiv_api::Result<Link>| {
+                    pixiv.exchanged(attempt, linked);
+                },
+            ),
             Some(Step::CheckFanbox(check)) => {
-                signing.checking = true;
                 spawn(check, move |pixiv: &mut Pixiv, signed: bool| {
-                    let signing = &mut pixiv.here_mut().signing;
-                    signing.checking = false;
-                    if signed && signing.attempt == attempt {
+                    if pixiv.here_mut().signing.checked(attempt, signed) {
                         pixiv.finish_sign_in();
                     }
                 });
@@ -323,33 +273,9 @@ impl Pixiv {
     }
 
     fn exchanged(&mut self, attempt: u64, linked: pixiv_api::Result<Link>) {
-        let key = {
-            let signing = &mut self.here_mut().signing;
-            if signing.attempt != attempt {
-                return;
-            }
-            signing.verifying.set(false);
-            signing.shown.changed();
-            let Some(enrollment) = signing.enrollment.as_mut() else {
-                return;
-            };
-            let committed = linked.and_then(|link| {
-                let key = enrollment.exchanged(&link)?;
-                Ok((key, link))
-            });
-            match committed {
-                Ok(committed) => {
-                    signing.error.set(None);
-                    committed
-                }
-                Err(error) => {
-                    enrollment.retry();
-                    signing.error.set(Some(error.to_string()));
-                    return;
-                }
-            }
+        let Some((key, link)) = self.here_mut().signing.exchanged(attempt, linked) else {
+            return;
         };
-        let (key, link) = key;
         self.here_mut().current.set(Some(key.clone()));
         self.saved.set(self.family.all());
         act_unscoped(move |pixiv: &mut Pixiv| {

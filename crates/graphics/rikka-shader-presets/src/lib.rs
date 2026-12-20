@@ -5,6 +5,8 @@ mod styles;
 
 pub use styles::layers;
 
+use std::sync::LazyLock;
+
 use rikka_shader_graph::{Error, Graph, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -45,10 +47,13 @@ impl Preset {
 
 const SETS: &[fn() -> Vec<Preset>] = &[classic::presets, games::presets, styles::presets];
 
-pub fn presets() -> Vec<Preset> {
-    SETS.iter().flat_map(|set| set()).collect()
+static PRESETS: LazyLock<Vec<Preset>> =
+    LazyLock::new(|| SETS.iter().flat_map(|set| set()).collect());
+
+pub fn presets() -> &'static [Preset] {
+    &PRESETS
 }
 
-pub fn preset(key: &str) -> Option<Preset> {
-    presets().into_iter().find(|preset| preset.key == key)
+pub fn preset(key: &str) -> Option<&'static Preset> {
+    presets().iter().find(|preset| preset.key == key)
 }

@@ -1,3 +1,14 @@
+use std::path::Path;
+
+/// The last component of `path` for display, or the whole path when it has none.
+#[must_use]
+pub fn display_file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
 #[must_use]
 pub fn numbered_name(name: &str, index: usize) -> String {
     with_stem(name, |stem| format!("{stem} ({index})"))
@@ -10,17 +21,14 @@ pub fn name_stem(name: &str) -> &str {
 
 #[must_use]
 pub fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
-    free(name, &taken)
-}
-
-fn free(name: &str, taken: &impl Fn(&str) -> bool) -> String {
-    if !taken(name) {
-        return name.to_owned();
-    }
-    (2..)
-        .map(|index| numbered_name(name, index))
+    numbered_names(name)
         .find(|candidate| !taken(candidate))
         .unwrap_or_else(|| name.to_owned())
+}
+
+/// `name`, then `name (2)`, `name (3)` and on, numbered before the extension.
+pub fn numbered_names(name: &str) -> impl Iterator<Item = String> + '_ {
+    std::iter::once(name.to_owned()).chain((2..).map(|index| numbered_name(name, index)))
 }
 
 #[must_use]

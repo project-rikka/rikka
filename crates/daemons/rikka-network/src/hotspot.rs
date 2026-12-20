@@ -1,3 +1,7 @@
+use std::fmt;
+
+use rikka_types::Redacted;
+
 use crate::device::DeviceId;
 use crate::error::{Error, Result};
 use crate::profile::dbus;
@@ -24,12 +28,23 @@ impl HotspotBand {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Hotspot {
     pub device: DeviceId,
     pub name: Ssid,
     pub passphrase: String,
     pub band: HotspotBand,
+}
+
+impl fmt::Debug for Hotspot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Hotspot")
+            .field("device", &self.device)
+            .field("name", &self.name)
+            .field("passphrase", &Redacted)
+            .field("band", &self.band)
+            .finish()
+    }
 }
 
 impl Hotspot {

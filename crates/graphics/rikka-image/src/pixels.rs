@@ -194,7 +194,7 @@ impl Sample for f32 {
 
     #[inline]
     fn luma(rgb: [f32; 3]) -> f32 {
-        0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+        srgb::luminance(rgb)
     }
 
     #[inline]

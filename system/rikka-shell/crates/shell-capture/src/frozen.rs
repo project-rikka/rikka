@@ -1,4 +1,6 @@
-use rikka_capture::{Region, Shot, ShotOptions, Source};
+use std::sync::Arc;
+
+use rikka_capture::{Region, Screen, Shot, ShotOptions, Source};
 use rikka_image::{ColorType, Filter, Image};
 use rikka_types::{Color, Rect, Size};
 use shell_kit::Placement;
@@ -18,7 +20,7 @@ pub struct Panel {
     pub(crate) bounds: Rect,
     pub width: u32,
     pub height: u32,
-    pub pixels: Vec<u8>,
+    pub pixels: Arc<[u8]>,
 }
 
 impl Panel {
@@ -73,16 +75,17 @@ impl Frozen {
         if places.is_empty() {
             return Err(Error::NoScreen);
         }
-        let panels = std::thread::scope(|scope| {
-            let captures: Vec<_> = places
-                .iter()
-                .map(|place| scope.spawn(move || capture(place, cursor)))
-                .collect();
-            captures
-                .into_iter()
-                .map(|capture| capture.join().unwrap_or(Err(Error::NoScreen)))
-                .collect::<Result<Vec<Panel>>>()
-        })?;
+        let sources: Vec<Source> = places.iter().map(source_of).collect();
+        let options = ShotOptions::default().cursor(cursor);
+        let shots = Shot::take_all(
+            &mut Screen::connect()?,
+            sources.iter().map(|source| (source, options)),
+        );
+        let panels = places
+            .iter()
+            .zip(shots)
+            .map(|(place, shot)| Ok(panel(place, shot?)))
+            .collect::<Result<Vec<Panel>>>()?;
         Ok(Frozen { panels })
     }
 
@@ -191,21 +194,23 @@ fn covered(panel: &Panel, region: Rect) -> f32 {
         .map_or(0.0, |part| part.width() * part.height())
 }
 
-fn capture(place: &Placement, cursor: bool) -> Result<Panel> {
-    let source = match place.name.is_empty() {
+fn source_of(place: &Placement) -> Source {
+    match place.name.is_empty() {
         true => Source::FirstOutput,
         false => Source::Output(place.name.clone()),
-    };
-    let shot = Shot::take(&source, ShotOptions::default().cursor(cursor))?;
+    }
+}
+
+fn panel(place: &Placement, shot: Shot) -> Panel {
     let size = match place.size.width >= 1.0 && place.size.height >= 1.0 {
         true => place.size,
         false => Size::new(shot.width as f32, shot.height as f32),
     };
-    Ok(Panel {
+    Panel {
         name: place.name.clone(),
         bounds: Rect::from_origin_size(place.position, size),
         width: shot.width,
         height: shot.height,
-        pixels: shot.pixels,
-    })
+        pixels: Arc::from(shot.pixels),
+    }
 }

@@ -48,7 +48,7 @@ impl Widget for Overlay {
         if shot.moving {
             ctx.request_frame();
         }
-        let theme = theme().clone();
+        let theme = theme();
         let draft = self.session.draft();
         let marks = self.session.marks();
         let layout = draft.as_ref().map_or(&self.layout, |draft| &draft.layout);

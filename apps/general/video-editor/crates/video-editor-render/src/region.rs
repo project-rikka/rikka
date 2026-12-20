@@ -60,7 +60,7 @@ pub(crate) fn filter(
         },
     };
     Some(Layer::Filter {
-        steps: stack.scaled(factor * camera),
+        steps: stack.scaled(factor * camera).into_owned(),
         mask,
         opacity,
     })

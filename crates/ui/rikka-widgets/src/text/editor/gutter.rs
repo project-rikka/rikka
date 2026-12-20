@@ -340,12 +340,12 @@ impl TextEditor {
         });
     }
 
-    pub(crate) fn gutter_line(&self, state: &TextEditorState, at: Point) -> Option<usize> {
+    pub(crate) fn gutter_line(&self, state: &mut TextEditorState, at: Point) -> Option<usize> {
         if !self.gutter || !self.on_gutter_press.is_set() {
             return None;
         }
         let template = state.template.as_ref()?;
-        let digit = digit_width(template);
+        let digit = state.digit.width(template);
         let editing = &state.editing;
         let frame = editing.frame;
         let room = frame.room;

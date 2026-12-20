@@ -1,3 +1,7 @@
+mod queue;
+
+pub use queue::{Entry, Queue, Status, report_steps};
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

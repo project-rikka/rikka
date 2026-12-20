@@ -183,9 +183,8 @@ impl Svg {
         if key == responsive.key {
             return Ok(self.tree.clone());
         }
-        let mut variants = responsive.variants.lock();
-        if let Some((_, tree)) = variants.iter().find(|(known, _)| *known == key) {
-            return Ok(tree.clone());
+        if let Some(tree) = responsive.variant(&key) {
+            return Ok(tree);
         }
         let budget = Budget::for_source(responsive.source.len());
         let scheme_asked = Cell::new(false);
@@ -205,11 +204,25 @@ impl Svg {
             Some((width, height)),
         )?;
         let tree = Arc::new(build(&dom, &sources)?);
+        let mut variants = responsive.variants.lock();
+        if let Some((_, known)) = variants.iter().find(|(known, _)| *known == key) {
+            return Ok(known.clone());
+        }
         if variants.len() == MAX_VARIANTS {
             variants.remove(0);
         }
         variants.push((key, tree.clone()));
         Ok(tree)
+    }
+}
+
+impl Responsive {
+    fn variant(&self, key: &[bool]) -> Option<Arc<Tree>> {
+        self.variants
+            .lock()
+            .iter()
+            .find(|(known, _)| known == key)
+            .map(|(_, tree)| tree.clone())
     }
 }
 

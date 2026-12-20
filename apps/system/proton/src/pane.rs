@@ -138,3 +138,24 @@ pub(crate) fn labelled(symbol: MaterialSymbol, label: impl Into<Label>) -> impl 
     .gap(Space::TIGHT)
     .align_items(Align::Center)
 }
+
+#[derive(Debug, Default)]
+pub(crate) struct Seeking(bool);
+
+impl Seeking {
+    pub(crate) fn begin(&mut self) {
+        self.0 = true;
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.0
+    }
+
+    pub(crate) fn end(&mut self) {
+        if !self.0 {
+            skip_view();
+            return;
+        }
+        self.0 = false;
+    }
+}

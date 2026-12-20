@@ -191,10 +191,3 @@ open = "View full size"
 [pixiv.preferences]
 reveal-adult = "Always show sensitive works"
 folder = "Choose the save folder"
-
-[pixiv.time]
-now = "just now"
-minutes = "{count}m ago"
-hours = "{count}h ago"
-days = "{count}d ago"
-date = "{month}/{day}/{year}"

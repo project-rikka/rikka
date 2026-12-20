@@ -5,8 +5,8 @@ use rikka_text_layout::{Align, Family, FontStyle, Numerals, Weight, Wrap};
 use crate::layouts::layout;
 use crate::shaping::TextShape;
 use crate::span::{TextSpan, no_spans};
-use crate::text::Text;
 use crate::text_layout::TextLayout;
+use rikka_types::Text;
 
 #[derive(Clone, Debug)]
 #[must_use]

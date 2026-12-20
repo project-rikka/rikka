@@ -14,7 +14,18 @@ use serde_json::{Map, Value};
 use crate::actor::ActorId;
 use crate::error::{Error, Result};
 
-const EVENT_TYPES: &[&str] = &[
+macro_rules! event_types {
+    ($($name:literal),+ $(,)?) => {
+        fn event_type(kind: &str) -> Option<&'static str> {
+            match kind {
+                $($name => Some($name),)+
+                _ => None,
+            }
+        }
+    };
+}
+
+event_types!(
     "actionsChange",
     "addonListChanged",
     "allocations",
@@ -93,7 +104,7 @@ const EVENT_TYPES: &[&str] = &[
     "textChange",
     "valueChange",
     "workerListChanged",
-];
+);
 
 pub trait Transport: Send + Sync + 'static {
     fn send(&self, packet: Value);
@@ -108,7 +119,7 @@ impl Transport for rikka_web::DevToolsConnection {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActorEvent {
     pub actor: ActorId,
-    pub kind: String,
+    pub kind: &'static str,
     pub packet: Value,
 }
 
@@ -280,10 +291,9 @@ impl Shared {
             return;
         };
         let kind = packet.get("type").and_then(Value::as_str);
-        if let Some(kind) = kind
-            && EVENT_TYPES.contains(&kind)
-        {
-            self.emit(from, kind.to_owned(), packet);
+        let event = kind.and_then(event_type);
+        if let Some(kind) = event {
+            self.emit(from, kind, packet);
             return;
         }
         let waiter = {
@@ -298,12 +308,14 @@ impl Shared {
             (Some(waiter), _) => {
                 let _ = waiter.send(reply(&from, packet));
             }
-            (None, Some(kind)) => self.emit(from, kind.to_owned(), packet),
+            (None, Some(kind)) => {
+                tracing::debug!(actor = %from, kind, "unknown devtools event");
+            }
             (None, None) => tracing::debug!(actor = %from, "devtools reply nobody waits for"),
         }
     }
 
-    fn emit(&self, actor: ActorId, kind: String, packet: Value) {
+    fn emit(&self, actor: ActorId, kind: &'static str, packet: Value) {
         let _ = self.events.unbounded_send(ActorEvent {
             actor,
             kind,

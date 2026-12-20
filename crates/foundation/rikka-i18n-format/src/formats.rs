@@ -100,7 +100,6 @@ impl Clock {
     }
 }
 
-/// Relative times switch to the next unit once a value reaches its limit.
 const RELATIVE_STEPS: [(RelativeUnit, f64, f64); 7] = [
     (RelativeUnit::Second, 1.0, 60.0),
     (RelativeUnit::Minute, 60.0, 60.0),

@@ -23,8 +23,6 @@ use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
 use rikka_types::CancelToken;
 
-use crate::wording::file_name;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FileKind {
     Figure,
@@ -418,7 +416,7 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
 
 impl Loader {
     fn reject(&mut self, path: &Path, rejection: Rejection) {
-        self.reject_file(file_name(path), rejection);
+        self.reject_file(rikka_format::display_file_name(path), rejection);
     }
 
     fn reject_model(&mut self, file: &ModelFile, rejection: Rejection) {
@@ -632,12 +630,12 @@ impl Loader {
             }),
             Motion::Wind(wind) => self.arrivals.push(Arrival::Wind(Arc::new(*wind))),
             Motion::Stage(record) => self.arrivals.push(Arrival::Placed {
-                file: file_name(path),
+                file: rikka_format::display_file_name(path),
                 kind: PropKind::Stage,
                 record,
             }),
             Motion::Item(record) => self.arrivals.push(Arrival::Placed {
-                file: file_name(path),
+                file: rikka_format::display_file_name(path),
                 kind: PropKind::Accessory,
                 record,
             }),
@@ -722,7 +720,7 @@ impl Loader {
                     length: probe.length,
                 },
                 Err(error) => Arrival::Rejected {
-                    file: file_name(&path),
+                    file: rikka_format::display_file_name(&path),
                     rejection: Rejection::Unreadable(error.into()),
                 },
             });
@@ -731,7 +729,7 @@ impl Loader {
             self.arrivals.push(match probe_media(&path) {
                 Ok(media) => Arrival::Media(media),
                 Err(error) => Arrival::Rejected {
-                    file: file_name(&path),
+                    file: rikka_format::display_file_name(&path),
                     rejection: Rejection::Unreadable(error),
                 },
             });

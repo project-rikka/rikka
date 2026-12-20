@@ -26,10 +26,10 @@ use crate::colors::Colors;
 use crate::new_image::NewImage;
 use crate::options::Options;
 use crate::panel::Panel;
+use crate::recent;
 use crate::session::{Dialog, EffectDialog, Kind, LastEffect, SaveChoices, SaveOptions};
 use crate::tab::{Report, Tab, TabEvent};
 use crate::tool::Tool;
-use crate::{recent, wording};
 
 pub(crate) use closing::UnsavedPrompt;
 
@@ -296,7 +296,7 @@ impl Paint {
             TabEvent::Copied { path } => {
                 self.notice = Some(tr!(
                     "paint.save.copied",
-                    name = &wording::file_name(&path),
+                    name = &rikka_format::display_file_name(&path),
                     document = &document
                 ));
                 self.resolve_unsaved_prompt(tab, false);

@@ -16,7 +16,7 @@ mod vocabulary;
 pub use framing::{Framing, LONGEST};
 pub use masking::{MaskOrder, MaskShape};
 pub use measure::{Statistics, sample_line};
-pub use offering::{KIT, functions, offering};
+pub use offering::{KIT, functions};
 pub use order::{
     AdjustStep, Area, BrushOrder, Change, Cropping, DrawKind, DrawOrder, Filling, FloodOrder,
     GradientOrder, Grid, HistoryOrder, LayerLook, LayerRef, LayerStep, MarkOrder, MeasureOrder,

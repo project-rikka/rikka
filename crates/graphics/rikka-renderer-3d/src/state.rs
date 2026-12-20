@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Weak};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -97,8 +98,16 @@ pub(crate) struct Renderer3dState {
     warmed_rays: Warmup,
     warmed_traced_shading: bool,
     warmed_overlays: bool,
+    clipping: bool,
     watched: FxHashMap<u64, FxHashSet<PipelineKey>>,
+    programs: Vec<TrackedProgram>,
     pub(crate) rays: Option<RayScene>,
+}
+
+struct TrackedProgram {
+    generation: u64,
+    program: Weak<Program>,
+    shaders: Vec<u64>,
 }
 
 impl Renderer3dState {
@@ -129,7 +138,9 @@ impl Renderer3dState {
             warmed_rays: Warmup::default(),
             warmed_traced_shading: false,
             warmed_overlays: false,
+            clipping: false,
             watched: FxHashMap::default(),
+            programs: Vec::new(),
             rays: match device.ray_tracing() {
                 Some(_) => Some(RayScene::new(device.clone())?),
                 None => None,
@@ -189,6 +200,9 @@ impl Renderer3dState {
     pub(crate) fn precompile_for(&mut self, frame: &Frame) {
         if !frame.overlays.is_empty() {
             self.precompile_overlays();
+        }
+        if frame.editor.clips() && !self.clipping {
+            self.precompile_clipping();
         }
         let Some(look) = &frame.look else {
             return self.precompile_fluid(frame);
@@ -362,6 +376,7 @@ impl Renderer3dState {
         if let Some(desc) = self.materials.describe(id) {
             let (template, program) = (desc.template.clone(), Arc::clone(&desc.program));
             let state = desc.state;
+            let used = (desc.state, desc.hull, features::of(desc));
             if self.rays.is_some() && program.deforms {
                 self.pipelines
                     .prepare_material_kernel(program.shader(Variant::Hook));
@@ -369,10 +384,11 @@ impl Renderer3dState {
             if self.warmed_overlays {
                 let occluder = recipes::occluder(&self.builtin, &program, state);
                 self.pipelines.prepare(&occluder);
+                self.prepare_clipped(std::slice::from_ref(&occluder));
             }
-            let recipes =
-                self.recipes_for(&program, &[(desc.state, desc.hull, features::of(desc))]);
+            let recipes = self.recipes_for(&program, &[used]);
             self.watch(&template, &program, &recipes);
+            self.prepare_clipped(&recipes);
         }
         Ok(id)
     }
@@ -382,9 +398,11 @@ impl Renderer3dState {
             return;
         }
         self.views.push(view);
-        for recipe in recipes::view_wide(&self.builtin, view) {
-            self.pipelines.prepare(&recipe);
+        let view_wide = recipes::view_wide(&self.builtin, view);
+        for recipe in &view_wide {
+            self.pipelines.prepare(recipe);
         }
+        self.prepare_clipped(&view_wide);
         let used: Vec<_> = self
             .materials
             .descs()
@@ -396,7 +414,69 @@ impl Renderer3dState {
         for (template, program, uses) in used {
             let recipes = self.recipes_for(&program, &uses);
             self.watch(&template, &program, &recipes);
+            self.prepare_clipped(&recipes);
         }
+    }
+
+    fn precompile_clipping(&mut self) {
+        self.clipping = true;
+        let mut recipes: Vec<Recipe> = self
+            .views
+            .iter()
+            .flat_map(|view| recipes::view_wide(&self.builtin, *view))
+            .collect();
+        for desc in self.materials.descs() {
+            let used = (desc.state, desc.hull, features::of(desc));
+            for view in &self.views {
+                recipes.extend(recipes::material(&self.builtin, &desc.program, used, *view));
+            }
+            if self.warmed_overlays {
+                recipes.push(recipes::occluder(&self.builtin, &desc.program, desc.state));
+            }
+        }
+        if self.warmed_overlays {
+            recipes.extend(recipes::overlays(&self.builtin));
+        }
+        self.prepare_clipped(&recipes);
+    }
+
+    fn prepare_clipped(&mut self, recipes: &[Recipe]) {
+        if !self.clipping {
+            return;
+        }
+        for recipe in recipes.iter().filter(|recipe| recipe.clips) {
+            let clipped = recipe.clipped(&self.builtin.clip_frag);
+            self.pipelines.prepare(&clipped);
+        }
+    }
+
+    pub(crate) fn sweep_pipelines(&mut self) -> Vec<Box<dyn Any + Send>> {
+        if self
+            .programs
+            .iter()
+            .all(|tracked| tracked.program.strong_count() > 0)
+        {
+            return Vec::new();
+        }
+        let (live, dead): (Vec<TrackedProgram>, Vec<TrackedProgram>) =
+            std::mem::take(&mut self.programs)
+                .into_iter()
+                .partition(|tracked| tracked.program.strong_count() > 0);
+        self.programs = live;
+        let kept: FxHashSet<u64> = self
+            .programs
+            .iter()
+            .flat_map(|tracked| tracked.shaders.iter().copied())
+            .collect();
+        let gone: FxHashSet<u64> = dead
+            .iter()
+            .flat_map(|tracked| tracked.shaders.iter().copied())
+            .filter(|hash| !kept.contains(hash))
+            .collect();
+        for tracked in &dead {
+            self.watched.remove(&tracked.generation);
+        }
+        self.pipelines.evict(&gone)
     }
 
     pub(crate) fn create_effect(&mut self, effect: &Effect) -> Result<EffectId> {
@@ -436,15 +516,9 @@ impl Renderer3dState {
         for reload in self.materials.reloads() {
             let recipes = self.recipes_for(&reload.program, &reload.uses);
             self.watch(&reload.template, &reload.program, &recipes);
+            self.prepare_clipped(&recipes);
             if recipes.iter().all(|recipe| self.pipelines.ready(recipe)) {
                 self.materials.adopt(&reload, after, &texture_slot)?;
-                let live: FxHashSet<u64> = self
-                    .materials
-                    .descs()
-                    .map(|desc| desc.program.generation)
-                    .collect();
-                self.watched
-                    .retain(|generation, _| live.contains(generation));
             }
         }
         self.materials.resolve(frame, after, texture_slot)?;
@@ -496,6 +570,13 @@ impl Renderer3dState {
     }
 
     fn watch(&mut self, template: &MaterialTemplate, program: &Arc<Program>, recipes: &[Recipe]) {
+        if !self.watched.contains_key(&program.generation) {
+            self.programs.push(TrackedProgram {
+                generation: program.generation,
+                program: Arc::downgrade(program),
+                shaders: program.shaders().iter().map(MaterialShader::hash).collect(),
+            });
+        }
         let watched = self.watched.entry(program.generation).or_default();
         let fresh: Vec<&Recipe> = recipes
             .iter()
@@ -540,17 +621,18 @@ impl Renderer3dState {
             return;
         }
         self.warmed_overlays = true;
-        for recipe in recipes::overlays(&self.builtin) {
-            self.pipelines.prepare(&recipe);
-        }
-        let occluders: Vec<Recipe> = self
-            .materials
-            .descs()
-            .map(|desc| recipes::occluder(&self.builtin, &desc.program, desc.state))
+        let recipes: Vec<Recipe> = recipes::overlays(&self.builtin)
+            .into_iter()
+            .chain(
+                self.materials
+                    .descs()
+                    .map(|desc| recipes::occluder(&self.builtin, &desc.program, desc.state)),
+            )
             .collect();
-        for recipe in occluders {
-            self.pipelines.prepare(&recipe);
+        for recipe in &recipes {
+            self.pipelines.prepare(recipe);
         }
+        self.prepare_clipped(&recipes);
     }
 
     pub(crate) fn flush(&mut self, ctx: &mut GpuFrameCtx<'_>) -> Result<()> {

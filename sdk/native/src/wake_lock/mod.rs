@@ -12,7 +12,6 @@ use self::unix::Hold;
 #[cfg(windows)]
 use self::windows::Hold;
 
-/// What a wake lock keeps awake.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wake {
     Display,
@@ -27,8 +26,6 @@ enum State {
     Released,
 }
 
-/// Keeps the display or computer awake until released. The system is asked on a thread of its
-/// own, so taking one never blocks the caller.
 #[derive(Debug)]
 pub(crate) struct WakeLock {
     state: Arc<Mutex<State>>,

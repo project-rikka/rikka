@@ -10,10 +10,8 @@ use windows::core::PWSTR;
 
 use super::Wake;
 
-/// `POWER_REQUEST_CONTEXT_VERSION` of `minwinbase.h`.
 const POWER_REQUEST_CONTEXT_VERSION: u32 = 0;
 
-/// A power request set while held and cleared when dropped.
 #[derive(Debug)]
 pub(super) struct Hold {
     request: HANDLE,

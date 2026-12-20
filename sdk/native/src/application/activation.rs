@@ -96,7 +96,6 @@ impl Activation {
     }
 }
 
-/// The running application as an activation callback sees it.
 #[derive(Debug)]
 pub(crate) struct RunningApp {
     windows: Vec<Arc<Window>>,

@@ -13,7 +13,8 @@ use rikka_types::Source;
 pub use handle::LoadHandle;
 pub use request::LoadRequest;
 
-use crate::budget::Budget;
+use crate::budget::{Budget, Reservation};
+use crate::error::Error;
 use handle::{Decoded, JobState};
 use task::Task;
 
@@ -72,17 +73,26 @@ impl ImageLoader {
         &self.budget
     }
 
-    fn spawn_worker(&self) {
+    fn spawn_worker(&self) -> Result<(), Stalled> {
         let mut workers = self.workers.lock();
         if workers.len() == self.limit {
-            return;
+            return Ok(());
         }
         let shared = Arc::clone(&self.shared);
-        let worker = std::thread::Builder::new()
+        match std::thread::Builder::new()
             .name(format!("rikka-image-{}", workers.len()))
             .spawn(move || run_worker(&shared))
-            .expect("failed to spawn image loader thread");
-        workers.push(worker);
+        {
+            Ok(worker) => {
+                workers.push(worker);
+                Ok(())
+            }
+            Err(error) if workers.is_empty() => Err(Stalled(error)),
+            Err(error) => {
+                tracing::warn!("failed to spawn image loader thread: {error}");
+                Ok(())
+            }
+        }
     }
 
     pub fn read<'a>(&self, source: impl Into<Source<'a>>) -> LoadRequest<'_> {
@@ -142,11 +152,36 @@ fn submit(loader: &ImageLoader, task: Task) -> LoadHandle {
 
     if waiting {
         loader.shared.ready.notify_one();
-    } else {
-        loader.spawn_worker();
+    } else if let Err(Stalled(error)) = loader.spawn_worker() {
+        fail(loader, &state, error);
     }
 
     LoadHandle::new(receiver, state)
+}
+
+struct Stalled(std::io::Error);
+
+fn fail(loader: &ImageLoader, state: &Arc<JobState>, error: std::io::Error) {
+    let mut queue = loader.shared.queue.lock();
+    let Some(position) = queue
+        .jobs
+        .iter()
+        .position(|job| Arc::ptr_eq(&job.delivery.state, state))
+    else {
+        return;
+    };
+    let job = queue.jobs.remove(position);
+    drop(queue);
+    if let Some(Job { delivery, .. }) = job {
+        delivery
+            .result
+            .send(Decoded {
+                image: Err(Error::Io(error)),
+                follows_scheme: false,
+                reservation: Reservation::empty(),
+            })
+            .ok();
+    }
 }
 
 #[derive(Debug, Default)]

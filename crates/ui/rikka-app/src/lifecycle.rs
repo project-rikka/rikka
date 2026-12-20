@@ -70,7 +70,6 @@ impl Lifetime {
         self.awaiting_until = None;
     }
 
-    /// Whether the loop ends now: the program quit, or it has no window and may not stay.
     pub(crate) fn ends(&mut self, windowless: bool, now: Instant) -> bool {
         QUITTING.replace(false) || (windowless && self.ends_windowless(now))
     }

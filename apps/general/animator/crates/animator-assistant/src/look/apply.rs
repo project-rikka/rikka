@@ -13,6 +13,7 @@ use rikka_shader_graph::{
 use rikka_slang::ParameterKind;
 
 use crate::argument_error::ArgumentError;
+use crate::look::parse::graph_name;
 use crate::look::request::{
     Assigned, Given, GraphEdits, GraphOp, KeyTarget, LookKeys, LookReset, MaterialEdits, NodeRef,
     Plug, SlotPick, SlotRef, StarterKind,
@@ -42,14 +43,6 @@ fn at_edit(edit: usize) -> impl Fn(ArgumentError) -> ArgumentError {
     move |error| ArgumentError::AtEdit {
         edit,
         source: Box::new(error),
-    }
-}
-
-fn graph_name(graph: &GraphRef) -> String {
-    match graph {
-        GraphRef::World => "world".to_owned(),
-        GraphRef::Composite => "composite".to_owned(),
-        GraphRef::Material(key) => format!("material:{key}"),
     }
 }
 

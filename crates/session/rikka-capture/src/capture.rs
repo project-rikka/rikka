@@ -7,17 +7,20 @@ use crate::frames::{CaptureEvent, FrameFailure, Frames};
 use crate::screen::Screen;
 use crate::source::{Region, Source};
 
-const CONSTRAINT_RETRIES: usize = 3;
+pub(crate) const CONSTRAINT_RETRIES: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Frame {
+pub(crate) enum Frame {
     Drawn,
     ConstraintsChanged,
-    Nothing,
 }
 
 pub struct Capturer {
     screen: Screen,
+    session: Session,
+}
+
+pub(crate) struct Session {
     frames: Frames,
     buffer: Option<CaptureBuffer>,
     generation: u64,
@@ -28,44 +31,22 @@ impl Capturer {
     pub fn open(mut screen: Screen, source: &Source, cursor: bool) -> Result<Self> {
         let mut frames = screen.frames(source, cursor)?;
         screen.negotiate(&mut frames)?;
-
         Ok(Self {
             screen,
-            frames,
-            buffer: None,
-            generation: 0,
-            region: None,
+            session: Session::new(frames),
         })
     }
 
     pub fn crop(&mut self, region: Option<Region>) -> Result<()> {
-        let (width, height) = self.source_size();
-        if let Some(region) = region
-            && !region.fits(width, height)
-        {
-            return Err(Error::Region {
-                x: region.x,
-                y: region.y,
-                width: region.width,
-                height: region.height,
-                source_width: width,
-                source_height: height,
-            });
-        }
-        self.region = region;
-        Ok(())
+        self.session.crop(region)
     }
 
     pub fn source_size(&self) -> (u32, u32) {
-        let constraints = self.frames.constraints();
-        (constraints.width, constraints.height)
+        self.session.source_size()
     }
 
     pub fn frame_size(&self) -> (u32, u32) {
-        match self.region {
-            Some(region) => (region.width, region.height),
-            None => self.source_size(),
-        }
+        self.session.frame_size()
     }
 
     pub fn capture_into(&mut self, out: &mut Vec<u8>) -> Result<(u32, u32)> {
@@ -90,23 +71,130 @@ impl Capturer {
 
     pub fn take_before(&mut self, deadline: Option<Instant>) -> Result<Option<CapturedFrame<'_>>> {
         let mut drawn = false;
-        for _ in 0..CONSTRAINT_RETRIES {
-            self.reallocate()?;
-            match self.one_frame(deadline)? {
-                Frame::Drawn => {
-                    drawn = true;
-                    break;
+        'attempts: for _ in 0..CONSTRAINT_RETRIES {
+            self.session.request(&mut self.screen)?;
+            loop {
+                if !self.screen.dispatch(deadline)? {
+                    self.session.cancel();
+                    return Ok(None);
                 }
-                Frame::Nothing => return Ok(None),
-                Frame::ConstraintsChanged => continue,
+                match self.session.settle()? {
+                    Some(Frame::Drawn) => {
+                        drawn = true;
+                        break 'attempts;
+                    }
+                    Some(Frame::ConstraintsChanged) => continue 'attempts,
+                    None => {}
+                }
             }
         }
         match drawn {
-            true => Ok(self.take_frame()),
+            true => Ok(self.session.take_frame()),
             false => Err(Error::Failed(
                 "capture session kept renegotiating buffer constraints",
             )),
         }
+    }
+}
+
+impl Session {
+    pub(crate) fn new(frames: Frames) -> Self {
+        Self {
+            frames,
+            buffer: None,
+            generation: 0,
+            region: None,
+        }
+    }
+
+    pub(crate) fn frames(&self) -> &Frames {
+        &self.frames
+    }
+
+    pub(crate) fn accept_constraints(&mut self) {
+        self.frames.events();
+    }
+
+    pub(crate) fn crop(&mut self, region: Option<Region>) -> Result<()> {
+        let (width, height) = self.source_size();
+        if let Some(region) = region
+            && !region.fits(width, height)
+        {
+            return Err(Error::Region {
+                x: region.x,
+                y: region.y,
+                width: region.width,
+                height: region.height,
+                source_width: width,
+                source_height: height,
+            });
+        }
+        self.region = region;
+        Ok(())
+    }
+
+    pub(crate) fn source_size(&self) -> (u32, u32) {
+        let constraints = self.frames.constraints();
+        (constraints.width, constraints.height)
+    }
+
+    pub(crate) fn frame_size(&self) -> (u32, u32) {
+        match self.region {
+            Some(region) => (region.width, region.height),
+            None => self.source_size(),
+        }
+    }
+
+    pub(crate) fn request(&mut self, screen: &mut Screen) -> Result<()> {
+        self.reallocate(screen)?;
+        let buffer = self
+            .buffer
+            .as_ref()
+            .ok_or(Error::Failed("no capture buffer allocated"))?;
+        self.frames.capture(buffer)
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        self.frames.cancel();
+    }
+
+    pub(crate) fn settle(&mut self) -> Result<Option<Frame>> {
+        let mut drawn = false;
+        let mut restated = false;
+        let mut failed = None;
+        for event in self.frames.events() {
+            match event {
+                CaptureEvent::Ready(_) => drawn = true,
+                CaptureEvent::Failed(FrameFailure::BufferConstraints)
+                | CaptureEvent::ConstraintsChanged => {
+                    restated = true;
+                }
+                CaptureEvent::Failed(FrameFailure::Stopped) | CaptureEvent::Stopped => {
+                    failed = Some(Error::Stopped);
+                }
+                CaptureEvent::Failed(FrameFailure::Unknown) => {
+                    failed = Some(Error::Failed("compositor failed to render frame"));
+                }
+            }
+        }
+        if let Some(failure) = failed {
+            self.frames.cancel();
+            return Err(failure);
+        }
+        if drawn {
+            return Ok(Some(Frame::Drawn));
+        }
+        if restated {
+            self.frames.cancel();
+            return Ok(Some(Frame::ConstraintsChanged));
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn rgba_into(&self, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+        let frame = self.take_frame()?;
+        copy_rgba(&frame, out);
+        Some((frame.width, frame.height))
     }
 
     fn take_frame(&self) -> Option<CapturedFrame<'_>> {
@@ -131,51 +219,7 @@ impl Capturer {
         })
     }
 
-    fn one_frame(&mut self, deadline: Option<Instant>) -> Result<Frame> {
-        let buffer = self
-            .buffer
-            .as_ref()
-            .ok_or(Error::Failed("no capture buffer allocated"))?;
-        self.frames.capture(buffer)?;
-
-        loop {
-            if !self.screen.dispatch(deadline)? {
-                self.frames.cancel();
-                return Ok(Frame::Nothing);
-            }
-            let mut drawn = false;
-            let mut restated = false;
-            let mut failed = None;
-            for event in self.frames.events() {
-                match event {
-                    CaptureEvent::Ready(_) => drawn = true,
-                    CaptureEvent::Failed(FrameFailure::BufferConstraints)
-                    | CaptureEvent::ConstraintsChanged => {
-                        restated = true;
-                    }
-                    CaptureEvent::Failed(FrameFailure::Stopped) | CaptureEvent::Stopped => {
-                        failed = Some(Error::Stopped);
-                    }
-                    CaptureEvent::Failed(FrameFailure::Unknown) => {
-                        failed = Some(Error::Failed("compositor failed to render frame"));
-                    }
-                }
-            }
-            if let Some(failure) = failed {
-                self.frames.cancel();
-                return Err(failure);
-            }
-            if drawn {
-                return Ok(Frame::Drawn);
-            }
-            if restated {
-                self.frames.cancel();
-                return Ok(Frame::ConstraintsChanged);
-            }
-        }
-    }
-
-    fn reallocate(&mut self) -> Result<()> {
+    fn reallocate(&mut self, screen: &mut Screen) -> Result<()> {
         let constraints = self.frames.constraints();
         if self.buffer.is_some() && self.generation == constraints.generation {
             return Ok(());
@@ -186,11 +230,7 @@ impl Capturer {
         let format = constraints.best_shm().ok_or(Error::NoFormat)?;
 
         self.buffer = None;
-        self.buffer = Some(self.screen.shm_buffer(
-            format,
-            constraints.width,
-            constraints.height,
-        )?);
+        self.buffer = Some(screen.shm_buffer(format, constraints.width, constraints.height)?);
         self.generation = constraints.generation;
         if let Some(region) = self.region
             && !region.fits(constraints.width, constraints.height)

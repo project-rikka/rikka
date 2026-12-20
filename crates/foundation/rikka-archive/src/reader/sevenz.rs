@@ -1,5 +1,6 @@
 use std::io::{Read, Seek};
 
+use rikka_parallel::Threads;
 use sevenz_rust2::{Archive as SevenZArchive, BlockDecoder, EncoderMethod};
 
 use crate::compression::Compression;
@@ -10,7 +11,6 @@ use crate::password::Password;
 use crate::path;
 use crate::reader::verify::{CrcReader, Integrity};
 use crate::reader::{EntrySink, ReaderBackend};
-use crate::threads;
 
 #[derive(Clone, Copy)]
 struct BlockCoding {
@@ -62,7 +62,7 @@ impl<R: Read + Seek> SevenZReader<R> {
             source,
             coding,
             entries,
-            threads: threads::available(),
+            threads: u32::try_from(Threads::available().get()).unwrap_or(u32::MAX),
         })
     }
 }

@@ -14,7 +14,6 @@ const FALLBACK: &str = "en";
 
 static CATALOGS: Mutex<Vec<Catalog>> = Mutex::new(Vec::new());
 
-/// Adds a catalog the program carries; a broken one is the program's mistake.
 pub(crate) fn add_catalog(name: &str, text: &str) {
     let catalog = Catalog::parse(name, text)
         .unwrap_or_else(|error| violation(format!("invalid catalog {name}: {error}")));
@@ -22,7 +21,6 @@ pub(crate) fn add_catalog(name: &str, text: &str) {
     install();
 }
 
-/// Adds the catalogs of a folder; files there may be broken, which is logged.
 pub(crate) fn add_catalog_folder(path: &str) {
     let report = rikka_i18n::load_dir(path);
     report.warn();
@@ -30,7 +28,6 @@ pub(crate) fn add_catalog_folder(path: &str) {
     install();
 }
 
-/// The application's catalogs, formatting arguments in its language.
 pub(crate) fn builder() -> I18nBuilder {
     CATALOGS
         .lock()
@@ -47,7 +44,6 @@ fn install() {
     }
 }
 
-/// Named message arguments, owned until a message is formatted with them.
 #[derive(Debug, Default)]
 pub(crate) struct MessageArgs {
     entries: Vec<(String, Argument)>,
@@ -91,7 +87,6 @@ impl MessageArgs {
     }
 }
 
-/// Items joined into one phrase in the application's language.
 #[derive(Debug, Default)]
 pub(crate) struct TextList {
     items: Vec<String>,
@@ -112,7 +107,6 @@ impl TextList {
     }
 }
 
-/// The calling thread's formats of the application's language.
 pub(crate) fn formats() -> Rc<Formats> {
     let tag = rikka_i18n::current_locale().to_string();
     Formats::shared(&tag)

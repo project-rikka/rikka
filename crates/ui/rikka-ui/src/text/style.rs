@@ -1,4 +1,4 @@
-use rikka_text::{Align as TextAlign, Family, FontStyle, Numerals, Weight, Wrap};
+use rikka_text::{Align as TextAlign, Family, FontStyle, Numerals, Text, Weight, Wrap};
 use rikka_theme::Theme;
 use rikka_types::Color;
 
@@ -96,11 +96,11 @@ impl TextStyle {
         self.color.resolve(theme, env)
     }
 
-    pub fn run(&self, content: impl Into<std::sync::Arc<str>>) -> TextRun {
+    pub fn run(&self, content: impl Into<Text>) -> TextRun {
         self.run_in(content, &ambient::env())
     }
 
-    pub fn run_in(&self, content: impl Into<std::sync::Arc<str>>, env: &Env) -> TextRun {
+    pub fn run_in(&self, content: impl Into<Text>, env: &Env) -> TextRun {
         let size = self.font_size(env);
         let mut run = TextRun::new(content, size);
         if let Some(line_height) = self.line_height {

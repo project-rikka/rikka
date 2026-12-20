@@ -14,7 +14,6 @@ use twitter_core::{Entry, NotificationKind, NotificationTab, Patch, Tweet, Tweet
 use super::{Twitter, XView};
 use crate::chats::{self, Phase};
 use crate::desk::{destination_label, framed};
-use crate::format;
 use crate::navigation::{Destination, Link, Route};
 
 pub(crate) static SERVICE: Service = Service {
@@ -53,7 +52,7 @@ fn kept_from(account: &str, tweet: &Tweet) -> Saved {
     Saved {
         service: SERVICE.slug.to_owned(),
         address: tweet_address(account, tweet.id),
-        title: format::excerpt(tweet.text.text(), EXCERPT),
+        title: rikka_format::truncate(tweet.text.text(), EXCERPT).into_owned(),
         detail: format!("{} @{}", tweet.author.name, tweet.author.handle),
         picture: picture_of(&tweet.author),
         at: millis(tweet),
@@ -217,7 +216,9 @@ impl Twitter {
                         body: notification
                             .tweets
                             .first()
-                            .map(|tweet| format::excerpt(tweet.text.text(), EXCERPT))
+                            .map(|tweet| {
+                                rikka_format::truncate(tweet.text.text(), EXCERPT).into_owned()
+                            })
                             .unwrap_or_default(),
                         picture: notification.users.first().and_then(|user| picture_of(user)),
                         at: notification.at.map_or(0, |at| at.as_millisecond()),

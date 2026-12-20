@@ -1,9 +1,14 @@
 use std::ffi::OsStr;
+use std::fs::File;
+use std::io::Read as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use sha2::{Digest, Sha256};
+
+const HASH_CHUNK: usize = 1 << 20;
 
 const WITHHELD_VARIABLES: [&str; 6] = [
     "LD_LIBRARY_PATH",
@@ -176,4 +181,38 @@ pub(crate) fn create_parent(path: &Path) -> Result<()> {
         return Ok(());
     };
     create_dir(parent)
+}
+
+pub(crate) fn entries(folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = std::fs::read_dir(folder)
+        .with_context(|| format!("failed to list {}", folder.display()))?
+        .map(|entry| {
+            entry
+                .map(|entry| entry.path())
+                .with_context(|| format!("failed to list {}", folder.display()))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    entries.sort();
+    Ok(entries)
+}
+
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    rikka_types::hex::encode(Sha256::digest(bytes))
+}
+
+pub(crate) fn sha256_file(path: &Path) -> Result<String> {
+    let mut file =
+        File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let mut digest = Sha256::new();
+    let mut chunk = vec![0; HASH_CHUNK];
+    loop {
+        let read = file
+            .read(&mut chunk)
+            .with_context(|| format!("failed to read {}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&chunk[..read]);
+    }
+    Ok(rikka_types::hex::encode(digest.finalize()))
 }

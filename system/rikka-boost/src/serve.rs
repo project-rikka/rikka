@@ -1,10 +1,12 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_io::Timer;
-use futures_channel::mpsc::{self, UnboundedSender};
+use futures_channel::mpsc::{self, Sender};
 use futures_util::StreamExt as _;
 use futures_util::future::{Either, select};
 use rikka_boost::service::{MAX_HOLD, OBJECT, SERVICE};
+use rikka_sync::Mutex;
 use zbus::connection::Builder;
 use zbus::interface;
 
@@ -12,24 +14,42 @@ use crate::clocks::Clocks;
 use crate::error::{Error, Result};
 
 struct Boost {
-    holds: UnboundedSender<Duration>,
+    wanted: Arc<Mutex<Option<Instant>>>,
+    wake: Sender<()>,
 }
 
 #[interface(name = "os.rikka.Boost1")]
 impl Boost {
-    fn hold(&self, milliseconds: u32) {
+    fn hold(&mut self, milliseconds: u32) {
         let duration = Duration::from_millis(milliseconds.into()).min(MAX_HOLD);
-        self.holds
-            .unbounded_send(duration)
-            .expect("the clock loop outlives the D-Bus connection");
+        if duration.is_zero() {
+            return;
+        }
+        let at = Instant::now() + duration;
+        {
+            let mut wanted = self.wanted.lock();
+            *wanted = Some(wanted.map_or(at, |wanted| wanted.max(at)));
+        }
+        if let Err(error) = self.wake.try_send(())
+            && error.is_disconnected()
+        {
+            eprintln!("the clock loop stopped: {error}");
+        }
     }
 }
 
 pub(crate) async fn run(mut clocks: Clocks) -> Result<()> {
-    let (sender, mut holds) = mpsc::unbounded();
+    let wanted = Arc::new(Mutex::new(None));
+    let (wake, mut woken) = mpsc::channel(0);
     let _connection = Builder::system()
         .name(SERVICE)
-        .serve_at(OBJECT, Boost { holds: sender })
+        .serve_at(
+            OBJECT,
+            Boost {
+                wanted: Arc::clone(&wanted),
+                wake,
+            },
+        )
         .build()
         .await
         .map_err(Error::Serve)?;
@@ -40,10 +60,11 @@ pub(crate) async fn run(mut clocks: Clocks) -> Result<()> {
             Some(at) => Timer::at(at),
             None => Timer::never(),
         };
-        match select(holds.next(), expiry).await {
-            Either::Left((Some(duration), _)) if duration.is_zero() => {}
-            Either::Left((Some(duration), _)) => {
-                let at = Instant::now() + duration;
+        match select(woken.next(), expiry).await {
+            Either::Left((Some(()), _)) => {
+                let Some(at) = wanted.lock().take() else {
+                    continue;
+                };
                 if expires_at.is_none() {
                     clocks.raise();
                 }

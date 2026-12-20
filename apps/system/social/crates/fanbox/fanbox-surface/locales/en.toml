@@ -108,10 +108,3 @@ browser = "Open in browser"
 
 [fanbox.viewer]
 open = "View full size"
-
-[fanbox.time]
-now = "just now"
-minutes = "{count}m ago"
-hours = "{count}h ago"
-days = "{count}d ago"
-date = "{month}/{day}/{year}"

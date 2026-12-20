@@ -33,7 +33,12 @@ impl<'a> Recipe<'a> {
     }
 
     pub(crate) fn optics(&self) -> Optics {
-        let mut list = PassList::default();
+        self.optics_in(Vec::new())
+    }
+
+    pub(crate) fn optics_in(&self, mut passes: Vec<BackdropPass>) -> Optics {
+        passes.clear();
+        let mut list = PassList { passes };
         let size = self.shape.rect.size;
         self.effect.passes(size, &mut list);
         let softened = spread_of(&list.passes);

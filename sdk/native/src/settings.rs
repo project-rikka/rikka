@@ -16,7 +16,6 @@ type Listener = Arc<Closure<ffi::SettingFn, AnyThread>>;
 
 static LISTENER: Mutex<Option<Listener>> = Mutex::new(None);
 
-/// An application's settings over the session's settings host, or local files without one.
 #[derive(Debug)]
 pub(crate) struct Settings {
     schema: Schema,
@@ -68,10 +67,9 @@ impl Settings {
 
     pub(crate) fn write(&self, key: &str, value: Value) -> ffi::Status {
         self.declared(key, value.value_type());
-        self.update(|store| store.set_value(key, value))
+        self.update(Watched::Key(key), |store| store.set_value(key, value))
     }
 
-    /// Writes a list or table setting from JSON.
     pub(crate) fn write_json(&self, key: &str, json: &str) -> ffi::Status {
         let declared = self.key_type(key);
         if !matches!(declared, ValueType::List | ValueType::Table) {
@@ -79,7 +77,7 @@ impl Settings {
         }
         match serde_json::from_str::<Value>(json) {
             Ok(value) if value.value_type() == declared => {
-                self.update(|store| store.set_value(key, value))
+                self.update(Watched::Key(key), |store| store.set_value(key, value))
             }
             Ok(value) => error::fail(
                 ffi::Status::Invalid,
@@ -94,7 +92,7 @@ impl Settings {
 
     pub(crate) fn reset(&self, key: &str) -> ffi::Status {
         self.key(key);
-        self.update(|store| store.reset(key))
+        self.update(Watched::Key(key), |store| store.reset(key))
     }
 
     pub(crate) fn is_locked(&self, key: &str) -> bool {
@@ -133,20 +131,25 @@ impl Settings {
         declared
     }
 
-    /// Changes the store and announces the settings whose values moved.
-    fn update(&self, change: impl FnOnce(&mut Store) -> rikka_settings::Result<()>) -> ffi::Status {
+    fn update(
+        &self,
+        watched: Watched<'_>,
+        change: impl FnOnce(&mut Store) -> rikka_settings::Result<()>,
+    ) -> ffi::Status {
         let outcome = {
             let mut store = self.store.lock();
             let Some(store) = store.as_mut() else {
                 return error::fail(ffi::Status::Failed, "the settings could not be opened");
             };
-            let before = self.values(store);
+            let keys: Vec<&Key> = match watched {
+                Watched::Key(name) => vec![self.key(name)],
+                Watched::All => self.schema.keys().iter().collect(),
+            };
+            let before = values(store, &keys);
             let outcome = change(store);
-            let after = self.values(store);
+            let after = values(store, &keys);
             announce(
-                self.schema
-                    .keys()
-                    .iter()
+                keys.iter()
                     .zip(before.iter().zip(&after))
                     .filter(|(_, (before, after))| before != after)
                     .map(|(key, _)| key.name().to_owned())
@@ -161,20 +164,24 @@ impl Settings {
             Err(error) => error::fail(ffi::Status::Failed, error),
         }
     }
+}
 
-    fn values(&self, store: &Store) -> Vec<Option<Value>> {
-        self.schema
-            .keys()
-            .iter()
-            .map(|key| {
-                store
-                    .store()
-                    .resolve(key.name())
-                    .ok()
-                    .map(|resolved| resolved.value.clone())
-            })
-            .collect()
-    }
+#[derive(Clone, Copy)]
+enum Watched<'a> {
+    Key(&'a str),
+    All,
+}
+
+fn values(store: &Store, keys: &[&Key]) -> Vec<Option<Value>> {
+    keys.iter()
+        .map(|key| {
+            store
+                .store()
+                .resolve(key.name())
+                .ok()
+                .map(|resolved| resolved.value.clone())
+        })
+        .collect()
 }
 
 fn announce(keys: Vec<String>) {
@@ -219,14 +226,16 @@ fn follow_session(settings: Weak<Settings>) {
                 let followed = match delivery {
                     rikka_seam::Delivery::Event(event) => {
                         match protocol::changed(&event, &domain) {
-                            Some(changed) => settings.update(|store| {
+                            Some(changed) => settings.update(Watched::All, |store| {
                                 store.apply_change(&changed);
                                 Ok(())
                             }),
                             None => ffi::Status::Ok,
                         }
                     }
-                    rikka_seam::Delivery::Lagged(_) => settings.update(Store::refresh),
+                    rikka_seam::Delivery::Lagged(_) => {
+                        settings.update(Watched::All, Store::refresh)
+                    }
                 };
                 if followed != ffi::Status::Ok {
                     tracing::warn!("failed to reread `{domain}` from the session");

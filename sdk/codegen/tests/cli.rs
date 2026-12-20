@@ -220,6 +220,12 @@ fn invalid_idl_is_reported_at_its_location() {
             "sample.ridl:3:14: error: this becomes the Go name `AlignStart`, which is taken",
         ),
         (
+            "go_receiver_parameter",
+            "go",
+            "owned class window { fn move_to(w: u32); }",
+            "sample.ridl:2:33: error: this becomes the Go parameter `w`, which is the receiver of `Window`",
+        ),
+        (
             "csharp_member_names_class",
             "csharp",
             "owned class thing { fn thing(); }",
@@ -316,4 +322,80 @@ fn every_language_projects_a_free_function() {
             "{language}: no `{expected}` in:\n{source}"
         );
     }
+}
+
+#[test]
+fn every_runtime_reads_nul_terminated_strings() {
+    let idl = "@thread_safe\nfn last_error() -> borrowed string;";
+    let cases = [
+        ("python", "src/sample/_runtime.py", "NUL_TERMINATED"),
+        ("go", "runtime.go", "^C.size_t(0)"),
+        ("csharp", "src/Runtime.cs", "nuint.MaxValue"),
+        (
+            "java",
+            "src/main/java/os/sample/Native.java",
+            "length == NUL_TERMINATED",
+        ),
+        (
+            "cpp",
+            "include/sample/sample.hpp",
+            "text.length == SM_STRLEN",
+        ),
+    ];
+    for (language, file, expected) in cases {
+        let folder = scratch(&format!("strlen_{language}"));
+        let output = generate(&folder, idl, language, outputs(language));
+        assert!(
+            output.status.success(),
+            "{language}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let source = std::fs::read_to_string(folder.join(file)).unwrap();
+        assert!(
+            source.contains(expected),
+            "{language}: no `{expected}` in:\n{source}"
+        );
+    }
+}
+
+#[test]
+fn chained_setters_drop_their_prefix_except_in_python() {
+    let idl =
+        "@builder\nowned class box {\n    constructor();\n    fn set_title(title: string);\n}";
+    let cases = [
+        ("csharp", "src/Sample.cs", "public Box Title(string title)"),
+        ("go", "sample.go", ") Title(title string)"),
+        (
+            "python",
+            "src/sample/__init__.py",
+            "def set_title(self, title: str)",
+        ),
+    ];
+    for (language, file, expected) in cases {
+        let folder = scratch(&format!("builder_{language}"));
+        let output = generate(&folder, idl, language, outputs(language));
+        assert!(
+            output.status.success(),
+            "{language}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let source = std::fs::read_to_string(folder.join(file)).unwrap();
+        assert!(
+            source.contains(expected),
+            "{language}: no `{expected}` in:\n{source}"
+        );
+    }
+}
+
+#[test]
+fn library_name_is_the_versioned_shared_object() {
+    let folder = scratch("soname");
+    let output = generate(&folder, "fn f();", "python", outputs("python"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let runtime = std::fs::read_to_string(folder.join("src/sample/_runtime.py")).unwrap();
+    assert!(runtime.contains("libsample.so.1"), "{runtime}");
 }

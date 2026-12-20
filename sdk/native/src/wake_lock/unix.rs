@@ -12,9 +12,6 @@ const LOGIN_MANAGER: &str = "org.freedesktop.login1.Manager";
 const SLEEP: &str = "sleep";
 const BLOCK: &str = "block";
 
-/// A held inhibition: the private bus connection that took the screen saver's (the screen saver
-/// ends a sender's inhibitions when it leaves the bus), or logind's inhibitor descriptor. Both
-/// end when dropped, without a round trip.
 #[derive(Debug)]
 pub(super) enum Hold {
     Display { _connection: Connection },

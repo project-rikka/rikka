@@ -11,7 +11,6 @@ use rikka_ui::search::{Action, Search};
 use rikka_widgets::{column, find_bar, find_mark, row};
 
 use crate::notice::notice;
-use crate::project::ARRIVAL;
 use crate::project::act::{act, given};
 use crate::project::handle::ProjectHandle;
 use crate::project::state::Project;
@@ -279,7 +278,7 @@ pub(super) fn view(terminal: &Terminal) -> Element {
     }
     .height(TALL)
     .fill_width()
-    .transition(wipe(Wipe::Down).enter(ARRIVAL))
+    .transition(wipe(Wipe::Down).enter(motion::ARRIVAL))
     .fill_width()
 }
 

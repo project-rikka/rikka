@@ -1,7 +1,9 @@
 use std::cell::RefCell;
+use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
-use std::sync::{Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
+
+use rikka_sync::Mutex;
 
 use windows::Win32::Foundation::{
     ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, SetLastError, WIN32_ERROR, WPARAM,
@@ -83,7 +85,7 @@ impl Owner {
     }
 
     pub(super) fn stop(&self) {
-        let Some(thread) = self.thread.lock().ok().and_then(|mut held| held.take()) else {
+        let Some(thread) = self.thread.lock().take() else {
             return;
         };
         if let Err(error) = self.post(STOP) {

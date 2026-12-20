@@ -64,5 +64,4 @@ pub use tessellate::{FaceTriangulator, Tessellation};
 pub use walk::{Walk, WalkDelimit};
 pub use weld::WeldOptions;
 
-const PARALLEL: rikka_parallel::Parallel =
-    rikka_parallel::Parallel::new("rikka-mesh-edit").grain(1 << 14);
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new().grain(1 << 14);

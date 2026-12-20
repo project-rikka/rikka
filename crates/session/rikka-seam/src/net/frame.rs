@@ -85,7 +85,10 @@ fn encode(frame: &impl serde::Serialize) -> io::Result<Vec<u8>> {
     Ok(encoded)
 }
 
-async fn write<W: AsyncWrite + Unpin>(sink: &mut W, outgoing: Outgoing) -> io::Result<()> {
+pub(crate) async fn write<W: AsyncWrite + Unpin>(
+    sink: &mut W,
+    outgoing: Outgoing,
+) -> io::Result<()> {
     match outgoing {
         Outgoing::Frame(frame) => sink.write_all(&encode(&frame)?).await?,
         Outgoing::Encoded(encoded) => sink.write_all(&encoded).await?,

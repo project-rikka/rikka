@@ -24,8 +24,15 @@ impl Preferences {
 }
 
 fn choice<T: Copy + PartialEq>(name: &str, table: &[(T, &'static str)], default: T) -> Key {
-    Key::string(name, name_of(table, default))
-        .choices(table.iter().map(|(_, name)| (*name).to_owned()))
+    named_choice(
+        name,
+        table.iter().map(|(_, name)| *name),
+        name_of(table, default),
+    )
+}
+
+fn named_choice<'a>(name: &str, names: impl IntoIterator<Item = &'a str>, default: &str) -> Key {
+    Key::string(name, default).choices(names.into_iter().map(str::to_owned))
 }
 
 fn named<T: Copy>(table: &[(T, &str)], name: &str) -> Option<T> {

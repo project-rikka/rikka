@@ -42,13 +42,10 @@ pub(crate) fn command() -> Result<Command> {
     Ok(command)
 }
 
-/// Substitutes or builds store paths, for commands that read them from this machine's store.
 pub(crate) fn realise<'p>(paths: impl IntoIterator<Item = &'p Path>) -> Result<()> {
     host::run(command()?.args(["build", "--no-link"]).args(paths))
 }
 
-/// Locks the flake's `input` at the revision its `nixpkgs` input is locked at, so that input moves
-/// only when this is called again.
 pub(crate) fn lock_at_nixpkgs(workspace: &Path, input: &str) -> Result<()> {
     let path = workspace.join(LOCK);
     let lock: Lock = serde_json::from_str(&host::read(&path)?)
@@ -73,8 +70,6 @@ pub(crate) fn lock_at_nixpkgs(workspace: &Path, input: &str) -> Result<()> {
     )
 }
 
-/// Builds or substitutes the named `bazel.shipped` trees of the workspace's flake and returns
-/// the folder each names.
 pub(crate) fn shipped<'n>(
     workspace: &Path,
     names: &[&'n str],

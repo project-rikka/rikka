@@ -5,6 +5,9 @@ rikka_library(
     visibility = [
         "//visibility:public",
     ],
+    deps = [
+        "//crates/foundation/rikka-types",
+    ],
 )
 
 rikka_test(

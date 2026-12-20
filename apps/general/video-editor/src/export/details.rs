@@ -1,8 +1,8 @@
 use rikka_app::prelude::*;
+use rikka_video::{Container, EncodeSpeed, EncoderChoice, RateMode, SoundFormat, VideoCodec};
 use rikka_widgets::row;
 use video_editor_export::{
-    AAC_BITRATES, Audio, Compression, Container, FrameRate, Range, Resolution, Settings,
-    SoundCodec, Target, Video,
+    AAC_BITRATES, Audio, FrameRate, Range, Resolution, Settings, Target, Video,
 };
 use video_editor_project::Format;
 
@@ -96,10 +96,8 @@ fn video_rows(video: &Video, format: Format) -> Vec<Element> {
         .map(|rate| wording::frame_rate(*rate, format.rate))
         .collect();
     let amount = match video.compression {
-        Compression::Quality => {
-            labelled(tr!("video-editor.export.quality"), quality(video.quality))
-        }
-        Compression::Bitrate => labelled(
+        RateMode::Quality => labelled(tr!("video-editor.export.quality"), quality(video.quality)),
+        RateMode::Bitrate => labelled(
             tr!("video-editor.export.bitrate"),
             number_field(video.bitrate as f32)
                 .range(*Video::BITRATES.start() as f32..=*Video::BITRATES.end() as f32)
@@ -140,41 +138,45 @@ fn video_rows(video: &Video, format: Format) -> Vec<Element> {
         ),
         labelled(
             tr!("video-editor.export.codec"),
-            segmented(position(&Video::CODECS, &video.codec).unwrap_or(0))
-                .segments(Video::CODECS.map(wording::codec))
+            segmented(position(&VideoCodec::EXPORTED, &video.codec).unwrap_or(0))
+                .segments(VideoCodec::EXPORTED.map(wording::codec))
                 .control_size(ControlSize::Small)
                 .on_select(|editor: &mut VideoEditor, selected: usize| {
-                    editor.tune_export(|settings| settings.video.codec = Video::CODECS[selected]);
+                    editor.tune_export(|settings| {
+                        settings.video.codec = VideoCodec::EXPORTED[selected]
+                    });
                 })
                 .grow(1.0),
         ),
         labelled(
             tr!("video-editor.export.encoder"),
-            combo(position(&Video::ENCODERS, &video.encoder))
-                .options(Video::ENCODERS.map(wording::encoder))
+            combo(position(&EncoderChoice::EXPORTED, &video.encoder))
+                .options(EncoderChoice::EXPORTED.map(wording::encoder))
                 .on_select(|editor: &mut VideoEditor, selected: usize| {
-                    editor
-                        .tune_export(|settings| settings.video.encoder = Video::ENCODERS[selected]);
+                    editor.tune_export(|settings| {
+                        settings.video.encoder = EncoderChoice::EXPORTED[selected]
+                    });
                 })
                 .grow(1.0),
         ),
         labelled(
             tr!("video-editor.export.speed"),
-            combo(position(&Video::SPEEDS, &video.speed))
-                .options(Video::SPEEDS.map(wording::speed))
+            combo(position(&EncodeSpeed::ALL, &video.speed))
+                .options(EncodeSpeed::ALL.map(wording::speed))
                 .on_select(|editor: &mut VideoEditor, selected: usize| {
-                    editor.tune_export(|settings| settings.video.speed = Video::SPEEDS[selected]);
+                    editor
+                        .tune_export(|settings| settings.video.speed = EncodeSpeed::ALL[selected]);
                 })
                 .grow(1.0),
         ),
         labelled(
             tr!("video-editor.export.compression"),
-            segmented(position(&Compression::ALL, &video.compression).unwrap_or(0))
-                .segments(Compression::ALL.map(wording::compression))
+            segmented(position(&RateMode::ALL, &video.compression).unwrap_or(0))
+                .segments(RateMode::ALL.map(wording::compression))
                 .control_size(ControlSize::Small)
                 .on_select(|editor: &mut VideoEditor, selected: usize| {
                     editor.tune_export(|settings| {
-                        settings.video.compression = Compression::ALL[selected];
+                        settings.video.compression = RateMode::ALL[selected];
                     });
                 })
                 .grow(1.0),
@@ -236,7 +238,7 @@ fn audio_rows(audio: &Audio) -> Vec<Element> {
             .grow(1.0),
     )];
     rows.push(match audio.codec {
-        SoundCodec::Wav => labelled(
+        SoundFormat::Wav => labelled(
             tr!("video-editor.export.depth"),
             segmented(position(&Audio::DEPTHS, &audio.depth).unwrap_or(0))
                 .segments(Audio::DEPTHS.map(wording::depth))
@@ -246,7 +248,7 @@ fn audio_rows(audio: &Audio) -> Vec<Element> {
                 })
                 .grow(1.0),
         ),
-        SoundCodec::Aac => labelled(
+        SoundFormat::Aac => labelled(
             tr!("video-editor.export.bitrate"),
             combo(position(&AAC_BITRATES, &audio.bitrate))
                 .options(AAC_BITRATES.map(wording::kilobits))

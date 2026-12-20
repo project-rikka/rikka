@@ -1,8 +1,9 @@
 use animator_cast::Resolution;
-use animator_export::{BITRATES, Container, Encoding, Export, Projection, Rate, Target};
+use animator_export::{BITRATES, Encoding, Export, Projection, Target};
 use animator_panorama::Panorama;
 use rikka_app::prelude::*;
 use rikka_model::mmd::FRAMES_PER_SECOND;
+use rikka_video::{Container, RateMode};
 
 use super::sizing::Sizing;
 
@@ -83,7 +84,7 @@ impl Exporting {
     }
 
     fn fit_container(&mut self) {
-        if self.projection.panorama.is_some() && !self.encoding.container.holds_panoramas() {
+        if self.projection.panorama.is_some() && !self.encoding.container.holds_spherical() {
             self.encoding.container = Container::Mp4;
         }
     }
@@ -147,8 +148,8 @@ impl Exporting {
         let (first, last) = self.range()?;
         let mut encoding = self.encoding;
         match encoding.rate {
-            Rate::Bitrate => encoding.bitrate = self.typed_bitrate()?,
-            Rate::Quality => {
+            RateMode::Bitrate => encoding.bitrate = self.typed_bitrate()?,
+            RateMode::Quality => {
                 if let Some(bitrate) = self.typed_bitrate() {
                     encoding.bitrate = bitrate;
                 }

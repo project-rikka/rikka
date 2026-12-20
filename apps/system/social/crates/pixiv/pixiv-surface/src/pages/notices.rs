@@ -4,8 +4,8 @@ use rikka_widgets::{column, row};
 
 use crate::hub::Pixiv;
 use crate::nav::Route;
-use crate::{brand, format, pictures};
-use social_surface::Loadable;
+use crate::{brand, pictures};
+use social_surface::{Loadable, time};
 
 const FACE: f32 = 40.0;
 const PICTURE: f32 = 56.0;
@@ -87,7 +87,7 @@ fn row_view(notification: &Notification) -> Element {
         pictures::face(notification.face.as_deref(), "", FACE);
         column! {
             text(notification.text.text().to_owned()).label();
-            text(format::since(notification.at)).caption().muted();
+            text(time::since(notification.at)).caption().muted();
             if let Some(group) = group {
                 button(text(group).caption().color(brand::accent()))
                     .ghost()

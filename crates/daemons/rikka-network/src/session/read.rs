@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rikka_bus::{ManagedObjects, Properties};
 use zbus::Connection;
@@ -55,11 +55,11 @@ pub(crate) fn snapshot(
 }
 
 fn profiles(connection: &Connection, objects: &ManagedObjects, cache: &mut Saved) -> Vec<Profile> {
-    let paths: Vec<&str> = objects
+    let paths: BTreeSet<&str> = objects
         .implementing(proxies::CONNECTION)
         .map(|(path, _)| path)
         .collect();
-    cache.retain(|path, _| paths.contains(&path.as_str()));
+    cache.retain(|path, _| paths.contains(path.as_str()));
     for path in paths {
         if cache.contains_key(path) {
             continue;
@@ -177,10 +177,20 @@ fn access_points(
     devices: &[Device],
     profiles: &[Profile],
 ) -> Vec<AccessPoint> {
+    let by_id: BTreeMap<&str, &Device> = devices
+        .iter()
+        .map(|device| (device.id.as_str(), device))
+        .collect();
+    let mut saved_networks: BTreeMap<&Ssid, &str> = BTreeMap::new();
+    for profile in profiles {
+        if let Some(ssid) = profile.ssid() {
+            saved_networks.entry(ssid).or_insert(&profile.uuid);
+        }
+    }
     let owners: BTreeMap<String, &Device> = objects
         .implementing(proxies::WIRELESS)
         .filter_map(|(path, wireless)| {
-            let device = devices.iter().find(|device| device.id.as_str() == path)?;
+            let device = *by_id.get(path)?;
             Some(
                 wireless
                     .object_paths("AccessPoints")
@@ -198,10 +208,7 @@ fn access_points(
             let device = owners.get(path)?;
             let id = ApId(path.to_owned());
             let ssid = Ssid::new(point.list::<u8>("Ssid").unwrap_or_default());
-            let saved = profiles
-                .iter()
-                .find(|profile| profile.ssid() == Some(&ssid))
-                .map(|profile| profile.uuid.clone());
+            let saved = saved_networks.get(&ssid).map(|uuid| (*uuid).to_owned());
             Some(AccessPoint {
                 in_use: device
                     .wireless

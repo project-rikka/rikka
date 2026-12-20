@@ -258,16 +258,4 @@ none = "お気に入りフォルダーがありません"
 
 [bilibili.downloads]
 empty = "ダウンロードした動画がここに表示されます"
-open-folder = "フォルダーを開く"
-preparing = "準備しています…"
-cancelled = "キャンセルしました"
-play = "再生"
-remove = "削除"
 started = "「{title}」をダウンロードしています"
-
-[bilibili.time]
-now = "たった今"
-minutes = "{count}分前"
-hours = "{count}時間前"
-days = "{count}日前"
-date = "{year}年{month}月{day}日"

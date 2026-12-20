@@ -49,12 +49,16 @@ impl<'a> Spelling<'a> {
     }
 
     pub(super) fn member(&self, class: Id<Class>, index: usize) -> String {
+        let owner = &self.api[class];
         match self.api.member(class, index) {
             Member::Constructor(constructor) => match &constructor.name {
                 None => self.class(class),
                 Some(name) => format!("From{}", pascal(name)),
             },
-            Member::Method(method) => pascal(&method.name),
+            Member::Method(method) => pascal(projection::builder_name(
+                method,
+                projection::chained(owner, method),
+            )),
             Member::Property(property) => pascal(&property.name),
             Member::Declaration(declaration) => pascal(&declaration.name),
         }

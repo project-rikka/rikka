@@ -8,8 +8,6 @@ use rikka_ui::{
     Behavior, Element, Env, Layout, Length, PaintCtx, Style, Styled, View, Widget, hash_of, motion,
 };
 
-use crate::lasting::lasting;
-
 const TRAVEL: f32 = 28.0;
 
 const RISE: f32 = 16.0;
@@ -20,20 +18,20 @@ const HERE: &str = "here";
 
 const SHIFT: &str = "shift";
 
-const GOES: Duration = lasting(motion::TURN_OUT);
+const GOES: Duration = motion::TURN_OUT.lasting();
 
 const TURNED: Entrance = Entrance {
     curve: motion::ARRIVAL,
     delay: motion::TURN_IN_DELAY.duration(),
     takes: motion::TURN_IN_DELAY
         .duration()
-        .saturating_add(lasting(motion::ARRIVAL)),
+        .saturating_add(motion::ARRIVAL.lasting()),
 };
 
 const ROSE: Entrance = Entrance {
     curve: motion::ARRIVAL,
     delay: Duration::ZERO,
-    takes: lasting(motion::ARRIVAL),
+    takes: motion::ARRIVAL.lasting(),
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]

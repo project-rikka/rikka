@@ -10,7 +10,7 @@ const STEM: &str = "Replay";
 const EXTENSION: &str = "mp4";
 const DRAFTS: &str = "replay-drafts";
 const DRAFT: &str = "draft-";
-const MAX_NAME_SUFFIX: u32 = 100;
+const MAX_NAMES: usize = 99;
 
 pub(crate) fn output_folder(named: Option<&Path>) -> Result<PathBuf> {
     let folder = match named {
@@ -41,18 +41,17 @@ pub(crate) fn write_new_file<T>(
 
 fn create_unique_file(folder: &Path) -> Result<PathBuf> {
     let when = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H-%M-%S");
-    let stem = format!("{STEM} {when}");
-    let names = std::iter::once(format!("{stem}.{EXTENSION}"))
-        .chain((2..MAX_NAME_SUFFIX).map(|count| format!("{stem} ({count}).{EXTENSION}")));
-    for name in names {
-        let file = folder.join(name);
-        match std::fs::File::create_new(&file) {
-            Ok(_) => return Ok(file),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(Error::Write(file, error)),
+    let name = format!("{STEM} {when}.{EXTENSION}");
+    let candidates = rikka_format::numbered_names(&name)
+        .take(MAX_NAMES)
+        .map(|name| folder.join(name));
+    match rikka_fs::create_unused(candidates) {
+        Ok((file, _created)) => Ok(file),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            Err(Error::NameCollision(folder.to_path_buf()))
         }
+        Err(error) => Err(Error::Write(folder.to_path_buf(), error)),
     }
-    Err(Error::NameCollision(folder.to_path_buf()))
 }
 
 #[derive(Debug)]

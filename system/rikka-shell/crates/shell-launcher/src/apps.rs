@@ -66,6 +66,27 @@ struct Keyed {
     catalogue: Arc<Catalog>,
     entries: Vec<Fields>,
     alphabetical: Box<[usize]>,
+    narrowing: Narrowing,
+}
+
+#[derive(Default)]
+struct Narrowing {
+    text: String,
+    candidates: Vec<usize>,
+    found: Vec<usize>,
+}
+
+impl Narrowing {
+    fn narrows(&self, text: &str) -> bool {
+        !self.text.is_empty() && text.starts_with(self.text.as_str())
+    }
+
+    fn settle(&mut self, text: &str) {
+        self.text.clear();
+        self.text.push_str(text);
+        std::mem::swap(&mut self.candidates, &mut self.found);
+        self.found.clear();
+    }
 }
 
 impl Keyed {
@@ -93,6 +114,7 @@ impl Keyed {
             catalogue,
             entries,
             alphabetical,
+            narrowing: Narrowing::default(),
         }
     }
 
@@ -100,7 +122,7 @@ impl Keyed {
         cached: &'a mut Option<Keyed>,
         catalogue: &Arc<Catalog>,
         arrivals: &Arrivals,
-    ) -> &'a Keyed {
+    ) -> &'a mut Keyed {
         if cached
             .as_ref()
             .is_some_and(|keyed| !Arc::ptr_eq(&keyed.catalogue, catalogue))
@@ -156,15 +178,24 @@ impl Provider for AppsProvider {
         }
         let catalogue = self.apps.installed().current();
         let keyed = Keyed::cached(&mut self.keyed, &catalogue, &self.arrivals);
+        let narrowing = &mut keyed.narrowing;
+        let narrowed = narrowing.narrows(query.text());
+        let mut candidates = narrowing.candidates.iter().copied().peekable();
+        let found = &mut narrowing.found;
         let matches = catalogue
             .listable()
             .zip(&keyed.entries)
-            .filter_map(|(entry, fields)| {
+            .enumerate()
+            .filter(|&(at, _)| !narrowed || candidates.next_if_eq(&at).is_some())
+            .filter_map(|(at, (entry, fields))| {
                 let score = query.best_found(fields.iter())?;
+                found.push(at);
                 (score > Score::NEUTRAL).then_some((score, entry))
             });
+        let ranked = ranked(matches);
+        narrowing.settle(query.text());
         let gpus = self.switcheroo.state();
-        ranked(matches)
+        ranked
             .into_iter()
             .map(|(score, entry)| row(self.apps.icons(), &gpus, entry).score(score))
             .collect()

@@ -7,19 +7,16 @@ use rikka_weather::{Error, Found, Place, Search};
 use countries::Countries;
 pub(crate) use view::{described, spot_key, view};
 
-/// A page that picks places through a `PlaceSearch`.
 pub(crate) trait PlacePicking: 'static {
     fn place_search(&self) -> &PlaceSearch;
 
     fn place_search_mut(&mut self) -> &mut PlaceSearch;
 
-    /// Whether the page already holds this place, so picking it again does nothing.
     fn holds(&self, place: &Place) -> bool;
 
     fn pick(&mut self, place: Place);
 }
 
-/// The words of a found place's button: to pick it, and once it is held.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wording {
     pub(crate) pick: &'static str,
@@ -46,7 +43,6 @@ impl Finding {
     }
 }
 
-/// A city search narrowed by country, run on submit only (Nominatim's usage policy).
 pub(crate) struct PlaceSearch {
     key: &'static str,
     wording: Wording,

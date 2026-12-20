@@ -30,7 +30,6 @@ impl Inhibitions {
         }
     }
 
-    /// Notifications happen under the lock, so concurrent calls report in the order they changed.
     pub(crate) fn inhibit(&self, owner: &str, application: String, reason: String) -> u32 {
         let mut held = self.held.lock();
         let first = held.by_cookie.is_empty();
@@ -54,12 +53,10 @@ impl Inhibitions {
         cookie
     }
 
-    /// Ends an inhibition its owner releases; another program's cookie is left alone.
     pub(crate) fn release(&self, owner: &str, cookie: u32) {
         self.drop_where(|inhibition| inhibition.cookie == cookie && inhibition.owner == owner);
     }
 
-    /// Ends every inhibition of a program that left the bus.
     pub(crate) fn forget(&self, owner: &str) {
         self.drop_where(|inhibition| inhibition.owner == owner);
     }

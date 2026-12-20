@@ -29,7 +29,7 @@ use rikka_ui::{Place, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::clients::Clients;
-use crate::pane;
+use crate::pane::{self, Seeking};
 use crate::pass::detail::Deed;
 use crate::pass::editor::Editor;
 use crate::pass::filing::EXPANDED;
@@ -62,7 +62,7 @@ pub(crate) struct Pass {
     chosen: Option<(ShareId, ItemId)>,
     opened: Option<OpenedItem>,
     search: TextDocument,
-    seeking: bool,
+    pub(crate) seeking: Seeking,
     revealed: HashSet<String>,
     now: jiff::Timestamp,
     loading: bool,
@@ -98,7 +98,7 @@ impl Pass {
             chosen: None,
             opened: None,
             search: TextDocument::new(""),
-            seeking: false,
+            seeking: Seeking::default(),
             revealed: HashSet::new(),
             now: jiff::Timestamp::now(),
             loading: false,
@@ -187,21 +187,9 @@ impl Pass {
         &self.search
     }
 
-    pub(crate) fn seeking(&self) -> bool {
-        self.seeking
-    }
-
     pub(crate) fn seek(&mut self) {
         self.search.select_all();
-        self.seeking = true;
-    }
-
-    pub(crate) fn sought(&mut self) {
-        if !self.seeking {
-            skip_view();
-            return;
-        }
-        self.seeking = false;
+        self.seeking.begin();
     }
 
     pub(crate) fn is_busy(&self) -> bool {

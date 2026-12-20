@@ -58,7 +58,6 @@ pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> 
     programs.chain(completions).chain(libraries).chain(packages)
 }
 
-/// The shared trees whose libraries the targets depend on.
 pub(crate) fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
     let reached = bazel::reached(
         workspace,
@@ -82,8 +81,6 @@ pub(crate) fn development_targets(shared: &Shared) -> Vec<&'static str> {
     }
 }
 
-/// The folder each used shared tree has in development runs: the flake's shipped tree, or the
-/// folder of the built development target, whose runtime closure the flake realises beside it.
 pub(crate) fn development_paths<'s>(
     workspace: &Path,
     built: &BuildOutput,
@@ -279,19 +276,10 @@ fn packages_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<
 }
 
 pub(crate) fn listed(folder: &Path) -> Result<Vec<PathBuf>> {
-    let entries = std::fs::read_dir(folder)
-        .with_context(|| format!("failed to read {}", folder.display()))?;
-    let mut listed = Vec::new();
-    for entry in entries {
-        let path = entry
-            .with_context(|| format!("failed to read {}", folder.display()))?
-            .path();
-        if path.is_file() {
-            listed.push(path);
-        }
-    }
-    listed.sort();
-    Ok(listed)
+    Ok(host::entries(folder)?
+        .into_iter()
+        .filter(|path| path.is_file())
+        .collect())
 }
 
 fn file_name(path: &Path) -> Result<String> {

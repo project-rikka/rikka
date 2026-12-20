@@ -422,8 +422,6 @@ impl Runner {
     }
 
     pub(crate) fn turn(&mut self) -> Option<Instant> {
-        // An activation token serves only what its handler asked, which the mailbox delivered
-        // before this turn; a later present must not raise with an expired token.
         self.token = None;
         Seats::flush(self);
         Seats::repeat(self, Instant::now());

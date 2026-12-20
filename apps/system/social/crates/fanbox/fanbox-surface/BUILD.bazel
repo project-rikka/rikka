@@ -26,7 +26,6 @@ rikka_library(
         "//crates/ui/rikka-widgets",
         "//crates/web/rikka-web",
         "@crates//:futures-util",
-        "@crates//:jiff",
         "@crates//:tracing",
     ],
 )

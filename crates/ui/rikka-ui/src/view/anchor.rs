@@ -2,7 +2,7 @@ use std::hash::Hash;
 
 use rikka_types::{Point, Rect, Size};
 
-use crate::view::hash_of;
+use crate::view::{TooltipSide, hash_of};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnchorEdge {
@@ -44,7 +44,7 @@ impl AnchorEdge {
     }
 }
 
-pub(crate) const VIEWPORT_MARGIN: f32 = 4.0;
+const VIEWPORT_MARGIN: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnchorWidth {
@@ -188,7 +188,7 @@ impl Anchor {
             return kept_inside(target, size, viewport, whole(viewport.height), false);
         }
 
-        let landing = dropped(
+        let landing = landed(
             target.max_y() + self.offset.y,
             target.y() - self.offset.y,
             size.height,
@@ -196,11 +196,11 @@ impl Anchor {
             edge.drops(),
         );
         kept_inside(
-            Point::new(origin.x, landing.y),
+            Point::new(origin.x, landing.start),
             size,
             viewport,
             landing.room,
-            landing.rose,
+            landing.before,
         )
     }
 
@@ -253,34 +253,39 @@ fn whole(extent: f32) -> f32 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct VerticalPlacement {
-    y: f32,
+struct Landing {
+    start: f32,
     room: f32,
-    rose: bool,
+    before: bool,
 }
 
-fn dropped(
-    under: f32,
-    over: f32,
-    height: f32,
-    available: f32,
-    prefers_under: bool,
-) -> VerticalPlacement {
-    let below = (available - under - VIEWPORT_MARGIN).max(0.0);
-    let above = (over - VIEWPORT_MARGIN).max(0.0);
-    let (preferred, other) = if prefers_under {
-        (below, above)
-    } else {
-        (above, below)
+fn landed(after: f32, before: f32, extent: f32, available: f32, prefers_after: bool) -> Landing {
+    if available <= 0.0 {
+        return Landing {
+            start: match prefers_after {
+                true => after,
+                false => before - extent,
+            },
+            room: extent,
+            before: !prefers_after,
+        };
+    }
+    let room_after = (available - after - VIEWPORT_MARGIN).max(0.0);
+    let room_before = (before - VIEWPORT_MARGIN).max(0.0);
+    let (preferred, other) = match prefers_after {
+        true => (room_after, room_before),
+        false => (room_before, room_after),
     };
-    let stays = height <= preferred || preferred >= other;
+    let stays = extent <= preferred || preferred >= other;
     let room = if stays { preferred } else { other };
-    let height = height.min(room);
-    let rose = stays != prefers_under;
-    VerticalPlacement {
-        y: if rose { over - height } else { under },
+    let lands_before = stays != prefers_after;
+    Landing {
+        start: match lands_before {
+            true => before - extent.min(room),
+            false => after,
+        },
         room,
-        rose,
+        before: lands_before,
     }
 }
 
@@ -291,14 +296,14 @@ pub fn drop_panel(target: Rect, gap: f32, size: Size, viewport: Size) -> Dropdow
             Point::new(target.center().x, target.max_y()),
         );
     }
-    let landing = dropped(
+    let landing = landed(
         target.max_y() + gap,
         target.y() - gap,
         size.height,
         viewport.height,
         true,
     );
-    let edge = match landing.rose {
+    let edge = match landing.before {
         true => target.y(),
         false => target.max_y(),
     };
@@ -306,7 +311,7 @@ pub fn drop_panel(target: Rect, gap: f32, size: Size, viewport: Size) -> Dropdow
     DropdownPlacement::hung(
         Rect::new(
             clamp_into(target.x(), width, viewport.width),
-            landing.y,
+            landing.start,
             width,
             size.height.min(landing.room),
         ),
@@ -358,7 +363,7 @@ fn at_point(at: Point, size: Size, viewport: Size) -> Placement {
             rose: false,
         };
     }
-    let landing = dropped(at.y, at.y, size.height, viewport.height, true);
+    let landing = landed(at.y, at.y, size.height, viewport.height, true);
     let leftward = at.x - size.width;
     let x = if fits(at.x, size.width, viewport.width) {
         at.x
@@ -368,10 +373,64 @@ fn at_point(at: Point, size: Size, viewport: Size) -> Placement {
         clamp_into(at.x, size.width, viewport.width)
     };
     Placement {
-        origin: Point::new(x, landing.y),
+        origin: Point::new(x, landing.start),
         max_height: Some(landing.room),
-        rose: landing.rose,
+        rose: landing.before,
     }
+}
+
+pub(crate) fn tip_panel(
+    side: TooltipSide,
+    target: Rect,
+    gap: f32,
+    size: Size,
+    viewport: Size,
+) -> DropdownPlacement {
+    let center = target.center();
+    let (origin, attached) = match side {
+        TooltipSide::Below | TooltipSide::Above => {
+            let landing = landed(
+                target.max_y() + gap,
+                target.y() - gap,
+                size.height,
+                viewport.height,
+                side == TooltipSide::Below,
+            );
+            let edge = match landing.before {
+                true => target.y(),
+                false => target.max_y(),
+            };
+            (
+                Point::new(center.x - size.width / 2.0, landing.start),
+                Point::new(center.x, edge),
+            )
+        }
+        TooltipSide::After | TooltipSide::Before => {
+            let landing = landed(
+                target.max_x() + gap,
+                target.x() - gap,
+                size.width,
+                viewport.width,
+                side == TooltipSide::After,
+            );
+            let edge = match landing.before {
+                true => target.x(),
+                false => target.max_x(),
+            };
+            (
+                Point::new(landing.start, center.y - size.height / 2.0),
+                Point::new(edge, center.y),
+            )
+        }
+    };
+    let origin = match viewport.is_empty() {
+        true => origin,
+        false => Point::new(
+            clamp_into(origin.x, size.width, viewport.width),
+            clamp_into(origin.y, size.height, viewport.height),
+        ),
+    };
+    DropdownPlacement::hung(Rect::from_origin_size(origin, size), attached)
 }
 
 pub fn side_panel(target: Rect, offset: Point, size: Size, viewport: Size) -> Rect {
@@ -405,7 +464,7 @@ fn fits(start: f32, extent: f32, available: f32) -> bool {
     start >= 0.0 && start + extent <= available
 }
 
-pub(crate) fn clamp_into(start: f32, extent: f32, available: f32) -> f32 {
+fn clamp_into(start: f32, extent: f32, available: f32) -> f32 {
     if fits(start, extent, available) {
         return start;
     }

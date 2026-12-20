@@ -5,7 +5,7 @@ use rikka_types::{Color, Rect};
 use rustc_hash::FxHashMap;
 
 use crate::draw::SceneCache;
-use crate::fx::{BackdropCache, Optics, Plan, PostEffect, Spread, StaleCorners};
+use crate::fx::{BackdropCache, Plan, PostEffect, Recipe, Spread, StaleCorners};
 use crate::scene::audience::Viewer;
 use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBackdrop};
 use crate::scene::damage::ViewerDamage;
@@ -447,10 +447,11 @@ impl Scene {
         backdrops.clear();
         for index in 0..self.backdrops.len() {
             let id = self.backdrops[index];
-            let Some((optics, kept_by_owner)) = self.backdrop_optics(viewer, id, viewport) else {
+            let Some((recipe, kept_by_owner)) = self.backdrop_recipe(viewer, id, viewport) else {
                 self.backdrop_caches.lost(viewer, id);
                 continue;
             };
+            let optics = recipe.optics_in(backdrops.spare_passes());
             let spread = (!kept_by_owner).then(|| Spread::from(&optics));
             let plan = optics.plan(viewport);
             let cache = match spread {
@@ -628,19 +629,19 @@ impl Scene {
         into.extend(above.iter().filter_map(|rect| rect.intersection(&zone)));
     }
 
-    fn backdrop_optics(
+    fn backdrop_recipe(
         &self,
         viewer: Viewer,
         id: NodeId,
         viewport: Rect,
-    ) -> Option<(Optics, bool)> {
+    ) -> Option<(Recipe<'_>, bool)> {
         let node = self.get(id)?;
         let offset = self.offset_of(node.group);
         if !node.seen_by(viewer) {
             return None;
         }
         node.rect.translate(offset).intersection(&viewport)?;
-        Some((node.recipe(offset)?.optics(), node.backdrop_cache.is_some()))
+        Some((node.recipe(offset)?, node.backdrop_cache.is_some()))
     }
 
     pub(crate) fn backdrop_cache(&self, viewer: Viewer, id: NodeId) -> Option<&BackdropCache> {

@@ -36,7 +36,7 @@ impl Prompts {
 
     fn open(&self, device: DeviceId, question: Question, answer: Option<oneshot::Sender<Reply>>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        self.lock().insert(id, answer);
+        self.open.lock().insert(id, answer);
         self.report.emit(Event::Asked(Prompt {
             id,
             device,
@@ -45,7 +45,7 @@ impl Prompts {
     }
 
     pub(crate) fn answer(&self, id: u64, reply: Reply) {
-        let Some(answer) = self.lock().remove(&id) else {
+        let Some(answer) = self.open.lock().remove(&id) else {
             return;
         };
         if let Some(answer) = answer {
@@ -56,7 +56,7 @@ impl Prompts {
 
     pub(crate) fn withdraw(&self) {
         let open: Vec<u64> = {
-            let mut pending = self.lock();
+            let mut pending = self.open.lock();
             let ids = pending.keys().copied().collect();
             pending.clear();
             ids
@@ -64,10 +64,6 @@ impl Prompts {
         for id in open {
             self.report.emit(Event::Withdrew(id));
         }
-    }
-
-    fn lock(&self) -> rikka_sync::MutexGuard<'_, HashMap<u64, Option<oneshot::Sender<Reply>>>> {
-        self.open.lock()
     }
 }
 

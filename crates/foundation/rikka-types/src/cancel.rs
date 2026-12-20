@@ -1,4 +1,4 @@
-use rikka_sync::{Condvar, Mutex, MutexGuard};
+use rikka_sync::{Condvar, Mutex};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,7 +41,7 @@ impl CancelToken {
     #[must_use]
     pub fn child(&self) -> CancelToken {
         let child = CancelToken::new();
-        let mut waiters = self.0.lock();
+        let mut waiters = self.0.waiters.lock();
         if self.is_cancelled() {
             drop(waiters);
             child.cancel();
@@ -57,7 +57,7 @@ impl CancelToken {
     }
 
     pub fn on_cancel(&self, listener: impl FnOnce() + Send + 'static) {
-        let mut waiters = self.0.lock();
+        let mut waiters = self.0.waiters.lock();
         if self.is_cancelled() {
             drop(waiters);
             listener();
@@ -80,7 +80,7 @@ impl CancelToken {
 
     #[must_use]
     pub fn wait_timeout(&self, timeout: Duration) -> bool {
-        let waiters = self.0.lock();
+        let waiters = self.0.waiters.lock();
         let (_waiters, _) = self
             .0
             .signal
@@ -98,7 +98,7 @@ impl Shared {
             wakers,
             children,
             listeners,
-        } = std::mem::take(&mut *self.lock());
+        } = std::mem::take(&mut *self.waiters.lock());
         self.signal.notify_all();
         for waker in wakers.into_iter().flatten() {
             waker.wake();
@@ -109,10 +109,6 @@ impl Shared {
         for child in children.iter().filter_map(Weak::upgrade) {
             child.cancel();
         }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Waiters> {
-        self.waiters.lock()
     }
 }
 
@@ -131,7 +127,7 @@ impl Future for Cancelled<'_> {
         }
 
         let this = self.get_mut();
-        let mut waiters = this.shared.lock();
+        let mut waiters = this.shared.waiters.lock();
         if this.shared.cancelled.load(Ordering::SeqCst) {
             return Poll::Ready(());
         }
@@ -160,7 +156,7 @@ impl Drop for Cancelled<'_> {
         let Some(index) = self.slot else {
             return;
         };
-        if let Some(slot) = self.shared.lock().wakers.get_mut(index) {
+        if let Some(slot) = self.shared.waiters.lock().wakers.get_mut(index) {
             *slot = None;
         }
     }

@@ -91,7 +91,7 @@ impl Llm {
     #[must_use]
     pub fn changes(&self) -> Option<impl Stream<Item = AccountsChanged> + Send + 'static> {
         let store = self.store.as_ref()?;
-        let announcements = store.lock().changes()?;
+        let announcements = store.settings.lock().changes()?;
         let settings = announcements.map(|announcement| match announcement {
             Announcement::Changed(changed) => AccountsChanged(Announced::Values(changed)),
             Announcement::Lagged => AccountsChanged(Announced::Lagged),
@@ -110,7 +110,7 @@ impl Llm {
                 let Some(store) = self.store.as_ref() else {
                     return;
                 };
-                store.lock().set_user_values(changed.user_values);
+                store.settings.lock().set_user_values(changed.user_values);
                 self.take_up();
             }
             Announced::Lagged => self.reload(),
@@ -123,7 +123,7 @@ impl Llm {
         let Some(store) = self.store.as_ref() else {
             return;
         };
-        if let Err(error) = store.lock().refresh() {
+        if let Err(error) = store.settings.lock().refresh() {
             tracing::warn!("failed to refresh `{DOMAIN}` from session: {error}");
             return;
         }
@@ -394,7 +394,7 @@ impl Llm {
         self.accounts = loaded.accounts;
         self.keyring_fault = loaded.fault;
         store.wake_listing();
-        let settings = store.lock();
+        let settings = store.settings.lock();
         self.chosen = settings.read(CHOSEN).unwrap_or_default();
         self.effort = settings.read(EFFORT).unwrap_or_default();
         self.language = settings.read(LANGUAGE).unwrap_or_default();
@@ -487,7 +487,7 @@ impl Llm {
 
     fn store(&self, key: &str, value: &impl serde::Serialize) {
         if let Some(settings_store) = self.store.as_ref() {
-            settings_store.lock().set_or_warn(key, value);
+            settings_store.settings.lock().set_or_warn(key, value);
         }
     }
 }

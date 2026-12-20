@@ -213,12 +213,16 @@ impl Wine {
     }
 
     pub(crate) fn replace_bottle(&mut self, bottle: Bottle) {
-        let selected = self.selected.as_deref() == Some(bottle.id.as_str());
         match self.bottles.iter_mut().find(|known| known.id == bottle.id) {
             Some(known) => *known = bottle,
             None => self.bottles.push(bottle),
         }
         wine_bottles::sort_by_name(&mut self.bottles);
+    }
+
+    pub(crate) fn refresh_bottle(&mut self, bottle: Bottle) {
+        let selected = self.selected.as_deref() == Some(bottle.id.as_str());
+        self.replace_bottle(bottle);
         if selected {
             self.load_bottle_files();
         }
@@ -255,7 +259,7 @@ impl Wine {
         spawn_blocking(
             move || services.bottles.get(&id),
             |wine: &mut Wine, loaded: wine_bottles::Result<Bottle>| match loaded {
-                Ok(bottle) => wine.replace_bottle(bottle),
+                Ok(bottle) => wine.refresh_bottle(bottle),
                 Err(error) => wine.fail(error.to_string()),
             },
         );

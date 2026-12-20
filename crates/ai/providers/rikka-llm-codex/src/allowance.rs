@@ -48,10 +48,10 @@ fn features(body: &Value) -> Vec<Window> {
 
 fn named(feature: &Value) -> Option<String> {
     let name = match text_of(feature, "limit_name") {
-        empty if empty.is_empty() => text_of(feature, "metered_feature"),
+        "" => text_of(feature, "metered_feature"),
         name => name,
     };
-    Some(name).filter(|name| !name.is_empty())
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 fn ceiling(body: &Value) -> Option<Window> {

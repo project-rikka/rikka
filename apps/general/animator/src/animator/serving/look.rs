@@ -1,7 +1,7 @@
 use animator_assistant::{
     FigureSlots, GraphEdits, LookKeys, LookQuery, LookReset, MaterialEdits, NodesQuery, SlotInfo,
     apply_graph_edits, apply_keys, apply_materials, catalog, describe_figure, describe_graph,
-    overview, reset_look,
+    graph_name, overview, reset_look,
 };
 use animator_edit::KeyKind;
 use animator_look::{GraphRef, Name, Target};
@@ -12,14 +12,6 @@ use serde_json::{Value as Json, json};
 
 use super::ToolResult;
 use crate::animator::Animator;
-
-fn graph_name(graph: &GraphRef) -> String {
-    match graph {
-        GraphRef::World => "world".to_owned(),
-        GraphRef::Composite => "composite".to_owned(),
-        GraphRef::Material(key) => format!("material:{key}"),
-    }
-}
 
 fn status_text(status: &Status) -> String {
     match status {

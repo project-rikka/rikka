@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,7 @@ use super::presenting::Presenting;
 use super::staging::Staging;
 use super::textures::ClientTextures;
 use super::timeline::TimelineWatch;
+use super::tree::SurfaceTree;
 use super::view::View;
 use crate::cursor::Cursor;
 use crate::outputs::Output;
@@ -35,9 +36,11 @@ const MAX_RECYCLED: usize = 4;
 
 pub(crate) struct Scenes {
     by_output: BTreeMap<OutputId, Composition>,
-    by_capture: HashMap<CaptureSessionId, Composition>,
+    by_capture: FxHashMap<CaptureSessionId, Composition>,
     textures: ClientTextures,
     drawn_textures: FxHashSet<TextureId>,
+    shown_roots: FxHashSet<SurfaceId>,
+    holders: Holders,
     reclaim_at: Option<Instant>,
     reactor: Reactor<Compositor>,
     drawn_at: FxHashMap<SurfaceId, Instant>,
@@ -74,9 +77,11 @@ impl Scenes {
     pub(crate) fn new(reactor: &Reactor<Compositor>, watch: TimelineWatch, decor: Decor) -> Self {
         Self {
             by_output: BTreeMap::new(),
-            by_capture: HashMap::new(),
+            by_capture: FxHashMap::default(),
             textures: ClientTextures::default(),
             drawn_textures: FxHashSet::default(),
+            shown_roots: FxHashSet::default(),
+            holders: Holders::default(),
             reclaim_at: None,
             reactor: reactor.clone(),
             drawn_at: FxHashMap::default(),
@@ -138,7 +143,8 @@ impl Scenes {
         let replaced = std::mem::replace(&mut composition.composed, composed);
         recycle(&mut self.recycled, replaced.drawn);
         self.spare_staging = replaced.staging;
-        self.textures.redrawn();
+        self.holders
+            .redrawn(Holder::Output(output.id()), &mut self.textures);
         &mut composition.scene
     }
 
@@ -196,7 +202,8 @@ impl Scenes {
                 composition.place_pointer(image, at, true, Audience::Everyone, renderer);
             }
         }
-        self.textures.redrawn();
+        self.holders
+            .redrawn(Holder::Capture(session), &mut self.textures);
         &mut composition.scene
     }
 
@@ -209,6 +216,8 @@ impl Scenes {
                 self.drawn_textures.extend(composition.textures());
             }
             self.textures.reclaim(&self.drawn_textures, renderer, now);
+            self.holders
+                .find(self.textures.held(), &self.by_output, &self.by_capture);
         }
         if let Some(expiry) = self.textures.next_expiry() {
             self.reclaim_by(expiry);
@@ -264,7 +273,8 @@ impl Scenes {
         if let Some(mut composition) = self.by_capture.remove(&session) {
             composition.hide_pointer(renderer);
             self.textures.unkeep(composition.staged.thaw_all());
-            self.textures.redrawn();
+            self.holders
+                .redrawn(Holder::Capture(session), &mut self.textures);
         }
     }
 
@@ -325,14 +335,17 @@ impl Scenes {
     ) {
         if let Some(composition) = self.by_capture.get_mut(&session) {
             let now = Instant::now();
-            for tree in composition.drawn_trees() {
-                let root = tree.root();
-                let seen = self.by_output.values().any(|shown| {
+            self.shown_roots.clear();
+            self.shown_roots
+                .extend(self.by_output.values().flat_map(|shown| {
                     shown
                         .drawn_trees()
-                        .any(|tree| tree.root() == root && tree.is_shown())
-                });
-                if !seen {
+                        .filter(|tree| tree.is_shown())
+                        .map(SurfaceTree::root)
+                }));
+            for tree in composition.drawn_trees() {
+                let root = tree.root();
+                if !self.shown_roots.contains(&root) {
                     surfaces.frame_done_for(tree.members(), time);
                     self.drawn_at.insert(root, now);
                 }
@@ -444,7 +457,8 @@ impl Scenes {
         if let Some(mut composition) = self.by_output.remove(&output) {
             composition.hide_pointer(renderer);
             self.textures.unkeep(composition.staged.thaw_all());
-            self.textures.redrawn();
+            self.holders
+                .redrawn(Holder::Output(output), &mut self.textures);
         }
     }
 
@@ -492,6 +506,54 @@ fn backdrop(locked: bool) -> Color {
     match locked {
         true => LOCKED_BACKGROUND,
         false => BACKGROUND,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holder {
+    Output(OutputId),
+    Capture(CaptureSessionId),
+}
+
+#[derive(Debug, Default)]
+struct Holders {
+    holding: Vec<Holder>,
+}
+
+impl Holders {
+    fn find(
+        &mut self,
+        held: &[TextureId],
+        by_output: &BTreeMap<OutputId, Composition>,
+        by_capture: &FxHashMap<CaptureSessionId, Composition>,
+    ) {
+        self.holding.clear();
+        if held.is_empty() {
+            return;
+        }
+        let draws_held = |composition: &Composition| {
+            composition
+                .textures()
+                .any(|texture| held.contains(&texture))
+        };
+        self.holding.extend(
+            by_output
+                .iter()
+                .filter(|(_, composition)| draws_held(composition))
+                .map(|(output, _)| Holder::Output(*output)),
+        );
+        self.holding.extend(
+            by_capture
+                .iter()
+                .filter(|(_, composition)| draws_held(composition))
+                .map(|(session, _)| Holder::Capture(*session)),
+        );
+    }
+
+    fn redrawn(&self, holder: Holder, textures: &mut ClientTextures) {
+        if self.holding.contains(&holder) {
+            textures.recheck();
+        }
     }
 }
 

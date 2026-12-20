@@ -1,4 +1,4 @@
-use rikka_sync::{Condvar, Mutex, MutexGuard};
+use rikka_sync::{Condvar, Mutex};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::{Poll, Waker};
@@ -184,12 +184,8 @@ impl<I: Item> Default for Shared<I> {
 }
 
 impl<I: Item> Shared<I> {
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner<I>> {
-        self.inner.lock()
-    }
-
     pub(crate) fn update(&self, change: impl FnOnce(&mut Inner<I>)) {
-        change(&mut self.lock());
+        change(&mut self.inner.lock());
         self.revision.fetch_add(1, Ordering::Release);
         self.changed.notify_all();
         let wakers = std::mem::take(&mut *self.wakers.lock());
@@ -200,7 +196,7 @@ impl<I: Item> Shared<I> {
 
     pub(crate) fn ask(&self, question: Question<I>) -> Resolution {
         let topic = Topic::of(&question);
-        if let Some(standing) = self.lock().standing(topic) {
+        if let Some(standing) = self.inner.lock().standing(topic) {
             return standing;
         }
         self.update(|inner| {
@@ -209,7 +205,7 @@ impl<I: Item> Shared<I> {
             inner.answer = None;
         });
         let answer = {
-            let mut inner = self.lock();
+            let mut inner = self.inner.lock();
             loop {
                 if let Some(answer) = inner.answer.take() {
                     break answer;
@@ -225,7 +221,7 @@ impl<I: Item> Shared<I> {
     }
 
     pub(crate) fn stand(&self, topic: Topic, resolution: Resolution) {
-        self.lock().stand(topic, resolution);
+        self.inner.lock().stand(topic, resolution);
     }
 
     pub(crate) fn is_cancelled(&self) -> bool {
@@ -243,7 +239,7 @@ impl<I: Item> Shared<I> {
 impl<I: Item> std::fmt::Debug for Shared<I> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Shared")
-            .field("inner", &*self.lock())
+            .field("inner", &*self.inner.lock())
             .field("cancelled", &self.is_cancelled())
             .finish_non_exhaustive()
     }
@@ -344,12 +340,12 @@ impl<I: Item> Operation<I> {
 
     #[must_use]
     pub fn snapshot(&self) -> Snapshot<I> {
-        self.shared.lock().snapshot()
+        self.shared.inner.lock().snapshot()
     }
 
     #[must_use]
     pub fn is_finished(&self) -> bool {
-        self.shared.lock().outcome.is_some()
+        self.shared.inner.lock().outcome.is_some()
     }
 
     pub fn updates(&self) -> impl Stream<Item = Snapshot<I>> + Send + 'static + use<I> {
@@ -366,7 +362,7 @@ impl<I: Item> Operation<I> {
                 return Poll::Pending;
             }
             delivered = Some(revision);
-            let snapshot = shared.lock().snapshot();
+            let snapshot = shared.inner.lock().snapshot();
             finished = snapshot.outcome.is_some();
             Poll::Ready(Some(snapshot))
         })
@@ -374,7 +370,7 @@ impl<I: Item> Operation<I> {
 
     #[must_use]
     pub fn wait_until(&self, mut reached: impl FnMut(&Snapshot<I>) -> bool) -> Snapshot<I> {
-        let mut inner = self.shared.lock();
+        let mut inner = self.shared.inner.lock();
         loop {
             let snapshot = inner.snapshot();
             if snapshot.outcome.is_some() || reached(&snapshot) {
@@ -385,7 +381,7 @@ impl<I: Item> Operation<I> {
     }
 
     pub fn wait(&self) -> Outcome<I::Location> {
-        let mut inner = self.shared.lock();
+        let mut inner = self.shared.inner.lock();
         loop {
             if let Some(outcome) = &inner.outcome {
                 return outcome.clone();
@@ -396,7 +392,7 @@ impl<I: Item> Operation<I> {
 
     pub fn resolve(&self, resolution: Resolution, remember: bool) {
         {
-            let mut inner = self.shared.lock();
+            let mut inner = self.shared.inner.lock();
             inner.answer = Some(resolution);
             if remember {
                 inner.remember(resolution);

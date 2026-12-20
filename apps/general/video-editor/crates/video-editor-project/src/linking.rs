@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::clip::{Clip, ClipId, Source};
 use crate::edit::Applied;
@@ -59,9 +60,10 @@ impl Relinking {
 impl Project {
     #[must_use]
     pub fn linked(&self, clips: &[ClipId]) -> Vec<ClipId> {
-        let links: BTreeSet<LinkId> = clips
-            .iter()
-            .filter_map(|id| self.locate(*id))
+        let asked: BTreeSet<ClipId> = clips.iter().copied().collect();
+        let links: BTreeSet<LinkId> = self
+            .clips()
+            .filter(|(_, clip)| asked.contains(&clip.id))
             .filter_map(|(_, clip)| clip.link)
             .collect();
         let mut grouped = clips.to_vec();
@@ -69,7 +71,7 @@ impl Project {
             return grouped;
         }
         for (_, clip) in self.clips() {
-            if clip.link.is_some_and(|link| links.contains(&link)) && !grouped.contains(&clip.id) {
+            if clip.link.is_some_and(|link| links.contains(&link)) && !asked.contains(&clip.id) {
                 grouped.push(clip.id);
             }
         }
@@ -79,38 +81,43 @@ impl Project {
     #[must_use]
     pub fn partners(&self, clips: &[ClipId], follow: Follow) -> Vec<ClipId> {
         let mut grouped: Vec<ClipId> = Vec::with_capacity(clips.len());
+        let mut seen = BTreeSet::new();
         for id in clips {
-            if !grouped.contains(id) {
+            if seen.insert(*id) {
                 grouped.push(*id);
             }
         }
+        let groups = self.link_groups();
         for id in clips {
             let Some((_, asked)) = self.locate(*id) else {
                 continue;
             };
-            for partner in self.linked(&[*id]) {
-                if !grouped.contains(&partner)
-                    && self
-                        .locate(partner)
-                        .is_some_and(|(_, other)| follow.keeps(asked, other))
-                {
-                    grouped.push(partner);
+            let Some(group) = asked.link.and_then(|link| groups.get(&link)) else {
+                continue;
+            };
+            for partner in group {
+                if follow.keeps(asked, partner) && seen.insert(partner.id) {
+                    grouped.push(partner.id);
                 }
             }
         }
         grouped
     }
 
-    #[must_use]
-    pub fn sync_offsets(&self) -> BTreeMap<ClipId, i64> {
+    fn link_groups(&self) -> BTreeMap<LinkId, Vec<&Clip>> {
         let mut groups: BTreeMap<LinkId, Vec<&Clip>> = BTreeMap::new();
         for (_, clip) in self.clips() {
             if let Some(link) = clip.link {
                 groups.entry(link).or_default().push(clip);
             }
         }
+        groups
+    }
+
+    #[must_use]
+    pub fn sync_offsets(&self) -> BTreeMap<ClipId, i64> {
         let mut offsets = BTreeMap::new();
-        for group in groups.values() {
+        for group in self.link_groups().values() {
             for clip in group {
                 let Some(media) = clip.media() else {
                     continue;
@@ -209,12 +216,12 @@ impl Project {
         }
         let alone = |clip: &Clip| clip.link.is_some_and(|link| lonely.contains(&link));
         for index in 0..self.layers.len() {
-            if !self.layers[index].clips.iter().any(alone) {
+            if !self.layers[index].clips.iter().any(|clip| alone(clip)) {
                 continue;
             }
             for clip in &mut self.layer_mut(index).clips {
                 if alone(clip) {
-                    clip.link = None;
+                    Arc::make_mut(clip).link = None;
                 }
             }
         }

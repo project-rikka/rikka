@@ -1,19 +1,17 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use fanbox_api::{
     Article, Comment, Creator, Cursor, Error, Found, Notice, Page, Plan, Post, PostId, Result,
     endpoint, parse,
 };
 use pixiv_browser::Browser;
-use rikka_net::{Bytes, Overwrite};
+use rikka_net::{Bytes, Overwrite, ServiceRuntime};
 use serde_json::Value;
-use tokio::runtime::{Handle, Runtime};
 
 use crate::bridge::Bridge;
 
-const WORKERS: usize = 2;
 const MOST_PICTURE: usize = 256 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -34,27 +32,14 @@ impl std::fmt::Debug for Client {
     }
 }
 
-fn handle() -> Handle {
-    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(WORKERS)
-                .thread_name("rikka-fanbox")
-                .enable_all()
-                .build()
-                .expect("failed to start rikka-fanbox runtime")
-        })
-        .handle()
-        .clone()
-}
+static RUNTIME: ServiceRuntime = ServiceRuntime::new("rikka-fanbox");
 
 async fn run<T, F>(work: F) -> Result<T>
 where
     F: Future<Output = Result<T>> + Send + 'static,
     T: Send + 'static,
 {
-    handle().spawn(work).await.map_err(|_| Error::Cancelled)?
+    RUNTIME.run(work, Error::Cancelled).await
 }
 
 impl Client {

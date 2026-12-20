@@ -3,11 +3,10 @@ use std::path::{Path, PathBuf};
 use rikka_file_format::JsonFormat;
 use serde::{Deserialize, Serialize};
 
-use crate::Address;
+use crate::{Address, document};
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-social-saves");
 const FILE: &str = "saves.json";
-const UNREADABLE_FILE: &str = "saves.unreadable.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Saved {
@@ -29,25 +28,7 @@ impl Saves {
     #[must_use]
     pub fn open(folder: &Path) -> Saves {
         let file = folder.join(FILE);
-        let items = match FORMAT.load(&file) {
-            Ok(items) => items,
-            Err(rikka_file_format::Error::Read { source, .. })
-                if source.kind() == std::io::ErrorKind::NotFound =>
-            {
-                Vec::new()
-            }
-            Err(error) => {
-                let aside = folder.join(UNREADABLE_FILE);
-                tracing::warn!(
-                    "failed to read saved items, keeping them as {}: {error}",
-                    aside.display()
-                );
-                if let Err(error) = std::fs::rename(&file, &aside) {
-                    tracing::warn!("failed to keep the unreadable saved items: {error}");
-                }
-                Vec::new()
-            }
-        };
+        let items = document::load(FORMAT, folder, FILE, "saved items");
         Saves { file, items }
     }
 

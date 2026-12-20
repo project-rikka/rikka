@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_assist::{Kit, Offering, Result};
+use rikka_assist::{Kit, Result};
 use rikka_tool::Function;
 
 use crate::prompts::{SYSTEM, facts};
@@ -14,10 +14,6 @@ pub static KIT: Kit = Kit::new("Paint")
     .tools(&TOOLS)
     .facts(facts)
     .declarations(tools::declarations);
-
-pub fn offering(title: impl Into<String>) -> Result<Offering> {
-    KIT.offering(title)
-}
 
 pub fn functions(host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
     tools::declare(KIT.prepared()?, host)

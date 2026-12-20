@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::time::Duration;
 
 use rikka_compositor_geometry::{Logical, Point};
@@ -9,6 +8,7 @@ use rikka_compositor_seat::{
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_types::{PadInput, Press, ToolInfo};
 use rikka_input::evdev::BTN_LEFT;
+use rustc_hash::FxHashMap;
 
 use crate::context::{InputCtx, SwitcherCtx, switcher_ctx, windows_ctx};
 use crate::context::{input_ref, person, windows_ref};
@@ -23,9 +23,9 @@ struct TabletIdentity {
 
 #[derive(Debug, Default)]
 pub(crate) struct TabletDevices {
-    tablets: HashMap<DeviceId, TabletIdentity>,
-    pads: HashMap<DeviceId, (PadId, Vec<u32>)>,
-    tools: HashMap<(u64, u64), ToolId>,
+    tablets: FxHashMap<DeviceId, TabletIdentity>,
+    pads: FxHashMap<DeviceId, (PadId, Vec<u32>)>,
+    tools: FxHashMap<(u64, u64), ToolId>,
     proximity_tool: Option<ToolId>,
     relaying: bool,
 }

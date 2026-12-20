@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use std::cell::OnceCell;
 use std::sync::Arc;
 
@@ -85,13 +85,13 @@ pub(crate) struct Windows(Arc<Mutex<Vec<Sender<WindowState>>>>);
 
 impl Windows {
     fn register(&self, sender: Sender<WindowState>) {
-        let mut windows = self.lock();
+        let mut windows = self.0.lock();
         windows.retain(Sender::is_alive);
         windows.push(sender);
     }
 
     fn deliver(&self, request: &Request) {
-        let mut windows = self.lock();
+        let mut windows = self.0.lock();
         while let Some(sender) = windows.last() {
             let request = request.clone();
             if sender
@@ -102,9 +102,5 @@ impl Windows {
             }
             windows.pop();
         }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<Sender<WindowState>>> {
-        self.0.lock()
     }
 }

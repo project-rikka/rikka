@@ -15,8 +15,8 @@ pub(crate) fn toolbar(codes: &Codes) -> impl View {
         row! {
             search_field(codes.search())
                 .placeholder(tr!("proton.codes.search"))
-                .claims_focus(codes.seeking())
-                .on_blur(Codes::sought)
+                .claims_focus(codes.seeking.is_active())
+                .on_blur(|codes: &mut Codes| codes.seeking.end())
                 .control_size(ControlSize::Small)
                 .on_change(|codes: &mut Codes| codes.look())
                 .width(280.0);

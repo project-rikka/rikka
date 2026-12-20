@@ -34,7 +34,7 @@ const MODIFIER_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 
 const MEMFD_NAME: &str = "rikka-capture";
 
-const NEGOTIATION_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const NEGOTIATION_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Screen {
     event_loop: EventLoop<State>,

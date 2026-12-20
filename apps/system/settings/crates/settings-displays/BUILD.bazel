@@ -10,6 +10,7 @@ rikka_library(
         "//crates/foundation/rikka-types",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-settings",
+        "@crates//:futures-util",
     ],
 )
 

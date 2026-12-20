@@ -49,6 +49,9 @@ class String(ctypes.Structure):
     _fields_ = [("data", ctypes.c_void_p), ("length", ctypes.c_size_t)]
 
 
+NUL_TERMINATED = ctypes.c_size_t(-1).value
+
+
 def text(value: str) -> Str:
     if not isinstance(value, str):
         raise TypeError(f"expected str, got {type(value).__name__}")
@@ -57,6 +60,8 @@ def text(value: str) -> Str:
 
 
 def read(view: StrView) -> str:
+    if view.length == NUL_TERMINATED:
+        return ctypes.string_at(view.data).decode("utf-8")
     if not view.length:
         return ""
     return ctypes.string_at(view.data, view.length).decode("utf-8")

@@ -139,15 +139,7 @@ pub(crate) struct Motions {
 }
 
 pub(crate) const fn motion_key(name: &str) -> u64 {
-    let bytes = name.as_bytes();
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    let mut at = 0;
-    while at < bytes.len() {
-        hash ^= bytes[at] as u64;
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-        at += 1;
-    }
-    hash
+    rikka_types::fnv1a(name.as_bytes())
 }
 
 impl Motions {

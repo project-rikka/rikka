@@ -1,9 +1,9 @@
 use std::ffi::OsStr;
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ignore::{DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
+use rikka_sync::Mutex;
 
 pub(crate) const MOST: usize = 200_000;
 
@@ -30,10 +30,7 @@ pub(crate) fn walk(root: &Path) -> (Vec<String>, bool) {
         .build_parallel()
         .visit(&mut walkers);
 
-    let mut paths = results.into_inner().unwrap_or_else(|poisoned| {
-        tracing::warn!(path = %root.display(), "path walker panicked");
-        poisoned.into_inner()
-    });
+    let mut paths = results.into_inner();
     paths.sort_by(|one, other| {
         depth(one)
             .cmp(&depth(other))
@@ -83,9 +80,7 @@ impl Gathering<'_> {
             return;
         }
         let batch = std::mem::take(&mut self.batch);
-        if let Ok(mut results) = self.results.lock() {
-            results.extend(batch);
-        }
+        self.results.lock().extend(batch);
     }
 
     fn named(&self, entry: &DirEntry, folder: bool) -> Option<String> {

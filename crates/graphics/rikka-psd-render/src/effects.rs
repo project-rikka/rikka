@@ -33,7 +33,16 @@ pub(crate) struct EffectInputs<'a> {
     paint: &'a PaintContext<'a>,
     light: Light,
     inverted: OnceCell<Mask>,
+    outside: OnceCell<Vec<f32>>,
+    inside: OnceCell<Vec<f32>>,
+    inverted_outside: OnceCell<Vec<f32>>,
     signed_distance: OnceCell<Vec<f32>>,
+}
+
+#[derive(Clone, Copy)]
+enum Side {
+    Shape,
+    Inverted,
 }
 
 impl<'a> EffectInputs<'a> {
@@ -49,6 +58,9 @@ impl<'a> EffectInputs<'a> {
             paint,
             light,
             inverted: OnceCell::new(),
+            outside: OnceCell::new(),
+            inside: OnceCell::new(),
+            inverted_outside: OnceCell::new(),
             signed_distance: OnceCell::new(),
         }
     }
@@ -57,9 +69,40 @@ impl<'a> EffectInputs<'a> {
         self.inverted.get_or_init(|| self.shape.inverted())
     }
 
+    fn outside(&self) -> &[f32] {
+        self.outside.get_or_init(|| self.shape.distance_outside())
+    }
+
+    fn inside(&self) -> &[f32] {
+        self.inside.get_or_init(|| self.shape.distance_inside())
+    }
+
     fn signed_distance(&self) -> &[f32] {
         self.signed_distance
-            .get_or_init(|| self.shape.signed_distance())
+            .get_or_init(|| self.shape.signed_distance(self.outside(), self.inside()))
+    }
+
+    fn side(&self, side: Side) -> &Mask {
+        match side {
+            Side::Shape => self.shape,
+            Side::Inverted => self.inverted(),
+        }
+    }
+
+    fn spread_blur(&self, side: Side, size: f64, spread: f64) -> Mask {
+        let spread_pixels = (size * spread) as f32;
+        let blur = (size * (1.0 - spread)) as f32;
+        let source = self.side(side);
+        if spread_pixels <= 0.0 {
+            return source.blurred(blur / 2.0);
+        }
+        let outside = match side {
+            Side::Shape => self.outside(),
+            Side::Inverted => self
+                .inverted_outside
+                .get_or_init(|| self.inverted().distance_outside()),
+        };
+        source.dilated(spread_pixels, outside).blurred(blur / 2.0)
     }
 }
 
@@ -120,12 +163,6 @@ fn apply_noise(mask: &mut Mask, noise: f64) {
     }
 }
 
-fn spread_blur(source: &Mask, size: f64, spread: f64) -> Mask {
-    let spread_pixels = (size * spread) as f32;
-    let blur = (size * (1.0 - spread)) as f32;
-    source.dilated(spread_pixels).blurred(blur / 2.0)
-}
-
 fn paint_coverage(
     inputs: &EffectInputs<'_>,
     target: &mut Raster,
@@ -162,12 +199,13 @@ fn cast_shadow(shadow: &Shadow, inner: bool, inputs: &EffectInputs<'_>, target: 
         .light
         .resolve(shadow.use_global_light, shadow.angle, inputs.light.altitude);
     let (dx, dy) = offset(light.angle, shadow.distance);
-    let source = if inner {
-        inputs.inverted()
-    } else {
-        inputs.shape
+    let side = match inner {
+        true => Side::Inverted,
+        false => Side::Shape,
     };
-    let mut mask = spread_blur(source, shadow.size, shadow.spread).shifted(dx, dy);
+    let mut mask = inputs
+        .spread_blur(side, shadow.size, shadow.spread)
+        .shifted(dx, dy);
     contoured(&mut mask, &shadow.contour);
     apply_noise(&mut mask, shadow.noise);
     if inner {
@@ -237,10 +275,9 @@ fn precise(distance: &[f32], bounds: Rect, size: f64, spread: f64) -> Mask {
 fn outer_glow(glow: &Glow, inputs: &EffectInputs<'_>, target: &mut Raster) {
     let size = glow.size;
     let mut mask = match glow.technique {
-        GlowTechnique::Softer => spread_blur(inputs.shape, size, glow.spread),
+        GlowTechnique::Softer => inputs.spread_blur(Side::Shape, size, glow.spread),
         GlowTechnique::Precise => {
-            let distance = inputs.shape.distance_outside();
-            let mut mask = precise(&distance, inputs.shape.bounds, size, glow.spread);
+            let mut mask = precise(inputs.outside(), inputs.shape.bounds, size, glow.spread);
             for (slot, &coverage) in mask.data.iter_mut().zip(&inputs.shape.data) {
                 *slot = slot.max(coverage);
             }
@@ -256,11 +293,8 @@ fn outer_glow(glow: &Glow, inputs: &EffectInputs<'_>, target: &mut Raster) {
 fn inner_glow(glow: &Glow, inputs: &EffectInputs<'_>, target: &mut Raster) {
     let size = glow.size;
     let mut mask = match glow.technique {
-        GlowTechnique::Softer => spread_blur(inputs.inverted(), size, glow.spread),
-        GlowTechnique::Precise => {
-            let distance = inputs.shape.distance_inside();
-            precise(&distance, inputs.shape.bounds, size, glow.spread)
-        }
+        GlowTechnique::Softer => inputs.spread_blur(Side::Inverted, size, glow.spread),
+        GlowTechnique::Precise => precise(inputs.inside(), inputs.shape.bounds, size, glow.spread),
     };
     if glow.source == GlowSource::Center {
         mask = mask.inverted();

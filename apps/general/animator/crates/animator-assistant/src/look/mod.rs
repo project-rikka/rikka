@@ -7,6 +7,7 @@ pub use apply::{
     FigureSlots, SlotInfo, apply_graph_edits, apply_keys, apply_materials, reset_look,
 };
 pub use describe::{catalog, describe_figure, describe_graph, overview};
+pub use parse::graph_name;
 pub(crate) use parse::{edit_graph, look, look_keys, look_lane, look_reset, materials, nodes};
 pub use request::{
     Assigned, Assignment, Given, GraphEdits, GraphOp, KeyRemoval, KeySet, KeyTarget, LookKeys,

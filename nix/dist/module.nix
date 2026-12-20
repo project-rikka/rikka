@@ -302,13 +302,7 @@ in
           pkgs.networkmanager-openvpn
         ];
 
-        fonts.packages = with pkgs; [
-          inter
-          jetbrains-mono
-          noto-fonts
-          noto-fonts-cjk-sans
-          noto-fonts-color-emoji
-        ];
+        fonts.packages = (import ../packages/fonts.nix pkgs).desktop;
         fonts.fontconfig.defaultFonts = {
           sansSerif = lib.mkDefault [ "Inter" ];
           monospace = lib.mkDefault [ "JetBrains Mono" ];

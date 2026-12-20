@@ -27,11 +27,7 @@ impl Patches {
             hasher.update(b"\0");
             hasher.update(read_bytes(&self.patch(&file))?);
         }
-        Ok(hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect())
+        Ok(rikka_types::hex::encode(hasher.finalize()))
     }
 
     pub(crate) fn apply(&self, tree: &Tree) -> Result<()> {
@@ -84,12 +80,7 @@ impl Patches {
 }
 
 fn collect(root: &Path, directory: &Path, files: &mut Vec<String>) -> Result<()> {
-    for entry in std::fs::read_dir(directory)
-        .with_context(|| format!("failed to list {}", directory.display()))?
-    {
-        let path = entry
-            .with_context(|| format!("failed to list {}", directory.display()))?
-            .path();
+    for path in host::entries(directory)? {
         if path.is_dir() {
             collect(root, &path, files)?;
             continue;

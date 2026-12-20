@@ -1,4 +1,5 @@
 use std::num::NonZeroUsize;
+use std::sync::OnceLock;
 use std::thread;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -17,7 +18,9 @@ impl Threads {
 
     #[must_use]
     pub fn available() -> Threads {
-        Threads(thread::available_parallelism().unwrap_or(NonZeroUsize::MIN))
+        static AVAILABLE: OnceLock<Threads> = OnceLock::new();
+        *AVAILABLE
+            .get_or_init(|| Threads(thread::available_parallelism().unwrap_or(NonZeroUsize::MIN)))
     }
 
     #[must_use]

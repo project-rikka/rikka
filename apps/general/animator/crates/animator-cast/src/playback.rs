@@ -121,6 +121,21 @@ impl TakePlayback {
         }
     }
 
+    #[must_use]
+    pub fn regazed(&self, eye: &Eye) -> Option<(Self, u32)> {
+        let (motion_bake, from) = self.motion_bake.as_ref()?.regazed(|frame| eye.at(frame))?;
+        Some((
+            Self {
+                detail: self.detail.clone(),
+                motion_bake: Some(Arc::new(motion_bake)),
+                morph_playback: self.morph_playback.clone(),
+                holds: Arc::clone(&self.holds),
+                body_bones: self.body_bones,
+            },
+            from,
+        ))
+    }
+
     pub fn rebaked(&self, take: &Arc<Take>, performer: Performer<'_>, eye: &Eye) -> Self {
         Self {
             detail: self.detail.clone(),

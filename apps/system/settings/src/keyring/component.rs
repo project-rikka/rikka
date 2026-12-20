@@ -35,12 +35,10 @@ const APPS: [(&str, &str); 10] = [
     (schema::BILIBILI, "settings.keyring.app.bilibili"),
 ];
 
-/// The names of the registered SDK applications, which keep secrets under `schema::APP`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SdkApps(BTreeMap<String, Localized>);
 
 impl SdkApps {
-    /// Reads the registered manifests; call it off the drawing thread.
     pub(crate) fn read() -> SdkApps {
         SdkApps(
             rikka_app_manifest::installed()
@@ -263,8 +261,6 @@ fn state_named(state: KeyringState) -> Label {
     }
 }
 
-/// The application a secret belongs to: one of Rikka's own, or an SDK application by the name
-/// its registered manifest gives.
 pub(crate) fn app_named(attributes: &Attributes, apps: &SdkApps) -> Label {
     let owner = attributes.get(schema::ATTRIBUTE).map(String::as_str);
     if owner == Some(schema::APP)

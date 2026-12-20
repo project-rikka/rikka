@@ -1,7 +1,7 @@
 use std::process::Child;
-use std::sync::Mutex;
 
 use futures_channel::oneshot;
+use rikka_sync::Mutex;
 
 #[derive(Debug)]
 pub(crate) struct Cancel {
@@ -31,9 +31,7 @@ impl Cancel {
     }
 
     pub(crate) fn attach(&self, child: Child) -> bool {
-        let Ok(mut running) = self.running.lock() else {
-            return false;
-        };
+        let mut running = self.running.lock();
         running.child = Some(child);
         if running.stopped {
             running.kill();
@@ -43,9 +41,7 @@ impl Cancel {
     }
 
     pub(crate) fn stop(&self) {
-        let Ok(mut running) = self.running.lock() else {
-            return;
-        };
+        let mut running = self.running.lock();
         running.stopped = true;
         running.kill();
         if let Some(wake) = running.wake.take() {
@@ -54,11 +50,7 @@ impl Cancel {
     }
 
     pub(crate) fn reap(&self) {
-        let child = self
-            .running
-            .lock()
-            .ok()
-            .and_then(|mut running| running.child.take());
+        let child = self.running.lock().child.take();
         if let Some(mut child) = child {
             child.wait().ok();
         }

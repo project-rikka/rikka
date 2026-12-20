@@ -5,7 +5,6 @@ use video_editor_project::MediaId;
 use super::draft::{Busy, Entry, Link, Relinking};
 use crate::editor::VideoEditor;
 use crate::view::STAGE;
-use crate::wording;
 
 const WIDTH: f32 = 560.0;
 const LIST: f32 = 320.0;
@@ -76,7 +75,7 @@ fn entry_row(entry: &Entry, busy: Option<Busy>) -> impl View {
         .color(palette().success),
         Link::Refused { path, reason } => text(tr!(
             "video-editor.relink.refused",
-            name = &wording::file_name(path),
+            name = &rikka_format::display_file_name(path),
             reason = &reason.to_string()
         ))
         .caption()

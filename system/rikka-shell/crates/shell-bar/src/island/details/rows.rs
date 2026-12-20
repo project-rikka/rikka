@@ -1,5 +1,6 @@
 use std::mem::discriminant;
 
+use rikka_format::format_duration;
 use rikka_session::agents::{Agent, Doing};
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
@@ -8,7 +9,6 @@ use rikka_ui::{
 use rikka_widgets::{ControlSize, button, column_of, icon, row, spacer};
 use shell_feeds::percent;
 
-use crate::island::clock::span;
 use crate::island::compact::tinted;
 use crate::island::live::Live;
 use crate::island::notice::{Tone, sensor_name, sensor_symbol, sensor_tone, who};
@@ -33,7 +33,7 @@ fn describe(live: &Live, island: &Island) -> Element {
             MaterialSymbol::FIBER_MANUAL_RECORD,
             Tone::Danger,
             tr!("shell.island.recording"),
-            Label::from(span(island.elapsed())),
+            Label::from(format_duration(island.elapsed())),
             Some(
                 button(text(tr!("shell.island.stop")))
                     .danger()
@@ -61,7 +61,7 @@ fn describe(live: &Live, island: &Island) -> Element {
                 Some(left) => tr!(
                     "shell.island.until-full",
                     charge = percent(*charge).as_str(),
-                    time = span(*left).as_str()
+                    time = format_duration(*left).as_str()
                 ),
                 None => Label::from(percent(*charge)),
             };

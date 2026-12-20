@@ -15,11 +15,17 @@ pub enum Error {
     #[error("no output directory: {0}")]
     NoFolder(#[source] std::io::Error),
 
+    #[error("no free file name: {0}")]
+    NoName(#[source] std::io::Error),
+
     #[error("the picker is up; finish or cancel it first")]
     Busy,
 
     #[error("a recording is already running")]
     AlreadyRecording,
+
+    #[error("failed to start a capture thread: {0}")]
+    Thread(#[source] std::io::Error),
 
     #[error(transparent)]
     Capture(#[from] rikka_capture::Error),

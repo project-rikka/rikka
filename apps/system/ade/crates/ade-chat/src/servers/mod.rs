@@ -19,6 +19,10 @@ pub type Titled = fn(&str) -> Label;
 
 const GLYPH: f32 = 18.0;
 
+fn glyph(symbol: MaterialSymbol) -> Button {
+    crate::composer::quiet_tool(symbol, GLYPH)
+}
+
 const SCOPES: &str = "chat-servers-scopes";
 const UNREADABLE: &str = "chat-servers-unreadable";
 const NONE: &str = "chat-servers-none";

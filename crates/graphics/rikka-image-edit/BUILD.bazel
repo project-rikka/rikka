@@ -9,6 +9,7 @@ rikka_library(
         "//crates/foundation/rikka-color-lookup",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-colorimetry",
         "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-image",
         "//crates/graphics/rikka-image-edit/shaders:kernels",

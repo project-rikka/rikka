@@ -4,9 +4,9 @@ use std::sync::Arc;
 use rikka_theme::{Corner, Theme};
 use rikka_types::{CornerRadii, Point, PointerButton, Rect, RoundedRect, ScrollDelta, Size};
 use rikka_ui::{
-    Curve, Easing, Element, Event, EventCtx, Handler, IconGlyph, ImageSource, IntoHandler, Label,
-    Layout, Length, MaterialSymbol, PaintCtx, Quad, Spring, TextAlign, TextRun, VideoController,
-    View, Widget, palette,
+    Easing, Element, Event, EventCtx, Handler, IconGlyph, ImageSource, IntoHandler, Label, Layout,
+    Length, MaterialSymbol, PaintCtx, Quad, TextAlign, TextRun, VideoController, View, Widget,
+    motion, palette,
 };
 use rikka_widgets::ImageFit;
 
@@ -34,8 +34,6 @@ const BADGE_INSET: f32 = 8.0;
 const PADDING: f32 = 22.0;
 
 const HEIGHT: f32 = PADDING * 2.0 + TILE.height + LABEL_GAP + LABEL_HEIGHT;
-
-const SETTLE: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
 
 pub(super) struct Gallery {
     tiles: Vec<Tile>,
@@ -110,7 +108,7 @@ impl Widget for Gallery {
             return;
         }
         let aim = self.aimed(state);
-        let at = ctx.animate_curve("at", aim as f32, SETTLE);
+        let at = ctx.animate_curve("at", aim as f32, motion::RESHAPE);
         let axis = Point::new(area.center().x, area.min_y() + PADDING + TILE.height / 2.0);
 
         state.placed.clear();

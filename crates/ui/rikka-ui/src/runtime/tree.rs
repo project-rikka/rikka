@@ -30,11 +30,13 @@ use crate::runtime::reconcile::{
 };
 use crate::runtime::route::{HitOrders, HitRoute};
 use crate::runtime::scene_sync::{Sink, refresh_images, reveal_images};
+use crate::runtime::scratch::Recycled;
 use crate::runtime::scroll_anchor::ScrollAnchors;
 use crate::runtime::table::{CULLED, DissolvedIsland, PAINT, Table, VISIT};
 use crate::runtime::tips::Tips;
 use crate::runtime::walk::{Spare, Walk, WalkResult};
 use crate::view::observe::log::{self, LANGUAGE, LogSlice};
+use crate::view::observe::reads;
 use crate::view::{Behavior, Element, Env, State};
 use crate::window::WindowRequest;
 use rikka_picture::Pulse;
@@ -383,9 +385,7 @@ impl UiTree {
                     &mut self.table.get_mut(node).build_reads
                 }
             };
-            reads.extend_from_slice(&keys);
-            reads.sort_unstable();
-            reads.dedup();
+            reads::merge(reads, &keys);
             self.readers.add(producer, &keys);
         }
     }
@@ -500,14 +500,14 @@ impl UiTree {
         self.needs_frame = true;
     }
 
-    pub(crate) fn take_changes(&mut self, slice: LogSlice) -> Invalidation {
+    pub(crate) fn take_changes(&mut self, slice: LogSlice, changes: &[(u64, u64)]) -> Invalidation {
         self.taken_at = slice.at;
         let mut changed = Invalidation {
             root: false,
             everything: slice.overrun,
         };
         let mut universal = false;
-        for (stamp, key) in slice.changes {
+        for &(stamp, key) in changes {
             if key == LANGUAGE || key == self.theme_key {
                 universal |= stamp > self.root_built;
                 continue;
@@ -747,9 +747,9 @@ impl UiTree {
         Some(node)
     }
 
-    pub(super) fn path_to(&self, id: u64) -> Option<Vec<Node>> {
+    pub(super) fn path_to(&self, id: u64) -> Option<Recycled<Node>> {
         let node = self.table.find(id)?;
-        let mut path = Vec::new();
+        let mut path = Recycled::new();
         self.layouts.lineage(node, &mut path);
         Some(path)
     }

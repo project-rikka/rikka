@@ -10,8 +10,8 @@ use crate::hub::Pixiv;
 use crate::nav::{Route, UserTab};
 use crate::rich::rich;
 use crate::tiles::{ai_chip, follow_button, hidden, rating_chip};
-use crate::{brand, format, pictures};
-use social_surface::Loadable;
+use crate::{brand, pictures};
+use social_surface::{Loadable, time};
 
 const MOST_TEXT: f32 = 760.0;
 const COVER: (f32, f32) = (140.0, 196.0);
@@ -123,7 +123,7 @@ fn head(pixiv: &Pixiv, novel: &Arc<Novel>) -> Element {
                     stat(MaterialSymbol::VISIBILITY, novel.views, ("views", id));
                     stat(MaterialSymbol::FAVORITE, novel.bookmarks, ("bookmarks", id));
                     stat(MaterialSymbol::CHAT_BUBBLE, novel.comments, ("comments", id));
-                    text(format::moment(novel.created)).caption().muted();
+                    text(time::moment(novel.created)).caption().muted();
                 }
                 .gap(Space::NORMAL)
                 .wrap_items();

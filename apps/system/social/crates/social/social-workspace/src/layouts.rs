@@ -2,13 +2,12 @@ use std::path::{Path, PathBuf};
 
 use rikka_file_format::JsonFormat;
 use serde::{Deserialize, Serialize};
-use social_kit::Address;
+use social_kit::{Address, document};
 
 use crate::tree::Tree;
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-social-layouts");
 const FILE: &str = "layouts.json";
-const UNREADABLE_FILE: &str = "layouts.unreadable.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opened {
@@ -40,25 +39,7 @@ impl Layouts {
     #[must_use]
     pub fn open(folder: &Path) -> Layouts {
         let file = folder.join(FILE);
-        let stored = match FORMAT.load(&file) {
-            Ok(stored) => stored,
-            Err(rikka_file_format::Error::Read { source, .. })
-                if source.kind() == std::io::ErrorKind::NotFound =>
-            {
-                Stored::default()
-            }
-            Err(error) => {
-                let aside = folder.join(UNREADABLE_FILE);
-                tracing::warn!(
-                    "failed to read social layouts, keeping them as {}: {error}",
-                    aside.display()
-                );
-                if let Err(error) = std::fs::rename(&file, &aside) {
-                    tracing::warn!("failed to keep the unreadable social layouts: {error}");
-                }
-                Stored::default()
-            }
-        };
+        let stored = document::load(FORMAT, folder, FILE, "social layouts");
         Layouts { file, stored }
     }
 

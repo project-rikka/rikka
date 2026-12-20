@@ -1,7 +1,8 @@
+use std::any::Any;
 use std::sync::Arc;
 
 use ash::vk;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::material::features::ALL_FEATURES;
 use crate::material::{Cull, MaterialState, Polygon};
@@ -437,6 +438,28 @@ impl MeshPipelines {
 
     pub(crate) fn compute(&mut self, compute: Compute) -> Result<vk::Pipeline> {
         Ok(self.computes[compute as usize].get()?.pipeline)
+    }
+
+    pub(crate) fn evict(&mut self, shaders: &FxHashSet<u64>) -> Vec<Box<dyn Any + Send>> {
+        if shaders.is_empty() {
+            return Vec::new();
+        }
+        let pipelines = self
+            .pipelines
+            .extract_if(|key, _| {
+                shaders.contains(&key.vertex)
+                    || key.fragment.is_some_and(|hash| shaders.contains(&hash))
+            })
+            .map(|(_, compiling)| compiling);
+        let kernels = self
+            .material_kernels
+            .extract_if(|hash, _| shaders.contains(hash))
+            .map(|(_, compiling)| compiling);
+        pipelines
+            .chain(kernels)
+            .filter(Compiling::ready)
+            .map(|compiling| Box::new(compiling) as Box<dyn Any + Send>)
+            .collect()
     }
 }
 

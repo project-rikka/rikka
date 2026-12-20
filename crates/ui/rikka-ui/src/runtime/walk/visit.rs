@@ -1,5 +1,3 @@
-use std::hash::{Hash, Hasher};
-
 use rikka_renderer::{GroupClip, LayerId};
 use rikka_types::{Point, Rect, RoundedRect};
 
@@ -181,7 +179,7 @@ impl Walk<'_> {
             focus_within,
             departing: context.departing,
             background,
-            children: children_digest(self.layouts, node, instance.outputs.reads),
+            children: arrangement(self.layouts, node, instance.outputs.reads),
             frame: context.frame,
             layer,
             stack,
@@ -689,18 +687,11 @@ fn moved(was: &NodeGeometry, now: &NodeGeometry) -> bool {
         || was.stack != now.stack
 }
 
-fn children_digest(layouts: &Layouts, node: Node, reads: u8) -> u64 {
-    if reads & READS_CHILDREN == 0 {
-        return 0;
+fn arrangement(layouts: &Layouts, node: Node, reads: u8) -> u64 {
+    match reads & READS_CHILDREN {
+        0 => 0,
+        _ => layouts.arrangement(node),
     }
-    let mut hasher = rustc_hash::FxHasher::default();
-    for &child in layouts.children(node) {
-        let rect = layouts.rect(child);
-        [rect.x(), rect.y(), rect.width(), rect.height()]
-            .map(f32::to_bits)
-            .hash(&mut hasher);
-    }
-    hasher.finish()
 }
 
 fn travelled(was: &NodeGeometry, now: &NodeGeometry) -> bool {

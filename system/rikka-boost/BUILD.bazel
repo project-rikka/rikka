@@ -6,11 +6,12 @@ rikka_binary(
     deps = [
         "//crates/daemons/rikka-boost",
         "//crates/foundation/rikka-log",
+        "//crates/foundation/rikka-sync",
         "//crates/status/rikka-nvml",
         "@crates//:async-io",
         "@crates//:futures-channel",
         "@crates//:futures-util",
-        "@crates//:libc",
+        "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:zbus",
     ],

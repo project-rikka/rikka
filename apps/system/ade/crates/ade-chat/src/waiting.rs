@@ -1,6 +1,7 @@
 use ade_thread::QueuedAsk;
 
 use crate::chat::Chat;
+use crate::composer::quiet_tool;
 use crate::mcp::kept_attachments;
 use crate::prelude::*;
 use rikka_widgets::row;
@@ -45,10 +46,10 @@ fn queued<C: Chat>(waiting: &QueuedAsk) -> Element {
                 .align_items(Align::Center);
             }
             if let Some(recall) = C::recall() {
-                tool(MaterialSymbol::EDIT).on_press(recall.map(move |()| (id,)));
+                quiet_tool(MaterialSymbol::EDIT, TOOL).on_press(recall.map(move |()| (id,)));
             }
             if let Some(withdraw) = C::withdraw() {
-                tool(MaterialSymbol::CLOSE).on_press(withdraw.map(move |()| (id,)));
+                quiet_tool(MaterialSymbol::CLOSE, TOOL).on_press(withdraw.map(move |()| (id,)));
             }
         }
         .gap(Space::SNUG)
@@ -61,15 +62,4 @@ fn queued<C: Chat>(waiting: &QueuedAsk) -> Element {
     .fill_width()
     .transition(fade())
     .keyed(("chat-waiting", id))
-}
-
-fn tool(symbol: MaterialSymbol) -> Button {
-    button(
-        icon(symbol)
-            .extent(Length::px(TOOL))
-            .color(palette().text_muted),
-    )
-    .icon_only()
-    .ghost()
-    .small()
 }

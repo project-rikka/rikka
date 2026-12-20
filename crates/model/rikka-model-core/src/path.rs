@@ -16,12 +16,13 @@ pub fn stem(uri: &str) -> &str {
 pub fn has_extension(uri: &str, extensions: &[&str]) -> bool {
     file_name(uri)
         .rsplit_once('.')
-        .is_some_and(|(stem, extension)| {
-            !stem.is_empty()
-                && extensions
-                    .iter()
-                    .any(|known| known.eq_ignore_ascii_case(extension))
-        })
+        .is_some_and(|(stem, extension)| !stem.is_empty() && lists_extension(extensions, extension))
+}
+
+pub(crate) fn lists_extension(extensions: &[&str], extension: &str) -> bool {
+    extensions
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(extension))
 }
 
 pub(crate) fn key(uri: &str) -> String {

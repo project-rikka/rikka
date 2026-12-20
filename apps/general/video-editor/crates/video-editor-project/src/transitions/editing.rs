@@ -53,16 +53,17 @@ impl Project {
             }
             let clips = &mut Arc::make_mut(&mut self.layers[index]).clips;
             for (clip, visual) in clips.iter_mut().zip(&visual) {
-                if !visual {
-                    clip.transitions = Ends::default();
+                if !visual && clip.transitions != Ends::default() {
+                    Arc::make_mut(clip).transitions = Ends::default();
                 }
             }
             for (at, joined) in joined.into_iter().enumerate() {
-                if joined
-                    && let Some(out) = clips[at].transitions.out.take()
-                    && clips[at + 1].transitions.into.is_none()
-                {
-                    clips[at + 1].transitions.into = Some(out);
+                if !joined || clips[at].transitions.out.is_none() {
+                    continue;
+                }
+                let out = Arc::make_mut(&mut clips[at]).transitions.out.take();
+                if clips[at + 1].transitions.into.is_none() {
+                    Arc::make_mut(&mut clips[at + 1]).transitions.into = out;
                 }
             }
         }

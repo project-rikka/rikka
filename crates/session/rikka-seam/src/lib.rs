@@ -1,5 +1,6 @@
 mod call;
 mod capability;
+mod channel;
 mod client;
 mod dispatcher;
 mod error;
@@ -14,6 +15,7 @@ mod service;
 
 pub use call::{Call, Responder};
 pub use capability::{CapabilityId, Version};
+pub use channel::{CallMessage, forward};
 pub use client::{Reply, SeamClient};
 pub use dispatcher::Dispatcher;
 pub use error::SeamError;

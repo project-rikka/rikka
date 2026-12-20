@@ -127,17 +127,12 @@ fn takes_image(flat: &Flat<'_>, node: &FlatNode<'_>, port: &str) -> bool {
 }
 
 fn hash(path: &[NodeId], tag: &str) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    let mut feed = |byte: u8| {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    };
-    for id in path {
-        id.get().to_le_bytes().into_iter().for_each(&mut feed);
-        feed(0xff);
-    }
-    tag.bytes().for_each(&mut feed);
-    hash
+    path.iter()
+        .fold(rikka_types::Fnv1a::new(), |hash, id| {
+            hash.bytes(&id.get().to_le_bytes()).byte(0xff)
+        })
+        .bytes(tag.as_bytes())
+        .finish()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

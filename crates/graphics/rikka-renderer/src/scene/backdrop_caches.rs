@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use rikka_types::Rect;
 use rustc_hash::{FxHashMap, FxHasher};
 
-use crate::fx::{BackdropCache, Plan, Spread, StaleCorners};
+use crate::fx::{BackdropCache, BackdropPass, Plan, Spread, StaleCorners};
 use crate::scene::audience::Viewer;
 use crate::scene::damage::DamageTracker;
 use crate::scene::node::NodeId;
@@ -151,11 +151,13 @@ pub(crate) struct FrameBackdrops {
     pub(super) above: Vec<Rect>,
     pub(super) extra_stale: Vec<Rect>,
     pub(super) tracker: DamageTracker,
+    spare: Vec<Vec<BackdropPass>>,
 }
 
 impl FrameBackdrops {
     pub(crate) fn clear(&mut self) {
-        self.entries.clear();
+        self.spare
+            .extend(self.entries.drain(..).map(|entry| entry.plan.passes));
         self.by_node.clear();
         self.zones.clear();
         self.added.clear();
@@ -165,6 +167,10 @@ impl FrameBackdrops {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    pub(super) fn spare_passes(&mut self) -> Vec<BackdropPass> {
+        self.spare.pop().unwrap_or_default()
     }
 
     pub(crate) fn push(&mut self, entry: PreparedBackdrop) -> usize {

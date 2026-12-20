@@ -131,15 +131,15 @@ fn image_card(media: &MediaState) -> impl View {
     let (name, detail) = match &media.image {
         None => (tr!("files.media.no-image"), None),
         Some(Picked::Inspecting(path)) => (
-            Label::from(file_name(path)),
+            Label::from(rikka_format::display_file_name(path)),
             Some((tr!("files.media.inspecting"), false)),
         ),
         Some(Picked::Ready(image)) => (
-            Label::from(file_name(&image.path)),
+            Label::from(rikka_format::display_file_name(&image.path)),
             Some((Label::from(wording::image_detail(image)), false)),
         ),
         Some(Picked::Unreadable { path, reason }) => (
-            Label::from(file_name(path)),
+            Label::from(rikka_format::display_file_name(path)),
             Some((Label::from(reason.clone()), true)),
         ),
     };
@@ -339,11 +339,4 @@ fn prompt_sheet(media: &MediaState, candidates: &[Candidate], prompt: Prompt) ->
     .keyed((PROMPT, prompt == Prompt::Erase))
     .on_dismiss(MediaState::dismiss_prompt)
     .with_scrim()
-}
-
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }

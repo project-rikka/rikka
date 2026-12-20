@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
-use rikka_seam::{Call, Publisher, SeamError};
+use rikka_seam::{Call, CallMessage, Publisher, SeamError};
 use rikka_session::replay::{BufferedSubject, CHANGED, Draft, Keep, ReplayStatus, Save, Saved};
 use rikka_session::toplevels::{State, Toplevel};
 use rikka_settings::seam::{Announcement, Settings};
@@ -23,6 +23,19 @@ pub(crate) enum Message {
     Toplevels(State),
     StateChanged,
     SessionEnded,
+}
+
+impl CallMessage for Message {
+    fn from_call(call: Call) -> Self {
+        Message::Call(Box::new(call))
+    }
+
+    fn into_call(self) -> Option<Call> {
+        match self {
+            Message::Call(call) => Some(*call),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) struct Controller {
@@ -49,7 +62,7 @@ impl Controller {
         let mut controller = Controller {
             sound: None,
             engine: None,
-            store: SharedStore::new(options.length, options.budget),
+            store: Store::shared(options.length, options.budget),
             settings,
             options: options.clone(),
             toplevels: Vec::new(),

@@ -5,7 +5,7 @@ use rikka_text_layout::{Align, Family, FontStyle, LayoutParams, Numerals, Weight
 use rustc_hash::FxHasher;
 
 use crate::span::TextSpan;
-use crate::text::Text;
+use rikka_types::Text;
 
 #[derive(Clone, Copy, Debug)]
 pub struct TextShape<'a> {

@@ -10,8 +10,7 @@ pub(crate) fn read(source: &str) -> Body {
 
     let mut parsed = Parsed::default();
     let mut at = 0;
-    while at < source.len() {
-        let rest = &source[at..];
+    while let Some(rest) = source.get(at..) {
         if rest.starts_with('<')
             && let Some((tag, used)) = tag(source, at)
         {
@@ -19,16 +18,11 @@ pub(crate) fn read(source: &str) -> Body {
             at += used;
             continue;
         }
-        if rest.starts_with('&')
-            && let Some((character, used)) = entity(rest)
-        {
-            parsed.push(character);
-            at += used;
-            continue;
-        }
-        let character = rest.chars().next().expect("`at` should be a char boundary");
+        let Some((character, used)) = decoded(rest) else {
+            break;
+        };
         parsed.push(character);
-        at += character.len_utf8();
+        at += used;
     }
     parsed.finish()
 }
@@ -216,6 +210,16 @@ fn attribute(attributes: &str, attribute_name: &str) -> Option<String> {
     None
 }
 
+fn decoded(text: &str) -> Option<(char, usize)> {
+    if text.starts_with('&')
+        && let Some(found) = entity(text)
+    {
+        return Some(found);
+    }
+    let character = text.chars().next()?;
+    Some((character, character.len_utf8()))
+}
+
 fn entity(text: &str) -> Option<(char, usize)> {
     const MOST: usize = 9;
 
@@ -245,19 +249,10 @@ fn unescape(value: &str) -> String {
         return value.to_owned();
     }
     let mut out = String::with_capacity(value.len());
-    let mut at = 0;
-    while at < value.len() {
-        let rest = &value[at..];
-        if rest.starts_with('&')
-            && let Some((character, used)) = entity(rest)
-        {
-            out.push(character);
-            at += used;
-            continue;
-        }
-        let character = rest.chars().next().expect("`at` should be a char boundary");
+    let mut rest = value;
+    while let Some((character, used)) = decoded(rest) {
         out.push(character);
-        at += character.len_utf8();
+        rest = &rest[used..];
     }
     out
 }

@@ -85,7 +85,6 @@ impl<'a> Git<'a> {
         ])
     }
 
-    /// Writes the tag and the commit it names into a bundle that needs only the current HEAD.
     pub(super) fn bundle(&self, tag: &str, bundle: &Path) -> Result<()> {
         host::create_parent(bundle)?;
         host::run(

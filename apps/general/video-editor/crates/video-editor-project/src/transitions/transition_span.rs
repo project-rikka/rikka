@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::animation_presets::mixed;
 use crate::clip::{Clip, ClipId};
@@ -13,8 +14,8 @@ pub struct TransitionSpan<'a> {
     pub edit_point: EditPoint,
     pub layer: usize,
     pub transition: &'a Transition,
-    pub out: Option<&'a Clip>,
-    pub into: Option<&'a Clip>,
+    pub out: Option<&'a Arc<Clip>>,
+    pub into: Option<&'a Arc<Clip>>,
     pub cut: i64,
     pub span: Range<i64>,
 }
@@ -43,7 +44,7 @@ impl TransitionSpan<'_> {
     }
     #[must_use]
     pub fn seed(&self) -> u32 {
-        let id = |clip: Option<&Clip>| clip.map_or(0, |clip| clip.id().0);
+        let id = |clip: Option<&Arc<Clip>>| clip.map_or(0, |clip| clip.id().0);
         (mixed(id(self.out) << 32 ^ id(self.into)) >> 32) as u32
     }
 }
@@ -54,90 +55,140 @@ struct Parts {
     tail: i64,
 }
 
+struct Run<'a> {
+    project: &'a Project,
+    layer: usize,
+    clips: &'a [Arc<Clip>],
+}
+
+impl<'a> Run<'a> {
+    fn new(project: &'a Project, layer: usize) -> Option<Run<'a>> {
+        let clips = project.layer(layer)?.clips();
+        Some(Run {
+            project,
+            layer,
+            clips,
+        })
+    }
+
+    fn joined(&self, at: usize) -> bool {
+        self.clips
+            .get(at + 1)
+            .is_some_and(|next| self.project.joins(&self.clips[at], next))
+    }
+
+    fn follows(&self, at: usize) -> bool {
+        at > 0 && self.joined(at - 1)
+    }
+
+    fn parts(&self, at: usize) -> Parts {
+        let clip = &self.clips[at];
+        let head = clip
+            .transitions
+            .into
+            .map_or(0, |into| match self.follows(at) {
+                true => into.after,
+                false => into.length(),
+            });
+        let tail = match self.joined(at) {
+            true => self.clips[at + 1]
+                .transitions
+                .into
+                .map_or(0, |into| into.before),
+            false => clip.transitions.out.map_or(0, |out| out.length()),
+        };
+        let total = head + tail;
+        match total > clip.length() {
+            true => {
+                let head = head * clip.length() / total;
+                Parts {
+                    head,
+                    tail: clip.length() - head,
+                }
+            }
+            false => Parts { head, tail },
+        }
+    }
+
+    fn spans(&self, at: usize) -> impl Iterator<Item = TransitionSpan<'a>> + use<'a> {
+        let clips = self.clips;
+        let clip = &clips[at];
+        let parts = self.parts(at);
+        let into = clip.transitions.into.as_ref().map(|into| {
+            let (out, from) = match self.follows(at) {
+                true => (Some(&clips[at - 1]), clip.start() - self.parts(at - 1).tail),
+                false => (None, clip.start()),
+            };
+            TransitionSpan {
+                edit_point: EditPoint::head(clip.id()),
+                layer: self.layer,
+                transition: into,
+                out,
+                into: Some(clip),
+                cut: clip.start(),
+                span: from..clip.start() + parts.head,
+            }
+        });
+        let out = clip
+            .transitions
+            .out
+            .as_ref()
+            .filter(|_| !self.joined(at))
+            .map(|out| TransitionSpan {
+                edit_point: EditPoint::tail(clip.id()),
+                layer: self.layer,
+                transition: out,
+                out: Some(clip),
+                into: None,
+                cut: clip.end(),
+                span: clip.end() - parts.tail..clip.end(),
+            });
+        [into, out]
+            .into_iter()
+            .flatten()
+            .filter(|transition_span| transition_span.length() > 0)
+    }
+
+    fn spans_from(&self, first: usize) -> impl Iterator<Item = TransitionSpan<'a>> {
+        (first..self.clips.len()).flat_map(|at| self.spans(at))
+    }
+}
+
 impl Project {
     #[must_use]
     pub fn transition_spans(&self, layer: usize) -> Vec<TransitionSpan<'_>> {
-        let Some(layer_ref) = self.layer(layer) else {
-            return Vec::new();
-        };
-        let clips = layer_ref.clips();
-        let joined: Vec<bool> = (0..clips.len())
-            .map(|at| {
-                clips
-                    .get(at + 1)
-                    .is_some_and(|next| self.joins(&clips[at], next))
-            })
-            .collect();
-        let follows = |at: usize| at > 0 && joined[at - 1];
-        let mut parts = vec![Parts { head: 0, tail: 0 }; clips.len()];
-        for (at, clip) in clips.iter().enumerate() {
-            if let Some(into) = &clip.transitions.into {
-                match follows(at) {
-                    true => {
-                        parts[at].head = into.after;
-                        parts[at - 1].tail = into.before;
-                    }
-                    false => parts[at].head = into.length(),
-                }
-            }
-            if let Some(out) = clip.transitions.out.filter(|_| !joined[at]) {
-                parts[at].tail = out.length();
-            }
-        }
-        for (part, clip) in parts.iter_mut().zip(clips) {
-            let total = part.head + part.tail;
-            if total > clip.length() {
-                part.head = part.head * clip.length() / total;
-                part.tail = clip.length() - part.head;
-            }
-        }
-        let mut transition_spans = Vec::new();
-        for (at, clip) in clips.iter().enumerate() {
-            if let Some(into) = &clip.transitions.into {
-                let (out, from) = match follows(at) {
-                    true => (Some(&clips[at - 1]), clip.start() - parts[at - 1].tail),
-                    false => (None, clip.start()),
-                };
-                transition_spans.push(TransitionSpan {
-                    edit_point: EditPoint::head(clip.id()),
-                    layer,
-                    transition: into,
-                    out,
-                    into: Some(clip),
-                    cut: clip.start(),
-                    span: from..clip.start() + parts[at].head,
-                });
-            }
-            if let Some(out) = clip.transitions.out.as_ref().filter(|_| !joined[at]) {
-                transition_spans.push(TransitionSpan {
-                    edit_point: EditPoint::tail(clip.id()),
-                    layer,
-                    transition: out,
-                    out: Some(clip),
-                    into: None,
-                    cut: clip.end(),
-                    span: clip.end() - parts[at].tail..clip.end(),
-                });
-            }
-        }
-        transition_spans.retain(|transition_span| transition_span.length() > 0);
-        transition_spans
+        Run::new(self, layer).map_or_else(Vec::new, |run| run.spans_from(0).collect())
     }
 
     #[must_use]
     pub fn transition_span(&self, edit_point: EditPoint) -> Option<TransitionSpan<'_>> {
         let edit_point = self.canonical_edit_point(edit_point)?;
         let (layer, _) = self.locate(edit_point.clip)?;
-        self.transition_spans(layer)
-            .into_iter()
+        let run = Run::new(self, layer)?;
+        let at = run
+            .clips
+            .iter()
+            .position(|clip| clip.id() == edit_point.clip)?;
+        run.spans(at)
             .find(|transition_span| transition_span.edit_point == edit_point)
     }
 
     #[must_use]
     pub fn transition_span_at(&self, layer: usize, frame: i64) -> Option<TransitionSpan<'_>> {
-        self.transition_spans(layer)
-            .into_iter()
+        let run = Run::new(self, layer)?;
+        let after = run.clips.partition_point(|clip| clip.start() <= frame);
+        let first = after.saturating_sub(1);
+        (first..run.clips.len().min(after + 1))
+            .flat_map(|at| run.spans(at))
             .find(|transition_span| transition_span.covers(frame))
+    }
+
+    pub(crate) fn next_transition_bound(&self, layer: usize, after: i64) -> Option<i64> {
+        let run = Run::new(self, layer)?;
+        let first = run.clips.partition_point(|clip| clip.end() <= after);
+        run.spans_from(first)
+            .flat_map(|transition_span| [transition_span.span.start, transition_span.span.end])
+            .find(|frame| *frame > after)
     }
 
     #[must_use]

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use music_core::{Artwork, Connection, Id, Service, Track};
 use rand::RngExt;
@@ -164,7 +163,7 @@ impl Blend {
         Blend {
             id: BlendId::generate(),
             name: name.to_owned(),
-            created: now(),
+            created: rikka_types::unix_seconds(),
             entries: Vec::new(),
             mirrors: Vec::new(),
             edited: 1,
@@ -298,10 +297,4 @@ impl Blend {
     fn touch(&mut self) {
         self.edited += 1;
     }
-}
-
-pub(crate) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }

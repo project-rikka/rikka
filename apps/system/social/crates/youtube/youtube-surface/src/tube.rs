@@ -8,8 +8,9 @@ use rikka_app::prelude::*;
 use rikka_innertube::{Innertube, Locale};
 use rikka_ui::Place as Scroll;
 use rikka_web::SignInPortal;
+use social_download::Queue;
 use social_kit::ViewId;
-use social_surface::{Opener, Translations};
+use social_surface::{Opener, Translations, views};
 use youtube_api::{
     ChannelId, Continuation, Form, OwnedChannel, PlaylistId, Rating, Target, Video, VideoId, Watch,
     YouTube,
@@ -20,7 +21,6 @@ use youtube_sponsorblock::SponsorBlock;
 
 use crate::account::{Account, Session};
 use crate::comments::Discussion;
-use crate::downloads::Downloads;
 use crate::feeds::{FeedKey, Feeds, Head, Loaded, Topic};
 use crate::nav::{Nav, Place};
 use crate::player::Player;
@@ -110,7 +110,7 @@ pub(crate) struct Tube {
     pub(crate) details: HashMap<VideoId, Details>,
     pub(crate) ratings: HashMap<VideoId, Rating>,
     pub(crate) subscribed: HashMap<ChannelId, bool>,
-    pub(crate) downloads: Downloads,
+    pub(crate) downloads: Queue<Video>,
     pub(crate) library: Library,
     pub(crate) preferences: Preferences,
     pub(crate) notice: Option<String>,
@@ -148,7 +148,7 @@ impl Tube {
             details: HashMap::new(),
             ratings: HashMap::new(),
             subscribed: HashMap::new(),
-            downloads: Downloads::default(),
+            downloads: Queue::default(),
             library,
             preferences,
             notice: None,
@@ -162,15 +162,15 @@ impl Tube {
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub(crate) fn here(&self) -> &TubeView {
-        self.views.get(&Tube::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut TubeView {
-        self.views.get_mut(&Tube::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn each_view(&mut self, act: fn(&mut Tube)) {

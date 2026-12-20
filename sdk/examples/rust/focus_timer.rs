@@ -55,7 +55,6 @@ const TICK_MILLISECONDS: u32 = 250;
 const SHORTEST: i64 = 1;
 const LONGEST: i64 = 120;
 
-/// A focus session: counting down while it runs, keeping the display awake.
 struct Timer {
     settings: Settings,
     deadline: Option<Instant>,
@@ -184,8 +183,6 @@ fn view(view: &mut View, timer: &Shared) {
     .padding(SPACE_LOOSE);
 }
 
-/// Starts a session when the person picks the Start action, and brings the window forward when
-/// the timer is started again.
 fn activate(app: &mut RunningApp, activation: &mut Activation, timer: &Shared) {
     let wanted = activation.action() == "start";
     if app.window_count() == 0 {

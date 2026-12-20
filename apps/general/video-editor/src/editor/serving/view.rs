@@ -46,7 +46,7 @@ impl VideoEditor {
             Ok(shown) => shown,
             Err(refusal) => return Err((refusal, answer)),
         };
-        let Some(compute) = rikka_picture::SharedGpu::compute(Duration::ZERO) else {
+        let Some(compute) = rikka_picture::SharedGpu::published_compute() else {
             return Err(("no GPU is ready to render frames".to_owned(), answer));
         };
         let imaging = Imaging::shared(&compute);

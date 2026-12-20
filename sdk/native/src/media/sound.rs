@@ -1,5 +1,5 @@
 use rikka_audio::PlaybackEvent;
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -97,12 +97,8 @@ impl Sound {
         sound
     }
 
-    fn lock(&self) -> MutexGuard<'_, Playback> {
-        self.playback.lock()
-    }
-
     fn load(self: &Arc<Self>) {
-        let settings = self.lock().settings;
+        let settings = self.playback.lock().settings;
         if let Err(failure) = Voice::open_for(self, self.path.clone(), settings, Self::opened) {
             self.fail(failure);
         }
@@ -110,7 +106,7 @@ impl Sound {
 
     fn fail(&self, failure: String) {
         self.let_go();
-        let mut playback = self.lock();
+        let mut playback = self.playback.lock();
         playback.phase = Phase::Failed(failure);
         playback.playing = false;
         playback.ended = false;
@@ -132,7 +128,7 @@ impl Sound {
             }
         });
         let playing = {
-            let mut playback = self.lock();
+            let mut playback = self.playback.lock();
             voice.apply(playback.settings);
             if playback.start > Duration::ZERO {
                 voice.seek(playback.start);
@@ -159,7 +155,7 @@ impl Sound {
 
     fn update<R>(self: &Arc<Self>, change: impl FnOnce(&mut Playback) -> R) -> R {
         let (result, ended) = {
-            let mut playback = self.lock();
+            let mut playback = self.playback.lock();
             let ended = playback.finish().then(|| playback.listener.clone());
             (change(&mut playback), ended)
         };
@@ -241,36 +237,36 @@ impl Sound {
     }
 
     pub(crate) fn on_end(&self, listener: Listener) {
-        self.lock().listener = Some(listener);
+        self.playback.lock().listener = Some(listener);
     }
 
     pub(crate) fn state(&self) -> ffi::PlaybackState {
         self.signals.read_state();
-        self.lock().state()
+        self.playback.lock().state()
     }
 
     pub(crate) fn is_playing(&self) -> bool {
         self.signals.read_state();
-        self.lock().playing
+        self.playback.lock().playing
     }
 
     pub(crate) fn position(&self) -> Duration {
         self.signals.read_position();
-        self.lock().position()
+        self.playback.lock().position()
     }
 
     pub(crate) fn duration(&self) -> Option<Duration> {
         self.signals.read_state();
-        self.lock().duration
+        self.playback.lock().duration
     }
 
     pub(crate) fn settings(&self) -> Settings {
         self.signals.read_state();
-        self.lock().settings
+        self.playback.lock().settings
     }
 
     pub(crate) fn set_settings(&self, change: impl FnOnce(&mut Settings)) {
-        let mut playback = self.lock();
+        let mut playback = self.playback.lock();
         let before = playback.settings;
         change(&mut playback.settings);
         if playback.settings == before {
@@ -285,7 +281,7 @@ impl Sound {
 
     pub(crate) fn error_message(&self) -> String {
         self.signals.read_state();
-        match &self.lock().phase {
+        match &self.playback.lock().phase {
             Phase::Failed(failure) => failure.clone(),
             Phase::Opening { .. } | Phase::Open(_) => String::new(),
         }

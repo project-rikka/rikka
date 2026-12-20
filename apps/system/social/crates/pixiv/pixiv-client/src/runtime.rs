@@ -1,25 +1,13 @@
 use std::future::Future;
-use std::sync::OnceLock;
 
 use pixiv_api::{Error, Result};
-use tokio::runtime::{Handle, Runtime};
+use rikka_net::ServiceRuntime;
+use tokio::runtime::Handle;
 
-const WORKERS: usize = 2;
-
-static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+static RUNTIME: ServiceRuntime = ServiceRuntime::new("rikka-pixiv");
 
 pub(crate) fn handle() -> Handle {
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(WORKERS)
-                .thread_name("rikka-pixiv")
-                .enable_all()
-                .build()
-                .expect("failed to start rikka-pixiv runtime")
-        })
-        .handle()
-        .clone()
+    RUNTIME.handle()
 }
 
 pub(crate) async fn run<T, F>(work: F) -> Result<T>
@@ -27,5 +15,5 @@ where
     F: Future<Output = Result<T>> + Send + 'static,
     T: Send + 'static,
 {
-    handle().spawn(work).await.map_err(|_| Error::Cancelled)?
+    RUNTIME.run(work, Error::Cancelled).await
 }

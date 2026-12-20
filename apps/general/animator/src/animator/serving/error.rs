@@ -85,8 +85,4 @@ pub(crate) enum ServeError {
     UnknownClip { clip: u32 },
     #[error("cannot read the sound {file}: {reason}")]
     UnreadableSound { file: String, reason: String },
-    #[error("the window closed")]
-    WindowClosed,
-    #[error("the window closed before replying")]
-    NoReply,
 }

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::edit::Applied;
 use crate::error::{Error, Result};
 use crate::media::{Media, MediaId, Stream};
@@ -63,8 +65,9 @@ impl Project {
         for relink in relinks {
             self.relink_fit(relink.media, &relink.to)?;
         }
+        let media = Arc::make_mut(&mut self.media);
         for relink in relinks {
-            self.media.insert(relink.media, relink.to.clone());
+            media.insert(relink.media, relink.to.clone());
         }
         Ok(Applied::default())
     }

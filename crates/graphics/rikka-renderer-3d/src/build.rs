@@ -126,6 +126,7 @@ pub(crate) struct BuiltFrame {
     pub shadows: Vec<GpuShadowSlot>,
     pub bones: Vec<[f32; 16]>,
     pub figure_bounds: Vec<Bounds>,
+    pub figure_spheres: Vec<Vec<Sphere>>,
     pub tinted_casters: bool,
     seen_materials: Vec<u64>,
 }
@@ -180,6 +181,9 @@ impl BuiltFrame {
         self.shadows.clear();
         self.bones.clear();
         self.figure_bounds.clear();
+        for spheres in &mut self.figure_spheres {
+            spheres.clear();
+        }
         self.tinted_casters = false;
     }
 }
@@ -318,8 +322,12 @@ pub(crate) fn build(
             if built.figure_bounds.len() <= figure {
                 built.figure_bounds.resize(figure + 1, Bounds::EMPTY);
             }
+            if built.figure_spheres.len() <= figure {
+                built.figure_spheres.resize_with(figure + 1, Vec::new);
+            }
             if radius.is_finite() && instance.index_count > 0 {
                 built.figure_bounds[figure].enclose(center, radius);
+                built.figure_spheres[figure].push(Sphere { center, radius });
             }
         }
         let visible = instance.index_count > 0 && sphere_in_frustum(&frustum, center, radius);

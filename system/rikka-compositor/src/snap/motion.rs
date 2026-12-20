@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rikka_animation::{Curve, DurationToken, Easing, Motion, Property};
+use rikka_animation::{Curve, DurationToken, Easing, Motion, Property, tokens};
 use rikka_compositor_geometry::{Logical, Rect};
 
 use crate::animation::{Flight, Track};
@@ -8,11 +8,6 @@ use crate::animation::{Flight, Track};
 const ARRIVAL: Curve = Curve::Tween {
     easing: Easing::Emphasized,
     duration: DurationToken::Short4,
-};
-
-const DEPARTURE: Curve = Curve::Tween {
-    easing: Easing::EmphasizedAccel,
-    duration: DurationToken::Short3,
 };
 
 pub(crate) const TRAVEL: Curve = Motion::Standard.curve(Property::Spatial);
@@ -53,7 +48,7 @@ impl Fade {
             return;
         }
         self.leaving = true;
-        self.track.aim(0.0, DEPARTURE);
+        self.track.aim(0.0, tokens::TURN_OUT);
     }
 
     pub(crate) fn value(&self) -> f32 {
@@ -90,7 +85,7 @@ impl Spread {
         if open {
             self.track.aim(1.0, ARRIVAL);
         } else {
-            self.track.aim(0.0, DEPARTURE);
+            self.track.aim(0.0, tokens::TURN_OUT);
         }
     }
 

@@ -6,6 +6,7 @@ use askama::Template;
 use crate::abi::{self, Abi};
 use crate::diagnostic::{Diagnostic, Span};
 use crate::language::{Error, Language, Output};
+use crate::languages::projection::Linker;
 use crate::languages::{doxygen, keywords, projection, unique};
 use crate::model::{Api, ConstantValue, Doc, Id, Primitive, Version};
 use crate::names::{pascal, screaming};

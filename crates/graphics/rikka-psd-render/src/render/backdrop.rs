@@ -1,4 +1,4 @@
-use rikka_psd::{Error, Node, NodePath, Result};
+use rikka_psd::{Error, Node, NodePath, Rect, Result};
 
 use super::{Knockouts, Renderer, shallow_backdrop, unit_head};
 use crate::raster::Raster;
@@ -81,6 +81,34 @@ impl Renderer<'_> {
         let mut canvas = kept.canvas.clone();
         let empty = Raster::new(canvas.bounds, canvas.channels);
         self.resume(&self.document.layers, 0, kept, &mut canvas, &empty, &empty)?;
+        Ok(canvas)
+    }
+
+    pub(crate) fn render_band_over(&self, backdrop: &Backdrop, band: Rect) -> Result<Raster> {
+        let Some(kept) = backdrop.kept.as_ref().filter(|_| backdrop.fits(self)) else {
+            return self.render_region(band);
+        };
+        let banded = Kept {
+            through: kept.through.clone(),
+            resume: kept.resume,
+            canvas: kept.canvas.region(band),
+            background: kept.background.as_ref().map(|raster| raster.region(band)),
+            shallow: kept
+                .shallow
+                .iter()
+                .map(|raster| raster.as_ref().map(|raster| raster.region(band)))
+                .collect(),
+        };
+        let mut canvas = banded.canvas.clone();
+        let empty = Raster::new(band, canvas.channels);
+        self.resume(
+            &self.document.layers,
+            0,
+            &banded,
+            &mut canvas,
+            &empty,
+            &empty,
+        )?;
         Ok(canvas)
     }
 

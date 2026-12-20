@@ -3,8 +3,8 @@ use std::hash::Hash;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::text::{TextStyled, text};
 use rikka_ui::{
-    Anchor, Corner, Curve, DurationToken, Easing, Element, Handler, IntoHandler, Label, Space,
-    Styled, View, fade, motion, palette, scale, tr,
+    Anchor, Corner, Element, Handler, IntoHandler, Label, Space, Styled, View, fade, motion,
+    palette, scale, tr,
 };
 
 use crate::blocks::container::{Container, container};
@@ -14,10 +14,6 @@ use crate::blocks::spacer::spacer;
 use crate::controls::button::button;
 
 const SHEET_FROM: f32 = 0.88;
-const EXIT: Curve = Curve::Tween {
-    easing: Easing::EmphasizedAccel,
-    duration: DurationToken::Short4,
-};
 const PADDING: f32 = 20.0;
 const PROMPT_WIDTH: f32 = 420.0;
 
@@ -157,7 +153,11 @@ impl View for Sheet {
             None => self.panel,
         };
         let element = panel
-            .transition((fade() + scale(SHEET_FROM)).enter(motion::SWELL).exit(EXIT))
+            .transition(
+                (fade() + scale(SHEET_FROM))
+                    .enter(motion::SWELL)
+                    .exit(motion::SLIDE_OUT),
+            )
             .build();
         self.placing
             .into_iter()

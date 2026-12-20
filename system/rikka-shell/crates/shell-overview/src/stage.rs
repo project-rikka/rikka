@@ -194,21 +194,21 @@ impl Stage {
     pub(crate) fn board(&self) -> Option<Board> {
         self.session.as_ref()?;
         let showing = self.showing();
+        let mut panes: BTreeMap<usize, Vec<Pane>> = BTreeMap::new();
+        for window in self.own_toplevels() {
+            panes.entry(window.workspace).or_default().push(Pane {
+                id: Arc::from(window.id.as_str()),
+                real: toplevels::local(window, &self.place),
+                minimized: window.minimized,
+            });
+        }
         let spaces: Vec<Space> = self
             .spaces()
             .into_iter()
             .map(|(number, membership)| Space {
                 number,
                 membership,
-                panes: self
-                    .own_toplevels()
-                    .filter(|window| window.workspace == number)
-                    .map(|window| Pane {
-                        id: Arc::from(window.id.as_str()),
-                        real: toplevels::local(window, &self.place),
-                        minimized: window.minimized,
-                    })
-                    .collect(),
+                panes: panes.remove(&number).unwrap_or_default(),
             })
             .collect();
         let showing_at = spaces

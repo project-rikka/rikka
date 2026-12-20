@@ -3,7 +3,6 @@ use rikka_widgets::{column, radio};
 
 use super::STAGE;
 use crate::animator::{Animator, MemberChoice};
-use crate::wording::file_name;
 
 const WIDTH: f32 = 460.0;
 const LIST: f32 = 320.0;
@@ -11,7 +10,7 @@ const UNITY_ROOT: &str = "Assets/";
 
 pub(super) fn sheet(choice: &MemberChoice) -> Element {
     let package = choice.package();
-    let file = file_name(&package.path);
+    let file = rikka_format::display_file_name(&package.path);
     let options: Vec<Element> = package
         .members
         .iter()

@@ -119,7 +119,6 @@ pub(crate) fn running_app_window(app: &mut RunningApp, index: usize) -> Arc<Wind
     Arc::clone(values::indexed(app.windows(), index, "window"))
 }
 
-/// An application's own folder under a base folder, made when first asked for.
 fn folder(base: Option<PathBuf>, id: &str) -> String {
     let Some(base) = base else {
         tracing::warn!("there is no home folder to keep {id}'s files in");

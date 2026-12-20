@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::io::Read;
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -55,7 +56,7 @@ impl<S: Store> Runner<S> {
             inner.progress.bytes_total = plan.bytes;
         });
 
-        let unmeasured: Vec<S::Location> = outcome
+        let unmeasured: HashSet<S::Location> = outcome
             .failures
             .iter()
             .map(|failure| failure.at.clone())

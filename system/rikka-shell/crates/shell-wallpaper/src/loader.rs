@@ -83,12 +83,15 @@ fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> 
         return Err(format!("{} is not a file", path.display()));
     };
 
-    {
-        let mut decoded = DECODED.lock();
-        if let Some(shared) = take_shared(&mut decoded, &stamp) {
-            return Ok(shared);
-        }
-        if rikka_media_format::kind(path) != Some(rikka_media_format::Kind::Picture) {
+    if let Some(shared) = take_shared(&mut DECODED.lock(), &stamp) {
+        return Ok(shared);
+    }
+    let (media, cached) =
+        if rikka_media_format::kind(path) == Some(rikka_media_format::Kind::Picture) {
+            let still = Arc::new(still_of(&pictures::develop(path, covered, Within::Cover)?));
+            let cached = CachedMedia::Still(Arc::downgrade(&still));
+            (Media::still(still), cached)
+        } else {
             let video = Arc::new(Video {
                 controller: video(path),
                 first_frame: FirstFrame {
@@ -96,18 +99,15 @@ fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> 
                     modified: stamp.modified,
                 },
             });
-            decoded.push((stamp, CachedMedia::Video(Arc::downgrade(&video))));
-            return Ok(Media::video(video));
-        }
-    }
-
-    let still = Arc::new(still_of(&pictures::develop(path, covered, Within::Cover)?));
+            let cached = CachedMedia::Video(Arc::downgrade(&video));
+            (Media::video(video), cached)
+        };
     let mut decoded = DECODED.lock();
     if let Some(shared) = take_shared(&mut decoded, &stamp) {
         return Ok(shared);
     }
-    decoded.push((stamp, CachedMedia::Still(Arc::downgrade(&still))));
-    Ok(Media::still(still))
+    decoded.push((stamp, cached));
+    Ok(media)
 }
 
 fn still_of(developed: &Developed) -> Still {
@@ -119,8 +119,7 @@ fn still_of(developed: &Developed) -> Still {
 
 fn shared_file(path: &Path, covered: Option<(u32, u32)>) -> Option<Media> {
     let stamp = stamp(path, covered)?;
-    let mut decoded = DECODED.try_lock()?;
-    take_shared(&mut decoded, &stamp)
+    take_shared(&mut DECODED.lock(), &stamp)
 }
 
 fn video(path: &Path) -> VideoController {

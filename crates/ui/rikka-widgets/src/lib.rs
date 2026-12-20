@@ -4,7 +4,6 @@ mod controls;
 mod dragging;
 mod dsl;
 mod fade_in;
-mod lasting;
 mod lists;
 mod media;
 mod navigation;

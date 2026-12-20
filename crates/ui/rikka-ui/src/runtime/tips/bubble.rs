@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use rikka_text::TextLayout;
 use rikka_theme::{Corner, Theme};
-use rikka_types::{Point, Rect, Size};
+use rikka_types::{Rect, Size};
 
 use crate::motion;
 use crate::paint::{PaintCtx, Quad};
 use crate::runtime::tips::{Bubble, Entrance};
 use crate::style::Space;
 use crate::text::{TextRole, TextRun};
-use crate::view::{DropdownPlacement, Tooltip, TooltipSide, VIEWPORT_MARGIN, clamp_into};
+use crate::view::{Tooltip, tip_panel};
 
 const SCOPE: &str = "rikka:tooltip";
 const SHOWN: &str = "shown";
@@ -32,9 +32,10 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, bubble: &Bubble) {
             return;
         }
         let words = Words::new(&bubble.tooltip, ctx.theme());
-        let placed = place(
+        let placed = tip_panel(
             bubble.tooltip.placement(),
             bubble.anchor,
+            GAP,
             words.size,
             ctx.viewport(),
         );
@@ -116,60 +117,5 @@ impl Words {
                 palette.text_muted,
             );
         }
-    }
-}
-
-fn place(side: TooltipSide, target: Rect, size: Size, viewport: Size) -> DropdownPlacement {
-    let side = turned(side, target, size, viewport);
-    let center = target.center();
-    let (origin, attached) = match side {
-        TooltipSide::Below => (
-            Point::new(center.x - size.width / 2.0, target.max_y() + GAP),
-            Point::new(center.x, target.max_y()),
-        ),
-        TooltipSide::Above => (
-            Point::new(center.x - size.width / 2.0, target.y() - GAP - size.height),
-            Point::new(center.x, target.y()),
-        ),
-        TooltipSide::After => (
-            Point::new(target.max_x() + GAP, center.y - size.height / 2.0),
-            Point::new(target.max_x(), center.y),
-        ),
-        TooltipSide::Before => (
-            Point::new(target.x() - GAP - size.width, center.y - size.height / 2.0),
-            Point::new(target.x(), center.y),
-        ),
-    };
-    let origin = match viewport.is_empty() {
-        true => origin,
-        false => Point::new(
-            clamp_into(origin.x, size.width, viewport.width),
-            clamp_into(origin.y, size.height, viewport.height),
-        ),
-    };
-    DropdownPlacement::hung(Rect::from_origin_size(origin, size), attached)
-}
-
-fn turned(side: TooltipSide, target: Rect, size: Size, viewport: Size) -> TooltipSide {
-    if viewport.is_empty() {
-        return side;
-    }
-    let below = viewport.height - target.max_y() - GAP - VIEWPORT_MARGIN;
-    let above = target.y() - GAP - VIEWPORT_MARGIN;
-    let after = viewport.width - target.max_x() - GAP - VIEWPORT_MARGIN;
-    let before = target.x() - GAP - VIEWPORT_MARGIN;
-    let (room, other, opposite) = match side {
-        TooltipSide::Below => (below, above, TooltipSide::Above),
-        TooltipSide::Above => (above, below, TooltipSide::Below),
-        TooltipSide::After => (after, before, TooltipSide::Before),
-        TooltipSide::Before => (before, after, TooltipSide::After),
-    };
-    let needed = match side {
-        TooltipSide::Below | TooltipSide::Above => size.height,
-        TooltipSide::After | TooltipSide::Before => size.width,
-    };
-    match room < needed && other > room {
-        true => opposite,
-        false => side,
     }
 }

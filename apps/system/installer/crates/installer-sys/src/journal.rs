@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use rikka_sync::Mutex;
 
 use crate::command::Command;
 
@@ -7,10 +7,7 @@ pub(crate) struct Journal(Mutex<Vec<String>>);
 
 impl Journal {
     pub(crate) fn entries(&self) -> Vec<String> {
-        self.0
-            .lock()
-            .map(|entries| entries.clone())
-            .unwrap_or_default()
+        self.0.lock().clone()
     }
 
     pub(crate) fn command(&self, command: &Command) {
@@ -26,8 +23,6 @@ impl Journal {
     }
 
     fn record(&self, entry: String) {
-        if let Ok(mut entries) = self.0.lock() {
-            entries.push(entry);
-        }
+        self.0.lock().push(entry);
     }
 }

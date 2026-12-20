@@ -89,12 +89,18 @@ impl Imaging {
 
     pub(crate) fn space(&self, profile: Option<&Profile>) -> Arc<Space> {
         let mut spaces = self.inner.spaces.lock();
-        if let Some(cached) = spaces.iter().find(|space| space.profile() == profile) {
-            return Arc::clone(cached);
+        if let Some(position) = spaces.iter().position(|space| space.profile() == profile) {
+            let cached = spaces.remove(position);
+            spaces.push(Arc::clone(&cached));
+            return cached;
         }
         let space = Arc::new(Space::new(profile));
         if spaces.len() == MAX_CACHED_SPACES {
-            spaces.remove(0);
+            let unused = spaces
+                .iter()
+                .position(|space| Arc::strong_count(space) == 1)
+                .unwrap_or(0);
+            spaces.remove(unused);
         }
         spaces.push(Arc::clone(&space));
         space

@@ -1,6 +1,7 @@
 use rikka_app::prelude::*;
+use rikka_video::SoundFormat;
 use rikka_widgets::{column, row};
-use video_editor_export::{Plan, Preset, Settings, SoundCodec, StillFormat, Target};
+use video_editor_export::{Plan, Preset, Settings, StillFormat, Target};
 use video_editor_project::{Format, Timecode};
 
 use super::Exporting;
@@ -82,14 +83,14 @@ fn flavour(settings: &Settings, format: Format) -> Element {
                 .build()
         }
         Target::Audio => segmented(
-            SoundCodec::ALL
+            SoundFormat::ALL
                 .iter()
                 .position(|candidate| *candidate == settings.audio.codec)
                 .unwrap_or(0),
         )
-        .segments(SoundCodec::ALL.map(wording::sound_codec))
+        .segments(SoundFormat::ALL.map(wording::sound_codec))
         .on_select(|editor: &mut VideoEditor, selected: usize| {
-            editor.tune_export(|settings| settings.audio.codec = SoundCodec::ALL[selected]);
+            editor.tune_export(|settings| settings.audio.codec = SoundFormat::ALL[selected]);
         })
         .fill_width()
         .build(),
@@ -136,8 +137,8 @@ fn facts(editor: &VideoEditor, exporting: &Exporting) -> String {
         Target::Audio => {
             let audio = &settings.audio;
             let quality = match audio.codec {
-                SoundCodec::Wav => wording::depth(audio.depth),
-                SoundCodec::Aac => Label::from(wording::kilobits(audio.bitrate)),
+                SoundFormat::Wav => wording::depth(audio.depth),
+                SoundFormat::Aac => Label::from(wording::kilobits(audio.bitrate)),
             };
             vec![
                 Label::from(wording::sample_rate(audio.sample_rate)),

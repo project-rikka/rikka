@@ -19,7 +19,6 @@ rikka_library(
         "//apps/system/social/crates/youtube/youtube-stream",
         "//crates/desktop/rikka-account-book",
         "//crates/desktop/rikka-dialog",
-        "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-i18n",

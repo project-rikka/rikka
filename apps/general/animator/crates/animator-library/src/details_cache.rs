@@ -75,30 +75,41 @@ impl DetailsCache {
             .map(|record| &record.details)
     }
 
-    pub(crate) fn save<'a>(&self, remembered: impl Iterator<Item = Remembered<'a>>) {
+    pub(crate) fn save<'a>(&mut self, remembered: impl Iterator<Item = Remembered<'a>>) {
         let Some(file) = &self.file else {
             return;
         };
-        let dated: Vec<(Remembered<'a>, Duration)> = remembered
-            .filter_map(|remembered| {
-                let since = remembered
+        for remembered in remembered {
+            self.records.insert(
+                key(remembered.path, remembered.member).into_boxed_slice(),
+                Record {
+                    stamp: remembered.stamp,
+                    details: remembered.details.clone(),
+                },
+            );
+        }
+        let dated: Vec<(&[u8], &Record, Duration)> = self
+            .records
+            .iter()
+            .filter_map(|(key, record)| {
+                let since = record
                     .stamp
                     .modified
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .ok()?;
-                Some((remembered, since))
+                Some((&**key, record, since))
             })
             .collect();
         let mut bytes = Vec::new();
         let mut out = Writer::new(&mut bytes);
         FORMAT.write_header(&mut out);
         out.count64(dated.len());
-        for (remembered, since) in &dated {
-            out.bytes(&key(remembered.path, remembered.member));
-            out.put(&remembered.stamp.size);
+        for (key, record, since) in &dated {
+            out.bytes(key);
+            out.put(&record.stamp.size);
             out.put(&since.as_secs());
             out.put(&since.subsec_nanos());
-            out.put(remembered.details);
+            out.put(&record.details);
         }
         if let Err(error) = rikka_fs::Replace::new(file).unsynced().write(&bytes) {
             tracing::warn!(%error, path = %file.display(), "failed to write the details cache");

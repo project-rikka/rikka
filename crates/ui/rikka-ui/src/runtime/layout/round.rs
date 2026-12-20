@@ -1,7 +1,7 @@
 use rikka_types::{Rect, Size};
 
 use super::edges::{X, Y};
-use super::{Layouts, Node, PLACED};
+use super::{Layouts, NO_PARENT, Node, PLACED};
 
 fn round(value: f32) -> f32 {
     (value + 0.5).floor()
@@ -35,6 +35,10 @@ impl Layouts {
             self.rect[at] = rect;
             self.shown[at] = shown;
             self.moved.push(node);
+            let parent = self.parent[at];
+            if parent != NO_PARENT {
+                self.rearranged(parent);
+            }
         }
         for index in 0..self.children[at].len() {
             let child = self.children[at][index];

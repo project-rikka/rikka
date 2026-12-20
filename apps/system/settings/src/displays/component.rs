@@ -1,9 +1,8 @@
-use std::time::Duration;
-
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
 use rikka_seam::SeamClient;
+use rikka_settings::seam::Announcement;
 use rikka_settings::session::displays::{AdaptiveSync, SDR_BRIGHTNESS_RANGE};
 use rikka_settings::{Error, Result};
 use rikka_types::Choice;
@@ -19,9 +18,7 @@ use crate::pending::Pending;
 use crate::picker::picker;
 use crate::session::Session;
 
-const POLL: Duration = Duration::from_secs(5);
-
-const POLLING: &str = "settings.displays.polling";
+const WATCHING: &str = "settings.displays.watching";
 const READING: &str = "settings.displays.reading";
 const HDR: &str = "settings-displays-hdr";
 const SCALES: [u32; 8] = [100, 125, 150, 175, 200, 225, 250, 300];
@@ -34,6 +31,7 @@ enum Unavailable {
 pub(crate) struct Displays {
     seam: Option<SeamClient>,
     store: std::result::Result<Store, Unavailable>,
+    watching: bool,
     session: Vec<Monitor>,
     draft: Vec<Monitor>,
     selected: Option<String>,
@@ -49,16 +47,13 @@ impl Page for Displays {
                 return;
             }
         }
-        self.reload();
-        every_keyed(POLLING, POLL, |displays: &mut Displays| {
-            displays.read();
-            skip_view();
-        });
+        self.read();
     }
 
     fn closed(&mut self) {
-        cancel(POLLING);
+        cancel(WATCHING);
         cancel(READING);
+        self.watching = false;
     }
 }
 
@@ -67,6 +62,7 @@ impl Displays {
         Self {
             seam: None,
             store: Err(Unavailable::NotLoaded),
+            watching: false,
             session: Vec::new(),
             draft: Vec::new(),
             selected: None,
@@ -141,13 +137,37 @@ impl Displays {
     }
 
     fn adopted(&mut self, store: Result<Store>) -> bool {
-        motion::reshape();
         let session = store.as_ref().map(Store::monitors).unwrap_or_default();
         let unchanged = self.store.is_ok() && store.is_ok() && session == self.session;
         self.store = store.map_err(Unavailable::Failed);
         self.session = session;
         let rebuilt = self.rebuild_finished();
-        !unchanged || rebuilt
+        self.watch();
+        let changed = !unchanged || rebuilt;
+        if changed {
+            motion::reshape();
+        }
+        changed
+    }
+
+    fn watch(&mut self) {
+        if self.watching {
+            return;
+        }
+        let Ok(store) = &self.store else {
+            return;
+        };
+        if let Some(changes) = store.changes() {
+            self.watching = true;
+            stream_keyed(
+                WATCHING,
+                changes,
+                |displays: &mut Displays, _: Announcement| {
+                    displays.read();
+                    skip_view();
+                },
+            );
+        }
     }
 
     fn rebuild_finished(&mut self) -> bool {

@@ -245,14 +245,23 @@ pub enum SourceKey {
 
 impl SourceKey {
     #[must_use]
+    pub fn holds_buffer(&self) -> bool {
+        self.buffer().is_some()
+    }
+
+    #[must_use]
     pub fn is_unreachable(&self) -> bool {
+        self.buffer().is_some_and(BufferKey::is_sole_holder)
+    }
+
+    fn buffer(&self) -> Option<&BufferKey> {
         match self {
             SourceKey::Bytes(buffer)
             | SourceKey::Rgba { pixels: buffer, .. }
             | SourceKey::Vector {
                 document: VectorKey::Bytes(buffer),
                 ..
-            } => buffer.is_sole_holder(),
+            } => Some(buffer),
             SourceKey::Path(_)
             | SourceKey::Vector {
                 document: VectorKey::Path(_),
@@ -262,7 +271,7 @@ impl SourceKey {
             | SourceKey::Computed(_)
             | SourceKey::Imported(_)
             | SourceKey::Texture(_)
-            | SourceKey::Video(_) => false,
+            | SourceKey::Video(_) => None,
         }
     }
 }

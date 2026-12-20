@@ -104,6 +104,8 @@ impl Batch {
         let Batch {
             compute,
             commands,
+            keys,
+            written: _,
             images,
             buffers,
             foreign,
@@ -152,6 +154,7 @@ impl Batch {
             &compute,
             cmd,
             &commands,
+            &keys,
             BatchBarriers {
                 fresh: &fresh,
                 opening: &opening.barriers,

@@ -48,6 +48,32 @@ impl Chromaticity {
         Self { x, y }
     }
 
+    /// The chromaticity `duv` off the Planckian locus at `kelvin`, measured perpendicular to the
+    /// locus in the CIE 1960 UCS; positive `duv` lies above the locus, towards green.
+    pub fn planckian_offset(kelvin: f64, duv: f64) -> Self {
+        let on_locus = Self::planckian(kelvin).to_ucs();
+        let (near, far) = match kelvin + 1.0 <= *Self::PLANCKIAN_KELVIN.end() {
+            true => (on_locus, Self::planckian(kelvin + 1.0).to_ucs()),
+            false => (Self::planckian(kelvin - 1.0).to_ucs(), on_locus),
+        };
+        let along = [far[0] - near[0], far[1] - near[1]];
+        let length = (along[0] * along[0] + along[1] * along[1])
+            .sqrt()
+            .max(f64::MIN_POSITIVE);
+        let normal = [along[1] / length, -along[0] / length];
+        Self::from_ucs([on_locus[0] + normal[0] * duv, on_locus[1] + normal[1] * duv])
+    }
+
+    fn to_ucs(self) -> [f64; 2] {
+        let denominator = -2.0 * self.x + 12.0 * self.y + 3.0;
+        [4.0 * self.x / denominator, 6.0 * self.y / denominator]
+    }
+
+    fn from_ucs([u, v]: [f64; 2]) -> Self {
+        let denominator = 2.0 * u - 8.0 * v + 4.0;
+        Self::new(3.0 * u / denominator, 2.0 * v / denominator)
+    }
+
     pub fn to_xyz(self) -> [f64; 3] {
         [self.x / self.y, 1.0, (1.0 - self.x - self.y) / self.y]
     }

@@ -15,7 +15,7 @@ rikka_binary(
         "@crates//:async-io",
         "@crates//:futures-channel",
         "@crates//:futures-util",
-        "@crates//:libc",
+        "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:zbus",
     ],

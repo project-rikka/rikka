@@ -438,7 +438,6 @@ impl Light {
     }
 }
 
-/// Where a light's shadow views and owner landed in this frame.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Placed {
     pub shadow: u32,

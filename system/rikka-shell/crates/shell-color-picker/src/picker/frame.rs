@@ -16,7 +16,7 @@ pub(crate) struct Frame {
 impl Frame {
     #[must_use]
     pub(crate) fn from_panel(panel: Panel) -> Frame {
-        let pixels: Arc<[u8]> = Arc::from(panel.pixels);
+        let pixels = panel.pixels;
         Frame {
             output: panel.name,
             picture: ImageSource::Rgba {

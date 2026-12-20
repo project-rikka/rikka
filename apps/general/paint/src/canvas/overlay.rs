@@ -1,5 +1,4 @@
 use std::rc::Rc;
-use std::time::Duration;
 
 use paint_document::{Area, Region, Span};
 use rikka_app::prelude::*;
@@ -57,7 +56,7 @@ impl Overlay {
         if self.frame == Some(key) {
             return Some(Shown::Unchanged(source));
         }
-        let Some(compute) = rikka_picture::SharedGpu::compute(Duration::ZERO) else {
+        let Some(compute) = rikka_picture::SharedGpu::published_compute() else {
             tracing::warn!("stroke overlay requires GPU compute");
             return None;
         };

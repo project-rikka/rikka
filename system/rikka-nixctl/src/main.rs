@@ -10,7 +10,7 @@ use rikka_nix_protocol::SERVICE;
 
 fn main() -> ExitCode {
     rikka_log::install("warn");
-    if unsafe { libc::geteuid() } != 0 {
+    if !rustix::process::geteuid().is_root() {
         eprintln!("rikka-nixctl must run as root; systemd activates it for {SERVICE}");
         return ExitCode::FAILURE;
     }

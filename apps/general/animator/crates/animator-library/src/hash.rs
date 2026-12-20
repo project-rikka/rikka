@@ -1,20 +1,16 @@
 use std::path::Path;
 
-const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const PRIME: u64 = 0x0000_0100_0000_01b3;
+use rikka_types::Fnv1a;
 
-pub(crate) struct Fnv(u64);
+pub(crate) struct Fnv(Fnv1a);
 
 impl Fnv {
     pub(crate) fn new() -> Fnv {
-        Fnv(OFFSET)
+        Fnv(Fnv1a::new())
     }
 
-    pub(crate) fn bytes(mut self, bytes: &[u8]) -> Fnv {
-        for byte in bytes {
-            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(PRIME);
-        }
-        self
+    pub(crate) fn bytes(self, bytes: &[u8]) -> Fnv {
+        Fnv(self.0.bytes(bytes))
     }
 
     pub(crate) fn path(self, path: &Path) -> Fnv {
@@ -35,6 +31,6 @@ impl Fnv {
     }
 
     pub(crate) fn finish(self) -> u64 {
-        self.0
+        self.0.finish()
     }
 }

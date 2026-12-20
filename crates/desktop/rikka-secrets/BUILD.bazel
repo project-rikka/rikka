@@ -17,7 +17,10 @@ rikka_library(
             "@crates//:tokio",
             "@crates//:zbus",
         ],
-        "@platforms//os:windows": ["@crates//:windows"],
+        "@platforms//os:windows": [
+            "//crates/foundation/rikka-types",
+            "@crates//:windows",
+        ],
     }),
 )
 

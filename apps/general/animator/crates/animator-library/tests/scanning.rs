@@ -97,6 +97,38 @@ fn unity_packages_list_each_model() {
     );
 }
 
+#[test]
+fn details_outlive_a_start_without_their_folder() {
+    let kept = tempfile::tempdir().expect("temporary folder");
+    let other = tempfile::tempdir().expect("temporary folder");
+    put(kept.path(), "Models/miku.pmx", MIKU);
+    put(other.path(), "Motions/dance.vmd", DANCE);
+    let figure = kept.path().join("Models/miku.pmx");
+    let details = |root: &Path| {
+        let catalog = Opened::new(Locations::new(root)).probed();
+        catalog
+            .shelf(Shelf::Models)
+            .entries()
+            .iter()
+            .map(|entry| entry.details().clone())
+            .collect::<Vec<_>>()
+    };
+    let probed = details(kept.path());
+    assert!(
+        matches!(probed.as_slice(), [Details::Model(_)]),
+        "{probed:?}"
+    );
+
+    let modified = std::fs::metadata(&figure)
+        .and_then(|metadata| metadata.modified())
+        .expect("a modification time");
+    std::fs::write(&figure, vec![0; MIKU.len()]).expect("the figure overwritten");
+    set_modified(&figure, modified);
+    Opened::new(Locations::new(other.path())).probed();
+
+    assert_eq!(details(kept.path()), probed);
+}
+
 fn set_modified(path: &Path, time: SystemTime) {
     std::fs::File::options()
         .write(true)

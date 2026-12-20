@@ -18,8 +18,8 @@ pub(crate) fn toolbar(mail: &Mail) -> impl View {
         row! {
             search_field(mail.search())
                 .placeholder(tr!("proton.mail.search"))
-                .claims_focus(mail.seeking())
-                .on_blur(Mail::sought)
+                .claims_focus(mail.seeking.is_active())
+                .on_blur(|mail: &mut Mail| mail.seeking.end())
                 .control_size(ControlSize::Small)
                 .on_change(|mail: &mut Mail| mail.look())
                 .grow(1.0);

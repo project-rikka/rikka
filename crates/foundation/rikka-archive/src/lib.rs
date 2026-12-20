@@ -13,7 +13,6 @@ mod path;
 mod progress;
 mod reader;
 mod stream;
-mod threads;
 mod timestamp;
 mod writer;
 

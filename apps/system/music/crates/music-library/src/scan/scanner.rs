@@ -20,7 +20,6 @@ use crate::scan::pool;
 use crate::scan::roots::{RootState, outermost};
 use crate::scan::walk::Walk;
 use crate::store::Store;
-use crate::time;
 
 const THREAD: &str = "rikka-music-scan";
 const BATCH: usize = 128;
@@ -191,7 +190,7 @@ impl Run {
 
     fn forget(&mut self, root: &Path) -> Result<()> {
         let root = root.to_path_buf();
-        let now = time::now();
+        let now = rikka_types::unix_millis().cast_signed();
         self.shared
             .store
             .write(move |transaction| index::forget_root(transaction, &root, now))?;
@@ -234,7 +233,7 @@ impl Run {
         }
         let mut summary = Summary::default();
         let mut reading: Vec<(usize, Option<TrackId>, Stat)> = Vec::new();
-        let now = time::now();
+        let now = rikka_types::unix_millis().cast_signed();
         for (index, stats) in stats_by_walk {
             let target = &targets[index];
             let known = known_under(&shared.store, &target.under)?;
@@ -299,10 +298,13 @@ impl Run {
             let full = changes.updated.len() + changes.added.len() + changes.failed.len() >= BATCH;
             if full {
                 let changes = pending.remove(&index).unwrap_or_default();
-                match shared
-                    .store
-                    .write(move |transaction| index::apply(transaction, &changes, time::now()))
-                {
+                match shared.store.write(move |transaction| {
+                    index::apply(
+                        transaction,
+                        &changes,
+                        rikka_types::unix_millis().cast_signed(),
+                    )
+                }) {
                     Ok(applied) => add(&mut summary, applied),
                     Err(error) => failure = Some(error),
                 }
@@ -329,9 +331,13 @@ impl Run {
             if changes.is_empty() {
                 continue;
             }
-            let applied = shared
-                .store
-                .write(move |transaction| index::apply(transaction, &changes, time::now()))?;
+            let applied = shared.store.write(move |transaction| {
+                index::apply(
+                    transaction,
+                    &changes,
+                    rikka_types::unix_millis().cast_signed(),
+                )
+            })?;
             add(&mut summary, applied);
         }
         let complete = !stop.is_set();

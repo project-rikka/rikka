@@ -10,7 +10,7 @@ mod restyle;
 mod styles;
 mod textures;
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-model-gpu");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();
 
 pub use draw::ModelDrawing;
 pub use error::{Error, Result};

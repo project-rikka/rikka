@@ -21,7 +21,6 @@ use crate::read;
 use crate::scan::{Scanner, Shared};
 use crate::setup::{self, Setup};
 use crate::store::Store;
-use crate::time;
 use crate::watch::Live;
 
 #[derive(Clone, Debug)]
@@ -82,7 +81,7 @@ impl Library {
         setup::absolute(&folder)?;
         let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
         let path = folder.clone();
-        let now = time::now();
+        let now = rikka_types::unix_millis().cast_signed();
         let added = self
             .store()
             .write(move |transaction| folders::add(transaction, &path, now))?;
@@ -208,7 +207,7 @@ impl Library {
     }
 
     pub fn set_favourite(&self, id: TrackId, favourite: bool) -> Result<()> {
-        let now = time::now();
+        let now = rikka_types::unix_millis().cast_signed();
         self.store()
             .write(move |transaction| listening::favour(transaction, id, favourite, now))?;
         self.inner.shared.listeners.send(&Change::Listening(id));
@@ -216,7 +215,7 @@ impl Library {
     }
 
     pub fn played(&self, id: TrackId) -> Result<()> {
-        let now = time::now();
+        let now = rikka_types::unix_millis().cast_signed();
         self.store()
             .write(move |transaction| listening::played(transaction, id, now))?;
         self.inner.shared.listeners.send(&Change::Listening(id));

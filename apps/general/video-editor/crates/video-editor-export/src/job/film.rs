@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use rikka_image_edit::{Imaging, Picture};
 use rikka_types::CancelToken;
-use rikka_video::{AudioConfig, EncodedVideo, EncoderConfig, RateControl, VideoEncoder};
+use rikka_video::{AudioConfig, EncodedVideo, EncoderConfig, VideoEncoder};
 use video_editor_project::{Project, Rate};
 use video_editor_render::{Request, Sequence};
 
@@ -14,12 +14,11 @@ use crate::error::{Error, Result};
 use crate::mixdown::{CHANNELS, Mixdown};
 use crate::output::OutputFile;
 use crate::plan::Plan;
-use crate::settings::{Compression, Video};
+use crate::settings::Video;
 use crate::span::Span;
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
 const AHEAD: usize = 3;
-const MEGA: u64 = 1_000_000;
 const PREVIEW_EVERY: Duration = Duration::from_millis(400);
 
 pub(super) struct Take<'a> {
@@ -91,10 +90,7 @@ pub(super) fn film(
 }
 
 fn config(video: &Video, (width, height): (u32, u32), rate: Rate, sound: bool) -> EncoderConfig {
-    let control = match video.compression {
-        Compression::Quality => RateControl::Quality(video.quality),
-        Compression::Bitrate => RateControl::Bitrate(u64::from(video.bitrate) * MEGA),
-    };
+    let control = video.compression.control(video.quality, video.bitrate);
     let config = EncoderConfig::new(width, height)
         .frame_rate_rational(rate.numerator(), rate.denominator())
         .codec(video.codec)

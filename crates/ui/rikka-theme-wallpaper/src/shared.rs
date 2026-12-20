@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use rikka_picture::{ComputedImage, SharedGpu, WeakComputedImage};
 use rikka_sync::Mutex;
 
@@ -29,7 +27,7 @@ pub(crate) fn painted(painting: Painting) -> Option<ComputedImage> {
     if painted.refused == Some(painting) {
         return None;
     }
-    let Some(compute) = SharedGpu::compute(Duration::ZERO) else {
+    let Some(compute) = SharedGpu::published_compute() else {
         tracing::warn!("the theme wallpaper requires GPU compute");
         painted.refused = Some(painting);
         return None;

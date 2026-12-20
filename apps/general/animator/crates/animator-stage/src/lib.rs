@@ -86,11 +86,11 @@ pub type SharedStage = Arc<Mutex<Stage>>;
 
 pub type SharedRender = Arc<Mutex<Render>>;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Outputs {
     revision: u64,
-    projection: Option<Projection>,
-    aiming: Option<Aiming>,
+    projection: Option<Arc<Projection>>,
+    aiming: Option<Arc<Aiming>>,
     emitters: Option<Arc<EmitterMarks>>,
     lights: Option<Arc<LightMarks>>,
     vane: Option<Vane>,
@@ -101,19 +101,19 @@ struct Outputs {
     posed_at: Option<f32>,
     size: PixelSize,
     due: Option<Instant>,
-    bounds: FxHashMap<FigureId, Bounds>,
-    prop_bounds: Vec<Bounds>,
+    bounds: Arc<FxHashMap<FigureId, Bounds>>,
+    prop_bounds: Arc<[Bounds]>,
     prop_frame: Option<PropFrame>,
     camera_marks: Option<Arc<CameraMarks>>,
     view_projection: Option<Mat4>,
     mount: Option<Mat4>,
-    speaker_frames: Vec<SpeakerFrame>,
-    progress: Option<Progress>,
-    settling: Vec<PropId>,
+    speaker_frames: Arc<[SpeakerFrame]>,
+    progress: Option<Arc<Progress>>,
+    settling: Arc<[PropId]>,
 }
 
 pub(crate) struct Input {
-    scene: Scene,
+    scene: Arc<Scene>,
     revision: u64,
     time: f32,
     running: bool,
@@ -137,7 +137,7 @@ pub(crate) struct Published {
 
 pub struct Stage {
     clock: SharedClock,
-    scene: Scene,
+    scene: Arc<Scene>,
     revision: u64,
     view_changes: u64,
     seated_at: Option<f32>,
@@ -162,7 +162,7 @@ impl Stage {
     pub fn new(clock: SharedClock, physics: bool, quality: Quality) -> Self {
         Self {
             clock,
-            scene: Scene::new(physics, quality),
+            scene: Arc::new(Scene::new(physics, quality)),
             revision: 1,
             view_changes: 0,
             seated_at: None,
@@ -199,7 +199,7 @@ impl Stage {
 
     fn change(&mut self) -> &mut Scene {
         self.revision += 1;
-        &mut self.scene
+        Arc::make_mut(&mut self.scene)
     }
 
     fn change_view(&mut self) -> &mut Scene {
@@ -319,7 +319,7 @@ impl Stage {
     pub fn liquid_cache(&self) -> LiquidCache {
         self.outputs
             .progress
-            .as_ref()
+            .as_deref()
             .map_or_else(LiquidCache::default, pour::cache_of)
     }
 
@@ -331,7 +331,7 @@ impl Stage {
     }
 
     pub fn projection(&self) -> Option<&Projection> {
-        self.outputs.projection.as_ref()
+        self.outputs.projection.as_deref()
     }
 
     pub fn emitter_marks(&self) -> Option<&EmitterMarks> {
@@ -402,7 +402,7 @@ impl Stage {
         let pending = self.pending_for(figure, frame);
         pending.morphs = morphs;
         if pending.is_empty() {
-            self.scene.pending = None;
+            Arc::make_mut(&mut self.scene).pending = None;
         }
     }
 
@@ -410,7 +410,7 @@ impl Stage {
         let pending = self.pending_for(figure, frame);
         pending.pose = None;
         if pending.is_empty() {
-            self.scene.pending = None;
+            Arc::make_mut(&mut self.scene).pending = None;
         }
     }
 
@@ -557,7 +557,7 @@ impl Stage {
             .outputs
             .bounds
             .values()
-            .chain(&self.outputs.prop_bounds)
+            .chain(self.outputs.prop_bounds.iter())
             .copied()
             .reduce(|one, two| Bounds {
                 min: one.min.min(two.min),
@@ -671,7 +671,7 @@ impl Stage {
             self.change().light_draft = None;
         }
         Input {
-            scene: self.scene.clone(),
+            scene: Arc::clone(&self.scene),
             revision: self.revision,
             time,
             running,
@@ -715,7 +715,7 @@ impl Stage {
 
     fn replica_input(&self) -> Input {
         Input {
-            scene: self.scene.clone(),
+            scene: Arc::clone(&self.scene),
             revision: self.revision,
             time: 0.0,
             running: false,

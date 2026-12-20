@@ -76,6 +76,7 @@ pub struct Ui {
     everything: bool,
     translations: u64,
     reader: log::Reader,
+    changes: Vec<(u64, u64)>,
     jobs: Vec<Job>,
     pending: FxHashMap<u64, Pending>,
     sent: Vec<Command>,
@@ -98,6 +99,7 @@ impl Ui {
             everything: true,
             translations: rikka_i18n::generation(),
             reader: log::Reader::new(),
+            changes: Vec::new(),
             jobs: Vec::new(),
             pending: FxHashMap::default(),
             sent: Vec::new(),
@@ -461,7 +463,8 @@ impl Ui {
     }
 
     fn take_changes(&mut self) {
-        let changed = self.tree.take_changes(self.reader.take());
+        let slice = self.reader.take(&mut self.changes);
+        let changed = self.tree.take_changes(slice, &self.changes);
         self.needs_view |= changed.root || changed.everything;
         self.everything |= changed.everything;
         if self.share_moved() {

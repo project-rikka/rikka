@@ -45,7 +45,7 @@ impl Wine {
                 services.bottles.get(&bottle.id)
             },
             |wine: &mut Wine, scanned: wine_bottles::Result<Bottle>| match scanned {
-                Ok(bottle) => wine.replace_bottle(bottle),
+                Ok(bottle) => wine.refresh_bottle(bottle),
                 Err(error) => wine.fail(error.to_string()),
             },
         );

@@ -27,19 +27,12 @@ const PRODUCT: &str = "Rikka";
 
 const LAUNCHER: &str = "launcher";
 
-/// One step of the release workflow; each runs in its own CI job and hands the next ones files in
-/// the shared work folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Stage {
-    /// Builds the Linux components, pushes their trees to Cachix, commits and tags `release.json`.
     Packages,
-    /// Builds the Windows ZIPs and Rikka Client.
     Assets,
-    /// Builds every package of the release commit and pushes them to Cachix.
     Verify,
-    /// Builds the live medium of the release commit.
     Live,
-    /// Pins the trees, pushes the release commit and tag and publishes the GitHub release.
     Publish,
 }
 
@@ -73,8 +66,6 @@ impl Work {
     }
 }
 
-/// Starts the release workflow for the tip of main, which must be this checkout's HEAD, and
-/// follows it until it publishes or fails.
 pub(crate) fn release(workspace: &Path, bump: &Bump, dry_run: bool) -> Result<()> {
     let git = Git::at(workspace);
     git.require_tip()?;
@@ -86,7 +77,6 @@ pub(crate) fn release(workspace: &Path, bump: &Bump, dry_run: bool) -> Result<()
     workflow::run(bump, dry_run)
 }
 
-/// The flake of the workspace's repository at `commit`, readable from a shallow clone.
 pub(crate) fn flake_at(workspace: &Path, commit: &str) -> String {
     format!("git+file://{}?rev={commit}&shallow=1", workspace.display())
 }
@@ -199,7 +189,7 @@ fn publish(workspace: &Path, work: &Work, dry_run: bool) -> Result<()> {
         .files
         .iter()
         .map(|file| work.root.join(file))
-        .chain(listed(&work.live)?)
+        .chain(host::entries(&work.live)?)
         .collect();
     let git = Git::at(workspace);
     git.import(&work.bundle)?;
@@ -232,19 +222,4 @@ fn publish(workspace: &Path, work: &Work, dry_run: bool) -> Result<()> {
     github.publish(&title, &files)?;
     println!("released {title}; pull {BRANCH} for its release commit");
     Ok(())
-}
-
-fn listed(folder: &Path) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
-    for entry in
-        std::fs::read_dir(folder).with_context(|| format!("failed to list {}", folder.display()))?
-    {
-        files.push(
-            entry
-                .with_context(|| format!("failed to list {}", folder.display()))?
-                .path(),
-        );
-    }
-    files.sort();
-    Ok(files)
 }

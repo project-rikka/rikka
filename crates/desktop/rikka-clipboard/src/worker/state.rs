@@ -15,6 +15,7 @@ use rikka_wayland_client::zwp_primary_selection_source_v1::{self, ZwpPrimarySele
 
 use super::content::Content;
 use super::control::Control;
+use super::sending::{self, Job};
 use crate::watch::{Change, Watcher};
 use rikka_clipboard_core::{Error, Lazy, Result, Selection};
 
@@ -142,31 +143,11 @@ pub(super) fn pipe_with_data(data: Arc<[u8]>) -> Result<UnixStream> {
 }
 
 pub(super) fn write_transfer(data: Arc<[u8]>, fd: OwnedFd) {
-    spawn_transfer("rikka-clipboard-send", move || write_all(&data, fd));
+    sending::send(Job::Data(data), fd);
 }
 
 pub(super) fn render_transfer(lazy: Lazy, mime: String, fd: OwnedFd) {
-    spawn_transfer("rikka-clipboard-render", move || match lazy.render(&mime) {
-        Some(data) => write_all(&data, fd),
-        None => tracing::debug!(mime, "clipboard content could not be rendered"),
-    });
-}
-
-fn spawn_transfer(thread: &str, transfer: impl FnOnce() + Send + 'static) {
-    let spawned = std::thread::Builder::new()
-        .name(thread.into())
-        .spawn(transfer);
-    if let Err(err) = spawned {
-        tracing::warn!(error = %err, "failed to start clipboard transfer");
-    }
-}
-
-fn write_all(data: &[u8], fd: OwnedFd) {
-    use std::io::Write;
-    let mut file = std::fs::File::from(fd);
-    if let Err(err) = file.write_all(data) {
-        tracing::debug!(error = %err, "clipboard transfer interrupted");
-    }
+    sending::send(Job::Render { lazy, mime }, fd);
 }
 
 pub(super) fn on_wl_data_device(

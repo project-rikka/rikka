@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::error::{Error, Result};
+use crate::geometry::Rect;
 use crate::io::{Reader, Writer};
 use crate::pixels::{Depth, Plane};
 
@@ -234,6 +235,109 @@ impl Encoded {
         }
     }
 
+    /// The channel with `patch` written over `area` (in channel pixels), in the same compression.
+    ///
+    /// Raw and RLE channels keep the stored bytes of every row outside `area` and re-pack only the
+    /// rows it crosses, so the result equals encoding the patched plane whole.
+    pub fn patched(
+        &self,
+        width: u32,
+        height: u32,
+        depth: Depth,
+        area: Rect,
+        patch: &Plane,
+    ) -> Result<Encoded> {
+        let fits = Rect::from_size(0, 0, width, height).encloses(&area)
+            && patch.width() == area.width()
+            && patch.height() == area.height()
+            && patch.depth() == depth;
+        if !fits {
+            return Err(Error::Planes("the patch does not fit the channel"));
+        }
+        let row_bytes = depth.row_bytes(width);
+        let expected =
+            usize::try_from(depth.plane_bytes(width, height)).map_err(|_| Error::Oversized)?;
+        let patch_bytes = patch.to_bytes();
+        let splice = Splice {
+            start: depth.row_bytes(area.left as u32),
+            row_bytes: depth.row_bytes(area.width()),
+            bytes: &patch_bytes,
+            top: area.top as usize,
+        };
+        let rows = area.top as usize..area.bottom as usize;
+        match (self, depth) {
+            (_, Depth::One) => self.patched_values(width, height, depth, area, patch),
+            (Encoded::Raw(data), _) if data.len() >= expected => {
+                let mut data = data.to_vec();
+                for y in rows {
+                    splice.write(y, &mut data[y * row_bytes..(y + 1) * row_bytes]);
+                }
+                Ok(Encoded::Raw(data.into()))
+            }
+            (
+                Encoded::Rle {
+                    rows: counts,
+                    packed,
+                },
+                _,
+            ) if counts.len() >= height as usize => {
+                let mut starts = Vec::with_capacity(counts.len() + 1);
+                starts.push(0);
+                let mut offset = 0usize;
+                for &count in counts.iter() {
+                    offset = (offset + count as usize).min(packed.len());
+                    starts.push(offset);
+                }
+                let mut counts = counts.to_vec();
+                let mut out = Vec::with_capacity(packed.len());
+                out.extend_from_slice(&packed[..starts[rows.start]]);
+                let mut line = Vec::with_capacity(row_bytes);
+                for y in rows.clone() {
+                    line.clear();
+                    unpack_bits(&packed[starts[y]..starts[y + 1]], &mut line, row_bytes);
+                    line.resize(row_bytes, 0);
+                    splice.write(y, &mut line);
+                    let before = out.len();
+                    pack_bits(&line, &mut out);
+                    counts[y] = (out.len() - before) as u32;
+                }
+                out.extend_from_slice(&packed[starts[rows.end]..]);
+                Ok(Encoded::Rle {
+                    rows: counts.into(),
+                    packed: out.into(),
+                })
+            }
+            _ => {
+                let mut raw = self.decode_bytes(width, height, depth, expected)?;
+                for y in rows {
+                    splice.write(y, &mut raw[y * row_bytes..(y + 1) * row_bytes]);
+                }
+                let plane = Plane::from_stored(width, height, depth, raw.into())?;
+                Ok(Encoded::encode(&plane, self.compression()))
+            }
+        }
+    }
+
+    fn patched_values(
+        &self,
+        width: u32,
+        height: u32,
+        depth: Depth,
+        area: Rect,
+        patch: &Plane,
+    ) -> Result<Encoded> {
+        let mut values = self.decode(width, height, depth)?.to_normalized();
+        let patched = patch.to_normalized();
+        let across = area.width() as usize;
+        for (index, y) in (area.top as usize..area.bottom as usize).enumerate() {
+            let start = y * width as usize + area.left as usize;
+            values[start..start + across]
+                .copy_from_slice(&patched[index * across..(index + 1) * across]);
+        }
+        let plane = Plane::from_normalized(width, height, depth, &values)?;
+        Ok(Encoded::encode(&plane, self.compression()))
+    }
+
     pub fn decode(&self, width: u32, height: u32, depth: Depth) -> Result<Plane> {
         let expected =
             usize::try_from(depth.plane_bytes(width, height)).map_err(|_| Error::Oversized)?;
@@ -447,6 +551,21 @@ fn write_counts(writer: &mut Writer, rows: &[u32], wide: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+struct Splice<'a> {
+    start: usize,
+    row_bytes: usize,
+    bytes: &'a [u8],
+    top: usize,
+}
+
+impl Splice<'_> {
+    fn write(&self, y: usize, row: &mut [u8]) {
+        let at = (y - self.top) * self.row_bytes;
+        row[self.start..self.start + self.row_bytes]
+            .copy_from_slice(&self.bytes[at..at + self.row_bytes]);
+    }
 }
 
 pub(crate) fn pack_bits(row: &[u8], out: &mut Vec<u8>) {

@@ -25,8 +25,8 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
         .unwrap_or_default();
 
     Ok(Response::new(
-        text_of(body, "id"),
-        text_of(body, "model"),
+        text_of(body, "id").to_owned(),
+        text_of(body, "model").to_owned(),
         content,
         stop(body),
         usage(body.get("usage")),
@@ -61,7 +61,7 @@ pub(crate) fn stop(body: &Value) -> Stop {
     match reason {
         Some("tool_use") => Stop::ToolUse,
         Some("max_tokens" | "model_context_window_exceeded") => Stop::MaxTokens,
-        Some("stop_sequence") => Stop::Sequence(text_of(body, "stop_sequence")),
+        Some("stop_sequence") => Stop::Sequence(text_of(body, "stop_sequence").to_owned()),
         Some("refusal") => Stop::Declined(declined(body)),
         Some("pause_turn") => Stop::Paused,
         _ => Stop::End,
@@ -75,9 +75,9 @@ fn declined(body: &Value) -> String {
 
     let explanation = text_of(details, "explanation");
     match explanation.is_empty() {
-        false => explanation,
+        false => explanation.to_owned(),
         true => match text_of(details, "category").is_empty() {
-            false => text_of(details, "category"),
+            false => text_of(details, "category").to_owned(),
             true => "no reason given".to_owned(),
         },
     }
@@ -105,10 +105,10 @@ pub(crate) fn stream_error(value: &Value) -> Error {
         return Error::Malformed("the stream carried an error with no body".to_owned());
     };
 
-    match text_of(error, "type").as_str() {
+    match text_of(error, "type") {
         "overloaded_error" | "api_error" => Error::Overloaded,
         "rate_limit_error" => Error::RateLimited { retry_after: None },
         "authentication_error" | "permission_error" => Error::Unauthorized,
-        _ => Error::Rejected(text_of(error, "message")),
+        _ => Error::Rejected(text_of(error, "message").to_owned()),
     }
 }

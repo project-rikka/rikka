@@ -164,7 +164,7 @@ fn native(request: RequestBuilder) -> RequestBuilder {
 }
 
 fn nested(value: Option<&Value>, field: &str) -> String {
-    value.map(|value| text_of(value, field)).unwrap_or_default()
+    value.map_or_else(String::new, |value| text_of(value, field).to_owned())
 }
 
 fn fill(current: &mut String, fresh: String) {

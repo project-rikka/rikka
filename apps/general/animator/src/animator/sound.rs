@@ -67,7 +67,7 @@ impl Animator {
             move |animator: &mut Animator, probed: animator_transport::Result<Probe>| match probed {
                 Ok(probe) => animator.add_sound_clip_from(path.clone(), probe.length, None, start),
                 Err(error) => {
-                    let file = wording::file_name(&path);
+                    let file = rikka_format::display_file_name(&path);
                     let rejection = Rejection::Unreadable(error.into());
                     animator.notice = Some(wording::rejection(&file, &rejection));
                 }

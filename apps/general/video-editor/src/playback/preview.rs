@@ -3,7 +3,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use rikka_image_edit::Imaging;
 use rikka_picture::SharedGpu;
@@ -60,7 +59,7 @@ impl Preview {
         }
         let mut renderer = self.0.renderer.borrow_mut();
         if renderer.is_none() {
-            let Some(compute) = SharedGpu::compute(Duration::ZERO) else {
+            let Some(compute) = SharedGpu::published_compute() else {
                 self.repaint_when_gpu_ready();
                 return;
             };

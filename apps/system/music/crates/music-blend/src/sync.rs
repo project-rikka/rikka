@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use futures_util::future::{join, join_all};
 use music_core::{Connection, Error, Id, PlaylistPage, Result, Service};
 
-use crate::blend::{Blend, BlendId, Entry, EntryKey, Match, Mirror, now};
+use crate::blend::{Blend, BlendId, Entry, EntryKey, Match, Mirror};
 use crate::marker::{blend_name, description, mirror_name};
 use crate::matching;
 
@@ -210,7 +210,9 @@ pub async fn sync(blend: &Blend, links: &[Connection]) -> Synced {
                         .map(|entry| entry.key)
                         .collect();
                     for key in keys {
-                        let missing = Match::Missing { checked: now() };
+                        let missing = Match::Missing {
+                            checked: rikka_types::unix_seconds(),
+                        };
                         record_match(&mut working, key, slug, missing, &mut synced.matches);
                     }
                 }
@@ -331,7 +333,7 @@ fn pull(
 
 async fn matched(working: &Blend, link: &Connection) -> (Vec<(EntryKey, Match)>, Option<Error>) {
     let service = link.service.slug;
-    let checked = now();
+    let checked = rikka_types::unix_seconds();
     let mut decided = Vec::new();
     for entry in &working.entries {
         let due = entry.track.service.slug != service

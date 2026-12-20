@@ -47,7 +47,7 @@ impl Animator {
             ),
             Target::Audio => (
                 tr!("animator.export.choose_sound"),
-                animator_export::audio_codec_label(encoding.audio_codec),
+                animator_export::sound_format_label(encoding.sound_format),
             ),
         };
         let chooser = Chooser::save(title.to_string())

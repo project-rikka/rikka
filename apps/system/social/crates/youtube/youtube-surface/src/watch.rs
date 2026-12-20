@@ -135,7 +135,7 @@ fn about(tube: &Tube, video: &VideoId, watch: &Watch) -> [Element; 3] {
             Some(tube.subscribed_to(id, owner.subscribed))
         })
         .unwrap_or(false);
-    let downloading = tube.downloads.has(video);
+    let downloading = crate::downloads::has(&tube.downloads, video);
     [
         text(watch.title.clone()).text_size(20.0).bold().any(),
         owner_row(watch, rating, subscribed, downloading),

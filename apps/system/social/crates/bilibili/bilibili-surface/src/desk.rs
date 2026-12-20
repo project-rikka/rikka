@@ -66,13 +66,12 @@ fn desk(_: &Bili) -> Element {
 }
 
 fn center(bili: &Bili) -> Element {
-    let toast = bili.here().toast.as_ref().map(|toast| {
-        banner(toast.message.clone())
-            .symbol(MaterialSymbol::INFO)
-            .tint(brand::accent())
-            .on_dismiss(tr!("bilibili.dismiss"), Bili::dismiss_toast)
-            .fill_width()
-    });
+    let toast = social_surface::toast::view(
+        bili.here().toast.as_ref(),
+        brand::accent(),
+        tr!("bilibili.dismiss"),
+        Bili::dismiss_toast,
+    );
     column! {
         search_bar(bili);
         collapsible(toast).fill_width();

@@ -1,5 +1,6 @@
 use std::mem::discriminant;
 
+use rikka_format::format_duration;
 use rikka_session::agents::Board;
 use rikka_sound::Tap;
 use rikka_theme::{Corner, Palette};
@@ -14,7 +15,6 @@ use shell_kit::taskbar::DEPTH;
 
 use crate::axis;
 use crate::glide::{glide, grows, settles};
-use crate::island::clock::span;
 use crate::island::cover_transition::{CoverFrame, CoverTarget};
 use crate::island::face::{self, Face, face};
 use crate::island::live::{self, Live};
@@ -262,7 +262,7 @@ fn trailing(live: &Live, island: &Island, tap: Option<Tap>, axis: Axis) -> Optio
                 .build()
         }),
         (Live::Recording(_), Axis::Horizontal) => Some(
-            text(span(island.elapsed()))
+            text(format_duration(island.elapsed()))
                 .label()
                 .color(palette.danger)
                 .no_wrap()

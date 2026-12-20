@@ -142,7 +142,7 @@ impl StoragePanel {
         else {
             return false;
         };
-        match event.kind.as_str() {
+        match event.kind {
             "storesUpdate" => {
                 let data = event.packet.get("data").cloned().unwrap_or_default();
                 let stores = Arc::make_mut(&mut self.stores);

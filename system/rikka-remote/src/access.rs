@@ -1,6 +1,6 @@
 use rikka_sync::Mutex;
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use remote_access::{Devices, Throttle};
 use rikka_remote_wire::{Refusal, SignIn};
@@ -64,7 +64,7 @@ impl Access {
                 let (known, changed) = {
                     let mut devices = self.devices.lock();
                     let before = devices.len();
-                    let known = devices.recall(&token, now());
+                    let known = devices.recall(&token, rikka_types::unix_seconds());
                     let changed = known.is_some() || devices.len() != before;
                     (known, changed)
                 };
@@ -91,7 +91,10 @@ impl Access {
                         if !remember {
                             return Admission::Granted { token: Vec::new() };
                         }
-                        let made = self.devices.lock().remember(device, now());
+                        let made = self
+                            .devices
+                            .lock()
+                            .remember(device, rikka_types::unix_seconds());
                         self.store().await;
                         match made {
                             Ok(token) => Admission::Granted {
@@ -143,10 +146,4 @@ impl Access {
             Err(error) => tracing::warn!("the device store stopped: {error}"),
         }
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }

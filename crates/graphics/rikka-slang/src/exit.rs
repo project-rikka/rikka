@@ -1,4 +1,6 @@
-use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
+
+use rikka_sync::{Condvar, Mutex};
 
 use crate::error::{Error, Result};
 
@@ -17,7 +19,7 @@ static SETTLED: Condvar = Condvar::new();
 pub(crate) struct Busy(());
 
 pub(crate) fn busy() -> Result<Busy> {
-    let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut state = STATE.lock();
     if state.closing {
         return Err(Error::Unavailable("the process is exiting".to_owned()));
     }
@@ -27,7 +29,7 @@ pub(crate) fn busy() -> Result<Busy> {
 
 impl Drop for Busy {
     fn drop(&mut self) {
-        let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = STATE.lock();
         state.active -= 1;
         if state.active == 0 {
             SETTLED.notify_all();
@@ -55,9 +57,7 @@ pub(crate) fn warmed(warm_up: impl FnOnce() -> Result<()>) -> Result<()> {
 }
 
 extern "C" fn drain() {
-    let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut state = STATE.lock();
     state.closing = true;
-    while state.active > 0 {
-        state = SETTLED.wait(state).unwrap_or_else(PoisonError::into_inner);
-    }
+    drop(SETTLED.wait_while(state, |state| state.active > 0));
 }

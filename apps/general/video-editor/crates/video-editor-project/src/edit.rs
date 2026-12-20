@@ -252,6 +252,48 @@ impl Edit {
             Edit::Reformat(_) => Action::Reformat,
         }
     }
+
+    fn retimes(&self) -> bool {
+        match self {
+            Edit::Redraw { .. }
+            | Edit::Effects { .. }
+            | Edit::RemoveEffects(_)
+            | Edit::Key { .. }
+            | Edit::Keys { .. }
+            | Edit::KeyGroup { .. }
+            | Edit::PasteKeys { .. }
+            | Edit::Set { .. }
+            | Edit::Resize { .. }
+            | Edit::ResizeAll(_)
+            | Edit::Mark { .. }
+            | Edit::ClearMarks
+            | Edit::Marker { .. } => false,
+            Edit::Place { .. }
+            | Edit::Lay { .. }
+            | Edit::Insert { .. }
+            | Edit::AnimationPresets { .. }
+            | Edit::Tween { .. }
+            | Edit::Transitions { .. }
+            | Edit::Paste { .. }
+            | Edit::PasteAttributes { .. }
+            | Edit::Relink(_)
+            | Edit::Move { .. }
+            | Edit::Trim { .. }
+            | Edit::Slip { .. }
+            | Edit::RippleTrim { .. }
+            | Edit::Roll { .. }
+            | Edit::Slide { .. }
+            | Edit::Extract(_)
+            | Edit::Split { .. }
+            | Edit::Delete(_)
+            | Edit::Cut(_)
+            | Edit::RippleDelete(_)
+            | Edit::Detach(_)
+            | Edit::Link(_)
+            | Edit::Unlink(_)
+            | Edit::Reformat(_) => true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -335,10 +377,12 @@ impl Project {
             Edit::Marker { on, change } => project.mark_up(*on, change)?,
             Edit::Reformat(format) => project.reformat(*format)?,
         };
-        project.normalize_transitions();
-        project.normalize_links();
-        if project.end() > Project::LONGEST {
-            return Err(Error::OutOfReach);
+        if edit.retimes() {
+            project.normalize_transitions();
+            project.normalize_links();
+            if project.end() > Project::LONGEST {
+                return Err(Error::OutOfReach);
+            }
         }
         Ok((project, applied))
     }

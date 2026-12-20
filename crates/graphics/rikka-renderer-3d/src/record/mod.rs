@@ -221,6 +221,7 @@ impl<'a> Record<'a> {
             figures: &frame.figures,
             bounds: &built.figure_bounds,
             instances: &built.instances,
+            spheres: &built.figure_spheres,
             cacheable: frame.fluids.is_empty(),
             tinted: built.tinted_casters,
             traced,

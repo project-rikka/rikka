@@ -22,8 +22,8 @@ var window = new WindowBuilder(view =>
             .Gap(Sdk.SpaceRoomy)
             .Padding(Sdk.SpaceLoose);
     })
-    .SetTitle("Counter")
-    .SetSize(360, 240);
+    .Title("Counter")
+    .Size(360, 240);
 
 try
 {

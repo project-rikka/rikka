@@ -9,7 +9,7 @@ use rustc_hash::FxHasher;
 
 use crate::shaping::TextShape;
 use crate::span::{TextSpan, valid_span_order};
-use crate::text::Text;
+use rikka_types::Text;
 
 #[derive(Debug)]
 pub struct Shaped {

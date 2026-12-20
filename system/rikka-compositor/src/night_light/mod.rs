@@ -55,7 +55,6 @@ enum Change {
     Follow,
 }
 
-/// The time zone whose principal city stands in for a chosen place, read once per zone.
 #[derive(Debug)]
 struct ZoneCity {
     zone: String,

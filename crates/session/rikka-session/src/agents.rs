@@ -1,9 +1,11 @@
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use futures_util::stream::{BoxStream, StreamExt};
 use rikka_seam::net::{SocketClient, socket_path_beside};
 use rikka_seam::{Delivery, Reply, SeamClient, Version};
+use rikka_types::Redacted;
 use rikka_watch::{Change, ChangeKind, Event, Reach, Watcher};
 use serde::{Deserialize, Serialize};
 
@@ -63,11 +65,20 @@ pub struct Moment {
     pub happening: Happening,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Opening {
     pub agent: AgentId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+}
+
+impl fmt::Debug for Opening {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opening")
+            .field("agent", &self.agent)
+            .field("token", &Redacted::option(self.token.as_ref()))
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]

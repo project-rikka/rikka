@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rikka_audio_decode::WavWriter;
 use rikka_types::CancelToken;
-use rikka_video::{AudioConfig, AudioEncoder};
+use rikka_video::{AudioConfig, AudioEncoder, SoundFormat};
 use video_editor_project::Project;
 
 use super::{KILO, Progress, Report, Reporter, Summary};
@@ -11,7 +11,7 @@ use crate::error::Result;
 use crate::mixdown::{CHANNELS, Mixdown};
 use crate::output::OutputFile;
 use crate::plan::Plan;
-use crate::settings::{Audio, SoundCodec};
+use crate::settings::Audio;
 use crate::span::Span;
 
 enum AudioSink {
@@ -22,13 +22,13 @@ enum AudioSink {
 impl AudioSink {
     fn open(audio: &Audio, path: &Path) -> Result<AudioSink> {
         Ok(match audio.codec {
-            SoundCodec::Wav => AudioSink::Wav(WavWriter::create(
+            SoundFormat::Wav => AudioSink::Wav(WavWriter::create(
                 path,
                 audio.sample_rate,
                 CHANNELS,
                 audio.depth,
             )?),
-            SoundCodec::Aac => AudioSink::Aac(AudioEncoder::new(
+            SoundFormat::Aac => AudioSink::Aac(AudioEncoder::new(
                 path,
                 AudioConfig::new(audio.sample_rate, CHANNELS)
                     .bitrate(u64::from(audio.bitrate) * KILO),

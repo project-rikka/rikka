@@ -52,6 +52,7 @@ use chassis::Chassis;
 pub(crate) use repeat::RepeatTiming;
 use repeat::ShortcutRepeat;
 use tablet::TabletDevices;
+use warp::PointerRest;
 use wheel::Detent;
 
 #[derive(Debug)]
@@ -67,6 +68,7 @@ pub(crate) struct Input {
     pub(crate) caret: Carets,
     pub(crate) popups: InputPopups,
     pub(crate) chassis: Chassis,
+    rest: Option<PointerRest>,
     leds: Leds,
     tablets: TabletDevices,
     detent: Detent,
@@ -87,6 +89,7 @@ impl Input {
             caret: Carets::default(),
             popups: InputPopups::default(),
             chassis: Chassis::default(),
+            rest: None,
             leds: Leds::empty(),
             tablets: TabletDevices::default(),
             detent: Detent::default(),

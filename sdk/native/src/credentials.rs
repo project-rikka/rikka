@@ -7,21 +7,18 @@ use crate::error;
 use crate::ffi;
 use crate::values;
 
-/// An application's secrets in the desktop's keyring, apart from other applications'.
 #[derive(Debug)]
 pub(crate) struct Credentials {
     app: String,
     app_name: String,
 }
 
-/// The outcome of a lookup.
 #[derive(Debug, Default)]
 pub(crate) struct Credential {
     secret: Option<String>,
     error_message: String,
 }
 
-/// The outcome of listing.
 #[derive(Debug, Default)]
 pub(crate) struct CredentialNames {
     names: Vec<String>,

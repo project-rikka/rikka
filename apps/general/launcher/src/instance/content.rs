@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use launcher_content::{Identified, Planned};
 use launcher_instance::{ContentFile, ContentKind, Instance, Place};
+use launcher_modrinth::Project;
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 use rikka_ui::{Element, hash_of};
@@ -60,6 +61,16 @@ impl Launcher {
         let (Some(id), Some(services)) = (self.selected_id(), self.services()) else {
             return;
         };
+        let known: HashMap<String, Project> = self
+            .instance
+            .content
+            .files
+            .ready()
+            .into_iter()
+            .flat_map(|files| files.iter())
+            .filter_map(|identified| identified.project.clone())
+            .map(|project| (project.id.clone(), project))
+            .collect();
         if self.instance.content.files.ready().is_none() {
             self.instance.content.files = Load::Loading;
         }
@@ -71,7 +82,7 @@ impl Launcher {
                     .map_err(|error| error.to_string())?;
                 let (identified, problem) = match services
                     .catalog
-                    .identify(&mut instance, files.clone())
+                    .identify(&mut instance, files.clone(), known)
                     .await
                 {
                     Ok(identified) => (identified, None),

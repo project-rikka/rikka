@@ -117,11 +117,6 @@ undo = "元に戻す"
 [youtube.downloads]
 title = "ダウンロード"
 empty = "ダウンロードした動画がここに表示されます"
-open-folder = "フォルダを開く"
-preparing = "準備中…"
-cancelled = "キャンセルしました"
-cancel = "キャンセル"
-play = "再生"
 started = "「{title}」をダウンロードしています"
 saved = "「{title}」を保存しました"
 

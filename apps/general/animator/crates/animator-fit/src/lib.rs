@@ -10,6 +10,6 @@ mod shell;
 mod solve;
 mod surface;
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-fit");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();
 
 pub use physique::Physique;

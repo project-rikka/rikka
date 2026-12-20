@@ -15,7 +15,7 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
     if text_of(body, "status") == "failed" {
         let message = body
             .get("error")
-            .map(|error| text_of(error, "message"))
+            .map(|error| text_of(error, "message").to_owned())
             .unwrap_or_default();
         return Err(Error::Rejected(message));
     }
@@ -25,7 +25,7 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
     let mut unreadable = None;
 
     for item in parts(body, "output") {
-        match text_of(item, "type").as_str() {
+        match text_of(item, "type") {
             "function_call" => match call(item) {
                 Ok(call) => content.push(Content::ToolUse(call)),
                 Err(error) => {
@@ -42,8 +42,8 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
     }
 
     Ok(Response::new(
-        text_of(body, "id"),
-        text_of(body, "model"),
+        text_of(body, "id").to_owned(),
+        text_of(body, "model").to_owned(),
         content,
         stop,
         usage(body.get("usage")),
@@ -56,12 +56,12 @@ fn collect(
     content: &mut Vec<Content>,
     declined: &mut Option<String>,
 ) {
-    match text_of(item, "type").as_str() {
+    match text_of(item, "type") {
         "message" => {
             for part in parts(item, "content") {
-                match text_of(part, "type").as_str() {
+                match text_of(part, "type") {
                     "output_text" => content.push(Content::Text(Text::new(text_of(part, "text")))),
-                    "refusal" => *declined = Some(text_of(part, "refusal")),
+                    "refusal" => *declined = Some(text_of(part, "refusal").to_owned()),
                     _ => {}
                 }
             }
@@ -103,7 +103,7 @@ pub(crate) fn call(item: &Value) -> Result<ToolUse> {
     Ok(ToolUse::new(
         text_of(item, "call_id"),
         text_of(item, "name"),
-        arguments(&text_of(item, "arguments"))?,
+        arguments(text_of(item, "arguments"))?,
     ))
 }
 
@@ -124,7 +124,7 @@ fn stop(body: &Value, declined: Option<String>) -> Stop {
         .filter(|details| !details.is_null())
         .map(|details| text_of(details, "reason"));
 
-    match incomplete.as_deref() {
+    match incomplete {
         Some("max_output_tokens") => return Stop::MaxTokens,
         Some("content_filter") => return Stop::Filtered,
         _ => {}

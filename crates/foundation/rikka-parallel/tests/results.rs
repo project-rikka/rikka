@@ -1,9 +1,8 @@
+use std::panic;
 use std::thread;
 
 use rikka_parallel::{Parallel, Threads};
 use rikka_test_property::Property;
-
-const NAME: &str = "rikka-parallel-test";
 
 fn value(index: usize) -> u64 {
     (index as u64)
@@ -27,9 +26,7 @@ fn results_follow_input_order_for_any_length_thread_count_and_grain() {
 
 fn follow_input_order(len: usize, threads: usize, grain: usize) {
     let expected: Vec<u64> = (0..len).map(value).collect();
-    let parallel = Parallel::new(NAME)
-        .threads(Threads::new(threads))
-        .grain(grain);
+    let parallel = Parallel::new().threads(Threads::new(threads)).grain(grain);
     let ranges = parallel.ranges(len);
     assert!(
         len == 0 || ranges.iter().all(|range| !range.is_empty()),
@@ -58,8 +55,8 @@ fn follow_input_order(len: usize, threads: usize, grain: usize) {
 
 #[test]
 fn nested_calls_stay_on_the_worker_thread() {
-    let outer = Parallel::new(NAME).threads(Threads::new(4));
-    let inner = Parallel::new("rikka-parallel-inner").threads(Threads::new(4));
+    let outer = Parallel::new().threads(Threads::new(4));
+    let inner = Parallel::new().threads(Threads::new(4));
     let checks = outer.map(0..4, |_| {
         let here = thread::current().id();
         inner
@@ -68,4 +65,44 @@ fn nested_calls_stay_on_the_worker_thread() {
             .all(|id| id == here)
     });
     assert!(checks.into_iter().all(|same| same));
+}
+
+#[test]
+fn caller_runs_first_share() {
+    let caller = thread::current().id();
+    let first = Parallel::new()
+        .threads(Threads::new(8))
+        .map_chunks(64, |range| (range.start, thread::current().id()))
+        .into_iter()
+        .find(|(start, _)| *start == 0)
+        .map(|(_, id)| id);
+    assert_eq!(first, Some(caller));
+}
+
+#[test]
+fn share_panic_reaches_caller_and_pool_keeps_working() {
+    let parallel = Parallel::new().threads(Threads::new(8));
+    let outcome = panic::catch_unwind(|| {
+        parallel.collect(64, |index| {
+            assert!(index != 40, "share failed");
+            index
+        })
+    });
+    assert!(outcome.is_err());
+    let expected: Vec<u64> = (0..512).map(value).collect();
+    assert_eq!(parallel.collect(512, value), expected);
+}
+
+#[test]
+fn concurrent_callers_get_their_own_results() {
+    let parallel = Parallel::new().threads(Threads::new(8));
+    let expected: Vec<u64> = (0..4_096).map(value).collect();
+    thread::scope(|scope| {
+        let callers: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| (0..16).all(|_| parallel.collect(4_096, value) == expected)))
+            .collect();
+        for caller in callers {
+            assert!(caller.join().expect("caller finished"));
+        }
+    });
 }

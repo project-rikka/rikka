@@ -1,20 +1,18 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
 
 use fanbox_api::{Article, PostId};
 use fanbox_client::Client;
-use pixiv_account::{Enrollment, Family, SavedAccount};
+use pixiv_account::{Family, SavedAccount, Signing};
 use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Navigation, Opener};
+use social_surface::{Navigation, Opener, Toast, views};
 
 use crate::feeds::Feeds;
 use crate::nav::Route;
 
 const OUTSIDE: &str = "a FANBOX view handler runs inside its view's scope";
 const ALERTS_KEPT: usize = 200;
-const TOAST_TIME: Duration = Duration::from_secs(4);
 const WIDE: f32 = 1100.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +29,6 @@ pub(crate) enum Stage {
     Connect,
     Checking,
     Desk,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Toast {
-    pub(crate) message: String,
-    pub(crate) serial: u64,
 }
 
 pub(crate) struct Linked {
@@ -66,20 +58,6 @@ pub(crate) struct Composer {
     pub(crate) draft: TextDocument,
     pub(crate) replying: Tracked<Option<Replying>>,
     pub(crate) sending: Tracked<bool>,
-}
-
-#[derive(State)]
-pub(crate) struct Signing {
-    pub(crate) open: Tracked<bool>,
-    pub(crate) error: Tracked<Option<String>>,
-    pub(crate) verifying: Tracked<bool>,
-    #[untracked]
-    pub(crate) enrollment: Option<Enrollment>,
-    pub(crate) shown: Revision,
-    #[untracked]
-    pub(crate) attempt: u64,
-    #[untracked]
-    pub(crate) checking: bool,
 }
 
 #[derive(State)]
@@ -120,15 +98,7 @@ impl FanboxView {
                 replying: Tracked::new(None),
                 sending: Tracked::new(false),
             },
-            signing: Signing {
-                open: Tracked::new(false),
-                error: Tracked::new(None),
-                verifying: Tracked::new(false),
-                enrollment: None,
-                shown: Revision::new(),
-                attempt: 0,
-                checking: false,
-            },
+            signing: Signing::new(),
         }
     }
 
@@ -153,8 +123,6 @@ pub(crate) struct Fanbox {
     #[untracked]
     pub(crate) alerts: Alerts,
     pub(crate) alerted: Revision,
-    #[untracked]
-    serial: u64,
 }
 
 impl Fanbox {
@@ -169,7 +137,6 @@ impl Fanbox {
             shown: Revision::new(),
             alerts: Alerts::new(ALERTS_KEPT),
             alerted: Revision::new(),
-            serial: 0,
         }
     }
 
@@ -178,23 +145,19 @@ impl Fanbox {
     }
 
     pub(crate) fn ensure_view(&mut self, id: ViewId, account: Option<String>) -> bool {
-        let known = self.views.contains_key(&id);
-        if !known {
-            self.views.insert(id, FanboxView::new(account));
-        }
-        known
+        views::ensure(&mut self.views, id, || FanboxView::new(account))
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub(crate) fn here(&self) -> &FanboxView {
-        self.views.get(&Fanbox::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut FanboxView {
-        self.views.get_mut(&Fanbox::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn linked(&self, key: &str) -> Option<&Linked> {
@@ -232,11 +195,7 @@ impl Fanbox {
     }
 
     pub(crate) fn views_of(&self, key: &str) -> Vec<ViewId> {
-        self.views
-            .iter()
-            .filter(|(_, view)| view.current.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-            .collect()
+        views::of_account(&self.views, key, |view| view.current.as_deref())
     }
 
     pub(crate) fn stage(&self) -> Stage {
@@ -274,21 +233,8 @@ impl Fanbox {
     }
 
     pub(crate) fn show_toast(&mut self, message: impl Into<String>) {
-        self.serial += 1;
-        let serial = self.serial;
-        self.here_mut().toast.set(Some(Toast {
-            message: message.into(),
-            serial,
-        }));
-        after_keyed("fanbox-toast", TOAST_TIME, move |fanbox: &mut Fanbox| {
-            let view = fanbox.here_mut();
-            if view
-                .toast
-                .as_ref()
-                .is_some_and(|toast| toast.serial == serial)
-            {
-                view.toast.set(None);
-            }
+        social_surface::toast::show(self, "fanbox-toast", message, |fanbox| {
+            &mut fanbox.here_mut().toast
         });
     }
 
@@ -328,14 +274,5 @@ impl std::fmt::Debug for FanboxView {
 impl std::fmt::Debug for Composer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_struct("Composer").finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for Signing {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Signing")
-            .field("open", &*self.open)
-            .finish_non_exhaustive()
     }
 }

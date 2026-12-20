@@ -49,8 +49,9 @@ impl Watch {
         let mut watching = Watching {
             watches: fresh()?,
             roots,
+            armed: Vec::new(),
         };
-        watching.arm();
+        watching.arm(Drained::Reshaped);
 
         let (notifier, wake_fd) = rikka_worker::event_fd().map_err(Error::Spawn)?;
         let stopped = Arc::new(AtomicBool::new(false));
@@ -73,6 +74,14 @@ impl Watch {
 struct Watching {
     watches: Watches,
     roots: Vec<PathBuf>,
+    armed: Vec<(PathBuf, Reach)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Drained {
+    Unrelated,
+    Changed,
+    Reshaped,
 }
 
 impl Watching {
@@ -90,44 +99,62 @@ impl Watching {
                     return;
                 }
             }
-            if !self.drain_events() {
+            let mut drained = self.drain_events();
+            if drained == Drained::Unrelated {
                 continue;
             }
             while ready(wake_fd, &self.watches, Some(SETTLED)).unwrap_or(false) {
-                self.drain_events();
+                drained = drained.max(self.drain_events());
             }
             if stopped.load(Ordering::Acquire) {
                 return;
             }
-            self.arm();
+            self.arm(drained);
             changed();
         }
     }
 
-    fn arm(&mut self) {
+    fn arm(&mut self, drained: Drained) {
+        let points = watch_points(&self.roots);
+        if drained != Drained::Reshaped && points == self.armed {
+            return;
+        }
         match fresh() {
             Ok(watches) => self.watches = watches,
             Err(error) => tracing::debug!(%error, "failed to rescan watched directories"),
         }
-        for (path, reach) in watch_points(&self.roots) {
-            if let Err(error) = self.watches.watch(&path, reach) {
+        for (path, reach) in &points {
+            if let Err(error) = self.watches.watch(path, *reach) {
                 tracing::debug!(%error, "failed to watch directory");
             }
         }
+        self.armed = points;
     }
 
-    fn drain_events(&mut self) -> bool {
+    fn drain_events(&mut self) -> Drained {
         let events = match self.watches.read() {
             Ok(events) => events,
             Err(error) => {
                 tracing::debug!(%error, "failed to read directory changes");
-                return true;
+                return Drained::Reshaped;
             }
         };
-        events.iter().any(|event| match event {
-            Event::Lost => true,
-            Event::Changed(change) => self.is_watched(&change.path),
-        })
+        events
+            .iter()
+            .map(|event| match event {
+                Event::Lost => Drained::Reshaped,
+                Event::Changed(change) if !self.is_watched(&change.path) => Drained::Unrelated,
+                Event::Changed(change) if self.is_in_tree(&change.path) => Drained::Changed,
+                Event::Changed(_) => Drained::Reshaped,
+            })
+            .max()
+            .unwrap_or(Drained::Unrelated)
+    }
+
+    fn is_in_tree(&self, path: &Path) -> bool {
+        self.armed
+            .iter()
+            .any(|(point, reach)| *reach == Reach::Tree && path.starts_with(point))
     }
 
     fn is_watched(&self, path: &Path) -> bool {

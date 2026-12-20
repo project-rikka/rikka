@@ -1,14 +1,13 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write as _;
-use std::os::fd::OwnedFd;
+use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rikka_file_format::JsonFormat;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rikka_worker::wait_readable;
 use rustix::fs::{FlockOperation, flock};
-use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, Signal, kill_process, pidfd_open};
 use serde::{Deserialize, Serialize};
 
@@ -138,24 +137,8 @@ pub fn stop(record: &RunRecord, grace: Duration) {
         return;
     };
     signal_tree(supervisor, Signal::TERM);
-    if !exits_within(&watched, grace) {
+    if !wait_readable(watched.as_fd(), Some(Instant::now() + grace)).unwrap_or(false) {
         signal_tree(supervisor, Signal::KILL);
-    }
-}
-
-fn exits_within(process: &OwnedFd, grace: Duration) -> bool {
-    let deadline = Instant::now() + grace;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let Ok(timeout) = Timespec::try_from(left) else {
-            return false;
-        };
-        let mut watched = [PollFd::new(process, PollFlags::IN)];
-        match poll(&mut watched, Some(&timeout)) {
-            Ok(ready) => return ready > 0,
-            Err(Errno::INTR) => {}
-            Err(_) => return false,
-        }
     }
 }
 

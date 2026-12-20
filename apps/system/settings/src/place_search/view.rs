@@ -132,7 +132,6 @@ fn found_row<P: PlacePicking>(place: &Place, held: bool, wording: Wording) -> im
     .fill_width()
 }
 
-/// A place as a symbol, its name and the area it lies in.
 pub(crate) fn described(
     symbol: MaterialSymbol,
     name: impl Into<Label>,
@@ -152,7 +151,6 @@ pub(crate) fn described(
     .align_items(Align::Center)
 }
 
-/// A key for one forecast cell, so rows of the same place keep their motion.
 pub(crate) fn spot_key(place: &Place) -> String {
     format!("{:.2},{:.2}", place.latitude, place.longitude)
 }

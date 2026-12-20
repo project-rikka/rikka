@@ -64,7 +64,7 @@ impl Item {
     pub(crate) fn take<T: DeserializeOwned>(&mut self, field: &str) -> Parsed<Option<T>> {
         match self.fields.remove(field) {
             None | Some(Json::Null) => Ok(None),
-            Some(value) => serde_json::from_value(value.clone())
+            Some(value) => T::deserialize(&value)
                 .map(Some)
                 .map_err(|_| format!("`{field}` cannot be {value}")),
         }

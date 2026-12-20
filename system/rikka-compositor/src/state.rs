@@ -23,7 +23,7 @@ use crate::input::Input;
 use crate::night_light::NightLight;
 use crate::outputs::Outputs;
 use crate::policy::Policy;
-use crate::render::{FrameScheduler, FrameTargets, Resting, Scenes, Snapshot, Throttle};
+use crate::render::{FrameScheduler, FrameTargets, Resting, Scene, Scenes, Snapshot, Throttle};
 use crate::selection::Selection;
 use crate::session::{Ending, Session};
 use crate::settings::SessionSettings;
@@ -170,15 +170,14 @@ impl Compositor {
         input_ctx!(self).drag_icon_followed();
         input_ctx!(self).run_key_actions();
         self.settle();
-        let changed = self.frames.take_changed();
-        if changed {
+        let scene = self.frames.take_scene();
+        if scene == Scene::Changed {
             self.presence
                 .update(&self.outputs, &self.windows, &mut self.surfaces);
         }
-        windows_ctx!(self).pointer_follows_surfaces();
-        if changed {
-            let at = self.cursor.position();
-            input_ctx!(self).caption_follows_pointer(at);
+        windows_ctx!(self).pointer_follows_surfaces(scene);
+        if scene == Scene::Changed {
+            input_ctx!(self).caption_follows_cursor();
         }
         self.settle();
         while let Some((output, next_presentation)) = self.frames.next_refreshed() {

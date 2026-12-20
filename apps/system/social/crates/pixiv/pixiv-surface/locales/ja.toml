@@ -191,10 +191,3 @@ open = "原寸で見る"
 [pixiv.preferences]
 reveal-adult = "センシティブな作品を常に表示"
 folder = "保存先フォルダーを選ぶ"
-
-[pixiv.time]
-now = "たった今"
-minutes = "{count}分前"
-hours = "{count}時間前"
-days = "{count}日前"
-date = "{year}年{month}月{day}日"

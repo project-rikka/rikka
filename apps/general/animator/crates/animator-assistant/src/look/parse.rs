@@ -27,6 +27,15 @@ fn wrong(what: &str, expected: &str, found: &Json) -> ArgumentError {
     }
 }
 
+#[must_use]
+pub fn graph_name(graph: &GraphRef) -> String {
+    match graph {
+        GraphRef::World => "world".to_owned(),
+        GraphRef::Composite => "composite".to_owned(),
+        GraphRef::Material(key) => format!("{MATERIAL}{key}"),
+    }
+}
+
 pub(crate) fn graph_ref(name: &str) -> Parsed<GraphRef> {
     match name {
         "world" => Ok(GraphRef::World),

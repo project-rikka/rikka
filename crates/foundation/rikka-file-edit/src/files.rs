@@ -132,6 +132,7 @@ impl Files {
 
     pub(crate) fn path_lock(&self, path: &Path) -> Arc<Mutex<()>> {
         let mut locks = self.locks.lock();
+        locks.retain(|_, lock| Arc::strong_count(lock) > 1);
         Arc::clone(locks.entry(path.to_owned()).or_default())
     }
 }

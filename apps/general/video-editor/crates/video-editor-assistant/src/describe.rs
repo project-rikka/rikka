@@ -240,6 +240,7 @@ pub fn describe_project(view: &ProjectView<'_>, span: Option<std::ops::Range<i64
                 span.as_ref()
                     .is_none_or(|span| clip.start() < span.end && span.start < clip.end())
             })
+            .map(|clip| &**clip)
             .collect();
         if clips.is_empty() && layer.is_shown() && !layer.is_locked() {
             continue;

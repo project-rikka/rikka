@@ -238,12 +238,6 @@ pub trait PostEffect: Send + Sync + 'static {
     }
 
     fn passes(&self, region: Size, list: &mut PassList);
-
-    fn spread(&self, region: Size) -> f32 {
-        let mut list = PassList::default();
-        self.passes(region, &mut list);
-        spread_of(&list.passes)
-    }
 }
 
 impl std::fmt::Debug for dyn PostEffect {

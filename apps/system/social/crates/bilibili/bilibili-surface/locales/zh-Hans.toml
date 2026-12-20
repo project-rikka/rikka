@@ -258,16 +258,4 @@ none = "没有收藏夹"
 
 [bilibili.downloads]
 empty = "下载的视频会显示在这里"
-open-folder = "打开文件夹"
-preparing = "正在准备…"
-cancelled = "已取消"
-play = "播放"
-remove = "移除"
 started = "正在下载“{title}”"
-
-[bilibili.time]
-now = "刚刚"
-minutes = "{count} 分钟前"
-hours = "{count} 小时前"
-days = "{count} 天前"
-date = "{year}年{month}月{day}日"

@@ -12,3 +12,18 @@ translated-from = "{service}で{language}から翻訳しました"
 translated = "{service}で翻訳しました"
 failed = "翻訳できませんでした：{reason}"
 retry = "再試行"
+
+[social.time]
+now = "たった今"
+minutes = "{count}分前"
+hours = "{count}時間前"
+days = "{count}日前"
+date = "{year}年{month}月{day}日"
+
+[social.downloads]
+open-folder = "フォルダーを開く"
+preparing = "準備しています…"
+cancelled = "キャンセルしました"
+cancel = "キャンセル"
+play = "再生"
+remove = "削除"

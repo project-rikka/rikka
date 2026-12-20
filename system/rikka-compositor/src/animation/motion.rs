@@ -1,21 +1,12 @@
 use std::time::{Duration, Instant};
 
-use rikka_animation::{Curve, DurationToken, Easing, Motion, Property, Spring};
+use rikka_animation::{Curve, DurationToken, Easing, Motion, Property, tokens};
 use rikka_compositor_geometry::{Logical, Point, Rect, Size};
 
 use super::flight::Flight;
 use super::stepper::Stepper;
 use super::track::Track;
 use crate::render::Visual;
-
-const ENTRANCE: Curve = Curve::Spring(Spring::FAST_EXPRESSIVE);
-
-const REVEAL: Curve = Curve::Spring(Spring::DEFAULT_EFFECTS);
-
-const DEPARTURE: Curve = Curve::Tween {
-    easing: Easing::EmphasizedAccel,
-    duration: DurationToken::Short4,
-};
 
 const RESHAPE: Curve = Motion::Expressive.curve(Property::Spatial);
 
@@ -67,8 +58,8 @@ pub(crate) struct WindowMotion {
 impl WindowMotion {
     pub(crate) fn at_rest() -> Self {
         Self {
-            scale: Track::new(1.0, ENTRANCE),
-            alpha: Track::new(1.0, REVEAL),
+            scale: Track::new(1.0, tokens::BOUNCE),
+            alpha: Track::new(1.0, tokens::COLOR),
             travel: None,
             stepper: Stepper::default(),
         }
@@ -78,14 +69,14 @@ impl WindowMotion {
         self.advance(now);
         self.scale.snap(ARRIVAL_SCALE);
         self.alpha.snap(0.0);
-        self.scale.aim(1.0, ENTRANCE);
-        self.alpha.aim(1.0, REVEAL);
+        self.scale.aim(1.0, tokens::BOUNCE);
+        self.alpha.aim(1.0, tokens::COLOR);
     }
 
     pub(crate) fn close(&mut self, now: Instant) {
         self.advance(now);
-        self.scale.aim(DEPARTURE_SCALE, DEPARTURE);
-        self.alpha.aim(0.0, DEPARTURE);
+        self.scale.aim(DEPARTURE_SCALE, tokens::SLIDE_OUT);
+        self.alpha.aim(0.0, tokens::SLIDE_OUT);
     }
 
     pub(crate) fn reshape(

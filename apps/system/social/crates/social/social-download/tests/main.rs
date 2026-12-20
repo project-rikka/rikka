@@ -1,3 +1,5 @@
+mod queue;
+
 use social_download::file_stem;
 
 #[test]

@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use rikka_animation::{Curve, DurationToken, Easing, Spring};
+use rikka_animation::{Curve, DurationToken, Easing, tokens};
 use rikka_compositor_caption::Button;
 use rikka_compositor_desktop::{SnapshotId, WindowId};
 use rikka_compositor_geometry::{Direction, Logical, Rect, Size};
@@ -28,10 +28,6 @@ const SCRIM_FADE: Curve = Curve::Tween {
     easing: Easing::Standard,
     duration: DurationToken::Short3,
 };
-
-const CAPTION_HOVER: Curve = Curve::Spring(Spring::FAST_EFFECTS);
-
-const FOCUS: Curve = Curve::Spring(Spring::DEFAULT_EFFECTS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Finished {
@@ -71,8 +67,8 @@ impl Default for Animations {
             preselections: Fades::new(OUTLINE_FADE),
             roundings: Roundings::default(),
             scrims: Fades::new(SCRIM_FADE),
-            caption_buttons: Fades::new(CAPTION_HOVER),
-            focus: Fades::new(FOCUS),
+            caption_buttons: Fades::new(tokens::HOVER),
+            focus: Fades::new(tokens::COLOR),
             shadows: ShadowPresence::default(),
             slides: Vec::new(),
             minted: 0,

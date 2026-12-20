@@ -35,7 +35,7 @@ impl Stage {
     }
 
     pub fn aiming(&self) -> Option<&Aiming> {
-        self.outputs.aiming.as_ref()
+        self.outputs.aiming.as_deref()
     }
 
     pub fn placing(&self, figure: Option<(FigureId, Bounds)>) -> Placing {

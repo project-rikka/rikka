@@ -5,8 +5,8 @@ use rikka_widgets::{column, row};
 use crate::hub::Pixiv;
 use crate::nav::{Route, UserTab};
 use crate::rich::rich;
-use crate::{brand, format, pictures};
-use social_surface::Loadable;
+use crate::{brand, pictures};
+use social_surface::{Loadable, time};
 
 const FACE: f32 = 32.0;
 const STAMP: f32 = 64.0;
@@ -227,7 +227,7 @@ fn comment_row(subject: Subject, comment: &Comment, me: Option<UserId>, reply: b
         column! {
             row! {
                 text(user.name.clone()).label().semibold().no_wrap().shrink(1.0).min_width(0.0);
-                text(format::since(comment.at)).caption().muted().no_wrap();
+                text(time::since(comment.at)).caption().muted().no_wrap();
             }
             .gap(Space::SNUG)
             .align_items(Align::Center);

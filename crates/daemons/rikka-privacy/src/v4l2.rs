@@ -13,7 +13,6 @@ use crate::user::User;
 const NAME: &str = "rikka-privacy-cameras";
 const DEV: &str = "/dev";
 const DEBOUNCE: Duration = Duration::from_millis(150);
-const IDLE: Duration = Duration::from_secs(3600);
 
 type EventSink = Box<dyn Fn(Vec<User>) + Send>;
 
@@ -84,7 +83,7 @@ impl Watching {
     fn run(mut self, wake_fd: &EventFd, stopped: &AtomicBool, report: &EventSink) {
         report(devices::users(&self.cameras));
         loop {
-            let readable = wake_fd.wait_readable(self.watches.as_fd(), IDLE);
+            let readable = wake_fd.wait_readable(self.watches.as_fd(), None);
             if stopped.load(Ordering::Acquire) {
                 return;
             }

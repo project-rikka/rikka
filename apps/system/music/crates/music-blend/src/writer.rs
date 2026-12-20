@@ -113,7 +113,7 @@ fn failed(listeners: &Broadcast<Error>, error: Error) {
 }
 
 fn apply(places: &Places, ledger: &Ledger, write: Write) -> Result<()> {
-    let mut placements = ledger.lock();
+    let mut placements = ledger.0.lock();
     match write {
         Write::Keep(blend) => {
             fs::create_dir_all(&places.playlists).map_err(stored)?;

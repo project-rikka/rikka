@@ -29,7 +29,7 @@ pub use state::{State, StateAccess, StateRef, scope, scope_key, scope_keyed};
 pub use tooltip::{Tooltip, TooltipSide};
 pub use widget::Widget;
 
-pub(crate) use anchor::{VIEWPORT_MARGIN, clamp_into};
+pub(crate) use anchor::tip_panel;
 pub(crate) use component::Source;
 pub(crate) use local::{Deferred, Store};
 pub(crate) use state::{Chain, Scoped, is_gone, keyed_scope, keyed_within, rooted, within};

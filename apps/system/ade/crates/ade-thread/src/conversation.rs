@@ -21,7 +21,7 @@ use crate::instructing::Instructing;
 use crate::replay::Replay;
 use crate::reply::Reply;
 use crate::run_context::RunContext;
-use crate::thread::{Thread, now};
+use crate::thread::Thread;
 use crate::turn::Speaker;
 
 #[derive(Debug)]
@@ -254,7 +254,10 @@ pub(crate) fn reply_for(event: Event) -> Option<Reply> {
         Event::CompactFailed { reason } => Some(Reply::CompactFailed(reason)),
         Event::Resumed => Some(Reply::Resumed),
         Event::Noticed { text } => Some(Reply::Noticed(text)),
-        Event::Interjected { id } => Some(Reply::Interjected { id, at: now() }),
+        Event::Interjected { id } => Some(Reply::Interjected {
+            id,
+            at: rikka_types::unix_millis(),
+        }),
         Event::ToolStarted { id, name, input } => Some(Reply::Started {
             id: Arc::from(id),
             tool: Arc::from(name),

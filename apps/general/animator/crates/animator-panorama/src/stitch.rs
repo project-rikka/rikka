@@ -11,7 +11,7 @@ use crate::rig::{BANDS, Eye, Place, Rig, Tile, band, cap, feather};
 const CHANNELS: usize = 3;
 const SHARE: u16 = 16;
 const WHOLE: u32 = (SHARE as u32) * (SHARE as u32);
-const STITCHING: Parallel = Parallel::new("rikka-animator-stitch");
+const STITCHING: Parallel = Parallel::new();
 
 #[derive(Clone, Copy, Debug)]
 struct Row {

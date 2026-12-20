@@ -13,6 +13,7 @@ rikka_library(
         "//apps/system/social/crates/pixiv/pixiv-client",
         "//crates/desktop/rikka-account-book",
         "//crates/foundation/rikka-sync",
+        "//crates/ui/rikka-ui",
         "//crates/web/rikka-web",
         "@crates//:futures-channel",
         "@crates//:serde",

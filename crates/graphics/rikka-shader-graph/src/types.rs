@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::Mutex;
 
+use rikka_sync::Mutex;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -16,7 +16,7 @@ pub(crate) fn intern_list(items: &[String]) -> &'static [&'static str] {
         .iter()
         .map(|item| Symbol::new(item).as_str())
         .collect();
-    let mut known = LISTS.lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut known = LISTS.lock();
     if let Some(found) = known.get(items.as_slice()) {
         return found;
     }
@@ -31,7 +31,7 @@ impl Symbol {
     }
 
     pub fn new(name: &str) -> Self {
-        let mut known = SYMBOLS.lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut known = SYMBOLS.lock();
         if let Some(found) = known.get(name) {
             return Self(found);
         }

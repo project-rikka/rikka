@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,7 +27,7 @@ pub struct Document {
     project: Arc<Project>,
     revision: u64,
     counted: u64,
-    past: Vec<Entry>,
+    past: VecDeque<Entry>,
     future: Vec<Entry>,
     saved: Option<u64>,
     path: Option<PathBuf>,
@@ -55,7 +56,7 @@ impl Document {
             project: Arc::new(project),
             revision: 0,
             counted: 0,
-            past: Vec::new(),
+            past: VecDeque::new(),
             future: Vec::new(),
             saved: Some(0),
             path,
@@ -102,9 +103,9 @@ impl Document {
             project: std::mem::replace(&mut self.project, Arc::new(project)),
             revision: std::mem::replace(&mut self.revision, self.counted),
         };
-        self.past.push(before);
+        self.past.push_back(before);
         if self.past.len() > REMEMBERED {
-            self.past.remove(0);
+            self.past.pop_front();
         }
         self.future.clear();
         true
@@ -127,7 +128,7 @@ impl Document {
 
     #[must_use]
     pub fn undoable(&self) -> Option<&Change> {
-        self.past.last().map(|entry| &entry.change)
+        self.past.back().map(|entry| &entry.change)
     }
 
     #[must_use]
@@ -136,7 +137,7 @@ impl Document {
     }
 
     pub fn undo(&mut self) -> Option<Change> {
-        let entry = self.past.pop()?;
+        let entry = self.past.pop_back()?;
         let change = entry.change.clone();
         let after = self.exchange(entry);
         self.future.push(after);
@@ -147,7 +148,7 @@ impl Document {
         let entry = self.future.pop()?;
         let change = entry.change.clone();
         let before = self.exchange(entry);
-        self.past.push(before);
+        self.past.push_back(before);
         Some(change)
     }
 

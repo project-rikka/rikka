@@ -81,15 +81,13 @@ impl ActionRouter {
     fn invoke(&self, id: u32, key: &str) {
         let minting = ActivationClient::new(self.seam.clone()).mint_unattributed();
         self.invoker.begin(id);
-        let (notifier, invoker, owned) =
+        let (notifier, invoker, key) =
             (self.notifier.clone(), self.invoker.clone(), key.to_owned());
-        let spawned = std::thread::Builder::new()
-            .name("rikka-shell-activation".to_owned())
-            .spawn(move || deliver(&notifier, &invoker, id, &owned, minting.wait(MINTING)));
-        if let Err(error) = spawned {
-            tracing::debug!("running action without activation token: {error}");
-            deliver(&self.notifier, &self.invoker, id, key, None);
-        }
+        let work = rikka_ui::work_runtime();
+        work.spawn(async move {
+            let token = minting.wait(MINTING).await;
+            work.spawn_blocking(move || deliver(&notifier, &invoker, id, &key, token));
+        });
     }
 }
 

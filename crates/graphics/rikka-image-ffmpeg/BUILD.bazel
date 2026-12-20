@@ -8,6 +8,7 @@ rikka_library(
         "//xtask:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-types",
         "//crates/media/rikka-ffmpeg",
         "@crates//:bytemuck",
         "@crates//:moxcms",

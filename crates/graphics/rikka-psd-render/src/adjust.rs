@@ -5,8 +5,9 @@ use rikka_psd::{
     HueSaturation, Levels, LutFormat, PhotoFilter, PhotoFilterColor, Spline, Vibrance, hsl_to_rgb,
     lab_to_rgb, rgb_to_hsl,
 };
+use rikka_vector::luminosity;
 
-use crate::blend::{lum, set_lum};
+use crate::blend::with_luminosity;
 use crate::table::sample;
 
 const LUT: usize = 1024;
@@ -241,7 +242,7 @@ fn black_white_gray(settings: &BlackWhite, tint: Option<[f32; 3]>, rgb: [f32; 3]
         / 100.0;
     let gray = (min + (mid - min) * secondary_weight + (max - mid) * primary).clamp(0.0, 1.0);
     match tint {
-        Some(tint) => set_lum(tint, gray),
+        Some(tint) => with_luminosity(tint, gray),
         None => [gray; 3],
     }
 }
@@ -262,7 +263,7 @@ fn photo_filter(filter: &PhotoFilter) -> impl Fn([f32; 3]) -> [f32; 3] + 'static
         let filtered = [0, 1, 2]
             .map(|channel| rgb[channel] + (rgb[channel] * tint[channel] - rgb[channel]) * density);
         if preserve_luminosity {
-            set_lum(filtered, lum(rgb))
+            with_luminosity(filtered, luminosity(rgb))
         } else {
             filtered
         }
@@ -365,7 +366,7 @@ fn gradient_map(map: &GradientMap) -> impl Fn([f32; 3]) -> [f32; 3] + 'static {
 }
 
 fn sample_gradient_map(stops: &[(f32, f32, [f32; 3])], reversed: bool, rgb: [f32; 3]) -> [f32; 3] {
-    let mut t = lum(rgb).clamp(0.0, 1.0);
+    let mut t = luminosity(rgb).clamp(0.0, 1.0);
     if reversed {
         t = 1.0 - t;
     }
@@ -663,7 +664,7 @@ impl Operation {
                 Adjustment::Threshold { level } => {
                     let level = f32::from(level) / 255.0;
                     Operation::Pixel(Box::new(move |rgb| {
-                        [if lum(rgb) >= level { 1.0 } else { 0.0 }; 3]
+                        [if luminosity(rgb) >= level { 1.0 } else { 0.0 }; 3]
                     }))
                 }
                 Adjustment::GradientMap(map) => Operation::Pixel(Box::new(gradient_map(&map))),

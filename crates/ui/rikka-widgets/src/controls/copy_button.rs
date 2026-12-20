@@ -1,20 +1,18 @@
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use rikka_symbols::MaterialSymbol;
 use rikka_ui::text::{TextStyled, text};
 use rikka_ui::{
     Align, Element, Handler, IntoHandler, Length, Setter, Space, View, after_keyed, clipboard,
-    local_state, palette, skip_view, tr,
+    local_state, motion, palette, skip_view, tr,
 };
 
 use crate::blocks::flex::row_of;
 use crate::controls::button::button;
 use crate::media::icon::icon;
 
-const CONFIRMED: Duration = Duration::from_millis(1600);
 const GLYPH: f32 = 16.0;
 const TIMER: &str = "copy-button";
 
@@ -109,7 +107,7 @@ fn confirm(copied: &str, confirmation: Confirmation, set: &Setter<Confirmation>)
         ..confirmation
     });
     let unset = Rc::clone(set);
-    after_keyed((TIMER, confirmation.key), CONFIRMED, move || {
+    after_keyed((TIMER, confirmation.key), motion::CONFIRMATION, move || {
         unset(Confirmation {
             shown: false,
             ..confirmation

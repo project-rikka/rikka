@@ -1,8 +1,8 @@
 pub use rikka_color_lookup::ColorLookup;
+use rikka_colorimetry::{Chromaticity, Matrix3, bradford_xyz};
 use rikka_types::Color;
 
-use crate::error::Result;
-use crate::ops::matrix::{Matrix, apply, inverse, product};
+use crate::error::{Error, Result};
 use crate::ops::passes::adjust;
 use crate::ops::{Effect, kind};
 use crate::picture::Frame;
@@ -628,6 +628,8 @@ impl Effect for Desaturate {
 
 const NEUTRAL_KELVIN: f32 = 6504.0;
 
+const TINT_PER_DUV: f64 = 3000.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WhiteBalance {
     temperature: f32,
@@ -658,87 +660,31 @@ impl WhiteBalance {
         self
     }
 
-    pub(crate) fn matrix(&self, to_xyz: Matrix) -> Matrix {
-        let reference = xyz(white(f64::from(NEUTRAL_KELVIN), 0.0));
-        let scene = xyz(white(
+    fn matrix(&self, to_xyz: Matrix3) -> Option<Matrix3> {
+        let reference = Chromaticity::planckian(f64::from(NEUTRAL_KELVIN)).to_xyz();
+        let scene = Chromaticity::planckian_offset(
             f64::from(self.temperature),
-            f64::from(self.tint) / 3000.0,
-        ));
-        let d50 = [0.9642, 1.0, 0.8251];
-        let placed = apply(&adaptation(reference, d50), scene);
-        let correction = adaptation(placed, d50);
-        product(&product(&inverse(&to_xyz), &correction), &to_xyz)
+            -f64::from(self.tint) / TINT_PER_DUV,
+        )
+        .to_xyz();
+        let d50 = Chromaticity::D50.to_xyz();
+        let placed = bradford_xyz(reference, d50).apply(scene);
+        let correction = bradford_xyz(placed, d50);
+        Some(to_xyz.inverse()? * correction * to_xyz)
     }
 }
 
 impl Effect for WhiteBalance {
     fn apply(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
-        let matrix = self.matrix(frame.space.to_xyz());
-        let params: Vec<f32> = matrix.iter().flatten().map(|&value| value as f32).collect();
+        let matrix = self
+            .matrix(Matrix3(frame.space.to_xyz()))
+            .ok_or_else(|| Error::Invalid("colour space matrix is singular".into()))?;
+        let params: Vec<f32> = matrix
+            .rows()
+            .iter()
+            .flatten()
+            .map(|&value| value as f32)
+            .collect();
         adjust(work, frame, kind::WHITE_BALANCE, &params, 0)
     }
-}
-
-fn white(kelvin: f64, duv: f64) -> [f64; 2] {
-    let locus = |t: f64| {
-        let (t2, t3) = (t * t, t * t * t);
-        let x = match t <= 4000.0 {
-            true => -0.266_123_9e9 / t3 - 0.234_358_9e6 / t2 + 0.877_695_6e3 / t + 0.179_910,
-            false => -3.025_846_9e9 / t3 + 2.107_037_9e6 / t2 + 0.222_634_7e3 / t + 0.240_390,
-        };
-        let (x2, x3) = (x * x, x * x * x);
-        let y = match t {
-            t if t <= 2222.0 => {
-                -1.106_381_4 * x3 - 1.348_110_20 * x2 + 2.185_558_32 * x - 0.202_196_83
-            }
-            t if t <= 4000.0 => {
-                -0.954_947_6 * x3 - 1.374_185_93 * x2 + 2.091_370_15 * x - 0.167_488_67
-            }
-            _ => 3.081_758_0 * x3 - 5.873_386_70 * x2 + 3.751_129_97 * x - 0.370_014_83,
-        };
-        uv([x, y])
-    };
-    let on_locus = locus(kelvin);
-    let next_on_locus = locus(kelvin + 1.0);
-    let along = [
-        next_on_locus[0] - on_locus[0],
-        next_on_locus[1] - on_locus[1],
-    ];
-    let length = (along[0] * along[0] + along[1] * along[1])
-        .sqrt()
-        .max(1e-12);
-    let normal = [-along[1] / length, along[0] / length];
-    let shifted = [on_locus[0] + normal[0] * duv, on_locus[1] + normal[1] * duv];
-    xy(shifted)
-}
-
-fn uv([x, y]: [f64; 2]) -> [f64; 2] {
-    let d = -2.0 * x + 12.0 * y + 3.0;
-    [4.0 * x / d, 6.0 * y / d]
-}
-
-fn xy([u, v]: [f64; 2]) -> [f64; 2] {
-    let d = 2.0 * u - 8.0 * v + 4.0;
-    [3.0 * u / d, 2.0 * v / d]
-}
-
-fn xyz([x, y]: [f64; 2]) -> [f64; 3] {
-    [x / y, 1.0, (1.0 - x - y) / y]
-}
-
-const BRADFORD: Matrix = [
-    [0.8951, 0.2664, -0.1614],
-    [-0.7502, 1.7135, 0.0367],
-    [0.0389, -0.0685, 1.0296],
-];
-
-fn adaptation(from: [f64; 3], to: [f64; 3]) -> Matrix {
-    let source = apply(&BRADFORD, from);
-    let target = apply(&BRADFORD, to);
-    let scale = [
-        [target[0] / source[0], 0.0, 0.0],
-        [0.0, target[1] / source[1], 0.0],
-        [0.0, 0.0, target[2] / source[2]],
-    ];
-    product(&product(&inverse(&BRADFORD), &scale), &BRADFORD)
 }

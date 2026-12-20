@@ -10,6 +10,7 @@ rikka_library(
         "//apps/system/music/crates/music-core",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-pool",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-watch",

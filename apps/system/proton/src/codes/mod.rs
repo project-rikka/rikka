@@ -14,7 +14,7 @@ use rikka_widgets::{column, row};
 
 use crate::clients::Clients;
 use crate::codes::form::Form;
-use crate::pane;
+use crate::pane::{self, Seeking};
 use crate::workspace::{ProductState, Workspace, WorkspaceId};
 
 const TICK: Duration = Duration::from_secs(1);
@@ -28,7 +28,7 @@ pub(crate) struct Codes {
     workspace_id: WorkspaceId,
     store: CodeStore,
     search: TextDocument,
-    seeking: bool,
+    pub(crate) seeking: Seeking,
     now: jiff::Timestamp,
     syncing: bool,
     recalling: bool,
@@ -52,7 +52,7 @@ impl Codes {
             workspace_id,
             store: CodeStore::new(),
             search: TextDocument::new(""),
-            seeking: false,
+            seeking: Seeking::default(),
             now: jiff::Timestamp::now(),
             syncing: false,
             recalling: true,
@@ -87,21 +87,9 @@ impl Codes {
         &self.search
     }
 
-    pub(crate) fn seeking(&self) -> bool {
-        self.seeking
-    }
-
     pub(crate) fn seek(&mut self) {
         self.search.select_all();
-        self.seeking = true;
-    }
-
-    pub(crate) fn sought(&mut self) {
-        if !self.seeking {
-            skip_view();
-            return;
-        }
-        self.seeking = false;
+        self.seeking.begin();
     }
 
     pub(crate) fn now(&self) -> jiff::Timestamp {

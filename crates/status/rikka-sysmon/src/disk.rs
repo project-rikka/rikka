@@ -83,6 +83,7 @@ impl Identity {
 pub struct Disks {
     previous: HashMap<String, Counters>,
     identities: HashMap<String, Identity>,
+    devices: HashMap<String, bool>,
     system: Option<String>,
     read_at: Instant,
 }
@@ -99,6 +100,7 @@ impl Disks {
         let mut probe = Self {
             previous: HashMap::new(),
             identities: HashMap::new(),
+            devices: HashMap::new(),
             system: None,
             read_at: Instant::now(),
         };
@@ -112,25 +114,28 @@ impl Disks {
         let diskstats = reading::text("/proc/diskstats").unwrap_or_default();
 
         let mut current = HashMap::new();
+        let mut listed = 0;
         for line in diskstats.lines() {
             let Some((name, counters)) = Counters::parse(line) else {
                 continue;
             };
-            if is_disk(&name) {
+            listed += 1;
+            if self.is_disk(&name) {
                 current.insert(name, counters);
             }
+        }
+        if self.devices.len() > listed {
+            self.devices
+                .retain(|name, _| diskstats.lines().any(|line| lists(line, name)));
         }
         self.identify(&current);
 
         let mut disks: Vec<DiskSample> = current
             .iter()
-            .map(|(name, &counters)| {
+            .filter_map(|(name, &counters)| {
                 let previous = self.previous.get(name).copied().unwrap_or(counters);
-                let identity = self
-                    .identities
-                    .get(name)
-                    .expect("every disk should have been identified");
-                DiskSample {
+                let identity = self.identities.get(name)?;
+                Some(DiskSample {
                     system: self.system.as_deref() == Some(name.as_str()),
                     model: identity.model.clone(),
                     kind: identity.kind,
@@ -144,12 +149,21 @@ impl Disks {
                     response_ms: response(counters, previous),
                     queue: counters.in_flight,
                     name: name.clone(),
-                }
+                })
             })
             .collect();
         self.previous = current;
         disks.sort_by(|left, right| left.name.cmp(&right.name));
         disks
+    }
+
+    fn is_disk(&mut self, name: &str) -> bool {
+        if let Some(&disk) = self.devices.get(name) {
+            return disk;
+        }
+        let disk = is_disk(name);
+        self.devices.insert(name.to_owned(), disk);
+        disk
     }
 
     fn identify(&mut self, current: &HashMap<String, Counters>) {
@@ -183,6 +197,10 @@ fn response(counters: Counters, previous: Counters) -> f32 {
         .saturating_sub(previous.read_ms)
         .saturating_add(counters.write_ms.saturating_sub(previous.write_ms));
     io_time as f32 / requests as f32
+}
+
+fn lists(line: &str, name: &str) -> bool {
+    line.split_whitespace().nth(2) == Some(name)
 }
 
 fn is_disk(name: &str) -> bool {

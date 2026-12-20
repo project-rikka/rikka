@@ -1,4 +1,7 @@
+use std::fmt;
 use std::path::PathBuf;
+
+use rikka_types::Redacted;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EapMethod {
@@ -83,7 +86,7 @@ impl Phase2 {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Eap {
     pub method: EapMethod,
     pub identity: String,
@@ -95,6 +98,26 @@ pub struct Eap {
     pub private_key_password: Option<String>,
     pub phase2: Phase2,
     pub password: Option<String>,
+}
+
+impl fmt::Debug for Eap {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Eap")
+            .field("method", &self.method)
+            .field("identity", &self.identity)
+            .field("anonymous_identity", &self.anonymous_identity)
+            .field("authority", &self.authority)
+            .field("domain_suffix", &self.domain_suffix)
+            .field("certificate", &self.certificate)
+            .field("private_key", &self.private_key)
+            .field(
+                "private_key_password",
+                &Redacted::option(self.private_key_password.as_ref()),
+            )
+            .field("phase2", &self.phase2)
+            .field("password", &Redacted::option(self.password.as_ref()))
+            .finish()
+    }
 }
 
 impl Eap {

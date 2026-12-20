@@ -47,4 +47,4 @@ pub use validate::ordered;
 pub use values::{AttributeValue, DataType, Values};
 pub use vertex_groups::{Influence, VertexGroup, VertexGroups, VertexWeights};
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-polymesh");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();

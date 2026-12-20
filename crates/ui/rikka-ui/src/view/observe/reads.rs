@@ -24,6 +24,43 @@ pub(crate) fn recording() -> bool {
     READS.with(|reads| !reads.borrow().is_empty())
 }
 
+pub(crate) fn merge(into: &mut Vec<u64>, more: &[u64]) {
+    if more.is_empty() {
+        return;
+    }
+    if into.is_empty() {
+        into.extend_from_slice(more);
+        return;
+    }
+    let mut merged = Vec::with_capacity(into.len() + more.len());
+    let (mut left, mut right) = (
+        into.iter().copied().peekable(),
+        more.iter().copied().peekable(),
+    );
+    loop {
+        match (left.peek().copied(), right.peek().copied()) {
+            (Some(was), Some(now)) => {
+                merged.push(was.min(now));
+                if was <= now {
+                    left.next();
+                }
+                if now <= was {
+                    right.next();
+                }
+            }
+            (Some(_), None) => {
+                merged.extend(left);
+                break;
+            }
+            (None, _) => {
+                merged.extend(right);
+                break;
+            }
+        }
+    }
+    *into = merged;
+}
+
 pub(crate) fn recorded<R>(body: impl FnOnce() -> R) -> (R, Vec<u64>) {
     let (result, keys, _) = dated(body);
     (result, keys)

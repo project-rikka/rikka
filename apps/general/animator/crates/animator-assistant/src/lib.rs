@@ -18,9 +18,9 @@ pub use look::{
     Assigned, Assignment, FigureSlots, Given, GraphEdits, GraphOp, KeyRemoval, KeySet, KeyTarget,
     LookKeys, LookQuery, LookReset, MaterialEdits, NodeRef, NodesQuery, Plug, SlotInfo, SlotPick,
     SlotRef, SlotValue, StarterKind, apply_graph_edits, apply_keys, apply_materials, catalog,
-    describe_figure, describe_graph, overview, reset_look,
+    describe_figure, describe_graph, graph_name, overview, reset_look,
 };
-pub use offering::{KIT, functions, offering};
+pub use offering::{KIT, functions};
 pub use parse::EXPORT_FORMATS;
 pub use request::{
     CameraKey, CameraPosition, ExportRequest, Extremity, GazeRequest, Hips, JointRotation,

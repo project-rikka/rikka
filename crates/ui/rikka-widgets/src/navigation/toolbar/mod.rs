@@ -229,42 +229,21 @@ impl Toolbar {
         }
     }
 
-    fn reprioritized(&self, measures: &[Measure]) -> bool {
-        measures.len() == self.entries.len()
-            && self
-                .entries
-                .iter()
-                .zip(measures)
-                .any(|(entry, measure)| match (entry, measure) {
-                    (Entry::Group { priority, .. }, Measure::Group { priority: was, .. }) => {
-                        priority != was
-                    }
-                    _ => false,
-                })
-    }
-
-    fn measures(&self, measures: &[Measure]) -> Vec<Measure> {
-        self.entries
-            .iter()
-            .zip(measures)
-            .map(|(entry, measure)| match (entry, measure) {
-                (
-                    Entry::Group { priority, .. },
-                    Measure::Group {
-                        items,
-                        gap,
-                        overflows,
-                        ..
-                    },
-                ) => Measure::Group {
-                    items: items.clone(),
-                    gap: *gap,
-                    priority: *priority,
-                    overflows: *overflows,
-                },
-                (_, measure) => measure.clone(),
-            })
-            .collect()
+    fn reprioritize(&self, measures: &mut [Measure]) -> bool {
+        if measures.len() != self.entries.len() {
+            return false;
+        }
+        let mut changed = false;
+        for (entry, measure) in self.entries.iter().zip(measures) {
+            if let (Entry::Group { priority, .. }, Measure::Group { priority: was, .. }) =
+                (entry, measure)
+                && priority != was
+            {
+                *was = *priority;
+                changed = true;
+            }
+        }
+        changed
     }
 
     fn overflow(&self, fits: &[Fit]) -> Vec<MenuItem> {
@@ -320,8 +299,7 @@ impl Widget for Toolbar {
         if state.fits.len() != self.entries.len() {
             state.fits = vec![Fit::Full; self.entries.len()];
         }
-        if self.reprioritized(&state.measures) {
-            state.measures = self.measures(&state.measures);
+        if self.reprioritize(&mut state.measures) {
             state.fits = fit::fit(&state.measures, &self.room(state.room));
         }
         state.divided = fit::divided(&self.groups(), &state.fits, self.divided);
@@ -393,25 +371,32 @@ impl Widget for Toolbar {
 
     fn arranged(&self, state: &mut ToolbarState, arranged: Arranged<'_>) -> bool {
         let room = arranged.room().width();
-        let mut laid: Vec<Measure> = self
-            .entries
-            .iter()
-            .map(|entry| match entry {
+        let mut laid = std::mem::take(&mut state.measures);
+        laid.resize_with(self.entries.len(), || Measure::Flexible { least: 0.0 });
+        for (entry, measure) in self.entries.iter().zip(laid.iter_mut()) {
+            let reused = match std::mem::replace(measure, Measure::Flexible { least: 0.0 }) {
+                Measure::Group { mut items, .. } => {
+                    items.clear();
+                    items
+                }
+                Measure::Flexible { .. } => Vec::new(),
+            };
+            *measure = match entry {
                 Entry::Group {
                     priority,
                     gap,
                     overflow,
                     ..
                 } => Measure::Group {
-                    items: Vec::new(),
+                    items: reused,
                     gap: self.group_gap(*gap),
                     priority: *priority,
                     overflows: !overflow.is_empty(),
                 },
                 Entry::Flexible { least } => Measure::Flexible { least: *least },
                 Entry::Spacer => Measure::Flexible { least: 0.0 },
-            })
-            .collect();
+            };
+        }
         for (index, seat) in self.seats.iter().enumerate() {
             let Measure::Group { items, .. } = &mut laid[seat.entry] else {
                 continue;

@@ -115,14 +115,12 @@ fn thread(_: &Twitter) -> Element {
 }
 
 pub(crate) fn toast_banner(twitter: &Twitter) -> Option<Element> {
-    twitter.toast().map(|toast| {
-        banner(toast.message.clone())
-            .symbol(MaterialSymbol::INFO)
-            .tint(brand::accent())
-            .on_dismiss(tr!("twitter.dismiss"), Twitter::dismiss_toast)
-            .fill_width()
-            .any()
-    })
+    social_surface::toast::view(
+        twitter.toast(),
+        brand::accent(),
+        tr!("twitter.dismiss"),
+        Twitter::dismiss_toast,
+    )
 }
 
 fn center(twitter: &Twitter) -> Element {

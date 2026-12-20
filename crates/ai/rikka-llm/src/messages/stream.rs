@@ -57,7 +57,7 @@ impl Assemble for Assembler {
         let data: Value =
             serde_json::from_str(data).map_err(|error| Error::Malformed(error.to_string()))?;
 
-        match text_of(&data, "type").as_str() {
+        match text_of(&data, "type") {
             "message_start" => Ok(self.start(&data)),
             "content_block_start" => Ok(self.open(&data)),
             "content_block_delta" => Ok(self.delta(&data)),
@@ -97,8 +97,8 @@ impl Assembler {
             return Vec::new();
         };
 
-        self.id = text_of(message, "id");
-        self.model = text_of(message, "model");
+        self.id = text_of(message, "id").to_owned();
+        self.model = text_of(message, "model").to_owned();
         self.usage = decode::usage(message.get("usage"));
 
         vec![Event::Start {
@@ -122,19 +122,19 @@ impl Assembler {
             self.blocks.push(Block::Ignored);
         }
 
-        let (started, events) = match text_of(block, "type").as_str() {
-            "text" => (Block::Text(text_of(block, "text")), Vec::new()),
+        let (started, events) = match text_of(block, "type") {
+            "text" => (Block::Text(text_of(block, "text").to_owned()), Vec::new()),
             "thinking" => (
                 Block::Reasoning {
-                    text: text_of(block, "thinking"),
+                    text: text_of(block, "thinking").to_owned(),
                     signature: String::new(),
                 },
                 Vec::new(),
             ),
             "redacted_thinking" => (Block::Redacted(block.clone()), Vec::new()),
             "tool_use" => {
-                let id = text_of(block, "id");
-                let name = text_of(block, "name");
+                let id = text_of(block, "id").to_owned();
+                let name = text_of(block, "name").to_owned();
                 let ordinal = self.calls;
                 self.calls += 1;
                 (
@@ -177,23 +177,23 @@ impl Assembler {
             return Vec::new();
         };
 
-        match (text_of(delta, "type").as_str(), block) {
+        match (text_of(delta, "type"), block) {
             ("text_delta", Block::Text(text)) => {
-                let piece = text_of(delta, "text");
+                let piece = text_of(delta, "text").to_owned();
                 text.push_str(&piece);
                 vec![Event::Text(piece)]
             }
             ("thinking_delta", Block::Reasoning { text, .. }) => {
-                let piece = text_of(delta, "thinking");
+                let piece = text_of(delta, "thinking").to_owned();
                 text.push_str(&piece);
                 vec![Event::Reasoning(piece)]
             }
             ("signature_delta", Block::Reasoning { signature, .. }) => {
-                signature.push_str(&text_of(delta, "signature"));
+                signature.push_str(text_of(delta, "signature"));
                 Vec::new()
             }
             ("input_json_delta", Block::Tool { ordinal, input, .. }) => {
-                let piece = text_of(delta, "partial_json");
+                let piece = text_of(delta, "partial_json").to_owned();
                 let index = *ordinal;
                 input.push_str(&piece);
                 vec![Event::ToolInput {
@@ -202,7 +202,7 @@ impl Assembler {
                 }]
             }
             ("input_json_delta", Block::ServerCall { input, .. }) => {
-                input.push_str(&text_of(delta, "partial_json"));
+                input.push_str(text_of(delta, "partial_json"));
                 Vec::new()
             }
             _ => Vec::new(),

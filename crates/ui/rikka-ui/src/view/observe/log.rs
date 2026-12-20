@@ -199,17 +199,15 @@ impl Reader {
         LOG.lock().pending(self.slot, is_watched)
     }
 
-    pub(crate) fn take(&self) -> LogSlice {
+    pub(crate) fn take(&self, changes: &mut Vec<(u64, u64)>) -> LogSlice {
         ROUSED.store(false, Ordering::Release);
+        changes.clear();
         let mut log = LOG.lock();
         let at = now();
         let Some(reader) = log.readers[self.slot] else {
-            return LogSlice {
-                at,
-                ..LogSlice::default()
-            };
+            return LogSlice { at, overrun: false };
         };
-        let changes = log.since(reader.read).copied().collect();
+        changes.extend(log.since(reader.read).copied());
         log.readers[self.slot] = Some(ReaderCursor {
             read: at,
             overrun: false,
@@ -217,7 +215,6 @@ impl Reader {
         log.truncate();
         LogSlice {
             at,
-            changes,
             overrun: reader.overrun,
         }
     }
@@ -238,9 +235,8 @@ impl std::fmt::Debug for Reader {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct LogSlice {
     pub(crate) at: u64,
-    pub(crate) changes: Vec<(u64, u64)>,
     pub(crate) overrun: bool,
 }

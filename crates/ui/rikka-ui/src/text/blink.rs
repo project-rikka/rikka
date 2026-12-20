@@ -2,9 +2,8 @@ use std::time::{Duration, Instant};
 
 use rikka_animation::Easing;
 
+use crate::motion::CARET_BLINK;
 use crate::paint::PaintCtx;
-
-const PERIOD: Duration = Duration::from_millis(1060);
 
 const BLINKS: u32 = 10;
 
@@ -32,7 +31,7 @@ impl Blink {
         let now = ctx.now();
         let since = *self.since.get_or_insert(now);
         let elapsed = now.saturating_duration_since(since);
-        if elapsed >= PERIOD * BLINKS {
+        if elapsed >= CARET_BLINK * BLINKS {
             return SHOWN;
         }
         match steady_remaining(elapsed) {
@@ -44,7 +43,7 @@ impl Blink {
 }
 
 fn alpha(elapsed: Duration) -> f32 {
-    let progress = (elapsed.as_secs_f64() / PERIOD.as_secs_f64()).fract() as f32;
+    let progress = (elapsed.as_secs_f64() / CARET_BLINK.as_secs_f64()).fract() as f32;
     STOPS
         .windows(2)
         .find_map(|stops| {
@@ -60,7 +59,7 @@ fn alpha(elapsed: Duration) -> f32 {
 }
 
 fn steady_remaining(elapsed: Duration) -> Option<Duration> {
-    let periods = elapsed.as_secs_f64() / PERIOD.as_secs_f64();
+    let periods = elapsed.as_secs_f64() / CARET_BLINK.as_secs_f64();
     let progress = periods.fract() as f32;
     let (to, steady) = STOPS.windows(2).find_map(|stops| {
         let &[(_, start), (to, end)] = stops else {
@@ -68,6 +67,6 @@ fn steady_remaining(elapsed: Duration) -> Option<Duration> {
         };
         (progress < to).then_some((to, start == end))
     })?;
-    let until = PERIOD.mul_f64(periods.floor() + f64::from(to));
+    let until = CARET_BLINK.mul_f64(periods.floor() + f64::from(to));
     (steady && until > elapsed).then_some(until)
 }

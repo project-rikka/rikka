@@ -107,6 +107,7 @@ pub(crate) struct Layouts {
     world: Vec<[f32; 2]>,
     rect: Vec<Rect>,
     shown: Vec<Size>,
+    arranged: Vec<u64>,
     moved: Vec<Node>,
     boundaries: Vec<Node>,
     again: bool,
@@ -142,6 +143,7 @@ impl Layouts {
                 self.world[at] = [f32::NAN; 2];
                 self.rect[at] = Rect::ZERO;
                 self.shown[at] = Size::ZERO;
+                self.arranged[at] = 0;
                 Node(slot)
             }
             None => {
@@ -171,6 +173,7 @@ impl Layouts {
                 self.world.push([f32::NAN; 2]);
                 self.rect.push(Rect::ZERO);
                 self.shown.push(Size::ZERO);
+                self.arranged.push(0);
                 Node(slot)
             }
         };
@@ -184,6 +187,7 @@ impl Layouts {
         let parent = self.parent[node.index()];
         if parent != NO_PARENT {
             self.children[parent as usize].retain(|child| *child != node);
+            self.rearranged(parent);
             self.mark_contents(Node(parent));
         }
         self.free_tree(node);
@@ -218,13 +222,24 @@ impl Layouts {
             let was = self.parent[child.index()];
             if was != NO_PARENT && was != node.0 {
                 self.children[was as usize].retain(|other| other != child);
+                self.rearranged(was);
                 self.mark_contents(Node(was));
             }
             self.parent[child.index()] = node.0;
         }
         detached.extend_from_slice(children);
         self.children[at] = detached;
+        self.rearranged(node.0);
         self.mark_contents(node);
+    }
+
+    fn rearranged(&mut self, parent: u32) {
+        let arranged = &mut self.arranged[parent as usize];
+        *arranged = arranged.wrapping_add(1);
+    }
+
+    pub(crate) fn arrangement(&self, node: Node) -> u64 {
+        self.arranged[node.index()]
     }
 
     pub(crate) fn set_style(&mut self, node: Node, layout: Layout) {

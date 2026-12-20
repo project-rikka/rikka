@@ -58,7 +58,7 @@ fn read(published: &Value) -> Option<ModelInfo> {
         .unwrap_or(context);
 
     let name = match text_of(published, "name") {
-        name if name.is_empty() => id.clone(),
+        "" => id,
         name => name,
     };
 

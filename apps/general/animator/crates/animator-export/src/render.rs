@@ -8,19 +8,18 @@ use animator_stage::{PanoramaRecorder, Recorder, Replica, StageError};
 use animator_transport::MixLayout;
 use rikka_renderer::{Readback, Renderer};
 use rikka_types::PixelSize;
-use rikka_video::{AudioConfig, EncoderConfig, RateControl, VideoEncoder};
+use rikka_video::{AudioConfig, EncoderConfig, VideoEncoder};
 
 use super::encode::{Encoder, Pixels, Shot};
 use super::mixdown::Mixdown;
 use super::plan::Plan;
 use super::tape::tape;
 use super::{ExportError, Report, Reporter, Request, Summary};
-use crate::encoding::{Rate, Target};
+use crate::encoding::Target;
 use crate::export::{Export, sound_bitrate};
 use crate::{MIX_CHANNELS, MIX_RATE};
 
 pub(crate) const KILO: u64 = 1000;
-const MEGA: u64 = 1_000_000;
 
 enum Halt {
     Cancelled,
@@ -327,10 +326,7 @@ fn render<F: Filming>(
 
 fn config(export: &Export, sound: Option<MixLayout>) -> EncoderConfig {
     let encoding = export.encoding;
-    let rate = match encoding.rate {
-        Rate::Quality => RateControl::Quality(encoding.quality),
-        Rate::Bitrate => RateControl::Bitrate(u64::from(encoding.bitrate) * MEGA),
-    };
+    let rate = encoding.rate.control(encoding.quality, encoding.bitrate);
     let config = EncoderConfig::new(export.resolution.width(), export.resolution.height())
         .frame_rate_rational(
             encoding.frame_rate.numerator(),

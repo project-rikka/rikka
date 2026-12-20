@@ -415,44 +415,22 @@ impl Render {
         }
         outputs.restless =
             self.simulation.is_restless() || !self.captures.is_empty() || self.settling.is_busy();
-        outputs.settling = self.settling.settling();
+        outputs.settling = self.settling.settling().into();
         outputs.posed_at = self.posed_at;
         outputs.size = self.size;
         outputs.due = Some(self.pacer.due(now));
-        outputs.progress = self.liquid.progress();
+        outputs.progress = self.liquid.progress().map(Arc::new);
         outputs.graspable = graspable;
-        outputs.bounds = self
-            .actors
-            .iter()
-            .filter(|actor| actor.visible)
-            .map(|actor| (actor.id, actor.instance.bounds()))
-            .collect();
-        outputs.prop_bounds = prop_bounds;
+        outputs.bounds = Arc::new(
+            self.actors
+                .iter()
+                .filter(|actor| actor.visible)
+                .map(|actor| (actor.id, actor.instance.bounds()))
+                .collect(),
+        );
+        outputs.prop_bounds = prop_bounds.into();
         Published {
-            outputs: Outputs {
-                revision: outputs.revision,
-                projection: outputs.projection.clone(),
-                aiming: outputs.aiming.clone(),
-                emitters: outputs.emitters.clone(),
-                lights: outputs.lights.clone(),
-                vane: outputs.vane,
-                paint_surface: outputs.paint_surface.clone(),
-                cloth_snapshot: outputs.cloth_snapshot.clone(),
-                graspable: outputs.graspable,
-                restless: outputs.restless,
-                posed_at: outputs.posed_at,
-                size: outputs.size,
-                due: outputs.due,
-                bounds: outputs.bounds.clone(),
-                prop_bounds: outputs.prop_bounds.clone(),
-                prop_frame: outputs.prop_frame,
-                camera_marks: outputs.camera_marks.clone(),
-                view_projection: outputs.view_projection,
-                mount: outputs.mount,
-                speaker_frames: outputs.speaker_frames.clone(),
-                progress: outputs.progress.clone(),
-                settling: outputs.settling.clone(),
-            },
+            outputs: outputs.clone(),
             errors: std::mem::take(&mut self.errors),
             drew,
             uploads,
@@ -517,8 +495,10 @@ impl Render {
         if let Some(projection) = &mut projection {
             self.project_grips(projection, time);
         }
-        self.outputs.projection = projection;
-        self.outputs.aiming = self.aim_emitter(scene, camera.view_projection(), time, running);
+        self.outputs.projection = projection.map(Arc::new);
+        self.outputs.aiming = self
+            .aim_emitter(scene, camera.view_projection(), time, running)
+            .map(Arc::new);
         self.outputs.vane =
             self.project_wind(scene, camera.view_projection(), shot.focus(mount), time);
         self.outputs.paint_surface =
@@ -548,7 +528,7 @@ impl Render {
         self.outputs.camera_marks = self.mark_cameras(view_projection, through);
         self.outputs.view_projection = Some(view_projection);
         self.hear(scene, camera.view, time);
-        self.outputs.speaker_frames = self.project_speakers(scene, view_projection, time);
+        self.outputs.speaker_frames = self.project_speakers(scene, view_projection, time).into();
         let marks = self.dressing.marks();
         self.outputs.emitters = (!marks.is_empty()).then(|| {
             Arc::new(EmitterMarks {

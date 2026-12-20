@@ -67,7 +67,29 @@ impl ColumnSpec {
 
 #[derive(Clone, Debug, Default)]
 pub struct ColumnWidths {
-    shared_widths: Rc<RefCell<Vec<f32>>>,
+    shared: Rc<RefCell<Columns>>,
+}
+
+#[derive(Debug, Default)]
+struct Columns {
+    widths: Vec<f32>,
+    ends: Vec<f32>,
+}
+
+impl Columns {
+    fn set(&mut self, widths: Vec<f32>) {
+        self.widths = widths;
+        self.reckon();
+    }
+
+    fn reckon(&mut self) {
+        self.ends.clear();
+        let mut end = 0.0;
+        for width in &self.widths {
+            end += width;
+            self.ends.push(end);
+        }
+    }
 }
 
 impl ColumnWidths {
@@ -78,13 +100,14 @@ impl ColumnWidths {
 
     #[must_use]
     pub fn count(&self) -> usize {
-        self.shared_widths.borrow().len()
+        self.shared.borrow().widths.len()
     }
 
     #[must_use]
     pub fn at(&self, index: usize) -> f32 {
-        self.shared_widths
+        self.shared
             .borrow()
+            .widths
             .get(index)
             .copied()
             .unwrap_or_default()
@@ -92,14 +115,29 @@ impl ColumnWidths {
 
     #[must_use]
     pub fn start(&self, index: usize) -> f32 {
-        let shared_widths = self.shared_widths.borrow();
-
-        shared_widths[..index.min(shared_widths.len())].iter().sum()
+        let columns = self.shared.borrow();
+        match index.min(columns.ends.len()).checked_sub(1) {
+            Some(before) => columns.ends[before],
+            None => 0.0,
+        }
     }
 
     #[must_use]
     pub fn edge_at(&self, x: f32) -> Option<usize> {
-        (0..self.count()).find(|index| (x - self.start(*index) - self.at(*index)).abs() <= GRIP)
+        self.shared
+            .borrow()
+            .ends
+            .iter()
+            .position(|end| (x - end).abs() <= GRIP)
+    }
+
+    fn column_at(&self, x: f32) -> usize {
+        let columns = self.shared.borrow();
+        columns
+            .ends
+            .iter()
+            .position(|end| x < *end)
+            .unwrap_or(columns.ends.len().saturating_sub(1))
     }
 
     pub fn fit(&self, room: f32, natural: &[f32], specs: &[ColumnSpec]) {
@@ -113,19 +151,23 @@ impl ColumnWidths {
         };
         let others: f32 = sized[1..].iter().sum();
         sized[0] = (room - others).max(first.floor);
-        self.shared_widths.replace(sized);
+        self.shared.borrow_mut().set(sized);
     }
 
     pub fn drag(&self, index: usize, width: f32, room: f32, specs: &[ColumnSpec]) {
-        let mut shared_widths = self.shared_widths.borrow_mut();
+        let mut columns = self.shared.borrow_mut();
         let Some(spec) = specs.get(index) else {
             return;
         };
-        shared_widths[index] = width.max(spec.floor);
+        let Some(dragged) = columns.widths.get_mut(index) else {
+            return;
+        };
+        *dragged = width.max(spec.floor);
         if index != 0 {
-            let others: f32 = shared_widths[1..].iter().sum();
-            shared_widths[0] = (room - others).max(specs[0].floor);
+            let others: f32 = columns.widths[1..].iter().sum();
+            columns.widths[0] = (room - others).max(specs[0].floor);
         }
+        columns.reckon();
     }
 }
 
@@ -206,11 +248,7 @@ impl ColumnHeader {
         let Some(on_sort) = self.on_sort.handler() else {
             return;
         };
-        let column = (0..self.specs.len())
-            .rev()
-            .find(|index| x >= self.widths.start(*index))
-            .unwrap_or_default();
-        ctx.call(on_sort, (column,));
+        ctx.call(on_sort, (self.widths.column_at(x),));
     }
 }
 

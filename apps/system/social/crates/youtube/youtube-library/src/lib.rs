@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use rikka_file_format::JsonFormat;
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,6 @@ use youtube_api::{ChannelId, Video, VideoId};
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-youtube-library");
 const FILE: &str = "library.json";
-const UNREADABLE_FILE: &str = "library.unreadable.json";
 const HISTORY_LIMIT: usize = 2000;
 const SEARCH_LIMIT: usize = 50;
 const SEEDS: usize = 6;
@@ -38,25 +37,7 @@ impl Library {
     #[must_use]
     pub fn open(folder: &Path) -> Library {
         let file = folder.join(FILE);
-        let stored = match FORMAT.load(&file) {
-            Ok(stored) => stored,
-            Err(rikka_file_format::Error::Read { source, .. })
-                if source.kind() == std::io::ErrorKind::NotFound =>
-            {
-                Stored::default()
-            }
-            Err(error) => {
-                let aside = folder.join(UNREADABLE_FILE);
-                tracing::warn!(
-                    "failed to read the YouTube library, keeping it as {}: {error}",
-                    aside.display()
-                );
-                if let Err(error) = std::fs::rename(&file, &aside) {
-                    tracing::warn!("failed to keep the unreadable YouTube library: {error}");
-                }
-                Stored::default()
-            }
-        };
+        let stored = social_kit::document::load(FORMAT, folder, FILE, "the YouTube library");
         Library { file, stored }
     }
 
@@ -86,7 +67,7 @@ impl Library {
             0,
             Watched {
                 video,
-                at: now(),
+                at: rikka_types::unix_seconds(),
                 position,
             },
         );
@@ -202,10 +183,4 @@ pub fn interleave(lists: Vec<Vec<Video>>, library: &Library, per_channel: usize)
             return out;
         }
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }

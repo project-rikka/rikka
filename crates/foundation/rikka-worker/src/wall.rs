@@ -7,6 +7,7 @@ use rustix::time::{
     Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
     timerfd_settime,
 };
+use tokio::io::unix::AsyncFd;
 
 const MIN_EXPIRY: Duration = Duration::from_nanos(1);
 const NEVER: Timespec = Timespec {
@@ -85,5 +86,45 @@ impl AsRawFd for WallAlarm {
 impl std::fmt::Debug for WallAlarm {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_struct("WallAlarm").finish_non_exhaustive()
+    }
+}
+
+pub struct AsyncWallAlarm {
+    alarm: AsyncFd<WallAlarm>,
+}
+
+impl AsyncWallAlarm {
+    /// Registers a new alarm with the current Tokio runtime, which must exist.
+    pub fn new() -> io::Result<AsyncWallAlarm> {
+        let alarm = WallAlarm::new()?;
+        let alarm = unsafe { AsyncFd::register(alarm) }.map_err(io::Error::from)?;
+        Ok(AsyncWallAlarm { alarm })
+    }
+
+    pub fn arm(&self, at: SystemTime) -> io::Result<()> {
+        self.alarm.get_ref().arm(at)
+    }
+
+    pub fn disarm(&self) -> io::Result<()> {
+        self.alarm.get_ref().disarm()
+    }
+
+    pub async fn expired(&self) -> io::Result<Expiry> {
+        loop {
+            let mut ready = self.alarm.readable().await?;
+            let expiry = ready.get_inner().read();
+            ready.clear_ready();
+            if let Some(expiry) = expiry? {
+                return Ok(expiry);
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for AsyncWallAlarm {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AsyncWallAlarm")
+            .finish_non_exhaustive()
     }
 }

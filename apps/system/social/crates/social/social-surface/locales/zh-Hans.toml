@@ -12,3 +12,18 @@ translated-from = "由 {service} 从{language}翻译"
 translated = "由 {service} 翻译"
 failed = "无法翻译：{reason}"
 retry = "重试"
+
+[social.time]
+now = "刚刚"
+minutes = "{count} 分钟前"
+hours = "{count} 小时前"
+days = "{count} 天前"
+date = "{year}年{month}月{day}日"
+
+[social.downloads]
+open-folder = "打开文件夹"
+preparing = "正在准备…"
+cancelled = "已取消"
+cancel = "取消"
+play = "播放"
+remove = "移除"

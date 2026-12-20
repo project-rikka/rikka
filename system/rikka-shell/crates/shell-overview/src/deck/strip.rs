@@ -1,5 +1,5 @@
 use rikka_session::gestures::Axis;
-use rikka_ui::{Curve, PaintCtx, Spring, is_exiting, motion};
+use rikka_ui::{PaintCtx, is_exiting, motion};
 use shell_wallpaper::stage::{ARRIVING, DEPARTING, lerp};
 
 use super::{Aim, Anchor, Deck, DeckState, Membership};
@@ -10,8 +10,6 @@ const SPREAD: &str = "spread";
 const STRIP: &str = "strip";
 
 const WEIGHT: &str = "weight";
-
-pub(super) const SETTLE: Curve = Curve::Spring(Spring::new(1.0, 420.0));
 
 const OVERRUN: f32 = 0.25;
 
@@ -138,7 +136,7 @@ impl Deck {
             return track.spread();
         }
         let entering = match state.flung {
-            true => SETTLE,
+            true => motion::GLIDE,
             false => ARRIVING,
         };
         ctx.progress(SPREAD, !is_exiting(), entering, DEPARTING)
@@ -189,7 +187,7 @@ impl Deck {
             }
             None => {
                 let target = slots.at(self.target(state));
-                let at = ctx.animate_curve(STRIP, target, SETTLE);
+                let at = ctx.animate_curve(STRIP, target, motion::GLIDE);
                 (at, lerp(target, at, spread))
             }
         };

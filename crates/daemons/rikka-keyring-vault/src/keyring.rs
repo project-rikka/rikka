@@ -2,7 +2,7 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
 
 use hkdf::Hkdf;
 use rikka_fs::Replace;
@@ -60,6 +60,7 @@ pub struct Keyring {
     sealed: Sealed,
     seen: Option<FileIdentity>,
     open: Option<Opened>,
+    folder_lock: Option<FolderLock>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,7 +132,8 @@ struct Header {
 impl Keyring {
     pub fn create(path: impl Into<PathBuf>, label: &str, opener: Opener<'_>) -> Result<Keyring> {
         let path = path.into();
-        let _guard = FolderLock::take(&path)?;
+        let folder_lock = FolderLock::open(&path)?;
+        let _held = folder_lock.hold()?;
         if path.exists() {
             return Err(Error::Exists { path });
         }
@@ -143,6 +145,8 @@ impl Keyring {
         )?;
         keyring.slots.push(slot);
         keyring.write()?;
+        drop(_held);
+        keyring.folder_lock = Some(folder_lock);
         Ok(keyring)
     }
 
@@ -156,7 +160,7 @@ impl Keyring {
         let mut keys = KeyPage::new()?;
         getrandom::fill(keys.key_mut(KeyRole::Master)).map_err(Error::Random)?;
         derive_keys(&mut keys, &id)?;
-        let now = now();
+        let now = rikka_types::unix_seconds();
         Ok(Keyring {
             place,
             id,
@@ -174,6 +178,7 @@ impl Keyring {
                 next: FIRST_ITEM,
                 items: Vec::new(),
             }),
+            folder_lock: None,
         })
     }
 
@@ -200,6 +205,7 @@ impl Keyring {
             sealed,
             seen: Some(loaded.identity),
             open: None,
+            folder_lock: None,
         }))
     }
 
@@ -394,7 +400,11 @@ impl Keyring {
         let Place::File(path) = &self.place else {
             return Ok(());
         };
-        let _guard = FolderLock::take(path)?;
+        let folder_lock = match &self.folder_lock {
+            Some(folder_lock) => folder_lock.clone(),
+            None => FolderLock::open(path)?,
+        };
+        let _held = folder_lock.hold()?;
         match fs::remove_file(path) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(Error::Io {
                 path: path.clone(),
@@ -453,7 +463,7 @@ impl Keyring {
         let collection = self.id;
         self.commit(|keyring| {
             let opened = keyring.opened_mut()?;
-            let now = now();
+            let now = rikka_types::unix_seconds();
             let existing = replace
                 .then(|| {
                     opened
@@ -552,21 +562,18 @@ impl Keyring {
                 .find(|stored| stored.item.id == id)
                 .ok_or(Error::NoSuchItem(id))?;
             edit(stored, &opened.keys)?;
-            stored.item.modified = now();
+            stored.item.modified = rikka_types::unix_seconds();
             Ok(())
         })
     }
 
     fn commit<T>(&mut self, change: impl FnOnce(&mut Keyring) -> Result<T>) -> Result<T> {
-        let _guard = match &self.place {
-            Place::File(path) => Some(FolderLock::take(path)?),
-            Place::Memory => None,
-        };
+        let _held = self.hold_folder()?;
         self.refresh()?;
         let before = self.snapshot();
         let committed = change(self).and_then(|changed| {
             if self.open.is_some() {
-                self.modified = now();
+                self.modified = rikka_types::unix_seconds();
             }
             self.write().map(|()| changed)
         });
@@ -574,6 +581,20 @@ impl Keyring {
             self.restore(before);
         }
         committed
+    }
+
+    fn hold_folder(&mut self) -> Result<Option<Held>> {
+        let Place::File(path) = &self.place else {
+            return Ok(None);
+        };
+        let current = match &self.folder_lock {
+            Some(folder_lock) => folder_lock.is_current()?,
+            None => false,
+        };
+        if !current {
+            self.folder_lock = Some(FolderLock::open(path)?);
+        }
+        self.folder_lock.as_ref().map(FolderLock::hold).transpose()
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -725,12 +746,18 @@ impl std::fmt::Debug for Keyring {
     }
 }
 
-struct FolderLock {
-    _held: File,
+#[derive(Clone)]
+struct FolderLock(Arc<LockFile>);
+
+struct LockFile {
+    file: File,
+    path: PathBuf,
 }
 
+struct Held(Arc<LockFile>);
+
 impl FolderLock {
-    fn take(path: &Path) -> Result<FolderLock> {
+    fn open(path: &Path) -> Result<FolderLock> {
         let folder = path.parent().ok_or_else(|| Error::Malformed {
             path: path.to_path_buf(),
             reason: "the keyring path has no folder".to_owned(),
@@ -753,15 +780,34 @@ impl FolderLock {
             .mode(LOCK_MODE)
             .open(&lock)
             .map_err(failed)?;
-        file.lock().map_err(failed)?;
-        Ok(FolderLock { _held: file })
+        Ok(FolderLock(Arc::new(LockFile { file, path: lock })))
+    }
+
+    fn is_current(&self) -> Result<bool> {
+        rikka_fs::is_same_file(&self.0.file, &self.0.path).map_err(|source| self.0.failed(source))
+    }
+
+    fn hold(&self) -> Result<Held> {
+        self.0.file.lock().map_err(|source| self.0.failed(source))?;
+        Ok(Held(Arc::clone(&self.0)))
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
+impl LockFile {
+    fn failed(&self, source: std::io::Error) -> Error {
+        Error::Io {
+            path: self.path.clone(),
+            source,
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.file.unlock() {
+            tracing::warn!(path = %self.0.path.display(), "failed to unlock keyring folder: {error}");
+        }
+    }
 }
 
 fn derive_keys(keys: &mut KeyPage, id: &[u8; ID_BYTES]) -> Result<()> {

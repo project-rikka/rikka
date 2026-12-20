@@ -16,6 +16,12 @@ pub(crate) struct FrameScheduler {
     changed: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scene {
+    Unchanged,
+    Changed,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum FrameTargets<'a> {
     Every,
@@ -72,8 +78,12 @@ impl FrameScheduler {
         self.dispatch_this_turn();
     }
 
-    pub(crate) fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
+    pub(crate) fn take_scene(&mut self) -> Scene {
+        if std::mem::take(&mut self.changed) {
+            Scene::Changed
+        } else {
+            Scene::Unchanged
+        }
     }
 
     pub(crate) fn next_finished(&mut self) -> Option<OutputId> {

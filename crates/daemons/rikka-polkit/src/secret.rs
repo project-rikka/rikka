@@ -1,25 +1,15 @@
-pub struct Secret(String);
+use zeroize::Zeroizing;
+
+pub struct Secret(Zeroizing<String>);
 
 impl Secret {
     #[must_use]
     pub fn new(secret: String) -> Secret {
-        Secret(secret)
+        Secret(Zeroizing::new(secret))
     }
 
     pub(crate) fn reveal(&self) -> &str {
         &self.0
-    }
-}
-
-impl Drop for Secret {
-    fn drop(&mut self) {
-        unsafe {
-            let bytes = self.0.as_bytes_mut();
-            for byte in bytes {
-                std::ptr::write_volatile(byte, 0);
-            }
-        }
-        std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
     }
 }
 

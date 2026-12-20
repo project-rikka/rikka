@@ -335,7 +335,7 @@ impl DebuggerPanel {
         if !worker {
             return false;
         }
-        match event.kind.as_str() {
+        match event.kind {
             "paused" => {
                 let state = serde_json::json!({
                     "state": "paused",

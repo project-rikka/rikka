@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -42,7 +40,7 @@ impl Token {
             id_token: Some(text(&body, "id_token")),
             expires_at: lifetime
                 .filter(|seconds| *seconds > 0)
-                .map(|seconds| now() + seconds),
+                .map(|seconds| rikka_types::unix_seconds() + seconds),
         };
         Token::new(stored, body)
     }
@@ -128,13 +126,6 @@ impl From<Token> for Stored {
             expires_at: token.expires_at,
         }
     }
-}
-
-pub(crate) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|since| since.as_secs())
-        .unwrap_or_default()
 }
 
 impl std::fmt::Debug for Token {

@@ -4,9 +4,9 @@ mod still;
 mod video;
 
 pub use picture::{FrameRate, Resolution};
-pub use sound::{AAC_BITRATES, Audio, SoundCodec};
+pub use sound::{AAC_BITRATES, Audio};
 pub use still::{Still, StillFormat};
-pub use video::{Compression, Container, Preset, Video};
+pub use video::{Preset, Video};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Target {

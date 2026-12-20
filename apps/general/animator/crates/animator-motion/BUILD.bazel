@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "animator-motion",
+    cranelift = False,
     visibility = [
         "//apps/general/animator:__subpackages__",
     ],
@@ -23,6 +24,7 @@ rikka_library(
         "@crates//:rustc-hash",
         "@crates//:serde",
         "@crates//:thiserror",
+        "@crates//:tracing",
     ],
 )
 

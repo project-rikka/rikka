@@ -60,21 +60,25 @@ pub(crate) fn shrink(
         .min(1.0);
     let width = ((f64::from(source_width) * scale).round() as u32).max(1);
     let height = ((f64::from(source_height) * scale).round() as u32).max(1);
-    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-    for y in 0..height {
-        let from_y = (u64::from(y) * u64::from(source_height) / u64::from(height)) as usize;
-        let line = from_y * pixels.stride;
-        for x in 0..width {
-            let from_x = (u64::from(x) * u64::from(source_width) / u64::from(width)) as usize;
-            let at = line + from_x * 4;
-            let Some(pixel) = pixels.bytes.get(at..at + 4) else {
-                rgba.extend_from_slice(&[0, 0, 0, 255]);
-                continue;
+    let columns: Vec<usize> = (0..width)
+        .map(|x| (u64::from(x) * u64::from(source_width) / u64::from(width)) as usize * 4)
+        .collect();
+    let (red, blue) = match pixels.order {
+        PixelOrder::Bgra => (2, 0),
+        PixelOrder::Rgba => (0, 2),
+    };
+    let mut rgba = vec![0; width as usize * height as usize * 4];
+    for (y, out) in rgba.chunks_exact_mut(width as usize * 4).enumerate() {
+        let from_y = (y as u64 * u64::from(source_height) / u64::from(height)) as usize;
+        let row = pixels
+            .bytes
+            .get(from_y * pixels.stride..)
+            .unwrap_or_default();
+        for (target, &from_x) in out.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
+            *target = match row.get(from_x..from_x + 4) {
+                Some(pixel) => [pixel[red], pixel[1], pixel[blue], 255],
+                None => [0, 0, 0, 255],
             };
-            match pixels.order {
-                PixelOrder::Bgra => rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]),
-                PixelOrder::Rgba => rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]),
-            }
         }
     }
     Shot {

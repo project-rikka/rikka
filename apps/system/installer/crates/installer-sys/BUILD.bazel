@@ -8,6 +8,7 @@ rikka_library(
     ],
     deps = [
         "//apps/system/installer/crates/installer-core",
+        "//crates/foundation/rikka-sync",
         "//crates/nix/rikka-nixos-layout",
         "//crates/session/rikka-backup",
         "@crates//:base64",

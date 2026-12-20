@@ -10,8 +10,8 @@ use crate::actions::{Saving, every_saving};
 use crate::hub::Fanbox;
 use crate::nav::{CreatorTab, Route};
 use crate::rich::rich;
-use crate::{brand, format, pictures};
-use social_surface::Loadable;
+use crate::{brand, pictures};
+use social_surface::{Loadable, time};
 
 const MOST_TEXT: f32 = 760.0;
 const TEXT: f32 = 16.0;
@@ -114,7 +114,7 @@ fn head(fanbox: &Fanbox, article: &Arc<Article>, width: f32) -> Element {
         cover;
         row! {
             fee_chip(post.fee);
-            text(format::date(post.published)).caption().muted();
+            text(time::date(post.published)).caption().muted();
         }
         .gap(Space::SNUG)
         .align_items(Align::Center);
@@ -506,7 +506,7 @@ fn comment_row(post: &PostId, root: &Comment, comment: &Comment, reply: bool) ->
         column! {
             row! {
                 text(user.name.clone()).label().semibold().no_wrap().shrink(1.0).min_width(0.0);
-                text(format::since(comment.at)).caption().muted().no_wrap();
+                text(time::since(comment.at)).caption().muted().no_wrap();
             }
             .gap(Space::SNUG)
             .align_items(Align::Center);

@@ -32,17 +32,23 @@ pub(crate) struct Listing {
     pub(crate) failure: Option<String>,
 }
 
-pub(crate) fn list(kinds: &[SourceKind], own_app_id: &str) -> Listing {
-    let screen = match Screen::connect() {
-        Ok(screen) => screen,
-        Err(error) => {
-            return Listing {
-                failure: Some(error.to_string()),
-                ..Listing::default()
-            };
+impl Listing {
+    pub(crate) fn failed(failure: String) -> Listing {
+        Listing {
+            failure: Some(failure),
+            ..Listing::default()
         }
-    };
+    }
 
+    pub(crate) fn sources(&self) -> impl Iterator<Item = &CastSource> + '_ {
+        self.monitors
+            .iter()
+            .chain(&self.windows)
+            .map(|entry| &entry.source)
+    }
+}
+
+pub(crate) fn list(screen: &Screen, kinds: &[SourceKind], own_app_id: &str) -> Listing {
     let monitors = match kinds.contains(&SourceKind::Monitor) {
         false => Vec::new(),
         true => screen
@@ -125,12 +131,12 @@ fn stacking_index(stacking: Option<&State>, identifier: &str) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
-pub(crate) fn preview(source: &CastSource) -> Option<Preview> {
+pub(crate) fn preview(screen: &mut Screen, source: &CastSource) -> Option<Preview> {
     let capture_source = match source.kind {
         SourceKind::Monitor => Source::Output(source.id.clone()),
         SourceKind::Window => Source::Window(source.id.clone()),
     };
-    let shot = match Shot::take(&capture_source, ShotOptions::default()) {
+    let shot = match Shot::take_with(screen, &capture_source, ShotOptions::default()) {
         Ok(shot) => shot,
         Err(error) => {
             eprintln!(

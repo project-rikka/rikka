@@ -2,6 +2,7 @@ use rikka_compositor_geometry::{Physical, Rect, Region};
 
 pub(crate) fn hide(
     covered: &mut Region<Physical>,
+    hidden: &mut Region<Physical>,
     opaque: &[Rect<i32, Physical>],
     stack: usize,
     bands: &[(usize, Rect<i32, Physical>)],
@@ -17,9 +18,12 @@ pub(crate) fn hide(
         }
         return;
     }
-    let mut hidden: Region<Physical> = opaque.iter().copied().collect();
+    hidden.clear();
+    for rect in opaque {
+        hidden.add(*rect);
+    }
     for band in over {
         hidden.subtract(band);
     }
-    covered.union(&hidden);
+    covered.union(hidden);
 }

@@ -5,6 +5,7 @@ use crate::gpu::{GpuInstance, NONE_INDEX, figure_flags, shadow_flags};
 use crate::light::{Light, LightKind, Placed};
 use crate::look::Figure;
 use crate::look::gpu::TRACED_LIGHTS;
+use crate::reach::Sphere;
 use crate::shadow::cache::{self, Reuse};
 use crate::shadow::frusta::{self, CascadeFit, Projected};
 use crate::shadow::{
@@ -40,6 +41,7 @@ pub(crate) struct PlanInput<'a> {
     pub figures: &'a [Figure],
     pub bounds: &'a [Bounds],
     pub instances: &'a [GpuInstance],
+    pub spheres: &'a [Vec<Sphere>],
     pub cacheable: bool,
     pub tinted: bool,
     pub traced: Traced,
@@ -191,14 +193,10 @@ fn side_for(requests: &[Request], atlas: Atlas, largest_side: u32) -> u32 {
     }
 }
 
-fn figure_box(instances: &[GpuInstance], figure: u32, turn: Mat4) -> Bounds {
+fn figure_box(spheres: &[Sphere], turn: Mat4) -> Bounds {
     let mut fitted = Bounds::EMPTY;
-    for instance in instances {
-        if instance.figure != figure || instance.index_count == 0 || !instance.radius.is_finite() {
-            continue;
-        }
-        let center = turn.transform_point3(Vec3::from_array(instance.center));
-        fitted.enclose(center, instance.radius);
+    for sphere in spheres {
+        fitted.enclose(turn.transform_point3(sphere.center), sphere.radius);
     }
     fitted
 }
@@ -588,7 +586,11 @@ impl Plan {
     ) {
         let direction = light.kind.direction();
         let turn = frusta::light_turn(direction);
-        let body = figure_box(input.instances, figure, turn);
+        let spheres = input
+            .spheres
+            .get(figure as usize)
+            .map_or(&[][..], Vec::as_slice);
+        let body = figure_box(spheres, turn);
         let flags = flags | shadow_flags::FIGURE;
         let detailed = request.views > 1;
         let origin = request.first as usize;

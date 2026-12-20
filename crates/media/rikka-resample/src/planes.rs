@@ -31,9 +31,32 @@ impl Planes {
     }
 
     pub(crate) fn push_interleaved(&mut self, samples: &[f32]) {
-        let channels = self.planes.len();
-        for (channel, plane) in self.planes.iter_mut().enumerate() {
-            plane.extend(samples.iter().skip(channel).step_by(channels));
+        match self.planes.as_mut_slice() {
+            [mono] => mono.extend_from_slice(samples),
+            [left, right] => {
+                let (frames, _) = samples.as_chunks::<2>();
+                let start = left.len();
+                left.resize(start + frames.len(), 0.0);
+                right.resize(start + frames.len(), 0.0);
+                let targets = left[start..].iter_mut().zip(&mut right[start..]);
+                for ((left, right), [l, r]) in targets.zip(frames) {
+                    *left = *l;
+                    *right = *r;
+                }
+            }
+            planes => {
+                let channels = planes.len();
+                let start = planes[0].len();
+                let frames = samples.len() / channels;
+                for plane in planes.iter_mut() {
+                    plane.resize(start + frames, 0.0);
+                }
+                for (frame, values) in samples.chunks_exact(channels).enumerate() {
+                    for (plane, value) in planes.iter_mut().zip(values) {
+                        plane[start + frame] = *value;
+                    }
+                }
+            }
         }
     }
 

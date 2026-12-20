@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hasher};
 use std::path::PathBuf;
@@ -26,14 +26,10 @@ impl Placed {
 pub(crate) type Placements = HashMap<BlendId, Placed>;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Ledger(Arc<Mutex<Placements>>);
+pub(crate) struct Ledger(pub(crate) Arc<Mutex<Placements>>);
 
 impl Ledger {
     pub(crate) fn new(placements: Placements) -> Ledger {
         Ledger(Arc::new(Mutex::new(placements)))
-    }
-
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Placements> {
-        self.0.lock()
     }
 }

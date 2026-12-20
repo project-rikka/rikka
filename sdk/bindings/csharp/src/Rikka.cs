@@ -1307,7 +1307,7 @@ public sealed unsafe class App : IDisposable
     /// set, so it ends when its last window closes.
     /// </summary>
     /// <param name="keep">The keep.</param>
-    public App SetKeepRunning(bool keep)
+    public App KeepRunning(bool keep)
     {
         using var self = handle.Lease();
         Native.rk_app_set_keep_running(self.Raw, keep ? (byte)1 : (byte)0);
@@ -1476,7 +1476,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// Sets the initial title.
     /// </summary>
     /// <param name="title">The title.</param>
-    public WindowBuilder SetTitle(string title)
+    public WindowBuilder Title(string title)
     {
         using var self = handle.Lease();
         Span<byte> titleUtf8 = Interop.Utf8(title, stackalloc byte[Interop.StackLimit], nameof(title));
@@ -1492,7 +1492,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// </summary>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
-    public WindowBuilder SetSize(float width, float height)
+    public WindowBuilder Size(float width, float height)
     {
         using var self = handle.Lease();
         Native.rk_window_builder_set_size(self.Raw, width, height);
@@ -1504,7 +1504,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// </summary>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
-    public WindowBuilder SetMinSize(float width, float height)
+    public WindowBuilder MinSize(float width, float height)
     {
         using var self = handle.Lease();
         Native.rk_window_builder_set_min_size(self.Raw, width, height);
@@ -1515,7 +1515,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// Sets whether the person may resize the window.
     /// </summary>
     /// <param name="resizable">The resizable.</param>
-    public WindowBuilder SetResizable(bool resizable)
+    public WindowBuilder Resizable(bool resizable)
     {
         using var self = handle.Lease();
         Native.rk_window_builder_set_resizable(self.Raw, resizable ? (byte)1 : (byte)0);
@@ -1526,7 +1526,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// Sets whether the window opens maximized.
     /// </summary>
     /// <param name="maximized">The maximized.</param>
-    public WindowBuilder SetMaximized(bool maximized)
+    public WindowBuilder Maximized(bool maximized)
     {
         using var self = handle.Lease();
         Native.rk_window_builder_set_maximized(self.Raw, maximized ? (byte)1 : (byte)0);
@@ -1537,7 +1537,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// Makes the window a dialog of another window of this application.
     /// </summary>
     /// <param name="parent">The parent.</param>
-    public WindowBuilder SetParent(Window parent)
+    public WindowBuilder Parent(Window parent)
     {
         ArgumentNullException.ThrowIfNull(parent);
         using var self = handle.Lease();
@@ -1550,7 +1550,7 @@ public sealed unsafe class WindowBuilder : IDisposable
     /// Sets whether the window blocks its parent.
     /// </summary>
     /// <param name="modal">The modal.</param>
-    public WindowBuilder SetModal(bool modal)
+    public WindowBuilder Modal(bool modal)
     {
         using var self = handle.Lease();
         Native.rk_window_builder_set_modal(self.Raw, modal ? (byte)1 : (byte)0);
@@ -1695,7 +1695,7 @@ public sealed unsafe class FileChooser : IDisposable
     /// Names the accepting button.
     /// </summary>
     /// <param name="label">The label.</param>
-    public FileChooser SetAcceptLabel(string label)
+    public FileChooser AcceptLabel(string label)
     {
         using var self = handle.Lease();
         Span<byte> labelUtf8 = Interop.Utf8(label, stackalloc byte[Interop.StackLimit], nameof(label));
@@ -1710,7 +1710,7 @@ public sealed unsafe class FileChooser : IDisposable
     /// Lets the person pick several files.
     /// </summary>
     /// <param name="multiple">The multiple.</param>
-    public FileChooser SetMultiple(bool multiple)
+    public FileChooser Multiple(bool multiple)
     {
         using var self = handle.Lease();
         Native.rk_file_chooser_set_multiple(self.Raw, multiple ? (byte)1 : (byte)0);
@@ -1721,7 +1721,7 @@ public sealed unsafe class FileChooser : IDisposable
     /// Picks folders instead of files.
     /// </summary>
     /// <param name="directory">The directory.</param>
-    public FileChooser SetDirectory(bool directory)
+    public FileChooser Directory(bool directory)
     {
         using var self = handle.Lease();
         Native.rk_file_chooser_set_directory(self.Raw, directory ? (byte)1 : (byte)0);
@@ -1732,7 +1732,7 @@ public sealed unsafe class FileChooser : IDisposable
     /// Sets the folder it opens in.
     /// </summary>
     /// <param name="path">The path.</param>
-    public FileChooser SetFolder(string path)
+    public FileChooser Folder(string path)
     {
         using var self = handle.Lease();
         Span<byte> pathUtf8 = Interop.Utf8(path, stackalloc byte[Interop.StackLimit], nameof(path));
@@ -1747,7 +1747,7 @@ public sealed unsafe class FileChooser : IDisposable
     /// Suggests a file name to save as.
     /// </summary>
     /// <param name="name">The name.</param>
-    public FileChooser SetName(string name)
+    public FileChooser Name(string name)
     {
         using var self = handle.Lease();
         Span<byte> nameUtf8 = Interop.Utf8(name, stackalloc byte[Interop.StackLimit], nameof(name));
@@ -2846,7 +2846,7 @@ public sealed unsafe class MessageArgs : IDisposable
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="value">The value.</param>
-    public MessageArgs SetText(string name, string value)
+    public MessageArgs Text(string name, string value)
     {
         using var self = handle.Lease();
         Span<byte> nameUtf8 = Interop.Utf8(name, stackalloc byte[Interop.StackLimit], nameof(name));
@@ -2867,7 +2867,7 @@ public sealed unsafe class MessageArgs : IDisposable
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="value">The value.</param>
-    public MessageArgs SetInt(string name, long value)
+    public MessageArgs Int(string name, long value)
     {
         using var self = handle.Lease();
         Span<byte> nameUtf8 = Interop.Utf8(name, stackalloc byte[Interop.StackLimit], nameof(name));
@@ -2883,7 +2883,7 @@ public sealed unsafe class MessageArgs : IDisposable
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="value">The value.</param>
-    public MessageArgs SetDouble(string name, double value)
+    public MessageArgs Double(string name, double value)
     {
         using var self = handle.Lease();
         Span<byte> nameUtf8 = Interop.Utf8(name, stackalloc byte[Interop.StackLimit], nameof(name));
@@ -4147,7 +4147,7 @@ public sealed unsafe class TextDocument : IDisposable, IEquatable<TextDocument>
 /// <para>
 /// The Vulkan device of a program that draws embedded surfaces into its own frames. Rikka draws with this
 /// device and its queue instead of making its own, so the program must have created them for Vulkan 1.3 with
-/// the features listed in <see cref="VulkanDevice.SetFeatures"/>. Rikka never submits to the queue itself: it
+/// the features listed in <see cref="VulkanDevice.Features"/>. Rikka never submits to the queue itself: it
 /// hands each submission to the program in order through the submit callbacks, and the program submits it on
 /// that queue before its own later work. A render waits for the work handed over three renders before, so the
 /// program submits at least once every two renders.
@@ -4246,7 +4246,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// <param name="features">
     /// The address of the VkPhysicalDeviceFeatures2 whose chain the device was created with.
     /// </param>
-    public VulkanDevice SetFeatures(ulong features)
+    public VulkanDevice Features(ulong features)
     {
         using var self = handle.Lease();
         Native.rk_vulkan_device_set_features(self.Raw, features);

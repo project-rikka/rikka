@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use rikka_animation::Easing;
 use rikka_types::{Color, Rect, Size};
-use rikka_ui::{Layout, Length, MeasureSpec, PaintCtx, Ring, Style, Widget};
+use rikka_ui::{Layout, Length, MeasureSpec, PaintCtx, Ring, Style, Widget, motion};
 
 const DEFAULT_SIZE: f32 = 20.0;
 
@@ -11,7 +11,6 @@ const THICKNESS_RATIO: f32 = 0.115;
 
 pub(crate) const TRACK_ALPHA: f32 = 0.10;
 
-const PERIOD: Duration = Duration::from_millis(1600);
 const TURNS: f32 = 2.0;
 
 const JUMP: f32 = 0.66;
@@ -40,7 +39,7 @@ pub(crate) fn spun(
     color: Color,
     track: Color,
 ) {
-    let (start, sweep) = arc(looped(ctx, since, PERIOD));
+    let (start, sweep) = arc(looped(ctx, since, motion::SPIN));
     let (ring, width) = Ring::inside(bounds, THICKNESS_RATIO);
     ctx.draw_ring(ring.stroke(width, track));
     ctx.draw_ring(

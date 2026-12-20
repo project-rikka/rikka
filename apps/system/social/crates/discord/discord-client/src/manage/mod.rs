@@ -21,7 +21,6 @@ use crate::error::{Error, Result};
 use crate::rest::Request;
 
 impl Client {
-    /// Sends one request shaped by `shape` and turns the JSON reply into `T`.
     pub(super) async fn exchange<W, T, S, R>(
         &self,
         method: Method,
@@ -42,7 +41,6 @@ impl Client {
         .await
     }
 
-    /// Gets `path` and turns the JSON reply into `T`.
     pub(super) async fn fetch<W, T>(
         &self,
         path: String,
@@ -61,7 +59,6 @@ impl Client {
         .await
     }
 
-    /// Sends `body` to `path` and turns the JSON reply into `T`.
     pub(super) async fn submit<W, T>(
         &self,
         method: Method,
@@ -82,7 +79,6 @@ impl Client {
         .await
     }
 
-    /// Sends one request shaped by `shape` and ignores the reply.
     pub(super) async fn act<S>(
         &self,
         method: Method,
@@ -98,7 +94,6 @@ impl Client {
         .await
     }
 
-    /// Sends `body` to `path` and ignores the reply.
     pub(super) async fn command(
         &self,
         method: Method,
@@ -109,7 +104,6 @@ impl Client {
             .await
     }
 
-    /// Deletes `path`.
     pub(super) async fn remove(&self, path: String) -> discord_core::Result<()> {
         self.act(Method::DELETE, path, |request| request).await
     }

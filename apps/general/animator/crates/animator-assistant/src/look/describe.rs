@@ -4,20 +4,13 @@ use serde_json::{Map, Value as Json, json};
 
 use crate::argument_error::ArgumentError;
 use crate::look::apply::FigureSlots;
+use crate::look::parse::graph_name;
 use crate::look::request::NodesQuery;
 use crate::parse::Parsed;
 use crate::vocabulary::number;
 
 fn round(value: f32) -> Json {
     number(value).parse().map_or(Json::Null, Json::Number)
-}
-
-fn graph_name(graph: &GraphRef) -> String {
-    match graph {
-        GraphRef::World => "world".to_owned(),
-        GraphRef::Composite => "composite".to_owned(),
-        GraphRef::Material(key) => format!("material:{key}"),
-    }
 }
 
 fn shown(value: &SocketValue, hint: Hint) -> Json {

@@ -73,14 +73,12 @@ fn desk(_: &Pixiv) -> Element {
 }
 
 pub(crate) fn toast_banner(pixiv: &Pixiv) -> Option<Element> {
-    pixiv.here().toast.as_ref().map(|toast| {
-        banner(toast.message.clone())
-            .symbol(MaterialSymbol::INFO)
-            .tint(brand::accent())
-            .on_dismiss(tr!("pixiv.dismiss"), Pixiv::dismiss_toast)
-            .fill_width()
-            .any()
-    })
+    social_surface::toast::view(
+        pixiv.here().toast.as_ref(),
+        brand::accent(),
+        tr!("pixiv.dismiss"),
+        Pixiv::dismiss_toast,
+    )
 }
 
 fn center(pixiv: &Pixiv) -> Element {

@@ -147,7 +147,7 @@ impl Family {
         let removal = self.inner.accounts.lock().forget(key);
         match removal {
             Ok(Some(removal)) => {
-                wait_aside(removal);
+                removal.detach();
                 self.inner.browsers.discard(key);
                 self.tell(Change::Left(key.to_owned()));
             }
@@ -177,7 +177,7 @@ impl Family {
         };
         let key = committed.saved.key;
         if let Some(removal) = committed.replaced {
-            wait_aside(removal);
+            removal.detach();
         }
         if let Some(old) = replaced {
             self.inner.browsers.discard(&old);
@@ -196,18 +196,5 @@ impl Family {
             .listeners
             .lock()
             .retain(|listener| listener.unbounded_send(change.clone()).is_ok());
-    }
-}
-
-fn wait_aside(removal: rikka_account_book::Removal) {
-    let spawned = std::thread::Builder::new()
-        .name("rikka-pixiv-forget".into())
-        .spawn(move || {
-            if let Err(error) = removal.wait() {
-                tracing::warn!("failed to remove a pixiv account folder: {error}");
-            }
-        });
-    if let Err(error) = spawned {
-        tracing::warn!("failed to wait for an account removal: {error}");
     }
 }

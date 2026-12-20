@@ -341,7 +341,7 @@ impl Animator {
                     false => {
                         self.notice = Some(tr!(
                             "animator.motion_export.warned",
-                            file = wording::file_name(&path).as_str(),
+                            file = rikka_format::display_file_name(&path).as_str(),
                             warnings = warnings.join("\n").as_str()
                         ));
                     }

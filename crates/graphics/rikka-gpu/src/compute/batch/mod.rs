@@ -23,7 +23,7 @@ use crate::core::image::color_subresource_layers;
 use crate::core::memory::Placement;
 use crate::error::{Error, Result};
 
-use command::{Command, Key};
+use command::{Command, Key, Touched};
 use dispatch::{Groups, Launch};
 use regions::{
     buffer_image_region, extent3, fits, foreign, offset, outside, outside_buffer, within,
@@ -35,6 +35,8 @@ pub use dispatch::Dispatch;
 pub struct Batch {
     compute: Compute,
     commands: Vec<Command>,
+    keys: Vec<Key>,
+    written: Vec<Key>,
     images: Vec<ComputeImage>,
     foreign: Vec<ForeignImage>,
     buffers: Vec<ComputeBuffer>,
@@ -52,6 +54,8 @@ impl Batch {
         Batch {
             compute,
             commands: Vec::new(),
+            keys: Vec::new(),
+            written: Vec::new(),
             images: Vec::new(),
             buffers: Vec::new(),
             foreign: Vec::new(),
@@ -97,8 +101,8 @@ impl Batch {
             self.fail(foreign("kernel"));
             return;
         }
-        let mut reads = Vec::with_capacity(dispatch.images.len() + dispatch.buffers.len() + 1);
-        let mut writes = Vec::new();
+        let start = self.keys.len();
+        self.written.clear();
         let launch = match &dispatch.groups {
             Groups::Direct(groups) => {
                 let most = self
@@ -131,7 +135,7 @@ impl Batch {
                 let Some(key) = self.buffer(counts) else {
                     return;
                 };
-                reads.push(key);
+                self.keys.push(key);
                 Launch::Indirect(counts.handle(), *offset)
             }
         };
@@ -139,29 +143,22 @@ impl Batch {
             let Some(key) = self.image(image) else {
                 return;
             };
-            match written {
-                true => writes.push(key),
-                false => reads.push(key),
-            }
+            self.touch(key, *written);
         }
         for (image, written) in &dispatch.foreign {
             let Some(key) = self.foreign_image(image) else {
                 return;
             };
-            match written {
-                true => writes.push(key),
-                false => reads.push(key),
-            }
+            self.touch(key, *written);
         }
         for (buffer, written) in &dispatch.buffers {
             let Some(key) = self.buffer(buffer) else {
                 return;
             };
-            match written {
-                true => writes.push(key),
-                false => reads.push(key),
-            }
+            self.touch(key, *written);
         }
+        let split = self.keys.len();
+        self.keys.extend_from_slice(&self.written);
         if self
             .kernels
             .last()
@@ -173,9 +170,19 @@ impl Batch {
             pipeline: kernel.pipeline(),
             launch,
             push: dispatch.push,
-            reads,
-            writes,
+            touched: Touched {
+                start,
+                split,
+                end: self.keys.len(),
+            },
         });
+    }
+
+    fn touch(&mut self, key: Key, written: bool) {
+        match written {
+            true => self.written.push(key),
+            false => self.keys.push(key),
+        }
     }
 
     pub fn upload(

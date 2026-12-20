@@ -108,10 +108,3 @@ browser = "在浏览器中打开"
 
 [fanbox.viewer]
 open = "查看原图"
-
-[fanbox.time]
-now = "刚刚"
-minutes = "{count} 分钟前"
-hours = "{count} 小时前"
-days = "{count} 天前"
-date = "{year}年{month}月{day}日"

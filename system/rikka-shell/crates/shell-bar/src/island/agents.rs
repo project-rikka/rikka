@@ -11,7 +11,7 @@ const OPENING: Duration = Duration::from_secs(5);
 pub(crate) fn open(seam: &SeamClient, agent: AgentId) {
     let token = ActivationClient::new(seam.clone())
         .mint_unattributed()
-        .wait(MINTING);
+        .blocking_wait(MINTING);
     let Some(path) = agents::socket_path() else {
         return;
     };

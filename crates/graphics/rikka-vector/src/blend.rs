@@ -45,9 +45,56 @@ pub(crate) fn source_over(source: Rgba, backdrop: Rgba) -> Rgba {
 }
 
 impl BlendMode {
+    /// Composites premultiplied `source` over premultiplied `backdrop`.
     #[must_use]
     pub fn composite(self, source: [f32; 4], backdrop: [f32; 4]) -> [f32; 4] {
         composite(self, source, backdrop)
+    }
+
+    /// The W3C Compositing blending function B(Cb, Cs) on straight colours; Porter-Duff
+    /// modes, which do not blend colours, return `source`.
+    #[must_use]
+    pub fn mix(self, backdrop: [f32; 3], source: [f32; 3]) -> [f32; 3] {
+        let (cb, cs) = (backdrop, source);
+        match self {
+            BlendMode::Screen
+            | BlendMode::Overlay
+            | BlendMode::Darken
+            | BlendMode::Lighten
+            | BlendMode::ColorDodge
+            | BlendMode::ColorBurn
+            | BlendMode::HardLight
+            | BlendMode::SoftLight
+            | BlendMode::Difference
+            | BlendMode::Exclusion
+            | BlendMode::Multiply => {
+                let blend = separable(self);
+                [
+                    blend(cb[0], cs[0]),
+                    blend(cb[1], cs[1]),
+                    blend(cb[2], cs[2]),
+                ]
+            }
+            BlendMode::HslHue => set_luminosity(set_saturation(cs, saturation(cb)), luminosity(cb)),
+            BlendMode::HslSaturation => {
+                set_luminosity(set_saturation(cb, saturation(cs)), luminosity(cb))
+            }
+            BlendMode::HslColor => set_luminosity(cs, luminosity(cb)),
+            BlendMode::HslLuminosity => set_luminosity(cb, luminosity(cs)),
+            BlendMode::Clear
+            | BlendMode::Source
+            | BlendMode::Destination
+            | BlendMode::SourceOver
+            | BlendMode::DestinationOver
+            | BlendMode::SourceIn
+            | BlendMode::DestinationIn
+            | BlendMode::SourceOut
+            | BlendMode::DestinationOut
+            | BlendMode::SourceAtop
+            | BlendMode::DestinationAtop
+            | BlendMode::Xor
+            | BlendMode::Plus => cs,
+        }
     }
 }
 
@@ -82,28 +129,11 @@ pub(crate) fn composite(mode: BlendMode, source: Rgba, backdrop: Rgba) -> Rgba {
         | BlendMode::SoftLight
         | BlendMode::Difference
         | BlendMode::Exclusion
-        | BlendMode::Multiply => {
-            let blend = separable(mode);
-            blended(source, backdrop, |cs, cb| {
-                [
-                    blend(cb[0], cs[0]),
-                    blend(cb[1], cs[1]),
-                    blend(cb[2], cs[2]),
-                ]
-            })
-        }
-        BlendMode::HslHue => blended(source, backdrop, |cs, cb| {
-            set_luminosity(set_saturation(cs, saturation(cb)), luminosity(cb))
-        }),
-        BlendMode::HslSaturation => blended(source, backdrop, |cs, cb| {
-            set_luminosity(set_saturation(cb, saturation(cs)), luminosity(cb))
-        }),
-        BlendMode::HslColor => blended(source, backdrop, |cs, cb| {
-            set_luminosity(cs, luminosity(cb))
-        }),
-        BlendMode::HslLuminosity => blended(source, backdrop, |cs, cb| {
-            set_luminosity(cb, luminosity(cs))
-        }),
+        | BlendMode::Multiply
+        | BlendMode::HslHue
+        | BlendMode::HslSaturation
+        | BlendMode::HslColor
+        | BlendMode::HslLuminosity => blended(source, backdrop, |cs, cb| mode.mix(cb, cs)),
     }
 }
 
@@ -184,7 +214,9 @@ fn soft_light(cb: f32, cs: f32) -> f32 {
     }
 }
 
-fn luminosity(color: [f32; 3]) -> f32 {
+/// The W3C Compositing Lum(C) of a straight colour.
+#[must_use]
+pub fn luminosity(color: [f32; 3]) -> f32 {
     0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
 }
 
@@ -202,7 +234,9 @@ fn clip_color(color: [f32; 3]) -> [f32; 3] {
     result
 }
 
-fn set_luminosity(color: [f32; 3], target: f32) -> [f32; 3] {
+/// The W3C Compositing SetLum(C, l): `color` shifted to luminosity `target`, clipped into gamut.
+#[must_use]
+pub fn set_luminosity(color: [f32; 3], target: f32) -> [f32; 3] {
     let delta = target - luminosity(color);
     clip_color(color.map(|c| c + delta))
 }

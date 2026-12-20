@@ -1,3 +1,4 @@
+pub mod downloads;
 mod navigation;
 mod opener;
 pub mod pictures;
@@ -5,7 +6,10 @@ mod provider;
 mod rich;
 mod shelf;
 mod surface;
+pub mod time;
+pub mod toast;
 mod translation;
+pub mod views;
 
 pub use navigation::{Navigation, Route};
 pub use opener::{Opener, Request};
@@ -13,6 +17,7 @@ pub use provider::{Catalogs, Context, Opened, Provider};
 pub use rich::rich;
 pub use shelf::{Loadable, Shelf};
 pub use surface::{Keeping, Room, Searching, Surface};
+pub use toast::Toast;
 pub use translation::{Note, Plain, Shown, Translations};
 
 pub static CATALOGS: Catalogs = rikka_i18n::catalogs!();

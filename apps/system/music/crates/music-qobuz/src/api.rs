@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use md5::{Digest, Md5};
 use music_core::{Error, Id, Result};
 use music_stream::{answer, api_client};
@@ -85,7 +83,7 @@ impl Api {
         let mut cached = self.session.lock().await;
         if let Some(session) = cached
             .as_ref()
-            .filter(|session| session.expires > now() + RENEWAL)
+            .filter(|session| session.expires > rikka_types::unix_seconds() + RENEWAL)
         {
             return Ok(session.clone());
         }
@@ -172,7 +170,7 @@ impl Api {
         arguments: &[(&str, String)],
         signed: Signed,
     ) -> Vec<(String, String)> {
-        let stamp = now().to_string();
+        let stamp = rikka_types::unix_seconds().to_string();
         let signing = match signed {
             Signed::WithArguments => arguments,
             Signed::Bare => &[],
@@ -213,12 +211,6 @@ async fn answered(method: &str, response: Response) -> Result<Value> {
         status,
         format!("{method} answered {status}: {message}"),
     ))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 pub(crate) async fn exchange(http: &Client, app: &App, code: &str) -> Result<String> {

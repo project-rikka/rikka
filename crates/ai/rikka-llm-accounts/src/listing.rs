@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use futures_util::{Stream, future};
 use rikka_llm::ModelInfo;
@@ -57,7 +57,7 @@ impl Follower {
                 return;
             }
         };
-        let now = unix_now();
+        let now = rikka_types::unix_seconds();
         let due: Vec<(Backend, &Account)> = loaded
             .accounts
             .iter()
@@ -96,10 +96,4 @@ impl Follower {
             .get(&backend)
             .is_none_or(|failed| failed.elapsed() >= RETRY_AFTER)
     }
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }

@@ -53,8 +53,7 @@ pub(crate) fn start(
     seam: SeamClient,
 ) -> Result<(Recording, PathBuf)> {
     let folder = store::folder(video.folder.as_deref(), UserDir::Videos, FOLDER)?;
-    store::ensure(&folder)?;
-    let file = store::file(&folder, STEM, video.container.extension());
+    let file = store::create(&folder, STEM, video.container.extension())?;
 
     let mut config = RecordConfig::default()
         .fps(video.fps)
@@ -70,9 +69,16 @@ pub(crate) fn start(
         config = config.audio(AudioTrack::new(source));
     }
 
-    let recording = Recording::start(subject.source(), &file, config, move || {
+    let started = Recording::start(subject.source(), &file, config, move || {
         seam.notify(Request::new(CAPABILITY, SETTLE));
-    })?;
+    });
+    let recording = match started {
+        Ok(recording) => recording,
+        Err(error) => {
+            store::discard(&file);
+            return Err(error.into());
+        }
+    };
     tracing::info!("recording {subject:?} to {}", file.display());
     Ok((recording, file))
 }

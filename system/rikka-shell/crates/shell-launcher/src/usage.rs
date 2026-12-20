@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use shell_kit::StateFile;
 
@@ -70,7 +69,7 @@ impl Usage {
     }
 
     pub(crate) fn scale(&self) -> Scale {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         Scale {
             now,
             best: self
@@ -96,7 +95,7 @@ impl Usage {
     }
 
     pub(super) fn best(&self, limit: usize) -> Vec<&str> {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         let mut ranked: Vec<(&str, f32)> = self
             .entries
             .iter()
@@ -108,7 +107,7 @@ impl Usage {
     }
 
     pub(crate) fn record(&mut self, key: &str) {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         let entry = self.entries.entry(key.to_owned()).or_insert(Entry {
             count: 0,
             last: now,
@@ -152,10 +151,4 @@ impl Drop for Usage {
             file.flush();
         }
     }
-}
-
-pub(super) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }

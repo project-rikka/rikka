@@ -4,7 +4,7 @@ use ash::vk;
 use rikka_types::{Rect, Size};
 
 use crate::fx::anchor::Anchor;
-use crate::fx::effect::PostEffect;
+use crate::fx::effect::{PassList, PostEffect, spread_of};
 use crate::fx::recipe::{Plan, Recipe, StaleRegion};
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::image::ImageAccess;
@@ -99,11 +99,20 @@ impl FxExecutor {
         self.defer_barrier(barrier);
     }
 
-    pub(crate) fn chain_spread(effects: &[Arc<dyn PostEffect>], region: Size) -> f32 {
-        effects
+    pub(crate) fn chain_spread(&mut self, effects: &[Arc<dyn PostEffect>], region: Size) -> f32 {
+        let mut list = PassList {
+            passes: std::mem::take(&mut self.scratch.passes),
+        };
+        let spread = effects
             .iter()
-            .map(|effect| effect.spread(region).ceil())
-            .sum()
+            .map(|effect| {
+                list.passes.clear();
+                effect.passes(region, &mut list);
+                spread_of(&list.passes).ceil()
+            })
+            .sum();
+        self.scratch.passes = list.passes;
+        spread
     }
 
     pub(crate) fn run_chain(
@@ -124,11 +133,17 @@ impl FxExecutor {
     ) -> Result<PassInput> {
         let mut active: Option<usize> = None;
         for effect in effects {
-            let plan = Recipe::whole(effect.as_ref(), input.region).plan(input.region);
-            let Some(last) = plan.passes.last() else {
+            let plan = Recipe::whole(effect.as_ref(), input.region)
+                .optics_in(std::mem::take(&mut self.scratch.passes))
+                .plan(input.region);
+            let out = plan
+                .passes
+                .last()
+                .map(|last| self.run_pooled(ctx, &plan, input, input.region, last));
+            self.scratch.passes = plan.passes;
+            let Some(out) = out.transpose()? else {
                 continue;
             };
-            let out = self.run_pooled(ctx, &plan, input, input.region, last)?;
             let index = out
                 .pool_index
                 .expect("effect without a cache uses a pooled target");

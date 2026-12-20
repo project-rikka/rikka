@@ -4,7 +4,6 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::bazel::{self, Profile};
 use crate::dist::build::FILE_PREFIX;
@@ -210,18 +209,8 @@ fn natives_package(workspace: &Path) -> Result<PathBuf> {
     }
 }
 
-fn shared_objects(folder: &Path) -> Result<Vec<PathBuf>> {
-    let mut objects = std::fs::read_dir(folder)
-        .with_context(|| format!("failed to list {}", folder.display()))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<std::io::Result<Vec<_>>>()
-        .with_context(|| format!("failed to list {}", folder.display()))?;
-    objects.sort();
-    Ok(objects)
-}
-
 fn linux_requirements(libraries: &Path) -> Result<Vec<Requirement>> {
-    let objects = shared_objects(libraries)?;
+    let objects = host::entries(libraries)?;
     let bundled: BTreeSet<String> = objects
         .iter()
         .filter_map(|object| Some(object.file_name()?.to_str()?.to_owned()))
@@ -267,7 +256,7 @@ fn check_runtime(libraries: &Path, runtime: &Path, requires: &[Requirement]) -> 
     }
     let ldd = host::require("ldd")?;
     let mut failures = Vec::new();
-    for object in shared_objects(libraries)? {
+    for object in host::entries(libraries)? {
         let resolved = host::output(
             host::clean_command(&ldd)
                 .arg("-r")
@@ -292,8 +281,6 @@ fn check_runtime(libraries: &Path, runtime: &Path, requires: &[Requirement]) -> 
 
 impl Asset {
     fn of(path: &Path) -> Result<Asset> {
-        let bytes =
-            std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -301,8 +288,10 @@ impl Asset {
             .to_owned();
         Ok(Asset {
             name,
-            sha256: rikka_types::hex::encode(Sha256::digest(&bytes)),
-            size: u64::try_from(bytes.len())?,
+            sha256: host::sha256_file(path)?,
+            size: std::fs::metadata(path)
+                .with_context(|| format!("failed to read {}", path.display()))?
+                .len(),
         })
     }
 }

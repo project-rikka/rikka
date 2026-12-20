@@ -7,7 +7,7 @@ use crate::read::VideoInfo;
 pub(super) type Wake = Arc<dyn Fn() + Send + Sync>;
 
 pub(super) struct Shared<T> {
-    state: Mutex<State<T>>,
+    pub(super) state: Mutex<State<T>>,
     changed: Condvar,
 }
 
@@ -48,16 +48,12 @@ impl<T> Shared<T> {
         }
     }
 
-    pub(super) fn lock(&self) -> MutexGuard<'_, State<T>> {
-        self.state.lock()
-    }
-
     pub(super) fn wait<'a>(&self, state: MutexGuard<'a, State<T>>) -> MutexGuard<'a, State<T>> {
         self.changed.wait(state)
     }
 
     pub(super) fn change(&self, change: impl FnOnce(&mut State<T>) -> bool) {
-        let changed = change(&mut self.lock());
+        let changed = change(&mut self.state.lock());
         if changed {
             self.changed.notify_all();
         }

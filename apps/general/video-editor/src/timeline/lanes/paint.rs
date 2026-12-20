@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use rikka_app::prelude::*;
 use video_editor_project::{
@@ -282,7 +283,7 @@ impl Scene<'_> {
         }
     }
 
-    fn visible<'l>(&self, layer: &'l Layer) -> &'l [Clip] {
+    fn visible<'l>(&self, layer: &'l Layer) -> &'l [Arc<Clip>] {
         let first = self.scale.first().floor() as i64;
         let last = self.scale.frame_at(self.bounds.width()).ceil() as i64 + 1;
         layer.clips_in(first..last)

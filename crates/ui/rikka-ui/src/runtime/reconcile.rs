@@ -438,11 +438,7 @@ fn resolve(
         })
     });
     match &mut component {
-        Some(component) => {
-            component.reads.extend(keys);
-            component.reads.sort_unstable();
-            component.reads.dedup();
-        }
+        Some(component) => reads::merge(&mut component.reads, &keys),
         None => cx.attribute(cx.producer, keys),
     }
     Resolution {
@@ -478,13 +474,12 @@ pub(crate) fn unfold(
     first: &dyn Source,
     parent_env: &Env,
 ) -> Vec<u64> {
-    let mut reads = view_once(cx, element, first, parent_env);
+    let mut keys = view_once(cx, element, first, parent_env);
     while let Some(inner) = element.source.take() {
-        reads.extend(view_once(cx, element, &*inner, parent_env));
+        let more = view_once(cx, element, &*inner, parent_env);
+        reads::merge(&mut keys, &more);
     }
-    reads.sort_unstable();
-    reads.dedup();
-    reads
+    keys
 }
 
 fn view_once(

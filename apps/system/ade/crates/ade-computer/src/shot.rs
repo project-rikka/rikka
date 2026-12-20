@@ -47,9 +47,9 @@ pub(crate) fn zoom(socket: &Path, size: (u32, u32), region: Region) -> Result<Sh
 
 fn capture_screen(socket: &Path) -> Result<Image> {
     let options = ShotOptions::default().cursor(CURSOR);
-    let screen = Screen::connect_to(socket).map_err(capture)?;
-    let raw =
-        rikka_capture::Shot::take_on(screen, &Source::FirstOutput, options).map_err(capture)?;
+    let mut screen = Screen::connect_to(socket).map_err(capture)?;
+    let raw = rikka_capture::Shot::take_with(&mut screen, &Source::FirstOutput, options)
+        .map_err(capture)?;
     Image::from_rgba8(raw.width, raw.height, raw.pixels).map_err(capture)
 }
 

@@ -137,7 +137,7 @@ impl Resampler {
             width: x.target_len,
             pitch: target.len() / y.target_len,
         };
-        let parallel = Parallel::new("rikka-image-resample")
+        let parallel = Parallel::new()
             .threads(match threads {
                 Threads::Available if x.source_len * y.source_len >= BANDED_FROM_TEXELS => {
                     Cores::new(Cores::available().get().min(MOST_BANDS))

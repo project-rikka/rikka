@@ -5,8 +5,7 @@ use std::time::Duration;
 
 use animator_cast::Resolution;
 use animator_export::{
-    AudioCodec, Encoding, Export, Job, MIX_RATE, Plan, Report, Reporter, Request, Soundtrack,
-    Target,
+    Encoding, Export, Job, MIX_RATE, Plan, Report, Reporter, Request, Soundtrack, Target,
 };
 use animator_sound::{Arrangement, SoundClip};
 use animator_transport::{MediaCache, probe};
@@ -38,7 +37,7 @@ fn sound_only_export_writes_the_mix() {
         resolution: Resolution::default(),
         encoding: Encoding {
             target: Target::Audio,
-            audio_codec: AudioCodec::Wav,
+            sound_format: rikka_video::SoundFormat::Wav,
             wav_depth: WavDepth::Float32,
             ..Encoding::default()
         },

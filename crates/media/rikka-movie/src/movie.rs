@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use rikka_types::Locator;
 use std::sync::{Arc, Weak};
 use std::thread;
@@ -98,7 +98,7 @@ impl Movie {
                 _watch: watch,
             }
         });
-        shared.reopen(&mut shared.lock());
+        shared.reopen(&mut shared.playback.lock());
         Movie(shared)
     }
 
@@ -113,7 +113,7 @@ impl Movie {
 
     pub fn play(&self) {
         let shared = &self.0;
-        let mut playback = shared.lock();
+        let mut playback = shared.playback.lock();
         if playback.ended || shared.video.state() == VideoState::Ended {
             shared.move_to(&mut playback, Duration::ZERO);
         }
@@ -128,7 +128,7 @@ impl Movie {
 
     pub fn pause(&self) {
         let shared = &self.0;
-        let mut playback = shared.lock();
+        let mut playback = shared.playback.lock();
         shared.video.pause();
         if let Some(voice) = playback.sound.voice() {
             voice.pause();
@@ -142,7 +142,7 @@ impl Movie {
 
     pub fn seek(&self, at: Duration) {
         let shared = &self.0;
-        let mut playback = shared.lock();
+        let mut playback = shared.playback.lock();
         let at = clamp_to(at, shared.duration_in(&playback));
         if playback.target == Some(at) {
             return;
@@ -155,7 +155,7 @@ impl Movie {
     pub fn set_volume(&self, volume: f32) {
         let shared = &self.0;
         let volume = volume.clamp(0.0, 1.0);
-        let mut playback = shared.lock();
+        let mut playback = shared.playback.lock();
         if playback.volume == volume {
             return;
         }
@@ -169,7 +169,7 @@ impl Movie {
 
     pub fn set_looping(&self, looping: bool) {
         let shared = &self.0;
-        let mut playback = shared.lock();
+        let mut playback = shared.playback.lock();
         if playback.looping == looping {
             return;
         }
@@ -184,22 +184,22 @@ impl Movie {
 
     #[must_use]
     pub fn is_playing(&self) -> bool {
-        self.0.lock().playing
+        self.0.playback.lock().playing
     }
 
     #[must_use]
     pub fn is_ended(&self) -> bool {
-        self.0.lock().ended
+        self.0.playback.lock().ended
     }
 
     #[must_use]
     pub fn position(&self) -> Duration {
-        self.0.position_in(&self.0.lock())
+        self.0.position_in(&self.0.playback.lock())
     }
 
     #[must_use]
     pub fn duration(&self) -> Option<Duration> {
-        self.0.duration_in(&self.0.lock())
+        self.0.duration_in(&self.0.playback.lock())
     }
 
     #[must_use]
@@ -209,7 +209,7 @@ impl Movie {
 
     #[must_use]
     pub fn soundtrack(&self) -> Soundtrack {
-        match &self.0.lock().sound {
+        match &self.0.playback.lock().sound {
             Sound::Opening => Soundtrack::Opening,
             Sound::Open(_) => Soundtrack::Open,
             Sound::Silent => Soundtrack::Silent,
@@ -219,20 +219,16 @@ impl Movie {
 
     #[must_use]
     pub fn volume(&self) -> f32 {
-        self.0.lock().volume
+        self.0.playback.lock().volume
     }
 
     #[must_use]
     pub fn is_looping(&self) -> bool {
-        self.0.lock().looping
+        self.0.playback.lock().looping
     }
 }
 
 impl Shared {
-    fn lock(&self) -> MutexGuard<'_, Playback> {
-        self.playback.lock()
-    }
-
     fn tell(&self, event: MovieEvent) {
         let listener = self.listener.lock().clone();
         if let Some(listener) = listener {
@@ -246,7 +242,7 @@ impl Shared {
             VideoEvent::Changed => MovieEvent::Changed,
             VideoEvent::Progressed => MovieEvent::Progressed,
         };
-        let mut playback = self.lock();
+        let mut playback = self.playback.lock();
         if playback.playing && matches!(state, VideoState::Ended | VideoState::Failed) {
             if let Some(voice) = playback.sound.voice() {
                 voice.pause();
@@ -321,7 +317,7 @@ impl Shared {
     }
 
     fn sounded(&self, opened: Result<Voice, Error>) {
-        let mut playback = self.lock();
+        let mut playback = self.playback.lock();
         playback.sound = match opened {
             Ok(voice) => {
                 voice.set_volume(playback.volume);

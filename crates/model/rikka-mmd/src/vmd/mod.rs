@@ -25,7 +25,7 @@ use crate::MMD_UNIT_SCALE;
 
 const NAME: &str = "VMD";
 
-pub(crate) const PARALLEL: Parallel = Parallel::new("rikka-mmd");
+pub(crate) const PARALLEL: Parallel = Parallel::new();
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct VmdImporter;

@@ -3,7 +3,7 @@ using System.Globalization;
 using Rikka;
 
 var player = new VideoPlayer();
-var window = new WindowBuilder(player.Declare).SetTitle("Video Player").SetSize(800, 560);
+var window = new WindowBuilder(player.Declare).Title("Video Player").Size(800, 560);
 
 try
 {

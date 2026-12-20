@@ -235,12 +235,8 @@ where
     ))
 }
 
-pub fn text_of(value: &Value, field: &str) -> String {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
+pub fn text_of<'a>(value: &'a Value, field: &str) -> &'a str {
+    value.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
 pub fn count_of(value: &Value, field: &str) -> u64 {

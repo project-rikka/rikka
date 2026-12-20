@@ -12,6 +12,7 @@ use crate::runtime::latch::ScrollStep;
 use crate::runtime::layout::{Layouts, Node};
 use crate::runtime::presses::Presses;
 use crate::runtime::route::HitRoute;
+use crate::runtime::scratch::Recycled;
 use crate::runtime::table::{ENTERED, PAINT, Table};
 use crate::runtime::tree::UiTree;
 use crate::runtime::zoom::into_subtree;
@@ -627,7 +628,7 @@ impl UiTree {
     }
 
     fn move_focus(&mut self, forward: bool, shared: &mut Shared<'_>) {
-        let mut order = Vec::new();
+        let mut order = Recycled::<u64>::new();
         if let Some(scope) = self.top_modal_node().or(self.root) {
             collect_tab_stops(&self.table, &self.layouts, scope, &mut order);
         }
@@ -812,16 +813,17 @@ fn enter_along(path: &[Node], from: usize, cx: &mut DispatchCx<'_>) {
 }
 
 fn hover_anew(path: &[Node], cx: &mut DispatchCx<'_>) {
-    let mut left: Vec<Node> = cx
-        .table
-        .entered()
-        .iter()
-        .copied()
-        .filter(|node| !path.contains(node))
-        .collect();
+    let mut left = Recycled::<Node>::new();
+    left.extend(
+        cx.table
+            .entered()
+            .iter()
+            .copied()
+            .filter(|node| !path.contains(node)),
+    );
     left.sort_by_key(|node| std::cmp::Reverse(cx.table.labels.label(*node)));
-    let mut above = Vec::new();
-    for node in left {
+    let mut above = Recycled::<Node>::new();
+    for &node in left.iter() {
         cx.table.leave(node);
         above.clear();
         cx.layouts.lineage(node, &mut above);

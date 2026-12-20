@@ -56,9 +56,10 @@ impl<'a> CreateOptions<'a> {
     }
 
     pub(crate) fn thread_count(&self) -> u32 {
-        self.threads
-            .and_then(|threads| u32::try_from(threads).ok())
-            .map_or_else(crate::threads::available, |threads| threads.max(1))
+        let threads = self
+            .threads
+            .unwrap_or_else(|| rikka_parallel::Threads::available().get());
+        u32::try_from(threads).unwrap_or(u32::MAX)
     }
 }
 

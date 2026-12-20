@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -396,32 +397,54 @@ impl Strip {
             clip.fill_gains(start, RATE, &mut scratch.gains);
             let shift =
                 (clip.source_in() * RATE).round() as i64 - (clip.start() * RATE).round() as i64;
-            let frames = media.frames() as i64;
-            let samples = media.samples();
-            for (frame, gain) in scratch.gains.iter().enumerate() {
-                if *gain == 0.0 {
-                    continue;
-                }
-                let at = quantum as i64 + frame as i64 + shift;
-                if at < 0 || at >= frames {
-                    continue;
-                }
-                let at = at as usize;
-                match (media.is_stereo(), self.stereo) {
-                    (false, false) => input[frame] += samples[at] * gain,
-                    (false, true) => {
-                        let sample = samples[at] * gain;
-                        input[2 * frame] += sample;
-                        input[2 * frame + 1] += sample;
-                    }
-                    (true, true) => {
-                        input[2 * frame] += samples[2 * at] * gain;
-                        input[2 * frame + 1] += samples[2 * at + 1] * gain;
-                    }
-                    (true, false) => {
-                        input[frame] += 0.5 * (samples[2 * at] + samples[2 * at + 1]) * gain;
-                    }
-                }
+            let base = quantum as i64 + shift;
+            let span = scratch.gains.len() as i64;
+            let reach = (-base).clamp(0, span) as usize
+                ..(media.frames() as i64 - base).clamp(0, span) as usize;
+            let feed = Feed {
+                samples: media.samples(),
+                gains: &scratch.gains,
+                first: base + reach.start as i64,
+                reach,
+            };
+            match (media.is_stereo(), self.stereo) {
+                (false, false) => feed.add::<1, 1>(input),
+                (false, true) => feed.add::<1, 2>(input),
+                (true, true) => feed.add::<2, 2>(input),
+                (true, false) => feed.add::<2, 1>(input),
+            }
+        }
+    }
+}
+
+struct Feed<'a> {
+    samples: &'a [f32],
+    gains: &'a [f32],
+    first: i64,
+    reach: Range<usize>,
+}
+
+impl Feed<'_> {
+    fn add<const SOURCE: usize, const TARGET: usize>(&self, input: &mut [f32]) {
+        let first = self.first as usize;
+        for (step, frame) in self.reach.clone().enumerate() {
+            let gain = self.gains[frame];
+            if gain == 0.0 {
+                continue;
+            }
+            let at = SOURCE * (first + step);
+            let sample = match SOURCE {
+                1 => self.samples[at],
+                _ if TARGET == 1 => 0.5 * (self.samples[at] + self.samples[at + 1]),
+                _ => self.samples[at],
+            };
+            input[TARGET * frame] += sample * gain;
+            if TARGET == 2 {
+                let right = match SOURCE {
+                    1 => sample,
+                    _ => self.samples[at + 1],
+                };
+                input[2 * frame + 1] += right * gain;
             }
         }
     }

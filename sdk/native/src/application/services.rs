@@ -7,7 +7,6 @@ use crate::abi::violation;
 use crate::credentials::Credentials;
 use crate::settings::Settings;
 
-/// What an application is and the services it offers, shared by its handles.
 #[derive(Debug)]
 pub(crate) struct Services {
     id: String,
@@ -72,7 +71,6 @@ impl Services {
     }
 }
 
-/// Makes an application's services the process's, in the language its settings chose if any.
 pub(super) fn install(services: Services) -> Arc<Services> {
     let services = Arc::new(services);
     let chosen = services.settings.string(LANGUAGE_KEY);

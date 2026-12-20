@@ -121,6 +121,7 @@ impl Project {
             }
             let layer = Arc::make_mut(layer);
             for clip in &mut layer.clips {
+                let clip = Arc::make_mut(clip);
                 let media = clip.media();
                 let local = media
                     .and_then(|media| locals.get(&media))
@@ -131,7 +132,9 @@ impl Project {
             }
             let mut floor = 0;
             for clip in &mut layer.clips {
-                clip.start = clip.start.max(floor);
+                if clip.start < floor {
+                    Arc::make_mut(clip).start = floor;
+                }
                 floor = clip.end();
             }
         }

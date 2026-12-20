@@ -9,6 +9,7 @@ rikka_library(
     deps = [
         "//crates/daemons/rikka-bus",
         "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-types",
         "@crates//:futures-util",
         "@crates//:serde",
         "@crates//:serde_json",

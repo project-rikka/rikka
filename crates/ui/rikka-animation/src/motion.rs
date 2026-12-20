@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::duration::DurationToken;
 use crate::easing::Easing;
 use crate::scheme::Property;
@@ -29,6 +31,19 @@ impl Curve {
         match self {
             Self::Tween { duration, .. } => Some(duration),
             Self::Spring(_) => None,
+        }
+    }
+
+    /// The length of a tween token, for timers that wait for its motion to end.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the curve is a spring, which has no fixed length; in a `const` item that is a
+    /// compile error.
+    pub const fn lasting(self) -> Duration {
+        match self {
+            Self::Tween { duration, .. } => duration.duration(),
+            Self::Spring(_) => panic!("a timed motion must be a tween"),
         }
     }
 
@@ -83,5 +98,14 @@ impl Motion {
 impl From<Spring> for Motion {
     fn from(spring: Spring) -> Self {
         Self::CustomSpring(spring)
+    }
+}
+
+impl From<Curve> for Motion {
+    fn from(curve: Curve) -> Self {
+        match curve {
+            Curve::Spring(spring) => Self::CustomSpring(spring),
+            Curve::Tween { easing, duration } => Self::Custom { easing, duration },
+        }
     }
 }

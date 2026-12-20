@@ -21,6 +21,10 @@ A Linux-only operating system built around its own Wayland compositor. This file
 - `benchmarks/` is outside the product build: `bench_*` macros from `//benchmarks:defs.bzl`, comparator crates from `@bench_crates`.
 - Only `apps/general/` and the crates they reach build for Windows. Split platforms into `#[cfg(unix)]` / `#[cfg(windows)]` modules behind one API, take Windows APIs only from `@crates//:windows`, `select` on `@platforms//os:*`, and give Linux-only targets `target_compatible_with = ["@platforms//os:linux"]`.
 
+## Comments
+
+- Rust, Bazel files and Nix carry no comments. The one exception is `///` and `//!` documentation on public API items of library crates; private items and binaries carry none. Generated files keep their generator's headers.
+
 ## Tests
 
 - Tests live only in a crate's `tests/`: `main.rs` with one `mod` per topic, heavy suites in `large.rs` (`large = True`, run by `--config=full`), Gecko suites in `gecko.rs` (`gecko = True`). `src/` holds no test code.

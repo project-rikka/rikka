@@ -5,7 +5,7 @@ using System.IO;
 using Rikka;
 
 var player = new MusicPlayer();
-var window = new WindowBuilder(player.Declare).SetTitle("Music Player").SetSize(560, 520);
+var window = new WindowBuilder(player.Declare).Title("Music Player").Size(560, 520);
 
 try
 {
@@ -123,7 +123,7 @@ sealed class MusicPlayer
     private void Choose(Context context)
     {
         var chooser = new FileChooser(FileChooserPurpose.Open, "Choose Music")
-            .SetMultiple(true)
+            .Multiple(true)
             .AddFilter("Music")
             .AddFilterMimeType("audio/*");
         context.ChooseFiles(chooser, (chosen, status, paths) =>

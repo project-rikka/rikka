@@ -1,6 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rikka_instance::{LaunchRequest, Sink, TAG_ENV};
+use rikka_sync::Mutex;
 
 use crate::tasks::{LoopEvent, LoopProxy};
 use crate::window::{IntoWindows, Opening};
@@ -56,9 +57,7 @@ impl Inbox {
     pub(crate) fn sink(&self) -> Sink {
         let state = Arc::clone(&self.0);
         Arc::new(move |open: LaunchRequest| {
-            let Ok(mut state) = state.lock() else {
-                return;
-            };
+            let mut state = state.lock();
             match &mut *state {
                 InboxState::Running(proxy) => {
                     let _ = proxy.send_event(LoopEvent::Opened(Box::new(open)));
@@ -70,9 +69,7 @@ impl Inbox {
     }
 
     pub(crate) fn install(&self, proxy: LoopProxy) {
-        let Ok(mut state) = self.0.lock() else {
-            return;
-        };
+        let mut state = self.0.lock();
         let waiting = match std::mem::replace(&mut *state, InboxState::Running(proxy.clone())) {
             InboxState::Waiting(waiting) => waiting,
             InboxState::Early | InboxState::Running(_) => Vec::new(),

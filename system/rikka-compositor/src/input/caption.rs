@@ -29,7 +29,11 @@ impl InputRef<'_> {
     }
 
     pub(crate) fn caption_at(&self, at: Point<f64, Logical>) -> Option<(WindowId, Part)> {
-        let Hit::Frame { window, local } = self.hit_under(at)? else {
+        self.caption_in(self.hit_under(at))
+    }
+
+    fn caption_in(&self, hit: Option<Hit>) -> Option<(WindowId, Part)> {
+        let Hit::Frame { window, local } = hit? else {
             return None;
         };
         if windows_ref!(self).modal_blocker(window).is_some() {
@@ -38,18 +42,35 @@ impl InputRef<'_> {
         let part = self.windows.caption_of(window)?.part_at(local)?;
         Some((window, part))
     }
+
+    fn caption_hover_free(&self) -> Option<bool> {
+        let pointer = self.seats.get(self.input.seat)?.pointer();
+        if pointer.grabbed() || self.windows.captions.pressed().is_some() {
+            return None;
+        }
+        Some(pointer.buttons().is_empty())
+    }
 }
 
 impl InputCtx<'_> {
-    pub(crate) fn caption_follows_pointer(&mut self, at: Point<f64, Logical>) {
-        let Some(pointer) = self.seats.get(self.input.seat).map(|seat| seat.pointer()) else {
+    pub(crate) fn caption_follows_pointer(&mut self, hit: Option<Hit>) {
+        let Some(free) = input_ref!(self).caption_hover_free() else {
             return;
         };
-        if pointer.grabbed() || self.windows.captions.pressed().is_some() {
+        let hovered = free.then(|| input_ref!(self).caption_in(hit)).flatten();
+        self.hover_caption(hovered);
+    }
+
+    pub(crate) fn caption_follows_cursor(&mut self) {
+        let Some(free) = input_ref!(self).caption_hover_free() else {
             return;
-        }
-        let free = pointer.buttons().is_empty();
+        };
+        let at = self.cursor.position();
         let hovered = free.then(|| input_ref!(self).caption_at(at)).flatten();
+        self.hover_caption(hovered);
+    }
+
+    fn hover_caption(&mut self, hovered: Option<(WindowId, Part)>) {
         windows_ctx!(self).update_caption(|captions| captions.hover(hovered));
         let shape = match hovered {
             Some((_, Part::Edge(edges))) => Some(resize_cursor(edges)),

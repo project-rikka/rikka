@@ -257,6 +257,9 @@ impl Renderer3d<'_> {
         );
         let after = gpu.next_value();
         mesh.prepare_materials(frame, after, |id| textures.slot(id))?;
+        for evicted in mesh.sweep_pipelines() {
+            gpu.defer_until(after, evicted);
+        }
         mesh.effects.adopt_ready();
         let mut ctx = gpu.begin_frame()?;
         mesh.precompile_for(frame);

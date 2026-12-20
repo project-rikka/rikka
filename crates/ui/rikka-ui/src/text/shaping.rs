@@ -2,7 +2,9 @@ use rikka_sync::{Condvar, Mutex, MutexGuard};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rustc_hash::FxHashSet;
+use std::collections::hash_map::Entry;
+
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::paint::measure_key;
@@ -17,9 +19,8 @@ pub(crate) struct ShapeRequest {
     pub(crate) widths: SmallVec<[Option<f32>; 2]>,
 }
 
-pub(crate) fn warm(mut requests: Vec<ShapeRequest>) {
-    let mut unique = FxHashSet::default();
-    requests.retain(|piece| unique.insert(measure_key(&piece.run, None)));
+pub(crate) fn warm(requests: Vec<ShapeRequest>) {
+    let requests = merged(requests);
     let lays: usize = requests.iter().map(|piece| piece.widths.len()).sum();
     if lays < WORTH_SHARING {
         return;
@@ -32,6 +33,28 @@ pub(crate) fn warm(mut requests: Vec<ShapeRequest>) {
     batch.work_off();
     batch.wait();
     helpers.withdraw(&shared);
+}
+
+fn merged(requests: Vec<ShapeRequest>) -> Vec<ShapeRequest> {
+    let mut merged: Vec<ShapeRequest> = Vec::with_capacity(requests.len());
+    let mut slots: FxHashMap<_, usize> = FxHashMap::default();
+    for request in requests {
+        match slots.entry(measure_key(&request.run, None)) {
+            Entry::Occupied(slot) => {
+                let widths = &mut merged[*slot.get()].widths;
+                for width in request.widths {
+                    if !widths.contains(&width) {
+                        widths.push(width);
+                    }
+                }
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(merged.len());
+                merged.push(request);
+            }
+        }
+    }
+    merged
 }
 
 #[derive(Debug)]

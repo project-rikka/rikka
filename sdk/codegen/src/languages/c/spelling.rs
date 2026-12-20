@@ -1,5 +1,6 @@
 use crate::abi::{self, Function, Origin, Return, Slot, SlotType};
-use crate::model::{Api, Element, Enum, Flags, Id, Paragraph, Primitive, Target, Value};
+use crate::languages::projection::Linker;
+use crate::model::{Api, Element, Enum, Flags, Id, Primitive, Target, Value};
 use crate::names::screaming;
 
 pub(crate) struct Spelling<'a> {
@@ -87,8 +88,10 @@ impl<'a> Spelling<'a> {
             Return::Object(class) => format!("{} *", self.type_name(&self.api[class].name)),
         }
     }
+}
 
-    pub(crate) fn link(&self, target: Target) -> String {
+impl Linker for Spelling<'_> {
+    fn link(&self, target: Target) -> String {
         let api = self.api;
         match target {
             Target::Constant(id) => self.macro_name(&api[id].name),
@@ -109,17 +112,6 @@ impl<'a> Spelling<'a> {
             }
             Target::Function(id) => format!("{}()", self.function(Origin::Function(id))),
         }
-    }
-
-    pub(crate) fn text(&self, paragraph: &Paragraph) -> String {
-        paragraph.render(&|target| self.link(target))
-    }
-
-    pub(crate) fn body(&self, paragraphs: &[Paragraph]) -> Vec<String> {
-        paragraphs
-            .iter()
-            .map(|paragraph| self.text(paragraph))
-            .collect()
     }
 }
 

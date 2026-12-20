@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use std::collections::HashMap;
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -33,7 +33,7 @@ const LOCK_MODE: u32 = 0o600;
 
 #[derive(Clone, Debug)]
 pub(crate) struct AccountStore {
-    settings: Arc<Mutex<Settings>>,
+    pub(crate) settings: Arc<Mutex<Settings>>,
     renewed: Arc<AtomicU64>,
     renewal: Renewal,
     listing: Arc<Notify>,
@@ -96,10 +96,6 @@ impl AccountStore {
         }
     }
 
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Settings> {
-        self.settings.lock()
-    }
-
     pub(crate) fn renewals(&self) -> u64 {
         self.renewed.load(Ordering::Acquire)
     }
@@ -117,7 +113,7 @@ impl AccountStore {
 
     pub(crate) fn load(&self) -> Loaded {
         let mut accounts = {
-            let settings = self.lock();
+            let settings = self.settings.lock();
             listed(
                 settings.read(BACKENDS).unwrap_or_default(),
                 settings.read(LISTINGS).unwrap_or_default(),
@@ -196,7 +192,7 @@ impl AccountStore {
                 })
             })
             .collect();
-        let mut settings = self.lock();
+        let mut settings = self.settings.lock();
         keep_moved(&mut settings, BACKENDS, &backends);
         keep_moved(&mut settings, LISTINGS, &listings);
         keep_moved(&mut settings, ENDPOINTS, &endpoints);

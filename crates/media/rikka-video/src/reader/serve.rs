@@ -29,7 +29,7 @@ pub(super) fn serve<T: Clone + Send + 'static>(
         Server::new(Arc::clone(&shared), source, convert)?.run()
     });
     let cached = {
-        let mut state = shared.lock();
+        let mut state = shared.state.lock();
         if let Err(error) = outcome {
             tracing::warn!("failed to read {}: {error}", path.display());
             state.failure = Some(error.to_string());
@@ -37,7 +37,7 @@ pub(super) fn serve<T: Clone + Send + 'static>(
         state.cache.take()
     };
     drop(cached);
-    if let Some(wake) = shared.lock().ready.clone() {
+    if let Some(wake) = shared.state.lock().ready.clone() {
         wake();
     }
 }
@@ -100,7 +100,7 @@ impl<T: Clone + Send + 'static> Server<T> {
     }
 
     fn next_action(&self) -> Action {
-        let mut state = self.shared.lock();
+        let mut state = self.shared.state.lock();
         loop {
             if state.closed {
                 return Action::Stop;
@@ -111,7 +111,7 @@ impl<T: Clone + Send + 'static> Server<T> {
                 if !evicted.is_empty() {
                     drop(state);
                     drop(evicted);
-                    state = self.shared.lock();
+                    state = self.shared.state.lock();
                     continue;
                 }
             }
@@ -207,7 +207,7 @@ impl<T: Clone + Send + 'static> Server<T> {
 
     fn settle(&mut self, pending: Pending, end: Duration, last: bool) -> Result<()> {
         let (bounds, fit) = {
-            let state = self.shared.lock();
+            let state = self.shared.state.lock();
             let visible = state
                 .window
                 .is_some_and(|window| window.overlaps(pending.from, end));
@@ -237,7 +237,7 @@ impl<T: Clone + Send + 'static> Server<T> {
         });
 
         let (replaced, wake) = {
-            let mut state = self.shared.lock();
+            let mut state = self.shared.state.lock();
             let replaced = state.cache.insert(
                 pending.from,
                 Entry {

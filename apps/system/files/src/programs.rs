@@ -1,7 +1,8 @@
-use rikka_sync::Mutex;
 use std::sync::Arc;
 
 use files_open::Applications;
+use rikka_sync::Mutex;
+use rikka_worker::Ahead;
 use rikka_xdg::{MimeApps, Watch};
 
 type Loaded = Arc<Mutex<Option<Arc<Applications>>>>;
@@ -9,24 +10,17 @@ type Loaded = Arc<Mutex<Option<Arc<Applications>>>>;
 #[derive(Debug)]
 pub(crate) struct Programs {
     loaded: Loaded,
+    preloading: Mutex<Option<Ahead<Arc<Applications>>>>,
     _watch: Option<Watch>,
 }
 
 impl Programs {
     pub(crate) fn start() -> Self {
         let loaded: Loaded = Arc::default();
-        let preloading = Arc::clone(&loaded);
-        let started = std::thread::Builder::new()
-            .name("rikka-files-applications".to_owned())
-            .spawn(move || {
-                let mut preloaded = preloading.lock();
-                if preloaded.is_none() {
-                    *preloaded = Some(Arc::new(Applications::load()));
-                }
-            });
-        if let Err(error) = started {
-            tracing::warn!(%error, "failed to preload applications");
-        }
+        let preloading = Ahead::start(
+            "rikka-files-applications",
+            || Arc::new(Applications::load()),
+        );
         let watch = MimeApps::session().and_then(|apps| {
             apps.watch(reloading(&loaded))
                 .inspect_err(
@@ -36,13 +30,21 @@ impl Programs {
         });
         Self {
             loaded,
+            preloading: Mutex::new(Some(preloading)),
             _watch: watch,
         }
     }
 
     pub(crate) fn applications(&self) -> Arc<Applications> {
-        let mut loaded = self.loaded.lock();
-        Arc::clone(loaded.get_or_insert_with(|| Arc::new(Applications::load())))
+        if let Some(loaded) = self.loaded.lock().as_ref() {
+            return Arc::clone(loaded);
+        }
+        let preloaded = self.preloading.lock().take();
+        let fresh = match preloaded {
+            Some(preloading) => preloading.join(),
+            None => Arc::new(Applications::load()),
+        };
+        Arc::clone(self.loaded.lock().get_or_insert(fresh))
     }
 }
 

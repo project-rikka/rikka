@@ -1,8 +1,8 @@
 use rikka_theme::Corner;
 use rikka_types::{Color, CursorShape, Key, Point, PointerButton, Rect, RoundedRect, Size};
 use rikka_ui::{
-    Behavior, Curve, DurationToken, Easing, Element, Event, EventCtx, ImageSource, Layout, Length,
-    PaintCtx, Quad, View, Widget, theme,
+    Behavior, Curve, Easing, Element, Event, EventCtx, ImageSource, Layout, Length, PaintCtx, Quad,
+    View, Widget, motion, theme,
 };
 use shell_kit::{EXIT_DURATION, Placement};
 
@@ -11,11 +11,6 @@ use crate::selector::Selector;
 use crate::shared::Shared;
 
 const DIM: Color = Color::rgba(0.0, 0.0, 0.0, 0.42);
-
-const FADE_IN: Curve = Curve::Tween {
-    easing: Easing::Standard,
-    duration: DurationToken::Short4,
-};
 
 const FADE_OUT: Curve = Curve::Tween {
     easing: Easing::StandardAccel,
@@ -238,7 +233,7 @@ impl Widget for Marquee {
 
     fn paint(&self, state: &mut MarqueeState, ctx: &mut PaintCtx<'_>) {
         let bounds = ctx.bounds();
-        let shown = ctx.progress(SHOWN, !self.leaving, FADE_IN, FADE_OUT);
+        let shown = ctx.progress(SHOWN, !self.leaving, motion::COLLAPSE, FADE_OUT);
         let area = self.shown_area(state, bounds);
         let accent = theme().palette().accent;
 

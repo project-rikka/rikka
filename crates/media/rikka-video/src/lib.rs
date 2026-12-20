@@ -3,6 +3,7 @@ mod coded;
 mod convert;
 mod encode;
 mod error;
+mod export;
 mod keyframes;
 mod live;
 mod merge;
@@ -29,6 +30,7 @@ pub use encode::{
     VideoCodec, VideoEncoder,
 };
 pub use error::{Error, Result};
+pub use export::{Container, RateMode, SoundFormat};
 pub use keyframes::Keyframes;
 pub use live::{GpuFrame, GpuLiveDecoder, LiveCodec, LiveDecoder, LivePicture};
 pub use merge::merge;

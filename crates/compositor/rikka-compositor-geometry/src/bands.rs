@@ -49,6 +49,55 @@ pub(crate) struct Bands {
     pub(crate) spans: Vec<Span>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Sheet<'a> {
+    bands: &'a [Band],
+    spans: &'a [Span],
+}
+
+impl<'a> Sheet<'a> {
+    fn spans_of(self, band: &Band) -> &'a [Span] {
+        &self.spans[band.start as usize..band.end as usize]
+    }
+}
+
+pub(crate) struct SingleBand {
+    band: [Band; 1],
+    span: [Span; 1],
+    empty: bool,
+}
+
+impl SingleBand {
+    pub(crate) fn new(edges: Edges) -> Self {
+        SingleBand {
+            band: [Band {
+                top: edges.top,
+                bottom: edges.bottom,
+                start: 0,
+                end: 1,
+            }],
+            span: [Span {
+                left: edges.left,
+                right: edges.right,
+            }],
+            empty: edges.is_empty(),
+        }
+    }
+
+    pub(crate) fn sheet(&self) -> Sheet<'_> {
+        match self.empty {
+            true => Sheet {
+                bands: &[],
+                spans: &[],
+            },
+            false => Sheet {
+                bands: &self.band,
+                spans: &self.span,
+            },
+        }
+    }
+}
+
 impl Bands {
     pub(crate) const fn new() -> Self {
         Bands {
@@ -65,6 +114,13 @@ impl Bands {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.bands.is_empty()
+    }
+
+    pub(crate) fn sheet(&self) -> Sheet<'_> {
+        Sheet {
+            bands: &self.bands,
+            spans: &self.spans,
+        }
     }
 
     pub(crate) fn clear(&mut self) {
@@ -115,7 +171,7 @@ impl Bands {
         });
     }
 
-    pub(crate) fn combine(a: &Bands, b: &Bands, op: Op, out: &mut Bands) {
+    pub(crate) fn combine(a: Sheet<'_>, b: Sheet<'_>, op: Op, out: &mut Bands) {
         out.clear();
         let (mut i, mut j) = (0, 0);
         let mut y = i32::MIN;

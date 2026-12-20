@@ -1,9 +1,10 @@
-use rikka_sync::{Mutex, MutexGuard};
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rikka_picture::{Sleepers, Waking};
+use rikka_sync::Mutex;
+use rustc_hash::FxHashMap;
 
 static MARKED: Sleepers = Sleepers::new();
 
@@ -18,9 +19,18 @@ struct Serving {
 }
 
 impl Serving {
-    fn is(self, handle: &NodeHandle) -> bool {
-        self.id == handle.id && std::ptr::eq(self.marks, Arc::as_ptr(&handle.marks))
+    fn identity(self) -> Identity {
+        Identity {
+            marks: self.marks.addr(),
+            id: self.id,
+        }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Identity {
+    marks: usize,
+    id: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +48,7 @@ pub(crate) struct Marks {
 
 impl Marks {
     fn push(&self, id: u64, mark: Mark) {
-        self.lock().push((id, mark));
+        self.queue.lock().push((id, mark));
         if !self.waiting.swap(true, Ordering::AcqRel) {
             MARKED.wake_all();
         }
@@ -52,11 +62,7 @@ impl Marks {
         if !self.waiting.swap(false, Ordering::AcqRel) {
             return Vec::new();
         }
-        std::mem::take(&mut *self.lock())
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<(u64, Mark)>> {
-        self.queue.lock()
+        std::mem::take(&mut *self.queue.lock())
     }
 }
 
@@ -107,8 +113,11 @@ impl NodeHandle {
         self.marks.push(self.id, Mark::Relayout);
     }
 
-    fn is(&self, other: &NodeHandle) -> bool {
-        self.id == other.id && Arc::ptr_eq(&self.marks, &other.marks)
+    fn identity(&self) -> Identity {
+        Identity {
+            marks: Arc::as_ptr(&self.marks).addr(),
+            id: self.id,
+        }
     }
 }
 
@@ -135,7 +144,7 @@ impl Drop for CurrentHandleGuard {
 }
 
 #[derive(Clone, Default)]
-pub struct Watchers(Arc<Mutex<Vec<NodeHandle>>>);
+pub struct Watchers(Arc<Mutex<FxHashMap<Identity, NodeHandle>>>);
 
 impl Watchers {
     #[must_use]
@@ -144,10 +153,7 @@ impl Watchers {
     }
 
     pub fn watch(&self, handle: NodeHandle) {
-        let mut watchers = self.lock();
-        if !watchers.iter().any(|watched| watched.is(&handle)) {
-            watchers.push(handle);
-        }
+        self.0.lock().entry(handle.identity()).or_insert(handle);
     }
 
     pub fn watch_current(&self) {
@@ -157,13 +163,13 @@ impl Watchers {
     }
 
     pub fn repaint(&self) {
-        for handle in std::mem::take(&mut *self.lock()) {
+        for handle in std::mem::take(&mut *self.0.lock()).into_values() {
             handle.repaint();
         }
     }
 
     pub fn rebuild(&self) {
-        for handle in std::mem::take(&mut *self.lock()) {
+        for handle in std::mem::take(&mut *self.0.lock()).into_values() {
             handle.rebuild();
         }
     }
@@ -177,26 +183,21 @@ impl Watchers {
     }
 
     fn notify_others(&self, mark: Mark) {
-        let current = CURRENT.get();
-        let mut watchers = self.lock();
-        watchers.retain(|handle| {
-            let serving = current.is_some_and(|current| current.is(handle));
-            if !serving {
+        let serving = CURRENT.get().map(Serving::identity);
+        self.0.lock().retain(|identity, handle| {
+            let kept = serving == Some(*identity);
+            if !kept {
                 handle.marks.push(handle.id, mark);
             }
-            serving
+            kept
         });
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<NodeHandle>> {
-        self.0.lock()
     }
 }
 
 impl std::fmt::Debug for Watchers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Watchers")
-            .field("watching", &self.lock().len())
+            .field("watching", &self.0.lock().len())
             .finish()
     }
 }

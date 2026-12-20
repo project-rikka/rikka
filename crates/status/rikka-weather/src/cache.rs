@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 use rikka_net::DiskCache;
@@ -38,7 +39,12 @@ pub(crate) struct Cache {
 }
 
 impl Cache {
-    pub(crate) fn open() -> Cache {
+    pub(crate) fn shared() -> &'static Cache {
+        static CACHE: OnceLock<Cache> = OnceLock::new();
+        CACHE.get_or_init(Cache::open)
+    }
+
+    fn open() -> Cache {
         let disk = match rikka_dirs::Paths::resolve() {
             Ok(paths) => DiskCache::open(paths.cache_dir().join(FOLDER), KEPT_FOR)
                 .inspect_err(|error| tracing::debug!(%error, "weather cache unavailable"))

@@ -154,10 +154,6 @@ pub fn rgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
     [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 
-pub fn luminosity(rgb: [f64; 3]) -> f64 {
-    0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
-}
-
 pub fn rgb_to_gray(rgb: [f32; 3]) -> f32 {
     0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
 }

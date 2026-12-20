@@ -96,7 +96,7 @@ internal static class Program
             .Padding(Sdk.SpaceLoose)
             .OnShortcut((KeyCode)'s', Modifiers.Control, context =>
             {
-                var chooser = new FileChooser(FileChooserPurpose.Save, "Save").SetName("notes.txt");
+                var chooser = new FileChooser(FileChooserPurpose.Save, "Save").Name("notes.txt");
                 context.ChooseFiles(chooser, (done, status, paths) =>
                 {
                     if (status == Status.OK)
@@ -176,8 +176,8 @@ internal static class Program
     {
         var tracker = new object();
         var builder = new WindowBuilder(view => GC.KeepAlive(tracker))
-            .SetTitle("Alone")
-            .SetSize(320, 200)
+            .Title("Alone")
+            .Size(320, 200)
             .OnStart(context => GC.KeepAlive(tracker))
             .AddShortcut((KeyCode)'s', Modifiers.Control, context => GC.KeepAlive(tracker));
         if (dispose)
@@ -206,8 +206,8 @@ internal static class Program
     private static void HandingOverConsumesTheBuilder()
     {
         var window = new WindowBuilder(view => { });
-        using var app = new App("org.rikka.sdk.test").AddWindow(window).SetKeepRunning(false);
-        Throws<ObjectDisposedException>(() => window.SetTitle("Again"));
+        using var app = new App("org.rikka.sdk.test").AddWindow(window).KeepRunning(false);
+        Throws<ObjectDisposedException>(() => window.Title("Again"));
         Throws<ArgumentNullException>(() => app.AddWindow(null!));
     }
 
@@ -292,7 +292,7 @@ internal static class Program
         using var app = new App("org.rikka.sdk.test")
             .AddCatalog("en.toml", English)
             .AddCatalog("ja.toml", Japanese);
-        using var args = new MessageArgs().SetText("name", "Rikka").SetInt("count", 1200);
+        using var args = new MessageArgs().Text("name", "Rikka").Int("count", 1200);
         using var fruit = new TextList().Append("apples").Append("pears").Append("plums");
         Sdk.SetLanguage("en");
         Check(Sdk.Language() == "en");
@@ -339,7 +339,7 @@ internal static class Program
                 GC.KeepAlive(tracker);
                 Declare(view, notes);
             })
-            .SetTitle("Never shown"));
+            .Title("Never shown"));
         try
         {
             app.Run();

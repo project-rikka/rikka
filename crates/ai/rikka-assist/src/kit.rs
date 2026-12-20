@@ -1,13 +1,14 @@
 use std::sync::OnceLock;
 
 use rikka_prompt::{Facts, Prompt};
-use rikka_tool::Tool;
+use rikka_tool::{Function, Tool};
 
 use crate::catalog::exposed;
 use crate::effect::Effect;
 use crate::error::{Error, Result};
 use crate::offering::Offering;
 use crate::relay::Relay;
+use crate::serving::ToolRegistration;
 
 const RELAY_LOG: &str = "warn";
 
@@ -115,6 +116,22 @@ impl Kit {
 
     pub fn declared(&self) -> Result<Vec<Tool>> {
         (self.declarations)(self.prepared()?)
+    }
+
+    /// Offers one window's tools under the app's `title`; a failure is logged and
+    /// leaves the window without tools.
+    pub fn seat(
+        &self,
+        title: impl Into<String>,
+        window: impl Into<String>,
+        functions: Result<Vec<Function>>,
+    ) -> Option<ToolRegistration> {
+        self.offering(title)
+            .and_then(|offering| ToolRegistration::register(offering, window, functions?))
+            .inspect_err(
+                |error| tracing::warn!(%error, kit = self.name, "failed to offer window tools"),
+            )
+            .ok()
     }
 
     pub fn relay(&self, title: impl Into<String>) -> Result<()> {

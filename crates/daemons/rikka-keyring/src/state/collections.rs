@@ -26,13 +26,12 @@ impl State {
             .filter(|login| !login.is_locked())
             .ok_or_else(Fault::locked)?;
         let base = paths::element(label);
-        let name = (1u64..)
-            .map(|count| match count {
-                1 => base.clone(),
-                _ => format!("{base}_{count}"),
-            })
-            .find(|name| !self.exists(name) && name != SESSION_COLLECTION)
-            .expect("an unused collection name exists");
+        let mut name = base.clone();
+        let mut count = 1u64;
+        while self.exists(&name) || name == SESSION_COLLECTION {
+            count += 1;
+            name = format!("{base}_{count}");
+        }
         let vault = Vault::create(self.keyring_path(&name), label, Opener::Keyring(login))?;
         self.collections.insert(name.clone(), vault);
         self.changes.push(Change::CollectionCreated(name.clone()));

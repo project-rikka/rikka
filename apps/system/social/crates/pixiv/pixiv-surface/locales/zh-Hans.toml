@@ -191,10 +191,3 @@ open = "查看原图"
 [pixiv.preferences]
 reveal-adult = "始终显示敏感作品"
 folder = "选择保存文件夹"
-
-[pixiv.time]
-now = "刚刚"
-minutes = "{count} 分钟前"
-hours = "{count} 小时前"
-days = "{count} 天前"
-date = "{year}年{month}月{day}日"

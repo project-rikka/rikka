@@ -355,3 +355,23 @@ impl rikka_file_format::Codec for Axes {
         Ok(axes)
     }
 }
+
+macro_rules! axes_codec {
+    ($joint:ident) => {
+        impl rikka_file_format::Codec for $joint {
+            type Error = crate::Error;
+
+            fn encode(&self, out: &mut rikka_file_format::Writer<'_>) {
+                rikka_file_format::Codec::encode(&self.axes, out);
+            }
+
+            fn decode(input: &mut rikka_file_format::Reader<'_>) -> crate::Result<Self> {
+                Ok(Self {
+                    axes: rikka_file_format::Codec::decode(input)?,
+                })
+            }
+        }
+    };
+}
+
+pub(super) use axes_codec;

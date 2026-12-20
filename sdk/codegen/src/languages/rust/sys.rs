@@ -4,6 +4,7 @@ use askama::Template;
 
 use crate::abi::{self, Abi, Return};
 use crate::languages::c::{self, docs};
+use crate::languages::projection::Linker;
 use crate::languages::rust::layout::{self, INDENT, WIDTH, pad};
 use crate::languages::rust::spelling::{DESTROY_FN, Path, Spelling};
 use crate::languages::rust::types::derives;

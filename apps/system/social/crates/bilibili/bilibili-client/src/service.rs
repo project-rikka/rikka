@@ -2,14 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bilibili_api::{Credentials, Error, Me, Mid, Poll, QrCode, Request, Result};
-use rikka_account_book::{Accounts, FolderSecret, Record, Removal, Vault};
+use rikka_account_book::{Accounts, FolderSecret, Record, Vault};
 use rikka_secrets::schema;
 use rikka_sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::client::Client;
 use crate::device::Device;
-use crate::runtime::{handle, now, run};
+use crate::runtime::{handle, run};
 use crate::session::{Keeper, Session};
 
 pub const VAULT: Vault = Vault::new(schema::BILIBILI);
@@ -85,19 +85,6 @@ fn keeper(folder: &Path) -> Keeper {
     })
 }
 
-fn wait_aside(removal: Removal) {
-    let spawned = std::thread::Builder::new()
-        .name("rikka-bilibili-forget".into())
-        .spawn(move || {
-            if let Err(error) = removal.wait() {
-                tracing::warn!("failed to remove a bilibili account folder: {error}");
-            }
-        });
-    if let Err(error) = spawned {
-        tracing::warn!("failed to wait for an account removal: {error}");
-    }
-}
-
 impl Bilibili {
     pub fn open(state: &Path) -> Result<Bilibili> {
         let root = state.join(FOLDER);
@@ -147,7 +134,7 @@ impl Bilibili {
     pub fn forget(&self, key: &str) {
         let removal = self.accounts.lock().forget(key);
         match removal {
-            Ok(Some(removal)) => wait_aside(removal),
+            Ok(Some(removal)) => removal.detach(),
             Ok(None) => {}
             Err(error) => tracing::warn!("failed to forget the bilibili account: {error}"),
         }
@@ -218,7 +205,7 @@ impl Bilibili {
             .commit(pending, |key| SavedAccount { key, account })
             .map_err(|error| Error::Storage(error.to_string()))?;
         if let Some(removal) = committed.replaced {
-            wait_aside(removal);
+            removal.detach();
         }
         Ok((committed.saved.key, link))
     }
@@ -233,6 +220,6 @@ impl Bilibili {
         let session = Arc::clone(self.guest.session());
         let request = Request::qr_poll(code);
         let body = run(async move { session.body(&request).await }).await?;
-        Poll::from_body(&body, now())
+        Poll::from_body(&body, rikka_types::unix_seconds())
     }
 }

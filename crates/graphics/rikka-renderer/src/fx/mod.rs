@@ -21,4 +21,4 @@ pub use spread::Spread;
 
 pub use cache::BackdropCache;
 pub(crate) use pool::{FX_FORMAT, HDR_FX_FORMAT};
-pub(crate) use recipe::{Optics, Plan, Recipe, StaleCorners};
+pub(crate) use recipe::{Plan, Recipe, StaleCorners};

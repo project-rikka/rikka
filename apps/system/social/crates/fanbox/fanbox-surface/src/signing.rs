@@ -12,7 +12,7 @@ const WIDTH: f32 = 440.0;
 pub(crate) fn view(fanbox: &Fanbox) -> Element {
     let signing = &fanbox.here().signing;
     signing.shown.read();
-    match &signing.enrollment {
+    match signing.enrollment() {
         Some(enrollment) => portal(fanbox, enrollment.stage(), enrollment.session()),
         None => card(
             fanbox,

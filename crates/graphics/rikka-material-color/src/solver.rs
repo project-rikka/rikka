@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::cam16::STANDARD;
-use crate::color::{Rgb, y_from_lstar};
+use crate::color::{Rgb, SRGB_TO_XYZ, y_from_lstar};
 use crate::critical_planes::CRITICAL_PLANES;
 use crate::math::{matrix_multiply, sanitize_degrees, signum};
 
@@ -27,7 +27,7 @@ const LINRGB_FROM_SCALED_DISCOUNT: [[f64; 3]; 3] = [
     [-271.815969077903, 559.6580465940733, -32.46047482791194],
     [1.9622899599665666, -57.173814538844006, 308.7233197812385],
 ];
-const Y_FROM_LINRGB: [f64; 3] = [0.2126, 0.7152, 0.0722];
+const Y_FROM_LINRGB: [f64; 3] = SRGB_TO_XYZ[1];
 const OUTSIDE: [f64; 3] = [-1.0; 3];
 
 fn sanitize_radians(angle: f64) -> f64 {

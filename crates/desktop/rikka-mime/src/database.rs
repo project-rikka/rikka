@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+
+use rikka_sync::RwLock;
 
 use crate::builtin;
 use crate::comment;
@@ -161,36 +162,27 @@ impl Database {
     }
 
     pub fn set_language(&self, tag: &str) {
-        if self.reading.read().is_ok_and(|reading| reading.tag == tag) {
+        if self.reading.read().tag == tag {
             return;
         }
-        let Ok(mut reading) = self.reading.write() else {
-            return;
-        };
+        let mut reading = self.reading.write();
         if reading.tag == tag {
             return;
         }
         *reading = Reading::new(tag.to_owned());
-        if let Ok(mut cache) = self.descriptions.write() {
-            cache.clear();
-        }
+        self.descriptions.write().clear();
     }
 
     #[must_use]
     pub fn describe(&self, mime: &MimeType) -> Option<String> {
-        if let Some(known) = self
-            .descriptions
-            .read()
-            .ok()
-            .and_then(|cache| cache.get(mime).cloned())
-        {
+        if let Some(known) = self.descriptions.read().get(mime).cloned() {
             return known;
         }
-        let locales = self.reading.read().ok()?.locales.clone();
+        let locales = self.reading.read().locales.clone();
         let described = comment::read(&self.dirs, mime, &locales);
-        if let Ok(mut cache) = self.descriptions.write() {
-            cache.insert(mime.clone(), described.clone());
-        }
+        self.descriptions
+            .write()
+            .insert(mime.clone(), described.clone());
         described
     }
 

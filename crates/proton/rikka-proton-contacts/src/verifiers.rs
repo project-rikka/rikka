@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use rikka_proton_cache::{Cache, Table};
 use rikka_proton_pgp::PublicKey;
@@ -115,7 +115,7 @@ struct CachedVerifiers {
 
 pub(crate) fn cached_verifiers(cache: &Cache, email: &str) -> Option<Verifiers> {
     let cached = cache.get(&VERIFIERS, email)?;
-    if unix_now().saturating_sub(cached.fetched_at) >= TTL.as_secs() {
+    if rikka_types::unix_seconds().saturating_sub(cached.fetched_at) >= TTL.as_secs() {
         cache.remove(&VERIFIERS, email);
         return None;
     }
@@ -146,14 +146,8 @@ pub(crate) fn store_verifiers(cache: &Cache, email: &str, keys: &[PublicKey]) {
         &VERIFIERS,
         email,
         CachedVerifiers {
-            fetched_at: unix_now(),
+            fetched_at: rikka_types::unix_seconds(),
             keys: exported,
         },
     );
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }

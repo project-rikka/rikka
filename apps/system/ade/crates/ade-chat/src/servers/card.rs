@@ -2,10 +2,10 @@ use ade_mcp::{Server, ServerConfigError, ServerStatus, Transport};
 use rikka_widgets::{column, row};
 
 use crate::prelude::*;
-use crate::servers::Titled;
 use crate::servers::offered::Offered;
 use crate::servers::offers::offers;
 use crate::servers::state::Servers;
+use crate::servers::{Titled, glyph};
 
 const GLYPH: f32 = 18.0;
 const CHEVRON: f32 = 16.0;
@@ -180,17 +180,6 @@ fn heading(server: &Server, colour: Color, servers: &Servers, titled: Titled) ->
     .gap(Space::SNUG)
     .align_items(Align::Center)
     .fill_width()
-}
-
-fn glyph(symbol: MaterialSymbol) -> Button {
-    button(
-        icon(symbol)
-            .extent(Length::px(GLYPH))
-            .color(palette().text_muted),
-    )
-    .icon_only()
-    .ghost()
-    .small()
 }
 
 fn unfolding(name: &str, offered: Offered, count: usize, unfolded: bool) -> impl View {

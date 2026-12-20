@@ -7,7 +7,6 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake};
 use std::thread::Thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -123,7 +122,7 @@ fn store(entry: &Entry, label: &str, secret: &[u8]) -> Result<()> {
         Some(stored) => stored.created,
         None => None,
     }
-    .unwrap_or_else(now);
+    .unwrap_or_else(rikka_types::unix_seconds);
     let chunks: Vec<&[u8]> = match secret.is_empty() {
         true => vec![secret],
         false => secret.chunks(LARGEST_BLOB).collect(),
@@ -190,12 +189,6 @@ fn erase(stored: &Stored) -> Result<()> {
     }
     credential::delete(&stored.target).map_err(Error::Credentials)?;
     Ok(())
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 struct Unpark(Thread);

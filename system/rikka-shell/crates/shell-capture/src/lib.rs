@@ -2,6 +2,7 @@ mod aim;
 mod deferral;
 mod error;
 mod feature;
+mod freezing;
 mod frozen;
 mod overlay;
 mod preferences;

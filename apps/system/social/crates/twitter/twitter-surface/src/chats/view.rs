@@ -191,7 +191,7 @@ fn timestamp(message: &Message) -> Option<Timestamp> {
 pub(crate) fn summary(message: &Message, mine: bool) -> String {
     let body = match &message.body {
         Body::Contents(contents) if !contents.text.is_empty() => {
-            format::excerpt(&contents.text, PREVIEW)
+            rikka_format::truncate(&contents.text, PREVIEW).into_owned()
         }
         Body::Contents(contents) => match contents.attachments.first() {
             Some(Attachment::Media(media)) => attachment_label(media.kind).to_string(),
@@ -809,7 +809,7 @@ fn contents_view(
         container(
             column! {
                 reply.sender_name.clone().map(|name| text(name).caption().bold().color(foreground));
-                text(format::excerpt(reply.text.as_deref().unwrap_or_default(), PREVIEW)).caption().color(foreground);
+                text(rikka_format::truncate(reply.text.as_deref().unwrap_or_default(), PREVIEW).into_owned()).caption().color(foreground);
             }
             .gap(Space::HAIR),
         )
@@ -939,7 +939,7 @@ fn composer(twitter: &Twitter) -> Element {
     let chats = twitter.chats();
     let replying = twitter.chat_reply().map(|message| {
         let preview = match &message.body {
-            Body::Contents(contents) => format::excerpt(&contents.text, PREVIEW),
+            Body::Contents(contents) => rikka_format::truncate(&contents.text, PREVIEW).into_owned(),
             _ => String::new(),
         };
         row! {

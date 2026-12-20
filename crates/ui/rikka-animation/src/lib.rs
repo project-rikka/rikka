@@ -6,6 +6,7 @@ mod motion;
 mod presence;
 mod scheme;
 mod spring;
+pub mod tokens;
 
 pub use channel::Channel;
 pub use duration::DurationToken;

@@ -15,7 +15,7 @@ pub use describe::{
     ProjectView, describe_clip, describe_hearing, describe_media, describe_project, describe_shots,
     frame_label,
 };
-pub use offering::{KIT, functions, offering};
+pub use offering::{KIT, functions};
 pub use order::{
     AnimateStep, Caption, Change, ClipRef, EditStep, EffectStep, ExportOrder, ExportRange, Frames,
     HistoryOrder, ItemStep, ListenOrder, MarkerStep, MediaRef, NewOrder, OpenOrder, Order,

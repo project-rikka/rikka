@@ -8,6 +8,10 @@ pub(crate) fn is_inside() -> bool {
     INSIDE.get()
 }
 
+pub(crate) fn enter_worker() {
+    INSIDE.set(true);
+}
+
 pub(crate) fn inside<R>(work: impl FnOnce() -> R) -> R {
     let _restore = Restore(INSIDE.replace(true));
     work()

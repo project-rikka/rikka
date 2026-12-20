@@ -8,7 +8,7 @@ mod primaries;
 mod space;
 mod transfer;
 
-pub use adaptation::bradford;
+pub use adaptation::{bradford, bradford_xyz};
 pub use chromaticity::Chromaticity;
 pub use description::{Description, Intent, Luminance, Mastering};
 pub use eetf::Eetf;

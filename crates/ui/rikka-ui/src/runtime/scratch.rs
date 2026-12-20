@@ -30,6 +30,7 @@ pub(crate) use pooled;
 
 pooled! {
     Node => NODES,
+    u64 => IDS,
     Option<Node> => SLOTS,
     f32 => SIZES,
     usize => BOUNDS,

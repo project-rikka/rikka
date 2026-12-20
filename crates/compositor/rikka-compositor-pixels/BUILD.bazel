@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "rikka-compositor-pixels",
+    cranelift = False,
     target_compatible_with = ["@platforms//os:linux"],
     visibility = [
         "//benchmarks:__subpackages__",
@@ -12,6 +13,8 @@ rikka_library(
     deps = [
         "//crates/compositor/rikka-compositor-geometry",
         "//crates/compositor/rikka-compositor-types",
+        "//crates/foundation/rikka-simd",
+        "@crates//:thiserror",
     ],
 )
 

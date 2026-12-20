@@ -1,7 +1,8 @@
 use std::fmt::Debug;
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
-pub trait Address: Clone + Debug + PartialEq + Send + Sync + 'static {
+pub trait Address: Clone + Debug + Eq + Hash + Send + Sync + 'static {
     #[must_use]
     fn child(&self, name: &str) -> Self;
 

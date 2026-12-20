@@ -81,7 +81,9 @@ impl OpenRouterLogin {
             true => Err(Error::Login(
                 "the sign-in was approved and handed back no key".to_owned(),
             )),
-            false => Ok(OpenRouterCredentials { key }),
+            false => Ok(OpenRouterCredentials {
+                key: key.to_owned(),
+            }),
         }
     }
 }

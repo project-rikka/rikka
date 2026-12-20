@@ -275,36 +275,34 @@ impl<'a> PaintContext<'a> {
             .collect();
         let alpha = pixels.alpha.as_ref().map(rikka_psd::Plane::to_normalized);
         let count = pixels.width as usize * pixels.height as usize;
+        let palette = pattern.palette.as_deref().unwrap_or(&[]);
+        let cmyk = Space::new(SpaceKind::Cmyk, Depth::Eight);
+        let lab = Space::new(SpaceKind::Lab, Depth::Eight);
+        let same_space = matches!(
+            (pattern.mode, self.space.kind),
+            (ColorMode::Cmyk, SpaceKind::Cmyk)
+        );
         let mut out = Vec::with_capacity(count);
         for index in 0..count {
             let rgb = match pattern.mode {
                 ColorMode::Rgb => [color[0][index], color[1][index], color[2][index]],
                 ColorMode::Indexed => {
-                    let palette = pattern.palette.as_deref().unwrap_or(&[]);
                     let entry = palette
                         .get((color[0][index] * 255.0).round() as usize)
                         .copied()
                         .unwrap_or([0; 3]);
                     entry.map(|value| f32::from(value) / 255.0)
                 }
-                ColorMode::Cmyk => Space::new(SpaceKind::Cmyk, Depth::Eight).to_rgb(&[
+                ColorMode::Cmyk => cmyk.to_rgb(&[
                     color[0][index],
                     color[1][index],
                     color[2][index],
                     color[3][index],
                 ]),
-                ColorMode::Lab => Space::new(SpaceKind::Lab, Depth::Eight).to_rgb(&[
-                    color[0][index],
-                    color[1][index],
-                    color[2][index],
-                ]),
+                ColorMode::Lab => lab.to_rgb(&[color[0][index], color[1][index], color[2][index]]),
                 _ => [color[0][index]; 3],
             };
             let mut working = [0.0f32; 5];
-            let same_space = matches!(
-                (pattern.mode, self.space.kind),
-                (ColorMode::Cmyk, SpaceKind::Cmyk)
-            );
             if same_space {
                 for channel in 0..4 {
                     working[channel] = color[channel][index];

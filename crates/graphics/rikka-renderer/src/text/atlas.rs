@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 
 use ash::vk;
@@ -23,6 +24,8 @@ const INITIAL_PAGE_SIZE: u32 = 512;
 const SPARE_FRAMES: u64 = 120;
 
 const GUTTER: u32 = 1;
+
+const COPY_ALIGNMENT: usize = 4;
 
 pub(crate) type SharedAtlas = Arc<Mutex<GlyphAtlas>>;
 
@@ -153,7 +156,7 @@ struct PendingCopy {
     page: u32,
     origin: [u32; 2],
     extent: [u32; 2],
-    bytes: Vec<u8>,
+    bytes: Range<usize>,
 }
 
 pub(crate) struct GlyphAtlas {
@@ -168,7 +171,6 @@ pub(crate) struct GlyphAtlas {
     warming: FxHashSet<AtlasKey>,
     refused: FxHashSet<AtlasKey>,
     staged: Vec<u8>,
-    starts: Vec<vk::DeviceSize>,
     barriers: Vec<vk::ImageMemoryBarrier2<'static>>,
     regions: Vec<vk::BufferImageCopy>,
 }
@@ -215,7 +217,6 @@ impl GlyphAtlas {
             warming: FxHashSet::default(),
             refused: FxHashSet::default(),
             staged: Vec::new(),
-            starts: Vec::new(),
             barriers: Vec::new(),
             regions: Vec::new(),
         }
@@ -312,6 +313,21 @@ impl GlyphAtlas {
     pub(crate) fn commit(&mut self) {
         self.curves.commit();
         self.copies.commit();
+        self.compact_staged();
+    }
+
+    fn compact_staged(&mut self) {
+        let pending = self.copies.pending_mut();
+        pending.sort_by_key(|copy| copy.bytes.start);
+        let mut end: usize = 0;
+        for copy in pending {
+            let start = end.next_multiple_of(COPY_ALIGNMENT);
+            let length = copy.bytes.len();
+            self.staged.copy_within(copy.bytes.clone(), start);
+            copy.bytes = start..start + length;
+            end = copy.bytes.end;
+        }
+        self.staged.truncate(end);
     }
 
     pub(crate) fn revert(&mut self) {
@@ -439,7 +455,9 @@ impl GlyphAtlas {
         let row = extent[0] as usize * texel;
         let padded_row = row + 2 * gutter;
 
-        let mut bytes = vec![0; padded_row * GUTTER as usize];
+        let bytes = &mut self.staged;
+        let start = bytes.len().next_multiple_of(COPY_ALIGNMENT);
+        bytes.resize(start + padded_row * GUTTER as usize, 0);
         for line in pixels.chunks_exact(row) {
             bytes.extend(std::iter::repeat_n(0, gutter));
             bytes.extend_from_slice(line);
@@ -452,7 +470,7 @@ impl GlyphAtlas {
             page: placed.page,
             origin: placed.rect_min,
             extent: [extent[0] + 2 * GUTTER, extent[1] + 2 * GUTTER],
-            bytes,
+            bytes: start..bytes.len(),
         });
     }
 
@@ -467,20 +485,11 @@ impl GlyphAtlas {
             copies,
             pages,
             staged,
-            starts,
             barriers,
             regions,
             ..
         } = self;
         let pending = copies.pending();
-        staged.clear();
-        starts.clear();
-        for copy in pending {
-            let start = staged.len().next_multiple_of(4);
-            staged.resize(start, 0);
-            staged.extend_from_slice(&copy.bytes);
-            starts.push(start as vk::DeviceSize);
-        }
         let slice = ctx.staging.stage(staged)?;
         ctx.begin_pass("rikka.glyphs");
         barriers.clear();
@@ -496,13 +505,12 @@ impl GlyphAtlas {
         }
         record_barriers(ctx.device, ctx.cmd, barriers);
 
-        let mut at = 0;
         for run in pending.chunk_by(|a, b| a.kind == b.kind && a.page == b.page) {
             regions.clear();
             for copy in run {
                 regions.push(
                     vk::BufferImageCopy::default()
-                        .buffer_offset(slice.offset + starts[at])
+                        .buffer_offset(slice.offset + copy.bytes.start as vk::DeviceSize)
                         .image_subresource(color_subresource_layers())
                         .image_offset(vk::Offset3D {
                             x: copy.origin[0] as i32,
@@ -515,7 +523,6 @@ impl GlyphAtlas {
                             depth: 1,
                         }),
                 );
-                at += 1;
             }
             let Some(page) = pages[lane(run[0].kind)]
                 .iter()

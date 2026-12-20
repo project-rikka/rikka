@@ -5,6 +5,7 @@ use ade_thread::Attachment;
 use crate::amendment::Amendment;
 use crate::attachment;
 use crate::chat::{AmendActions, Chat};
+use crate::composer::quiet_tool;
 use crate::prelude::*;
 use crate::transcript::Transcript;
 use rikka_widgets::{column, row};
@@ -79,22 +80,11 @@ fn actions<C: Chat>(text: &str, stamp: u64, allowed: bool) -> Flex {
     row! {
         copy_button(text);
         if let Some(edit) = edit {
-            tool(MaterialSymbol::EDIT).on_press(edit.map(move |()| (stamp,)));
+            quiet_tool(MaterialSymbol::EDIT, GLYPH).on_press(edit.map(move |()| (stamp,)));
         }
     }
     .gap(Space::HAIR)
     .align_items(Align::Center)
-}
-
-fn tool(symbol: MaterialSymbol) -> Button {
-    button(
-        icon(symbol)
-            .extent(Length::px(GLYPH))
-            .color(palette().text_muted),
-    )
-    .icon_only()
-    .ghost()
-    .small()
 }
 
 pub(crate) fn editor<C: Chat>(

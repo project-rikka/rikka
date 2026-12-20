@@ -12,7 +12,6 @@ use crate::release::github::{REPOSITORY, gh};
 
 const WORKFLOW: &str = "release.yml";
 
-/// GitHub announces no id for a dispatched run, so it is found by the request id in its name.
 const LOOKUP_INTERVAL: Duration = Duration::from_secs(3);
 
 const LOOKUP_ATTEMPTS: u32 = 40;
@@ -30,7 +29,6 @@ struct Run {
     url: String,
 }
 
-/// Starts the release workflow on the tip of main and follows it to its end.
 pub(super) fn run(bump: &Bump, dry_run: bool) -> Result<()> {
     let request = request_id()?;
     host::run(

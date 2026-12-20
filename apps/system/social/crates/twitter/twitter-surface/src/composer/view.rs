@@ -200,7 +200,7 @@ fn replying(parent: &Arc<Tweet>) -> Element {
                 text(format!("@{} · {}", parent.author.handle, format::since(parent.created_at))).label().muted().no_wrap();
             }
             .gap(Space::TIGHT);
-            text(format::excerpt(parent.text.text(), EXCERPT)).label();
+            text(rikka_format::truncate(parent.text.text(), EXCERPT).into_owned()).label();
             row! {
                 text(tr!("twitter.post.replying-to")).label().muted();
                 text(format!("@{}", parent.author.handle)).label().color(brand::accent());

@@ -1,14 +1,17 @@
-mod host;
-
 use std::sync::Arc;
+use std::time::Duration;
 
 use rikka_app::Sender;
 use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
-use video_editor_assistant::{KIT, ToolHost, functions, offering};
+use video_editor_assistant::{KIT, Order, Source, ToolHost, ToolResponse, functions};
 
 use crate::editor::VideoEditor;
-use host::WindowToolHost;
+
+const READING: Duration = Duration::from_secs(180);
+const RENDERING: Duration = Duration::from_secs(600);
+const ANALYSING: Duration = Duration::from_secs(3600);
+const EXPORTING: Duration = Duration::from_secs(6 * 3600);
 
 pub(crate) fn serve_relay() -> rikka_app::Result<()> {
     rikka_i18n::embedded!().build()?.install();
@@ -20,10 +23,42 @@ pub(crate) fn serve_relay() -> rikka_app::Result<()> {
 }
 
 pub(crate) fn seat(sender: Sender<VideoEditor>, title: String) -> Option<ToolRegistration> {
-    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost::new(sender));
-    let seated = offering(tr!("video-editor.title").as_str())
-        .and_then(|offering| ToolRegistration::register(offering, title, functions(&host)?));
-    seated
-        .inspect_err(|error| tracing::warn!(%error, "failed to offer window tools"))
-        .ok()
+    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost { sender });
+    KIT.seat(tr!("video-editor.title").as_str(), title, functions(&host))
+}
+
+struct WindowToolHost {
+    sender: Sender<VideoEditor>,
+}
+
+fn patience(order: &Order) -> Duration {
+    match order {
+        Order::Export(_) => EXPORTING,
+        Order::Shots(_) | Order::Change(_) => ANALYSING,
+        Order::Listen(listening) => match listening.source {
+            Source::Program => RENDERING,
+            Source::Media(_) => ANALYSING,
+        },
+        Order::View(_) | Order::Media(_) | Order::Open(_) => RENDERING,
+        Order::Project(_)
+        | Order::Settings(_)
+        | Order::History(_)
+        | Order::Save(_)
+        | Order::New(_) => READING,
+    }
+}
+
+impl ToolHost for WindowToolHost {
+    fn handle(&self, order: Order) -> ToolResponse {
+        let patience = patience(&order);
+        let asked = rikka_assist::ask(
+            |answer| {
+                self.sender.send(move |editor: &mut VideoEditor| {
+                    editor.serve(order, answer);
+                })
+            },
+            Some(patience),
+        );
+        Box::pin(async move { asked.await.map_err(|unanswered| unanswered.to_string())? })
+    }
 }

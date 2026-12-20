@@ -8,13 +8,20 @@ pub(super) enum Key {
     Slot(u32),
     Buffer(u64),
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Touched {
+    pub(super) start: usize,
+    pub(super) split: usize,
+    pub(super) end: usize,
+}
+
 pub(super) enum Command {
     Dispatch {
         pipeline: vk::Pipeline,
         launch: Launch,
         push: Push,
-        reads: Vec<Key>,
-        writes: Vec<Key>,
+        touched: Touched,
     },
     Upload {
         image: vk::Image,
@@ -73,9 +80,12 @@ pub(super) enum Command {
 }
 
 impl Command {
-    pub(super) fn touches(&self) -> (&[Key], &[Key]) {
+    pub(super) fn touches<'a>(&'a self, keys: &'a [Key]) -> (&'a [Key], &'a [Key]) {
         match self {
-            Command::Dispatch { reads, writes, .. } => (reads, writes),
+            Command::Dispatch { touched, .. } => (
+                &keys[touched.start..touched.split],
+                &keys[touched.split..touched.end],
+            ),
             Command::Upload { key, .. }
             | Command::Clear { key, .. }
             | Command::Fill { key, .. }

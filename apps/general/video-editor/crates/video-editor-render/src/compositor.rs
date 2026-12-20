@@ -38,7 +38,7 @@ pub struct Composite {
     pub offline: BTreeSet<MediaId>,
 }
 
-type Side = Option<(ClipId, Shot)>;
+type Side = Option<(Arc<Clip>, Shot)>;
 
 #[derive(Debug)]
 struct TransitionEntry {
@@ -49,57 +49,46 @@ struct TransitionEntry {
 
 #[derive(Debug)]
 enum SceneEntry {
-    Clip {
-        layer: usize,
-        id: ClipId,
-        shot: Box<Shot>,
-    },
-    TransitionSpan {
-        layer: usize,
-        transition: Box<TransitionEntry>,
-    },
+    Clip { clip: Arc<Clip>, shot: Box<Shot> },
+    TransitionSpan(Box<TransitionEntry>),
 }
 
 impl SceneEntry {
     fn new(showing: SceneItem<'_>, frame: i64) -> SceneEntry {
         match showing {
-            SceneItem::Clip { layer, clip, shot } => SceneEntry::Clip {
-                layer,
-                id: clip.id(),
+            SceneItem::Clip { clip, shot, .. } => SceneEntry::Clip {
+                clip: Arc::clone(clip),
                 shot,
             },
-            SceneItem::TransitionSpan { layer, shots } => {
+            SceneItem::TransitionSpan { shots, .. } => {
                 let TransitionShots {
                     transition_span,
                     out,
                     into,
                 } = *shots;
-                SceneEntry::TransitionSpan {
-                    layer,
-                    transition: Box::new(TransitionEntry {
-                        transition: *transition_span.transition,
-                        timing: Timing {
-                            step: frame - transition_span.span.start,
-                            length: transition_span.length(),
-                            seed: transition_span.seed(),
-                        },
-                        sides: [
-                            transition_span.out.map(Clip::id).zip(out),
-                            transition_span.into.map(Clip::id).zip(into),
-                        ],
-                    }),
-                }
+                SceneEntry::TransitionSpan(Box::new(TransitionEntry {
+                    transition: *transition_span.transition,
+                    timing: Timing {
+                        step: frame - transition_span.span.start,
+                        length: transition_span.length(),
+                        seed: transition_span.seed(),
+                    },
+                    sides: [
+                        transition_span.out.cloned().zip(out),
+                        transition_span.into.cloned().zip(into),
+                    ],
+                }))
             }
         }
     }
 
-    fn shots(&self) -> [Option<(usize, ClipId, &Shot)>; 2] {
+    fn shots(&self) -> [Option<(&Clip, &Shot)>; 2] {
         match self {
-            SceneEntry::Clip { layer, id, shot } => [Some((*layer, *id, &**shot)), None],
-            SceneEntry::TransitionSpan { layer, transition } => transition
+            SceneEntry::Clip { clip, shot } => [Some((&**clip, &**shot)), None],
+            SceneEntry::TransitionSpan(transition) => transition
                 .sides
                 .each_ref()
-                .map(|side| side.as_ref().map(|(id, shot)| (*layer, *id, shot))),
+                .map(|side| side.as_ref().map(|(clip, shot)| (&**clip, shot))),
         }
     }
 }
@@ -189,18 +178,12 @@ impl Compositor {
             .into_iter()
             .map(|showing| SceneEntry::new(showing, frame))
             .collect();
-        for (layer, id, shot) in entries.iter().flat_map(SceneEntry::shots).flatten() {
-            let Some(clip) = project
-                .layer(layer)
-                .and_then(|layer_ref| layer_ref.find(id))
-            else {
-                continue;
-            };
+        for (clip, shot) in entries.iter().flat_map(SceneEntry::shots).flatten() {
             let Some(frame_request) = footage_request(request, clip, shot, frame, forward) else {
                 continue;
             };
             aligned.push(frame_request.alignment);
-            frames.insert(id, self.supply.fetch(&frame_request, now));
+            frames.insert(clip.id(), self.supply.fetch(&frame_request, now));
         }
         if forward > 0.0 {
             let reach = project
@@ -220,13 +203,7 @@ impl Compositor {
                     .into_iter()
                     .map(|showing| SceneEntry::new(showing, next))
                     .collect();
-                for (layer, id, shot) in coming.iter().flat_map(SceneEntry::shots).flatten() {
-                    let Some(clip) = project
-                        .layer(layer)
-                        .and_then(|layer_ref| layer_ref.find(id))
-                    else {
-                        continue;
-                    };
+                for (clip, shot) in coming.iter().flat_map(SceneEntry::shots).flatten() {
                     let Some(frame_request) = footage_request(request, clip, shot, next, forward)
                     else {
                         continue;
@@ -263,15 +240,13 @@ impl Compositor {
         let mut entries = Vec::new();
         for entry in &inputs.entries {
             match entry {
-                SceneEntry::Clip { layer, id, shot } => {
-                    let drawn = layered(&mut layering, inputs, *layer, *id, shot, frame)?;
+                SceneEntry::Clip { clip, shot } => {
+                    let drawn = layered(&mut layering, inputs, clip, shot, frame)?;
                     entries.extend(drawn.map(Entry::Layer));
                 }
-                SceneEntry::TransitionSpan { layer, transition } => {
+                SceneEntry::TransitionSpan(transition) => {
                     let mut side = |slot: &Side| match slot {
-                        Some((id, shot)) => {
-                            layered(&mut layering, inputs, *layer, *id, shot, frame)
-                        }
+                        Some((clip, shot)) => layered(&mut layering, inputs, clip, shot, frame),
                         None => Ok(None),
                     };
                     let [out, into] = &transition.sides;
@@ -324,19 +299,13 @@ impl Compositor {
 fn layered(
     layering: &mut Layering<'_>,
     inputs: &FrameInputs,
-    layer: usize,
-    id: ClipId,
+    clip: &Clip,
     shot: &Shot,
     frame: i64,
 ) -> Result<Option<Layer>> {
     let request = layering.request;
     let project = request.project();
-    let Some(clip) = project
-        .layer(layer)
-        .and_then(|layer_ref| layer_ref.find(id))
-    else {
-        return Ok(None);
-    };
+    let id = clip.id();
     let stack = Stack::sample(clip, frame, request.changes());
     Ok(match &shot.visual {
         Visual::Footage { treatment, picture } => {

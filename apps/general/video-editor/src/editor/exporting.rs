@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
@@ -168,7 +167,7 @@ impl VideoEditor {
     }
 
     pub(super) fn start_export(&mut self, order: Order) -> Result<(), Label> {
-        let Some(compute) = rikka_picture::SharedGpu::compute(Duration::ZERO) else {
+        let Some(compute) = rikka_picture::SharedGpu::published_compute() else {
             return Err(tr!("video-editor.export.no_gpu"));
         };
         let imaging = Imaging::shared(&compute);

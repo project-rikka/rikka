@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use crate::cache::{Cache, CacheEntry};
@@ -70,7 +71,7 @@ impl Search {
             country.as_deref().unwrap_or_default(),
             name.to_lowercase()
         );
-        let cache = Cache::open();
+        let cache = Cache::shared();
         let now = SystemTime::now();
         let remembered = cache
             .read(&key)
@@ -79,13 +80,22 @@ impl Search {
         if let Some(found) = remembered {
             return Ok(found);
         }
-        let found = looked_up(&Fetcher::new()?, name, country.as_deref(), &language).await?;
+        let found = looked_up(searching()?, name, country.as_deref(), &language).await?;
         match serde_json::to_string(&found) {
             Ok(body) => cache.write(&key, &CacheEntry::new(now, body)),
             Err(error) => tracing::debug!("failed to remember found places: {error}"),
         }
         Ok(found)
     }
+}
+
+fn searching() -> Result<&'static Fetcher> {
+    static FETCHER: OnceLock<Fetcher> = OnceLock::new();
+    if let Some(fetcher) = FETCHER.get() {
+        return Ok(fetcher);
+    }
+    let fetcher = Fetcher::new()?;
+    Ok(FETCHER.get_or_init(|| fetcher))
 }
 
 async fn looked_up(

@@ -2,6 +2,7 @@ mod adjusted;
 mod separable;
 
 use rikka_psd::BlendMode;
+use rikka_vector::{BlendMode as Mixing, luminosity, set_luminosity};
 
 pub(crate) use crate::blend::adjusted::blend_adjusted;
 pub(crate) use crate::blend::separable::Blend;
@@ -53,55 +54,24 @@ pub(crate) fn blending<W: Blending>(mode: BlendMode, work: W) -> W::Output {
         | BlendMode::Luminosity => work.per_pixel(),
     }
 }
-pub(crate) fn lum(c: [f32; 3]) -> f32 {
-    0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-}
-
-fn clip_color(c: [f32; 3]) -> [f32; 3] {
-    let l = lum(c);
-    let n = c[0].min(c[1]).min(c[2]);
-    let x = c[0].max(c[1]).max(c[2]);
-    let mut out = c;
-    if n < 0.0 {
-        let denominator = (l - n).max(1e-9);
-        out = out.map(|value| l + (value - l) * l / denominator);
-    }
-    if x > 1.0 {
-        let denominator = (x - l).max(1e-9);
-        out = out.map(|value| l + (value - l) * (1.0 - l) / denominator);
-    }
-    out.map(|value| value.clamp(0.0, 1.0))
-}
-
-pub(crate) fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
-    let d = l - lum(c);
-    clip_color(c.map(|value| value + d))
-}
-
-fn sat(c: [f32; 3]) -> f32 {
-    c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
-}
-
-fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
-    let mut order = [0usize, 1, 2];
-    order.sort_by(|&a, &b| c[a].total_cmp(&c[b]));
-    let (min, mid, max) = (order[0], order[1], order[2]);
-    let mut out = [0.0f32; 3];
-    if c[max] > c[min] {
-        out[mid] = (c[mid] - c[min]) * s / (c[max] - c[min]);
-        out[max] = s;
-    }
-    out
-}
 
 fn nonseparable(mode: BlendMode, cb: [f32; 3], cs: [f32; 3]) -> [f32; 3] {
-    match mode {
-        BlendMode::Hue => set_lum(set_sat(cs, sat(cb)), lum(cb)),
-        BlendMode::Saturation => set_lum(set_sat(cb, sat(cs)), lum(cb)),
-        BlendMode::Color => set_lum(cs, lum(cb)),
-        BlendMode::Luminosity => set_lum(cb, lum(cs)),
-        _ => cs,
-    }
+    let mode = match mode {
+        BlendMode::Hue => Mixing::HslHue,
+        BlendMode::Saturation => Mixing::HslSaturation,
+        BlendMode::Color => Mixing::HslColor,
+        BlendMode::Luminosity => Mixing::HslLuminosity,
+        _ => return cs,
+    };
+    in_gamut(mode.mix(cb, cs))
+}
+
+pub(crate) fn with_luminosity(color: [f32; 3], target: f32) -> [f32; 3] {
+    in_gamut(set_luminosity(color, target))
+}
+
+fn in_gamut(color: [f32; 3]) -> [f32; 3] {
+    color.map(|value| value.clamp(0.0, 1.0))
 }
 
 pub(crate) fn blend(mode: BlendMode, space: &Space, cb: &[f32], cs: &[f32], out: &mut [f32]) {
@@ -109,13 +79,13 @@ pub(crate) fn blend(mode: BlendMode, space: &Space, cb: &[f32], cs: &[f32], out:
     match mode {
         BlendMode::DarkerColor | BlendMode::LighterColor => {
             let lightness = |pixel: &[f32]| match space.kind {
-                SpaceKind::Cmyk => lum([
+                SpaceKind::Cmyk => luminosity([
                     pixel[0] * pixel[3],
                     pixel[1] * pixel[3],
                     pixel[2] * pixel[3],
                 ]),
                 SpaceKind::Gray => pixel[0],
-                _ => lum([pixel[0], pixel[1], pixel[2]]),
+                _ => luminosity([pixel[0], pixel[1], pixel[2]]),
             };
             let source_darker = lightness(cs) < lightness(cb);
             let pick_source = if mode == BlendMode::DarkerColor {

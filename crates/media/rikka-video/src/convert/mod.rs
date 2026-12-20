@@ -155,11 +155,8 @@ impl Converting {
             };
             let lane = match (stream.kind(), &self.video, &self.audio) {
                 (avutil::AVMEDIA_TYPE_VIDEO, Some(target), _) if !stream.is_picture() => {
-                    let (copies, keeps) = reuses(
-                        target.reencode,
-                        fits(stream, target),
-                        target.codec.stream_name(),
-                    );
+                    let (copies, keeps) =
+                        reuses(target.reencode, fits(stream, target), target.codec.name());
                     match (source.video == Some(index), copies) {
                         (true, true) => {
                             converted.video = Some(Handling::Copied);

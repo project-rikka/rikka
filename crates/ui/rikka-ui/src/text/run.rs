@@ -21,8 +21,8 @@ pub struct TextRun {
 }
 
 impl TextRun {
-    pub fn content(mut self, content: impl Into<Arc<str>>) -> Self {
-        self.content = Text::new(content);
+    pub fn content(mut self, content: impl Into<Text>) -> Self {
+        self.content = content.into();
         self
     }
 
@@ -75,9 +75,9 @@ impl TextRun {
         self
     }
 
-    pub fn new(content: impl Into<Arc<str>>, size: f32) -> Self {
+    pub fn new(content: impl Into<Text>, size: f32) -> Self {
         Self {
-            content: Text::new(content),
+            content: content.into(),
             size,
             line_height: (size * 1.4).round(),
             family: Family::SansSerif,

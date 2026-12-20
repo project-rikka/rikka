@@ -55,6 +55,9 @@ func cStr(value string) C.{{ prefix }}_str {
 }
 
 func goString(value C.{{ prefix }}_str) string {
+	if value.length == ^C.size_t(0) {
+		return C.GoString(value.data)
+	}
 	if value.length == 0 {
 		return ""
 	}

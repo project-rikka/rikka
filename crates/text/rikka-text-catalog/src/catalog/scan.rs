@@ -10,7 +10,7 @@ use crate::coverage::{CoverageBuilder, Page};
 use crate::discovery::{FileStamp, FontData, sealed};
 use crate::face::{FaceRecord, extract};
 
-const SCAN: Parallel = Parallel::new("rikka-font-scan");
+const SCAN: Parallel = Parallel::new();
 
 pub(crate) type ScannedFace = (FaceRecord, Vec<(u16, Page)>);
 

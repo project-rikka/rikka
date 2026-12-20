@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use fanbox_api::{Address, Notice, Page};
 use fanbox_client::Client;
-use pixiv_account::{Change, Enrollment, Observed, Stage, Step};
+use pixiv_account::{Change, Enrollment, Observed, Step};
 use pixiv_client::Link;
 use rikka_app::prelude::*;
 use rikka_web::Event;
@@ -218,94 +218,46 @@ impl Fanbox {
     }
 
     fn open_enrollment(&mut self, enrollment: pixiv_api::Result<Enrollment>) {
-        let signing = &mut self.here_mut().signing;
-        signing.attempt += 1;
-        signing.checking = false;
-        signing.verifying.set(false);
-        signing.open.set(true);
-        let attempt = signing.attempt;
-        match enrollment {
-            Ok(enrollment) => {
-                let events = enrollment.session().events();
-                signing.enrollment = Some(enrollment);
-                signing.error.set(None);
-                signing.shown.changed();
-                if let Some(events) = events {
-                    stream_keyed(PORTAL, events, move |fanbox: &mut Fanbox, event: Event| {
-                        fanbox.portal_event(attempt, event);
-                    });
-                }
-            }
-            Err(error) => {
-                signing.enrollment = None;
-                signing.shown.changed();
-                signing.error.set(Some(error.to_string()));
-            }
+        let (attempt, events) = self.here_mut().signing.begin(enrollment);
+        if let Some(events) = events {
+            stream_keyed(PORTAL, events, move |fanbox: &mut Fanbox, event: Event| {
+                fanbox.portal_event(attempt, event);
+            });
         }
     }
 
     pub(crate) fn leave_sign_in(&mut self) {
         cancel(PORTAL);
         cancel(SIGN_IN);
-        let signing = &mut self.here_mut().signing;
-        signing.attempt += 1;
-        signing.enrollment = None;
-        signing.checking = false;
-        signing.open.set(false);
-        signing.verifying.set(false);
-        signing.error.set(None);
-        signing.shown.changed();
+        self.here_mut().signing.leave();
     }
 
     fn portal_event(&mut self, attempt: u64, event: Event) {
         skip_view();
-        if self.here().signing.attempt != attempt {
-            return;
-        }
-        let Some(enrollment) = self.here_mut().signing.enrollment.as_mut() else {
-            return;
-        };
-        match enrollment.observe(event) {
+        match self.here_mut().signing.observe(attempt, event) {
             Observed::Moved => self.advance(attempt),
             Observed::Quiet => {}
             Observed::Closed => {
                 cancel(PORTAL);
-                let signing = &mut self.here_mut().signing;
-                signing.enrollment = None;
-                signing.shown.changed();
-                signing
-                    .error
-                    .set(Some(tr!("fanbox.signing.page-closed").to_string()));
+                let message = tr!("fanbox.signing.page-closed").to_string();
+                self.here_mut().signing.close(message);
             }
         }
     }
 
     fn advance(&mut self, attempt: u64) {
         let language = rikka_i18n::current_locale().language().to_owned();
-        let signing = &mut self.here_mut().signing;
-        let Some(enrollment) = signing.enrollment.as_mut() else {
-            return;
-        };
-        if signing.checking && enrollment.stage() == Stage::Fanbox {
-            return;
-        }
-        match enrollment.next(&language) {
-            Some(Step::Exchange(exchange)) => {
-                signing.verifying.set(true);
-                spawn_keyed(
-                    SIGN_IN,
-                    exchange,
-                    move |fanbox: &mut Fanbox, linked: pixiv_api::Result<Link>| {
-                        fanbox.exchanged(attempt, linked);
-                    },
-                );
-            }
+        match self.here_mut().signing.advance(&language) {
+            Some(Step::Exchange(exchange)) => spawn_keyed(
+                SIGN_IN,
+                exchange,
+                move |fanbox: &mut Fanbox, linked: pixiv_api::Result<Link>| {
+                    fanbox.exchanged(attempt, linked);
+                },
+            ),
             Some(Step::CheckFanbox(check)) => {
-                signing.checking = true;
                 spawn(check, move |fanbox: &mut Fanbox, signed: bool| {
-                    let signing = &mut fanbox.here_mut().signing;
-                    signing.checking = false;
-                    if signed && signing.attempt == attempt {
+                    if fanbox.here_mut().signing.checked(attempt, signed) {
                         fanbox.finish_sign_in();
                     }
                 });
@@ -315,25 +267,8 @@ impl Fanbox {
     }
 
     fn exchanged(&mut self, attempt: u64, linked: pixiv_api::Result<Link>) {
-        let signing = &mut self.here_mut().signing;
-        if signing.attempt != attempt {
-            return;
-        }
-        signing.verifying.set(false);
-        signing.shown.changed();
-        let Some(enrollment) = signing.enrollment.as_mut() else {
-            return;
-        };
-        let committed = linked.and_then(|link| enrollment.exchanged(&link));
-        match committed {
-            Ok(key) => {
-                signing.error.set(None);
-                self.here_mut().current.set(Some(key));
-            }
-            Err(error) => {
-                enrollment.retry();
-                signing.error.set(Some(error.to_string()));
-            }
+        if let Some((key, _)) = self.here_mut().signing.exchanged(attempt, linked) {
+            self.here_mut().current.set(Some(key));
         }
     }
 
@@ -341,8 +276,7 @@ impl Fanbox {
         let key = self
             .here()
             .signing
-            .enrollment
-            .as_ref()
+            .enrollment()
             .map(|enrollment| enrollment.key().to_owned());
         self.leave_sign_in();
         if let Some(key) = key {

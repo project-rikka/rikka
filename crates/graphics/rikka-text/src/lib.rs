@@ -19,7 +19,6 @@ mod shaping;
 mod span;
 mod spec;
 mod svg_documents;
-mod text;
 mod text_layout;
 
 pub use cursor::Cursor;
@@ -41,7 +40,6 @@ pub use shapes::shaped;
 pub use shaping::TextShape;
 pub use span::{Inks, TextSpan};
 pub use spec::TextSpec;
-pub use text::Text;
 pub use text_layout::TextLayout;
 
 pub use rikka_svg::ColorScheme;
@@ -52,3 +50,4 @@ pub use rikka_text_layout::{
     previous_word_boundary, word_range_at,
 };
 pub use rikka_text_raster::{CurveBlob, CurveHeader};
+pub use rikka_types::Text;

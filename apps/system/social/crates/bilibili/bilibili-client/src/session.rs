@@ -12,7 +12,6 @@ use rikka_sync::Mutex;
 use serde_json::Value;
 
 use crate::device::{DEVICE_COOKIES, Device};
-use crate::runtime::{now, now_millis};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const TICKET_MARGIN: u64 = 60 * 60;
@@ -139,7 +138,7 @@ impl Session {
     }
 
     async fn prepare(&self, request: &Request) -> Result<rikka_net::RequestBuilder> {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         let mut query = request.query.clone();
         let mut form = match &request.body {
             Body::Form(form) => Some(form.clone()),
@@ -298,7 +297,7 @@ impl Session {
     }
 
     async fn wbi_keys(&self) -> Result<bilibili_api::sign::WbiKeys> {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         if let Some(keys) = self.device.wbi(now) {
             return Ok(keys);
         }
@@ -323,7 +322,7 @@ impl Session {
     }
 
     fn device_ready(&self) -> bool {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         let attempted = self.device.attempted.load(Ordering::Relaxed);
         self.device.cookie("buvid3").is_some()
             && ((self.device.is_activated() && self.device.ticket_until() > now + TICKET_MARGIN)
@@ -352,10 +351,12 @@ impl Session {
                 Err(error) => tracing::debug!("bilibili device activation failed: {error}"),
             }
         }
-        if self.device.ticket_until() <= now() + TICKET_MARGIN {
+        if self.device.ticket_until() <= rikka_types::unix_seconds() + TICKET_MARGIN {
             self.renew_ticket().await;
         }
-        self.device.attempted.store(now(), Ordering::Relaxed);
+        self.device
+            .attempted
+            .store(rikka_types::unix_seconds(), Ordering::Relaxed);
     }
 
     async fn body_raw(&self, request: &Request) -> Result<Value> {
@@ -364,7 +365,7 @@ impl Session {
     }
 
     async fn make_identity(&self) {
-        let now_ms = now_millis();
+        let now_ms = rikka_types::unix_millis();
         let mut cookies = vec![
             ("b_nut".to_owned(), (now_ms / 1000).to_string()),
             ("_uuid".to_owned(), device_uuid(now_ms)),
@@ -394,7 +395,7 @@ impl Session {
     }
 
     async fn renew_ticket(&self) {
-        let now = now();
+        let now = rikka_types::unix_seconds();
         match self.body_raw(&Request::ticket(now)).await {
             Ok(data) => {
                 let ticket = data

@@ -13,8 +13,10 @@ rikka_library(
             "//crates/foundation/rikka-wayland",
             "//crates/foundation/rikka-wayland-client",
             "//crates/foundation/rikka-worker",
+            "@crates//:rustix",
         ],
         "@platforms//os:windows": [
+            "//crates/foundation/rikka-sync",
             "//crates/graphics/rikka-png",
             "@crates//:windows",
         ],

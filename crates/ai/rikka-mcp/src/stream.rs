@@ -7,6 +7,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::protocol::{ErrorObject, Message};
 
 const LONGEST_MESSAGE: usize = 64 << 20;
+const KEPT_LINE_CAPACITY: usize = 1 << 20;
 
 pub(crate) enum Received {
     Message(Message),
@@ -16,6 +17,7 @@ pub(crate) enum Received {
 pub(crate) struct MessageReader<R> {
     reader: BufReader<R>,
     line: Vec<u8>,
+    line_complete: bool,
 }
 
 impl<R: AsyncRead + Unpin> MessageReader<R> {
@@ -23,6 +25,7 @@ impl<R: AsyncRead + Unpin> MessageReader<R> {
         MessageReader {
             reader: BufReader::new(reader),
             line: Vec::new(),
+            line_complete: false,
         }
     }
 
@@ -45,11 +48,16 @@ impl<R: AsyncRead + Unpin> MessageReader<R> {
         }
     }
 
-    async fn next_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+    async fn next_line(&mut self) -> io::Result<Option<&[u8]>> {
+        if std::mem::take(&mut self.line_complete) {
+            self.line.clear();
+            self.line.shrink_to(KEPT_LINE_CAPACITY);
+        }
         loop {
             let available = self.reader.fill_buf().await?;
             if available.is_empty() {
-                return Ok((!self.line.is_empty()).then(|| std::mem::take(&mut self.line)));
+                self.line_complete = true;
+                return Ok((!self.line.is_empty()).then_some(self.line.as_slice()));
             }
             let (taken, ended) = match available.iter().position(|byte| *byte == b'\n') {
                 Some(end) => (end, true),
@@ -64,7 +72,8 @@ impl<R: AsyncRead + Unpin> MessageReader<R> {
             self.line.extend_from_slice(&available[..taken]);
             self.reader.consume(taken + usize::from(ended));
             if ended {
-                return Ok(Some(std::mem::take(&mut self.line)));
+                self.line_complete = true;
+                return Ok(Some(self.line.as_slice()));
             }
         }
     }

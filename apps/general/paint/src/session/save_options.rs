@@ -7,7 +7,6 @@ use rikka_image::Compression;
 
 use super::form::{self, Scale};
 use super::{Context, Dialog, Outcome, tune};
-use crate::wording;
 
 const QUALITY: Scale = Scale::new(1.0..=100.0);
 const SPEED: Scale = Scale::new(1.0..=10.0);
@@ -76,7 +75,9 @@ impl Dialog for SaveOptions {
     }
 
     fn form(&self, _context: &Context<'_>) -> Element {
-        let mut rows = vec![note(Label::from(wording::file_name(&self.path)))];
+        let mut rows = vec![note(Label::from(rikka_format::display_file_name(
+            &self.path,
+        )))];
         if self.format.takes_quality() {
             rows.push(labelled(
                 tr!("paint.save_options.quality"),

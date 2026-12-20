@@ -173,13 +173,11 @@ impl Mask {
         distance(self, |value| value < 0.5).0
     }
 
-    pub(crate) fn signed_distance(&self) -> Vec<f32> {
-        let outside = self.distance_outside();
-        let inside = self.distance_inside();
+    pub(crate) fn signed_distance(&self, outside: &[f32], inside: &[f32]) -> Vec<f32> {
         let base: Vec<f32> = self
             .data
             .iter()
-            .zip(outside.iter().zip(&inside))
+            .zip(outside.iter().zip(inside))
             .map(|(&coverage, (&out, &inn))| {
                 if coverage >= 0.5 {
                     0.5 - inn
@@ -210,13 +208,9 @@ impl Mask {
             .collect()
     }
 
-    pub(crate) fn dilated(&self, radius: f32) -> Mask {
-        if radius <= 0.0 {
-            return self.clone();
-        }
-        let outside = self.distance_outside();
+    pub(crate) fn dilated(&self, radius: f32, outside: &[f32]) -> Mask {
         let mut out = self.clone();
-        for (slot, &distance) in out.data.iter_mut().zip(&outside) {
+        for (slot, &distance) in out.data.iter_mut().zip(outside) {
             let reach = (radius - (distance - 0.5)).clamp(0.0, 1.0);
             *slot = slot.max(reach);
         }

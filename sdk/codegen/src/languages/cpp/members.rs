@@ -1,9 +1,10 @@
 use crate::abi::{self, Function, Origin, Return};
-use crate::languages::cpp::spelling::{ELEMENT, ERROR, Spelling, configures};
+use crate::languages::cpp::spelling::{ELEMENT, ERROR, Spelling};
 use crate::languages::doxygen;
+use crate::languages::projection::{self, Docs, chained};
 use crate::model::{
     Callback, Class, Declaration, DeclarationKind, Element, Id, Input, Lifetime, Member, Output,
-    Ownership, Threading, Value,
+    Ownership, Value,
 };
 use crate::names::pascal;
 
@@ -406,7 +407,7 @@ fn member(spelling: &Spelling, function: &Function, class: Id<Class>, index: usi
             let (returns, last) = result(spelling, function, expression);
             let mut body = invocation.prelude;
             body.push(last);
-            if configures(owner, method) {
+            if chained(owner, method) {
                 let ty = spelling.class(class);
                 body.push("return *this;".to_owned());
                 let forwarded = Method {
@@ -520,57 +521,23 @@ fn setter(spelling: &Spelling, function: &Function, class: Id<Class>, index: usi
 }
 
 fn docs(spelling: &Spelling, function: &Function) -> Vec<String> {
-    let api = spelling.api;
-    let mut docs = spelling.body(function.description(api));
-    if function.thread_safe {
-        docs.push("Thread-safe.".to_owned());
-    }
-    for param in &function.signature.params {
-        let text = spelling.text(&param.doc);
-        match &param.ty {
-            Input::Closure(closure) => {
-                let thread = match closure.threading {
-                    Threading::AnyThread => " It may run on any thread.",
-                    Threading::ThisThread => "",
-                };
-                let single = closure.functions.len() == 1;
-                for part in &closure.functions {
-                    let described = spelling
-                        .body(abi::closure_description(api, param, part, single))
-                        .join(" ");
-                    docs.push(format!(
-                        "@param {} {described}{thread}",
-                        spelling.ident(&part.name)
-                    ));
-                }
-            }
-            Input::Object {
-                ownership: Ownership::Owned,
-                ..
-            } => {
-                let described = [text.as_str(), "Ownership passes to the SDK."]
-                    .into_iter()
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                docs.push(format!(
-                    "@param {} {described}",
-                    spelling.ident(&param.name)
-                ));
-            }
-            _ if !text.is_empty() => {
-                docs.push(format!("@param {} {text}", spelling.ident(&param.name)));
-            }
-            _ => {}
-        }
-    }
-    let returns = function
-        .doc(api)
-        .map_or(String::new(), |doc| spelling.text(&doc.returns));
+    let Docs {
+        body,
+        params,
+        returns,
+        throws,
+    } = projection::docs(spelling.api, function, spelling);
+    let mut docs = body;
+    docs.extend(
+        params
+            .into_iter()
+            .filter(|(_, text)| !text.is_empty())
+            .map(|(name, text)| format!("@param {} {text}", spelling.ident(&name))),
+    );
     if !returns.is_empty() {
         docs.push(format!("@return {returns}"));
     }
-    if function.signature.throws.is_some() {
+    if throws {
         docs.push(format!(
             "@throws {}::{ERROR} with the failing status.",
             spelling.namespace()

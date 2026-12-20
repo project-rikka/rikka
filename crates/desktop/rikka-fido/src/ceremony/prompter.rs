@@ -1,5 +1,4 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::time::Duration;
 
 use super::event::{Event, NewPinReason};
 use super::pin::Pin;
@@ -7,12 +6,11 @@ use super::watch::Watch;
 use crate::error::{Error, Result};
 use crate::webauthn::User;
 
-const LISTEN: Duration = Duration::from_millis(50);
-
 #[derive(Debug)]
 pub(crate) enum Answer {
     Pin(Pin),
     Account(usize),
+    Cancelled,
 }
 
 #[derive(Debug)]
@@ -41,7 +39,7 @@ impl Prompter {
             },
             |answer| match answer {
                 Answer::Pin(pin) => Some(pin),
-                Answer::Account(_) => None,
+                Answer::Account(_) | Answer::Cancelled => None,
             },
         )
     }
@@ -62,7 +60,7 @@ impl Prompter {
             },
             |answer| match answer {
                 Answer::Pin(pin) => Some(pin),
-                Answer::Account(_) => None,
+                Answer::Account(_) | Answer::Cancelled => None,
             },
         )
     }
@@ -86,7 +84,7 @@ impl Prompter {
 
         loop {
             watch.check()?;
-            match self.answers.recv_timeout(LISTEN) {
+            match self.answers.recv_timeout(watch.remaining()) {
                 Ok(answer) => {
                     if let Some(accepted) = accept(answer) {
                         return Ok(accepted);

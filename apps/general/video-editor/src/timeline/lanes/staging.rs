@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rikka_app::prelude::*;
@@ -30,6 +30,7 @@ impl Leaving {
 #[derive(Debug, Default)]
 pub(super) struct Staging {
     project: Option<Arc<Project>>,
+    sync_offsets: BTreeMap<ClipId, i64>,
     selected: Option<Arc<BTreeSet<ClipId>>>,
     toggled: BTreeSet<ClipId>,
     arrived: BTreeSet<ClipId>,
@@ -38,7 +39,7 @@ pub(super) struct Staging {
 
 fn ids(layer: Option<&Arc<Layer>>) -> BTreeSet<ClipId> {
     layer
-        .map(|layer| layer.clips().iter().map(Clip::id).collect())
+        .map(|layer| layer.clips().iter().map(|clip| clip.id()).collect())
         .unwrap_or_default()
 }
 
@@ -66,10 +67,21 @@ impl Staging {
             self.toggled = before.symmetric_difference(selected).copied().collect();
         }
         self.selected = Some(Arc::clone(selected));
-        if let Some(before) = self.project.take_if(|before| !Arc::ptr_eq(before, project)) {
-            self.compare(&before, project);
+        let unchanged = self
+            .project
+            .as_ref()
+            .is_some_and(|before| Arc::ptr_eq(before, project));
+        if !unchanged {
+            if let Some(before) = self.project.take() {
+                self.compare(&before, project);
+            }
+            self.sync_offsets = project.sync_offsets();
         }
         self.project = Some(Arc::clone(project));
+    }
+
+    pub(super) fn sync_offsets(&self) -> &BTreeMap<ClipId, i64> {
+        &self.sync_offsets
     }
 
     fn compare(&mut self, before: &Arc<Project>, project: &Project) {

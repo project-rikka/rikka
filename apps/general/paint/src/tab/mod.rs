@@ -237,7 +237,7 @@ impl Tab {
     pub(crate) fn name(&self) -> String {
         self.path
             .as_deref()
-            .map_or_else(|| self.untitled.clone(), wording::file_name)
+            .map_or_else(|| self.untitled.clone(), rikka_format::display_file_name)
     }
 
     pub(crate) fn title(&self) -> String {

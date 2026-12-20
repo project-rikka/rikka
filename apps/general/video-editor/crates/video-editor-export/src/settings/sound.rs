@@ -1,35 +1,9 @@
 use rikka_audio_decode::WavDepth;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SoundCodec {
-    #[default]
-    Wav,
-    Aac,
-}
-
-impl SoundCodec {
-    pub const ALL: [SoundCodec; 2] = [SoundCodec::Wav, SoundCodec::Aac];
-
-    #[must_use]
-    pub fn extension(self) -> &'static str {
-        match self {
-            SoundCodec::Wav => "wav",
-            SoundCodec::Aac => "m4a",
-        }
-    }
-
-    #[must_use]
-    pub fn mime_type(self) -> &'static str {
-        match self {
-            SoundCodec::Wav => "audio/wav",
-            SoundCodec::Aac => "audio/mp4",
-        }
-    }
-}
+use rikka_video::SoundFormat;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Audio {
-    pub codec: SoundCodec,
+    pub codec: SoundFormat,
     pub depth: WavDepth,
     pub sample_rate: u32,
     pub bitrate: u32,
@@ -45,7 +19,7 @@ impl Audio {
 impl Default for Audio {
     fn default() -> Audio {
         Audio {
-            codec: SoundCodec::Wav,
+            codec: SoundFormat::Wav,
             depth: WavDepth::Pcm24,
             sample_rate: 48_000,
             bitrate: 256,

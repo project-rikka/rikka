@@ -11,8 +11,8 @@ use crate::hub::Pixiv;
 use crate::nav::{Route, UserTab};
 use crate::rich::rich;
 use crate::tiles::{ai_chip, follow_button, hidden, rating_chip};
-use crate::{brand, format, pictures};
-use social_surface::Loadable;
+use crate::{brand, pictures};
+use social_surface::{Loadable, time};
 
 const MOST_PICTURE: f32 = 980.0;
 const FIRST_PAGES: usize = 3;
@@ -396,7 +396,7 @@ fn details(illust: &Arc<Illust>) -> Element {
             stat(MaterialSymbol::VISIBILITY, illust.views, ("views", id));
             stat(MaterialSymbol::FAVORITE, illust.bookmarks, ("bookmarks", id));
             stat(MaterialSymbol::CHAT_BUBBLE, illust.comments, ("comments", id));
-            text(format::moment(illust.created)).caption().muted();
+            text(time::moment(illust.created)).caption().muted();
         }
         .gap(Space::NORMAL)
         .align_items(Align::Center)

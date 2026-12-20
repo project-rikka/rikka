@@ -3,7 +3,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use sha1::{Digest, Sha1};
 
 use crate::error::{Error, Result};
@@ -37,7 +37,8 @@ impl Jar {
 
     #[must_use]
     pub fn header(&self) -> String {
-        self.lock()
+        self.cookies
+            .lock()
             .iter()
             .map(|(name, value)| format!("{name}={value}"))
             .collect::<Vec<_>>()
@@ -46,7 +47,7 @@ impl Jar {
 
     #[must_use]
     pub fn authorization(&self, origin: &str) -> Option<String> {
-        let cookies = self.lock();
+        let cookies = self.cookies.lock();
         let secret = PROOF.iter().find_map(|name| cookies.get(*name))?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -57,7 +58,7 @@ impl Jar {
     pub async fn absorb(&self, set: &[String]) {
         let this_year = this_year();
         let changed = {
-            let mut cookies = self.lock();
+            let mut cookies = self.cookies.lock();
             let mut changed = false;
             for line in set {
                 changed |= match parse(line, this_year) {
@@ -74,17 +75,13 @@ impl Jar {
             self.keeper.keep(cookies).await;
         }
     }
-
-    fn lock(&self) -> MutexGuard<'_, Cookies> {
-        self.cookies.lock()
-    }
 }
 
 impl std::fmt::Debug for Jar {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Jar")
-            .field("cookies", &self.lock().len())
+            .field("cookies", &self.cookies.lock().len())
             .finish_non_exhaustive()
     }
 }

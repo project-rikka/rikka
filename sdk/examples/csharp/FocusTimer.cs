@@ -47,8 +47,8 @@ var app = App.FromManifest(Manifest).AddCatalog("en.toml", English).AddCatalog("
 var timer = new FocusTimer(app.Settings);
 app.Settings.OnChange(timer.SettingChanged);
 var window = new WindowBuilder(timer.Declare)
-    .SetTitle(Sdk.Tr("title"))
-    .SetSize(360, 280)
+    .Title(Sdk.Tr("title"))
+    .Size(360, 280)
     .OnStart(timer.Shown);
 
 try
@@ -178,7 +178,7 @@ internal sealed class FocusTimer(Settings settings)
                             .ButtonStyle(ButtonVariant.Secondary)
                             .Enabled(adjustable && minutes > Shortest)
                             .OnPress(_ => ChangeLength(minutes - 1));
-                        using (var length = new MessageArgs().SetInt("minutes", minutes))
+                        using (var length = new MessageArgs().Int("minutes", minutes))
                         {
                             view.Text(Sdk.TrWith("length", length));
                         }
@@ -191,7 +191,7 @@ internal sealed class FocusTimer(Settings settings)
                     .AlignItems(Align.Center);
                 if (finishedAt is long when)
                 {
-                    using var finished = new MessageArgs().SetInt("when", when);
+                    using var finished = new MessageArgs().Int("when", when);
                     view.Text(Sdk.TrWith("finished", finished)).TextStyle(TextRole.Caption);
                 }
             })

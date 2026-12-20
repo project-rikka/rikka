@@ -3,12 +3,12 @@ use std::ptr;
 
 use rikka_ffmpeg::avutil::{self, AVColorSpace, AVPixelFormat};
 use rikka_ffmpeg::{Encoding, Frame, Raster, Sws};
+use rikka_types::srgb;
 
 use crate::error::{Error, Result};
 use crate::format::Format;
 use crate::layout::{Depth, Layout, Picture};
 
-const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
 const WIDE_BYTES: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -350,7 +350,7 @@ fn widen(wide: &[u8], (width, height): (u32, u32), layout: Layout, out: &mut [u8
 }
 
 fn put(layout: Layout, row: &mut [u8], x: usize, rgba: [f32; 4]) {
-    let luma = LUMA[0] * rgba[0] + LUMA[1] * rgba[1] + LUMA[2] * rgba[2];
+    let luma = srgb::luminance([rgba[0], rgba[1], rgba[2]]);
     let values: &[f32] = match layout {
         Layout::L8 | Layout::L16 => &[luma],
         Layout::La8 | Layout::La16 => &[luma, rgba[3]],

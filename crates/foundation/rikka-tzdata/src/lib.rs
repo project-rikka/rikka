@@ -112,7 +112,6 @@ fn zone(row: &str) -> Option<Zone> {
     })
 }
 
-/// ISO 6709 `±DDMM±DDDMM` or `±DDMMSS±DDDMMSS`.
 fn coordinates(text: &str) -> Option<(f64, f64)> {
     let split = text.get(1..)?.find(['+', '-'])? + 1;
     let (latitude, longitude) = text.split_at(split);

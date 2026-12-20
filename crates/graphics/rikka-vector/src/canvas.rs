@@ -173,6 +173,50 @@ struct Row<'r> {
 
 impl Row<'_> {
     fn blend(&self, target: &mut [u8]) {
+        match self.source {
+            Source::Solid(color) => self.blend_from(target, |_| color),
+            Source::Shaded(colors) => self.blend_from(target, |index| colors[index]),
+            Source::Pixels(pixels) => {
+                let pixels = pixels.as_chunks::<4>().0;
+                self.blend_from(target, |index| load(pixels[index]));
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn blend_from(&self, target: &mut [u8], source: impl Fn(usize) -> Rgba) {
+        match self.mode {
+            BlendMode::SourceOver => self.each(target, |index, amount, pixel| {
+                let source = source(index);
+                let alpha = source[3] * amount;
+                if alpha <= 0.0 {
+                    return;
+                }
+                if alpha >= OPAQUE {
+                    *pixel = store(source);
+                    return;
+                }
+                let keep = 1.0 - alpha;
+                let backdrop = load(*pixel);
+                *pixel = store([
+                    source[0] * amount + backdrop[0] * keep,
+                    source[1] * amount + backdrop[1] * keep,
+                    source[2] * amount + backdrop[2] * keep,
+                    alpha + backdrop[3] * keep,
+                ]);
+            }),
+            mode => self.each(target, |index, amount, pixel| {
+                let backdrop = load(*pixel);
+                let result = composite(mode, source(index), backdrop);
+                *pixel = store(std::array::from_fn(|channel| {
+                    backdrop[channel] + (result[channel] - backdrop[channel]) * amount
+                }));
+            }),
+        }
+    }
+
+    #[inline(always)]
+    fn each(&self, target: &mut [u8], mut paint: impl FnMut(usize, f32, &mut [u8; 4])) {
         const UNIT: f32 = 1.0 / 255.0;
         for (index, pixel) in target.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let mut amount = self.opacity;
@@ -185,41 +229,9 @@ impl Row<'_> {
             if let Some(stencil) = self.stencil {
                 amount *= f32::from(stencil[index]) * UNIT;
             }
-            if amount <= 0.0 {
-                continue;
+            if amount > 0.0 {
+                paint(index, amount, pixel);
             }
-            let source = match self.source {
-                Source::Solid(color) => color,
-                Source::Shaded(colors) => colors[index],
-                Source::Pixels(pixels) => {
-                    let at = index * 4;
-                    load([pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]])
-                }
-            };
-            if self.mode == BlendMode::SourceOver {
-                let alpha = source[3] * amount;
-                if alpha <= 0.0 {
-                    continue;
-                }
-                if alpha >= OPAQUE {
-                    *pixel = store(source);
-                    continue;
-                }
-                let keep = 1.0 - alpha;
-                let backdrop = load(*pixel);
-                *pixel = store([
-                    source[0] * amount + backdrop[0] * keep,
-                    source[1] * amount + backdrop[1] * keep,
-                    source[2] * amount + backdrop[2] * keep,
-                    alpha + backdrop[3] * keep,
-                ]);
-                continue;
-            }
-            let backdrop = load(*pixel);
-            let result = composite(self.mode, source, backdrop);
-            *pixel = store(std::array::from_fn(|channel| {
-                backdrop[channel] + (result[channel] - backdrop[channel]) * amount
-            }));
         }
     }
 }

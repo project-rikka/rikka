@@ -5,8 +5,6 @@ use rikka_xdg::Catalog;
 use shell_apps::Installed;
 use shell_kit::StateFile;
 
-use crate::usage::now;
-
 const FILE: &str = "launcher-arrivals.json";
 
 #[derive(Clone, Debug)]
@@ -37,7 +35,10 @@ impl Arrivals {
     pub(super) fn observe(&self, catalogue: &Catalog) {
         let mut record = self.record();
         let present = catalogue.listable().map(|entry| entry.id.as_str());
-        if !record.arrivals.observe(present, now()) {
+        if !record
+            .arrivals
+            .observe(present, rikka_types::unix_seconds())
+        {
             return;
         }
         record.write();

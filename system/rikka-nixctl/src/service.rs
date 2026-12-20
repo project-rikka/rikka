@@ -1,4 +1,3 @@
-use rikka_sync::{Mutex, MutexGuard};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -10,6 +9,7 @@ use rikka_nix_journal::{Journal, Transcript};
 use rikka_nix_protocol::{
     Action, ModuleFile, Operation, PageRecord, Request, RunId, RunRecord, StatusRecord,
 };
+use rikka_sync::Mutex;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, DBusError, interface};
@@ -33,19 +33,6 @@ pub(crate) enum Error {
     Failed(String),
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Shared(Arc<Mutex<Journal>>);
-
-impl Shared {
-    pub(crate) fn new(journal: Journal) -> Self {
-        Self(Arc::new(Mutex::new(journal)))
-    }
-
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Journal> {
-        self.0.lock()
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct Accepted {
     pub(crate) request: Request,
@@ -59,7 +46,7 @@ pub(crate) struct Accepted {
 pub(crate) struct Nix {
     running: Arc<AtomicBool>,
     requests: UnboundedSender<Accepted>,
-    journal: Shared,
+    journal: Arc<Mutex<Journal>>,
 }
 
 #[interface(name = "os.rikka.Nix1")]
@@ -149,7 +136,7 @@ impl Nix {
     pub(crate) fn new(
         requests: UnboundedSender<Accepted>,
         running: Arc<AtomicBool>,
-        journal: Shared,
+        journal: Arc<Mutex<Journal>>,
     ) -> Self {
         Self {
             running,

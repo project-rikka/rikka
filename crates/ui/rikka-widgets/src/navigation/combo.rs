@@ -211,11 +211,11 @@ impl Combo {
     }
 
     fn panel_of<'s>(&self, items: &'s [MenuItem]) -> Panel<'s> {
-        Panel {
+        Panel::headed(
             items,
-            size: self.trigger.size,
-            header: self.grouped().map(|_| GroupTabs::height(self.trigger.size)),
-        }
+            self.trigger.size,
+            self.grouped().map(|_| GroupTabs::height(self.trigger.size)),
+        )
     }
 
     fn panel<'s>(

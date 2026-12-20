@@ -8,14 +8,14 @@ use animator_stage::Replica;
 use animator_transport::MixLayout;
 use rikka_audio_decode::WavWriter;
 use rikka_types::PixelSize;
-use rikka_video::{AudioConfig, AudioEncoder};
+use rikka_video::{AudioConfig, AudioEncoder, SoundFormat};
 
 use super::encode::PROGRESS_EVERY;
 use super::mixdown::Mixdown;
 use super::plan::Plan;
 use super::render::{KILO, open_recorder};
 use super::{ExportError, Report, Reporter, Request, Summary};
-use crate::encoding::{AudioCodec, Encoding};
+use crate::encoding::Encoding;
 use crate::{MIX_CHANNELS, MIX_RATE};
 
 const POSING_SIZE: u32 = 16;
@@ -27,14 +27,14 @@ enum AudioSink {
 
 impl AudioSink {
     fn open(encoding: &Encoding, path: &Path) -> Result<AudioSink, ExportError> {
-        Ok(match encoding.audio_codec {
-            AudioCodec::Wav => AudioSink::Wav(WavWriter::create(
+        Ok(match encoding.sound_format {
+            SoundFormat::Wav => AudioSink::Wav(WavWriter::create(
                 path,
                 MIX_RATE,
                 MIX_CHANNELS,
                 encoding.wav_depth,
             )?),
-            AudioCodec::Aac => AudioSink::Aac(AudioEncoder::new(
+            SoundFormat::Aac => AudioSink::Aac(AudioEncoder::new(
                 path,
                 AudioConfig::new(MIX_RATE, MIX_CHANNELS)
                     .bitrate(u64::from(encoding.sound_bitrate) * KILO),

@@ -189,11 +189,23 @@ impl<K: Sampled> Tracks<K> {
         K::Id: Borrow<Q>,
         Q: Ord + ?Sized,
     {
-        Some(match self.tracks.get(id)?.around(f64::from(frame))? {
-            Around::Held(key) => key.value(),
-            Around::Between(segment) => segment.from.toward(segment.to, segment.progress as f32),
-        })
+        sampled(self.tracks.get(id)?, frame)
     }
+
+    pub fn sample_each(&self, frame: f32, mut each: impl FnMut(&K::Id, K::Value)) {
+        for (id, track) in &self.tracks {
+            if let Some(value) = sampled(track, frame) {
+                each(id, value);
+            }
+        }
+    }
+}
+
+fn sampled<K: Sampled>(track: &Sequence<K>, frame: f32) -> Option<K::Value> {
+    Some(match track.around(f64::from(frame))? {
+        Around::Held(key) => key.value(),
+        Around::Between(segment) => segment.from.toward(segment.to, segment.progress as f32),
+    })
 }
 
 impl<K: Keyframe> FromIterator<K> for Tracks<K> {

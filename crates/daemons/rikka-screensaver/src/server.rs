@@ -33,7 +33,6 @@ impl Server {
         let cookie = self
             .inhibitions
             .inhibit(owner.as_str(), application_name, reason_for_inhibit);
-        // A sender that left while this call was served may have been forgotten already.
         let present = DBusProxy::new(connection)
             .await?
             .name_has_owner(BusName::from(owner.as_ref()))

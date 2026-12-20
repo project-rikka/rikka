@@ -31,6 +31,11 @@ impl Removal {
         })
     }
 
+    /// Lets the removal finish on its own thread; a failure is logged there.
+    pub fn detach(self) {
+        drop(self);
+    }
+
     pub fn wait(self) -> Result<()> {
         match self.0 {
             Outcome::Running(running) => running

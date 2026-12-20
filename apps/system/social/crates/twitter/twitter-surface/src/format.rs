@@ -6,21 +6,6 @@ const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-pub(crate) fn excerpt(text: &str, limit: usize) -> String {
-    let mut cut = text
-        .char_indices()
-        .nth(limit)
-        .map_or(text.len(), |(at, _)| at);
-    while cut > 0 && !text.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    if cut == text.len() {
-        text.to_owned()
-    } else {
-        format!("{}…", text[..cut].trim_end())
-    }
-}
-
 pub(crate) fn count(value: u64) -> String {
     match value {
         0..=9_999 => value.to_string(),
@@ -37,18 +22,6 @@ fn compact(value: u64, unit: u64, suffix: &str) -> String {
     } else {
         format!("{}.{}{suffix}", tenths / 10, tenths % 10)
     }
-}
-
-pub(crate) fn grouped(value: u64) -> String {
-    let digits = value.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }
 
 fn zoned(at: Timestamp) -> ZonedDateTime {

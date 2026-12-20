@@ -74,13 +74,19 @@ impl Image {
     }
 
     fn keep(&mut self, window: Window) {
-        for (index, pixel) in self.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let (x, y) = (index % self.width, index / self.width);
-            let inside =
-                x >= window.left && x < window.right && y >= window.top && y < window.bottom;
-            if !inside {
-                *pixel = [0; 4];
+        let stride = self.width * 4;
+        if stride == 0 {
+            return;
+        }
+        let left = window.left.min(self.width) * 4;
+        let right = window.right.min(self.width) * 4;
+        for (y, row) in self.data.chunks_exact_mut(stride).enumerate() {
+            if y < window.top || y >= window.bottom || left >= right {
+                row.fill(0);
+                continue;
             }
+            row[..left].fill(0);
+            row[right..].fill(0);
         }
     }
 
@@ -391,9 +397,8 @@ impl Frame {
                 let mode = *mode;
                 fetch(input)
                     .0
-                    .combine(&fetch(second).0, move |source, below| match mode {
-                        BlendMode::SourceOver => over(source, below),
-                        mode => mode.composite(source, below),
+                    .combine(&fetch(second).0, move |source, below| {
+                        mode.composite(source, below)
                     })
             }
             Kind::ColorMatrix { input, matrix } => {
@@ -603,35 +608,30 @@ pub(crate) fn premultiplied(color: Color, linear: bool) -> [f32; 4] {
 }
 
 fn over(source: [f32; 4], below: [f32; 4]) -> [f32; 4] {
-    let keep = 1.0 - source[3];
-    std::array::from_fn(|channel| source[channel] + below[channel] * keep)
+    BlendMode::SourceOver.composite(source, below)
 }
 
 fn composite(operator: Operator, source: [f32; 4], below: [f32; 4]) -> [f32; 4] {
-    let (sa, ba) = (source[3], below[3]);
-    let weighted = |fa: f32, fb: f32| -> [f32; 4] {
-        std::array::from_fn(|channel| source[channel] * fa + below[channel] * fb)
+    let mode = match operator {
+        Operator::Over => BlendMode::SourceOver,
+        Operator::In => BlendMode::SourceIn,
+        Operator::Out => BlendMode::SourceOut,
+        Operator::Atop => BlendMode::SourceAtop,
+        Operator::Xor => BlendMode::Xor,
+        Operator::Arithmetic(weights) => return arithmetic(weights, source, below),
     };
-    match operator {
-        Operator::Over => weighted(1.0, 1.0 - sa),
-        Operator::In => weighted(ba, 0.0),
-        Operator::Out => weighted(1.0 - ba, 0.0),
-        Operator::Atop => weighted(ba, 1.0 - sa),
-        Operator::Xor => weighted(1.0 - ba, 1.0 - sa),
-        Operator::Arithmetic([k1, k2, k3, k4]) => {
-            let mut mixed: [f32; 4] = std::array::from_fn(|channel| {
-                (k1 * source[channel] * below[channel]
-                    + k2 * source[channel]
-                    + k3 * below[channel]
-                    + k4)
-                    .clamp(0.0, 1.0)
-            });
-            for channel in 0..3 {
-                mixed[channel] = mixed[channel].min(mixed[3]);
-            }
-            mixed
-        }
+    mode.composite(source, below)
+}
+
+fn arithmetic([k1, k2, k3, k4]: [f32; 4], source: [f32; 4], below: [f32; 4]) -> [f32; 4] {
+    let mut mixed: [f32; 4] = std::array::from_fn(|channel| {
+        (k1 * source[channel] * below[channel] + k2 * source[channel] + k3 * below[channel] + k4)
+            .clamp(0.0, 1.0)
+    });
+    for channel in 0..3 {
+        mixed[channel] = mixed[channel].min(mixed[3]);
     }
+    mixed
 }
 
 fn transferred(function: &Transfer, value: f32) -> f32 {

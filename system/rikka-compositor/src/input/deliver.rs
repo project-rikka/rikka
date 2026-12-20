@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rikka_compositor_desktop::{Target, Under, WindowId};
+use rikka_compositor_desktop::{Hit, Target, Under, WindowId};
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_input::Switch;
 use rikka_compositor_protocols::zwlr_layer_surface_v1::KeyboardInteractivity;
@@ -139,8 +139,9 @@ impl Compositor {
         } else {
             input_ctx!(self).cursor_to(to);
         }
-        let under = input_ctx!(self).pointing_at(to);
-        windows_ctx!(self).follow_pointer(to);
+        let hit = input_ref!(self).hit_under(to);
+        let under = input_ctx!(self).pointing_at(to, hit);
+        windows_ctx!(self).follow_pointer(hit);
         let mut pointer = self.person();
         pointer.activity();
         pointer.motion(Motion {
@@ -156,7 +157,8 @@ impl Compositor {
             });
         }
         pointer.frame();
-        input_ctx!(self).caption_follows_pointer(to);
+        self.input.rest = input_ref!(self).pointer_rest_after(hit, to);
+        input_ctx!(self).caption_follows_pointer(hit);
         windows_ctx!(self).x11_drag_follows(time);
     }
 
@@ -212,7 +214,11 @@ impl InputRef<'_> {
     }
 
     pub(crate) fn focus_at(&self, point: Point<f64, Logical>) -> Option<Focus> {
-        let under = self.element_under(point)?;
+        self.focus_in(self.hit_under(point), point)
+    }
+
+    pub(crate) fn focus_in(&self, hit: Option<Hit>, point: Point<f64, Logical>) -> Option<Focus> {
+        let under = hit?.surface()?;
         if let Target::Window(window) = self.windows.desktop.root_of(under.target)
             && windows_ref!(self).modal_blocker(window).is_some()
         {
@@ -222,7 +228,11 @@ impl InputRef<'_> {
     }
 
     pub(crate) fn pointed_window(&self, location: Point<f64, Logical>) -> Option<WindowId> {
-        let hit = self.hit_under(location)?;
+        self.window_in(self.hit_under(location))
+    }
+
+    pub(crate) fn window_in(&self, hit: Option<Hit>) -> Option<WindowId> {
+        let hit = hit?;
         let Target::Window(window) = self.windows.desktop.root_of(hit.target()) else {
             return None;
         };
@@ -294,11 +304,11 @@ impl WindowsCtx<'_> {
         }
     }
 
-    pub(super) fn follow_pointer(&mut self, location: Point<f64, Logical>) {
+    pub(super) fn follow_pointer(&mut self, hit: Option<Hit>) {
         if !self.windows.rules().mode.focus_follows_pointer() || self.windows.desktop.locked() {
             return;
         }
-        let Some(window) = input_ref!(self).pointed_window(location) else {
+        let Some(window) = input_ref!(self).window_in(hit) else {
             return;
         };
         if windows_ref!(self).focused_window() == Some(window) {

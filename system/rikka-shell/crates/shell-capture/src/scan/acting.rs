@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use code_meaning::Meaning;
 use rikka_clipboard::{Clipboard, Offer, Selection};
+use rikka_format::truncate;
 use rikka_seam::SeamClient;
 use rikka_session::settings_app::Section;
 use rikka_ui::tr;
@@ -75,7 +76,7 @@ pub(crate) fn copy(code: &Code, clipboard: Option<Arc<Clipboard>>, seam: SeamCli
                 let announcement = Announcement::new(&words.app_name, &words.copied);
                 match copying.secret {
                     true => announcement,
-                    false => announcement.body(shortened(&copying.text)),
+                    false => announcement.body(truncate(&copying.text, SHOWN)),
                 }
                 .send(&seam);
             }
@@ -125,12 +126,5 @@ impl CopyJob {
             false => offer,
         };
         Ok(clipboard.publish(Selection::Clipboard, offer)?)
-    }
-}
-
-fn shortened(text: &str) -> String {
-    match text.char_indices().nth(SHOWN) {
-        Some((cut, _)) => format!("{}…", &text[..cut]),
-        None => text.to_owned(),
     }
 }

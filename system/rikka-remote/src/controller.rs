@@ -1,6 +1,6 @@
 use std::sync::mpsc::Sender;
 
-use rikka_seam::{Call, Publisher, SeamClient};
+use rikka_seam::{Call, CallMessage, Publisher, SeamClient};
 use rikka_session::remote::{CHANGED, RemoteStatus};
 use rikka_settings::seam::{Announcement, Settings};
 
@@ -14,6 +14,19 @@ pub(crate) enum Message {
     Language(Announcement),
     Status(StatusChange),
     SessionEnded,
+}
+
+impl CallMessage for Message {
+    fn from_call(call: Call) -> Self {
+        Message::Call(Box::new(call))
+    }
+
+    fn into_call(self) -> Option<Call> {
+        match self {
+            Message::Call(call) => Some(*call),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) struct Controller {

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -30,10 +31,9 @@ const GENERICS: [(&str, Family); 12] = [
 
 impl Family {
     pub fn parse(name: &str) -> Self {
-        let folded = fold(name);
         GENERICS
             .iter()
-            .find(|(keyword, _)| *keyword == folded)
+            .find(|(keyword, _)| folds_to(name, keyword))
             .map_or_else(
                 || Self::Named(name.trim().into()),
                 |(_, family)| family.clone(),
@@ -75,6 +75,18 @@ impl fmt::Display for Family {
 
 pub(crate) fn fold(name: &str) -> String {
     folded(name).collect()
+}
+
+thread_local! {
+    static FOLDING: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+pub(crate) fn with_folded<R>(name: &str, use_folded: impl FnOnce(&str) -> R) -> R {
+    FOLDING.with_borrow_mut(|folding| {
+        folding.clear();
+        folding.extend(folded(name));
+        use_folded(folding)
+    })
 }
 
 pub(crate) fn folds_to(name: &str, folded_name: &str) -> bool {

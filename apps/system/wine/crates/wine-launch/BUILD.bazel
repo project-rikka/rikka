@@ -14,6 +14,7 @@ rikka_library(
         "//crates/foundation/rikka-file-format",
         "//crates/foundation/rikka-shipped",
         "//crates/foundation/rikka-types",
+        "//crates/foundation/rikka-worker",
         "@crates//:md_5",
         "@crates//:rustix",
         "@crates//:serde",

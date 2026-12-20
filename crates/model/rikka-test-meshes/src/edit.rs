@@ -9,13 +9,12 @@ use crate::sweep::Sweep;
 pub type EditOperator = fn(&mut EditMesh, &mut Rng) -> Result<(), String>;
 
 fn seed(parts: &[&str], index: usize) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in parts {
-        for byte in part.bytes() {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-        hash = (hash ^ 0xff).wrapping_mul(0x0100_0000_01b3);
-    }
+    let hash = parts
+        .iter()
+        .fold(rikka_types::Fnv1a::new(), |hash, part| {
+            hash.bytes(part.as_bytes()).byte(0xff)
+        })
+        .finish();
     hash ^ index as u64
 }
 

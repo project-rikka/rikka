@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 use rikka_app::prelude::*;
 use rikka_ui::motion;
@@ -123,7 +124,7 @@ fn edges(project: &Project, layer: usize) -> Vec<(EditPoint, i64, bool)> {
         .enumerate()
         .filter(|(_, clip)| project.is_visual(clip))
         .flat_map(|(at, clip)| {
-            let joined = |other: Option<&Clip>, after: bool| {
+            let joined = |other: Option<&Arc<Clip>>, after: bool| {
                 other.is_some_and(|other| match after {
                     true => project.joins(clip, other),
                     false => project.joins(other, clip),

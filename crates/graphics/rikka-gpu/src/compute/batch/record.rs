@@ -13,6 +13,7 @@ pub(super) fn record(
     compute: &Compute,
     cmd: vk::CommandBuffer,
     commands: &[Command],
+    keys: &[Key],
     barriers: BatchBarriers<'_>,
     reads_back: bool,
     timed: Option<(&Clock, Vec<&'static str>)>,
@@ -45,7 +46,7 @@ pub(super) fn record(
     };
     let mut hazards = Hazards::default();
     for command in commands {
-        let (reads, writes) = command.touches();
+        let (reads, writes) = command.touches(keys);
         if hazards.conflicts(reads, writes) {
             full_barrier(device, cmd);
             hazards.clear();

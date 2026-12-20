@@ -8,6 +8,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-fuzzy",
+        "//crates/foundation/rikka-sync",
         "@crates//:ignore",
         "@crates//:tracing",
     ],

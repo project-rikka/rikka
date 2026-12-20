@@ -4,12 +4,12 @@ use std::time::Duration;
 use overview_layout::{Spacing, arrange};
 use rikka_theme::Theme;
 use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size, WindowView};
-use rikka_ui::{Curve, PaintCtx, Quad, Spring, is_exiting, motion, theme};
+use rikka_ui::{PaintCtx, Quad, is_exiting, motion, theme};
 use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, lerp_rect};
 
 use super::frame::{COLUMN_SPACING, Frame, ROW_SPACING, from_unit, scaled, unit_of};
 use super::input::Spot;
-use super::strip::{SETTLE, Slots};
+use super::strip::Slots;
 use super::{Deck, DeckState, Hit, Hits, Membership, Pane, Space};
 
 const LIFT: f32 = 0.025;
@@ -17,9 +17,6 @@ const SHRUNK: f32 = 0.88;
 const HELD_MOST: f32 = 320.0;
 const LOST: Duration = Duration::from_millis(600);
 const AIM_FILL: f32 = 0.28;
-
-const GLIDE: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
-const LIFTING: Curve = Curve::Spring(Spring::new(1.0, 900.0));
 
 struct Painting<'a> {
     frame: Frame,
@@ -37,7 +34,7 @@ impl Deck {
             return;
         }
         let board = &self.board;
-        let theme = theme().clone();
+        let theme = theme();
         board.swipes.watch(ctx.handle());
         let swiped = board.swipes.now();
         let slots = self.slots(state, ctx);
@@ -258,7 +255,11 @@ impl Deck {
             current,
         } = placed;
         let lifted = self.lifted(state) == Some(&pane.id);
-        let lift = ctx.animate_curve(("lift", &*pane.id), if lifted { 1.0 } else { 0.0 }, LIFTING);
+        let lift = ctx.animate_curve(
+            ("lift", &*pane.id),
+            if lifted { 1.0 } else { 0.0 },
+            motion::LIFT,
+        );
         let rect = scaled(rect, 1.0 + LIFT * lift);
         let opacity = match pane.minimized {
             true => painting.spread,
@@ -297,7 +298,7 @@ impl Deck {
             None if moved => ctx.jump(key, unit),
             None => {}
         }
-        ctx.animate_curve(key, unit, GLIDE)
+        ctx.animate_curve(key, unit, motion::RESHAPE)
     }
 
     fn draw_held(&self, state: &mut DeckState, ctx: &mut PaintCtx<'_>) {
@@ -308,7 +309,7 @@ impl Deck {
         if std::mem::take(&mut drag.fresh) {
             ctx.jump(key, drag.from.size);
         }
-        let size = ctx.animate_curve(key, held_size(drag.from.size), SETTLE);
+        let size = ctx.animate_curve(key, held_size(drag.from.size), motion::GLIDE);
         let rect = Rect::from_origin_size(
             Point::new(
                 drag.at.x - drag.grab.x * size.width,

@@ -38,8 +38,14 @@ internal static unsafe class Interop
         return target;
     }
 
-    internal static string Read(Str value) =>
-        value.Length == 0 ? string.Empty : Encoding.UTF8.GetString(value.Data, checked((int)value.Length));
+    internal static string Read(Str value)
+    {
+        if (value.Length == nuint.MaxValue)
+        {
+            return Marshal.PtrToStringUTF8((nint)value.Data) ?? string.Empty;
+        }
+        return value.Length == 0 ? string.Empty : Encoding.UTF8.GetString(value.Data, checked((int)value.Length));
+    }
 
     internal static string Take(OwnedString value)
     {

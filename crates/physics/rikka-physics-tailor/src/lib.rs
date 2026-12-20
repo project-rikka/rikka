@@ -27,7 +27,7 @@ mod tuning;
 mod wearer;
 mod wind;
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-tailor");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();
 
 pub use analysis::{AnalyzedPiece, ClothAnalysis};
 pub use asset::{

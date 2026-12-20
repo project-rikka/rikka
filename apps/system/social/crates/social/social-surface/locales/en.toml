@@ -12,3 +12,18 @@ translated-from = "Translated from {language} by {service}"
 translated = "Translated by {service}"
 failed = "Couldn't translate: {reason}"
 retry = "Retry"
+
+[social.time]
+now = "just now"
+minutes = "{count}m ago"
+hours = "{count}h ago"
+days = "{count}d ago"
+date = "{month}/{day}/{year}"
+
+[social.downloads]
+open-folder = "Open folder"
+preparing = "Preparing…"
+cancelled = "Cancelled"
+cancel = "Cancel"
+play = "Play"
+remove = "Remove"

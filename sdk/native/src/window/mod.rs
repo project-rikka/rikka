@@ -25,12 +25,10 @@ thread_local! {
     static OPEN: RefCell<Vec<Weak<Window>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Lists a toplevel window among the application's windows; embedded surfaces are not listed.
 pub(crate) fn list(window: &Arc<Window>) {
     OPEN.with_borrow_mut(|open| open.push(Arc::downgrade(window)));
 }
 
-/// The application's open windows on this thread, the earliest opened first.
 pub(crate) fn open_windows() -> Vec<Arc<Window>> {
     OPEN.with_borrow_mut(|open| {
         open.retain(|window| window.upgrade().is_some_and(|window| window.is_open()));
@@ -38,7 +36,6 @@ pub(crate) fn open_windows() -> Vec<Arc<Window>> {
     })
 }
 
-/// Runs every open window's view again.
 pub(crate) fn invalidate_all() {
     for window in open_windows() {
         window.invalidate();

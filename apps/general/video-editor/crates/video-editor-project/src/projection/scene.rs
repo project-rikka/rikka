@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::shot::{Shot, Viewpoint, ordered, preset_transforms};
 use crate::clip::{Clip, ClipId};
 use crate::project::Project;
@@ -8,7 +10,7 @@ use crate::visual::Appearance;
 pub enum SceneItem<'a> {
     Clip {
         layer: usize,
-        clip: &'a Clip,
+        clip: &'a Arc<Clip>,
         shot: Box<Shot>,
     },
     TransitionSpan {

@@ -89,7 +89,7 @@ fn entry_row(
     row! {
         icon(glyph).extent(Length::px(GLYPH)).color(tone);
         column! {
-            text(wording::file_name(path)).semibold().no_wrap();
+            text(rikka_format::display_file_name(path)).semibold().no_wrap();
             text(path.display().to_string())
                 .caption()
                 .muted()

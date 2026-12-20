@@ -19,4 +19,4 @@ pub use materials::{MaterialMode, material_remap};
 pub use operand::Operand;
 pub use operation::{Operation, Solver};
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-mesh-boolean");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();

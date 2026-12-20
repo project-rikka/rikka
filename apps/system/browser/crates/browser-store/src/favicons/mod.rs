@@ -230,15 +230,10 @@ pub(crate) fn collect_garbage(connection: &Connection) -> Result<()> {
 }
 
 fn hash(width: u32, height: u32, rgba: &[u8]) -> i64 {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0100_0000_01b3;
-    let hash = width
-        .to_le_bytes()
-        .iter()
-        .chain(&height.to_le_bytes())
-        .chain(rgba)
-        .fold(OFFSET, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(PRIME)
-        });
+    let hash = rikka_types::Fnv1a::new()
+        .bytes(&width.to_le_bytes())
+        .bytes(&height.to_le_bytes())
+        .bytes(rgba)
+        .finish();
     i64::from_le_bytes(hash.to_le_bytes())
 }

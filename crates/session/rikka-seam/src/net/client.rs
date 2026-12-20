@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::io;
 use std::os::unix::net::UnixStream as StdUnixStream;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 
+use rikka_sync::Mutex;
 use rikka_worker::Worker;
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -23,6 +24,7 @@ use crate::registry::{CAPABILITIES, SEAM_CAPABILITY};
 use crate::request::Request;
 
 const IN_FLIGHT: usize = 512;
+const PROBE: u64 = 1;
 
 #[derive(Debug)]
 pub struct SocketClient {
@@ -51,10 +53,11 @@ impl SocketClient {
     }
 
     pub fn for_capability(capability: &str) -> io::Result<Self> {
+        let probing = runtime()?;
         let mut refused = Vec::new();
         for path in session_sockets() {
-            match Self::provider(&path, capability) {
-                Ok(Some(socket)) => return Ok(socket),
+            match probing.block_on(provider(&path, capability)) {
+                Ok(Some(stream)) => return Self::from_stream(stream.into_std()?),
                 Ok(None) => {}
                 Err(error) => refused.push(format!("{}: {error}", path.display())),
             }
@@ -71,17 +74,6 @@ impl SocketClient {
         ))
     }
 
-    fn provider(path: &Path, capability: &str) -> io::Result<Option<Self>> {
-        let socket = Self::connect(path)?;
-        let provides = socket
-            .manifests()
-            .map_err(|error| io::Error::other(error.to_string()))?;
-        Ok(provides
-            .iter()
-            .any(|manifest| manifest.capability().as_str() == capability)
-            .then_some(socket))
-    }
-
     pub fn manifests(&self) -> Result<Vec<Manifest>, SeamError> {
         self.client()
             .call(Request::new(SEAM_CAPABILITY, CAPABILITIES))
@@ -90,7 +82,10 @@ impl SocketClient {
     }
 
     pub fn connect(path: impl AsRef<Path>) -> io::Result<Self> {
-        let stream = StdUnixStream::connect(path.as_ref())?;
+        Self::from_stream(StdUnixStream::connect(path.as_ref())?)
+    }
+
+    fn from_stream(stream: StdUnixStream) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
 
         let (outgoing, queued) = mpsc::channel(OUTGOING);
@@ -105,7 +100,7 @@ impl SocketClient {
         shared
             .outgoing
             .try_send(Frame::Subscribe { capability: None })
-            .expect("new outgoing queue should have room for the subscription");
+            .map_err(|_| io::Error::other("the seam queue refused the subscription"))?;
 
         let (stop, stopped) = oneshot::channel();
         let talking = Arc::clone(&shared);
@@ -176,9 +171,7 @@ impl Dispatcher for Shared {
         };
 
         let refused = {
-            let Ok(mut waiting) = self.waiting.lock() else {
-                return responder.fail(SeamError::Disconnected);
-            };
+            let mut waiting = self.waiting.lock();
             match waiting.as_mut() {
                 Some(map) if map.len() < IN_FLIGHT => {
                     map.insert(id, responder);
@@ -209,8 +202,8 @@ impl Shared {
         let responder = self
             .waiting
             .lock()
-            .ok()
-            .and_then(|mut waiting| waiting.as_mut()?.remove(&id));
+            .as_mut()
+            .and_then(|waiting| waiting.remove(&id));
         match responder {
             Some(responder) => responder.answer(result),
             None => tracing::debug!("reply for unknown request {id}"),
@@ -218,15 +211,56 @@ impl Shared {
     }
 
     fn close(&self, reason: SeamError) {
-        if let Ok(mut waiting) = self.waiting.lock()
-            && let Some(pending) = waiting.take()
-        {
+        let pending = self.waiting.lock().take();
+        if let Some(pending) = pending {
             for (_, responder) in pending {
                 responder.fail(reason.clone());
             }
         }
         self.connected.send_replace(false);
         self.bus.close();
+    }
+}
+
+async fn provider(path: &Path, capability: &str) -> io::Result<Option<UnixStream>> {
+    let mut stream = UnixStream::connect(path).await?;
+    let (seam, method, payload, require) = Request::new(SEAM_CAPABILITY, CAPABILITIES).into_parts();
+    let asked = Frame::Call {
+        id: PROBE,
+        capability: seam,
+        method: method.as_str().to_owned(),
+        payload,
+        require,
+    };
+    frame::write(&mut stream, asked.into()).await?;
+    loop {
+        match frame::read(&mut stream).await? {
+            Some(Frame::Reply { id: PROBE, payload }) => {
+                let manifests: Vec<Manifest> = payload
+                    .decode()
+                    .map_err(|error| io::Error::other(error.to_string()))?;
+                return Ok(manifests
+                    .iter()
+                    .any(|manifest| manifest.capability().as_str() == capability)
+                    .then_some(stream));
+            }
+            Some(Frame::Fail {
+                id: PROBE,
+                code,
+                message,
+            }) => {
+                return Err(io::Error::other(
+                    SeamError::Remote { code, message }.to_string(),
+                ));
+            }
+            Some(_) => {}
+            None => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the seam socket closed before listing its capabilities",
+                ));
+            }
+        }
     }
 }
 

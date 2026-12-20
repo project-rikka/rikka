@@ -27,6 +27,13 @@ const BAKE_THREAD: &str = "rikka-bake";
 #[derive(Clone, Copy, Debug)]
 struct Failed;
 
+fn fail(slots: &[Arc<Slot>], progress: &Progress) {
+    for slot in slots {
+        slot.get_or_init(|| Err(Failed));
+    }
+    progress.advance();
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Written {
     Baked,
@@ -89,10 +96,13 @@ impl MotionBake {
             slots: slots.clone(),
             progress: Arc::clone(&progress),
         };
-        thread::Builder::new()
+        if let Err(error) = thread::Builder::new()
             .name(BAKE_THREAD.into())
             .spawn(move || finisher.run())
-            .unwrap_or_else(|error| panic!("failed to spawn {BAKE_THREAD}: {error}"));
+        {
+            tracing::error!(%error, "failed to spawn {BAKE_THREAD}");
+            fail(&slots, &progress);
+        }
         Self {
             body,
             physique,
@@ -102,6 +112,17 @@ impl MotionBake {
             progress,
             length,
         }
+    }
+
+    #[must_use]
+    pub fn regazed(&self, eye: impl Fn(u32) -> Vec3) -> Option<(Self, u32)> {
+        let eyes: Vec<Vec3> = (0..self.length).map(eye).collect();
+        let moved = |frame: &usize| self.eyes[*frame] != eyes[*frame];
+        let first = (0..eyes.len()).find(moved)?;
+        let last = (0..eyes.len()).rfind(moved).unwrap_or(first);
+        let dirty = first as u32..last as u32 + 1;
+        let rebaked = self.rebaked(&self.motion, dirty, |frame| eyes[frame as usize]);
+        Some((rebaked, first as u32))
     }
 
     #[must_use]

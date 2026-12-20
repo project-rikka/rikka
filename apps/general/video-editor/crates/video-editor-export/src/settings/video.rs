@@ -1,52 +1,11 @@
 use std::ops::RangeInclusive;
 
-use rikka_video::{EncodeSpeed, EncoderBackend, EncoderChoice, VideoCodec};
+use rikka_video::{Container, EncodeSpeed, EncoderChoice, RateMode, VideoCodec};
 use video_editor_project::Format;
 
 use super::picture::{FrameRate, Resolution};
 
 const SMALL_SIDE: u32 = 720;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Container {
-    #[default]
-    Mp4,
-    Mov,
-    Mkv,
-}
-
-impl Container {
-    pub const ALL: [Container; 3] = [Container::Mp4, Container::Mov, Container::Mkv];
-
-    #[must_use]
-    pub fn extension(self) -> &'static str {
-        match self {
-            Container::Mp4 => "mp4",
-            Container::Mov => "mov",
-            Container::Mkv => "mkv",
-        }
-    }
-
-    #[must_use]
-    pub fn mime_type(self) -> &'static str {
-        match self {
-            Container::Mp4 => "video/mp4",
-            Container::Mov => "video/quicktime",
-            Container::Mkv => "video/x-matroska",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Compression {
-    #[default]
-    Quality,
-    Bitrate,
-}
-
-impl Compression {
-    pub const ALL: [Compression; 2] = [Compression::Quality, Compression::Bitrate];
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
@@ -90,7 +49,7 @@ pub struct Video {
     pub codec: VideoCodec,
     pub encoder: EncoderChoice,
     pub speed: EncodeSpeed,
-    pub compression: Compression,
+    pub compression: RateMode,
     pub quality: u8,
     pub bitrate: u32,
     pub resolution: Resolution,
@@ -102,28 +61,13 @@ pub struct Video {
 impl Video {
     pub const QUALITIES: RangeInclusive<u8> = 1..=100;
     pub const BITRATES: RangeInclusive<u32> = 1..=500;
-    pub const CODECS: [VideoCodec; 3] = [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1];
-    pub const ENCODERS: [EncoderChoice; 6] = [
-        EncoderChoice::Auto,
-        EncoderChoice::Only(EncoderBackend::Nvenc),
-        EncoderChoice::Only(EncoderBackend::Amf),
-        EncoderChoice::Only(EncoderBackend::Qsv),
-        EncoderChoice::Only(EncoderBackend::Vaapi),
-        EncoderChoice::Only(EncoderBackend::Software),
-    ];
-    pub const SPEEDS: [EncodeSpeed; 4] = [
-        EncodeSpeed::Fastest,
-        EncodeSpeed::Fast,
-        EncodeSpeed::Balanced,
-        EncodeSpeed::Slow,
-    ];
 
     #[must_use]
     pub fn with_preset(self, preset: Preset, format: Format) -> Video {
         Video {
             container: Container::Mp4,
             codec: VideoCodec::H264,
-            compression: Compression::Quality,
+            compression: RateMode::Quality,
             quality: preset.quality(),
             resolution: preset.resolution(format),
             frame_rate: FrameRate::Project,
@@ -148,7 +92,7 @@ impl Default for Video {
             codec: VideoCodec::H264,
             encoder: EncoderChoice::Auto,
             speed: EncodeSpeed::Balanced,
-            compression: Compression::Quality,
+            compression: RateMode::Quality,
             quality: Preset::Standard.quality(),
             bitrate: 20,
             resolution: Resolution::Project,

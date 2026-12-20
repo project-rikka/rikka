@@ -1,8 +1,8 @@
 use rikka_theme::{Corner, Theme};
 use rikka_types::PointerButton;
 use rikka_ui::{
-    Align, Behavior, Color, Curve, Element, Env, Event, EventCtx, Handler, IntoHandler, Justify,
-    Layout, Length, PaintCtx, Quad, Spring, View, Widget, theme,
+    Align, Behavior, Color, Element, Env, Event, EventCtx, Handler, IntoHandler, Justify, Layout,
+    Length, PaintCtx, Quad, View, Widget, motion, theme,
 };
 
 use crate::latch::Latch;
@@ -12,8 +12,6 @@ pub(crate) enum Tone {
     Typing,
     Control,
 }
-
-const FILL: Curve = Curve::Spring(Spring::FAST_EFFECTS);
 
 pub(crate) struct Keycap {
     child: Element,
@@ -103,7 +101,7 @@ impl Widget for Keycap {
 
     fn paint(&self, state: &mut KeycapState, ctx: &mut PaintCtx<'_>) {
         let target = self.fill(&theme(), state.down, ctx.hovered());
-        let fill = ctx.animate_curve("fill", target, FILL);
+        let fill = ctx.animate_curve("fill", target, motion::HOVER);
         ctx.draw_quad(Quad::new(ctx.bounds()).fill(fill).radius(Corner::Item));
     }
 

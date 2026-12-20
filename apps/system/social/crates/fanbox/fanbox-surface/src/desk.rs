@@ -87,14 +87,12 @@ fn desk(_: &Fanbox) -> Element {
 }
 
 fn toast_banner(fanbox: &Fanbox) -> Option<Element> {
-    fanbox.here().toast.as_ref().map(|toast| {
-        banner(toast.message.clone())
-            .symbol(MaterialSymbol::INFO)
-            .tint(brand::accent())
-            .on_dismiss(tr!("fanbox.dismiss"), Fanbox::dismiss_toast)
-            .fill_width()
-            .any()
-    })
+    social_surface::toast::view(
+        fanbox.here().toast.as_ref(),
+        brand::accent(),
+        tr!("fanbox.dismiss"),
+        Fanbox::dismiss_toast,
+    )
 }
 
 fn center(fanbox: &Fanbox) -> Element {

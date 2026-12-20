@@ -50,9 +50,9 @@ fn imports() -> Vec<(&'static str, Kind, Option<Role>)> {
     ]
 }
 
-pub(crate) fn built(library: &Library, presets: Vec<Preset>) -> Vec<(&'static str, Graph)> {
+pub(crate) fn built(library: &Library, presets: &[Preset]) -> Vec<(&'static str, Graph)> {
     presets
-        .into_iter()
+        .iter()
         .map(|preset| {
             let graph = preset
                 .graph(library)

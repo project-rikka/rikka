@@ -5,7 +5,10 @@ rikka_library(
     visibility = [
         "//visibility:public",
     ],
-    deps = ["//crates/foundation/rikka-sync"],
+    deps = [
+        "//crates/foundation/rikka-sync",
+        "@crates//:rustc-hash",
+    ],
 )
 
 rikka_test(

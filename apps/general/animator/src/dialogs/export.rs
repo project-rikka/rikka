@@ -1,11 +1,11 @@
 use animator_export::{
-    AUDIO_CODECS, AudioCodec, CODECS, CONTAINERS, Container, ENCODERS, EYE_DISTANCES, Encoding,
-    FRAME_RATES, PROJECTIONS, Plan, Projection, QUALITIES, RATES, Rate, SOUND_BITRATES, SPEEDS,
+    EYE_DISTANCES, Encoding, FRAME_RATES, PROJECTIONS, Plan, Projection, QUALITIES, SOUND_BITRATES,
     TARGETS, Target, WAV_DEPTHS, mix_layout, position,
 };
 use animator_panorama::Panorama;
 use animator_transport::MixLayout;
 use rikka_app::prelude::*;
+use rikka_video::{Container, EncodeSpeed, EncoderChoice, RateMode, SoundFormat, VideoCodec};
 use rikka_widgets::{column, column_of, row};
 
 use super::size::{self, Purpose};
@@ -231,8 +231,8 @@ fn encoding(exporting: &Exporting) -> impl View {
 }
 
 fn audio(encoding: &Encoding) -> impl View {
-    let detail = match encoding.audio_codec {
-        AudioCodec::Wav => motion::swap(
+    let detail = match encoding.sound_format {
+        SoundFormat::Wav => motion::swap(
             "depth",
             labelled(
                 tr!("animator.export.depth"),
@@ -251,7 +251,7 @@ fn audio(encoding: &Encoding) -> impl View {
                     .grow(1.0),
             ),
         ),
-        AudioCodec::Aac => motion::swap(
+        SoundFormat::Aac => motion::swap(
             "bitrate",
             labelled(
                 tr!("animator.export.bitrate"),
@@ -262,11 +262,11 @@ fn audio(encoding: &Encoding) -> impl View {
     column! {
         labelled(
             tr!("animator.export.format"),
-            segmented(position(&AUDIO_CODECS, encoding.audio_codec).unwrap_or(0))
-                .segments(AUDIO_CODECS.iter().map(|(codec, _)| animator_export::audio_codec_label(*codec)))
+            segmented(index_of(&SoundFormat::ALL, encoding.sound_format).unwrap_or(0))
+                .segments(SoundFormat::ALL.map(animator_export::sound_format_label))
                 .control_size(ControlSize::Small)
                 .on_select(|animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.audio_codec = AUDIO_CODECS[chosen].0);
+                    tune(animator, |encoding| encoding.sound_format = SoundFormat::ALL[chosen]);
                 })
                 .grow(1.0),
         );
@@ -276,10 +276,10 @@ fn audio(encoding: &Encoding) -> impl View {
     .fill_width()
 }
 
-fn containers(spherical: bool) -> Vec<(Container, &'static str)> {
-    CONTAINERS
+fn containers(spherical: bool) -> Vec<Container> {
+    Container::ALL
         .into_iter()
-        .filter(|(container, _)| !spherical || container.holds_panoramas())
+        .filter(|container| !spherical || container.holds_spherical())
         .collect()
 }
 
@@ -287,11 +287,11 @@ fn video(exporting: &Exporting) -> impl View {
     let encoding = exporting.encoding();
     let spherical = exporting.projection().panorama.is_some();
     let amount = match encoding.rate {
-        Rate::Quality => motion::swap(
+        RateMode::Quality => motion::swap(
             "quality",
             labelled(tr!("animator.export.quality"), quality(encoding.quality)),
         ),
-        Rate::Bitrate => motion::swap(
+        RateMode::Bitrate => motion::swap(
             "bitrate",
             labelled(tr!("animator.export.bitrate"), bitrate(exporting)),
         ),
@@ -299,45 +299,45 @@ fn video(exporting: &Exporting) -> impl View {
     column! {
         labelled(
             tr!("animator.export.format"),
-            choices(&containers(spherical), encoding.container, |container| animator_export::container_label(*container))
+            choices(&containers(spherical), encoding.container, animator_export::container_label)
                 .on_select(move |animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.container = containers(spherical)[chosen].0);
+                    tune(animator, |encoding| encoding.container = containers(spherical)[chosen]);
                 })
                 .grow(1.0),
         );
         labelled(
             tr!("animator.export.codec"),
-            segmented(position(&CODECS, encoding.codec).unwrap_or(0))
-                .segments(CODECS.iter().map(|(codec, _)| animator_export::codec_label(*codec)))
+            segmented(index_of(&VideoCodec::EXPORTED, encoding.codec).unwrap_or(0))
+                .segments(VideoCodec::EXPORTED.map(animator_export::codec_label))
                 .control_size(ControlSize::Small)
                 .on_select(|animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.codec = CODECS[chosen].0);
+                    tune(animator, |encoding| encoding.codec = VideoCodec::EXPORTED[chosen]);
                 })
                 .grow(1.0),
         );
         labelled(
             tr!("animator.export.encoder"),
-            choices(&ENCODERS, encoding.encoder, |encoder| animator_export::encoder_label(*encoder))
+            choices(&EncoderChoice::EXPORTED, encoding.encoder, animator_export::encoder_label)
                 .on_select(|animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.encoder = ENCODERS[chosen].0);
+                    tune(animator, |encoding| encoding.encoder = EncoderChoice::EXPORTED[chosen]);
                 })
                 .grow(1.0),
         );
         labelled(
             tr!("animator.export.speed"),
-            choices(&SPEEDS, encoding.speed, |speed| animator_export::speed_label(*speed))
+            choices(&EncodeSpeed::ALL, encoding.speed, animator_export::speed_label)
                 .on_select(|animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.speed = SPEEDS[chosen].0);
+                    tune(animator, |encoding| encoding.speed = EncodeSpeed::ALL[chosen]);
                 })
                 .grow(1.0),
         );
         labelled(
             tr!("animator.export.rate"),
-            segmented(position(&RATES, encoding.rate).unwrap_or(0))
-                .segments(RATES.iter().map(|(rate, _)| animator_export::rate_label(*rate)))
+            segmented(index_of(&RateMode::ALL, encoding.rate).unwrap_or(0))
+                .segments(RateMode::ALL.map(animator_export::rate_label))
                 .control_size(ControlSize::Small)
                 .on_select(|animator: &mut Animator, chosen: usize| {
-                    tune(animator, |encoding| encoding.rate = RATES[chosen].0);
+                    tune(animator, |encoding| encoding.rate = RateMode::ALL[chosen]);
                 })
                 .grow(1.0),
         );
@@ -348,12 +348,12 @@ fn video(exporting: &Exporting) -> impl View {
     .fill_width()
 }
 
-fn choices<T: Copy + PartialEq>(
-    table: &[(T, &str)],
-    chosen: T,
-    label: impl Fn(&T) -> Label,
-) -> Combo {
-    combo(position(table, chosen)).options(table.iter().map(|(value, _)| label(value)))
+fn index_of<T: PartialEq>(values: &[T], value: T) -> Option<usize> {
+    values.iter().position(|candidate| *candidate == value)
+}
+
+fn choices<T: Copy + PartialEq>(values: &[T], chosen: T, label: impl Fn(T) -> Label) -> Combo {
+    combo(index_of(values, chosen)).options(values.iter().map(|value| label(*value)))
 }
 
 fn quality(level: u8) -> impl View {

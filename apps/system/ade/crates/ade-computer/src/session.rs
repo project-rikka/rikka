@@ -1,4 +1,4 @@
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use rikka_capture::{Screen, ScreenWindow};
 use rikka_watch::{Reach, Watches};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rikka_worker::{saturating_timespec, wait_readable};
+use rustix::event::{PollFd, PollFlags, poll};
 use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open};
 
 use crate::bus::MachineBus;
@@ -166,7 +167,7 @@ impl Compositor {
     }
 
     fn wait_for(&self, watch: &Watches, timeout: Duration) -> Result<bool> {
-        let timeout = timespec(timeout);
+        let timeout = saturating_timespec(timeout);
         let mut fds = [
             PollFd::new(&self.pidfd, PollFlags::IN),
             PollFd::new(watch, PollFlags::IN),
@@ -204,11 +205,5 @@ impl Drop for Compositor {
 }
 
 fn exited_within(pidfd: &OwnedFd, timeout: Duration) -> bool {
-    let timeout = timespec(timeout);
-    let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
-    matches!(poll(&mut fds, Some(&timeout)), Ok(1))
-}
-
-fn timespec(timeout: Duration) -> Timespec {
-    Timespec::try_from(timeout).expect("timeout should fit in a timespec")
+    wait_readable(pidfd.as_fd(), Some(Instant::now() + timeout)).unwrap_or(false)
 }

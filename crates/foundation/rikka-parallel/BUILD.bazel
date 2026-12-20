@@ -2,11 +2,13 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "rikka-parallel",
+    cranelift = False,
     visibility = [
         "//visibility:public",
     ],
     deps = [
         "//crates/foundation/rikka-sync",
+        "@crates//:tracing",
     ],
 )
 

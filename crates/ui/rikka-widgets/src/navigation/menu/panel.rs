@@ -7,7 +7,7 @@ use rikka_types::{Point, Rect, RoundedRect, Size};
 use rikka_ui::motion::indicator::{self, Indicator};
 use rikka_ui::scroll::bar::{self, Scroll};
 use rikka_ui::text::{Label, TextRun};
-use rikka_ui::{Axis, Event, PaintCtx, Quad, ScrollSource, measure_text, motion};
+use rikka_ui::{Axis, Event, PaintCtx, Quad, ScrollSource, motion};
 
 use crate::control::ControlSize;
 use crate::navigation::menu::slider::{MenuSlider, TRACK_WIDTH};
@@ -35,15 +35,23 @@ const AIM_PATIENCE: Duration = Duration::from_millis(400);
 pub(crate) struct Panel<'a> {
     pub(crate) items: &'a [MenuItem],
     pub(crate) size: ControlSize,
-    pub(crate) header: Option<f32>,
+    header: Option<f32>,
+    content: f32,
 }
 
 impl<'a> Panel<'a> {
     pub(crate) fn new(items: &'a [MenuItem], size: ControlSize) -> Self {
+        Self::headed(items, size, None)
+    }
+
+    pub(crate) fn headed(items: &'a [MenuItem], size: ControlSize, header: Option<f32>) -> Self {
+        let row = size.height() * ROW_HEIGHT;
+        let content = items.iter().map(|item| item.height(row)).sum::<f32>() + PADDING * 2.0;
         Self {
             items,
             size,
-            header: None,
+            header,
+            content,
         }
     }
 
@@ -62,8 +70,7 @@ impl<'a> Panel<'a> {
     }
 
     fn rows_height(&self) -> f32 {
-        let row = self.row_height();
-        self.items.iter().map(|item| item.height(row)).sum::<f32>() + PADDING * 2.0
+        self.content
     }
 
     pub(crate) fn rows(&self, bounds: Rect) -> Rect {
@@ -107,17 +114,15 @@ impl<'a> Panel<'a> {
             .iter()
             .filter(|item| item.kind != Kind::Separator)
         {
-            let label = TextRun::new(item.label.clone(), font_size).no_wrap();
-            let mut needed = measure_text(&label, None).width;
+            let measured = item.measured(font_size);
+            let mut needed = measured.label;
             if item.opens() {
                 needed += font_size + inset;
             } else if item.slider.is_some() {
                 needed += TRACK_WIDTH + inset;
-            } else if let Some(shortcut) = &item.shortcut {
-                let run = TextRun::new(shortcut.clone(), font_size).no_wrap();
-                let width = measure_text(&run, None).width;
-                trailing = trailing.max(width);
-                needed += width + inset;
+            } else if item.shortcut.is_some() {
+                trailing = trailing.max(measured.shortcut);
+                needed += measured.shortcut + inset;
             }
             widest = widest.max(needed);
         }
@@ -206,8 +211,7 @@ impl<'a> Panel<'a> {
         }
         let font_size = self.size.font_size(theme);
         let span = self.label_span(item, row, self.gutters(), font_size);
-        let run = TextRun::new(item.label.clone(), font_size).no_wrap();
-        (measure_text(&run, None).width > span.width).then(|| (item.label.clone(), shown))
+        (item.measured(font_size).label > span.width).then(|| (item.label.clone(), shown))
     }
 
     pub(crate) fn command_at(&self, bounds: Rect, offset: f32, y: f32) -> Option<usize> {

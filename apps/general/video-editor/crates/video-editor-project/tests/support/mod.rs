@@ -76,7 +76,11 @@ pub(crate) fn clip(project: &Project, id: ClipId) -> &Clip {
 }
 
 pub(crate) fn clips_on(project: &Project, layer: usize) -> Vec<&Clip> {
-    project.layers()[layer].clips().iter().collect()
+    project.layers()[layer]
+        .clips()
+        .iter()
+        .map(|clip| &**clip)
+        .collect()
 }
 
 pub(crate) fn redrawn(project: &Project, id: ClipId, appearance: Appearance, at: i64) -> Project {

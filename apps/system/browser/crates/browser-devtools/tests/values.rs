@@ -4,10 +4,10 @@ use browser_devtools::{
 };
 use serde_json::json;
 
-fn event(kind: &str, array: serde_json::Value) -> ActorEvent {
+fn event(kind: &'static str, array: serde_json::Value) -> ActorEvent {
     ActorEvent {
         actor: ActorId::from("target1"),
-        kind: kind.into(),
+        kind,
         packet: json!({ "from": "target1", "type": kind, "array": array }),
     }
 }

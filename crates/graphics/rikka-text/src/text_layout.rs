@@ -11,7 +11,7 @@ use crate::layout_row::LayoutRow;
 use crate::rows::{LineStart, Rows};
 use crate::shaped::Shaped;
 use crate::shaping::LayoutRequest;
-use crate::text::Text;
+use rikka_types::Text;
 
 pub(crate) const SLACK: f32 = 1.0;
 

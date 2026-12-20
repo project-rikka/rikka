@@ -169,13 +169,27 @@ impl Leaf {
     }
 
     fn measure(&mut self, limit: Option<f32>) -> (Size, Option<Arc<TextLayout>>) {
+        let key = limit.map(f32::to_bits);
         let (run, inset) = match &self.spec {
             MeasureSpec::Fixed(size) => return (*size, None),
             MeasureSpec::Shrinkable { natural, .. } => return (*natural, None),
-            MeasureSpec::Document(document) => return (document.size_at(limit), None),
+            MeasureSpec::Document(document) => {
+                if let Some(hit) = self.sizes.iter().find(|measured| measured.key == key) {
+                    return (hit.size, None);
+                }
+                let size = document.size_at(limit);
+                remember(
+                    &mut self.sizes,
+                    Measured {
+                        key,
+                        size,
+                        laid: None,
+                    },
+                );
+                return (size, None);
+            }
             MeasureSpec::Text { run, inset, .. } => (run, *inset),
         };
-        let key = limit.map(f32::to_bits);
         if let Some(hit) = self.sizes.iter().find(|measured| measured.key == key) {
             return (hit.size, hit.laid.clone());
         }

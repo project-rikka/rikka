@@ -70,6 +70,7 @@ pub(super) struct FxScratch {
     pub(super) stale_regions: Vec<StaleRegion>,
     pub(super) writes: Vec<Rect>,
     pub(super) turned: Vec<Rect>,
+    pub(super) passes: Vec<BackdropPass>,
 }
 
 pub(crate) struct FxExecutor {

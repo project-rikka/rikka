@@ -31,6 +31,7 @@ import java.util.Set;
 
 @SuppressWarnings("restricted")
 final class Native {
+    private static final long NUL_TERMINATED = -1L;
     static final Linker LINKER = Linker.nativeLinker();
     static final SymbolLookup LIBRARY = lookup();
     static final StructLayout STR =
@@ -526,6 +527,9 @@ final class Native {
 
     static String read(MemorySegment str) {
         long length = str.get(JAVA_LONG, ADDRESS.byteSize());
+        if (length == NUL_TERMINATED) {
+            return str.get(ADDRESS, 0).reinterpret(Long.MAX_VALUE).getString(0);
+        }
         if (length == 0) {
             return "";
         }

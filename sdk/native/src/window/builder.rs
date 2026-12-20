@@ -8,7 +8,6 @@ use crate::ffi;
 use crate::handlers::{Callback, action, fixed_flag};
 use crate::window::{self, Model};
 
-/// A window's description; a clone describes the same window, sharing its callbacks.
 #[derive(Clone, Debug)]
 pub(crate) struct WindowBuilder {
     view: Rc<Callback<ffi::ViewFn>>,

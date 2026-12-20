@@ -3,7 +3,7 @@ using System.IO;
 using Rikka;
 
 var viewer = new ImageViewer();
-var window = new WindowBuilder(viewer.Declare).SetTitle("Image Viewer").SetSize(720, 540);
+var window = new WindowBuilder(viewer.Declare).Title("Image Viewer").Size(720, 540);
 
 try
 {

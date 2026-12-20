@@ -12,13 +12,12 @@ use rikka_ui::{
 use crate::blocks::dismissible::flight::Flight;
 use crate::blocks::dismissible::swipe::{Release, Step, Swipe};
 use crate::blocks::flex::column_of;
-use crate::lasting::lasting;
 
 const OFFSET: &str = "offset";
 
 const REACH: &str = "reach";
 
-const SLIDE_OUT: Duration = lasting(motion::SLIDE_OUT);
+const SLIDE_OUT: Duration = motion::SLIDE_OUT.lasting();
 
 const SETTLING: DurationToken = DurationToken::Short1;
 
@@ -43,7 +42,7 @@ pub fn dismissible(child: impl View) -> Dismissible {
 
 impl Dismissible {
     pub const DEPARTURE: Duration = SLIDE_OUT
-        .saturating_add(lasting(motion::COLLAPSE))
+        .saturating_add(motion::COLLAPSE.lasting())
         .saturating_add(SETTLING.duration());
 
     pub fn dismissed(mut self, dismissed: bool) -> Self {

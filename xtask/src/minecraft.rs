@@ -3,8 +3,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use rikka_net::Bytes;
 use serde::{Deserialize, Serialize};
-use sha1::Sha1;
-use sha2::{Digest, Sha256};
+use sha1::{Digest as _, Sha1};
 
 use crate::{host, web};
 
@@ -163,9 +162,7 @@ impl Checksum<'_> {
     fn verify(&self, url: &str, bytes: &[u8]) -> Result<()> {
         let (expected, actual) = match self {
             Checksum::Sha1(expected) => (expected, rikka_types::hex::encode(Sha1::digest(bytes))),
-            Checksum::Sha256(expected) => {
-                (expected, rikka_types::hex::encode(Sha256::digest(bytes)))
-            }
+            Checksum::Sha256(expected) => (expected, host::sha256_hex(bytes)),
         };
         ensure!(
             expected.eq_ignore_ascii_case(&actual),
@@ -416,7 +413,7 @@ fn minecraft(requested: Option<&str>) -> Result<Minecraft> {
         asset_index: AssetIndex {
             id: index.id.clone(),
             url: index.url.clone(),
-            sha256: rikka_types::hex::encode(Sha256::digest(&index_bytes)),
+            sha256: host::sha256_hex(&index_bytes),
         },
         version: version.id,
     })
@@ -596,7 +593,7 @@ fn artifact(name: &str, path: String, url: &str, checksum: Checksum) -> Result<A
         name: name.to_owned(),
         path,
         url: url.to_owned(),
-        sha256: rikka_types::hex::encode(Sha256::digest(&bytes)),
+        sha256: host::sha256_hex(&bytes),
     })
 }
 

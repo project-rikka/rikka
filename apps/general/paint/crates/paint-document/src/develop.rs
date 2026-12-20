@@ -1,6 +1,6 @@
 use rikka_image::{ColorType, Image};
 use rikka_image_edit::{Imaging, Picture, Profile};
-use rikka_psd::{ChannelId, Compression, RgbaImage};
+use rikka_psd::{ChannelId, Compression, Rect, RgbaImage};
 
 use crate::error::{Error, Result};
 use crate::layer::{self, LayerId};
@@ -167,6 +167,22 @@ impl DevelopedLayer {
             self.linear,
             compression,
         )
+    }
+
+    pub(crate) fn patched_layer(
+        &self,
+        document: &rikka_psd::Document,
+        developed: &Picture,
+    ) -> Result<rikka_psd::Layer> {
+        let mut record = self.record.clone();
+        let Some(area) = developed.changed_area(&self.picture)? else {
+            return Ok(record);
+        };
+        let [left, top, across, down] = area;
+        let rgba = rgba_of(&developed.piece(area)?, self.linear)?;
+        let area = Rect::from_size(left as i32, top as i32, across, down);
+        document.patch_layer_rgba(&mut record, area, &rgba)?;
+        Ok(record)
     }
 }
 

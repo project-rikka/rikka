@@ -1,4 +1,4 @@
-use rikka_compositor_desktop::{Target, WindowId};
+use rikka_compositor_desktop::{Hit, Target, WindowId};
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_seat::Focus;
 use rikka_input::evdev::{BTN_LEFT, BTN_RIGHT};
@@ -12,7 +12,11 @@ use rikka_compositor_tiling::Edges;
 const DRAG_MODIFIER: Modifiers = Modifiers::LOGO;
 
 impl InputCtx<'_> {
-    pub(crate) fn pointing_at(&mut self, at: Point<f64, Logical>) -> Option<Focus> {
+    pub(crate) fn pointing_at(
+        &mut self,
+        at: Point<f64, Logical>,
+        hit: Option<Hit>,
+    ) -> Option<Focus> {
         if self.input.grabs.requests.is_active() {
             return None;
         }
@@ -20,7 +24,7 @@ impl InputCtx<'_> {
         if self.snap.snap_assist_covers(at) {
             return None;
         }
-        input_ref!(self).focus_at(at)
+        input_ref!(self).focus_in(hit, at)
     }
 }
 

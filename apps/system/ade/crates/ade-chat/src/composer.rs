@@ -43,11 +43,6 @@ const TALL: f32 = 420.0;
 
 const RISE: f32 = 8.0;
 
-const ARRIVAL: Curve = Curve::Tween {
-    easing: Easing::EmphasizedDecel,
-    duration: DurationToken::Short4,
-};
-
 const WRITING: usize = 1;
 
 const ASKING: usize = 0;
@@ -264,7 +259,7 @@ impl<'a, C: Chat> Composer<'a, C> {
                 jobs::view::<C>(jobs, watching).map(|jobs| motion::unfold(JOBS, jobs));
                 waiting::view::<C>(waiting);
                 body.fill_width()
-                    .transition((fade() + offset(0.0, RISE)).enter(ARRIVAL))
+                    .transition((fade() + offset(0.0, RISE)).enter(motion::ARRIVAL))
                     .keyed((BODY, showing));
             }
             .gap(Space::SNUG)
@@ -484,4 +479,15 @@ pub fn context_fill(filled: u64, model: &ModelInfo) -> Option<Flex> {
         .gap(Space::SNUG)
         .align_items(Align::Center),
     )
+}
+
+pub(crate) fn quiet_tool(symbol: MaterialSymbol, extent: f32) -> Button {
+    button(
+        icon(symbol)
+            .extent(Length::px(extent))
+            .color(palette().text_muted),
+    )
+    .icon_only()
+    .ghost()
+    .small()
 }

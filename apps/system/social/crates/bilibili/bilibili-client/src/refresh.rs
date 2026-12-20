@@ -2,7 +2,6 @@ use bilibili_api::sign::correspond_path;
 use bilibili_api::{Credentials, Error, Request, Result, refresh_csrf};
 use serde_json::Value;
 
-use crate::runtime::{now, now_millis};
 use crate::session::Session;
 
 impl Session {
@@ -22,7 +21,7 @@ impl Session {
             let data = self
                 .data(&Request::refresh_tokens(&tokens.access, &tokens.refresh))
                 .await?;
-            let mut renewed = Credentials::from_token_answer(&data, now())?;
+            let mut renewed = Credentials::from_token_answer(&data, rikka_types::unix_seconds())?;
             renewed.web_refresh = credentials.web_refresh.clone();
             self.replace(renewed);
             return Ok(());
@@ -33,7 +32,7 @@ impl Session {
         let timestamp = info
             .get("timestamp")
             .and_then(Value::as_u64)
-            .unwrap_or_else(now_millis);
+            .unwrap_or_else(rikka_types::unix_millis);
         let html = self
             .text(&Request::correspond(&correspond_path(timestamp)?))
             .await?;

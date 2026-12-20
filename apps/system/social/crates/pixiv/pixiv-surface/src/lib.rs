@@ -4,7 +4,6 @@ mod brand;
 mod browse;
 mod desk;
 mod feeds;
-mod format;
 mod hub;
 mod nav;
 mod pages;

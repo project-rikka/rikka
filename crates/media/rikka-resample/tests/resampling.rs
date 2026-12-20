@@ -80,6 +80,30 @@ fn downsampling_rejects_aliases() {
 }
 
 #[test]
+fn interleaved_channels_match_mono_conversions() {
+    let frames = 9_000;
+    for channels in [2u16, 3, 6] {
+        let planes: Vec<Vec<f32>> = (0..channels)
+            .map(|channel| sine(44100, 220.0 * f64::from(channel + 1), frames))
+            .collect();
+        let interleaved: Vec<f32> = (0..frames)
+            .flat_map(|frame| planes.iter().map(move |plane| plane[frame]))
+            .collect();
+        for quality in QUALITIES {
+            let mixed = convert(&interleaved, channels, 44100, 48000, quality);
+            let separate: Vec<Vec<f32>> = planes
+                .iter()
+                .map(|plane| convert(plane, 1, 44100, 48000, quality))
+                .collect();
+            let expected: Vec<f32> = (0..separate[0].len())
+                .flat_map(|frame| separate.iter().map(move |plane| plane[frame]))
+                .collect();
+            assert_eq!(mixed, expected, "{quality:?} with {channels} channels");
+        }
+    }
+}
+
+#[test]
 fn chunked_processing_matches_single_call() {
     let input = sine(44100, 440.0, 10_000);
     for quality in QUALITIES {

@@ -502,7 +502,7 @@ impl Animator {
                                 at = at.map(|(track, start)| (track, start + probe.length));
                             }
                             Err(error) => {
-                                let file = wording::file_name(&path);
+                                let file = rikka_format::display_file_name(&path);
                                 let rejection = Rejection::Unreadable(error.into());
                                 animator.notice = Some(wording::rejection(&file, &rejection));
                             }

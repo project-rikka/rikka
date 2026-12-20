@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -15,6 +16,17 @@ pub struct Host {
     #[serde(serialize_with = "pin_to_hex", deserialize_with = "pin_from_hex")]
     pub pin: Option<Pin>,
     pub used: u64,
+}
+
+impl Host {
+    /// The listing order: most recently used first, then by name.
+    #[must_use]
+    pub fn listing_order(&self, other: &Host) -> Ordering {
+        other
+            .used
+            .cmp(&self.used)
+            .then_with(|| self.name.cmp(&other.name))
+    }
 }
 
 fn pin_to_hex<S: Serializer>(pin: &Option<Pin>, serializer: S) -> Result<S::Ok, S::Error> {
@@ -126,7 +138,7 @@ impl Hosts {
     #[must_use]
     pub fn list(&self) -> Vec<&Host> {
         let mut listed: Vec<&Host> = self.hosts.iter().collect();
-        listed.sort_by(|a, b| b.used.cmp(&a.used).then_with(|| a.name.cmp(&b.name)));
+        listed.sort_by(|one, another| one.listing_order(another));
         listed
     }
 

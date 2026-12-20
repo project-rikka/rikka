@@ -620,7 +620,7 @@ where
             self.remove(&key);
         }
         if self.painter.is_some()
-            && let Some(compute) = SharedGpu::compute(Duration::ZERO)
+            && let Some(compute) = SharedGpu::published_compute()
             && let Err(error) = compute.wait_idle()
         {
             tracing::warn!("image worker panicked during shutdown: {error}");
@@ -632,7 +632,7 @@ where
 fn share_gpu(renderer: &Renderer) {
     #[cfg(unix)]
     SharedGpu::from_gpu(renderer.gpu()).publish();
-    if SharedGpu::compute(Duration::ZERO).is_some() {
+    if SharedGpu::published_compute().is_some() {
         return;
     }
     match renderer.gpu().compute() {

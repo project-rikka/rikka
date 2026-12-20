@@ -1,12 +1,10 @@
 use std::time::{Duration, Instant};
 
-use rikka_animation::{Curve, Presence, Spring};
+use rikka_animation::{Presence, tokens};
 use rikka_theme::Shadows;
 
 use super::stepper::Stepper;
 use crate::render::Shading;
-
-const SHOWING: Curve = Curve::Spring(Spring::DEFAULT_EFFECTS);
 
 #[derive(Debug, Default)]
 pub(crate) struct ShadowPresence {
@@ -56,7 +54,7 @@ impl ShadowPresence {
 
     fn step(&mut self, elapsed: Duration) {
         if let Some(presence) = &mut self.presence {
-            presence.advance(self.shown, SHOWING, elapsed);
+            presence.advance(self.shown, tokens::COLOR, elapsed);
         }
     }
 }

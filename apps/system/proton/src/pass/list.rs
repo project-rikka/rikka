@@ -44,8 +44,8 @@ pub(crate) fn toolbar(vault: &Pass) -> impl View {
         row! {
             search_field(vault.search())
                 .placeholder(tr!("proton.pass.search"))
-                .claims_focus(vault.seeking())
-                .on_blur(Pass::sought)
+                .claims_focus(vault.seeking.is_active())
+                .on_blur(|vault: &mut Pass| vault.seeking.end())
                 .control_size(ControlSize::Small)
                 .on_change(|vault: &mut Pass| vault.look())
                 .grow(1.0);

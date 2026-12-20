@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use rikka_types::Redacted;
+
 use crate::error::Error;
 use crate::security::Security;
 use crate::ssid::Ssid;
@@ -12,12 +14,23 @@ const QUOTE: char = '"';
 const WPA3_ONLY: u32 = 0x1;
 const WHAT: &str = "a shared network";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Invitation {
     pub ssid: Ssid,
     pub security: Security,
     pub passphrase: String,
     pub hidden: bool,
+}
+
+impl fmt::Debug for Invitation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Invitation")
+            .field("ssid", &self.ssid)
+            .field("security", &self.security)
+            .field("passphrase", &Redacted)
+            .field("hidden", &self.hidden)
+            .finish()
+    }
 }
 
 impl fmt::Display for Invitation {

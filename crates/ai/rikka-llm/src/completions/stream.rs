@@ -124,8 +124,8 @@ impl Assembler {
         }
 
         self.started = true;
-        self.id = text_of(chunk, "id");
-        self.model = text_of(chunk, "model");
+        self.id = text_of(chunk, "id").to_owned();
+        self.model = text_of(chunk, "model").to_owned();
 
         vec![Event::Start {
             id: self.id.clone(),
@@ -144,7 +144,7 @@ impl Assembler {
             self.detailed(delta);
         }
 
-        let text = text_of(delta, "content");
+        let text = text_of(delta, "content").to_owned();
         if !text.is_empty() {
             let split = match self.thinking.as_mut() {
                 Some(thinking) => thinking.split(&text),
@@ -214,8 +214,8 @@ impl Assembler {
 
     fn call(&mut self, call: &Value) -> Vec<Event> {
         let function = call.get("function").unwrap_or(&Value::Null);
-        let id = text_of(call, "id");
-        let name = text_of(function, "name");
+        let id = text_of(call, "id").to_owned();
+        let name = text_of(function, "name").to_owned();
         let known = (!id.is_empty())
             .then(|| self.calls.iter().position(|pending| pending.id == id))
             .flatten();

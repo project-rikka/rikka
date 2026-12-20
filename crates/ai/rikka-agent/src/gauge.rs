@@ -1,4 +1,7 @@
+use std::io;
+
 use rikka_llm::{Content, Message, Output, Request};
+use serde_json::Value;
 
 const BYTES_PER_TOKEN: u64 = 4;
 
@@ -36,7 +39,7 @@ fn guessed(messages: &[Message]) -> u64 {
             Content::Text(text) => estimate_tokens(text.as_str()),
             Content::Reasoning(reasoning) => estimate_tokens(reasoning.text()),
             Content::ToolUse(call) => {
-                estimate_tokens(call.name()) + estimate_tokens(&call.input().to_string())
+                estimate_tokens(call.name()) + estimate_json_tokens(call.input())
             }
             Content::ToolResult(result) => result
                 .output()
@@ -66,7 +69,7 @@ fn framing(request: &Request) -> u64 {
         .map(|tool| {
             estimate_tokens(tool.name())
                 + estimate_tokens(tool.description())
-                + estimate_tokens(&tool.schema().to_string())
+                + estimate_json_tokens(tool.schema())
         })
         .sum();
     system + tools
@@ -74,4 +77,25 @@ fn framing(request: &Request) -> u64 {
 
 fn estimate_tokens(text: &str) -> u64 {
     (text.len() as u64).div_ceil(BYTES_PER_TOKEN)
+}
+
+fn estimate_json_tokens(value: &Value) -> u64 {
+    let mut length = Length(0);
+    match serde_json::to_writer(&mut length, value) {
+        Ok(()) => length.0.div_ceil(BYTES_PER_TOKEN),
+        Err(error) => unreachable!("a JSON value always serializes: {error}"),
+    }
+}
+
+struct Length(u64);
+
+impl io::Write for Length {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }

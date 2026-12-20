@@ -205,6 +205,20 @@ impl Layer {
         Ok(())
     }
 
+    /// Writes `plane` over `area` (in channel pixels) of an existing channel, re-encoding only
+    /// what [`Encoded::patched`](crate::Encoded::patched) must.
+    pub fn patch_channel(&mut self, id: ChannelId, area: Rect, plane: &Plane) -> Result<()> {
+        let bounds = self.channel_bounds(id);
+        let Some(channel) = self.channels.iter_mut().find(|channel| channel.id == id) else {
+            return Err(Error::Planes("the layer has no such channel to patch"));
+        };
+        channel.data =
+            channel
+                .data
+                .patched(bounds.width(), bounds.height(), plane.depth(), area, plane)?;
+        Ok(())
+    }
+
     pub fn put_channel(&mut self, channel: Channel) {
         match self
             .channels

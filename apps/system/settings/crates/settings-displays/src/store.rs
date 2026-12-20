@@ -1,6 +1,7 @@
+use futures_util::Stream;
 use rikka_seam::SeamClient;
 use rikka_settings::Result;
-use rikka_settings::seam::Settings;
+use rikka_settings::seam::{Announcement, Settings};
 use rikka_settings::session::displays::{
     self, ADAPTIVE_SYNC, AdaptiveSync, CONNECTED, ENABLED, HDR, MODE, MODES, Mode, NAME, POSITION,
     Position, SCALE, SDR_BRIGHTNESS, SDR_BRIGHTNESS_DEFAULT, TRANSFORM,
@@ -19,6 +20,11 @@ impl Store {
 
     pub fn adopt(seam: SeamClient) -> Result<Self> {
         Settings::adopt_with_seam(Self::DOMAIN, seam).map(|settings| Self { settings })
+    }
+
+    #[must_use]
+    pub fn changes(&self) -> Option<impl Stream<Item = Announcement> + Send + 'static> {
+        self.settings.changes()
     }
 
     pub fn monitors(&self) -> Vec<Monitor> {

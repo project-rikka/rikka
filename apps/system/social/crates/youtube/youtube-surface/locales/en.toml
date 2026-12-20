@@ -117,11 +117,6 @@ undo = "Undo"
 [youtube.downloads]
 title = "Downloads"
 empty = "Videos you download appear here"
-open-folder = "Open folder"
-preparing = "Preparing…"
-cancelled = "Cancelled"
-cancel = "Cancel"
-play = "Play"
 started = "Downloading “{title}”"
 saved = "Saved “{title}”"
 

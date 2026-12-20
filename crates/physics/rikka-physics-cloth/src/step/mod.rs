@@ -203,7 +203,8 @@ impl Cloth {
                     batch.write(&figure.hands, 0, bytemuck::cast_slice(&hands));
                 }
             }
-            let inertia_context =
+            let mut boundary_joints = Vec::with_capacity(current.len());
+            let mut inertia_context =
                 |figure: &mut Figure, from: &[Joint], to: &[Joint], warming: Option<[f32; 2]>| {
                     let Figure {
                         topology,
@@ -230,9 +231,9 @@ impl Cloth {
                     let mut planes = Vec::new();
                     for boundary in 0..=epochs {
                         let share = boundary as f32 / epochs as f32;
-                        let blended = blend(from, to, share);
-                        palettes.extend(blended.iter().map(Joint::matrix));
-                        place(colliders, &blended, &mut placed, &mut planes);
+                        blend_into(from, to, share, &mut boundary_joints);
+                        palettes.extend(boundary_joints.iter().map(Joint::matrix));
+                        place(colliders, &boundary_joints, &mut placed, &mut planes);
                     }
                     StepPlan {
                         figure: id,
@@ -269,12 +270,15 @@ impl Cloth {
                 if rounds.len() < warm {
                     rounds.resize_with(warm, Vec::new);
                 }
+                let share = |at: usize| (at as f32 / blended as f32).min(1.0);
+                let mut from = Vec::with_capacity(current.len());
+                let mut to = Vec::with_capacity(current.len());
+                blend_into(&bind, &current, share(0), &mut from);
                 for (step, round) in rounds.iter_mut().enumerate().take(warm) {
-                    let share = |at: usize| (at as f32 / blended as f32).min(1.0);
-                    let from: Vec<Joint> = blend(&bind, &current, share(step));
-                    let to: Vec<Joint> = blend(&bind, &current, share(step + 1));
+                    blend_into(&bind, &current, share(step + 1), &mut to);
                     let warming = [share(step), share(step + 1)];
                     round.push(inertia_context(figure, &from, &to, Some(warming)));
+                    std::mem::swap(&mut from, &mut to);
                 }
                 figure.motion.joints = Some(current.clone());
             }
@@ -354,11 +358,13 @@ fn joints(slots: &[NodeId], inverse_rest: &[Mat4], posture: &Posture) -> Vec<Joi
         .collect()
 }
 
-fn blend(from: &[Joint], to: &[Joint], share: f32) -> Vec<Joint> {
-    from.iter()
-        .zip(to)
-        .map(|(start, end)| start.lerp(end, share))
-        .collect()
+fn blend_into(from: &[Joint], to: &[Joint], share: f32, blended: &mut Vec<Joint>) {
+    blended.clear();
+    blended.extend(
+        from.iter()
+            .zip(to)
+            .map(|(start, end)| start.lerp(end, share)),
+    );
 }
 
 fn start(batch: &mut Batch, figure: &Figure, transform: Mat4) {

@@ -16,7 +16,9 @@ pub enum VideoCodec {
 }
 
 impl VideoCodec {
-    pub(crate) const fn stream_name(self) -> &'static str {
+    /// The FFmpeg stream name, also the stable stored name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             VideoCodec::H264 => "h264",
             VideoCodec::Hevc => "hevc",

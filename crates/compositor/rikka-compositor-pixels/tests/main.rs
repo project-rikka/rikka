@@ -1,6 +1,6 @@
 use rikka_compositor_geometry::{Buffer, Rect, Size};
 use rikka_compositor_pixels::{
-    Channels, Readout, area_to_rgba, damaged_rects, write_deep_rows, write_rows,
+    Channels, Error, Readout, area_to_rgba, damaged_rects, write_deep_rows, write_rows,
 };
 use rikka_compositor_types::Fourcc;
 
@@ -80,6 +80,45 @@ fn texels_become_rgba() {
 }
 
 #[test]
+fn wide_rows_match_single_texels() {
+    let every_word = || (0..=u16::MAX).map(|word| word.wrapping_mul(40503));
+    let bytes: Vec<u8> = (0..4099u32)
+        .flat_map(|step| (step.wrapping_mul(2_654_435_761)).to_le_bytes())
+        .collect();
+    let tens: Vec<u8> = (0..1027u32)
+        .flat_map(|step| ten(step % 1024, 1023 - step % 1024, step * 7 % 1024, step % 4))
+        .collect();
+    let halves: Vec<u8> = every_word()
+        .flat_map(|word| [word, word.rotate_left(5), !word, word.rotate_right(3)])
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let shorts: Vec<u8> = every_word().flat_map(u16::to_le_bytes).collect();
+    let cases: [(Fourcc, &[u8], usize); 11] = [
+        (Fourcc::ABGR8888, &bytes, 4),
+        (Fourcc::XBGR8888, &bytes, 4),
+        (Fourcc::ARGB8888, &bytes, 4),
+        (Fourcc::XRGB8888, &bytes, 4),
+        (Fourcc::ABGR2101010, &tens, 4),
+        (Fourcc::XBGR2101010, &tens, 4),
+        (Fourcc::ARGB2101010, &tens, 4),
+        (Fourcc::XRGB2101010, &tens, 4),
+        (Fourcc::ABGR16161616F, &halves, 8),
+        (Fourcc::XBGR16161616F, &halves, 8),
+        (Fourcc::RGB565, &shorts, 2),
+    ];
+    for (format, row, texel_bytes) in cases {
+        let width = (row.len() / texel_bytes) as i32;
+        let converted =
+            area_to_rgba(row, format, row.len(), rect(0, 0, width, 1)).expect("whole row");
+        let expected: Vec<u8> = row
+            .chunks_exact(texel_bytes)
+            .flat_map(|texel| one(format, texel))
+            .collect();
+        assert!(converted == expected, "{format:?}");
+    }
+}
+
+#[test]
 fn areas_read_through_the_stride() {
     let stride = 20;
     let mut pixels = vec![0u8; stride * 3];
@@ -89,12 +128,12 @@ fn areas_read_through_the_stride() {
     }
     assert_eq!(
         area_to_rgba(&pixels, Fourcc::ARGB8888, stride, rect(2, 1, 2, 2)),
-        Some(vec![7, 1, 2, 9, 7, 1, 3, 9, 7, 2, 2, 9, 7, 2, 3, 9])
+        Ok(vec![7, 1, 2, 9, 7, 1, 3, 9, 7, 2, 2, 9, 7, 2, 3, 9])
     );
     for refused in [rect(4, 0, 2, 1), rect(0, 2, 1, 2), rect(-1, 0, 1, 1)] {
         assert_eq!(
             area_to_rgba(&pixels, Fourcc::ARGB8888, stride, refused),
-            None,
+            Err(Error::OutOfBounds),
             "{refused:?}"
         );
     }

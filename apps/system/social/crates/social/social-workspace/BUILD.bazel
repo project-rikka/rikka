@@ -9,7 +9,6 @@ rikka_library(
         "//apps/system/social/crates/social/social-kit",
         "//crates/foundation/rikka-file-format",
         "@crates//:serde",
-        "@crates//:tracing",
     ],
 )
 

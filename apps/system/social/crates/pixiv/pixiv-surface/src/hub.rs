@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
 
-use pixiv_account::{Enrollment, Family, SavedAccount};
+use pixiv_account::{Family, SavedAccount, Signing};
 use pixiv_api::{CommentId, Me, Rating, Stamp, Subject, Tag, UserId, Visibility};
 use pixiv_client::Client;
 use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Navigation, Opener};
+use social_surface::{Navigation, Opener, Toast, views};
 
 use crate::feeds::Feeds;
 use crate::nav::Route;
@@ -15,7 +14,6 @@ use crate::preferences::Preferences;
 
 const OUTSIDE: &str = "a pixiv view handler runs inside its view's scope";
 const ALERTS_KEPT: usize = 200;
-const TOAST_TIME: Duration = Duration::from_secs(4);
 const WIDE: f32 = 1100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,12 +21,6 @@ pub(crate) enum Stage {
     SignIn,
     Connecting,
     Desk,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Toast {
-    pub(crate) message: String,
-    pub(crate) serial: u64,
 }
 
 pub(crate) struct Linked {
@@ -68,20 +60,6 @@ pub(crate) struct Composer {
     pub(crate) replying: Tracked<Option<Replying>>,
     pub(crate) sending: Tracked<bool>,
     pub(crate) stamps: Tracked<bool>,
-}
-
-#[derive(State)]
-pub(crate) struct Signing {
-    pub(crate) open: Tracked<bool>,
-    pub(crate) error: Tracked<Option<String>>,
-    pub(crate) verifying: Tracked<bool>,
-    #[untracked]
-    pub(crate) enrollment: Option<Enrollment>,
-    pub(crate) shown: Revision,
-    #[untracked]
-    pub(crate) attempt: u64,
-    #[untracked]
-    pub(crate) checking: bool,
 }
 
 #[derive(State)]
@@ -133,15 +111,7 @@ impl PixivView {
                 stamps: Tracked::new(false),
             },
             viewer: crate::viewer::Viewer::new(),
-            signing: Signing {
-                open: Tracked::new(false),
-                error: Tracked::new(None),
-                verifying: Tracked::new(false),
-                enrollment: None,
-                shown: Revision::new(),
-                attempt: 0,
-                checking: false,
-            },
+            signing: Signing::new(),
         }
     }
 
@@ -172,8 +142,6 @@ pub(crate) struct Pixiv {
     #[untracked]
     pub(crate) preferences: Preferences,
     pub(crate) chosen: Revision,
-    #[untracked]
-    serial: u64,
 }
 
 impl Pixiv {
@@ -192,7 +160,6 @@ impl Pixiv {
             alerted: Revision::new(),
             preferences,
             chosen: Revision::new(),
-            serial: 0,
         }
     }
 
@@ -201,23 +168,19 @@ impl Pixiv {
     }
 
     pub(crate) fn ensure_view(&mut self, id: ViewId, account: Option<String>) -> bool {
-        let known = self.views.contains_key(&id);
-        if !known {
-            self.views.insert(id, PixivView::new(account));
-        }
-        known
+        views::ensure(&mut self.views, id, || PixivView::new(account))
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub(crate) fn here(&self) -> &PixivView {
-        self.views.get(&Pixiv::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut PixivView {
-        self.views.get_mut(&Pixiv::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn linked(&self, key: &str) -> Option<&Linked> {
@@ -263,11 +226,7 @@ impl Pixiv {
     }
 
     pub(crate) fn views_of(&self, key: &str) -> Vec<ViewId> {
-        self.views
-            .iter()
-            .filter(|(_, view)| view.current.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-            .collect()
+        views::of_account(&self.views, key, |view| view.current.as_deref())
     }
 
     pub(crate) fn stage(&self) -> Stage {
@@ -320,21 +279,8 @@ impl Pixiv {
     }
 
     pub(crate) fn show_toast(&mut self, message: impl Into<String>) {
-        self.serial += 1;
-        let serial = self.serial;
-        self.here_mut().toast.set(Some(Toast {
-            message: message.into(),
-            serial,
-        }));
-        after_keyed("pixiv-toast", TOAST_TIME, move |pixiv: &mut Pixiv| {
-            let view = pixiv.here_mut();
-            if view
-                .toast
-                .as_ref()
-                .is_some_and(|toast| toast.serial == serial)
-            {
-                view.toast.set(None);
-            }
+        social_surface::toast::show(self, "pixiv-toast", message, |pixiv| {
+            &mut pixiv.here_mut().toast
         });
     }
 
@@ -388,14 +334,5 @@ impl std::fmt::Debug for Search {
 impl std::fmt::Debug for Composer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_struct("Composer").finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for Signing {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Signing")
-            .field("open", &*self.open)
-            .finish_non_exhaustive()
     }
 }

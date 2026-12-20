@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use rikka_file_format::JsonFormat;
@@ -53,7 +54,17 @@ impl Runners {
 
     #[must_use]
     pub fn find(&self, name: &str) -> Option<Runner> {
-        self.list().into_iter().find(|runner| runner.name == name)
+        let single = Path::new(name)
+            .file_name()
+            .is_some_and(|file| file == OsStr::new(name));
+        if !single || name.starts_with('.') {
+            return None;
+        }
+        read(&self.root.join(name), Origin::Managed).or_else(|| {
+            self.steam
+                .iter()
+                .find_map(|folder| read(&folder.join(name), Origin::Steam))
+        })
     }
 
     pub async fn install(

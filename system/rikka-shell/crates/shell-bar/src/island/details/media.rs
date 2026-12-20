@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use rikka_format::format_duration;
 use rikka_mpris::{Control, Player, Track};
 use rikka_theme::Corner;
 use rikka_ui::{
@@ -8,7 +9,6 @@ use rikka_ui::{
 use rikka_widgets::{ControlSize, button, column, icon, row, slider};
 use shell_feeds::{cover, waveform};
 
-use crate::island::clock::span;
 use crate::island::cover_transition::{CoverFrame, CoverTarget};
 use crate::island::live;
 use crate::island::state::Island;
@@ -61,13 +61,13 @@ fn timeline(player: &Player, length: Duration, island: &Island) -> impl View {
     let at = island.position(player).min(length);
     let fraction = at.as_secs_f32() / length.as_secs_f32();
     row! {
-        text(span(at)).caption().muted().no_wrap();
+        text(format_duration(at)).caption().muted().no_wrap();
         slider(fraction)
             .control_size(ControlSize::Small)
             .enabled(player.abilities.seek)
             .on_commit(|island: &mut Island, at: f32| island.seek(at))
             .grow(1.0);
-        text(format!("-{}", span(length.saturating_sub(at)))).caption().muted().no_wrap();
+        text(format!("-{}", format_duration(length.saturating_sub(at)))).caption().muted().no_wrap();
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)

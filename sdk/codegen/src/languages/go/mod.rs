@@ -139,6 +139,26 @@ fn validate(spelling: &Spelling) -> std::result::Result<(), Diagnostic> {
         unique(members, |name| {
             format!("this becomes the Go method `{name}`, which another member also does")
         })?;
+        let receiver = receiver_name(spelling, class);
+        for member in &api[class].members {
+            let crate::model::Member::Method(method) = member else {
+                continue;
+            };
+            if let Some(param) = method
+                .signature
+                .params
+                .iter()
+                .find(|param| unexported(&param.name) == receiver)
+            {
+                return Err(Diagnostic::new(
+                    param.span,
+                    format!(
+                        "this becomes the Go parameter `{receiver}`, which is the receiver of `{}`",
+                        spelling.class(class)
+                    ),
+                ));
+            }
+        }
     }
     Ok(())
 }

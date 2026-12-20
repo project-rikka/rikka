@@ -5,13 +5,14 @@ mod panel;
 mod pick;
 mod slider;
 
+use std::cell::Cell;
 use std::ops::RangeInclusive;
 
 use rikka_types::{Key, Modifiers, Point, PointerButton, Rect};
-use rikka_ui::text::Label;
+use rikka_ui::text::{Label, TextRun};
 use rikka_ui::{
     Action, Behavior, Command, Element, Event, EventCtx, IconSource, IntoHandler, Layout, Length,
-    PaintCtx, Style, Styled, View, Widget, pop, send_command, theme,
+    PaintCtx, Style, Styled, View, Widget, measure_text, pop, send_command, theme,
 };
 
 use crate::control::ControlSize;
@@ -51,6 +52,14 @@ pub struct MenuItem {
     press: Action,
     command: Option<Command>,
     slider: Option<MenuSlider>,
+    measured: Cell<Option<Measured>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Measured {
+    font_size: f32,
+    label: f32,
+    shortcut: f32,
 }
 
 pub fn menu_item(label: impl Into<Label>) -> MenuItem {
@@ -66,6 +75,7 @@ pub fn menu_item(label: impl Into<Label>) -> MenuItem {
         press: Action::default(),
         command: None,
         slider: None,
+        measured: Cell::new(None),
     }
 }
 
@@ -93,6 +103,7 @@ pub fn menu_separator() -> MenuItem {
 impl MenuItem {
     pub fn shortcut(mut self, shortcut: impl Into<Label>) -> Self {
         self.shortcut = Some(shortcut.into());
+        self.measured.set(None);
         self
     }
 
@@ -192,6 +203,26 @@ impl MenuItem {
         {
             ctx.act(&slider.change, (value,));
         }
+    }
+
+    fn measured(&self, font_size: f32) -> Measured {
+        if let Some(measured) = self
+            .measured
+            .get()
+            .filter(|measured| measured.font_size == font_size)
+        {
+            return measured;
+        }
+        let width = |text: &Label| {
+            measure_text(&TextRun::new(text.clone(), font_size).no_wrap(), None).width
+        };
+        let measured = Measured {
+            font_size,
+            label: width(&self.label),
+            shortcut: self.shortcut.as_ref().map_or(0.0, width),
+        };
+        self.measured.set(Some(measured));
+        measured
     }
 
     fn height(&self, row: f32) -> f32 {

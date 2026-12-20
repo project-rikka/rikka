@@ -17,7 +17,7 @@ use rikka_renderer::DmabufSpec;
 use rikka_renderer::{TextureId, Uploads};
 use rikka_types::Rect;
 use rikka_ui::{ImageSource, SourceKey, TextureResolver, VectorSource};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::resources::warn_video_unresolved;
 
@@ -37,10 +37,14 @@ const FAILED_SWEEP: Duration = Duration::from_secs(2);
 pub struct ImageCache {
     loader: ImageLoader,
     entries: FxHashMap<SourceKey, Entry>,
+    live: FxHashSet<SourceKey>,
+    visible: FxHashSet<SourceKey>,
+    seen: FxHashSet<SourceKey>,
+    watched: FxHashSet<SourceKey>,
+    hidden_bytes: usize,
     in_flight: Vec<SourceKey>,
     backlog: bool,
     tick: u64,
-    showing: u64,
     touched: bool,
     off_screen: usize,
     failures: usize,
@@ -57,7 +61,7 @@ struct Entry {
     bytes: usize,
     last_used: u64,
     shown: bool,
-    showing: u64,
+    counted: usize,
     asked: ColorScheme,
     follows_scheme: bool,
     stale: Option<Uploaded>,
@@ -66,6 +70,13 @@ struct Entry {
 impl Entry {
     fn is_evictable(&self) -> bool {
         !self.shown && self.bytes > 0 && matches!(self.state, State::Ready(_))
+    }
+
+    fn is_live(&self) -> bool {
+        matches!(
+            self.state,
+            State::Fed { .. } | State::Received { .. } | State::Handed { .. }
+        )
     }
 
     fn is_forsaken(&self, key: &SourceKey) -> bool {
@@ -206,10 +217,14 @@ impl ImageCache {
                 .with_budget(Budget::new(DEFAULT_DECODE_BUDGET))
                 .notifying(announce_arrival),
             entries: FxHashMap::default(),
+            live: FxHashSet::default(),
+            visible: FxHashSet::default(),
+            seen: FxHashSet::default(),
+            watched: FxHashSet::default(),
+            hidden_bytes: 0,
             in_flight: Vec::new(),
             backlog: false,
             tick: 0,
-            showing: 0,
             touched: false,
             off_screen,
             failures: 0,
@@ -227,24 +242,77 @@ impl ImageCache {
 
     pub fn shown<'a>(&mut self, drawn: impl Iterator<Item = &'a SourceKey>) {
         self.touched = false;
-        self.showing += 1;
-        let showing = self.showing;
-        for key in drawn {
-            if let Some(entry) = self.entries.get_mut(key) {
-                entry.showing = showing;
-            }
-        }
         let tick = self.tick;
         let now = Instant::now();
-        for entry in self.entries.values_mut() {
-            let shown = entry.showing == showing;
-            if shown || entry.shown {
-                entry.last_used = tick;
+        let mut seen = std::mem::take(&mut self.seen);
+        seen.clear();
+        for key in drawn {
+            if seen.contains(key) {
+                continue;
             }
-            if let (State::Failed { at }, true) = (&mut entry.state, entry.shown) {
+            let Some(entry) = self.entries.get_mut(key) else {
+                continue;
+            };
+            seen.insert(key.clone());
+            entry.last_used = tick;
+            match entry.shown {
+                true => {
+                    if let State::Failed { at } = &mut entry.state {
+                        *at = now;
+                    }
+                }
+                false => {
+                    entry.shown = true;
+                    self.refile(key);
+                }
+            }
+        }
+        let previous = std::mem::replace(&mut self.visible, seen);
+        for key in &previous {
+            if self.visible.contains(key) {
+                continue;
+            }
+            let Some(entry) = self.entries.get_mut(key) else {
+                continue;
+            };
+            entry.last_used = tick;
+            if let State::Failed { at } = &mut entry.state {
                 *at = now;
             }
-            entry.shown = shown;
+            entry.shown = false;
+            self.refile(key);
+        }
+        self.seen = previous;
+    }
+
+    fn refile(&mut self, key: &SourceKey) {
+        let Some(entry) = self.entries.get_mut(key) else {
+            return;
+        };
+        let counted = match entry.is_evictable() {
+            true => entry.bytes,
+            false => 0,
+        };
+        self.hidden_bytes = self.hidden_bytes - entry.counted + counted;
+        entry.counted = counted;
+        let live = entry.is_live();
+        let watched = !entry.shown && (live || key.holds_buffer());
+        file(&mut self.live, key, live);
+        file(&mut self.watched, key, watched);
+    }
+
+    fn take(&mut self, key: &SourceKey) -> Option<Entry> {
+        let entry = self.entries.remove(key)?;
+        self.hidden_bytes -= entry.counted;
+        self.live.remove(key);
+        self.visible.remove(key);
+        self.watched.remove(key);
+        Some(entry)
+    }
+
+    fn discard(&mut self, uploads: &Uploads, key: &SourceKey) {
+        if let Some(entry) = self.take(key) {
+            self.forget(uploads, entry);
         }
     }
 
@@ -266,7 +334,7 @@ impl ImageCache {
         self.advance(uploads, settled);
         self.release_imported(uploads);
         self.evict(uploads);
-        self.sweep();
+        self.sweep(uploads);
         self.tick += 1;
     }
 
@@ -346,9 +414,7 @@ impl ImageCache {
 
         self.in_flight = flying;
         for key in given_up {
-            if let Some(entry) = self.entries.remove(&key) {
-                self.forget(uploads, entry);
-            }
+            self.discard(uploads, &key);
         }
     }
 
@@ -358,7 +424,10 @@ impl ImageCache {
         settled: &mut Vec<SourceKey>,
         updated: &mut Vec<TextureId>,
     ) {
-        for (key, entry) in &mut self.entries {
+        for key in &self.live {
+            let Some(entry) = self.entries.get_mut(key) else {
+                continue;
+            };
             let State::Fed { feed, texture } = &mut entry.state else {
                 continue;
             };
@@ -419,7 +488,10 @@ impl ImageCache {
         settled: &mut Vec<SourceKey>,
         updated: &mut Vec<TextureId>,
     ) {
-        for (key, entry) in &mut self.entries {
+        for key in &self.live {
+            let Some(entry) = self.entries.get_mut(key) else {
+                continue;
+            };
             let State::Received { computed, texture } = &mut entry.state else {
                 continue;
             };
@@ -440,7 +512,10 @@ impl ImageCache {
         let reclaimer = uploads.reclaimer();
         let mut refused = Vec::new();
         let mut repainted = false;
-        for (key, entry) in &mut self.entries {
+        for key in &self.live {
+            let Some(entry) = self.entries.get_mut(key) else {
+                continue;
+            };
             let State::Handed {
                 imported,
                 textures,
@@ -527,21 +602,24 @@ impl ImageCache {
             }
             entry.state = State::Failed { at: Instant::now() };
             self.failures += 1;
+            self.refile(&key);
             settled.push(key);
         }
     }
 
     fn release_imported(&mut self, uploads: &Uploads) {
         let evicted: Vec<SourceKey> = self
-            .entries
+            .live
             .iter()
-            .filter(|(_, entry)| !entry.shown && matches!(entry.state, State::Handed { .. }))
-            .map(|(key, _)| key.clone())
+            .filter(|key| {
+                self.entries.get(*key).is_some_and(|entry| {
+                    !entry.shown && matches!(entry.state, State::Handed { .. })
+                })
+            })
+            .cloned()
             .collect();
         for key in evicted {
-            if let Some(entry) = self.entries.remove(&key) {
-                self.forget(uploads, entry);
-            }
+            self.discard(uploads, &key);
         }
     }
 
@@ -557,12 +635,7 @@ impl ImageCache {
     #[must_use]
     pub fn has_work(&self) -> bool {
         !self.in_flight.is_empty()
-            || self.entries.values().any(|entry| {
-                matches!(
-                    entry.state,
-                    State::Fed { .. } | State::Received { .. } | State::Handed { .. }
-                )
-            })
+            || !self.live.is_empty()
             || self.owes_eviction()
             || self.sweep_due()
     }
@@ -571,6 +644,10 @@ impl ImageCache {
         let uploads = uploads.as_ref();
         self.uploads = None;
         self.in_flight.clear();
+        self.live.clear();
+        self.visible.clear();
+        self.watched.clear();
+        self.hidden_bytes = 0;
         for (_, entry) in std::mem::take(&mut self.entries) {
             self.forget(uploads, entry);
         }
@@ -603,6 +680,7 @@ impl ImageCache {
             warn_video_unresolved();
             return None;
         }
+        let key = source.key();
         let ImageCache {
             loader,
             entries,
@@ -614,7 +692,7 @@ impl ImageCache {
             scheme,
             ..
         } = self;
-        let entry = match entries.entry(source.key()) {
+        let entry = match entries.entry(key.clone()) {
             MapEntry::Occupied(occupied) => occupied.into_mut(),
             MapEntry::Vacant(vacant) => {
                 let mut state = start(loader, source, *scheme);
@@ -639,7 +717,7 @@ impl ImageCache {
                     bytes,
                     last_used: *tick,
                     shown: false,
-                    showing: 0,
+                    counted: 0,
                     asked: *scheme,
                     follows_scheme: false,
                     stale: None,
@@ -647,7 +725,8 @@ impl ImageCache {
             }
         };
         entry.last_used = *tick;
-        *touched |= !entry.shown;
+        let revealed = !entry.shown;
+        *touched |= revealed;
         entry.shown = true;
         if entry.follows_scheme && entry.asked != *scheme && matches!(entry.state, State::Ready(_))
         {
@@ -657,9 +736,9 @@ impl ImageCache {
                 entry.stale = Some(texture);
             }
             entry.asked = *scheme;
-            in_flight.push(source.key());
+            in_flight.push(key.clone());
         }
-        match &mut entry.state {
+        let resolved = match &mut entry.state {
             State::Ready(texture) => Some(texture.id()),
             State::Fed { texture, .. } => texture.as_ref().map(|kept| kept.uploaded.id()),
             State::Received { texture, .. } => texture.as_ref().map(Uploaded::id),
@@ -669,24 +748,26 @@ impl ImageCache {
                 None
             }
             State::Loading(_) | State::Pending { .. } => entry.stale.as_ref().map(Uploaded::id),
+        };
+        if revealed {
+            self.visible.insert(key.clone());
+            self.refile(&key);
         }
+        resolved
     }
 
     fn evict(&mut self, uploads: &Uploads) {
         let forsaken: Vec<SourceKey> = self
-            .entries
+            .watched
             .iter()
-            .filter(|(key, entry)| entry.is_forsaken(key))
-            .map(|(key, _)| key.clone())
+            .filter(|key| self.is_forsaken(key))
+            .cloned()
             .collect();
         for key in forsaken {
-            if let Some(entry) = self.entries.remove(&key) {
-                self.forget(uploads, entry);
-            }
+            self.discard(uploads, &key);
         }
 
-        let mut imported = self.off_screen_bytes();
-        if imported <= self.off_screen {
+        if self.hidden_bytes <= self.off_screen {
             return;
         }
         let mut candidates: Vec<(u64, SourceKey)> = self
@@ -697,35 +778,21 @@ impl ImageCache {
             .collect();
         candidates.sort_unstable_by_key(|(last_used, _)| *last_used);
         for (_, key) in candidates {
-            if imported <= self.off_screen {
+            if self.hidden_bytes <= self.off_screen {
                 break;
             }
-            if let Some(entry) = self.entries.remove(&key) {
-                imported -= entry.bytes;
-                self.forget(uploads, entry);
-            }
+            self.discard(uploads, &key);
         }
     }
 
-    fn off_screen_bytes(&self) -> usize {
+    fn is_forsaken(&self, key: &SourceKey) -> bool {
         self.entries
-            .values()
-            .filter(|entry| entry.is_evictable())
-            .map(|entry| entry.bytes)
-            .sum()
+            .get(key)
+            .is_some_and(|entry| entry.is_forsaken(key))
     }
 
     fn owes_eviction(&self) -> bool {
-        let mut imported = 0;
-        for (key, entry) in &self.entries {
-            if entry.is_forsaken(key) {
-                return true;
-            }
-            if entry.is_evictable() {
-                imported += entry.bytes;
-            }
-        }
-        imported > self.off_screen
+        self.hidden_bytes > self.off_screen || self.watched.iter().any(|key| self.is_forsaken(key))
     }
 
     fn forget(&mut self, uploads: &Uploads, entry: Entry) {
@@ -754,20 +821,22 @@ impl ImageCache {
         }
     }
 
-    fn sweep(&mut self) {
+    fn sweep(&mut self, uploads: &Uploads) {
         if !self.sweep_due() {
             return;
         }
         self.swept = Instant::now();
-        let mut failures = self.failures;
-        self.entries.retain(|_, entry| match &entry.state {
-            State::Failed { at } if !entry.shown && at.elapsed() >= FAILED_TTL => {
-                failures -= 1;
-                false
-            }
-            _ => true,
-        });
-        self.failures = failures;
+        let expired: Vec<SourceKey> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| {
+                matches!(entry.state, State::Failed { at } if !entry.shown && at.elapsed() >= FAILED_TTL)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in expired {
+            self.discard(uploads, &key);
+        }
     }
 
     fn sweep_due(&self) -> bool {
@@ -858,6 +927,19 @@ fn upload_frame(
         took.refreshed = Some(target.id());
     }
     took
+}
+
+fn file(set: &mut FxHashSet<SourceKey>, key: &SourceKey, member: bool) {
+    match member {
+        true => {
+            if !set.contains(key) {
+                set.insert(key.clone());
+            }
+        }
+        false => {
+            set.remove(key);
+        }
+    }
 }
 
 fn pixel_bytes(image: &Image) -> usize {

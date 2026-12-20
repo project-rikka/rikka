@@ -90,7 +90,7 @@ fn stats(tweet: &Arc<Tweet>) -> Element {
     let entry = |count: u64, label: Label, kind: Option<Engagers>| -> Option<Element> {
         (count > 0).then(|| {
             let shown = row! {
-                text(format::grouped(count)).label().bold().tabular().odometer(Counting::Value(count as f64));
+                text(rikka_format::group_digits(&count.to_string())).label().bold().tabular().odometer(Counting::Value(count as f64));
                 text(label).label().muted();
             }
             .gap(Space::TIGHT);

@@ -1,6 +1,7 @@
 use rikka_app::Sender;
+use rikka_capture::Screen;
 use rikka_portal::Reply;
-use rikka_ui::{State, spawn_blocking};
+use rikka_ui::State;
 
 use crate::picker::APP_ID;
 use crate::picker::sources::{self, Listing, Preview, SourceEntry};
@@ -86,11 +87,17 @@ impl Picker {
     }
 
     pub(crate) fn load_sources(&mut self) {
-        let kinds = self.kinds.clone();
-        spawn_blocking(
-            move || sources::list(&kinds, APP_ID),
-            |picker: &mut Picker, listing: Listing| picker.apply_listing(listing),
-        );
+        let (kinds, sender) = (self.kinds.clone(), self.sender.clone());
+        let loading = std::thread::Builder::new()
+            .name("rikka-cast-sources".to_owned())
+            .spawn(move || {
+                load(&kinds, &sender);
+            });
+        if let Err(error) = loading {
+            self.apply_listing(Listing::failed(format!(
+                "cannot start listing sources: {error}"
+            )));
+        }
     }
 
     pub(crate) fn select_tab(&mut self, tab: usize) {
@@ -135,30 +142,6 @@ impl Picker {
         self.failure = listing.failure;
         self.monitors = listing.monitors;
         self.windows = listing.windows;
-
-        let sources: Vec<CastSource> = self
-            .monitors
-            .iter()
-            .chain(self.windows.iter())
-            .map(|entry| entry.source.clone())
-            .collect();
-        let sender = self.sender.clone();
-        let previews = std::thread::Builder::new()
-            .name("rikka-cast-preview".to_owned())
-            .spawn(move || {
-                for source in sources {
-                    let preview = sources::preview(&source);
-                    if sender
-                        .send(move |picker: &mut Picker| picker.set_preview(source, preview))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-            });
-        if let Err(error) = previews {
-            eprintln!("rikka-cast-picker: cannot load previews: {error}");
-        }
     }
 
     fn set_preview(&mut self, source: CastSource, preview: Option<Preview>) {
@@ -171,6 +154,30 @@ impl Picker {
             entry.preview = preview;
         }
     }
+}
+
+fn load(kinds: &[SourceKind], sender: &Sender<Picker>) -> Option<()> {
+    let mut screen = match Screen::connect() {
+        Ok(screen) => screen,
+        Err(error) => {
+            let listing = Listing::failed(error.to_string());
+            return sender
+                .send(move |picker: &mut Picker| picker.apply_listing(listing))
+                .ok();
+        }
+    };
+    let listing = sources::list(&screen, kinds, APP_ID);
+    let previewed: Vec<CastSource> = listing.sources().cloned().collect();
+    sender
+        .send(move |picker: &mut Picker| picker.apply_listing(listing))
+        .ok()?;
+    for source in previewed {
+        let preview = sources::preview(&mut screen, &source);
+        sender
+            .send(move |picker: &mut Picker| picker.set_preview(source, preview))
+            .ok()?;
+    }
+    Some(())
 }
 
 impl std::fmt::Debug for Picker {

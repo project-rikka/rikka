@@ -137,7 +137,7 @@ impl VideoLane {
         Err(last_error.unwrap_or_else(|| {
             Error::Unsupported(format!(
                 "no {} encoder is compiled into this FFmpeg",
-                target.codec.stream_name()
+                target.codec.name()
             ))
         }))
     }

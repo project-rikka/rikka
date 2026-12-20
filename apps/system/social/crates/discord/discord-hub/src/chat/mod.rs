@@ -21,7 +21,7 @@ use discord_voice::{Krisp, KrispState};
 use rikka_account_book::Accounts;
 use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Opener, Translations};
+use social_surface::{Opener, Translations, views};
 
 use crate::account::{LinkedAccount, Location, Navigation, Scope};
 use crate::channel_admin::ChannelAdmin;
@@ -270,23 +270,19 @@ impl Chat {
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub fn here(&self) -> &DiscordView {
-        self.views.get(&Chat::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut DiscordView {
-        self.views.get_mut(&Chat::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn views_of(&self, key: &str) -> Vec<ViewId> {
-        self.views
-            .iter()
-            .filter(|(_, view)| view.current.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-            .collect()
+        views::of_account(&self.views, key, |view| view.current.as_deref())
     }
 
     pub fn location(&self) -> Location {

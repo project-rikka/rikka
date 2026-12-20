@@ -28,10 +28,7 @@ pub(super) struct Finisher {
 impl Finisher {
     pub(super) fn run(mut self) {
         if panic::catch_unwind(AssertUnwindSafe(|| self.pieces())).is_err() {
-            for slot in &self.slots {
-                slot.get_or_init(|| Err(super::Failed));
-            }
-            self.progress.advance();
+            super::fail(&self.slots, &self.progress);
         }
     }
 

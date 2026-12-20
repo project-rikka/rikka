@@ -1,14 +1,13 @@
 use crate::abi::{Origin, Slot, SlotType};
+use crate::languages::projection::{Linker, SETTER, builder_name, chained};
 use crate::languages::{c, keywords};
 use crate::model::{
-    Api, Callback, Class, Configuration, DeclarationKind, Element, Id, Input, Member, Method,
-    Ownership, Paragraph, Primitive, Target, Value,
+    Api, Callback, Class, DeclarationKind, Element, Id, Input, Member, Primitive, Target, Value,
 };
 use crate::names::pascal;
 
 pub(crate) const ELEMENT: &str = "Element";
 pub(crate) const ERROR: &str = "Error";
-const SETTER: &str = "set_";
 const CONSTRUCTOR: &str = "from_";
 
 pub(crate) struct Spelling<'a> {
@@ -50,12 +49,7 @@ impl<'a> Spelling<'a> {
                 None => self.class(class),
                 Some(name) => self.ident(&format!("{CONSTRUCTOR}{name}")),
             },
-            Member::Method(method) => {
-                match (configures(owner, method), method.name.strip_prefix(SETTER)) {
-                    (true, Some(stripped)) => self.ident(stripped),
-                    _ => self.ident(&method.name),
-                }
-            }
+            Member::Method(method) => self.ident(builder_name(method, chained(owner, method))),
             Member::Property(property) => self.ident(&property.name),
             Member::Declaration(declaration) => self.ident(&declaration.name),
         }
@@ -127,8 +121,10 @@ impl<'a> Spelling<'a> {
             Input::Closure(_) => unreachable!("validated: callbacks receive no closures"),
         }
     }
+}
 
-    pub(crate) fn link(&self, target: Target) -> String {
+impl Linker for Spelling<'_> {
+    fn link(&self, target: Target) -> String {
         let api = self.api;
         let namespace = self.namespace();
         match target {
@@ -167,18 +163,9 @@ impl<'a> Spelling<'a> {
             Target::Function(id) => format!("{namespace}::{}()", self.ident(&api[id].name)),
         }
     }
+}
 
-    pub(crate) fn text(&self, paragraph: &Paragraph) -> String {
-        paragraph.render(&|target| self.link(target))
-    }
-
-    pub(crate) fn body(&self, paragraphs: &[Paragraph]) -> Vec<String> {
-        paragraphs
-            .iter()
-            .map(|paragraph| self.text(paragraph))
-            .collect()
-    }
-
+impl Spelling<'_> {
     pub(crate) fn trampoline(&self, callback: Id<Callback>) -> String {
         self.ident(&self.api[callback].name)
     }
@@ -186,11 +173,4 @@ impl<'a> Spelling<'a> {
     pub(crate) fn c_function(&self, origin: Origin) -> String {
         self.c.function(origin)
     }
-}
-
-pub(crate) fn configures(owner: &Class, method: &Method) -> bool {
-    owner.configuration == Configuration::Builder
-        && method.receiver == Ownership::Borrowed
-        && method.signature.returns.is_none()
-        && method.signature.throws.is_none()
 }

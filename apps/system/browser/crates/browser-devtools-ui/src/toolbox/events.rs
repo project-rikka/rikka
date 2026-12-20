@@ -13,7 +13,7 @@ impl Toolbox {
         let Some(base) = self.base.clone() else {
             return;
         };
-        match event.kind.as_str() {
+        match event.kind {
             "target-available-form" if event.actor == *base.watcher.actor() => {
                 if let Some(target) = event.packet.get("target").and_then(TargetForm::from_value) {
                     self.target_available(target);

@@ -210,7 +210,7 @@ fn stored(project: &Project, folder: Option<&Path>) -> Stored {
                 shown: layer.visible,
                 locked: layer.locked,
                 height: layer.height.map(Height::px),
-                clips: layer.clips.iter().map(stored_clip).collect(),
+                clips: layer.clips.iter().map(|clip| stored_clip(clip)).collect(),
             })
             .collect(),
         layer_height: project.layer_height.px(),
@@ -267,7 +267,7 @@ fn restored(stored: Stored, folder: &Path) -> Result<Project, String> {
             if !markers.is_empty() {
                 marked.push((layers.len(), restored.id, markers));
             }
-            layer.clips.push(restored);
+            layer.clips.push(Arc::new(restored));
         }
         layer.clips.sort_by_key(|clip| clip.start);
         if layer
@@ -311,7 +311,7 @@ fn restored(stored: Stored, folder: &Path) -> Result<Project, String> {
             height: stored.height,
         },
         fitted: stored.fitted,
-        media,
+        media: Arc::new(media),
         layers,
         layer_height: Height::new(stored.layer_height),
         marks: Marks {

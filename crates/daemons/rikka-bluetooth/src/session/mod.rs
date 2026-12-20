@@ -102,15 +102,13 @@ impl Bluez {
         let (action, device) = (request.action(), request.device().cloned());
         let prompts = Arc::clone(&self.prompts);
         let answering = report.clone();
+        let connection = self.connection.clone();
         let started = std::thread::Builder::new()
             .name("rikka-bluez-wait".to_owned())
             .spawn(move || {
-                let error = match zbus::block_on(Connection::system()) {
-                    Ok(connection) => act::perform(&connection, request)
-                        .err()
-                        .map(|error| error.to_string()),
-                    Err(error) => Some(error.to_string()),
-                };
+                let error = act::perform(&connection, request)
+                    .err()
+                    .map(|error| error.to_string());
                 prompts.withdraw();
                 answering.emit(Event::Answered {
                     action,

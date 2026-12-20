@@ -28,7 +28,7 @@ impl RowMut<'_> {
 impl Rows {
     pub(crate) fn new(threads: Threads) -> Rows {
         Rows {
-            parallel: Parallel::new("rikka-psd-render").threads(threads),
+            parallel: Parallel::new().threads(threads),
         }
     }
 

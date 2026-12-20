@@ -1,6 +1,6 @@
 use std::ops::Add;
 
-use rikka_animation::{Curve, DurationToken, Easing, Spring};
+use rikka_animation::{Curve, DurationToken, Easing};
 use rikka_types::{Point, Size};
 
 use crate::motion::{self, Wipe};
@@ -122,11 +122,6 @@ const ENTER: Curve = Curve::Tween {
     duration: DurationToken::Medium2,
 };
 
-const EXIT: Curve = Curve::Tween {
-    easing: Easing::EmphasizedAccel,
-    duration: DurationToken::Short3,
-};
-
 const AXIS_TRAVEL: f32 = 30.0;
 
 const DRIFT_TRAVEL: f32 = 8.0;
@@ -167,7 +162,7 @@ pub const fn fade() -> Transition {
 }
 
 pub const fn scale(from: f32) -> Transition {
-    symmetric(faded(1.0, from), ENTER, EXIT)
+    symmetric(faded(1.0, from), ENTER, motion::TURN_OUT)
 }
 
 pub const fn slide(edge: Edge) -> Transition {
@@ -193,8 +188,8 @@ pub const fn wipe(direction: Wipe) -> Transition {
             wipe: Some(direction),
             ..Pose::REST
         },
-        Curve::Spring(Spring::DEFAULT_SPATIAL),
-        EXIT,
+        motion::RESHAPE,
+        motion::TURN_OUT,
     )
 }
 
@@ -205,7 +200,7 @@ pub const fn offset(x: f32, y: f32) -> Transition {
             ..Pose::REST
         },
         ENTER,
-        EXIT,
+        motion::TURN_OUT,
     )
 }
 
@@ -229,11 +224,7 @@ pub const fn drift(from: Edge) -> Transition {
 }
 
 pub const fn container_transform() -> Transition {
-    symmetric(
-        faded(0.0, 0.85),
-        Curve::Spring(Spring::DEFAULT_SPATIAL),
-        EXIT,
-    )
+    symmetric(faded(0.0, 0.85), motion::RESHAPE, motion::TURN_OUT)
 }
 
 pub const fn fade_scale() -> Transition {

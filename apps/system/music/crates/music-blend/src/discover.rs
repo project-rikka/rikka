@@ -4,7 +4,7 @@ use std::sync::Arc;
 use futures_util::future::join_all;
 use music_core::{Connection, Error, Playlist, PlaylistPage, Result};
 
-use crate::blend::{Blend, BlendId, Entry, EntryKey, Match, Mirror, now};
+use crate::blend::{Blend, BlendId, Entry, EntryKey, Match, Mirror};
 use crate::marker::{blend_name, looks_mirrored, marked};
 use crate::matching;
 use crate::sync::{AccountError, listed};
@@ -225,7 +225,7 @@ fn rebuilt(id: BlendId, mut pages: Vec<(&Connection, PlaylistPage)>, order: &[St
     let mut blend = Blend {
         id,
         name,
-        created: now(),
+        created: rikka_types::unix_seconds(),
         entries: Vec::new(),
         mirrors: Vec::new(),
         edited: 1,

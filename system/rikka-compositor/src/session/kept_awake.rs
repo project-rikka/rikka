@@ -5,9 +5,6 @@ use crate::context::switcher_ctx;
 use crate::session::SessionKind;
 use crate::state::Compositor;
 
-/// Programs keeping the session from idling through `org.freedesktop.ScreenSaver`, counted
-/// with the surfaces' idle inhibitors. The service starts on a thread of its own, so a slow bus
-/// never holds up the compositor.
 #[derive(Debug, Default)]
 pub(crate) struct KeptAwake {
     held: bool,

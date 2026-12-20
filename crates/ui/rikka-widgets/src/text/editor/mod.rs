@@ -216,7 +216,7 @@ impl TextEditor {
         self.template_over(None, env)
     }
 
-    fn template_over(&self, previous: Option<&TextRun>, env: &Env) -> TextRun {
+    fn template_over(&self, previous: Option<TextRun>, env: &Env) -> TextRun {
         let size = self.font_size.unwrap_or(env.font_size);
         let line_height = self.line_height.unwrap_or((size * 1.5).round());
         let family = self.family.as_ref().unwrap_or(&rikka_ui::Family::Monospace);
@@ -230,7 +230,7 @@ impl TextEditor {
                 && previous.family == *family
                 && previous.wrap == wrap
         }) {
-            return previous.clone();
+            return previous;
         }
         let mut run = TextRun::new("", size);
         run.line_height = line_height;
@@ -338,8 +338,7 @@ impl Widget for TextEditor {
     }
 
     fn paint(&self, state: &mut TextEditorState, ctx: &mut PaintCtx<'_>) {
-        let template = self.template_over(state.template.as_ref(), ctx.env());
-        state.template = Some(template.clone());
+        let template = self.template_over(state.template.take(), ctx.env());
         let gutter = self.gutter_width(state.digit.width(&template));
         let palette = ctx.theme().palette();
         let room = Room {
@@ -354,6 +353,7 @@ impl Widget for TextEditor {
         self.editing.paint(&mut state.editing, ctx, room, &template);
         self.draw_current_line(state, ctx, gutter, palette);
         self.draw_gutter(state, ctx, gutter, palette, &template);
+        state.template = Some(template);
         self.refit(state, ctx);
     }
 

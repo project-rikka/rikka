@@ -7,6 +7,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
         "//crates/proton/rikka-proton-account",
         "//crates/proton/rikka-proton-api",
         "//crates/proton/rikka-proton-cache",

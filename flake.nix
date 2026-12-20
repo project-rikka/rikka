@@ -44,7 +44,7 @@
     {
       overlays.default = nixpkgs.lib.composeExtensions rust-overlay.overlays.default (
         final: _prev: {
-          rikka-fonts = import ./nix/packages/fonts.nix final;
+          rikka-fonts = (import ./nix/packages/fonts.nix final).all;
 
           rikka-fonts-conf = final.makeFontsConf { fontDirectories = final.rikka-fonts; };
 

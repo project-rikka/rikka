@@ -210,14 +210,7 @@ impl Twitter {
         {
             Ok(committed) => {
                 if let Some(removal) = committed.replaced {
-                    spawn_blocking(
-                        move || removal.wait(),
-                        |result: rikka_account_book::Result<()>| {
-                            if let Err(error) = result {
-                                tracing::warn!("failed to remove a replaced account: {error}");
-                            }
-                        },
-                    );
+                    removal.detach();
                 }
                 let key = committed.saved.key;
                 let view = self.here_mut();
@@ -348,16 +341,7 @@ impl Twitter {
     pub(crate) fn forget_account(&mut self, key: &str) {
         self.unlink(key);
         match self.accounts.forget(key) {
-            Ok(Some(removal)) => {
-                spawn_blocking(
-                    move || removal.wait(),
-                    |result: rikka_account_book::Result<()>| {
-                        if let Err(error) = result {
-                            tracing::warn!("failed to remove the account: {error}");
-                        }
-                    },
-                );
-            }
+            Ok(Some(removal)) => removal.detach(),
             Ok(None) => {}
             Err(error) => tracing::warn!("failed to forget the account: {error}"),
         }

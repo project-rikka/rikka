@@ -27,7 +27,7 @@ impl Inbox {
 
     pub(crate) fn post(&self, replaces: u32, mut notification: Notification) -> u32 {
         let id = {
-            let mut state = self.lock();
+            let mut state = self.state.lock();
             let id = state.allocate_id(replaces);
             state.open.insert(id);
             notification.id = id;
@@ -39,24 +39,20 @@ impl Inbox {
     }
 
     pub(crate) fn withdraw(&self, id: u32) {
-        self.lock().posted.push(Posted::Withdrawn(id));
+        self.state.lock().posted.push(Posted::Withdrawn(id));
         (self.wake)();
     }
 
     pub(crate) fn close(&self, id: u32) -> bool {
-        self.lock().open.remove(&id)
+        self.state.lock().open.remove(&id)
     }
 
     pub(crate) fn is_open(&self, id: u32) -> bool {
-        self.lock().open.contains(&id)
+        self.state.lock().open.contains(&id)
     }
 
     pub(crate) fn drain(&self) -> Vec<Posted> {
-        std::mem::take(&mut self.lock().posted)
-    }
-
-    fn lock(&self) -> rikka_sync::MutexGuard<'_, State> {
-        self.state.lock()
+        std::mem::take(&mut self.state.lock().posted)
     }
 }
 

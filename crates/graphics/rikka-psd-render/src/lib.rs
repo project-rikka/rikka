@@ -1,6 +1,7 @@
 mod adjust;
 mod blend;
 mod composite;
+mod compositor;
 mod effects;
 mod lanes;
 mod mask;
@@ -14,6 +15,7 @@ mod space;
 mod table;
 mod vector;
 
+pub use compositor::Compositor;
 pub use output::{refresh_composite, render_rgba};
 pub use raster::Raster;
 pub use render::{Backdrop, Renderer};

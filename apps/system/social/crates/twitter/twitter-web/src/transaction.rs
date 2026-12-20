@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use rikka_html::{Document, Selector};
@@ -12,6 +14,23 @@ const EPOCH_SECONDS: u64 = 1_682_924_400;
 const TOTAL_TIME: f64 = 4096.0;
 const FRAME_COUNT: usize = 4;
 const ROW_COUNT: usize = 16;
+
+static KEY_INDEX: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"\(\w\[(\d{1,2})\],\s*16\)").expect("valid key index pattern")
+});
+static ENTRY: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r#"["'](https://abs\.twimg\.com/[^"']+/entry-client[\w-]*\.js)["']"#)
+        .expect("valid entry pattern")
+});
+static IMPORT: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r#"from\s*["'`]([./\w-]+\.js)["'`]"#).expect("valid import pattern")
+});
+static SIGN_IMPORT: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r#"import\(\s*["'`]([./\w-]+\.js)["'`]\s*\)\.then\(\s*\(?(\w+)\)?\s*=>\s*(\w+)\.default\(\)\s*\)"#,
+    )
+    .expect("valid sign import pattern")
+});
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SourceError {
@@ -129,8 +148,7 @@ fn frames(document: &Document, key: &[u8]) -> Result<Vec<Vec<f64>>, SourceError>
 }
 
 fn key_indices(sign_module: &str) -> Result<(usize, Vec<usize>), SourceError> {
-    let pattern = regex::Regex::new(r"\(\w\[(\d{1,2})\],\s*16\)").expect("valid key index pattern");
-    let indices: Vec<usize> = pattern
+    let indices: Vec<usize> = KEY_INDEX
         .captures_iter(sign_module)
         .filter_map(|captures| captures.get(1)?.as_str().parse().ok())
         .collect();
@@ -141,10 +159,7 @@ fn key_indices(sign_module: &str) -> Result<(usize, Vec<usize>), SourceError> {
 }
 
 pub fn entry_script(home: &str) -> Result<String, SourceError> {
-    let pattern =
-        regex::Regex::new(r#"["'](https://abs\.twimg\.com/[^"']+/entry-client[\w-]*\.js)["']"#)
-            .expect("valid entry pattern");
-    pattern
+    ENTRY
         .captures(home)
         .and_then(|captures| captures.get(1))
         .map(|found| found.as_str().to_owned())
@@ -152,20 +167,14 @@ pub fn entry_script(home: &str) -> Result<String, SourceError> {
 }
 
 pub fn static_imports(base: &str, script: &str) -> Vec<String> {
-    let pattern =
-        regex::Regex::new(r#"from\s*["'`]([./\w-]+\.js)["'`]"#).expect("valid import pattern");
-    pattern
+    IMPORT
         .captures_iter(script)
         .filter_map(|captures| Some(resolve(base, captures.get(1)?.as_str())))
         .collect()
 }
 
 pub fn sign_module_import(base: &str, module: &str) -> Option<String> {
-    let pattern = regex::Regex::new(
-        r#"import\(\s*["'`]([./\w-]+\.js)["'`]\s*\)\.then\(\s*\(?(\w+)\)?\s*=>\s*(\w+)\.default\(\)\s*\)"#,
-    )
-    .expect("valid sign import pattern");
-    pattern.captures_iter(module).find_map(|captures| {
+    SIGN_IMPORT.captures_iter(module).find_map(|captures| {
         let file = captures.get(1)?.as_str();
         (captures.get(2)?.as_str() == captures.get(3)?.as_str()).then(|| resolve(base, file))
     })

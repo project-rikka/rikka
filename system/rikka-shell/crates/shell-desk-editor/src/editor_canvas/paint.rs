@@ -36,7 +36,7 @@ impl EditorCanvas {
             return;
         }
         let sheet = &self.sheet;
-        let theme = theme().clone();
+        let theme = theme();
         let spread = ctx
             .progress(SPREAD, !is_exiting(), ARRIVING, DEPARTING)
             .clamp(0.0, 1.0);

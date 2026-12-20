@@ -11,7 +11,6 @@ use rikka_model::mmd::FRAMES_PER_SECOND;
 
 use super::Animator;
 use super::edit::{Edit, Pair};
-use crate::wording;
 
 const VIDEOS: [&str; 6] = [
     "video/mp4",
@@ -111,7 +110,7 @@ impl Animator {
                 if let Err(error) = probed {
                     animator.notice = Some(tr!(
                         "animator.reference.unreadable",
-                        file = wording::file_name(&path).as_str(),
+                        file = rikka_format::display_file_name(&path).as_str(),
                         reason = error.to_string().as_str()
                     ));
                     return;

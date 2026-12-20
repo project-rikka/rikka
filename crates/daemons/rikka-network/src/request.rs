@@ -1,4 +1,7 @@
+use std::fmt;
 use std::path::PathBuf;
+
+use rikka_types::Redacted;
 
 use crate::access_point::ApId;
 use crate::active::ActiveId;
@@ -14,7 +17,7 @@ pub enum JoinTarget {
     Hidden(Ssid),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Join {
     pub device: DeviceId,
     pub network: JoinTarget,
@@ -22,6 +25,19 @@ pub struct Join {
     pub passphrase: String,
     pub account: Option<Box<Eap>>,
     pub shared: bool,
+}
+
+impl fmt::Debug for Join {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Join")
+            .field("device", &self.device)
+            .field("network", &self.network)
+            .field("security", &self.security)
+            .field("passphrase", &Redacted)
+            .field("account", &self.account)
+            .field("shared", &self.shared)
+            .finish()
+    }
 }
 
 #[derive(Clone, Debug)]

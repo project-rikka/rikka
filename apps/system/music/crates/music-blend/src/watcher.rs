@@ -123,7 +123,7 @@ fn watching(
 }
 
 fn compared(folder: &Path, services: &[Service], ledger: &Ledger) -> Vec<Outside> {
-    let mut placements = ledger.lock();
+    let mut placements = ledger.0.lock();
     let Some(listing) = folder::list(folder, services, &placements) else {
         return Vec::new();
     };

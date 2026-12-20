@@ -1,14 +1,11 @@
-mod host;
-
 use std::sync::Arc;
 
-use animator_assistant::{KIT, ToolHost, functions, offering};
+use animator_assistant::{KIT, ToolError, ToolHost, ToolRequest, ToolResponse, functions};
 use rikka_app::Sender;
 use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
 
 use crate::animator::Animator;
-use host::WindowToolHost;
 
 pub(crate) fn serve_relay() -> rikka_app::Result<()> {
     rikka_i18n::embedded!().build()?.install();
@@ -20,9 +17,29 @@ pub(crate) fn serve_relay() -> rikka_app::Result<()> {
 }
 
 pub(crate) fn seat(sender: Sender<Animator>, title: String) -> Option<ToolRegistration> {
-    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost::new(sender));
-    let seat = offering(tr!("animator.title").as_str())
-        .and_then(|offering| ToolRegistration::register(offering, title, functions(&host)?));
-    seat.inspect_err(|error| tracing::warn!(%error, "failed to offer window tools"))
-        .ok()
+    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost { sender });
+    KIT.seat(tr!("animator.title").as_str(), title, functions(&host))
+}
+
+struct WindowToolHost {
+    sender: Sender<Animator>,
+}
+
+impl ToolHost for WindowToolHost {
+    fn handle(&self, request: ToolRequest) -> ToolResponse {
+        let asked = rikka_assist::ask(
+            |reply| {
+                self.sender.send(move |animator: &mut Animator| {
+                    animator.handle_tool_request(request, reply);
+                })
+            },
+            None,
+        );
+        Box::pin(async move {
+            asked
+                .await
+                .map_err(ToolError::host)?
+                .map_err(ToolError::host)
+        })
+    }
 }

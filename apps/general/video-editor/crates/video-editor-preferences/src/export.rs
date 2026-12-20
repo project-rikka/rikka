@@ -2,14 +2,13 @@ use std::path::PathBuf;
 
 use rikka_audio_decode::WavDepth;
 use rikka_settings::{Key, Role, Schema};
-use rikka_video::{EncodeSpeed, EncoderBackend, EncoderChoice, VideoCodec};
+use rikka_video::{Container, EncodeSpeed, EncoderChoice, RateMode, SoundFormat, VideoCodec};
 use video_editor_export::{
-    AAC_BITRATES, Audio, Compression, Container, FrameRate, Resolution, Settings, SoundCodec,
-    Still, StillFormat, Target, Video,
+    AAC_BITRATES, Audio, FrameRate, Resolution, Settings, Still, StillFormat, Target, Video,
 };
 use video_editor_project::Rate;
 
-use super::{Preferences, choice, name_of, named};
+use super::{Preferences, choice, name_of, named, named_choice};
 
 const TARGET: &str = "export-target";
 const FOLDER: &str = "export-folder";
@@ -37,35 +36,6 @@ const TARGETS: [(Target, &str); 3] = [
     (Target::Audio, "audio"),
     (Target::Still, "still"),
 ];
-const CONTAINERS: [(Container, &str); 3] = [
-    (Container::Mp4, "mp4"),
-    (Container::Mov, "mov"),
-    (Container::Mkv, "mkv"),
-];
-const CODECS: [(VideoCodec, &str); 3] = [
-    (VideoCodec::H264, "h264"),
-    (VideoCodec::Hevc, "hevc"),
-    (VideoCodec::Av1, "av1"),
-];
-const ENCODERS: [(EncoderChoice, &str); 6] = [
-    (EncoderChoice::Auto, "auto"),
-    (EncoderChoice::Only(EncoderBackend::Nvenc), "nvenc"),
-    (EncoderChoice::Only(EncoderBackend::Amf), "amf"),
-    (EncoderChoice::Only(EncoderBackend::Qsv), "qsv"),
-    (EncoderChoice::Only(EncoderBackend::Vaapi), "vaapi"),
-    (EncoderChoice::Only(EncoderBackend::Software), "software"),
-];
-const SPEEDS: [(EncodeSpeed, &str); 4] = [
-    (EncodeSpeed::Fastest, "fastest"),
-    (EncodeSpeed::Fast, "fast"),
-    (EncodeSpeed::Balanced, "balanced"),
-    (EncodeSpeed::Slow, "slow"),
-];
-const COMPRESSIONS: [(Compression, &str); 2] = [
-    (Compression::Quality, "quality"),
-    (Compression::Bitrate, "bitrate"),
-];
-const SOUND_CODECS: [(SoundCodec, &str); 2] = [(SoundCodec::Wav, "wav"), (SoundCodec::Aac, "aac")];
 const DEPTHS: [(WavDepth, &str); 2] = [(WavDepth::Pcm16, "16"), (WavDepth::Pcm24, "24")];
 const STILL_FORMATS: [(StillFormat, &str); 2] =
     [(StillFormat::Png, "png"), (StillFormat::Jpeg, "jpeg")];
@@ -78,11 +48,13 @@ impl Preferences {
         let choice = |key: &str| store.get::<String>(key);
         let number = |key: &str| store.get::<u32>(key);
         let video = Video {
-            container: named(&CONTAINERS, &choice(CONTAINER)).unwrap_or(fallback.video.container),
-            codec: named(&CODECS, &choice(CODEC)).unwrap_or(fallback.video.codec),
-            encoder: named(&ENCODERS, &choice(ENCODER)).unwrap_or(fallback.video.encoder),
-            speed: named(&SPEEDS, &choice(SPEED)).unwrap_or(fallback.video.speed),
-            compression: named(&COMPRESSIONS, &choice(COMPRESSION))
+            container: Container::from_name(&choice(CONTAINER)).unwrap_or(fallback.video.container),
+            codec: VideoCodec::from_name(&choice(CODEC))
+                .filter(|codec| VideoCodec::EXPORTED.contains(codec))
+                .unwrap_or(fallback.video.codec),
+            encoder: EncoderChoice::from_name(&choice(ENCODER)).unwrap_or(fallback.video.encoder),
+            speed: EncodeSpeed::from_name(&choice(SPEED)).unwrap_or(fallback.video.speed),
+            compression: RateMode::from_name(&choice(COMPRESSION))
                 .unwrap_or(fallback.video.compression),
             quality: u8::try_from(number(QUALITY))
                 .ok()
@@ -99,7 +71,7 @@ impl Preferences {
                 .unwrap_or(fallback.video.sound_bitrate),
         };
         let audio = Audio {
-            codec: named(&SOUND_CODECS, &choice(AUDIO_CODEC)).unwrap_or(fallback.audio.codec),
+            codec: SoundFormat::from_name(&choice(AUDIO_CODEC)).unwrap_or(fallback.audio.codec),
             depth: named(&DEPTHS, &choice(AUDIO_DEPTH)).unwrap_or(fallback.audio.depth),
             sample_rate: Some(number(AUDIO_SAMPLE_RATE))
                 .filter(|rate| Audio::SAMPLE_RATES.contains(rate))
@@ -124,11 +96,11 @@ impl Preferences {
         let store = &mut self.0;
         let video = &settings.video;
         store.set(TARGET, name_of(&TARGETS, settings.target));
-        store.set(CONTAINER, name_of(&CONTAINERS, video.container));
-        store.set(CODEC, name_of(&CODECS, video.codec));
-        store.set(ENCODER, name_of(&ENCODERS, video.encoder));
-        store.set(SPEED, name_of(&SPEEDS, video.speed));
-        store.set(COMPRESSION, name_of(&COMPRESSIONS, video.compression));
+        store.set(CONTAINER, video.container.name());
+        store.set(CODEC, video.codec.name());
+        store.set(ENCODER, video.encoder.name());
+        store.set(SPEED, video.speed.name());
+        store.set(COMPRESSION, video.compression.name());
         store.set(QUALITY, video.quality);
         store.set(BITRATE, video.bitrate);
         store.set(RESOLUTION, resolution_name(video.resolution));
@@ -136,7 +108,7 @@ impl Preferences {
         store.set(SOUND, video.sound);
         store.set(SOUND_BITRATE, video.sound_bitrate);
         let audio = &settings.audio;
-        store.set(AUDIO_CODEC, name_of(&SOUND_CODECS, audio.codec));
+        store.set(AUDIO_CODEC, audio.codec.name());
         store.set(AUDIO_DEPTH, name_of(&DEPTHS, audio.depth));
         store.set(AUDIO_SAMPLE_RATE, audio.sample_rate);
         store.set(AUDIO_BITRATE, audio.bitrate);
@@ -168,13 +140,45 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 .summary("Folder of the last export")
                 .role(Role::State),
         )
-        .key(choice(CONTAINER, &CONTAINERS, video.container).summary("File format of videos"))
-        .key(choice(CODEC, &CODECS, video.codec).summary("Video codec"))
-        .key(choice(ENCODER, &ENCODERS, video.encoder).summary("Encoder used for videos"))
-        .key(choice(SPEED, &SPEEDS, video.speed).summary("Encoding speed of videos"))
         .key(
-            choice(COMPRESSION, &COMPRESSIONS, video.compression)
-                .summary("Whether videos hold a quality or a bitrate"),
+            named_choice(
+                CONTAINER,
+                Container::ALL.map(Container::name),
+                video.container.name(),
+            )
+            .summary("File format of videos"),
+        )
+        .key(
+            named_choice(
+                CODEC,
+                VideoCodec::EXPORTED.map(VideoCodec::name),
+                video.codec.name(),
+            )
+            .summary("Video codec"),
+        )
+        .key(
+            named_choice(
+                ENCODER,
+                EncoderChoice::EXPORTED.map(EncoderChoice::name),
+                video.encoder.name(),
+            )
+            .summary("Encoder used for videos"),
+        )
+        .key(
+            named_choice(
+                SPEED,
+                EncodeSpeed::ALL.map(EncodeSpeed::name),
+                video.speed.name(),
+            )
+            .summary("Encoding speed of videos"),
+        )
+        .key(
+            named_choice(
+                COMPRESSION,
+                RateMode::ALL.map(RateMode::name),
+                video.compression.name(),
+            )
+            .summary("Whether videos hold a quality or a bitrate"),
         )
         .key(
             Key::int(QUALITY, i64::from(video.quality))
@@ -203,7 +207,12 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 .summary("AAC bitrate of videos in kbit/s"),
         )
         .key(
-            choice(AUDIO_CODEC, &SOUND_CODECS, audio.codec).summary("File format of sound exports"),
+            named_choice(
+                AUDIO_CODEC,
+                SoundFormat::ALL.map(SoundFormat::name),
+                audio.codec.name(),
+            )
+            .summary("File format of sound exports"),
         )
         .key(choice(AUDIO_DEPTH, &DEPTHS, audio.depth).summary("Bit depth of WAV exports"))
         .key(

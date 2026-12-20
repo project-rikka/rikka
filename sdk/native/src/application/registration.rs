@@ -4,9 +4,6 @@ use rikka_app_manifest::Registration;
 
 use super::Services;
 
-/// Registers what of the application's manifest the desktop lacks, for the person running it,
-/// unless the system lists the application already. It runs in the background: the desktop
-/// picks the registration up on its own.
 pub(super) fn ensure(services: &Arc<Services>) {
     if services.manifest().is_none() {
         return;

@@ -55,6 +55,9 @@ func cStr(value string) C.rk_str {
 }
 
 func goString(value C.rk_str) string {
+	if value.length == ^C.size_t(0) {
+		return C.GoString(value.data)
+	}
 	if value.length == 0 {
 		return ""
 	}

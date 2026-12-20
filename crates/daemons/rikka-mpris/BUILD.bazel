@@ -9,6 +9,7 @@ rikka_library(
     deps = [
         "//crates/daemons/rikka-bus",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
         "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:thiserror",

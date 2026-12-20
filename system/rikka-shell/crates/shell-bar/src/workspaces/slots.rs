@@ -1,8 +1,8 @@
 use rikka_theme::Theme;
 use rikka_types::PointerButton;
 use rikka_ui::{
-    Axis, Color, Curve, Element, Event, EventCtx, Handler, IntoHandler, Layout, Length, PaintCtx,
-    Point, Quad, Rect, Size, Spring, View, Widget, theme,
+    Axis, Color, Element, Event, EventCtx, Handler, IntoHandler, Layout, Length, PaintCtx, Point,
+    Quad, Rect, Size, View, Widget, motion, theme,
 };
 
 use crate::axis;
@@ -17,10 +17,6 @@ const GAP: f32 = 6.0;
 
 const EMPTY: f32 = 0.3;
 const HOVERED: f32 = 0.6;
-
-const INDICATOR: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
-pub(crate) const TOGGLE: Curve = Curve::Spring(Spring::FAST_SPATIAL);
-const COLOR: Curve = Curve::Spring(Spring::DEFAULT_EFFECTS);
 
 pub(crate) struct Slots {
     showing: usize,
@@ -141,9 +137,9 @@ impl Widget for Slots {
         let hovered = state.hovered;
         for (index, (place, extent)) in self.places().enumerate() {
             let colour = self.colour(index, &theme(), hovered == Some(index));
-            let at = start + ctx.animate_curve(("at", index), place, INDICATOR);
-            let size = ctx.animate_curve(("size", index), extent, TOGGLE);
-            let fill = ctx.animate_curve(("fill", index), colour, COLOR);
+            let at = start + ctx.animate_curve(("at", index), place, motion::RESHAPE);
+            let size = ctx.animate_curve(("size", index), extent, motion::MORPH);
+            let fill = ctx.animate_curve(("fill", index), colour, motion::COLOR);
             ctx.draw_quad(
                 Quad::new(Rect::from_center(self.axis.point(at, middle), size))
                     .fill(fill)

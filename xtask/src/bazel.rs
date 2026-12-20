@@ -46,8 +46,6 @@ const SCRATCH: &str = ".bazel/xtask";
 
 const ANSWERS: &str = ".bazel/xtask/answers";
 
-/// The files a query of the workspace's own targets reads, as `git ls-files` pathspecs: build
-/// files and the Starlark and module files they load.
 const BUILD_GRAPH: &[&str] = &["*BUILD", "*BUILD.bazel", "*.bzl", "*MODULE.bazel"];
 
 const REALISER: &str = "rikka-realise";
@@ -85,8 +83,6 @@ impl Profile {
     }
 }
 
-/// Where the shell's `bazel` runs Bazel: here, or on BuildBuddy's remote runners, which hand
-/// back the outputs asked for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Local,
@@ -105,7 +101,6 @@ impl Mode {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Output {
-    /// The file's path in the source tree or under the output tree's configuration folder.
     pub(crate) name: PathBuf,
     pub(crate) path: PathBuf,
 }
@@ -170,7 +165,6 @@ impl BuildOutput {
         }
     }
 
-    /// The folder named after the target in its package's output folder, which holds its files.
     pub(crate) fn folder(&self, target: &str) -> Result<PathBuf> {
         let (package, name) = package_and_name(target);
         let folder = Path::new(&package).join(name);
@@ -208,7 +202,6 @@ impl BuildOutput {
     }
 }
 
-/// The labels among a query's libraries that its targets depend on.
 #[derive(Debug)]
 pub(crate) struct Reached(BTreeSet<String>);
 
@@ -334,7 +327,6 @@ fn build_remotely(
     Ok(manifest.targets)
 }
 
-/// Asks which of `libraries` the `targets` depend on.
 pub(crate) fn reached<'l>(
     workspace: &Path,
     targets: &[&str],
@@ -360,8 +352,6 @@ pub(crate) fn reached<'l>(
     ))
 }
 
-/// Answers a query of the workspace's own targets, which only its build files decide, from the
-/// answer kept for the same query and build files when there is one.
 fn query_targets(workspace: &Path, arguments: &[&str]) -> Result<String> {
     let answers = workspace.join(ANSWERS);
     let graph = answers.join(build_graph_digest(workspace)?);
@@ -405,7 +395,6 @@ fn build_graph_digest(workspace: &Path) -> Result<String> {
     })))
 }
 
-/// Digests the parts, each kept apart from the next.
 fn digest<'p>(parts: impl IntoIterator<Item = &'p [u8]>) -> String {
     let mut digest = Sha256::new();
     for part in parts {
@@ -444,7 +433,6 @@ fn realise<'p>(workspace: &Path, paths: impl IntoIterator<Item = &'p Path>) -> R
     )
 }
 
-/// This process's own folder for what a remote command hands back.
 struct Scratch(PathBuf);
 
 impl Scratch {

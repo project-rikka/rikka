@@ -66,13 +66,22 @@ pub(crate) fn spawn(request: ShotRequest) {
 
 fn keep(request: &ShotRequest) -> Result<SavedShot> {
     let image = request.frozen.crop(request.region)?;
-    let destination = destination(&request.picture)?;
+    let folder = store::folder(request.picture.folder.as_deref(), UserDir::Pictures, FOLDER)?;
+    let extension = request.picture.format.extension();
     let file = match request.picture.save {
         true => {
-            write(&image, &request.picture, &destination)?;
-            Some(destination.clone())
+            let file = store::create(&folder, STEM, extension)?;
+            if let Err(error) = write(&image, &request.picture, &file) {
+                store::discard(&file);
+                return Err(error);
+            }
+            Some(file)
         }
         false => None,
+    };
+    let destination = match &file {
+        Some(file) => file.clone(),
+        None => store::suggested(&folder, STEM, extension),
     };
     let copied = match (request.picture.copy, &request.clipboard) {
         (true, Some(clipboard)) => {
@@ -107,15 +116,7 @@ fn keep(request: &ShotRequest) -> Result<SavedShot> {
     })
 }
 
-fn destination(picture: &Picture) -> Result<PathBuf> {
-    let folder = store::folder(picture.folder.as_deref(), UserDir::Pictures, FOLDER)?;
-    Ok(store::file(&folder, STEM, picture.format.extension()))
-}
-
 fn write(image: &Image, picture: &Picture, file: &Path) -> Result<()> {
-    if let Some(folder) = file.parent() {
-        store::ensure(folder)?;
-    }
     image
         .write(picture.format)
         .quality(picture.quality)

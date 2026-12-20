@@ -24,9 +24,7 @@ pub struct ImporterInfo {
 impl ImporterInfo {
     #[must_use]
     pub fn reads_extension(&self, extension: &str) -> bool {
-        self.extensions
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(extension))
+        crate::path::lists_extension(self.extensions, extension)
     }
 }
 

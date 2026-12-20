@@ -13,12 +13,13 @@ use rikka_nix_journal::{Journal, Transcript, Written};
 use rikka_nix_protocol::{
     ChangeState, OBJECT, Request, RunId, RunRecord, RunState, SERVICE, Status, StatusRecord,
 };
+use rikka_sync::Mutex;
 use zbus::connection::Builder;
 use zbus::object_server::SignalEmitter;
 
 use crate::error::{Error, LOGS_DIRECTORY, Result};
 use crate::recorder::{Note, Recorder};
-use crate::service::{Accepted, Nix, Shared};
+use crate::service::{Accepted, Nix};
 
 const EXIT_WHEN_IDLE_FOR: Duration = Duration::from_secs(30);
 
@@ -34,7 +35,7 @@ pub(crate) async fn run() -> Result<()> {
     for rejected in &opened.rejected {
         eprintln!("skipping a run record: {rejected}");
     }
-    let journal = Shared::new(opened.journal);
+    let journal = Arc::new(Mutex::new(opened.journal));
 
     let (sender, requests) = mpsc::unbounded();
     let running = Arc::new(AtomicBool::new(false));
@@ -43,7 +44,7 @@ pub(crate) async fn run() -> Result<()> {
         .name(SERVICE)
         .serve_at(
             OBJECT,
-            Nix::new(sender, Arc::clone(&running), journal.clone()),
+            Nix::new(sender, Arc::clone(&running), Arc::clone(&journal)),
         )
         .build()
         .await
@@ -59,7 +60,7 @@ async fn serve_requests(
     mut requests: UnboundedReceiver<Accepted>,
     emitter: &SignalEmitter<'_>,
     running: &AtomicBool,
-    journal: &Shared,
+    journal: &Mutex<Journal>,
 ) {
     loop {
         match select(requests.next(), Timer::after(EXIT_WHEN_IDLE_FOR)).await {
@@ -71,7 +72,7 @@ async fn serve_requests(
     }
 }
 
-async fn execute(accepted: Accepted, emitter: &SignalEmitter<'_>, journal: &Shared) {
+async fn execute(accepted: Accepted, emitter: &SignalEmitter<'_>, journal: &Mutex<Journal>) {
     let Accepted {
         request,
         site,
@@ -90,7 +91,7 @@ async fn record(
     site: Site,
     transcript: Transcript,
     emitter: &SignalEmitter<'_>,
-    journal: &Shared,
+    journal: &Mutex<Journal>,
 ) -> RunState {
     let (notes_sender, mut notes) = mpsc::unbounded();
     let (ended, ending) = oneshot::channel();
@@ -132,7 +133,12 @@ async fn record(
     })
 }
 
-async fn finish(run: RunId, state: RunState, emitter: &SignalEmitter<'_>, journal: &Shared) {
+async fn finish(
+    run: RunId,
+    state: RunState,
+    emitter: &SignalEmitter<'_>,
+    journal: &Mutex<Journal>,
+) {
     let record = {
         let mut journal = journal.lock();
         if let Err(error) = journal.finish(run, state) {
@@ -176,7 +182,7 @@ impl Flushing {
         self.bytes
     }
 
-    async fn flush(&mut self, emitter: &SignalEmitter<'_>, journal: &Shared) {
+    async fn flush(&mut self, emitter: &SignalEmitter<'_>, journal: &Mutex<Journal>) {
         if !self.lines.is_empty() {
             let lines = std::mem::take(&mut self.lines);
             self.bytes = 0;

@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::Mutex;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
@@ -447,17 +447,13 @@ struct Arrivals(Mutex<Vec<Location>>);
 
 impl Arrivals {
     fn push(&self, at: Location) -> bool {
-        let mut pending = self.lock();
+        let mut pending = self.0.lock();
         pending.push(at);
         pending.len() == 1
     }
 
     fn take(&self) -> Vec<Location> {
-        std::mem::take(&mut *self.lock())
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<Location>> {
-        self.0.lock()
+        std::mem::take(&mut *self.0.lock())
     }
 }
 
@@ -466,27 +462,28 @@ struct Listeners(Mutex<Vec<Listener>>);
 
 impl Listeners {
     fn add(&self, listener: Listener) {
-        self.lock().push(listener);
+        self.0.lock().push(listener);
     }
 
     fn remove(&self, window: WindowKey) {
-        self.lock().retain(|listener| listener.window != window);
+        self.0.lock().retain(|listener| listener.window != window);
     }
 
     fn thumbnail(&self, at: Location) {
-        for listener in self.lock().iter() {
+        for listener in self.0.lock().iter() {
             (listener.thumbnail)(at.clone());
         }
     }
 
     fn disks_changed(&self) {
-        for listener in self.lock().iter() {
+        for listener in self.0.lock().iter() {
             (listener.disks_changed)();
         }
     }
 
     fn follow_options(&self, window: WindowKey, changed: Box<dyn Fn(ViewOption) + Send>) {
         if let Some(listener) = self
+            .0
             .lock()
             .iter_mut()
             .find(|listener| listener.window == window)
@@ -497,16 +494,13 @@ impl Listeners {
 
     fn option_changed(&self, option: ViewOption) {
         for changed in self
+            .0
             .lock()
             .iter()
             .filter_map(|listener| listener.option_changed.as_ref())
         {
             changed(option);
         }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Vec<Listener>> {
-        self.0.lock()
     }
 }
 

@@ -126,6 +126,9 @@ struct Adopt {
 }
 
 [[nodiscard]] inline std::string_view view({{ c_prefix }}_str text) noexcept {
+    if (text.length == {{ c_upper }}_STRLEN) {
+        return std::string_view(text.data);
+    }
     return {text.data, text.length};
 }
 

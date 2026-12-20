@@ -37,8 +37,8 @@ pub(crate) fn response(body: &Value, dialect: CompletionsDialect) -> Result<Resp
     }
 
     Ok(Response::new(
-        text_of(body, "id"),
-        text_of(body, "model"),
+        text_of(body, "id").to_owned(),
+        text_of(body, "model").to_owned(),
         content,
         stop,
         usage(body.get("usage")),
@@ -76,7 +76,7 @@ fn collect(
     stop: &Stop,
     content: &mut Vec<Content>,
 ) -> Result<()> {
-    let mut text = text_of(message, "content");
+    let mut text = text_of(message, "content").to_owned();
     let mut inline = String::new();
     if dialect.thinks_inline() {
         let mut thinking = Thinking::default();
@@ -111,8 +111,8 @@ fn tool_call(call: &Value) -> Result<ToolUse> {
     let function = call.get("function").unwrap_or(&Value::Null);
 
     let id = match text_of(call, "id") {
-        id if id.is_empty() => minted_call_id(),
-        id => id,
+        "" => minted_call_id(),
+        id => id.to_owned(),
     };
     Ok(ToolUse::new(
         id,
@@ -150,7 +150,7 @@ pub(crate) fn stop(choice: Option<&Value>, declined: Option<String>) -> Stop {
         .map(|choice| text_of(choice, "finish_reason"))
         .unwrap_or_default();
 
-    match reason.as_str() {
+    match reason {
         "tool_calls" | "function_call" => Stop::ToolUse,
         "length" => Stop::MaxTokens,
         "content_filter" => Stop::Filtered,

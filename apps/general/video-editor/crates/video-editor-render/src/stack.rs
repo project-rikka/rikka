@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use rikka_effects::Effect;
 use rikka_image_edit::{GaussianBlur, Recipe, Step};
 use video_editor_project::{Clip, sampled};
@@ -54,10 +56,10 @@ impl Stack {
         self.reach
     }
 
-    pub(crate) fn scaled(&self, factor: f32) -> Recipe {
+    pub(crate) fn scaled(&self, factor: f32) -> Cow<'_, Recipe> {
         match factor == 1.0 {
-            true => self.recipe.clone(),
-            false => self.recipe.scaled(factor),
+            true => Cow::Borrowed(&self.recipe),
+            false => Cow::Owned(self.recipe.scaled(factor)),
         }
     }
 

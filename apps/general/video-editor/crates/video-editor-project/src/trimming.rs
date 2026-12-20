@@ -47,13 +47,13 @@ impl Project {
                     .checked_sub(1)
                     .map(|before| &clips[before])
                     .filter(|before| before.end() == clip.start);
-                (before.map(Clip::id), Some(clip.id), clip.start)
+                (before.map(|before| before.id), Some(clip.id), clip.start)
             }
             Edge::Tail => {
                 let after = clips
                     .get(index + 1)
                     .filter(|after| after.start == clip.end());
-                (Some(clip.id), after.map(Clip::id), clip.end())
+                (Some(clip.id), after.map(|after| after.id), clip.end())
             }
         };
         Some(Joint {

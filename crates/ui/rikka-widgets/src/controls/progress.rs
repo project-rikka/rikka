@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rikka_animation::Easing;
 use rikka_types::{Color, Rect};
@@ -6,8 +6,6 @@ use rikka_ui::{Layout, Length, PaintCtx, Quad, Style, Widget, motion};
 
 use crate::control::ControlSize;
 use crate::controls::spinner::looped;
-
-const SWEEP: Duration = Duration::from_millis(1500);
 
 #[must_use]
 #[derive(Widget)]
@@ -88,7 +86,7 @@ impl Widget for Progress {
         let (start, end) = match self.value {
             Some(value) => (0.0, ctx.animate_curve("filled", value, motion::COLOR)),
             None => {
-                let phase = looped(ctx, &mut state.since, SWEEP);
+                let phase = looped(ctx, &mut state.since, motion::SWEEP);
                 (
                     Easing::EmphasizedAccel.transform(phase),
                     Easing::EmphasizedDecel.transform(phase),

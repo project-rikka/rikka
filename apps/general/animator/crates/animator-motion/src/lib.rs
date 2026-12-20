@@ -26,7 +26,7 @@ mod slopes;
 mod take;
 mod tuning;
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-motion");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();
 const FRAMES_PER_WORKER: usize = 32;
 
 pub use blink::blink_keys;

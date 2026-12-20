@@ -15,7 +15,7 @@ use super::scene::Scene;
 use super::{CaptureView, Replica, StageError};
 
 pub struct Recorder {
-    scene: Scene,
+    scene: Arc<Scene>,
     render: Render,
     offscreen: OffscreenViewport,
     shots: u64,

@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use rikka_llm::{Content, Message, Usage};
 use rikka_llm_accounts::{ConnectedModel, Llm, Selection};
@@ -100,7 +99,7 @@ pub struct Thread {
 impl Thread {
     #[must_use]
     pub fn new() -> Thread {
-        let at = now();
+        let at = rikka_types::unix_millis();
         Thread {
             id: format!(
                 "{at:013}-{:04}",
@@ -237,7 +236,7 @@ impl Thread {
         ask: Ask,
         instructions: Option<Vec<String>>,
     ) -> u64 {
-        self.asked_at(speaker, ask, instructions, now())
+        self.asked_at(speaker, ask, instructions, rikka_types::unix_millis())
     }
 
     pub(crate) fn asked_at(
@@ -290,7 +289,7 @@ impl Thread {
             self.title.clear();
         }
         self.filled = 0;
-        self.updated = now();
+        self.updated = rikka_types::unix_millis();
         true
     }
 
@@ -386,7 +385,13 @@ impl Thread {
         attachments: Vec<Attachment>,
         rounds: Vec<Round>,
     ) {
-        self.add_at(speaker, text, attachments, rounds, now());
+        self.add_at(
+            speaker,
+            text,
+            attachments,
+            rounds,
+            rikka_types::unix_millis(),
+        );
     }
 
     fn add_at(
@@ -432,11 +437,4 @@ fn title_of(text: &str, attachments: &[Attachment]) -> String {
         false => typed,
     };
     rikka_format::truncate(line, TITLE).into_owned()
-}
-
-pub(crate) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }

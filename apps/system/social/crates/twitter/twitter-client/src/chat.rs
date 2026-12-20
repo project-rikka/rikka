@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -109,12 +109,6 @@ fn vault_error(error: twitter_juicebox::Error) -> Error {
         twitter_juicebox::Error::Unreachable(detail) => Error::Unreachable(detail),
         other => Error::unreadable(other),
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64)
 }
 
 fn decode_all(encoded: &[String]) -> Vec<Event> {
@@ -228,7 +222,6 @@ impl State {
                 continue;
             }
             let signer = self.signers.get(&event.sender).cloned().flatten();
-            let keys = self.keys.as_ref().expect("keys are present");
             let room = self
                 .rooms
                 .entry(canonical_conversation(&event.conversation))
@@ -249,7 +242,6 @@ impl State {
                 room.shared = None;
             }
         }
-        let keys = self.keys.as_ref().expect("keys are present");
         let signers = &self.signers;
         for conversation in rekeyed {
             if let Some(room) = self.rooms.get_mut(&conversation)
@@ -731,8 +723,12 @@ impl Inner {
             }
             room.shared = None;
             let keys = state.keys.as_ref().ok_or(Error::Locked)?;
-            keys.mark_read(&canonical, &newest, now_ms())
-                .map_err(unreadable)?
+            keys.mark_read(
+                &canonical,
+                &newest,
+                rikka_types::unix_millis().cast_signed(),
+            )
+            .map_err(unreadable)?
         };
         let response = self.session.graphql(&xchat::send_event(&encoded)).await?;
         responses::sent_event(&response)?;
@@ -782,8 +778,12 @@ impl Inner {
             let mut state = self.state.lock();
             state.learn_signers(records, &[user.id]);
             let keys = state.keys.as_mut().ok_or(Error::Locked)?;
-            keys.start(&conversation, &recipients, &now_ms().to_string())
-                .map_err(unreadable)?
+            keys.start(
+                &conversation,
+                &recipients,
+                &rikka_types::unix_millis().cast_signed().to_string(),
+            )
+            .map_err(unreadable)?
         };
         let request = xchat::add_conversation_keys(&KeyChange {
             conversation: change.conversation.clone(),

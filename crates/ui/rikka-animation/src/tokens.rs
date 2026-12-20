@@ -1,4 +1,9 @@
-use rikka_animation::{Curve, DurationToken, Easing, Spring};
+use std::time::Duration;
+
+use crate::duration::DurationToken;
+use crate::easing::Easing;
+use crate::motion::Curve;
+use crate::spring::Spring;
 
 const fn tween(easing: Easing, duration: DurationToken) -> Curve {
     Curve::Tween { easing, duration }
@@ -42,6 +47,10 @@ pub const BOUNCE: Curve = Curve::Spring(Spring::FAST_EXPRESSIVE);
 
 pub const SWELL: Curve = Curve::Spring(Spring::DEFAULT_EXPRESSIVE);
 
+pub const SWELL_CONTENT: Curve = tween(Easing::EmphasizedDecel, DurationToken::Medium1);
+
+pub const SWELL_CONTENT_DELAY: DurationToken = DurationToken::Short1;
+
 pub const MORPH: Curve = Curve::Spring(Spring::FAST_SPATIAL);
 
 pub const INDICATOR: Curve = Curve::Spring(Spring::new(1.0, 520.0));
@@ -57,3 +66,13 @@ pub const SCROLL: Curve = Curve::Spring(Spring::new(1.0, 440.0));
 pub const COAST: Curve = Curve::Spring(Spring::new(1.0, 9.5));
 
 pub const DRAG: Curve = Curve::Spring(Spring::new(1.0, 2000.0));
+
+pub const SHAKE: Curve = Curve::Spring(Spring::new(0.16, 2600.0));
+
+pub const CARET_BLINK: Duration = Duration::from_millis(1060);
+
+pub const SPIN: Duration = Duration::from_millis(1600);
+
+pub const SWEEP: Duration = Duration::from_millis(1500);
+
+pub const CONFIRMATION: Duration = Duration::from_millis(1600);

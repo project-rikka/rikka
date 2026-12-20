@@ -22,7 +22,7 @@ pub(crate) fn notification_row(notification: &Notification) -> Element {
     });
     let target = notification.tweets.first().cloned();
     let snippet = target.as_ref().map(|tweet| {
-        text(format::excerpt(tweet.text.text(), SNIPPET))
+        text(rikka_format::truncate(tweet.text.text(), SNIPPET).into_owned())
             .label()
             .muted()
             .fill_width()

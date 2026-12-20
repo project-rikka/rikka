@@ -695,19 +695,12 @@ impl Runner {
             let presented = std::sync::Arc::clone(&hosted.state.presented);
             if hosted.has_surface() && !hosted.is_painting() {
                 hosted.adjust(move |presenter| {
-                    if let Some(frame) = presenter.take_presented()
-                        && let Ok(mut slot) = presented.lock()
-                    {
-                        *slot = Some(frame);
+                    if let Some(frame) = presenter.take_presented() {
+                        *presented.lock() = Some(frame);
                     }
                 });
             }
-            let frame = hosted
-                .state
-                .presented
-                .lock()
-                .ok()
-                .and_then(|mut slot| slot.take());
+            let frame = hosted.state.presented.lock().take();
             if let Some(frame) = frame {
                 hosted.presented(frame.at, frame.refresh);
             }

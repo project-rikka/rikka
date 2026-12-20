@@ -9,7 +9,7 @@ use bilibili_api::{
 use rikka_types::{Locator, Remote};
 use serde_json::Value;
 
-use crate::runtime::{now, now_millis, run};
+use crate::runtime::run;
 use crate::session::Session;
 
 #[derive(Clone)]
@@ -145,7 +145,7 @@ impl Client {
             at_ms,
             color,
             mode.code(),
-            now_millis() * 1000,
+            rikka_types::unix_millis() * 1000,
         ))
         .await
     }
@@ -271,9 +271,15 @@ impl Client {
 
     pub async fn post_dynamic(&self, text: &str, forwarding: Option<&str>) -> Result<()> {
         let me = self.mine()?;
-        let salt = 1000 + (now_millis() % 9000) as u32;
-        self.action(Request::post_dynamic(me, text, forwarding, now(), salt))
-            .await
+        let salt = 1000 + (rikka_types::unix_millis() % 9000) as u32;
+        self.action(Request::post_dynamic(
+            me,
+            text,
+            forwarding,
+            rikka_types::unix_seconds(),
+            salt,
+        ))
+        .await
     }
 
     pub async fn conversations(&self) -> Result<Vec<Conversation>> {
@@ -320,8 +326,14 @@ impl Client {
     pub async fn send_message(&self, talker: Mid, text: &str) -> Result<()> {
         let me = self.mine()?;
         let device = self.session.device_id();
-        self.action(Request::send_message(me, talker, text, &device, now()))
-            .await
+        self.action(Request::send_message(
+            me,
+            talker,
+            text,
+            &device,
+            rikka_types::unix_seconds(),
+        ))
+        .await
     }
 
     pub async fn unread(&self) -> Result<Unread> {
@@ -358,7 +370,8 @@ impl Client {
 
     pub async fn send_live(&self, room: RoomId, text: &str) -> Result<()> {
         self.mine()?;
-        self.action(Request::send_live(room, text, now())).await
+        self.action(Request::send_live(room, text, rikka_types::unix_seconds()))
+            .await
     }
 
     pub async fn resolve_short(&self, code: &str) -> Result<Address> {

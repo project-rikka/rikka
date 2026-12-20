@@ -2,8 +2,8 @@ use rikka_settings::session::appearance::TaskbarPosition;
 use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers, Rect};
 use rikka_ui::{
-    Align, Anchor, AnchorEdge, Curve, DurationToken, Element, Handler, IntoHandler, Motion,
-    Property, Space, Spring, Styled, Transition, View, fade, palette, scale,
+    Align, Anchor, AnchorEdge, DurationToken, Element, Handler, IntoHandler, Motion, Property,
+    Space, Styled, Transition, View, fade, motion, palette, scale,
 };
 use rikka_widgets::{column, column_of, container};
 use shell_kit::taskbar::Edge;
@@ -26,8 +26,6 @@ const PADDING: f32 = 6.0;
 
 const DROP: f32 = 10.0;
 const ENTER_FROM: f32 = 0.96;
-
-const ARRIVING: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Opening {
@@ -102,7 +100,7 @@ impl View for DropdownPanel {
             sheet(card, self.on_key)
                 .build()
                 .width(self.width)
-                .transition(self.opening.arrival().enter(ARRIVING))
+                .transition(self.opening.arrival().enter(motion::RESHAPE))
                 .anchored(self.opening.anchor());
             for layer in self.beside {
                 layer;
@@ -111,7 +109,7 @@ impl View for DropdownPanel {
         .fill()
         .transition(
             fade()
-                .enter(ARRIVING)
+                .enter(motion::RESHAPE)
                 .exit(Motion::exit(EXIT_DURATION).curve(Property::Effects)),
         )
         .build()

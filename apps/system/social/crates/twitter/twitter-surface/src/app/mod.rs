@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rikka_account_book::Accounts;
 use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Opener, Translations};
+use social_surface::{Opener, Toast, Translations, views};
 use twitter_client::{BadgeCounts, Client, Link};
 use twitter_core::{SavedAccount, User};
 
@@ -42,12 +42,6 @@ pub(crate) enum Breadth {
 const WIDE: f32 = 1280.0;
 const MEDIUM: f32 = 1000.0;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Toast {
-    pub(crate) message: String,
-    pub(crate) serial: u64,
-}
-
 pub(crate) struct Linked {
     pub(crate) key: String,
     pub(crate) link: Link,
@@ -69,8 +63,6 @@ pub(crate) struct Twitter {
     failures: Tracked<HashMap<String, String>>,
     #[untracked]
     language: String,
-    #[untracked]
-    serial: u64,
     #[untracked]
     quiet: bool,
     #[untracked]
@@ -172,7 +164,6 @@ impl Twitter {
             joined: Revision::new(),
             failures: Tracked::new(HashMap::new()),
             language: rikka_i18n::current_locale().language().to_owned(),
-            serial: 0,
             quiet: false,
             views: HashMap::new(),
             shown: Revision::new(),
@@ -187,15 +178,15 @@ impl Twitter {
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub(crate) fn here(&self) -> &XView {
-        self.views.get(&Twitter::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut XView {
-        self.views.get_mut(&Twitter::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn linked(&self, key: &str) -> Option<&Linked> {
@@ -218,11 +209,7 @@ impl Twitter {
     }
 
     pub(crate) fn views_of(&self, key: &str) -> Vec<ViewId> {
-        self.views
-            .iter()
-            .filter(|(_, view)| view.current.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-            .collect()
+        views::of_account(&self.views, key, |view| view.current.as_deref())
     }
 
     pub(crate) fn stage(&self) -> Stage {
@@ -331,21 +318,8 @@ impl Twitter {
     }
 
     pub(crate) fn show_toast(&mut self, message: impl Into<String>) {
-        self.serial += 1;
-        let serial = self.serial;
-        self.here_mut().toast.set(Some(Toast {
-            message: message.into(),
-            serial,
-        }));
-        after_keyed("twitter-toast", TOAST_TIME, move |twitter: &mut Twitter| {
-            let view = twitter.here_mut();
-            if view
-                .toast
-                .as_ref()
-                .is_some_and(|toast| toast.serial == serial)
-            {
-                view.toast.set(None);
-            }
+        social_surface::toast::show(self, "twitter-toast", message, |twitter| {
+            &mut twitter.here_mut().toast
         });
     }
 
@@ -363,8 +337,6 @@ impl Twitter {
         self.show_toast(error.to_string());
     }
 }
-
-const TOAST_TIME: std::time::Duration = std::time::Duration::from_secs(4);
 
 impl std::fmt::Debug for Twitter {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

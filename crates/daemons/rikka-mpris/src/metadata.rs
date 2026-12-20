@@ -79,9 +79,7 @@ pub(crate) fn encode(track: Option<&Track>) -> HashMap<String, Variant<'static>>
 }
 
 pub(crate) fn track_path(id: &str) -> String {
-    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
+    let hash = rikka_types::fnv1a(id.as_bytes());
     format!("{TRACKS}/t{hash:016x}")
 }
 

@@ -836,6 +836,9 @@ struct Adopt {
 }
 
 [[nodiscard]] inline std::string_view view(rk_str text) noexcept {
+    if (text.length == RK_STRLEN) {
+        return std::string_view(text.data);
+    }
     return {text.data, text.length};
 }
 
@@ -979,7 +982,7 @@ public:
     /**
      * Adds a window opened when the application first starts.
      *
-     * @param window Ownership passes to the SDK.
+     * @param window It is consumed.
      */
     App& add_window(WindowBuilder window) &;
 
@@ -1540,7 +1543,7 @@ public:
     /**
      * Opens a window; the first one opened comes forward with the activation.
      *
-     * @param window Ownership passes to the SDK.
+     * @param window It is consumed.
      */
     void open_window(WindowBuilder window);
 
@@ -3189,7 +3192,7 @@ public:
      * Prepares to draw with a device. Check rikka::Embedding::error_message() before opening
      * surfaces.
      *
-     * @param device Ownership passes to the SDK.
+     * @param device It is consumed.
      */
     explicit Embedding(VulkanDevice device);
 
@@ -3201,7 +3204,7 @@ public:
     /**
      * Makes a surface that this embedding draws. The embedding must be able to draw.
      *
-     * @param surface Ownership passes to the SDK.
+     * @param surface It is consumed.
      */
     [[nodiscard]] EmbeddedSurface open(EmbeddedSurfaceBuilder surface);
 
@@ -3555,7 +3558,7 @@ public:
     /**
      * Opens another window.
      *
-     * @param window Ownership passes to the SDK.
+     * @param window It is consumed.
      */
     void open_window(WindowBuilder window);
 
@@ -3618,7 +3621,7 @@ public:
     /**
      * Shows a file chooser over the window without blocking.
      *
-     * @param chooser Ownership passes to the SDK.
+     * @param chooser It is consumed.
      * @param callback Receives the outcome of a file chooser.
      */
     template <class F>

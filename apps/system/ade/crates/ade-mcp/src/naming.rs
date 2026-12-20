@@ -45,13 +45,6 @@ fn trimmed(name: String) -> String {
 }
 
 fn marked(name: &str) -> String {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-
-    let mut hash = OFFSET;
-    for byte in name.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(PRIME);
-    }
+    let hash = rikka_types::fnv1a(name.as_bytes());
     format!("{hash:016x}")[..MARK].to_owned()
 }

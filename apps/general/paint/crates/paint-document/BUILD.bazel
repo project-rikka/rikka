@@ -8,6 +8,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-figure",
         "//crates/graphics/rikka-gpu",

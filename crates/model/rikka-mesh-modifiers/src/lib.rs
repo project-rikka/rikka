@@ -55,4 +55,4 @@ pub use origins::Origins;
 pub use reference::{CollectionRef, MaterialRef, ObjectRef, TextureRef};
 pub use target::Target;
 
-const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-mesh-modifiers");
+const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();

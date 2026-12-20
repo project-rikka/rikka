@@ -7,6 +7,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-xml",
         "@crates//:memchr",
     ],

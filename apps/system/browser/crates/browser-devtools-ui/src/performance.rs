@@ -238,7 +238,7 @@ impl PerformancePanel {
         if *perf.actor() != event.actor {
             return false;
         }
-        match event.kind.as_str() {
+        match event.kind {
             "profiler-started" if *self.recording == Recording::Starting => {
                 self.recording.set(Recording::Running)
             }

@@ -10,6 +10,7 @@ rikka_library(
     deps = [
         "//crates/foundation/rikka-encoding",
         "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-parallel",
         "//crates/foundation/rikka-types",
         "@crates//:bzip2",
         "@crates//:crc32fast",

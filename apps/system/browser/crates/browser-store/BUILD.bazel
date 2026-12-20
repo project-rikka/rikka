@@ -7,7 +7,9 @@ rikka_library(
         "//apps/system/browser:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-pool",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
         "@crates//:rusqlite",
         "@crates//:serde",
         "@crates//:serde_json",

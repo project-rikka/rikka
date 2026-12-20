@@ -187,7 +187,7 @@ fn assign_items(desk: Desk<'_>) -> Vec<MenuItem> {
         menu_item(tr!("animator.shader.empty_material"))
             .on_press(desk.act(|studio| studio.assign_new(Starter::Empty))),
     ];
-    for preset in rikka_shader_presets::presets() {
+    for &preset in rikka_shader_presets::presets() {
         starters.push(
             menu_item(Label::from(preset.title))
                 .on_press(desk.act(move |studio| studio.assign_new(Starter::Preset(preset)))),

@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use bilibili_api::{Conversation, Error, Me, Mid, Rpid, Thread, Unread};
 use bilibili_client::{Bilibili, Client, SavedAccount};
@@ -8,7 +7,7 @@ use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use rikka_app::prelude::*;
 use rikka_web::SignInPortal;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Navigation, Opener, Translations};
+use social_surface::{Navigation, Opener, Toast, Translations, views};
 
 use crate::downloads::Downloads;
 use crate::feeds::Feeds;
@@ -18,7 +17,6 @@ use crate::preferences::Preferences;
 
 const OUTSIDE: &str = "a bilibili view handler runs inside its view's scope";
 const ALERTS_KEPT: usize = 200;
-const TOAST_TIME: Duration = Duration::from_secs(4);
 const WIDE: f32 = 1100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,12 +24,6 @@ pub(crate) enum Stage {
     SignIn,
     Connecting,
     Desk,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Toast {
-    pub(crate) message: String,
-    pub(crate) serial: u64,
 }
 
 pub(crate) struct Linked {
@@ -210,8 +202,6 @@ pub(crate) struct Bili {
     pub(crate) fullscreen: Tracked<Option<ViewId>>,
     #[state]
     pub(crate) downloads: Downloads,
-    #[untracked]
-    serial: u64,
 }
 
 impl Bili {
@@ -242,7 +232,6 @@ impl Bili {
             hearing: Some(hearing),
             fullscreen: Tracked::new(None),
             downloads: Downloads::default(),
-            serial: 0,
         }
     }
 
@@ -251,23 +240,19 @@ impl Bili {
     }
 
     pub(crate) fn ensure_view(&mut self, id: ViewId, account: Option<String>) -> bool {
-        let known = self.views.contains_key(&id);
-        if !known {
-            self.views.insert(id, BiliView::new(account));
-        }
-        known
+        views::ensure(&mut self.views, id, || BiliView::new(account))
     }
 
     pub(crate) fn here_id() -> ViewId {
-        scope_key::<ViewId>().expect(OUTSIDE)
+        views::here_id(OUTSIDE)
     }
 
     pub(crate) fn here(&self) -> &BiliView {
-        self.views.get(&Bili::here_id()).expect(OUTSIDE)
+        views::here(&self.views, OUTSIDE)
     }
 
     pub(crate) fn here_mut(&mut self) -> &mut BiliView {
-        self.views.get_mut(&Bili::here_id()).expect(OUTSIDE)
+        views::here_mut(&mut self.views, OUTSIDE)
     }
 
     pub(crate) fn linked(&self, key: &str) -> Option<&Linked> {
@@ -314,11 +299,7 @@ impl Bili {
     }
 
     pub(crate) fn views_of(&self, key: &str) -> Vec<ViewId> {
-        self.views
-            .iter()
-            .filter(|(_, view)| view.current.as_deref() == Some(key))
-            .map(|(id, _)| *id)
-            .collect()
+        views::of_account(&self.views, key, |view| view.current.as_deref())
     }
 
     pub(crate) fn stage(&self) -> Stage {
@@ -339,21 +320,8 @@ impl Bili {
     }
 
     pub(crate) fn show_toast(&mut self, message: impl Into<String>) {
-        self.serial += 1;
-        let serial = self.serial;
-        self.here_mut().toast.set(Some(Toast {
-            message: message.into(),
-            serial,
-        }));
-        after_keyed("bilibili-toast", TOAST_TIME, move |bili: &mut Bili| {
-            let view = bili.here_mut();
-            if view
-                .toast
-                .as_ref()
-                .is_some_and(|toast| toast.serial == serial)
-            {
-                view.toast.set(None);
-            }
+        social_surface::toast::show(self, "bilibili-toast", message, |bili| {
+            &mut bili.here_mut().toast
         });
     }
 

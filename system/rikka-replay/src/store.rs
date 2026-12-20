@@ -1,9 +1,9 @@
-use rikka_sync::{Mutex, MutexGuard};
 use std::sync::Arc;
 use std::time::Duration;
 
 use replay_ring::{PictureId, Ring};
 use rikka_session::replay::Kind;
+use rikka_sync::Mutex;
 use rikka_video::StreamInfo;
 
 pub(crate) const SOUNDS: usize = 2;
@@ -25,25 +25,18 @@ pub(crate) struct Store {
     sounds: [Option<Arc<StreamInfo>>; SOUNDS],
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct SharedStore(Arc<Mutex<Store>>);
+pub(crate) type SharedStore = Arc<Mutex<Store>>;
 
-impl SharedStore {
+impl Store {
     #[must_use]
-    pub(crate) fn new(keep: Duration, budget: usize) -> SharedStore {
-        SharedStore(Arc::new(Mutex::new(Store {
+    pub(crate) fn shared(keep: Duration, budget: usize) -> SharedStore {
+        Arc::new(Mutex::new(Store {
             ring: Ring::new(keep, budget, SOUNDS),
             entries: Vec::new(),
             sounds: [None, None],
-        })))
+        }))
     }
 
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Store> {
-        self.0.lock()
-    }
-}
-
-impl Store {
     pub(crate) fn push_entry(&mut self, entry: Entry) {
         self.entries.push(entry);
     }

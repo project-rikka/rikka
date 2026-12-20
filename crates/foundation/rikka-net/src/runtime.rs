@@ -38,3 +38,46 @@ where
 pub(crate) fn block_on_local<F: Future>(future: F) -> F::Output {
     shared().block_on(future)
 }
+
+/// A lazily started Tokio runtime with two worker threads, owned by one service client.
+#[derive(Debug)]
+pub struct ServiceRuntime {
+    name: &'static str,
+    runtime: OnceLock<Runtime>,
+}
+
+impl ServiceRuntime {
+    /// Names the worker threads `name`; the runtime starts on first use.
+    pub const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            runtime: OnceLock::new(),
+        }
+    }
+
+    pub fn handle(&self) -> Handle {
+        self.runtime
+            .get_or_init(|| {
+                tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(WORKER_THREADS)
+                    .thread_name(self.name)
+                    .enable_all()
+                    .build()
+                    .unwrap_or_else(|error| {
+                        panic!("failed to start {} runtime: {error}", self.name)
+                    })
+            })
+            .handle()
+            .clone()
+    }
+
+    /// Runs `work` on this runtime, answering `cancelled` when its task is dropped or panics.
+    pub async fn run<T, E, F>(&self, work: F, cancelled: E) -> Result<T, E>
+    where
+        F: Future<Output = Result<T, E>> + Send + 'static,
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        self.handle().spawn(work).await.map_err(|_| cancelled)?
+    }
+}

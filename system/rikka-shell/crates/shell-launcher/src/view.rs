@@ -1,8 +1,8 @@
 use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
-    Align, Curve, DurationToken, Easing, Element, IconSource, Inset, Label, Length, MaterialSymbol,
-    Motion, Property, Space, Styled, View, fade, is_exiting, motion, offset, palette, scale, tr,
+    Align, DurationToken, Element, IconSource, Inset, Label, Length, MaterialSymbol, Motion,
+    Property, Space, Styled, View, fade, is_exiting, motion, offset, palette, scale, tr,
 };
 use rikka_widgets::{
     ControlSize, MenuItem, Rearrange, badge, column, container, list, list_item, menu_item, row,
@@ -32,11 +32,6 @@ const ENTER_FROM: f32 = 0.93;
 const CHIP_FROM: f32 = 0.85;
 
 const LIFT: f32 = 10.0;
-
-const ARRIVAL: Curve = Curve::Tween {
-    easing: Easing::EmphasizedDecel,
-    duration: DurationToken::Short4,
-};
 
 const PAGE: i32 = 10;
 
@@ -105,7 +100,7 @@ fn contents(launcher: &Launcher) -> impl View {
             if let Some(results) = results(launcher) {
                 results
                     .fill_width()
-                    .transition((fade() + offset(0.0, LIFT)).enter(ARRIVAL))
+                    .transition((fade() + offset(0.0, LIFT)).enter(motion::ARRIVAL))
                     .keyed(showing);
             }
         }
@@ -143,7 +138,7 @@ fn search(launcher: &Launcher) -> impl View {
         {
             badge(info.label())
                 .tint(palette().accent)
-                .transition((fade() + scale(CHIP_FROM)).enter(ARRIVAL))
+                .transition((fade() + scale(CHIP_FROM)).enter(motion::ARRIVAL))
                 .keyed(index);
         }
     }

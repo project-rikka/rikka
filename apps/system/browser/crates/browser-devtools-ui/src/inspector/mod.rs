@@ -743,7 +743,7 @@ impl InspectorPanel {
         walker: &Walker,
         event: &ActorEvent,
     ) -> browser_devtools::Result<()> {
-        match event.kind.as_str() {
+        match event.kind {
             "newMutations" => {
                 let walker = walker.clone();
                 live.run(

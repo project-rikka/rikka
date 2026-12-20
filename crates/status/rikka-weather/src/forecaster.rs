@@ -2,8 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use futures_util::StreamExt;
-use rikka_worker::{Observable, WallAlarm};
-use tokio::io::unix::AsyncFd;
+use rikka_worker::{AsyncWallAlarm, Observable};
 use tokio::sync::mpsc;
 
 use crate::air::Air;
@@ -18,11 +17,11 @@ use crate::weather::{Online, Order, State};
 
 pub(crate) struct Forecaster {
     fetcher: Fetcher,
-    cache: Cache,
+    cache: &'static Cache,
     state: Observable<State>,
     schedule: Schedule,
     air: Option<CacheEntry>,
-    alarm: AsyncFd<WallAlarm>,
+    alarm: AsyncWallAlarm,
     armed: Option<SystemTime>,
     online: Option<Online>,
     reachable: Option<bool>,
@@ -31,12 +30,12 @@ pub(crate) struct Forecaster {
 impl Forecaster {
     pub(crate) fn new(
         state: Observable<State>,
-        alarm: AsyncFd<WallAlarm>,
+        alarm: AsyncWallAlarm,
         online: Option<Online>,
     ) -> Result<Forecaster> {
         Ok(Forecaster {
             fetcher: Fetcher::new()?,
-            cache: Cache::open(),
+            cache: Cache::shared(),
             state,
             schedule: Schedule::default(),
             air: None,
@@ -81,7 +80,7 @@ impl Forecaster {
         if needed == self.armed {
             return;
         }
-        let alarm = self.alarm.get_ref();
+        let alarm = &self.alarm;
         let armed = match needed {
             Some(at) => alarm.arm(at),
             None => alarm.disarm(),
@@ -227,20 +226,9 @@ async fn next_reach(online: &mut Option<Online>) -> Option<bool> {
     }
 }
 
-async fn rang(alarm: &AsyncFd<WallAlarm>) {
-    loop {
-        let Ok(mut ready) = alarm.readable().await else {
-            return std::future::pending().await;
-        };
-        let rang = ready.get_inner().read();
-        ready.clear_ready();
-        match rang {
-            Ok(Some(_)) => return,
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!("failed to read system time: {error}");
-                return std::future::pending().await;
-            }
-        }
+async fn rang(alarm: &AsyncWallAlarm) {
+    if let Err(error) = alarm.expired().await {
+        tracing::warn!("failed to read system time: {error}");
+        std::future::pending::<()>().await;
     }
 }

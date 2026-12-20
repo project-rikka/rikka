@@ -22,15 +22,14 @@ use rikka_ui::ImageSource;
 use rikka_video::EncoderBackend;
 
 pub use encoding::{
-    AUDIO_CODECS, AudioCodec, BITRATES, CODECS, CONTAINERS, Container, ENCODERS, Encoding,
-    FRAME_RATES, FrameRate, QUALITIES, RATES, Rate, SOUND_BITRATES, SPEEDS, TARGETS, Target,
+    BITRATES, Encoding, FRAME_RATES, FrameRate, QUALITIES, SOUND_BITRATES, TARGETS, Target,
     WAV_DEPTHS, name_of, named, position,
 };
 pub use error::ExportError;
 pub use export::{EYE_DISTANCES, Export, PROJECTIONS, Projection, Sphere, mix_layout};
 pub use labels::{
-    audio_codec_label, backend_label, codec_label, container_label, depth_label, encoder_label,
-    projection_label, rate_label, sound_bitrate_label, speed_label, target_label,
+    backend_label, codec_label, container_label, depth_label, encoder_label, projection_label,
+    rate_label, sound_bitrate_label, sound_format_label, speed_label, target_label,
 };
 pub use mixdown::Soundtrack;
 pub use plan::Plan;

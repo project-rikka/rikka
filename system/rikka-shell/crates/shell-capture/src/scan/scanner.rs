@@ -1,8 +1,9 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Weak};
 
 use code_meaning::meaning;
 use rikka_barcode::{Barcode, Picture};
 use rikka_seam::{Request, SeamClient};
+use rikka_sync::Mutex;
 use rikka_types::{Point, Rect};
 use shell_kit::detached;
 
@@ -15,9 +16,15 @@ const MARGIN: f32 = 6.0;
 const THINNEST: f32 = 24.0;
 
 pub(crate) struct ScanResult {
-    pub(crate) frozen: Arc<Frozen>,
+    frozen: Weak<Frozen>,
     pub(crate) scope: Scope,
     pub(crate) read: Result<Vec<Code>>,
+}
+
+impl ScanResult {
+    pub(crate) fn read_from(&self, frozen: &Arc<Frozen>) -> bool {
+        std::ptr::eq(self.frozen.as_ptr(), Arc::as_ptr(frozen))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -26,14 +33,13 @@ pub(crate) struct ScanResults(Arc<Mutex<Vec<ScanResult>>>);
 impl ScanResults {
     #[must_use]
     pub(crate) fn take(&self) -> Vec<ScanResult> {
-        self.0
-            .lock()
-            .map(|mut results| std::mem::take(&mut *results))
-            .unwrap_or_default()
+        std::mem::take(&mut *self.0.lock())
     }
 
     fn deliver(&self, scan_result: ScanResult, seam: &SeamClient) {
-        if let Ok(mut results) = self.0.lock() {
+        {
+            let mut results = self.0.lock();
+            results.retain(|pending| pending.frozen.strong_count() > 0);
             results.push(scan_result);
         }
         seam.notify(Request::new(CAPABILITY, SCANNED));
@@ -55,6 +61,7 @@ pub(crate) fn look(frozen: Arc<Frozen>, scope: Scope, scan_results: ScanResults,
         if let Err(error) = &read {
             tracing::warn!("failed to read codes: {error}");
         }
+        let frozen = Arc::downgrade(&frozen);
         scan_results.deliver(
             ScanResult {
                 frozen,

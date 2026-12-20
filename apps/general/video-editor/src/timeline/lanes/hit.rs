@@ -169,6 +169,6 @@ pub(crate) fn banded(project: &Project, rows: &Rows, scale: &Scale, band: Rect) 
         .filter_map(|row| project.layer(row.layer))
         .filter(|layer| !layer.is_locked())
         .flat_map(|layer| layer.clips_in(first..last.max(first + 1)))
-        .map(Clip::id)
+        .map(|clip| clip.id())
         .collect()
 }

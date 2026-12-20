@@ -10,7 +10,6 @@ use crate::manifest::Manifest;
 #[cfg(unix)]
 pub use freedesktop::{RegisteredFile, is_installed_system_wide};
 
-/// Where registered manifests live, under a data folder.
 pub(crate) const MANIFESTS: &str = "rikka/apps";
 
 const SERVICE: &str = "--rikka-service";

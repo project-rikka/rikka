@@ -2,7 +2,6 @@ use rikka_app::prelude::*;
 
 use super::STAGE;
 use crate::animator::{Animator, Stale};
-use crate::wording;
 
 const WIDTH: f32 = 420.0;
 
@@ -10,7 +9,7 @@ pub(super) fn sheet(stale: &Stale) -> Vec<Element> {
     let body = match stale.origin() {
         Some(origin) => tr!(
             "animator.recovery.body_named",
-            name = wording::file_name(origin).as_str()
+            name = rikka_format::display_file_name(origin).as_str()
         ),
         None => tr!("animator.recovery.body"),
     };

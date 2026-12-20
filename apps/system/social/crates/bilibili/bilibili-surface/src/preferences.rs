@@ -5,6 +5,7 @@ use bilibili_api::Codec;
 use rikka_dirs::{UserDir, UserDirs};
 use rikka_file_format::JsonFormat;
 use serde::{Deserialize, Serialize};
+use social_kit::document;
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-bilibili-preferences");
 const FILE: &str = "bilibili/preferences.json";
@@ -124,45 +125,39 @@ impl Default for Choices {
 #[derive(Debug)]
 pub(crate) struct Preferences {
     file: PathBuf,
+    default_folder: PathBuf,
     pub(crate) choices: Choices,
 }
 
 impl Preferences {
     pub(crate) fn open(state: &Path) -> Preferences {
         let file = state.join(FILE);
-        let choices = match FORMAT.load(&file) {
-            Ok(choices) => choices,
-            Err(rikka_file_format::Error::Read { source, .. })
-                if source.kind() == std::io::ErrorKind::NotFound =>
-            {
-                Choices::default()
-            }
-            Err(error) => {
-                tracing::warn!("failed to read the bilibili preferences: {error}");
-                Choices::default()
-            }
-        };
-        Preferences { file, choices }
+        let choices = document::load(FORMAT, state, FILE, "the bilibili preferences");
+        let dirs = UserDirs::load();
+        let default_folder = dirs
+            .path(UserDir::Videos)
+            .unwrap_or_else(|| dirs.downloads())
+            .join(SAVES);
+        Preferences {
+            file,
+            default_folder,
+            choices,
+        }
     }
 
     pub(crate) fn save(&self) {
-        if let Some(folder) = self.file.parent()
-            && let Err(error) = std::fs::create_dir_all(folder)
-        {
-            tracing::warn!("failed to make the bilibili folder: {error}");
-            return;
-        }
-        if let Err(error) = FORMAT.save(&self.file, &self.choices) {
-            tracing::warn!("failed to save the bilibili preferences: {error}");
-        }
+        document::save(
+            FORMAT,
+            &self.file,
+            &self.choices,
+            "the bilibili preferences",
+        );
     }
 
     pub(crate) fn folder(&self) -> PathBuf {
-        self.choices.folder.clone().unwrap_or_else(|| {
-            let dirs = UserDirs::load();
-            dirs.path(UserDir::Videos)
-                .unwrap_or_else(|| dirs.downloads())
-                .join(SAVES)
-        })
+        self.choices
+            .folder
+            .clone()
+            .unwrap_or_else(|| self.default_folder.clone())
     }
 }

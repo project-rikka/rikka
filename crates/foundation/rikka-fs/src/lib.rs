@@ -1,3 +1,4 @@
+mod create;
 mod extension;
 mod identity;
 mod modified;
@@ -8,6 +9,7 @@ mod replace;
 mod staged;
 mod symlinks;
 
+pub use create::create_unused;
 pub use extension::with_extension;
 pub use identity::is_same_file;
 pub use modified::set_modified;

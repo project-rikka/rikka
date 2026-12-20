@@ -91,6 +91,7 @@ impl Catalog {
         &self,
         instance: &mut Instance,
         files: Vec<ContentFile>,
+        mut known: HashMap<String, Project>,
     ) -> Result<Vec<Identified>> {
         let unknown: Vec<String> = files
             .iter()
@@ -109,19 +110,21 @@ impl Catalog {
             file.record.version_id = version.map(|version| version.id.clone());
             instance.record(file.key.clone(), file.record.clone());
         }
-        let ids: Vec<String> = files
+        let missing: Vec<String> = files
             .iter()
             .filter_map(|file| file.record.project_id.clone())
+            .filter(|id| !known.contains_key(id))
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let projects: HashMap<String, Project> = self
-            .modrinth
-            .projects(&ids)
-            .await?
-            .into_iter()
-            .map(|project| (project.id.clone(), project))
-            .collect();
+        known.extend(
+            self.modrinth
+                .projects(&missing)
+                .await?
+                .into_iter()
+                .map(|project| (project.id.clone(), project)),
+        );
+        let projects = known;
         Ok(files
             .into_iter()
             .map(|file| Identified {

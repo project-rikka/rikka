@@ -125,6 +125,11 @@ impl SharedGpu {
         COMPUTE.wait(timeout)
     }
 
+    #[must_use]
+    pub fn published_compute() -> Option<Compute> {
+        COMPUTE.get()
+    }
+
     pub fn on_compute(notify: impl FnOnce(Compute) + Send + 'static) {
         COMPUTE.on_set(notify);
     }

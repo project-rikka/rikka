@@ -42,8 +42,8 @@ var window = new WindowBuilder(view =>
             .Gap(Sdk.SpaceRoomy)
             .Padding(Sdk.SpaceLoose);
     })
-    .SetTitle("Dialogs")
-    .SetSize(480, 320);
+    .Title("Dialogs")
+    .Size(480, 320);
 
 try
 {

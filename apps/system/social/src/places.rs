@@ -1,18 +1,8 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use rikka_app::prelude::*;
 use social_kit::{Alert, Saved, Thread, newest_first};
 use social_workspace::PaneId;
 
 use crate::social::Social;
-
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
-}
 
 impl Social {
     pub(crate) fn slug(&self, service: &str) -> Option<&'static str> {
@@ -94,7 +84,7 @@ impl Social {
             self.unkeep(saved.address.url.clone());
             return;
         }
-        saved.at = now_ms();
+        saved.at = rikka_types::unix_millis().cast_signed();
         let address = saved.address.clone();
         let service = saved.service.clone();
         self.saves.add(saved);

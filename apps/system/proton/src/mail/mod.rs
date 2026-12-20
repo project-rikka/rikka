@@ -22,7 +22,7 @@ use rikka_widgets::{column, row};
 
 use crate::clients::Clients;
 use crate::mail::compose::Compose;
-use crate::pane;
+use crate::pane::{self, Seeking};
 use crate::workspace::{ProductState, Workspace, WorkspaceId};
 
 const AHEAD: &str = "mail.ahead";
@@ -41,7 +41,7 @@ pub(crate) struct Mail {
     grouped: bool,
     unread_only: bool,
     search: TextDocument,
-    seeking: bool,
+    pub(crate) seeking: Seeking,
     selected: Option<RowId>,
     reading: Option<Arc<OpenedThread>>,
     readings: ThreadCache,
@@ -68,7 +68,7 @@ impl Mail {
             grouped: config.conversations(),
             unread_only: false,
             search: TextDocument::new(""),
-            seeking: false,
+            seeking: Seeking::default(),
             selected: None,
             reading: None,
             readings: ThreadCache::new(),
@@ -229,21 +229,9 @@ impl Mail {
         &self.search
     }
 
-    pub(crate) fn seeking(&self) -> bool {
-        self.seeking
-    }
-
     pub(crate) fn seek(&mut self) {
         self.search.select_all();
-        self.seeking = true;
-    }
-
-    pub(crate) fn sought(&mut self) {
-        if !self.seeking {
-            skip_view();
-            return;
-        }
-        self.seeking = false;
+        self.seeking.begin();
     }
 
     pub(crate) fn write(&mut self) {

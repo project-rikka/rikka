@@ -41,9 +41,8 @@ impl WindMotion {
     #[must_use]
     pub fn levels_at(&self, frame: f32) -> WindLevels {
         let mut levels = self.levels;
-        for setting in self.tracks.keyed() {
-            levels.set(*setting, self.value_at(*setting, frame));
-        }
+        self.tracks
+            .sample_each(frame, |setting, value| levels.set(*setting, value));
         levels
     }
 

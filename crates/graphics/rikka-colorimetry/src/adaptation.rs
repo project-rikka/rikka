@@ -11,8 +11,14 @@ pub fn bradford(from: Chromaticity, to: Chromaticity) -> Matrix3 {
     if from == to {
         return Matrix3::IDENTITY;
     }
-    let source = BRADFORD.apply(from.to_xyz());
-    let destination = BRADFORD.apply(to.to_xyz());
+    bradford_xyz(from.to_xyz(), to.to_xyz())
+}
+
+/// The Bradford adaptation carrying the XYZ tristimulus `from` onto `to`, keeping their
+/// luminances as given.
+pub fn bradford_xyz(from: [f64; 3], to: [f64; 3]) -> Matrix3 {
+    let source = BRADFORD.apply(from);
+    let destination = BRADFORD.apply(to);
     let scale = Matrix3::diagonal(std::array::from_fn(|channel| {
         destination[channel] / source[channel]
     }));

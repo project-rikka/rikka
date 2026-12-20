@@ -10,8 +10,9 @@ use rikka_image_edit::{
     ConvertProfile, Crop, Depth, Fill, Histogram, Imaging, Intent, Picture, Preview, Profile,
     Recipe, Shown, Step,
 };
-use rikka_psd::{Compression, FileHeader};
-use rikka_psd_render::{Renderer, render_rgba};
+use rikka_psd::{ColorMode, Compression, FileHeader};
+use rikka_psd_render::{Compositor, Renderer};
+use rikka_sync::Mutex;
 use rikka_types::Color;
 
 use crate::area::Area;
@@ -57,6 +58,15 @@ pub struct Document {
     on_screen: Option<Shown>,
     gathering: Option<BatchState>,
     figure_ids: FigureIds,
+    developed: Option<Developed>,
+    compositor: Mutex<Compositor>,
+}
+
+#[derive(Debug)]
+struct Developed {
+    layer: LayerId,
+    revision: u64,
+    placed: DevelopedLayer,
 }
 
 struct Recorded {
@@ -203,6 +213,8 @@ impl Document {
             on_screen: None,
             gathering: None,
             figure_ids: FigureIds::default(),
+            developed: None,
+            compositor: Mutex::default(),
         }
     }
 
@@ -369,6 +381,8 @@ impl Document {
         if change.pixels != PixelChange::Unchanged || change.layers {
             self.revision += 1;
             self.reductions.reached(self.revision);
+            self.developed
+                .take_if(|developed| developed.revision != self.revision);
         }
         if let Some(gathered) = &mut self.gathering {
             gathered.change = gathered.change.and(change);
@@ -631,7 +645,18 @@ impl Document {
                 if previewing::reshapes(recipe) {
                     return Err(Error::LayerReshape);
                 }
-                let placed = self.placed(id)?;
+                let written = self
+                    .developed
+                    .take()
+                    .filter(|developed| {
+                        developed.layer == id && developed.revision == self.revision
+                    })
+                    .map(|developed| developed.placed);
+                let patches = written.is_some();
+                let placed = match written {
+                    Some(placed) => placed,
+                    None => self.placed(id)?,
+                };
                 let developed = placed.picture.develop(recipe)?;
                 let Content::Photoshop {
                     document, touched, ..
@@ -639,7 +664,17 @@ impl Document {
                 else {
                     unreachable!("the content was just matched");
                 };
-                let record = placed.rewritten_layer(document, &developed, Compression::Rle)?;
+                let record = match patches {
+                    true => placed.patched_layer(document, &developed)?,
+                    false => placed.rewritten_layer(document, &developed, Compression::Rle)?,
+                };
+                let round_trips = document.color_mode == ColorMode::Rgb
+                    && same_format(&developed, &placed.picture);
+                self.developed = round_trips.then(|| Developed {
+                    layer: id,
+                    revision: self.revision + 1,
+                    placed: DevelopedLayer::new(record.clone(), developed, placed.linear()),
+                });
                 let node = layer::node_mut(document, id).ok_or_else(|| no_layer(id))?;
                 swaps.push(Swap::Layer {
                     layer: id,
@@ -818,9 +853,14 @@ impl Document {
                         check_memory_budget(
                             width,
                             height,
-                            pixels(width, height) * RENDERED_BYTES_PER_PIXEL,
+                            pixels(width, height)
+                                * (RENDERED_BYTES_PER_PIXEL + BACKDROP_BYTES_PER_PIXEL),
                         )?;
-                        render_rgba(document).map_err(Error::from)?.to_rgba8()
+                        self.compositor
+                            .lock()
+                            .render_rgba(document)
+                            .map_err(Error::from)?
+                            .to_rgba8()
                     }
                 };
                 let picture = self.imaging.upload_rgba8(width, height, &pixels)?;
@@ -1239,6 +1279,12 @@ fn picture_error(path: &Path, error: rikka_image::Error) -> Error {
             reason: other.to_string(),
         },
     }
+}
+
+fn same_format(one: &Picture, another: &Picture) -> bool {
+    one.depth() == another.depth()
+        && one.mode() == another.mode()
+        && one.has_alpha() == another.has_alpha()
 }
 
 fn pixels(width: u32, height: u32) -> u64 {

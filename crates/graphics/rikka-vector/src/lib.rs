@@ -13,7 +13,7 @@ mod rounding;
 mod stroke;
 mod transform;
 
-pub use blend::BlendMode;
+pub use blend::{BlendMode, luminosity, set_luminosity};
 pub use canvas::{Canvas, Composite, Stencil};
 pub use error::{Error, Result};
 pub use fill::rasterizer::{

@@ -199,7 +199,7 @@ pub(crate) fn blinks_added(count: usize) -> Label {
 pub(crate) fn pose_unreadable(path: &Path, reason: &str) -> Label {
     tr!(
         "animator.mmd.pose.unreadable",
-        file = file_name(path).as_str(),
+        file = rikka_format::display_file_name(path).as_str(),
         reason = reason
     )
 }
@@ -207,7 +207,7 @@ pub(crate) fn pose_unreadable(path: &Path, reason: &str) -> Label {
 pub(crate) fn pose_unwritable(path: &Path, reason: &str) -> Label {
     tr!(
         "animator.mmd.pose.unwritable",
-        file = file_name(path).as_str(),
+        file = rikka_format::display_file_name(path).as_str(),
         reason = reason
     )
 }
@@ -286,13 +286,6 @@ pub(crate) fn garment_name(
 
 pub(crate) fn copy_name(name: &str) -> String {
     tr!("animator.liquid.copy", name = name).to_string()
-}
-
-pub(crate) fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 pub(crate) fn track_name(path: &Path) -> String {

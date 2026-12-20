@@ -9,11 +9,25 @@ _CODEGEN = "//sdk/codegen:rikka-sdk-codegen"
 
 GENERATED = "generated/"
 
+def _bundle(name, outs, prefix):
+    """Concatenates `outs`, each under a header naming it, so one diff covers them all."""
+    native.genrule(
+        name = name,
+        srcs = [prefix + out for out in outs],
+        outs = [name + ".txt"],
+        cmd = "{ %s; } > $@" % "; ".join([
+            'echo "== %s"; cat $(location %s)' % (out, prefix + out)
+            for out in outs
+        ]),
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+
 def rikka_bindings(name, language, outs, committed = True, visibility = None):
     """Generates one language's bindings into this package.
 
-    Committed bindings are written to `generated/<out>` and checked against the copy committed at
-    `<out>`, which `bazel run //xtask -- sdk` refreshes. Build-time bindings are written to `<out>`.
+    Committed bindings are written to `generated/<out>` and checked against the copies committed
+    at `<out>` by one test, which `bazel run //xtask -- sdk` refreshes. Build-time bindings are
+    written to `<out>`.
 
     Args:
         name: target name of the generated files.
@@ -33,11 +47,12 @@ def rikka_bindings(name, language, outs, committed = True, visibility = None):
     )
     if not committed:
         return
-    for out in outs:
-        diff_test(
-            name = "%s_%s_is_current" % (name, out.replace("/", "_").replace(".", "_")),
-            file1 = GENERATED + out,
-            file2 = out,
-            failure_message = "%s/%s is stale; regenerate it with `bazel run //xtask -- sdk`" % (native.package_name(), out),
-            target_compatible_with = ["@platforms//os:linux"],
-        )
+    _bundle(name + "_generated_files", outs, GENERATED)
+    _bundle(name + "_committed_files", outs, "")
+    diff_test(
+        name = name + "_is_current",
+        file1 = name + "_generated_files",
+        file2 = name + "_committed_files",
+        failure_message = "%s has stale %s bindings; regenerate them with `bazel run //xtask -- sdk`" % (native.package_name(), language),
+        target_compatible_with = ["@platforms//os:linux"],
+    )

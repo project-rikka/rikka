@@ -19,6 +19,7 @@ const WORKERS: [&str; 2] = [
     "rikka-video-editor-analysis-0",
     "rikka-video-editor-analysis-1",
 ];
+const REMEMBERED: usize = 64;
 
 type Answer<T> = Box<dyn FnOnce(Result<Arc<T>, Arc<Error>>) + Send>;
 
@@ -36,14 +37,60 @@ struct Inner {
 
 #[derive(Default)]
 struct State {
-    hearings: HashMap<PathBuf, Known<Hearing>>,
-    shots: HashMap<PathBuf, Known<Shots>>,
+    hearings: Memory<Hearing>,
+    shots: Memory<Shots>,
     waiting: VecDeque<Job>,
+}
+
+struct Memory<T> {
+    known: HashMap<PathBuf, Known<T>>,
+    tick: u64,
 }
 
 enum Known<T> {
     Pending(Vec<Answer<T>>),
-    Done(SourceStamp, Arc<T>),
+    Done {
+        stamp: SourceStamp,
+        found: Arc<T>,
+        used: u64,
+    },
+}
+
+impl<T> Default for Memory<T> {
+    fn default() -> Memory<T> {
+        Memory {
+            known: HashMap::new(),
+            tick: 0,
+        }
+    }
+}
+
+impl<T> Memory<T> {
+    fn touch(&mut self) -> u64 {
+        self.tick += 1;
+        self.tick
+    }
+
+    fn remember(&mut self, path: PathBuf, stamp: SourceStamp, found: Arc<T>) {
+        let used = self.touch();
+        self.known.insert(path, Known::Done { stamp, found, used });
+        let done = |known: &Known<T>| matches!(known, Known::Done { .. });
+        if self.known.values().filter(|known| done(known)).count() <= REMEMBERED {
+            return;
+        }
+        let oldest = self
+            .known
+            .iter()
+            .filter_map(|(path, known)| match known {
+                Known::Done { used, .. } => Some((*used, path)),
+                Known::Pending(_) => None,
+            })
+            .min()
+            .map(|(_, path)| path.clone());
+        if let Some(oldest) = oldest {
+            self.known.remove(&oldest);
+        }
+    }
 }
 
 enum Job {
@@ -59,7 +106,7 @@ enum Job {
 trait Analysis: Sized + Send + Sync + 'static {
     const CACHED: Cached;
 
-    fn known(state: &mut State) -> &mut HashMap<PathBuf, Known<Self>>;
+    fn memory(state: &mut State) -> &mut Memory<Self>;
 
     fn encode(stamp: &SourceStamp, found: &Self) -> Vec<u8>;
 
@@ -69,7 +116,7 @@ trait Analysis: Sized + Send + Sync + 'static {
 impl Analysis for Hearing {
     const CACHED: Cached = HEARING;
 
-    fn known(state: &mut State) -> &mut HashMap<PathBuf, Known<Hearing>> {
+    fn memory(state: &mut State) -> &mut Memory<Hearing> {
         &mut state.hearings
     }
 
@@ -85,7 +132,7 @@ impl Analysis for Hearing {
 impl Analysis for Shots {
     const CACHED: Cached = SHOTS;
 
-    fn known(state: &mut State) -> &mut HashMap<PathBuf, Known<Shots>> {
+    fn memory(state: &mut State) -> &mut Memory<Shots> {
         &mut state.shots
     }
 
@@ -187,13 +234,15 @@ impl Inner {
     fn request<T: Analysis>(&self, path: &Path, answer: Answer<T>, job: impl FnOnce() -> Job) {
         let fresh = cache::stamp(path);
         let mut state = self.state.lock();
-        let known = T::known(&mut state);
-        match (known.get_mut(path), &fresh) {
+        let memory = T::memory(&mut state);
+        let tick = memory.touch();
+        match (memory.known.get_mut(path), &fresh) {
             (Some(Known::Pending(answers)), _) => {
                 answers.push(answer);
                 return;
             }
-            (Some(Known::Done(stamp, found)), Ok(now)) if stamp == now => {
+            (Some(Known::Done { stamp, found, used }), Ok(now)) if stamp == now => {
+                *used = tick;
                 let found = Arc::clone(found);
                 drop(state);
                 answer(Ok(found));
@@ -201,6 +250,7 @@ impl Inner {
             }
             _ => {}
         }
+        let known = &mut memory.known;
         if let Err(error) = fresh {
             known.remove(path);
             drop(state);
@@ -223,7 +273,10 @@ impl Inner {
             return false;
         };
         let mut state = self.state.lock();
-        matches!(T::known(&mut state).get(path), Some(Known::Done(stamp, _)) if *stamp == now)
+        matches!(
+            T::memory(&mut state).known.get(path),
+            Some(Known::Done { stamp, .. }) if *stamp == now
+        )
     }
 
     fn work(&self) {
@@ -271,14 +324,14 @@ impl Inner {
             Ok((stamp, Arc::new(found)))
         });
         let mut state = self.state.lock();
-        let known = T::known(&mut state);
-        let answers = match known.remove(path) {
+        let memory = T::memory(&mut state);
+        let answers = match memory.known.remove(path) {
             Some(Known::Pending(answers)) => answers,
-            Some(Known::Done(..)) | None => Vec::new(),
+            Some(Known::Done { .. }) | None => Vec::new(),
         };
         let result = match result {
             Ok((stamp, found)) => {
-                known.insert(path.to_path_buf(), Known::Done(stamp, Arc::clone(&found)));
+                memory.remember(path.to_path_buf(), stamp, Arc::clone(&found));
                 Ok(found)
             }
             Err(error) => Err(Arc::new(error)),

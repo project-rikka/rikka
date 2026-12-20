@@ -16,7 +16,6 @@ pub(crate) enum SessionBus {
 }
 
 impl SessionKind {
-    /// The bus session services join, if the session has one.
     pub(crate) fn bus(&self) -> Option<Bus> {
         match (self.is_login(), self.bus_address()) {
             (true, _) => Some(Bus::Session),

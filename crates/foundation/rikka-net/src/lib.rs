@@ -53,6 +53,7 @@ pub use redirect::Redirect;
 pub use request::RequestBuilder;
 pub use response::Response;
 pub use retry::RetryPolicy;
+pub use runtime::ServiceRuntime;
 pub use spki_pin::SpkiPin;
 pub use sse::{Event, EventDecoder};
 pub use status_error::StatusError;

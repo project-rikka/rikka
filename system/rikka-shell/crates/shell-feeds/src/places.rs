@@ -6,7 +6,6 @@ use rikka_settings::session::weather::{DOMAIN, PLACE};
 use rikka_weather::Place;
 use rikka_worker::Observable;
 
-/// The weather places the person saved, and the way to forecast for one of them.
 #[derive(Clone)]
 pub struct Places {
     saved: Observable<Vec<Place>>,

@@ -78,17 +78,17 @@ pub(super) fn declaration(tool: ServerTool) -> Value {
 pub(crate) fn part(block: &Value) -> Option<HostedPart> {
     match block.get("type").and_then(Value::as_str)? {
         "server_tool_use" => Some(HostedPart::Call {
-            id: text_of(block, "id"),
+            id: text_of(block, "id").to_owned(),
             tool: ServerTool::from_name(block.get("name").and_then(Value::as_str)?)?,
             input: block.get("input").cloned().unwrap_or(Value::Null),
         }),
         "web_search_tool_result" => Some(HostedPart::Result {
-            id: text_of(block, "tool_use_id"),
+            id: text_of(block, "tool_use_id").to_owned(),
             tool: ServerTool::WebSearch,
             outcome: searched(&block["content"]),
         }),
         "web_fetch_tool_result" => Some(HostedPart::Result {
-            id: text_of(block, "tool_use_id"),
+            id: text_of(block, "tool_use_id").to_owned(),
             tool: ServerTool::WebFetch,
             outcome: fetched(&block["content"]),
         }),
@@ -105,7 +105,7 @@ fn searched(content: &Value) -> HostedOutcome {
                 .map(|result| source(result, &result["title"], &result["page_age"]))
                 .collect(),
         ),
-        None => HostedOutcome::Failed(text_of(content, "error_code")),
+        None => HostedOutcome::Failed(text_of(content, "error_code").to_owned()),
     }
 }
 
@@ -116,12 +116,16 @@ fn fetched(content: &Value) -> HostedOutcome {
             &content["content"]["title"],
             &content["retrieved_at"],
         )),
-        _ => HostedOutcome::Failed(text_of(content, "error_code")),
+        _ => HostedOutcome::Failed(text_of(content, "error_code").to_owned()),
     }
 }
 
 fn source(block: &Value, title: &Value, date: &Value) -> Source {
-    Source::new(text_of(block, "url"), present(title), present(date))
+    Source::new(
+        text_of(block, "url").to_owned(),
+        present(title),
+        present(date),
+    )
 }
 
 fn present(value: &Value) -> Option<String> {

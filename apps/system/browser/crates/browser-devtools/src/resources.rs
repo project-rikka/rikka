@@ -80,7 +80,7 @@ pub fn resource_id(resource: &Value) -> Option<String> {
 
 #[must_use]
 pub fn resource_changes(event: &ActorEvent) -> Vec<ResourceChange> {
-    let wrap: fn(ResourceKind, Vec<Value>) -> ResourceChange = match event.kind.as_str() {
+    let wrap: fn(ResourceKind, Vec<Value>) -> ResourceChange = match event.kind {
         "resources-available-array" => ResourceChange::Available,
         "resources-destroyed-array" => ResourceChange::Destroyed,
         "resources-updated-array" => |kind, updates| {

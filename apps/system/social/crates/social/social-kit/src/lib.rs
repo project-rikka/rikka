@@ -1,5 +1,6 @@
 mod address;
 mod alerts;
+pub mod document;
 mod found;
 mod inbox;
 mod presence;

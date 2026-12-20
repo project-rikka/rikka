@@ -45,7 +45,7 @@ pub(crate) use preselection::Preselected;
 pub(crate) use presenting::Presenting;
 pub(crate) use resting::Resting;
 pub(crate) use scenes::{Composed, Framing, Scenes, Stage};
-pub(crate) use schedule::{FrameScheduler, FrameTargets};
+pub(crate) use schedule::{FrameScheduler, FrameTargets, Scene};
 pub(crate) use shadow::Shading;
 pub use snapshot::Snapshot;
 pub(crate) use specs::{with_client_spec, with_kms_spec};

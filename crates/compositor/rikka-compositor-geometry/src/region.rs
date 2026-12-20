@@ -1,11 +1,12 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-use crate::bands::{Band, Bands, Edges, Op, Span};
+use crate::bands::{Band, Bands, Edges, Op, Sheet, SingleBand, Span};
 use crate::{Point, Rect, Size};
 
 pub struct Region<S> {
     bands: Bands,
+    spare: Bands,
     space: PhantomData<S>,
 }
 
@@ -13,6 +14,7 @@ impl<S> Region<S> {
     pub const fn new() -> Self {
         Region {
             bands: Bands::new(),
+            spare: Bands::new(),
             space: PhantomData,
         }
     }
@@ -29,7 +31,7 @@ impl<S> Region<S> {
         if self.bands.covers(edges) {
             return;
         }
-        self.combine(&Bands::single(edges), Op::Union);
+        self.combine(SingleBand::new(edges).sheet(), Op::Union);
     }
 
     pub fn subtract(&mut self, rect: Rect<i32, S>) {
@@ -37,14 +39,14 @@ impl<S> Region<S> {
         if edges.is_empty() || self.bands.is_empty() {
             return;
         }
-        self.combine(&Bands::single(edges), Op::Subtract);
+        self.combine(SingleBand::new(edges).sheet(), Op::Subtract);
     }
 
     pub fn subtract_region(&mut self, other: &Region<S>) {
         if other.bands.is_empty() || self.bands.is_empty() {
             return;
         }
-        self.combine(&other.bands, Op::Subtract);
+        self.combine(other.bands.sheet(), Op::Subtract);
     }
 
     pub fn union(&mut self, other: &Region<S>) {
@@ -55,14 +57,14 @@ impl<S> Region<S> {
             self.bands.clone_from(&other.bands);
             return;
         }
-        self.combine(&other.bands, Op::Union);
+        self.combine(other.bands.sheet(), Op::Union);
     }
 
     pub fn intersect(&self, area: Rect<i32, S>) -> Self {
         let mut clipped = Region::new();
         Bands::combine(
-            &self.bands,
-            &Bands::single(edges(area)),
+            self.bands.sheet(),
+            SingleBand::new(edges(area)).sheet(),
             Op::Intersect,
             &mut clipped.bands,
         );
@@ -113,10 +115,9 @@ impl<S> Region<S> {
         }
     }
 
-    fn combine(&mut self, other: &Bands, op: Op) {
-        let mut combined = Bands::default();
-        Bands::combine(&self.bands, other, op, &mut combined);
-        self.bands = combined;
+    fn combine(&mut self, other: Sheet<'_>, op: Op) {
+        Bands::combine(self.bands.sheet(), other, op, &mut self.spare);
+        std::mem::swap(&mut self.bands, &mut self.spare);
     }
 }
 
@@ -177,6 +178,7 @@ impl<S> From<Rect<i32, S>> for Region<S> {
     fn from(rect: Rect<i32, S>) -> Self {
         Region {
             bands: Bands::single(edges(rect)),
+            spare: Bands::new(),
             space: PhantomData,
         }
     }
@@ -202,6 +204,7 @@ impl<S> Clone for Region<S> {
     fn clone(&self) -> Self {
         Region {
             bands: self.bands.clone(),
+            spare: Bands::new(),
             space: PhantomData,
         }
     }

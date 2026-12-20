@@ -101,6 +101,37 @@ fn committed_image_draws_then_stays_cached() {
 }
 
 #[test]
+fn hidden_images_stay_only_within_the_off_screen_budget() {
+    for (keeping, kept) in [(usize::MAX, true), (0, false)] {
+        let renderer = renderer();
+        let mut cache = ImageCache::keeping(keeping);
+        let source = ImageSource::Rgba {
+            width: 2,
+            height: 2,
+            pixels: blue_pixels(),
+        };
+        let mut settled = Vec::new();
+        let mut updated = Vec::new();
+
+        assert!(cache.resolver().resolve(&source).is_none());
+        cache.commit(&renderer, &mut settled, &mut updated);
+        assert!(cache.resolver().resolve(&source).is_some(), "not uploaded");
+
+        cache.shown(std::iter::empty());
+        cache.commit(&renderer, &mut settled, &mut updated);
+        assert!(
+            !cache.has_work(),
+            "budget {keeping}: work left after evicting"
+        );
+        assert_eq!(
+            cache.resolver().resolve(&source).is_some(),
+            kept,
+            "budget {keeping}"
+        );
+    }
+}
+
+#[test]
 fn undecodable_image_settles() {
     let renderer = renderer();
     let mut cache = ImageCache::new();

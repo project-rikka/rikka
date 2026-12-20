@@ -2,8 +2,6 @@ use std::time::Duration;
 
 use tokio::sync::RwLock;
 
-use crate::token::now;
-
 const REFRESH_MARGIN: Duration = Duration::from_secs(300);
 
 pub trait Refresh: Clone + Send + Sync + 'static {
@@ -99,7 +97,7 @@ impl<T: Refresh> RefreshingToken<T> {
 impl<T: Refresh> State<T> {
     fn is_fresh(&self) -> bool {
         match self.tokens.expires_at() {
-            Some(expires_at) => now() + REFRESH_MARGIN.as_secs() < expires_at,
+            Some(expires_at) => rikka_types::unix_seconds() + REFRESH_MARGIN.as_secs() < expires_at,
             None => self.refreshed,
         }
     }

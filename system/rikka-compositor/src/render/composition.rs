@@ -53,9 +53,12 @@ pub(super) struct Composition {
     spare: Vec<SurfaceTree>,
     extras: Vec<BackdropExtra>,
     placed_panes: Vec<(usize, Pane)>,
+    occupants: Vec<Occupant<'static, Painted>>,
+    lifted: Vec<Drawn>,
     pub(super) staged: Staged,
     pub(super) composed: Composed,
     pub(super) covered: Region<Physical>,
+    hiding: Region<Physical>,
 }
 
 struct Brush<'a> {
@@ -106,9 +109,12 @@ impl Composition {
             spare: Vec::new(),
             extras: Vec::new(),
             placed_panes: Vec::new(),
+            occupants: Vec::new(),
+            lifted: Vec::new(),
             staged: Staged::default(),
             composed: Composed::default(),
             covered: Region::new(),
+            hiding: Region::new(),
         }
     }
 
@@ -171,7 +177,8 @@ impl Composition {
                 renderer: &mut *renderer,
             };
             let mut depth = Depth::above(0);
-            let mut lifted = Vec::new();
+            let mut lifted = std::mem::take(&mut self.lifted);
+            lifted.clear();
             for item in &composed.drawn {
                 match *item {
                     Drawn::Surface { target, .. } if staging.hidden.contains(&target) => {}
@@ -222,7 +229,7 @@ impl Composition {
                     clip: None,
                 });
             }
-            for item in lifted {
+            for &item in &lifted {
                 if let Drawn::Surface {
                     target,
                     root,
@@ -239,6 +246,7 @@ impl Composition {
                     );
                 }
             }
+            self.lifted = lifted;
         }
         self.staged.finish(&mut self.scene, staging);
         self.outlines.finish(&mut self.scene);
@@ -614,8 +622,7 @@ impl Composition {
         let mut placed = std::mem::take(&mut self.placed_panes);
         placed.clear();
         placed.extend_from_slice(self.panes.placed());
-        let mut painted =
-            Vec::with_capacity(placed.len() + self.extras.len() + self.trees.len() * 2);
+        let mut painted = recycled(std::mem::take(&mut self.occupants));
         let mut pane_cursor = 0;
         let mut extra_cursor = 0;
         for stack in 0..=self.trees.len() {
@@ -680,7 +687,7 @@ impl Composition {
             }
         }
         self.panes.refresh_backdrops(&mut self.scene, &painted);
-        drop(painted);
+        self.occupants = recycled(painted);
         self.placed_panes = placed;
     }
 
@@ -689,14 +696,14 @@ impl Composition {
         bands: &[(usize, Rect<i32, Physical>)],
         screen: Option<Rect<i32, Physical>>,
     ) {
-        let covered = &mut self.covered;
+        let (covered, hiding) = (&mut self.covered, &mut self.hiding);
         covered.clear();
         for (stack, tree) in self.trees.iter_mut().enumerate().rev() {
             for index in (0..tree.drawn().len()).rev() {
                 let drawn = &tree.drawn()[index];
                 let outside = screen.is_some_and(|screen| !drawn.rect.overlaps(screen));
                 let hidden = !drawn.rect.is_empty() && (outside || covered.covers(drawn.rect));
-                hide(covered, &drawn.opaque, stack, bands);
+                hide(covered, hiding, &drawn.opaque, stack, bands);
                 tree.show(&mut self.scene, index, !hidden);
             }
         }
@@ -869,6 +876,10 @@ fn cast_shadows(
             }
         }
     });
+}
+
+fn recycled<'a, 'b>(spare: Vec<Occupant<'a, Painted>>) -> Vec<Occupant<'b, Painted>> {
+    spare.into_iter().flat_map(|_| None).collect()
 }
 
 fn take_tree(trees: &mut Vec<SurfaceTree>, root: SurfaceId, view: Option<ViewId>) -> SurfaceTree {

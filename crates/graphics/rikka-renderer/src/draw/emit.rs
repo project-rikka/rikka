@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use rikka_sync::Mutex;
 use rikka_text::{GlyphKind, IconKey, LayoutRow, PlacedGlyph, TextPaint};
 use rikka_types::{Color, CornerRadii, Rect};
@@ -50,12 +52,26 @@ pub(crate) fn ahead_band(scene: &Scene, node: &Node) -> Band {
     band_within(scene, node, AHEAD_REACH)
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct ResidentRows {
+    rows: Vec<ResidentRow>,
+    keys: Vec<AtlasKey>,
+}
+
+#[derive(Debug)]
+struct ResidentRow {
+    top: f32,
+    bottom: f32,
+    keys: Range<usize>,
+    resident: bool,
+}
+
 pub(crate) fn resident_band(
     scene: &Scene,
     node: &Node,
     shown: Band,
     routing: GlyphRouting,
-    rows: &mut Vec<(f32, f32, bool)>,
+    scratch: &mut ResidentRows,
     atlas: &Mutex<GlyphAtlas>,
 ) -> Band {
     let Shape::Text(paint) = &node.shape else {
@@ -65,35 +81,45 @@ pub(crate) fn resident_band(
         return shown;
     }
     let scale = paint.scale;
+    let ResidentRows { rows, keys } = scratch;
     rows.clear();
-    let atlas = atlas.lock();
+    keys.clear();
     for (row, baseline) in placed_rows(paint, node, band_within(scene, node, KEPT_REACH)) {
         if shown.reaches(&row, scale) {
             continue;
         }
-        let resident = row
-            .placed((node.rect.min_x(), baseline), scale)
-            .all(|glyph| atlas.holds(&routing.route(glyph.key, paint.color_scheme, false).key));
-        rows.push((row.top() * scale, row.bottom() * scale, resident));
+        let first = keys.len();
+        keys.extend(
+            row.placed((node.rect.min_x(), baseline), scale)
+                .map(|glyph| routing.route(glyph.key, paint.color_scheme, false).key),
+        );
+        rows.push(ResidentRow {
+            top: row.top() * scale,
+            bottom: row.bottom() * scale,
+            keys: first..keys.len(),
+            resident: false,
+        });
     }
-    drop(atlas);
+    {
+        let atlas = atlas.lock();
+        for row in rows.iter_mut() {
+            row.resident = keys[row.keys.clone()].iter().all(|key| atlas.holds(key));
+        }
+    }
     let (mut from, mut to) = (shown.from, shown.to);
-    let below = rows.iter().filter(|(top, _, _)| *top >= shown.to);
-    for &(_, bottom, resident) in below {
-        if !resident {
+    let below = rows.iter().filter(|row| row.top >= shown.to);
+    for row in below {
+        if !row.resident {
             break;
         }
-        to = bottom;
+        to = row.bottom;
     }
-    let above = rows
-        .iter()
-        .rev()
-        .filter(|(_, bottom, _)| *bottom <= shown.from);
-    for &(top, _, resident) in above {
-        if !resident {
+    let above = rows.iter().rev().filter(|row| row.bottom <= shown.from);
+    for row in above {
+        if !row.resident {
             break;
         }
-        from = top + INSIDE;
+        from = row.top + INSIDE;
     }
     Band {
         from: from.min(shown.from),

@@ -6,6 +6,8 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-slang",
         "@crates//:serde",
         "@crates//:thiserror",

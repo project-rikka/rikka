@@ -5,7 +5,7 @@ mod peek;
 mod rows;
 
 use rikka_types::Point;
-use rikka_ui::{Curve, DurationToken, Easing, Element, Length, Styled, View, fade, scale};
+use rikka_ui::{Element, Length, Styled, View, fade, motion, scale};
 use rikka_widgets::container;
 use shell_kit::taskbar::Edge;
 
@@ -24,11 +24,6 @@ const LIFT: f32 = 6.0;
 const GROWN_FROM: f32 = 0.96;
 
 const SHOWING: &str = "island.showing";
-
-const ARRIVAL: Curve = Curve::Tween {
-    easing: Easing::EmphasizedDecel,
-    duration: DurationToken::Medium1,
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Showing {
@@ -66,8 +61,8 @@ fn arriving(content: Element, edge: Edge, showing: Showing) -> Element {
     content
         .transition(
             (fade() + scale(GROWN_FROM) + rim::shifted(edge, LIFT))
-                .enter(ARRIVAL)
-                .delay(DurationToken::Short1),
+                .enter(motion::SWELL_CONTENT)
+                .delay(motion::SWELL_CONTENT_DELAY),
         )
         .keyed((SHOWING, showing))
 }

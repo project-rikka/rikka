@@ -98,14 +98,19 @@ pub fn wait_readable(fd: BorrowedFd<'_>, deadline: Option<Instant>) -> std::io::
     poll_until(&mut [PollFd::from_borrowed_fd(fd, PollFlags::IN)], deadline)
 }
 
+/// `duration` as a `Timespec`, saturating at the longest one when it does not fit.
+#[must_use]
+pub fn saturating_timespec(duration: Duration) -> Timespec {
+    Timespec::try_from(duration).unwrap_or(Timespec {
+        tv_sec: i64::MAX,
+        tv_nsec: 0,
+    })
+}
+
 fn poll_until(fds: &mut [PollFd<'_>], deadline: Option<Instant>) -> std::io::Result<bool> {
     loop {
         let remaining = deadline.map(|deadline| {
-            let left = deadline.saturating_duration_since(Instant::now());
-            Timespec::try_from(left).unwrap_or(Timespec {
-                tv_sec: i64::MAX,
-                tv_nsec: 0,
-            })
+            saturating_timespec(deadline.saturating_duration_since(Instant::now()))
         });
         match poll(fds, remaining.as_ref()) {
             Ok(ready) => return Ok(ready > 0),

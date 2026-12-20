@@ -18,6 +18,7 @@ use shell_notifications::Announcement;
 use crate::aim::{Aim, Mode, Target};
 use crate::deferral::{Deferrals, Deferred};
 use crate::error::{Error, Result};
+use crate::freezing::{FreezeFor, Freezing};
 use crate::frozen::Frozen;
 use crate::preferences::{Picture, Preferences};
 use crate::recorder::{self, Subject};
@@ -48,6 +49,8 @@ pub(super) const SETTLE: &str = "settle";
 pub(crate) const CHANGED: &str = "changed";
 
 pub(super) const SCANNED: &str = "scanned";
+
+pub(super) const FROZEN: &str = "frozen";
 
 pub(super) const POINT: &str = "point";
 
@@ -97,6 +100,7 @@ pub(super) struct CaptureService {
     editing: Editing,
     network: Network,
     scan_results: ScanResults,
+    freezing: Freezing,
     recording: Option<Recording>,
     deferrals: Deferrals,
     seam: Option<ServiceContext>,
@@ -119,15 +123,40 @@ impl CaptureService {
             editing,
             network,
             scan_results: ScanResults::default(),
+            freezing: Freezing::default(),
             recording: None,
             deferrals: Deferrals::default(),
             seam: None,
         }
     }
 
-    fn freeze(outputs: &Outputs, picture: &Picture, mode: Mode) -> Result<Arc<Frozen>> {
-        let cursor = picture.cursor && mode != Mode::Scan;
-        Ok(Arc::new(Frozen::take(&outputs.all(), cursor)?))
+    fn freeze(&mut self, outputs: &Outputs, purpose: FreezeFor) -> Result<()> {
+        let cursor = match &purpose {
+            FreezeFor::Picture(picture) => picture.cursor,
+            FreezeFor::Pick(mode) => self.preferences.picture().cursor && *mode != Mode::Scan,
+        };
+        self.freezing
+            .start(purpose, outputs.all(), cursor, self.shared.seam.clone())
+    }
+
+    fn frozen(&mut self) {
+        let Some((purpose, frozen)) = self.freezing.finish() else {
+            return;
+        };
+        let frozen = match frozen {
+            Ok(frozen) => frozen,
+            Err(error) => {
+                tracing::warn!("failed to freeze the screen: {error}");
+                return;
+            }
+        };
+        match purpose {
+            FreezeFor::Picture(picture) => {
+                let region = frozen.bounds();
+                self.keep(frozen, region, picture);
+            }
+            FreezeFor::Pick(mode) => self.open_picker(frozen, mode),
+        }
     }
 
     fn request(&mut self, outputs: &Outputs, call: Call, deferred: Deferred) {
@@ -159,14 +188,11 @@ impl CaptureService {
     }
 
     fn picture(&mut self, outputs: &Outputs) -> Result<()> {
-        if self.shared.picking.is_shown() {
+        if self.shared.picking.is_shown() || self.freezing.is_running() {
             return Err(Error::Busy);
         }
         let picture = self.preferences.picture();
-        let frozen = Self::freeze(outputs, &picture, Mode::Picture)?;
-        let region = frozen.bounds();
-        self.keep(frozen, region, picture);
-        Ok(())
+        self.freeze(outputs, FreezeFor::Picture(picture))
     }
 
     fn toggle_video(&mut self, outputs: &Outputs, call: Call) {
@@ -206,7 +232,20 @@ impl CaptureService {
             self.aimed(aim);
             return Ok(());
         }
-        let frozen = Self::freeze(outputs, &self.preferences.picture(), mode)?;
+        if self.freezing.retarget_pick(mode) {
+            return Ok(());
+        }
+        if self.freezing.is_running() {
+            return Err(Error::Busy);
+        }
+        self.freeze(outputs, FreezeFor::Pick(mode))
+    }
+
+    fn open_picker(&mut self, frozen: Arc<Frozen>, mode: Mode) {
+        let aim = Aim {
+            mode,
+            ..self.shared.aimed.get()
+        };
         self.shared.aimed.set(aim);
         self.shared.selection.clear();
         self.shared.codes.clear();
@@ -215,7 +254,6 @@ impl CaptureService {
             self.screen();
         }
         self.show(true);
-        Ok(())
     }
 
     fn aim(&mut self, call: Call) {
@@ -367,7 +405,7 @@ impl CaptureService {
         for scan_result in self.scan_results.take() {
             let fresh = current
                 .as_ref()
-                .is_some_and(|frozen| Arc::ptr_eq(frozen, &scan_result.frozen));
+                .is_some_and(|frozen| scan_result.read_from(frozen));
             if !fresh {
                 continue;
             }
@@ -508,6 +546,10 @@ impl Service<Host> for CaptureService {
                 MethodInfo::new(SCANNED).summary("Delivers codes decoded from the frozen screen"),
             )
             .method(
+                MethodInfo::new(FROZEN)
+                    .summary("The screen is frozen; takes the picture or opens the picker"),
+            )
+            .method(
                 MethodInfo::new(POINT)
                     .summary("Returns the decoded code at `index` on the frozen screen"),
             )
@@ -551,6 +593,10 @@ impl Service<Host> for CaptureService {
             }
             SCANNED => {
                 self.scanned();
+                call.done();
+            }
+            FROZEN => {
+                self.frozen();
                 call.done();
             }
             POINT => self.point(call),

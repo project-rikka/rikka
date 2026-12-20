@@ -30,7 +30,7 @@ impl Selector {
             .map(|panel| ImageSource::Rgba {
                 width: panel.width,
                 height: panel.height,
-                pixels: Arc::from(&panel.pixels[..]),
+                pixels: Arc::clone(&panel.pixels),
             });
         Selector {
             shared,

@@ -10,7 +10,10 @@ mod truncate;
 pub use bytes::format_bytes;
 pub use count::{format_count, group_digits};
 pub use duration::format_duration;
-pub use naming::{name_stem, numbered_name, safe_file_name, unique_name, with_stem};
+pub use naming::{
+    display_file_name, name_stem, numbered_name, numbered_names, safe_file_name, unique_name,
+    with_stem,
+};
 pub use natural::natural_cmp;
 pub use relative_time::{RelativeTime, relative_time, time_ago};
 pub use timestamp::format_timestamp;

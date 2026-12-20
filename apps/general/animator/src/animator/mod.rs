@@ -63,7 +63,6 @@ pub(crate) use motion_export::{Exported, MotionExporting, Offer, Target};
 pub(crate) use recovery::Stale;
 pub(crate) use reference::OPACITY_STEP as REFERENCE_OPACITY_STEP;
 pub(crate) use relinking::{Busy as RelinkBusy, Relinking};
-pub(crate) use serving::ServeError;
 pub(crate) use sound_editing::sound_editing;
 
 use std::collections::VecDeque;
@@ -453,12 +452,16 @@ impl Animator {
             let Some(figure) = self.cast.figure_mut(id) else {
                 continue;
             };
-            let Some(playback) = &figure.playback else {
+            let Some((playback, from)) = figure
+                .playback
+                .as_ref()
+                .and_then(|playback| playback.regazed(&eye))
+            else {
                 continue;
             };
-            let playback = Arc::new(playback.rebaked(&figure.take, figure.performer(), &eye));
+            let playback = Arc::new(playback);
             figure.playback = Some(Arc::clone(&playback));
-            self.stage.lock().pose(id, Some(playback), Some(0));
+            self.stage.lock().pose(id, Some(playback), Some(from));
         }
     }
 

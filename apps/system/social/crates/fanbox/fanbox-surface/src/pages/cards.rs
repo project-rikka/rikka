@@ -127,7 +127,7 @@ pub(crate) fn post_card(fanbox: &Fanbox, post: &Arc<Post>, width: f32) -> Elemen
                     })
                 });
                 row! {
-                    text(crate::format::since(post.published)).caption().muted();
+                    text(social_surface::time::since(post.published)).caption().muted();
                     spacer().grow(1.0);
                     icon(MaterialSymbol::FAVORITE)
                         .extent(Length::px(14.0))

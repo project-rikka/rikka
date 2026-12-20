@@ -1,10 +1,9 @@
 use rikka_app::prelude::*;
 use rikka_audio_decode::WavDepth;
-use rikka_video::{EncodeSpeed, EncoderBackend, EncoderChoice, VideoCodec};
-use video_editor_export::{
-    Compression, Container, FrameRate, Phase, Preset, Range, Resolution, SoundCodec, StillFormat,
-    Target,
+use rikka_video::{
+    Container, EncodeSpeed, EncoderBackend, EncoderChoice, RateMode, SoundFormat, VideoCodec,
 };
+use video_editor_export::{FrameRate, Phase, Preset, Range, Resolution, StillFormat, Target};
 use video_editor_project::{Format, Rate};
 
 pub(crate) fn target(target: Target) -> Label {
@@ -74,10 +73,10 @@ pub(crate) fn speed(speed: EncodeSpeed) -> Label {
     }
 }
 
-pub(crate) fn compression(compression: Compression) -> Label {
+pub(crate) fn compression(compression: RateMode) -> Label {
     match compression {
-        Compression::Quality => tr!("video-editor.export.compression_quality"),
-        Compression::Bitrate => tr!("video-editor.export.compression_bitrate"),
+        RateMode::Quality => tr!("video-editor.export.compression_quality"),
+        RateMode::Bitrate => tr!("video-editor.export.compression_bitrate"),
     }
 }
 
@@ -110,10 +109,10 @@ pub(crate) fn frame_rate(frame_rate: FrameRate, project: Rate) -> Label {
     }
 }
 
-pub(crate) fn sound_codec(codec: SoundCodec) -> Label {
+pub(crate) fn sound_codec(codec: SoundFormat) -> Label {
     Label::from(match codec {
-        SoundCodec::Wav => "WAV",
-        SoundCodec::Aac => "AAC (M4A)",
+        SoundFormat::Wav => "WAV",
+        SoundFormat::Aac => "AAC (M4A)",
     })
 }
 

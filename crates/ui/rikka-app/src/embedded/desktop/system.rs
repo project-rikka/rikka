@@ -1,6 +1,5 @@
-use std::sync::{Mutex, PoisonError};
-
 use rikka_appearance::{Appearance, AppearanceWatch};
+use rikka_sync::Mutex;
 
 use crate::embedded::{Mail, Post};
 
@@ -14,7 +13,7 @@ pub(in crate::embedded) fn follow(post: Post, session: Appearance) -> Following 
     let watch = AppearanceWatch::new(move || {
         let appearance = Appearance::current();
         {
-            let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut last = last.lock();
             if *last == appearance {
                 return;
             }

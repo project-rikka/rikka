@@ -5,7 +5,7 @@ use rikka_theme::Ground;
 use rikka_types::{Color, CornerRadii, Rect, Size};
 use rikka_ui::{
     Align, Counting, Element, Family, Inset, Justify, Label, Length, MaterialSymbol, Motion, Space,
-    Spring, Styled, TextStyled, View, font, motion, text, theme, tr,
+    Styled, TextStyled, View, font, motion, text, theme, tr,
 };
 use rikka_widgets::{
     ControlSize, ImageFit, button, column, column_of, container, icon, image, row, spacer, spinner,
@@ -47,7 +47,6 @@ const POWER_ICON: f32 = 20.0;
 const POWER_SPAN: Size = Size::new(88.0, 66.0);
 
 const SHAKE: f32 = 18.0;
-const SHAKING: Spring = Spring::new(0.16, 2600.0);
 
 struct Zones {
     clock: Rect,
@@ -270,7 +269,7 @@ fn field(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
     .width(Length::px(FIELD_WIDTH))
     .height(Length::px(FIELD_HEIGHT))
     .offset(shake, 0.0)
-    .animate(Motion::CustomSpring(SHAKING))
+    .animate(Motion::from(motion::SHAKE))
 }
 
 fn placeholder(question: Option<&PamQuestion>) -> Label {

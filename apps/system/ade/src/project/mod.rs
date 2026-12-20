@@ -36,11 +36,6 @@ use rikka_app::prelude::*;
 
 pub(crate) const QUIET: Duration = Duration::from_millis(400);
 
-pub(crate) const ARRIVAL: Curve = Curve::Tween {
-    easing: Easing::EmphasizedDecel,
-    duration: DurationToken::Short4,
-};
-
 pub(crate) use handle::ProjectHandle;
 pub(crate) use hub::{hub, titled};
 pub(crate) use state::{Project, glance};

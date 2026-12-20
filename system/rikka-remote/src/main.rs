@@ -14,11 +14,10 @@ mod uploads;
 mod viewer;
 
 use std::process::ExitCode;
-use std::sync::mpsc::{self, SendError, Sender};
+use std::sync::mpsc;
 
-use futures_util::{Stream, StreamExt};
 use rikka_seam::net::{SocketClient, SocketListener, socket_path_beside};
-use rikka_seam::{Call, Dispatcher, Seam, SeamError};
+use rikka_seam::{Seam, forward};
 use rikka_settings::seam::Settings;
 use rikka_settings::session::remote;
 
@@ -40,16 +39,6 @@ fn main() -> ExitCode {
         Err(error) => {
             tracing::error!("{error}");
             ExitCode::FAILURE
-        }
-    }
-}
-
-struct MessageDispatcher(Sender<Message>);
-
-impl Dispatcher for MessageDispatcher {
-    fn enqueue(&self, call: Call) {
-        if let Err(SendError(Message::Call(call))) = self.0.send(Message::Call(Box::new(call))) {
-            call.fail(SeamError::Disconnected);
         }
     }
 }
@@ -84,7 +73,7 @@ fn run() -> Result<()> {
         runtime.handle().clone(),
         sender.clone(),
     );
-    let mut seam = Seam::new(MessageDispatcher(sender));
+    let mut seam = Seam::new(sender);
     let context = seam.register(RemoteService)?;
     controller.publish_with(context.publisher().clone());
     let path = socket_path_beside(SOCKET).ok_or(Error::NoFolder)?;
@@ -106,17 +95,4 @@ fn run() -> Result<()> {
     controller.stop();
     runtime.shutdown_background();
     Ok(())
-}
-
-async fn forward<T>(
-    stream: impl Stream<Item = T>,
-    sender: Sender<Message>,
-    wrap: fn(T) -> Message,
-) {
-    let mut stream = std::pin::pin!(stream);
-    while let Some(item) = stream.next().await {
-        if sender.send(wrap(item)).is_err() {
-            return;
-        }
-    }
 }

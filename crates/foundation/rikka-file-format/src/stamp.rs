@@ -5,9 +5,6 @@ use std::time::UNIX_EPOCH;
 use crate::codec::{Reader, Writer};
 use crate::error::DecodeError;
 
-const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const FNV_PRIME: u64 = 0x0100_0000_01b3;
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SourceStamp {
     path: PathBuf,
@@ -37,14 +34,7 @@ impl SourceStamp {
 
     #[must_use]
     pub fn cache_name(&self, extension: &str) -> String {
-        let hash = self
-            .path
-            .as_os_str()
-            .as_encoded_bytes()
-            .iter()
-            .fold(FNV_OFFSET, |hash, byte| {
-                (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME)
-            });
+        let hash = rikka_types::fnv1a(self.path.as_os_str().as_encoded_bytes());
         format!("{hash:016x}.{extension}")
     }
 

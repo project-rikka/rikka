@@ -1,3 +1,4 @@
+mod asking;
 mod catalog;
 mod effect;
 mod endpoint;
@@ -9,6 +10,7 @@ mod reaching;
 mod relay;
 mod serving;
 
+pub use asking::{Unanswered, ask};
 pub use catalog::exposed;
 pub use effect::Effect;
 pub use error::{Error, RegisterError, Result};

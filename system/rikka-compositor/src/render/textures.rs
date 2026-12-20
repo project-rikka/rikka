@@ -89,7 +89,7 @@ pub(crate) struct ClientTextures {
     retired: Vec<TextureId>,
     shown: FxHashMap<TextureId, usize>,
     uses_changed: bool,
-    held_for_scenes: bool,
+    held: Vec<TextureId>,
     imports: DmabufImports,
     colors: SurfaceColors,
     holds: GpuHolds,
@@ -250,8 +250,12 @@ impl ClientTextures {
         self.imports.orphan(surfaces.take_destroyed_dmabufs());
     }
 
-    pub(crate) fn redrawn(&mut self) {
-        self.uses_changed |= std::mem::take(&mut self.held_for_scenes);
+    pub(crate) fn recheck(&mut self) {
+        self.uses_changed = true;
+    }
+
+    pub(crate) fn held(&self) -> &[TextureId] {
+        &self.held
     }
 
     pub(crate) fn is_reclaim_due(&self, now: Instant) -> bool {
@@ -269,11 +273,11 @@ impl ClientTextures {
         now: Instant,
     ) {
         self.uses_changed = false;
-        let mut held_for_scenes = false;
-        let refs = &mut self.refs;
+        self.held.clear();
+        let (refs, held) = (&mut self.refs, &mut self.held);
         self.retired.retain(|&texture| {
             if drawn.contains(&texture) {
-                held_for_scenes = true;
+                held.push(texture);
                 return true;
             }
             if !refs.outlive(texture) {
@@ -281,20 +285,21 @@ impl ClientTextures {
             }
             false
         });
-        let (shown, refs) = (&self.shown, &self.refs);
+        let (shown, refs, held) = (&self.shown, &self.refs, &mut self.held);
         self.imports.expire(
             |texture| {
                 if shown.contains_key(&texture) || refs.holds(texture) {
                     return true;
                 }
                 let drawn = drawn.contains(&texture);
-                held_for_scenes |= drawn;
+                if drawn {
+                    held.push(texture);
+                }
                 drawn
             },
             renderer,
             now,
         );
-        self.held_for_scenes = held_for_scenes;
     }
 
     pub(crate) fn refresh(
@@ -557,43 +562,45 @@ fn upload_converted(
     renderer: &mut Renderer,
     rects: &[Rect<i32, Buffer>],
 ) -> Option<Refreshed> {
-    let area = rects
-        .iter()
-        .copied()
-        .reduce(|area, rect| area.merge(rect))?;
-    let format = made.format;
-    let converted = shm
-        .with_pixels(|pixels| area_to_rgba(pixels, format, shm.stride(), area))
-        .ok()?;
-    let Some(pixels) = converted else {
-        tracing::warn!(
-            "cannot read {format:?} buffer of {}x{}",
-            made.width,
-            made.height
-        );
-        return None;
-    };
     let textures = renderer.textures();
-    match reused {
-        Some(uploaded) => match textures.update_region(
-            uploaded.texture,
-            [area.loc.x as u32, area.loc.y as u32],
-            Pixels::premultiplied(area.size.w as u32, area.size.h as u32, pixels),
-        ) {
-            Ok(()) => Some(Refreshed::Patched(uploaded)),
-            Err(error) => {
-                tracing::warn!("cannot update surface texture: {error}");
-                None
+    let format = made.format;
+    let stride = shm.stride();
+    let converted = |pixels: &[u8], area: Rect<i32, Buffer>| {
+        let converted = area_to_rgba(pixels, format, stride, area);
+        if let Err(error) = &converted {
+            tracing::warn!(
+                "cannot read {format:?} buffer of {}x{}: {error}",
+                made.width,
+                made.height
+            );
+        }
+        converted.ok()
+    };
+    let refreshed = shm.with_pixels(|pixels| match reused {
+        Some(uploaded) => {
+            for &area in rects {
+                let rgba = converted(pixels, area)?;
+                let region = Pixels::premultiplied(area.size.w as u32, area.size.h as u32, rgba);
+                let offset = [area.loc.x as u32, area.loc.y as u32];
+                if let Err(error) = textures.update_region(uploaded.texture, offset, region) {
+                    tracing::warn!("cannot update surface texture: {error}");
+                    return None;
+                }
             }
-        },
-        None => match textures.create(Pixels::premultiplied(made.width, made.height, pixels)) {
-            Ok(texture) => Some(Refreshed::Replaced(made.holding(texture))),
-            Err(error) => {
-                tracing::warn!("cannot upload surface: {error}");
-                None
+            Some(Refreshed::Patched(uploaded))
+        }
+        None => {
+            let rgba = converted(pixels, Rect::from_size(shm.size()))?;
+            match textures.create(Pixels::premultiplied(made.width, made.height, rgba)) {
+                Ok(texture) => Some(Refreshed::Replaced(made.holding(texture))),
+                Err(error) => {
+                    tracing::warn!("cannot upload surface: {error}");
+                    None
+                }
             }
-        },
-    }
+        }
+    });
+    refreshed.ok().flatten()
 }
 
 fn solid(rgba: Rgba) -> Color {

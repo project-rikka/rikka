@@ -29,6 +29,12 @@ impl<T: Send + 'static> Ceremony<T> {
         let (answer_sender, answer_receiver) = mpsc::channel();
         let (outcome_sender, outcome_receiver) = oneshot::channel();
         let cancel = CancelToken::new();
+        let waking = answer_sender.clone();
+        cancel.on_cancel(move || {
+            if waking.send(Answer::Cancelled).is_err() {
+                tracing::trace!("ceremony finished before its cancellation");
+            }
+        });
         let watch = Watch::new(
             cancel.clone(),
             Instant::now() + within,

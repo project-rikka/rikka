@@ -3,10 +3,9 @@ use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
 use super::{failure, framed, waiting};
-use crate::format;
 use crate::hub::Fanbox;
 use crate::nav::Route;
-use social_surface::Loadable;
+use social_surface::{Loadable, time};
 
 const PICTURE: f32 = 56.0;
 
@@ -51,7 +50,7 @@ fn row_view(notice: &Notice) -> Element {
             column! {
                 text(notice.title.clone()).label().semibold();
                 text(notice.detail.clone()).caption().muted();
-                text(format::since(notice.at)).caption().muted();
+                text(time::since(notice.at)).caption().muted();
             }
             .gap(Space::HAIR)
             .grow(1.0)

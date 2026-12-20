@@ -3,8 +3,8 @@ use rikka_settings::session::appearance::TaskbarPosition;
 use rikka_theme::Corner;
 use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size};
 use rikka_ui::{
-    Action, Align, Anchor, AnchorEdge, Behavior, Curve, DurationToken, Easing, Element, Event,
-    EventCtx, IntoHandler, Layout, Length, PaintCtx, Quad, View, Widget, fade, motion,
+    Action, Align, Anchor, AnchorEdge, Behavior, Element, Event, EventCtx, IntoHandler, Layout,
+    Length, PaintCtx, Quad, View, Widget, fade, motion,
 };
 use shell_kit::taskbar::{DEPTH, Edge};
 
@@ -22,11 +22,6 @@ const SWELL: &str = "island";
 const STAGE: &str = "island.stage";
 
 const BERTH: &str = "island.berth";
-
-const DEPARTURE: Curve = Curve::Tween {
-    easing: Easing::StandardDecel,
-    duration: DurationToken::Short2,
-};
 
 pub(crate) struct Card {
     element: Element,
@@ -197,7 +192,7 @@ impl View for Body {
                 let (spot, toward) = card.berth(self.dock);
                 let element = std::mem::replace(&mut card.element, Element::empty())
                     .anchored(Anchor::new(BERTH, toward))
-                    .transition(fade().exit(DEPARTURE))
+                    .transition(fade().exit(motion::CARET))
                     .keyed(STAGE);
                 (spot, Some(element))
             }

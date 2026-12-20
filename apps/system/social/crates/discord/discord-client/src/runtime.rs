@@ -1,26 +1,14 @@
 use std::future::Future;
-use std::sync::OnceLock;
 
-use tokio::runtime::{Handle, Runtime};
+use rikka_net::ServiceRuntime;
+use tokio::runtime::Handle;
 
 use crate::error::{Error, Result};
 
-const WORKERS: usize = 2;
-
-static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+static RUNTIME: ServiceRuntime = ServiceRuntime::new("rikka-discord");
 
 pub(crate) fn handle() -> Handle {
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(WORKERS)
-                .thread_name("rikka-discord")
-                .enable_all()
-                .build()
-                .expect("failed to start rikka-discord runtime")
-        })
-        .handle()
-        .clone()
+    RUNTIME.handle()
 }
 
 pub(crate) async fn run<T, F>(handle: &Handle, work: F) -> Result<T>

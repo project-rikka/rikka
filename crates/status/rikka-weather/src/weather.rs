@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use futures_util::Stream;
 use rikka_worker::Observable;
-use rikka_worker::{Stop, WallAlarm, Worker};
-use tokio::io::unix::AsyncFd;
+use rikka_worker::{AsyncWallAlarm, Stop, Worker};
 use tokio::sync::mpsc;
 
 use crate::error::Error;
@@ -83,9 +82,7 @@ impl WeatherBuilder {
                 .map_err(|error| error.to_string())?;
             let alarm = {
                 let _inside = runtime.enter();
-                WallAlarm::new().and_then(|alarm| {
-                    unsafe { AsyncFd::register(alarm) }.map_err(std::io::Error::from)
-                })
+                AsyncWallAlarm::new()
             }
             .map_err(|error| format!("the wall clock cannot be followed: {error}"))?;
             let forecaster =

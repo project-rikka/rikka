@@ -71,11 +71,11 @@ impl<T: Clone + Send + 'static> FrameReader<T> {
     }
 
     pub fn info(&self) -> Option<VideoInfo> {
-        self.shared.lock().info
+        self.shared.state.lock().info
     }
 
     pub fn failure(&self) -> Option<String> {
-        self.shared.lock().failure.clone()
+        self.shared.state.lock().failure.clone()
     }
 
     pub fn want(&self, at: Duration, ahead: Duration) {
@@ -92,7 +92,7 @@ impl<T: Clone + Send + 'static> FrameReader<T> {
     }
 
     pub fn frame(&self, at: Duration) -> Option<(Duration, T)> {
-        let state = self.shared.lock();
+        let state = self.shared.state.lock();
         let entry = state.cache.covering(at.saturating_add(SLACK))?;
         entry.value.clone().map(|value| (entry.pts, value))
     }
@@ -118,13 +118,13 @@ impl<T: Clone + Send + 'static> FrameReader<T> {
     }
 
     pub fn on_ready(&self, wake: impl Fn() + Send + Sync + 'static) {
-        self.shared.lock().ready = Some(Arc::new(wake));
+        self.shared.state.lock().ready = Some(Arc::new(wake));
     }
 }
 
 impl<T: Clone + Send + 'static> std::fmt::Debug for FrameReader<T> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let state = self.shared.lock();
+        let state = self.shared.state.lock();
         formatter
             .debug_struct("FrameReader")
             .field("info", &state.info)

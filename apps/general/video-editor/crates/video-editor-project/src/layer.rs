@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::clip::{Clip, ClipId};
 use crate::height::Height;
@@ -14,7 +15,7 @@ pub struct Layer {
     pub(crate) visible: bool,
     pub(crate) locked: bool,
     pub(crate) height: Option<Height>,
-    pub(crate) clips: Vec<Clip>,
+    pub(crate) clips: Vec<Arc<Clip>>,
 }
 
 impl Default for Layer {
@@ -45,17 +46,17 @@ impl Layer {
     }
 
     #[must_use]
-    pub fn clips(&self) -> &[Clip] {
+    pub fn clips(&self) -> &[Arc<Clip>] {
         &self.clips
     }
 
     #[must_use]
     pub fn end(&self) -> i64 {
-        self.clips.last().map_or(0, Clip::end)
+        self.clips.last().map_or(0, |clip| clip.end())
     }
 
     #[must_use]
-    pub fn clip_at(&self, frame: i64) -> Option<&Clip> {
+    pub fn clip_at(&self, frame: i64) -> Option<&Arc<Clip>> {
         let after = self.clips.partition_point(|clip| clip.start <= frame);
         after
             .checked_sub(1)
@@ -64,14 +65,14 @@ impl Layer {
     }
 
     #[must_use]
-    pub fn clips_in(&self, range: Range<i64>) -> &[Clip] {
+    pub fn clips_in(&self, range: Range<i64>) -> &[Arc<Clip>] {
         let first = self.clips.partition_point(|clip| clip.end() <= range.start);
         let past = self.clips.partition_point(|clip| clip.start < range.end);
         &self.clips[first..past.max(first)]
     }
 
     #[must_use]
-    pub fn find(&self, id: ClipId) -> Option<&Clip> {
+    pub fn find(&self, id: ClipId) -> Option<&Arc<Clip>> {
         self.clips.iter().find(|clip| clip.id == id)
     }
 
@@ -88,7 +89,10 @@ impl Layer {
     }
 
     pub(crate) fn find_mut(&mut self, id: ClipId) -> Option<&mut Clip> {
-        self.clips.iter_mut().find(|clip| clip.id == id)
+        self.clips
+            .iter_mut()
+            .find(|clip| clip.id == id)
+            .map(Arc::make_mut)
     }
 
     fn position(&self, id: ClipId) -> usize {
@@ -110,21 +114,22 @@ impl Layer {
 
     pub(crate) fn take(&mut self, id: ClipId) -> Option<Clip> {
         let at = self.clips.iter().position(|clip| clip.id == id)?;
-        Some(self.clips.remove(at))
+        Some(Arc::unwrap_or_clone(self.clips.remove(at)))
     }
 
     pub(crate) fn place(&mut self, clip: Clip) {
         let at = self.clips.partition_point(|other| other.start < clip.start);
-        self.clips.insert(at, clip);
+        self.clips.insert(at, Arc::new(clip));
     }
 
     pub(crate) fn carve(&mut self, range: &Range<i64>, mut fresh: impl FnMut() -> ClipId) {
         let mut clips = Vec::with_capacity(self.clips.len() + 1);
-        for mut clip in self.clips.drain(..) {
-            if !clip.overlaps(range) {
-                clips.push(clip);
+        for shared in self.clips.drain(..) {
+            if !shared.overlaps(range) {
+                clips.push(shared);
                 continue;
             }
+            let mut clip = Arc::unwrap_or_clone(shared);
             match (clip.start < range.start, clip.end() > range.end) {
                 (true, true) => {
                     let mut right = clip.clone();
@@ -136,15 +141,15 @@ impl Layer {
                     clip.cut_tail(clip.end() - range.start);
                     clip.animation_presets.out_preset = None;
                     clip.transitions.out = None;
-                    clips.extend([clip, right]);
+                    clips.extend([Arc::new(clip), Arc::new(right)]);
                 }
                 (true, false) => {
                     clip.cut_tail(clip.end() - range.start);
-                    clips.push(clip);
+                    clips.push(Arc::new(clip));
                 }
                 (false, true) => {
                     clip.cut_head(range.end - clip.start);
-                    clips.push(clip);
+                    clips.push(Arc::new(clip));
                 }
                 (false, false) => {}
             }
@@ -155,7 +160,7 @@ impl Layer {
     pub(crate) fn shift_from(&mut self, frame: i64, by: i64, except: &[ClipId]) {
         for clip in &mut self.clips {
             if clip.start >= frame && !except.contains(&clip.id) {
-                clip.start += by;
+                Arc::make_mut(clip).start += by;
             }
         }
     }

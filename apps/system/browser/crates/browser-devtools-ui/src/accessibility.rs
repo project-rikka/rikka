@@ -237,7 +237,7 @@ impl AccessibilityPanel {
         if *walker.actor() != event.actor {
             return false;
         }
-        match event.kind.as_str() {
+        match event.kind {
             "pickerAccessiblePicked" | "pickerAccessibleHovered" | "pickerAccessiblePreviewed" => {
                 let picked = event
                     .packet

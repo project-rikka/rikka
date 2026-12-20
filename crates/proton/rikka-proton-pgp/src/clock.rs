@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Clock(Source);
 
@@ -30,16 +28,9 @@ impl Clock {
     #[must_use]
     pub fn now(&self) -> u64 {
         match self.0 {
-            Source::System => system_seconds(),
+            Source::System => rikka_types::unix_seconds(),
             Source::Fixed(seconds) => seconds,
-            Source::Offset(offset) => system_seconds().saturating_add_signed(offset),
+            Source::Offset(offset) => rikka_types::unix_seconds().saturating_add_signed(offset),
         }
     }
-}
-
-fn system_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or_default()
 }

@@ -9,7 +9,7 @@ use rikka_parallel::Parallel;
 use crate::backend::{Detail, ListOptions};
 use crate::error::{Error, Result};
 
-const STATS: Parallel = Parallel::new("rikka-files-stat").grain(256);
+const STATS: Parallel = Parallel::new().grain(256);
 
 pub(crate) struct Reading<'a> {
     pub(crate) mime: &'a Database,

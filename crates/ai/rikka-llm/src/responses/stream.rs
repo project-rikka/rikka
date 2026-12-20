@@ -41,18 +41,20 @@ impl Assemble for Assembler {
         let data: Value =
             serde_json::from_str(data).map_err(|error| Error::Malformed(error.to_string()))?;
 
-        match text_of(&data, "type").as_str() {
+        match text_of(&data, "type") {
             "response.created" => Ok(self.created(&data)),
             "response.output_item.added" => Ok(self.added(&data)),
             "response.output_item.done" => Ok(self.item_done(&data)),
-            "response.output_text.delta" => Ok(vec![Event::Text(text_of(&data, "delta"))]),
+            "response.output_text.delta" => {
+                Ok(vec![Event::Text(text_of(&data, "delta").to_owned())])
+            }
             "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
-                Ok(vec![Event::Reasoning(text_of(&data, "delta"))])
+                Ok(vec![Event::Reasoning(text_of(&data, "delta").to_owned())])
             }
             "response.function_call_arguments.delta" => Ok(self.input(&data)),
             "response.completed" | "response.incomplete" => self.completed(&data),
             "response.failed" => Err(failed(&data)),
-            "error" => Err(Error::Rejected(text_of(&data, "message"))),
+            "error" => Err(Error::Rejected(text_of(&data, "message").to_owned())),
             _ => Ok(Vec::new()),
         }
     }
@@ -67,8 +69,8 @@ impl Assembler {
         let Some(response) = data.get("response") else {
             return Vec::new();
         };
-        self.id = text_of(response, "id");
-        self.model = text_of(response, "model");
+        self.id = text_of(response, "id").to_owned();
+        self.model = text_of(response, "model").to_owned();
 
         vec![Event::Start {
             id: self.id.clone(),
@@ -86,14 +88,14 @@ impl Assembler {
 
         let index = self.tools.len();
         self.tools.push(OpenTool {
-            item: text_of(item, "id"),
+            item: text_of(item, "id").to_owned(),
             at: output_index(data),
         });
 
         vec![Event::ToolStart {
             index,
-            id: text_of(item, "call_id"),
-            name: text_of(item, "name"),
+            id: text_of(item, "call_id").to_owned(),
+            name: text_of(item, "name").to_owned(),
         }]
     }
 
@@ -104,7 +106,7 @@ impl Assembler {
 
         vec![Event::ToolInput {
             index,
-            delta: text_of(data, "delta"),
+            delta: text_of(data, "delta").to_owned(),
         }]
     }
 
@@ -185,7 +187,7 @@ fn failed(data: &Value) -> Error {
     let message = data
         .get("response")
         .and_then(|response| response.get("error"))
-        .map(|error| text_of(error, "message"))
+        .map(|error| text_of(error, "message").to_owned())
         .unwrap_or_default();
 
     Error::Rejected(message)

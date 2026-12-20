@@ -81,7 +81,7 @@ pub struct MoveLimits {
 pub struct Project {
     pub(crate) format: Format,
     pub(crate) fitted: bool,
-    pub(crate) media: BTreeMap<MediaId, Media>,
+    pub(crate) media: Arc<BTreeMap<MediaId, Media>>,
     pub(crate) layers: Vec<Arc<Layer>>,
     pub(crate) layer_height: Height,
     pub(crate) marks: Marks,
@@ -103,7 +103,7 @@ impl PartialEq for Project {
                 .iter()
                 .zip(&other.layers)
                 .all(|(one, another)| Arc::ptr_eq(one, another) || one == another)
-            && self.media == other.media
+            && (Arc::ptr_eq(&self.media, &other.media) || self.media == other.media)
     }
 }
 
@@ -121,7 +121,7 @@ impl Project {
         Project {
             format: Format::default(),
             fitted: false,
-            media: BTreeMap::new(),
+            media: Arc::default(),
             layers: vec![Arc::default(); STARTING_LAYERS],
             layer_height: Height::default(),
             marks: Marks::default(),
@@ -208,14 +208,14 @@ impl Project {
         self.layers
             .iter()
             .enumerate()
-            .find_map(|(index, layer)| layer.find(id).map(|clip| (index, clip)))
+            .find_map(|(index, layer)| layer.find(id).map(|clip| (index, &**clip)))
     }
 
     pub fn clips(&self) -> impl Iterator<Item = (usize, &Clip)> {
         self.layers
             .iter()
             .enumerate()
-            .flat_map(|(index, layer)| layer.clips.iter().map(move |clip| (index, clip)))
+            .flat_map(|(index, layer)| layer.clips.iter().map(move |clip| (index, &**clip)))
     }
 
     #[must_use]
@@ -303,7 +303,7 @@ impl Project {
             .iter()
             .enumerate()
             .filter(|(_, layer)| layer.visible)
-            .filter_map(move |(index, layer)| layer.clip_at(frame).map(|clip| (index, clip)))
+            .filter_map(move |(index, layer)| layer.clip_at(frame).map(|clip| (index, &**clip)))
     }
 
     #[must_use]
@@ -322,7 +322,7 @@ impl Project {
             .iter()
             .filter(|layer| !layer.locked)
             .filter_map(|layer| layer.clip_at(frame))
-            .map(Clip::id)
+            .map(|clip| clip.id)
             .collect()
     }
 
@@ -357,14 +357,7 @@ impl Project {
             });
         let passing = (0..self.layers.len())
             .filter(|index| self.layers[*index].visible)
-            .flat_map(|index| {
-                self.transition_spans(index)
-                    .into_iter()
-                    .flat_map(|transition_span| {
-                        [transition_span.span.start, transition_span.span.end]
-                    })
-                    .find(|frame| *frame > after)
-            });
+            .filter_map(|index| self.next_transition_bound(index, after));
         edges.chain(passing).min()
     }
 
@@ -491,7 +484,7 @@ impl Project {
             return id;
         }
         let id = MediaId(self.next_id());
-        self.media.insert(id, media.clone());
+        Arc::make_mut(&mut self.media).insert(id, media.clone());
         id
     }
 

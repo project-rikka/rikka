@@ -9,6 +9,7 @@ use crate::abi::{self, Abi, Lifecycle, Origin, USERDATA};
 use crate::diagnostic::Diagnostic;
 use crate::language::{Error, Language, Output};
 use crate::languages::doxygen;
+use crate::languages::projection::Linker;
 use crate::model::{
     Api, Callback, Declaration, DeclarationKind, Doc, Element, Id, Input, Lifetime, Member,
     Openness, Value,

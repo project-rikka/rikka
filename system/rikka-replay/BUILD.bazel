@@ -5,6 +5,7 @@ rikka_binary(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-heap",
         "//crates/foundation/rikka-log",
@@ -18,7 +19,6 @@ rikka_binary(
         "//crates/session/rikka-session",
         "//crates/session/rikka-settings",
         "//system/rikka-replay/crates/replay-ring",
-        "@crates//:futures-util",
         "@crates//:jiff",
         "@crates//:rustix",
         "@crates//:thiserror",

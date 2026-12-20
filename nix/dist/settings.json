@@ -85,8 +85,8 @@
           "constraint": {
             "choices": [
               "mp4",
-              "mkv",
-              "mov"
+              "mov",
+              "mkv"
             ]
           }
         },

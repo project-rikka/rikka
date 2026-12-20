@@ -82,7 +82,7 @@ impl Project {
             .filter(|layer| !layer.locked)
             .filter_map(|layer| layer.clip_at(at))
             .filter(|clip| clip.start < at)
-            .map(Clip::id)
+            .map(|clip| clip.id)
             .collect();
         self.split_at(&crossing, at)?;
         self.ripple_from(at, by, &[]);

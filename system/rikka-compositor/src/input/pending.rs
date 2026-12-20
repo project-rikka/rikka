@@ -1,10 +1,11 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_input::{DeviceId, DeviceInfo, Normalized, Switch, ToolEvent, ToolState};
 use rikka_compositor_seat::{Axis, InputDevice};
 use rikka_compositor_types::{Gesture, PadInput, Press, ToolInfo};
+use rustc_hash::FxHashMap;
 
 use super::chassis::SwitchSource;
 
@@ -97,9 +98,9 @@ struct Known {
 #[derive(Debug, Default)]
 pub(crate) struct Pending {
     events: VecDeque<PendingEvent>,
-    devices: HashMap<DeviceId, Known>,
+    devices: FxHashMap<DeviceId, Known>,
     named: u64,
-    pointed: HashMap<AbsoluteSource, Point<f64, Logical>>,
+    pointed: FxHashMap<AbsoluteSource, Point<f64, Logical>>,
 }
 
 impl Pending {

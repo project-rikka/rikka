@@ -258,16 +258,4 @@ none = "No favorite folders"
 
 [bilibili.downloads]
 empty = "Downloaded videos show up here"
-open-folder = "Open folder"
-preparing = "Preparing…"
-cancelled = "Cancelled"
-play = "Play"
-remove = "Remove"
 started = "Downloading “{title}”"
-
-[bilibili.time]
-now = "just now"
-minutes = "{count}m ago"
-hours = "{count}h ago"
-days = "{count}d ago"
-date = "{month}/{day}/{year}"

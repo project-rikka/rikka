@@ -359,7 +359,7 @@ impl Animator {
                         Ok(media) => then(animator, media),
                         Err((path, error)) => {
                             animator.notice = Some(wording::rejection(
-                                &wording::file_name(&path),
+                                &rikka_format::display_file_name(&path),
                                 &Rejection::Unreadable(error),
                             ));
                         }

@@ -1,10 +1,10 @@
 use animator_cast::{LARGEST_SIDE, Resolution, SMALLEST_SIDE};
 use animator_export::{
-    AUDIO_CODECS, BITRATES, CODECS, CONTAINERS, ENCODERS, EYE_DISTANCES, Encoding, FRAME_RATES,
-    PROJECTIONS, Projection, QUALITIES, RATES, SOUND_BITRATES, SPEEDS, TARGETS, WAV_DEPTHS,
-    name_of, named,
+    BITRATES, EYE_DISTANCES, Encoding, FRAME_RATES, PROJECTIONS, Projection, QUALITIES,
+    SOUND_BITRATES, TARGETS, WAV_DEPTHS, name_of, named,
 };
 use rikka_settings::{Key, Schema};
+use rikka_video::{Container, EncodeSpeed, EncoderChoice, RateMode, SoundFormat, VideoCodec};
 
 use super::Preferences;
 
@@ -45,11 +45,13 @@ impl Preferences {
         let choice = |key: &str| settings.get::<String>(key);
         Encoding {
             frame_rate: named(&FRAME_RATES, &choice(FRAME_RATE)).unwrap_or(fallback.frame_rate),
-            container: named(&CONTAINERS, &choice(CONTAINER)).unwrap_or(fallback.container),
-            codec: named(&CODECS, &choice(CODEC)).unwrap_or(fallback.codec),
-            encoder: named(&ENCODERS, &choice(ENCODER)).unwrap_or(fallback.encoder),
-            speed: named(&SPEEDS, &choice(SPEED)).unwrap_or(fallback.speed),
-            rate: named(&RATES, &choice(RATE)).unwrap_or(fallback.rate),
+            container: Container::from_name(&choice(CONTAINER)).unwrap_or(fallback.container),
+            codec: VideoCodec::from_name(&choice(CODEC))
+                .filter(|codec| VideoCodec::EXPORTED.contains(codec))
+                .unwrap_or(fallback.codec),
+            encoder: EncoderChoice::from_name(&choice(ENCODER)).unwrap_or(fallback.encoder),
+            speed: EncodeSpeed::from_name(&choice(SPEED)).unwrap_or(fallback.speed),
+            rate: RateMode::from_name(&choice(RATE)).unwrap_or(fallback.rate),
             quality: u8::try_from(settings.get::<u32>(QUALITY))
                 .ok()
                 .filter(|quality| QUALITIES.contains(quality))
@@ -62,7 +64,8 @@ impl Preferences {
                 .filter(|bitrate| SOUND_BITRATES.contains(bitrate))
                 .unwrap_or(fallback.sound_bitrate),
             target: named(&TARGETS, &choice(TARGET)).unwrap_or(fallback.target),
-            audio_codec: named(&AUDIO_CODECS, &choice(AUDIO_CODEC)).unwrap_or(fallback.audio_codec),
+            sound_format: SoundFormat::from_name(&choice(AUDIO_CODEC))
+                .unwrap_or(fallback.sound_format),
             wav_depth: named(&WAV_DEPTHS, &choice(WAV_DEPTH)).unwrap_or(fallback.wav_depth),
         }
     }
@@ -70,17 +73,17 @@ impl Preferences {
     pub fn keep_encoding(&self, encoding: &Encoding) {
         let mut settings = self.0.borrow_mut();
         settings.set(FRAME_RATE, name_of(&FRAME_RATES, encoding.frame_rate));
-        settings.set(CONTAINER, name_of(&CONTAINERS, encoding.container));
-        settings.set(CODEC, name_of(&CODECS, encoding.codec));
-        settings.set(ENCODER, name_of(&ENCODERS, encoding.encoder));
-        settings.set(SPEED, name_of(&SPEEDS, encoding.speed));
-        settings.set(RATE, name_of(&RATES, encoding.rate));
+        settings.set(CONTAINER, encoding.container.name());
+        settings.set(CODEC, encoding.codec.name());
+        settings.set(ENCODER, encoding.encoder.name());
+        settings.set(SPEED, encoding.speed.name());
+        settings.set(RATE, encoding.rate.name());
         settings.set(QUALITY, encoding.quality);
         settings.set(BITRATE, encoding.bitrate);
         settings.set(SOUND, encoding.sound);
         settings.set(SOUND_BITRATE, encoding.sound_bitrate);
         settings.set(TARGET, name_of(&TARGETS, encoding.target));
-        settings.set(AUDIO_CODEC, name_of(&AUDIO_CODECS, encoding.audio_codec));
+        settings.set(AUDIO_CODEC, encoding.sound_format.name());
         settings.set(WAV_DEPTH, name_of(&WAV_DEPTHS, encoding.wav_depth));
     }
 
@@ -125,28 +128,44 @@ pub(super) fn keys(schema: Schema) -> Schema {
             .summary("Frames per second of exported videos"),
         )
         .key(
-            choice(
+            named_choice(
                 CONTAINER,
-                &CONTAINERS,
-                name_of(&CONTAINERS, encoding.container),
+                Container::ALL.map(Container::name),
+                encoding.container.name(),
             )
             .summary("File format of exported videos"),
         )
         .key(
-            choice(CODEC, &CODECS, name_of(&CODECS, encoding.codec))
-                .summary("Video codec of exported videos"),
+            named_choice(
+                CODEC,
+                VideoCodec::EXPORTED.map(VideoCodec::name),
+                encoding.codec.name(),
+            )
+            .summary("Video codec of exported videos"),
         )
         .key(
-            choice(ENCODER, &ENCODERS, name_of(&ENCODERS, encoding.encoder))
-                .summary("Encoder used to export videos"),
+            named_choice(
+                ENCODER,
+                EncoderChoice::EXPORTED.map(EncoderChoice::name),
+                encoding.encoder.name(),
+            )
+            .summary("Encoder used to export videos"),
         )
         .key(
-            choice(SPEED, &SPEEDS, name_of(&SPEEDS, encoding.speed))
-                .summary("Encoding speed of exported videos"),
+            named_choice(
+                SPEED,
+                EncodeSpeed::ALL.map(EncodeSpeed::name),
+                encoding.speed.name(),
+            )
+            .summary("Encoding speed of exported videos"),
         )
         .key(
-            choice(RATE, &RATES, name_of(&RATES, encoding.rate))
-                .summary("Whether exports hold a quality or a bitrate"),
+            named_choice(
+                RATE,
+                RateMode::ALL.map(RateMode::name),
+                encoding.rate.name(),
+            )
+            .summary("Whether exports hold a quality or a bitrate"),
         )
         .key(
             Key::int(QUALITY, i64::from(encoding.quality))
@@ -171,10 +190,10 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 .summary("Whether exports write a video or only the sound mix"),
         )
         .key(
-            choice(
+            named_choice(
                 AUDIO_CODEC,
-                &AUDIO_CODECS,
-                name_of(&AUDIO_CODECS, encoding.audio_codec),
+                SoundFormat::ALL.map(SoundFormat::name),
+                encoding.sound_format.name(),
             )
             .summary("File format of sound-only exports"),
         )
@@ -211,5 +230,9 @@ fn side(name: &str, default: u32) -> Key {
 }
 
 fn choice<T>(name: &str, table: &[(T, &str)], default: &str) -> Key {
-    Key::string(name, default).choices(table.iter().map(|(_, value)| (*value).to_owned()))
+    named_choice(name, table.iter().map(|(_, value)| *value), default)
+}
+
+fn named_choice<'a>(name: &str, names: impl IntoIterator<Item = &'a str>, default: &str) -> Key {
+    Key::string(name, default).choices(names.into_iter().map(str::to_owned))
 }

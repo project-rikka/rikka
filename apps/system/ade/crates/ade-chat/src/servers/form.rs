@@ -5,6 +5,7 @@ use rikka_widgets::{column, row};
 use crate::prelude::*;
 use crate::question::revealing;
 use crate::servers::draft::{Draft, Fault, Kind};
+use crate::servers::glyph;
 use crate::servers::offers::offers;
 use crate::servers::state::Servers;
 use crate::servers::trial::Trial;
@@ -114,17 +115,6 @@ fn field(document: &TextDocument) -> TextField {
         .on_change(Servers::edited)
         .on_submit(Servers::keep)
         .fill_width()
-}
-
-fn glyph(symbol: MaterialSymbol) -> Button {
-    button(
-        icon(symbol)
-            .extent(Length::px(GLYPH))
-            .color(palette().text_muted),
-    )
-    .icon_only()
-    .ghost()
-    .small()
 }
 
 fn pairs(draft: &Draft, label: Label, hint: Label, add: Label) -> impl View {

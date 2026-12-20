@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use rikka_xml::Element;
 
-use crate::family::fold;
+use crate::family::{fold, with_folded};
 
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
@@ -45,7 +45,7 @@ impl Aliases {
     }
 
     pub(crate) fn get(&self, family: &str) -> Option<&Alias> {
-        self.entries.get(&fold(family))
+        with_folded(family, |folded| self.entries.get(folded))
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Alias)> {

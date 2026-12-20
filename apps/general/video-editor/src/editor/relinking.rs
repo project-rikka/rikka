@@ -206,7 +206,7 @@ impl VideoEditor {
                     Chosen::Done(Err((path, refusal))) => {
                         editor.notice = Some(tr!(
                             "video-editor.replace.refused",
-                            name = &wording::file_name(&path),
+                            name = &rikka_format::display_file_name(&path),
                             reason = &wording::relink_refusal(&refusal).to_string()
                         ));
                     }

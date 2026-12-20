@@ -5,6 +5,7 @@ mod sources;
 
 use crate::draw::arena::Span;
 use crate::draw::chunks::{Chunk, Segment};
+use crate::draw::emit::ResidentRows;
 use crate::draw::fades::Fades;
 use crate::draw::instance::GpuInstance;
 use crate::draw::retained::PreparedBatch;
@@ -34,7 +35,7 @@ pub(crate) struct Batcher {
     lifted: bool,
     reframed: Vec<NodeId>,
     vacated: Vec<Span>,
-    rows: Vec<(f32, f32, bool)>,
+    rows: ResidentRows,
     scratch: Vec<GpuInstance>,
     fades: Fades,
     local_chunks: Vec<Chunk>,

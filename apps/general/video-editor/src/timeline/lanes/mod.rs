@@ -586,10 +586,9 @@ impl Widget for Lanes {
     fn paint(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>) {
         let project = self.live.project_or(&self.project);
         state.staging.observe(&project, &self.selected);
-        let sync_offsets = project.sync_offsets();
         let departed = Scene {
             project: &project,
-            sync_offsets: &sync_offsets,
+            sync_offsets: state.staging.sync_offsets(),
             rows: &self.rows,
             scale: &self.scale,
             selected: &self.selected,

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::face::{Face, FaceId};
-use crate::family::fold;
+use crate::family::with_folded;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FamilyId(u32);
@@ -31,7 +31,7 @@ impl FamilyTable {
     }
 
     pub(crate) fn find(&self, name: &str) -> Option<FamilyId> {
-        self.by_name.get(&fold(name)).copied()
+        with_folded(name, |folded| self.by_name.get(folded).copied())
     }
 
     pub(crate) fn primary_of(&self, face: &Face) -> Option<FamilyId> {

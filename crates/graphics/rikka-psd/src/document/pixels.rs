@@ -248,6 +248,41 @@ impl Document {
         layer.set_pixels(bounds, &planes, compression)
     }
 
+    /// Writes `image` over `area` (document pixels, inside the layer's bounds) into the layer's
+    /// transparency (when it has one) and colour channels, keeping each channel's compression and
+    /// the stored rows `area` does not cross. The channels end up as [`Document::set_layer_rgba`]
+    /// would leave them for the whole patched picture.
+    pub fn patch_layer_rgba(&self, layer: &mut Layer, area: Rect, image: &RgbaImage) -> Result<()> {
+        if image.width != area.width()
+            || image.height != area.height()
+            || !layer.bounds.encloses(&area)
+        {
+            return Err(Error::Planes("the patch does not fit the layer"));
+        }
+        let local = area.translated(-layer.bounds.left, -layer.bounds.top);
+        let (width, height) = (image.width, image.height);
+        if layer.channel(ChannelId::Transparency).is_some() {
+            let alpha: Vec<f32> = image.pixels.iter().map(|pixel| pixel[3]).collect();
+            let plane = Plane::from_normalized(width, height, self.depth, &alpha)?;
+            layer.patch_channel(ChannelId::Transparency, local, &plane)?;
+        }
+        let rgb: Vec<[f32; 3]> = image
+            .pixels
+            .iter()
+            .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        for (index, values) in self
+            .color_converter()
+            .from_rgb(&rgb)
+            .into_iter()
+            .enumerate()
+        {
+            let plane = Plane::from_normalized(width, height, self.depth, &values)?;
+            layer.patch_channel(ChannelId::Color(index as u16), local, &plane)?;
+        }
+        Ok(())
+    }
+
     pub fn layer_mask_plane(&self, layer: &Layer) -> Result<Option<Plane>> {
         layer.decode_channel(ChannelId::UserMask, self.depth)
     }
