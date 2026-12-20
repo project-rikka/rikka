@@ -54,6 +54,7 @@ pub(crate) struct Kms {
     warmth: f64,
     gamma_refused: BTreeSet<OutputId>,
     gammaless: BTreeSet<OutputId>,
+    awaiting_master: BTreeSet<CardId>,
     mailboxes: HashMap<CardId, Sender<KmsEvent>>,
     hotplug: Hotplug<Compositor>,
     renderer: Renderer,
@@ -108,6 +109,7 @@ impl Kms {
             warmth: NEUTRAL_KELVIN,
             gamma_refused: BTreeSet::new(),
             gammaless: BTreeSet::new(),
+            awaiting_master: BTreeSet::new(),
             mailboxes,
             hotplug,
             formats: Formats::from_renderer(&renderer),
@@ -219,12 +221,17 @@ impl Kms {
 
     fn kms_event(compositor: &mut Compositor, card: CardId, event: KmsEvent) {
         let recolored = matches!(event, KmsEvent::GammaRejected { .. });
-        let (rescan, demoted) = {
+        let master_lost = matches!(event, KmsEvent::MasterLost);
+        let (rescan, demoted, regained) = {
             let Some((kms, mut parts)) = compositor.backend::<Kms>() else {
                 return;
             };
-            kms.handle_kms_event(&mut parts, card, event)
+            let (rescan, demoted) = kms.handle_kms_event(&mut parts, card, event);
+            (rescan, demoted, master_lost && kms.reclaim_master())
         };
+        if regained {
+            crate::context::input_ctx!(compositor).relight_displays();
+        }
         if recolored {
             compositor.announce_night_light();
         }
@@ -306,6 +313,9 @@ impl Kms {
                 tracing::warn!("{crtc} lost; rescanning connectors");
                 return (true, None);
             }
+            KmsEvent::MasterLost => {
+                self.awaiting_master.insert(card);
+            }
         }
         (false, None)
     }
@@ -318,26 +328,24 @@ impl Kms {
     }
 
     fn session_changed(compositor: &mut Compositor, event: SessionEvent) {
-        let resumed = {
-            let Some((kms, mut parts)) = compositor.backend::<Kms>() else {
-                return;
-            };
-            match event {
-                SessionEvent::Paused => {
-                    kms.pause();
-                    false
-                }
-                SessionEvent::Resumed => {
-                    kms.resume(&mut parts);
-                    true
+        let Some((kms, _)) = compositor.backend::<Kms>() else {
+            return;
+        };
+        match event {
+            SessionEvent::Paused => {
+                kms.pause();
+                crate::context::windows_ctx!(compositor).stop_shortcut_repeat();
+            }
+            SessionEvent::Resumed => {
+                kms.resume();
+                Kms::rescan_connectors(compositor);
+                crate::context::input_ctx!(compositor).session_resumed();
+            }
+            SessionEvent::Notified => {
+                if kms.reclaim_master() {
+                    crate::context::input_ctx!(compositor).relight_displays();
                 }
             }
-        };
-        if resumed {
-            Kms::rescan_connectors(compositor);
-            compositor.frames.request_all();
-        } else {
-            crate::context::windows_ctx!(compositor).stop_shortcut_repeat();
         }
     }
 
@@ -351,16 +359,53 @@ impl Kms {
                 tracing::warn!("cannot pause {}: {error}", card.gpu().path().display());
             }
         }
+        self.awaiting_master.clear();
     }
 
-    fn resume(&mut self, parts: &mut Parts<'_>) {
+    fn resume(&mut self) {
         self.pointer.resume();
         for card in self.cards.values() {
             if let Err(error) = card.device.resume() {
                 tracing::warn!("cannot resume {}: {error}", card.gpu().path().display());
             }
         }
-        self.load_cursor_theme(parts);
+    }
+
+    fn reclaim_master(&mut self) -> bool {
+        let mut regained = false;
+        self.awaiting_master.retain(|card| {
+            let Some(card_state) = self.cards.get(card) else {
+                return false;
+            };
+            if !card_state.device.is_master() {
+                return true;
+            }
+            regained = true;
+            match card_state.device.resume() {
+                Ok(()) => false,
+                Err(error) => {
+                    tracing::warn!(
+                        "cannot resume {}: {error}",
+                        card_state.gpu().path().display()
+                    );
+                    true
+                }
+            }
+        });
+        regained
+    }
+
+    fn await_master_unless_held(&mut self, card: CardId, connector: &Connector) -> bool {
+        if self
+            .cards
+            .get(&card)
+            .is_some_and(|card_state| card_state.device.is_master())
+        {
+            return true;
+        }
+        tracing::info!("{} waits for DRM master", connector.name());
+        self.awaiting_master.insert(card);
+        false
     }
 
     fn hotplug(compositor: &mut Compositor, event: HotplugEvent) {
@@ -408,6 +453,7 @@ impl Kms {
             self.disable_output(output, parts);
             self.forget_output(output);
         }
+        self.awaiting_master.remove(&card);
         if let Some(card_state) = self.cards.remove(&card) {
             card_state.close(&self.session);
         }
@@ -591,7 +637,7 @@ impl Kms {
         };
         let mut applied = hdr;
         let mut enabled = self.light(parts, (output, card), &connector, mode, &hdr);
-        if !enabled && hdr.hdr && head.hdr.is_some() {
+        if !enabled && hdr.hdr && head.hdr.is_some() && !self.awaiting_master.contains(&card) {
             tracing::warn!("{} cannot show HDR; falling back to SDR", connector.name());
             applied = OutputConfig { hdr: false, ..hdr };
             enabled = self.light(parts, (output, card), &connector, mode, &applied);
@@ -652,14 +698,23 @@ impl Kms {
         let drm_config = KmsOutputConfig::new(mode)
             .vrr(config.adaptive_sync == VrrPolicy::Always)
             .signal(signal);
-        match self.screens.get(&output).map(|screen| {
+        let lit = self.screens.get(&output).map(|screen| {
             (
                 screen.output().mode(),
                 screen.output().signal(),
                 screen.tier(),
             )
-        }) {
-            Some((current, lit, _)) if current == mode && lit == signal => true,
+        });
+        if let Some((current, shown, _)) = lit
+            && current == mode
+            && shown == signal
+        {
+            return true;
+        }
+        if !self.await_master_unless_held(card, connector) {
+            return false;
+        }
+        match lit {
             Some((_, _, Tier::Native)) => self.modeset(output, card, connector, drm_config),
             Some(_) => {
                 self.disable_output(output, parts);
@@ -993,6 +1048,9 @@ impl Backend for Kms {
     }
 
     fn wake_displays(&mut self, parts: &mut Parts<'_>) -> bool {
+        if !self.session.is_active() {
+            return false;
+        }
         let configs: Vec<(OutputId, OutputConfig)> = parts
             .outputs
             .iter()

@@ -16,6 +16,7 @@ use crate::opener::{DeviceOpener, DeviceRequest};
 pub enum SessionEvent {
     Paused,
     Resumed,
+    Notified,
 }
 
 #[derive(Clone)]
@@ -148,13 +149,19 @@ impl Session {
 
 impl Inner {
     fn dispatch<S>(&self, state: &mut S, on: &mut impl FnMut(&mut S, SessionEvent)) {
-        if let Err(errno) = self.seat.borrow_mut().dispatch(0) {
-            tracing::warn!("failed to dispatch seat: {}", seat_error(errno));
-        }
+        let dispatched = match self.seat.borrow_mut().dispatch(0) {
+            Ok(dispatched) => dispatched,
+            Err(errno) => {
+                tracing::warn!("failed to dispatch seat: {}", seat_error(errno));
+                0
+            }
+        };
+        let mut toggled = false;
         loop {
             let Some(event) = self.events.borrow_mut().pop_front() else {
                 break;
             };
+            toggled = true;
             match event {
                 SeatEvent::Disable => {
                     tracing::info!(seat = self.name, "session paused");
@@ -170,6 +177,9 @@ impl Inner {
                     on(state, SessionEvent::Resumed);
                 }
             }
+        }
+        if dispatched > 0 && !toggled && self.active.get() {
+            on(state, SessionEvent::Notified);
         }
     }
 }
