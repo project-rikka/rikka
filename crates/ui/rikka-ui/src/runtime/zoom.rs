@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use rikka_types::{Point, ScrollDelta, Stylus};
+use rikka_types::{Point, Rect, RoundedRect, ScrollDelta, Stylus};
 use smallvec::SmallVec;
 
 use crate::input::Event;
@@ -14,20 +14,30 @@ pub(crate) struct Zoom {
 }
 
 impl Zoom {
+    pub(crate) fn new(factor: f32, pivot: Point) -> Option<Zoom> {
+        (factor > 0.0 && factor != 1.0).then_some(Zoom { factor, pivot })
+    }
+
     pub(crate) fn of(table: &Table, node: Node) -> Option<Zoom> {
         if !table.has(node, ZOOMED) {
             return None;
         }
-        table
-            .get(node)
-            .outputs
-            .subtree_scale
-            .filter(|(factor, _)| *factor > 0.0 && *factor != 1.0)
-            .map(|(factor, pivot)| Zoom { factor, pivot })
+        let (factor, pivot) = table.get(node).outputs.subtree_scale?;
+        Zoom::new(factor, pivot)
     }
 
     pub(crate) fn unzoom(self, point: Point) -> Point {
         self.pivot + (point - self.pivot) * (1.0 / self.factor)
+    }
+
+    pub(crate) fn unzoom_shape(self, shape: RoundedRect) -> RoundedRect {
+        RoundedRect::new(
+            Rect::from_origin_size(
+                self.unzoom(shape.rect.origin),
+                shape.rect.size * (1.0 / self.factor),
+            ),
+            shape.radii * (1.0 / self.factor),
+        )
     }
 
     fn unzoom_delta(self, delta: Point) -> Point {

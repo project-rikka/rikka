@@ -19,9 +19,7 @@ impl Widget for Scaled {
     type State = ();
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
-        if self.factor != 1.0 {
-            ctx.set_subtree_scale(self.factor, ctx.bounds().origin);
-        }
+        ctx.set_subtree_scale(self.factor, ctx.bounds().origin);
     }
 
     fn hit_test(&self, _bounds: Rect, _point: Point) -> bool {

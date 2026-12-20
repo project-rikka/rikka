@@ -12,6 +12,7 @@ mod notice;
 mod pill;
 mod readout;
 mod state;
+mod swell;
 mod view;
 
 pub(crate) use state::Island;

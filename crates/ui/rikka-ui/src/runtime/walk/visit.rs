@@ -10,6 +10,7 @@ use crate::runtime::table::{
 };
 use crate::runtime::visuals::{self, Look};
 use crate::runtime::walk::{BLEED, Clip, Context, EnterContext, NodeGeometry, Sealed, Space, Walk};
+use crate::runtime::zoom::Zoom;
 use crate::view::Behavior;
 
 impl Walk<'_> {
@@ -226,10 +227,14 @@ impl Walk<'_> {
             return None;
         }
 
-        let children_own = instance
+        let zoom = instance
             .outputs
-            .children_clip
-            .or_else(|| instance.clip_rect(bounds));
+            .subtree_scale
+            .and_then(|(factor, pivot)| Zoom::new(factor, pivot));
+        let children_own = match instance.outputs.children_clip {
+            Some(clip) => Some(zoom.map_or(clip, |zoom| zoom.unzoom_shape(clip))),
+            None => instance.clip_rect(bounds),
+        };
         let group = owned.map(|island| {
             *self
                 .table

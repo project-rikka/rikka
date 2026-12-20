@@ -54,6 +54,7 @@ pub use layout::{LayoutTree, Node as LayoutNode};
 pub use rendering::Rendering;
 use rikka_picture::Waking;
 pub use typed::TypedUi;
+pub(crate) use zoom::Zoom;
 
 use crate::picture::SourceKey;
 

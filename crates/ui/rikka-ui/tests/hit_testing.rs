@@ -5,7 +5,7 @@ use rikka_renderer::Scene;
 use rikka_sync::Mutex;
 use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
-use rikka_types::{Modifiers, Point, PointerButton, Size};
+use rikka_types::{Modifiers, Point, PointerButton, Rect, RoundedRect, Size};
 use rikka_ui::{
     Element, Event, EventCtx, Layout, Length, PaintCtx, Rendering, State, TypedUi, View, Widget,
 };
@@ -235,4 +235,68 @@ fn wide_containers_hit_the_same_path_as_a_linear_scan() {
         let scenario = Arc::new(scenario);
         assert_eq!(hit_paths(&scenario, false), hit_paths(&scenario, true));
     });
+}
+
+struct Zoomer;
+
+impl Widget for Zoomer {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::px(VIEW.width), Length::px(VIEW.height))
+    }
+
+    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+        let bounds = ctx.bounds();
+        let left = Size::new(bounds.width() / 2.0, bounds.height());
+        ctx.set_subtree_scale(2.0, bounds.origin);
+        ctx.set_children_clip(RoundedRect::rect(Rect::from_origin_size(
+            bounds.origin,
+            left,
+        )));
+    }
+}
+
+#[derive(State)]
+struct Zoomed {
+    hits: Hits,
+}
+
+fn zoomed(zoomed: &Zoomed) -> Element {
+    let content = Cell {
+        index: 0,
+        size: VIEW,
+        hits: Arc::clone(&zoomed.hits),
+    };
+    Element::with_children(Zoomer, vec![Element::new(content)])
+}
+
+#[test]
+fn a_children_clip_stays_in_place_under_a_subtree_scale() {
+    let hits = Hits::default();
+    let mut ui = TypedUi::new(
+        Zoomed {
+            hits: Arc::clone(&hits),
+        },
+        zoomed,
+        Theme::dark(),
+    );
+    ui.set_viewport(VIEW, 1.0);
+    ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
+    let mut reaches_content = |position: Point| {
+        let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+        ui.handle_event(Event::PointerPressed {
+            position,
+            button,
+            modifiers,
+        });
+        ui.handle_event(Event::PointerReleased {
+            position,
+            button,
+            modifiers,
+        });
+        std::mem::take(&mut *hits.lock()).contains(&0)
+    };
+    assert!(reaches_content(Point::new(VIEW.width / 4.0, 20.0)));
+    assert!(!reaches_content(Point::new(VIEW.width * 3.0 / 4.0, 20.0)));
 }

@@ -18,6 +18,7 @@ use crate::paint::revealing::Revealing;
 use crate::paint::shadow::Shadow;
 use crate::paint::sprite::Sprite;
 use crate::picture::ImageSource;
+use crate::runtime::Zoom;
 use crate::scroll::Reveal;
 use crate::text::TextRun;
 use crate::view::{Env, hash_of};
@@ -872,18 +873,11 @@ impl PaintCtx<'_> {
             draw(self);
             return;
         }
-        if factor <= 0.0 {
+        let Some(zoom) = Zoom::new(factor, pivot) else {
             return;
-        }
-        let unzoomed = |shape: RoundedRect, pivot: Point| {
-            let origin = (shape.rect.origin - pivot * (1.0 - factor)) * (1.0 / factor);
-            RoundedRect::new(
-                Rect::from_origin_size(origin, shape.rect.size * (1.0 / factor)),
-                shape.radii * (1.0 / factor),
-            )
         };
-        let clip = self.clip.map(|clip| unzoomed(clip, pivot));
-        let scene = self.scene_clip.shape.map(|shape| unzoomed(shape, pivot));
+        let clip = self.clip.map(|clip| zoom.unzoom_shape(clip));
+        let scene = self.scene_clip.shape.map(|shape| zoom.unzoom_shape(shape));
         let clip = std::mem::replace(&mut self.clip, clip);
         let scene = std::mem::replace(&mut self.scene_clip.shape, scene);
         let section_by = self.section_by;
@@ -919,9 +913,7 @@ impl PaintCtx<'_> {
     pub fn pop_subtree(&mut self, shown: f32, pivot: Point) {
         let pose = POPPED.toward_rest(shown.clamp(0.0, 1.0), Size::ZERO);
         self.set_subtree_opacity(pose.opacity);
-        if pose.scale != 1.0 {
-            self.set_subtree_scale(pose.scale, pivot);
-        }
+        self.set_subtree_scale(pose.scale, pivot);
     }
 
     pub fn set_subtree_opacity(&mut self, opacity: f32) {
@@ -929,9 +921,11 @@ impl PaintCtx<'_> {
     }
 
     pub fn set_subtree_scale(&mut self, factor: f32, pivot: Point) {
-        self.subtree_scale = Some((factor.max(0.0), pivot));
+        self.subtree_scale = (factor != 1.0).then_some((factor.max(0.0), pivot));
     }
 
+    /// Clips the children to `clip`, given in this widget's own coordinates: a subtree
+    /// scale set by the same paint scales what is drawn inside the clip, not the clip.
     pub fn set_children_clip(&mut self, clip: impl Into<RoundedRect>) {
         self.children_clip = Some(clip.into());
     }

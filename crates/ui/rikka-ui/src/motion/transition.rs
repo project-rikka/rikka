@@ -126,6 +126,10 @@ const AXIS_TRAVEL: f32 = 30.0;
 
 const DRIFT_TRAVEL: f32 = 8.0;
 
+const CARRIED_FROM: f32 = 0.2;
+
+const CARRIED_BY: f32 = 0.7;
+
 const fn symmetric(pose: Pose, enter: Curve, exit: Curve) -> Transition {
     Transition {
         arrive: pose,
@@ -221,6 +225,14 @@ pub const fn drift(from: Edge) -> Transition {
         faded.enter,
         faded.exit,
     )
+}
+
+pub const fn carried() -> Transition {
+    symmetric(Pose::REST, motion::SWELL, motion::RESHAPE)
+}
+
+pub fn carried_opacity(progress: f32) -> f32 {
+    Easing::Standard.transform((progress - CARRIED_FROM) / (CARRIED_BY - CARRIED_FROM))
 }
 
 pub const fn container_transform() -> Transition {

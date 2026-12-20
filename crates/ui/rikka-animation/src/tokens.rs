@@ -47,10 +47,6 @@ pub const BOUNCE: Curve = Curve::Spring(Spring::FAST_EXPRESSIVE);
 
 pub const SWELL: Curve = Curve::Spring(Spring::DEFAULT_EXPRESSIVE);
 
-pub const SWELL_CONTENT: Curve = tween(Easing::EmphasizedDecel, DurationToken::Medium1);
-
-pub const SWELL_CONTENT_DELAY: DurationToken = DurationToken::Short1;
-
 pub const MORPH: Curve = Curve::Spring(Spring::FAST_SPATIAL);
 
 pub const INDICATOR: Curve = Curve::Spring(Spring::new(1.0, 520.0));

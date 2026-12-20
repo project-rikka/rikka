@@ -5,6 +5,7 @@ use crate::island::compact::{compact, cover_target};
 use crate::island::cover_transition::CoverTransition;
 use crate::island::details::{Details, details};
 use crate::island::state::Island;
+use crate::island::swell::swell;
 
 pub(crate) fn island(island: &Island) -> Element {
     let live_activities = island.live_activities();
@@ -18,8 +19,11 @@ pub(crate) fn island(island: &Island) -> Element {
     body(
         island.dock(),
         compact(island, &live_activities, shown),
-        card,
-        CoverTransition::new(rest, open, seated),
+        swell(
+            island.dock(),
+            card,
+            CoverTransition::new(rest, open, seated),
+        ),
         Island::hover,
     )
     .build()
