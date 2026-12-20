@@ -5,23 +5,18 @@ mod peek;
 mod rows;
 
 use rikka_types::Point;
-use rikka_ui::{Element, Length, Styled, View, fade, motion, scale};
+use rikka_ui::{Element, Length, Styled, View, motion};
 use rikka_widgets::container;
-use shell_kit::taskbar::Edge;
 
-use crate::island::body::Card;
 use crate::island::cover_transition::CoverTarget;
 use crate::island::live::Live;
 use crate::island::state::Island;
-use crate::rim;
 
 const OPEN: f32 = 360.0;
 const PEEK: f32 = 320.0;
 const SIDE: f32 = 14.0;
 const NEAR: f32 = 18.0;
 const FAR: f32 = 12.0;
-const LIFT: f32 = 6.0;
-const GROWN_FROM: f32 = 0.96;
 
 const SHOWING: &str = "island.showing";
 
@@ -32,7 +27,7 @@ enum Showing {
 }
 
 pub(super) struct Details {
-    pub(crate) card: Card,
+    pub(crate) card: Element,
     pub(crate) cover_target: Option<CoverTarget>,
 }
 
@@ -44,25 +39,14 @@ pub(crate) fn details(island: &Island, live_activities: &[Live]) -> Option<Detai
         None if island.is_open() => (Showing::Open, OPEN, opened::view(island, live_activities)),
         None => return None,
     };
-    let content = arriving(content, edge, showing);
     let padding = edge.inset(NEAR, FAR, SIDE, SIDE);
-    let card = container(content)
+    let card = container(motion::through((SHOWING, showing), content))
         .padding(padding)
         .width(Length::px(width))
         .build();
     Some(Details {
-        card: Card::over(card, width),
+        card,
         cover_target: cover_target
             .map(|cover_target| cover_target.inset(Point::new(padding.left(), padding.top()))),
     })
-}
-
-fn arriving(content: Element, edge: Edge, showing: Showing) -> Element {
-    content
-        .transition(
-            (fade() + scale(GROWN_FROM) + rim::shifted(edge, LIFT))
-                .enter(motion::SWELL_CONTENT)
-                .delay(motion::SWELL_CONTENT_DELAY),
-        )
-        .keyed((SHOWING, showing))
 }
