@@ -42,7 +42,7 @@ impl Seek for MemoryStream {
 }
 
 impl StreamReader for MemoryStream {
-    fn complete_len(&self) -> Option<u64> {
+    fn seekable_len(&self) -> Option<u64> {
         let length = self.bytes.get_ref().len() as u64;
         (self.arrived == length).then_some(length)
     }

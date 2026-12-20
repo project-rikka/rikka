@@ -5,6 +5,7 @@ pub mod ffi;
 pub mod hw;
 pub mod init;
 pub mod interop;
+pub mod readahead;
 pub mod reaper;
 pub mod sw;
 

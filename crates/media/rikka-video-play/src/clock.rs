@@ -37,8 +37,11 @@ impl PlaybackClock {
         }
     }
 
-    pub(crate) fn wall_us(&self, media_us: i64) -> i64 {
-        (media_us as f64 / self.speed) as i64
+    pub(crate) fn rate(&self) -> f64 {
+        match self.origin {
+            Some(_) => self.speed,
+            None => 0.0,
+        }
     }
 
     pub(crate) fn anchor(&mut self, media_us: i64) {

@@ -10,17 +10,21 @@ use crate::segments::{self, Piece};
 
 const FORMAT: BinaryFormat = BinaryFormat::new("sealed Qobuz stream", *b"RKQOBUZS");
 
-pub(crate) fn head(sealed_key: &[u8], init: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn head(sealed_key: &[u8], init: &[u8], records: &[u64]) -> Result<Vec<u8>> {
     let key_len = u16::try_from(sealed_key.len()).map_err(|_| too_large())?;
     let mut head = FORMAT.header().to_vec();
     head.extend_from_slice(&key_len.to_be_bytes());
     head.extend_from_slice(sealed_key);
-    head.extend_from_slice(&record_len(init.len() as u64)?);
+    head.extend_from_slice(&length_bytes(init.len() as u64)?);
     head.extend_from_slice(init);
+    head.extend_from_slice(&length_bytes(records.len() as u64)?);
+    for record in records {
+        head.extend_from_slice(&length_bytes(*record)?);
+    }
     Ok(head)
 }
 
-pub(crate) fn record_len(len: u64) -> Result<[u8; 4]> {
+fn length_bytes(len: u64) -> Result<[u8; 4]> {
     u32::try_from(len)
         .map(u32::to_be_bytes)
         .map_err(|_| too_large())
@@ -34,7 +38,6 @@ pub(crate) struct Decrypted {
     starts: Vec<u64>,
     total: u64,
     records: Vec<(u64, u64)>,
-    next_record: u64,
     layout: Option<Layout>,
     frame: Option<(usize, usize, Vec<u8>)>,
     position: u64,
@@ -59,6 +62,24 @@ impl Decrypted {
         let key = vault.unseal(&sealed)?;
         let init_len = u64::from(u32::from_be_bytes(take(&mut stored, &mut at)?));
         let init = segments::init(&take_vec(&mut stored, &mut at, init_len)?)?;
+        let count = u32::from_be_bytes(take(&mut stored, &mut at)?) as usize;
+        if count != init.lengths.len() {
+            return Err(Error::Unreadable(format!(
+                "cached track: {count} records for {} segments",
+                init.lengths.len()
+            )));
+        }
+        let lengths: Vec<u64> = (0..count)
+            .map(|_| Ok(u64::from(u32::from_be_bytes(take(&mut stored, &mut at)?))))
+            .collect::<Result<_>>()?;
+        let records = lengths
+            .iter()
+            .scan(at, |start, len| {
+                let record = (*start, *len);
+                *start += len;
+                Some(record)
+            })
+            .collect();
         let mut starts = Vec::with_capacity(init.lengths.len());
         let mut total = init.header.len() as u64;
         for length in &init.lengths {
@@ -72,24 +93,20 @@ impl Decrypted {
             lengths: init.lengths,
             starts,
             total,
-            records: Vec::new(),
-            next_record: at,
+            records,
             layout: None,
             frame: None,
             position: 0,
         })
     }
 
-    fn record(&mut self, segment: usize) -> io::Result<(u64, u64)> {
-        while self.records.len() <= segment {
-            let mut len = [0; 4];
-            read_at(&mut self.stored, self.next_record, &mut len)?;
-            let len = u64::from(u32::from_be_bytes(len));
-            let start = self.next_record + 4;
-            self.records.push((start, len));
-            self.next_record = start + len;
-        }
-        Ok(self.records[segment])
+    fn record(&self, segment: usize) -> io::Result<(u64, u64)> {
+        self.records.get(segment).copied().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("the track has no segment {}", segment + 1),
+            )
+        })
     }
 
     fn layout(&mut self, segment: usize) -> io::Result<&Layout> {
@@ -197,8 +214,8 @@ impl Seek for Decrypted {
 }
 
 impl StreamReader for Decrypted {
-    fn complete_len(&self) -> Option<u64> {
-        self.stored.complete_len().map(|_| self.total)
+    fn seekable_len(&self) -> Option<u64> {
+        self.stored.seekable_len().map(|_| self.total)
     }
 }
 

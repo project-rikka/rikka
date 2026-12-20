@@ -42,6 +42,8 @@ pub trait VideoConsumer {
 
     fn set_position(&self, position: Duration);
 
+    fn settle(&self);
+
     fn set_duration(&self, duration: Option<Duration>);
 
     fn fail(&self, error: String);

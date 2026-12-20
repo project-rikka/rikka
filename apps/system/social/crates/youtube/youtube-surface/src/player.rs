@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rikka_app::prelude::*;
-use rikka_movie::{Movie, MovieEvent, Soundtrack};
+use rikka_movie::{Movie, MovieEvent};
 use rikka_types::Locator;
 use rikka_ui::Observers;
 use youtube_api::{Chapter, Stretch, Tracker, Video, VideoId, Watch, YouTube};
@@ -458,10 +458,7 @@ impl Player {
 
     pub(crate) fn is_buffering(&self) -> bool {
         self.seen.read();
-        self.movie.as_ref().is_some_and(|movie| {
-            movie.picture() == VideoState::Opening
-                || matches!(movie.soundtrack(), Soundtrack::Opening)
-        })
+        self.movie.as_ref().is_some_and(Movie::is_buffering)
     }
 
     pub(crate) fn failure(&self) -> Option<String> {

@@ -24,6 +24,16 @@ impl Packet {
         self.ptr
     }
 
+    pub fn share_into(&self, target: &mut Packet) -> Result<()> {
+        target.unref();
+        let status = unsafe { avcodec::av_packet_ref(target.ptr, self.ptr) };
+        crate::error::check("av_packet_ref", status).map(drop)
+    }
+
+    pub fn size(&self) -> usize {
+        usize::try_from(unsafe { (*self.ptr).size }).unwrap_or(0)
+    }
+
     pub fn stream_index(&self) -> i32 {
         unsafe { (*self.ptr).stream_index }
     }

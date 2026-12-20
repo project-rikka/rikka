@@ -22,6 +22,6 @@ pub use mixer::{Mixer, Retired, Silence};
 pub use pan::Pan;
 pub use param::Param;
 pub use play_params::PlayParams;
-pub use stream::{StreamShared, StreamSource};
+pub use stream::{Buffering, StreamReading, StreamShared, StreamSource};
 pub use time::frames_to_duration;
 pub use voice::{Voice, VoiceShared, VoiceSource};

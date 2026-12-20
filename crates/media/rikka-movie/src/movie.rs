@@ -4,13 +4,14 @@ use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::Duration;
 
+use rikka_audio::PlaybackEvent;
 use rikka_picture::{VideoController, VideoEvent, VideoState, VideoWatch};
 
 use crate::error::Error;
-use crate::sync::{has_arrived, has_drifted};
 use crate::voice::Voice;
 
 const OPENER: &str = "rikka-movie-sound";
+const CLOSER: &str = "rikka-movie-close";
 
 type Listener = dyn Fn(MovieEvent) + Send + Sync;
 
@@ -44,9 +45,24 @@ struct Playback {
     playing: bool,
     ended: bool,
     target: Option<Duration>,
+    waiting: bool,
     sound: Sound,
+    opening: u64,
     volume: f32,
     looping: bool,
+    told: Told,
+}
+
+#[derive(Default)]
+struct Told {
+    running: Option<bool>,
+    timing: Option<Timing>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Timing {
+    Picture,
+    Sound(u64),
 }
 
 enum Sound {
@@ -62,6 +78,10 @@ impl Sound {
             Sound::Open(voice) => Some(voice),
             Sound::Opening | Sound::Silent | Sound::Unplayable(_) => None,
         }
+    }
+
+    fn live_voice(&self) -> Option<&Voice> {
+        self.voice().filter(|voice| !voice.is_finished())
     }
 }
 
@@ -80,7 +100,7 @@ impl Movie {
             let heard = shared.clone();
             let watch = video.watch(move |event| {
                 if let Some(shared) = heard.upgrade() {
-                    shared.heard(event);
+                    shared.heard_picture(event);
                 }
             });
             Shared {
@@ -90,15 +110,19 @@ impl Movie {
                     playing: false,
                     ended: false,
                     target: None,
+                    waiting: false,
                     sound: Sound::Opening,
+                    opening: 0,
                     volume: 1.0,
                     looping: false,
+                    told: Told::default(),
                 }),
                 listener: Mutex::new(None),
                 _watch: watch,
             }
         });
-        shared.reopen(&mut shared.playback.lock());
+        let replaced = shared.reopen(&mut shared.playback.lock());
+        drop(replaced);
         Movie(shared)
     }
 
@@ -114,26 +138,22 @@ impl Movie {
     pub fn play(&self) {
         let shared = &self.0;
         let mut playback = shared.playback.lock();
+        let mut replaced = None;
         if playback.ended || shared.video.state() == VideoState::Ended {
-            shared.move_to(&mut playback, Duration::ZERO);
-        }
-        shared.video.play();
-        if shared.video.state() != VideoState::Opening {
-            shared.resume(&mut playback);
+            replaced = shared.move_to(&mut playback, Duration::ZERO);
         }
         playback.playing = true;
+        shared.settle(&mut playback);
         drop(playback);
+        drop(replaced);
         shared.tell(MovieEvent::Changed);
     }
 
     pub fn pause(&self) {
         let shared = &self.0;
         let mut playback = shared.playback.lock();
-        shared.video.pause();
-        if let Some(voice) = playback.sound.voice() {
-            voice.pause();
-        }
         let paused = std::mem::replace(&mut playback.playing, false);
+        shared.settle(&mut playback);
         drop(playback);
         if paused {
             shared.tell(MovieEvent::Changed);
@@ -147,8 +167,10 @@ impl Movie {
         if playback.target == Some(at) {
             return;
         }
-        shared.move_to(&mut playback, at);
+        let replaced = shared.move_to(&mut playback, at);
+        shared.settle(&mut playback);
         drop(playback);
+        drop(replaced);
         shared.tell(MovieEvent::Changed);
     }
 
@@ -190,6 +212,18 @@ impl Movie {
     #[must_use]
     pub fn is_ended(&self) -> bool {
         self.0.playback.lock().ended
+    }
+
+    #[must_use]
+    pub fn is_buffering(&self) -> bool {
+        let shared = &self.0;
+        let playback = shared.playback.lock();
+        !playback.ended
+            && (playback.target.is_some()
+                || playback.waiting
+                || matches!(playback.sound, Sound::Opening)
+                || shared.video.state() == VideoState::Opening
+                || shared.video.is_seeking())
     }
 
     #[must_use]
@@ -236,76 +270,110 @@ impl Shared {
         }
     }
 
-    fn heard(&self, event: VideoEvent) {
+    fn heard_picture(&self, event: VideoEvent) {
+        if event == VideoEvent::Progressed {
+            self.tell(MovieEvent::Progressed);
+            return;
+        }
         let state = self.video.state();
-        let mut told = match event {
-            VideoEvent::Changed => MovieEvent::Changed,
-            VideoEvent::Progressed => MovieEvent::Progressed,
-        };
+        let mut told = MovieEvent::Changed;
         let mut playback = self.playback.lock();
         if playback.playing && matches!(state, VideoState::Ended | VideoState::Failed) {
-            if let Some(voice) = playback.sound.voice() {
-                voice.pause();
-            }
             playback.playing = false;
             if state == VideoState::Ended {
                 playback.ended = true;
                 told = MovieEvent::Ended;
             }
         }
-        self.follow(&mut playback, state);
+        self.settle(&mut playback);
         drop(playback);
         self.tell(told);
     }
 
-    fn follow(&self, playback: &mut Playback, state: VideoState) {
-        let picture = self.video.position();
-        if let Some(target) = playback.target
-            && has_arrived(target, picture, state)
-        {
+    fn heard_sound(&self, opening: u64, event: PlaybackEvent) {
+        if event == PlaybackEvent::Progressed {
+            return;
+        }
+        let mut playback = self.playback.lock();
+        if playback.opening != opening {
+            return;
+        }
+        playback.waiting = event == PlaybackEvent::Waiting;
+        self.settle(&mut playback);
+        drop(playback);
+        self.tell(MovieEvent::Changed);
+    }
+
+    fn settle(&self, playback: &mut Playback) {
+        let picture_ready = self.video.state() != VideoState::Opening && !self.video.is_seeking();
+        let (sound_ready, timing) = match &playback.sound {
+            Sound::Open(voice) if voice.is_finished() => (true, Some(Timing::Picture)),
+            Sound::Open(voice) => (voice.is_buffered(), Some(Timing::Sound(playback.opening))),
+            Sound::Opening => (false, None),
+            Sound::Silent | Sound::Unplayable(_) => (true, Some(Timing::Picture)),
+        };
+        let ready = picture_ready && sound_ready;
+        if ready {
             playback.target = None;
         }
-        let running = playback.playing && state == VideoState::Playing;
-        let Some(voice) = playback.sound.voice().filter(|_| running) else {
-            return;
-        };
-        if voice.is_paused() {
-            voice.seek(picture);
-            voice.play();
-        } else if playback.target.is_none() && has_drifted(picture, voice.position()) {
-            voice.seek(picture);
+        if let Some(timing) = timing
+            && playback.told.timing != Some(timing)
+        {
+            let clock = match timing {
+                Timing::Sound(_) => playback.sound.voice().and_then(Voice::clock),
+                Timing::Picture => None,
+            };
+            self.video.follow(clock);
+            playback.told.timing = Some(timing);
+        }
+        let running = playback.playing && !playback.ended && ready;
+        if let Some(voice) = playback.sound.live_voice() {
+            match running {
+                true => voice.play(),
+                false => voice.pause(),
+            }
+        }
+        if playback.told.running != Some(running) {
+            match running {
+                true => self.video.play(),
+                false => self.video.pause(),
+            }
+            playback.told.running = Some(running);
         }
     }
 
-    fn move_to(self: &Arc<Self>, playback: &mut Playback, at: Duration) {
+    fn move_to(self: &Arc<Self>, playback: &mut Playback, at: Duration) -> Option<Sound> {
         playback.target = Some(at);
         playback.ended = false;
+        playback.waiting = false;
         self.video.seek(at);
         match &playback.sound {
-            Sound::Open(voice) if voice.is_finished() => self.reopen(playback),
-            Sound::Open(voice) => voice.seek(at),
-            Sound::Opening | Sound::Silent | Sound::Unplayable(_) => {}
+            Sound::Open(voice) if voice.is_finished() => Some(self.reopen(playback)),
+            Sound::Open(voice) => {
+                voice.seek(at);
+                None
+            }
+            Sound::Opening | Sound::Silent | Sound::Unplayable(_) => None,
         }
     }
 
-    fn resume(self: &Arc<Self>, playback: &mut Playback) {
-        match &playback.sound {
-            Sound::Open(voice) if voice.is_finished() => self.reopen(playback),
-            Sound::Open(voice) => voice.play(),
-            Sound::Opening | Sound::Silent | Sound::Unplayable(_) => {}
-        }
-    }
-
-    fn reopen(self: &Arc<Self>, playback: &mut Playback) {
-        playback.sound = Sound::Opening;
+    fn reopen(self: &Arc<Self>, playback: &mut Playback) -> Sound {
+        let replaced = std::mem::replace(&mut playback.sound, Sound::Opening);
+        playback.opening += 1;
+        let opening = playback.opening;
         let shared = Arc::downgrade(self);
         let sound = self.sound.clone();
         let started = thread::Builder::new()
             .name(OPENER.to_owned())
             .spawn(move || {
-                let opened = Voice::open(sound);
+                let hearing = shared.clone();
+                let opened = Voice::open(sound, move |event| {
+                    if let Some(shared) = hearing.upgrade() {
+                        shared.heard_sound(opening, event);
+                    }
+                });
                 if let Some(shared) = shared.upgrade() {
-                    shared.sounded(opened);
+                    shared.sounded(opening, opened);
                 }
             });
         if let Err(source) = started {
@@ -314,17 +382,23 @@ impl Shared {
                 source,
             }));
         }
+        replaced
     }
 
-    fn sounded(&self, opened: Result<Voice, Error>) {
+    fn sounded(&self, opening: u64, opened: Result<Voice, Error>) {
         let mut playback = self.playback.lock();
+        if playback.opening != opening {
+            drop(playback);
+            drop(opened);
+            return;
+        }
         playback.sound = match opened {
             Ok(voice) => {
                 voice.set_volume(playback.volume);
                 voice.set_looping(playback.looping);
-                voice.seek(self.position_in(&playback));
-                if playback.playing && self.video.state() == VideoState::Playing {
-                    voice.play();
+                let at = self.position_in(&playback);
+                if !at.is_zero() {
+                    voice.seek(at);
                 }
                 Sound::Open(Box::new(voice))
             }
@@ -333,6 +407,7 @@ impl Shared {
             ))) => Sound::Silent,
             Err(error) => Sound::Unplayable(Arc::new(error)),
         };
+        self.settle(&mut playback);
         drop(playback);
         self.tell(MovieEvent::Changed);
     }
@@ -345,11 +420,30 @@ impl Shared {
 
     fn position_in(&self, playback: &Playback) -> Duration {
         let duration = self.duration_in(playback);
-        let position = match (playback.ended, duration) {
-            (true, Some(duration)) => duration,
-            _ => playback.target.unwrap_or_else(|| self.video.position()),
+        let position = match (playback.ended, duration, playback.target) {
+            (true, Some(duration), _) => duration,
+            (_, _, Some(target)) => target,
+            _ => match playback.sound.live_voice() {
+                Some(voice) => voice.position(),
+                None => self.video.position(),
+            },
         };
         clamp_to(position, duration)
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        let sound = std::mem::replace(&mut self.playback.get_mut().sound, Sound::Opening);
+        let Sound::Open(voice) = sound else {
+            return;
+        };
+        let closing = thread::Builder::new()
+            .name(CLOSER.to_owned())
+            .spawn(move || drop(voice));
+        if let Err(error) = closing {
+            tracing::warn!("failed to close a movie's sound off its own threads: {error}");
+        }
     }
 }
 

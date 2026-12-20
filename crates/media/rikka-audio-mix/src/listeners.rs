@@ -7,6 +7,8 @@ type Listener = dyn Fn(PlaybackEvent) + Send + Sync;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PlaybackEvent {
     Progressed,
+    Waiting,
+    Buffered,
     Finished,
 }
 
@@ -58,6 +60,14 @@ impl Listeners {
 
     pub fn progressed(&self) {
         self.tell(PlaybackEvent::Progressed);
+    }
+
+    pub fn waiting(&self) {
+        self.tell(PlaybackEvent::Waiting);
+    }
+
+    pub fn buffered(&self) {
+        self.tell(PlaybackEvent::Buffered);
     }
 
     fn tell(&self, event: PlaybackEvent) {

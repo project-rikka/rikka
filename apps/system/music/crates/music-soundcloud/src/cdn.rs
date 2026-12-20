@@ -1,6 +1,6 @@
 use futures_util::{StreamExt, TryStreamExt, stream};
 use music_core::{Error, Result};
-use music_stream::{Fetcher, Plan, Spool, answer_bytes, answer_length, answer_text};
+use music_stream::{Fetcher, Plan, Spool, answer_bytes, answer_text};
 
 use crate::api::AGENT;
 
@@ -28,13 +28,13 @@ impl Cdn {
     }
 
     pub(crate) async fn file(&self, url: &str) -> Result<Plan> {
-        Ok(Plan::file(url, Some(self.length(url).await?)))
+        Ok(Plan::file(url, Some(self.fetcher.length(url).await?)))
     }
 
     pub(crate) async fn segments(&self, urls: &[String]) -> Result<Plan> {
         let measured: Vec<(String, u64)> = stream::iter(urls.iter().cloned())
             .map(|url| async move {
-                let length = self.length(&url).await?;
+                let length = self.fetcher.length(&url).await?;
                 Ok::<_, Error>((url, length))
             })
             .buffered(MEASURED_AT_ONCE)
@@ -49,9 +49,5 @@ impl Cdn {
 
     pub(crate) async fn download(&self, plan: Plan, spool: &mut Spool) -> Result<()> {
         self.fetcher.fetch(plan, spool).await
-    }
-
-    async fn length(&self, url: &str) -> Result<u64> {
-        answer_length(self.fetcher.client().head(url)).await
     }
 }

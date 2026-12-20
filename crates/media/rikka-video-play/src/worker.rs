@@ -1,18 +1,23 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use rikka_ffmpeg::Frame;
 use rikka_ffmpeg::Packet;
 use rikka_ffmpeg::avutil::{self, AVRational};
 use rikka_video_core::Result;
 use rikka_video_core::decode::{Decoded, Decoder};
-use rikka_video_core::demux::Demuxer;
+use rikka_video_core::readahead::{Read, Readahead};
 use rikka_video_core::sw::SwConverter;
 
 use crate::mailbox::{Delivery, Mailbox};
 
 pub(crate) enum Control {
-    Seek { target_us: i64, generation: u64 },
+    Seek {
+        target_us: i64,
+        generation: u64,
+        serial: u64,
+    },
     SetLooping(bool),
     Stop,
 }
@@ -55,11 +60,13 @@ impl Drop for PixelBuffer {
 pub(crate) struct DecodedFrame {
     pub pts_us: i64,
     pub generation: u64,
+    pub lap: u64,
     pub payload: Payload,
 }
 
 pub(crate) struct Worker {
-    demuxer: Demuxer,
+    readahead: Arc<Readahead>,
+    serial: u64,
     decoder: Decoder,
     converter: SwConverter,
     scratch: Frame,
@@ -69,6 +76,7 @@ pub(crate) struct Worker {
     recycled: Receiver<Vec<u8>>,
     time_base: AVRational,
     generation: u64,
+    lap: u64,
     looping: bool,
     draining: bool,
     synthetic_step_us: i64,
@@ -83,17 +91,19 @@ enum Step {
 }
 
 impl Worker {
-    pub(crate) fn new(demuxer: Demuxer, decoder: Decoder, mailbox: Arc<Mailbox>) -> Result<Self> {
+    pub(crate) fn new(
+        readahead: Arc<Readahead>,
+        decoder: Decoder,
+        mailbox: Arc<Mailbox>,
+        frame_interval: Duration,
+    ) -> Result<Self> {
         let (recycle, recycled) = channel();
-        let time_base = demuxer.time_base();
-        let frame_rate = demuxer.frame_rate();
-        let synthetic_step_us = if frame_rate > 0.0 {
-            (1_000_000.0 / frame_rate) as i64
-        } else {
-            33_333
-        };
+        let serial = readahead.serial();
+        let time_base = readahead.time_base();
+        let synthetic_step_us = i64::try_from(frame_interval.as_micros()).unwrap_or(i64::MAX);
         Ok(Self {
-            demuxer,
+            readahead,
+            serial,
             decoder,
             converter: SwConverter::new(),
             scratch: Frame::new()?,
@@ -103,6 +113,7 @@ impl Worker {
             recycled,
             time_base,
             generation: 0,
+            lap: 0,
             looping: false,
             draining: false,
             synthetic_step_us,
@@ -149,13 +160,17 @@ impl Worker {
                 if self.draining {
                     return Ok(Step::Continue);
                 }
-                if self.demuxer.read(&mut self.packet)? {
-                    let result = self.decoder.send(Some(&mut self.packet));
-                    self.packet.unref();
-                    result?;
-                } else {
-                    self.decoder.send(None)?;
-                    self.draining = true;
+                match self.readahead.read(self.serial, &mut self.packet)? {
+                    Read::Packet => {
+                        let result = self.decoder.send(Some(&mut self.packet));
+                        self.packet.unref();
+                        result?;
+                    }
+                    Read::End => {
+                        self.decoder.send(None)?;
+                        self.draining = true;
+                    }
+                    Read::Superseded => return self.poll_controls(true),
                 }
                 Ok(Step::Continue)
             }
@@ -172,7 +187,9 @@ impl Worker {
             }
         }
         if self.looping {
-            self.rewind(0)?;
+            let serial = self.readahead.seek(0);
+            self.rewind(0, serial);
+            self.lap += 1;
             return self.deliver(Event::Looped);
         }
         let end = Event::EndOfStream {
@@ -189,14 +206,21 @@ impl Worker {
             .is_some_and(|sought| pts_us + self.synthetic_step_us <= sought)
     }
 
-    fn rewind(&mut self, target_us: i64) -> Result<()> {
-        self.demuxer.seek_us(target_us)?;
+    fn rewind(&mut self, target_us: i64, serial: u64) {
+        self.serial = serial;
         self.decoder.flush();
         self.draining = false;
         self.last_pts_us = None;
         self.sought_us = (target_us > 0).then_some(target_us);
         self.pending_frame = None;
-        Ok(())
+    }
+
+    fn adopt(&self, target_us: i64, serial: u64) -> u64 {
+        let current = self.readahead.serial();
+        match current == serial || current != self.serial {
+            true => serial,
+            false => self.readahead.seek(target_us),
+        }
     }
 
     fn stamp(&mut self, frame: &Frame) -> i64 {
@@ -226,6 +250,7 @@ impl Worker {
         Ok(Event::Frame(DecodedFrame {
             pts_us,
             generation: self.generation,
+            lap: self.lap,
             payload,
         }))
     }
@@ -269,9 +294,12 @@ impl Worker {
             Control::Seek {
                 target_us,
                 generation,
+                serial,
             } => {
                 self.generation = generation;
-                self.rewind(target_us)?;
+                self.lap = 0;
+                let serial = self.adopt(target_us, serial);
+                self.rewind(target_us, serial);
                 Ok(Applied::Resumed)
             }
         }

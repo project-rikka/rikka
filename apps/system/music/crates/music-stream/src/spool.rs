@@ -1,12 +1,14 @@
 use rikka_sync::{Condvar, Mutex, MutexGuard};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::ops::Range;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use music_core::{Error, Result};
 use rikka_audio_decode::StreamReader;
+use tokio::sync::Notify;
 
 const ABANDONED: &str = "the download was abandoned";
 
@@ -14,6 +16,7 @@ pub struct Spool {
     writer: File,
     reader: File,
     path: PathBuf,
+    appended: u64,
     shared: Arc<Shared>,
 }
 
@@ -23,23 +26,76 @@ pub struct Stored {
     shared: Arc<Shared>,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct Demand(Arc<Shared>);
+
 #[derive(Debug, Default)]
 struct Shared {
     progress: Mutex<Progress>,
     changed: Condvar,
+    starved: Notify,
 }
 
 #[derive(Debug, Default)]
 struct Progress {
     total: Option<u64>,
-    received: u64,
+    filled: Filled,
+    access: Access,
+    reading: u64,
+    starved: Option<u64>,
+    served: Option<u64>,
     ending: Option<Ending>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Access {
+    #[default]
+    InOrder,
+    Anywhere,
 }
 
 #[derive(Clone, Debug)]
 enum Ending {
     Complete,
     Broken(String),
+}
+
+#[derive(Debug, Default)]
+struct Filled(Vec<Range<u64>>);
+
+impl Filled {
+    fn add(&mut self, added: Range<u64>) {
+        if added.is_empty() {
+            return;
+        }
+        let first = self.0.partition_point(|held| held.end < added.start);
+        let last = self.0.partition_point(|held| held.start <= added.end);
+        let merged = match self.0.get(first..last) {
+            Some([]) | None => added,
+            Some(touching) => {
+                let start = touching[0].start.min(added.start);
+                let end = touching[touching.len() - 1].end.max(added.end);
+                start..end
+            }
+        };
+        self.0.splice(first..last, [merged]);
+    }
+
+    fn run_from(&self, at: u64) -> Option<u64> {
+        let index = self.0.partition_point(|held| held.end <= at);
+        self.0
+            .get(index)
+            .filter(|held| held.start <= at)
+            .map(|held| held.end)
+    }
+
+    fn covers(&self, total: u64) -> bool {
+        total == 0 || self.run_from(0).is_some_and(|end| end >= total)
+    }
+
+    fn held(&self) -> u64 {
+        self.0.iter().map(|held| held.end - held.start).sum()
+    }
 }
 
 impl Spool {
@@ -50,6 +106,7 @@ impl Spool {
             writer,
             reader,
             path: path.to_owned(),
+            appended: 0,
             shared: Arc::default(),
         })
     }
@@ -58,11 +115,34 @@ impl Spool {
         self.shared.change(|progress| progress.total = total);
     }
 
-    pub fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        self.writer.write_all(bytes).map_err(disk)?;
-        let length = bytes.len() as u64;
-        self.shared.change(|progress| progress.received += length);
+    pub(crate) fn begin_anywhere(&mut self, total: u64) -> Result<()> {
+        self.writer.set_len(total).map_err(disk)?;
+        self.shared.change(|progress| {
+            progress.total = Some(total);
+            progress.access = Access::Anywhere;
+        });
         Ok(())
+    }
+
+    pub fn write(&mut self, bytes: &[u8]) -> Result<()> {
+        self.write_at(self.appended, bytes)?;
+        self.appended += bytes.len() as u64;
+        Ok(())
+    }
+
+    pub(crate) fn write_at(&mut self, offset: u64, bytes: &[u8]) -> Result<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        self.writer.write_all_at(bytes, offset).map_err(disk)?;
+        let end = offset + bytes.len() as u64;
+        self.shared
+            .change(|progress| progress.filled.add(offset..end));
+        Ok(())
+    }
+
+    pub(crate) fn demand(&self) -> Demand {
+        Demand(Arc::clone(&self.shared))
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -78,13 +158,10 @@ impl Spool {
     }
 
     pub(crate) fn finish(&mut self) -> Result<()> {
-        self.writer.flush().map_err(disk)?;
         let short = {
-            let progress = self.shared.progress();
-            progress
-                .total
-                .filter(|total| *total != progress.received)
-                .map(|total| (total, progress.received))
+            let mut progress = self.shared.progress();
+            let total = *progress.total.get_or_insert(self.appended);
+            (!progress.filled.covers(total)).then(|| (total, progress.filled.held()))
         };
         match short {
             Some((total, received)) => {
@@ -126,20 +203,44 @@ impl std::fmt::Debug for Spool {
     }
 }
 
+impl Demand {
+    pub(crate) fn reading(&self) -> u64 {
+        self.0.progress().reading
+    }
+
+    pub(crate) fn take_starved(&self) -> Option<u64> {
+        let mut progress = self.0.progress();
+        if progress.starved == progress.served {
+            return None;
+        }
+        progress.served = progress.starved;
+        progress.starved
+    }
+
+    pub(crate) async fn starved(&self) {
+        self.0.starved.notified().await;
+    }
+}
+
 impl Stored {
     pub fn whole(path: &Path) -> Result<Stored> {
         let file = File::open(path).map_err(disk)?;
         let total = file.metadata().map_err(disk)?.len();
+        let mut filled = Filled::default();
+        filled.add(0..total);
         Ok(Stored {
             file,
             position: 0,
             shared: Arc::new(Shared {
                 progress: Mutex::new(Progress {
                     total: Some(total),
-                    received: total,
+                    filled,
+                    access: Access::Anywhere,
                     ending: Some(Ending::Complete),
+                    ..Progress::default()
                 }),
                 changed: Condvar::new(),
+                starved: Notify::new(),
             }),
         })
     }
@@ -150,7 +251,7 @@ impl Stored {
             .until(|progress| progress.total.is_some() || progress.ending.is_some());
         match (&progress.ending, progress.total) {
             (_, Some(total)) => Ok(total),
-            (Some(Ending::Complete), None) => Ok(progress.received),
+            (Some(Ending::Complete), None) => Ok(progress.filled.held()),
             (Some(Ending::Broken(reason)), None) => Err(io::Error::other(reason.clone())),
             (None, None) => Err(io::Error::other(ABANDONED)),
         }
@@ -164,16 +265,26 @@ impl Read for Stored {
         }
         let position = self.position;
         let available = {
-            let progress = self
-                .shared
-                .until(|progress| progress.received > position || progress.ending.is_some());
-            if progress.received <= position {
-                return match &progress.ending {
-                    Some(Ending::Broken(reason)) => Err(io::Error::other(reason.clone())),
-                    _ => Ok(0),
-                };
+            let mut progress = self.shared.progress();
+            progress.reading = position;
+            loop {
+                if let Some(end) = progress.filled.run_from(position) {
+                    break end - position;
+                }
+                if progress.total.is_some_and(|total| position >= total) {
+                    return Ok(0);
+                }
+                match &progress.ending {
+                    Some(Ending::Broken(reason)) => return Err(io::Error::other(reason.clone())),
+                    Some(Ending::Complete) => return Ok(0),
+                    None => {}
+                }
+                if progress.starved != Some(position) {
+                    progress.starved = Some(position);
+                    self.shared.starved.notify_one();
+                }
+                progress = self.shared.changed.wait(progress);
             }
-            progress.received - position
         };
         let len = buf
             .len()
@@ -198,9 +309,13 @@ impl Seek for Stored {
 }
 
 impl StreamReader for Stored {
-    fn complete_len(&self) -> Option<u64> {
+    fn seekable_len(&self) -> Option<u64> {
         let progress = self.shared.progress();
-        matches!(progress.ending, Some(Ending::Complete)).then_some(progress.received)
+        match (progress.access, &progress.ending) {
+            (Access::Anywhere, _) => progress.total,
+            (Access::InOrder, Some(Ending::Complete)) => Some(progress.filled.held()),
+            (Access::InOrder, _) => None,
+        }
     }
 }
 

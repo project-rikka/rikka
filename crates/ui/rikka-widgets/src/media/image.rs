@@ -12,13 +12,16 @@ pub struct Image {
     fit: ImageFit,
     radii: CornerRadii,
     natural_size: Option<Size>,
+    sized: Option<Size>,
     #[style]
     style: Style,
 }
 
 pub fn image(source: impl Into<ImageSource>) -> Image {
+    let source = source.into();
     Image {
-        source: source.into(),
+        sized: source.natural_size(),
+        source,
         fit: ImageFit::default(),
         radii: CornerRadii::ZERO,
         natural_size: None,
@@ -73,7 +76,8 @@ impl Widget for Image {
 
     fn same(&self, other: &Self) -> bool {
         self.source.key() == other.source.key()
-            && self.natural() == other.natural()
+            && self.natural_size == other.natural_size
+            && self.sized == other.sized
             && self.fit == other.fit
             && self.radii == other.radii
             && self.style == other.style

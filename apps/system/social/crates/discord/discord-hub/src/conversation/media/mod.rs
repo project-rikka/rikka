@@ -184,6 +184,7 @@ impl Media {
                 Ok(mut sound) => {
                     sound.on_change(move |event| match event {
                         PlaybackEvent::Progressed => tell(Heard::Moved),
+                        PlaybackEvent::Waiting | PlaybackEvent::Buffered => tell(Heard::Changed),
                         PlaybackEvent::Finished => tell(Heard::Over),
                     });
                     sound.play();

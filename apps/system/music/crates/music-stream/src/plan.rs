@@ -1,18 +1,14 @@
-use music_core::Result;
-
 const RANGE: u64 = 1024 * 1024;
 const LARGEST_UNSIZED: u64 = 256 * 1024 * 1024;
 
-type Frame = Box<dyn Fn(u64) -> Result<Vec<u8>> + Send + Sync>;
-
 #[must_use]
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Plan {
     pub(crate) lead: Vec<u8>,
     pub(crate) pieces: Vec<Piece>,
     pub(crate) open: bool,
+    pub(crate) probes_tail: bool,
     pub(crate) headers: Vec<(&'static str, String)>,
-    pub(crate) frame: Option<Frame>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +17,20 @@ pub(crate) struct Piece {
     pub(crate) from: u64,
     pub(crate) length: Option<u64>,
     pub(crate) ranged: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Layout {
+    pub(crate) starts: Vec<u64>,
+    pub(crate) total: u64,
+}
+
+impl Layout {
+    pub(crate) fn piece_at(&self, offset: u64) -> usize {
+        self.starts
+            .partition_point(|start| *start <= offset)
+            .saturating_sub(1)
+    }
 }
 
 impl Plan {
@@ -46,6 +56,7 @@ impl Plan {
         Plan {
             pieces,
             open,
+            probes_tail: true,
             ..Plan::default()
         }
     }
@@ -70,34 +81,16 @@ impl Plan {
         self
     }
 
-    pub fn framed(
-        mut self,
-        frame: impl Fn(u64) -> Result<Vec<u8>> + Send + Sync + 'static,
-    ) -> Plan {
-        self.frame = Some(Box::new(frame));
-        self
-    }
-
-    pub(crate) fn total(&self) -> Option<u64> {
-        if self.open || self.frame.is_some() {
+    pub(crate) fn layout(&self) -> Option<Layout> {
+        if self.open || self.pieces.is_empty() {
             return None;
         }
-        self.pieces
-            .iter()
-            .map(|piece| piece.length)
-            .sum::<Option<u64>>()
-            .map(|length| length + self.lead.len() as u64)
-    }
-}
-
-impl std::fmt::Debug for Plan {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Plan")
-            .field("lead", &self.lead.len())
-            .field("pieces", &self.pieces.len())
-            .field("open", &self.open)
-            .field("framed", &self.frame.is_some())
-            .finish_non_exhaustive()
+        let mut starts = Vec::with_capacity(self.pieces.len());
+        let mut total = self.lead.len() as u64;
+        for piece in &self.pieces {
+            starts.push(total);
+            total += piece.length?;
+        }
+        Some(Layout { starts, total })
     }
 }
