@@ -36,6 +36,7 @@ pub(crate) struct Bluetooth {
     busy: Option<(Action, Option<DeviceId>)>,
     error: Option<String>,
     looking: bool,
+    scanning: Option<AdapterId>,
 }
 
 impl Page for Bluetooth {
@@ -45,17 +46,12 @@ impl Page for Bluetooth {
         }
         self.looking = true;
         self.error = None;
-        self.resume();
+        self.keep_scanning();
     }
 
     fn closed(&mut self) {
         self.looking = false;
-        let (Some(daemon), Some(adapter)) = (&self.daemon, self.adapter()) else {
-            return;
-        };
-        if adapter.discovering {
-            daemon.send(Request::Scan(adapter.id.clone(), false));
-        }
+        self.keep_scanning();
     }
 }
 
@@ -74,6 +70,7 @@ impl Bluetooth {
             busy: None,
             error: None,
             looking: false,
+            scanning: None,
         }
     }
 
@@ -101,25 +98,25 @@ impl Bluetooth {
         self.daemon = Some(daemon);
     }
 
-    fn resume(&mut self) {
-        if !self.looking || self.error.is_some() {
+    fn keep_scanning(&mut self) {
+        let wanted = self.looking.then(|| self.adapter_id()).flatten();
+        if wanted == self.scanning {
             return;
         }
-        if self
-            .busy
-            .as_ref()
-            .is_some_and(|(action, _)| *action == Action::Scan)
-        {
-            return;
-        }
-        let Some(adapter) = self.adapter().filter(|adapter| adapter.powered) else {
+        let Some(daemon) = &self.daemon else {
             return;
         };
-        if adapter.discovering {
-            return;
+        if let Some(released) = self.scanning.take() {
+            daemon.send(Request::Scan(released, false));
         }
-        let id = adapter.id.clone();
-        self.send(Request::Scan(id, true));
+        if let Some(adapter) = &wanted {
+            daemon.send(Request::Scan(adapter.clone(), true));
+        }
+        self.scanning = wanted;
+    }
+
+    fn is_scanning(&self, adapter: &Adapter) -> bool {
+        self.scanning.as_ref() == Some(&adapter.id) && adapter.discovering
     }
 
     pub(super) fn send(&mut self, request: Request) {
@@ -156,14 +153,12 @@ impl Bluetooth {
             .adapters
             .get(index)
             .map(|adapter| adapter.id.clone());
+        self.keep_scanning();
     }
 
     pub(super) fn power(&mut self, on: bool) {
         if let Some(id) = self.adapter_id() {
-            self.send(Request::Power(id.clone(), on));
-            if on {
-                self.send(Request::Scan(id, true));
-            }
+            self.send(Request::Power(id, on));
         }
     }
 
@@ -186,9 +181,11 @@ impl Bluetooth {
 
     pub(super) fn scan(&mut self, on: bool) {
         self.looking = on;
-        if let Some(id) = self.adapter_id() {
-            self.send(Request::Scan(id, on));
+        self.error = None;
+        if on {
+            self.scanning = None;
         }
+        self.keep_scanning();
     }
 
     pub(super) fn forget(&mut self, id: DeviceId) {
@@ -229,7 +226,7 @@ impl Bluetooth {
             let alias = adapter.alias.clone();
             self.name.set_text(alias);
         }
-        self.resume();
+        self.keep_scanning();
     }
 
     fn report(&mut self, event: Event) {
@@ -241,7 +238,6 @@ impl Bluetooth {
                     self.busy = None;
                 }
                 self.error = error;
-                self.resume();
             }
             Event::Asked(prompt) => {
                 self.typed.clear();
@@ -334,7 +330,7 @@ fn body(bluetooth: &Bluetooth, adapter: &Adapter) -> impl View {
                     devices::nearby(
                         &bluetooth.snapshot,
                         &adapter.id,
-                        adapter.discovering,
+                        bluetooth.is_scanning(adapter),
                         waiting,
                         pairing,
                     ),

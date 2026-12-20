@@ -13,6 +13,8 @@ use crate::signals::{Coalesce, Rule, Signals, Watch};
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+const NAME_HAS_OWNER: &str = "NameHasOwner";
 const INTERFACES_ADDED: &str = "InterfacesAdded";
 const INTERFACES_REMOVED: &str = "InterfacesRemoved";
 const PROPERTIES_CHANGED: &str = "PropertiesChanged";
@@ -28,6 +30,7 @@ pub struct ManagedObjects {
     service: String,
     root: String,
     objects: BTreeMap<String, HashMap<String, Entry>>,
+    owner: Option<String>,
     read_at: Sequence,
 }
 
@@ -63,7 +66,7 @@ enum ChangeKind {
         invalidated: Vec<String>,
     },
     Owner {
-        present: bool,
+        name: Option<String>,
     },
 }
 
@@ -114,7 +117,7 @@ impl ObjectChanges {
             NAME_OWNER_CHANGED => {
                 let (_, _, owner) = body.deserialize::<(&str, &str, &str)>().ok()?;
                 ChangeKind::Owner {
-                    present: !owner.is_empty(),
+                    name: (!owner.is_empty()).then(|| owner.to_owned()),
                 }
             }
             _ => return None,
@@ -127,11 +130,33 @@ impl ObjectChanges {
 }
 
 impl ManagedObjects {
+    /// Reads the service's tree. A service that is absent, or fails to start on demand, reads
+    /// as an empty tree, which [`ManagedObjects::follow`] fills once the service appears.
     pub fn read(
         connection: &Connection,
         service: &str,
         root: &str,
     ) -> zbus::Result<ManagedObjects> {
+        let error = match ManagedObjects::fetch(connection, service, root) {
+            Ok(objects) => return Ok(objects),
+            Err(error) => error,
+        };
+        match absent_since(connection, service) {
+            Ok(Some(read_at)) => {
+                tracing::debug!(%error, "{service} is absent, following it until it appears");
+                Ok(ManagedObjects {
+                    service: service.to_owned(),
+                    root: root.to_owned(),
+                    objects: BTreeMap::new(),
+                    owner: None,
+                    read_at,
+                })
+            }
+            Ok(None) | Err(_) => Err(error),
+        }
+    }
+
+    fn fetch(connection: &Connection, service: &str, root: &str) -> zbus::Result<ManagedObjects> {
         let reply = zbus::block_on(connection.call_method(
             Some(service),
             root,
@@ -148,6 +173,10 @@ impl ManagedObjects {
                 .into_iter()
                 .map(|(path, interfaces)| (path.as_str().to_owned(), entries(interfaces, read_at)))
                 .collect(),
+            owner: reply
+                .header()
+                .sender()
+                .map(|sender| sender.as_str().to_owned()),
             read_at,
         })
     }
@@ -194,12 +223,13 @@ impl ManagedObjects {
                 continue;
             }
             moved |= match kind {
-                ChangeKind::Owner { present: true } => {
+                ChangeKind::Owner { name: Some(_) } => {
                     *self = ManagedObjects::read(connection, &self.service, &self.root)?;
                     true
                 }
-                ChangeKind::Owner { present: false } => {
+                ChangeKind::Owner { name: None } => {
                     self.read_at = at;
+                    self.owner = None;
                     let emptied = !self.objects.is_empty();
                     self.objects.clear();
                     emptied
@@ -221,6 +251,13 @@ impl ManagedObjects {
             };
         }
         Ok(moved)
+    }
+
+    /// The unique bus name of the service's current owner, which changes when the service
+    /// restarts, even when the restart falls within one batch of changes.
+    #[must_use]
+    pub fn owner(&self) -> Option<&str> {
+        self.owner.as_deref()
     }
 
     #[must_use]
@@ -277,6 +314,18 @@ impl ManagedObjects {
         }
         Ok(true)
     }
+}
+
+fn absent_since(connection: &Connection, service: &str) -> zbus::Result<Option<Sequence>> {
+    let reply = zbus::block_on(connection.call_method(
+        Some(BUS),
+        BUS_PATH,
+        Some(BUS),
+        NAME_HAS_OWNER,
+        &(service,),
+    ))?;
+    let owned: bool = reply.body().deserialize()?;
+    Ok((!owned).then(|| reply.recv_position()))
 }
 
 fn entries(interfaces: Interfaces, since: Sequence) -> HashMap<String, Entry> {

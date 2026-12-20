@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use futures_util::StreamExt;
 use rikka_sync::{Mutex, MutexGuard};
@@ -14,12 +15,18 @@ const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 type Values = HashMap<String, OwnedVariant>;
 type Interfaces = HashMap<String, Values>;
 type Answer = Box<dyn Fn(&Header<'_>) -> zbus::Result<Message> + Send>;
+type Method = (String, String, String);
 
 #[derive(Default)]
 struct Tree {
     objects: HashMap<String, Interfaces>,
-    answers: HashMap<(String, String, String), Answer>,
+    answers: HashMap<Method, Answer>,
+    heard: HashMap<Method, Vec<Sender<()>>>,
     before_read: Vec<(String, String, String, OwnedVariant)>,
+}
+
+fn method(path: &str, interface: &str, member: &str) -> Method {
+    (path.to_owned(), interface.to_owned(), member.to_owned())
 }
 
 pub struct FakeService {
@@ -128,10 +135,30 @@ impl FakeService {
         B: Serialize + DynamicType + Send + 'static,
     {
         let reply: Answer = Box::new(move |call| Message::method_return(call).build(&body));
-        self.tree().answers.insert(
-            (path.to_owned(), interface.to_owned(), member.to_owned()),
-            reply,
-        );
+        self.tree()
+            .answers
+            .insert(method(path, interface, member), reply);
+    }
+
+    pub fn refuse(&self, path: &str, interface: &str, member: &str, error: &str) {
+        let error = error.to_owned();
+        let reply: Answer = Box::new(move |call| {
+            Message::error(call, error.as_str()).build(&"refused by the fake service")
+        });
+        self.tree()
+            .answers
+            .insert(method(path, interface, member), reply);
+    }
+
+    #[must_use]
+    pub fn hear(&self, path: &str, interface: &str, member: &str) -> Receiver<()> {
+        let (heard, calls) = channel();
+        self.tree()
+            .heard
+            .entry(method(path, interface, member))
+            .or_default()
+            .push(heard);
+        calls
     }
 
     pub fn signal<B>(&self, path: &str, interface: &str, member: &str, body: &B)
@@ -195,6 +222,9 @@ fn answer(connection: &Connection, root: &str, tree: &Mutex<Tree>, call: &Messag
         .map(|member| member.as_str())
         .unwrap_or_default();
     let mut tree = tree.lock();
+    if let Some(listeners) = tree.heard.get_mut(&method(path, interface, member)) {
+        listeners.retain(|heard| heard.send(()).is_ok());
+    }
     let sent = match (interface, member) {
         (OBJECT_MANAGER, "GetManagedObjects") if path == root => {
             for (path, interface, key, value) in std::mem::take(&mut tree.before_read) {
@@ -240,10 +270,7 @@ fn answer(connection: &Connection, root: &str, tree: &Mutex<Tree>, call: &Messag
                 .unwrap_or_default();
             zbus::block_on(connection.reply(&header, &values))
         }
-        _ => match tree
-            .answers
-            .get(&(path.to_owned(), interface.to_owned(), member.to_owned()))
-        {
+        _ => match tree.answers.get(&method(path, interface, member)) {
             Some(reply) => reply(&header).and_then(|reply| zbus::block_on(connection.send(&reply))),
             None => zbus::block_on(connection.reply_error(&header, UNKNOWN_METHOD, &member)),
         },
