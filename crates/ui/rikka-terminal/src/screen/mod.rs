@@ -350,7 +350,7 @@ impl Widget for Screen {
         let rebuild = {
             let mut term = self.session.term().lock();
             self.find(state, ctx, &mut term);
-            state.relink(&term, self.session.generation());
+            state.relink(&term, self.session.generation(), bounds);
             state.snapshot.fill(&term);
             state.grid.copy(&mut term)
         };
@@ -516,7 +516,7 @@ impl Widget for Screen {
     ) -> Option<(Tooltip, Rect)> {
         let link = state.link.as_ref().filter(|link| link.declared)?;
         let cell = state.cell()?;
-        let at = cell_at(bounds, cell, self.session.layout(), point);
+        let at = cell_at(bounds, cell, &self.session.layout(), point);
         let spot = Rect::new(
             bounds.origin.x + at.column.0 as f32 * cell.width,
             bounds.origin.y + at.line as f32 * cell.height,
@@ -642,12 +642,12 @@ fn spans(
     })
 }
 
-fn cell_at(bounds: Rect, cell: Size, layout: Layout, at: Point) -> GridPoint<usize> {
+fn cell_at(bounds: Rect, cell: Size, grid: &impl Dimensions, at: Point) -> GridPoint<usize> {
     let column = ((at.x - bounds.origin.x) / cell.width).floor().max(0.0) as usize;
     let line = ((at.y - bounds.origin.y) / cell.height).floor().max(0.0) as usize;
     GridPoint::new(
-        line.min(layout.screen_lines().saturating_sub(1)),
-        Column(column.min(layout.columns().saturating_sub(1))),
+        line.min(grid.screen_lines().saturating_sub(1)),
+        Column(column.min(grid.columns().saturating_sub(1))),
     )
 }
 

@@ -86,6 +86,10 @@ impl Running {
         self.land_jobs();
     }
 
+    pub(crate) fn hover(&mut self, at: Point) {
+        self.ui.handle_event(Event::PointerMoved(at));
+    }
+
     pub(crate) fn click(&mut self, at: Point, modifiers: Modifiers) {
         self.pointer(at, PointerButton::Primary, modifiers);
     }
