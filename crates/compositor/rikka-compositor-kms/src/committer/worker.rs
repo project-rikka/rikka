@@ -17,7 +17,7 @@ use crate::atomic::AtomicRequest;
 use crate::blob::Blob;
 use crate::cursor::CursorImage;
 use crate::drm_fd::DrmFd;
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, lacks_master};
 use crate::event::{KmsEvent, Presented, PresentedFlags};
 use crate::frame_commit::FrameCommit;
 use crate::ids::CrtcId;
@@ -341,7 +341,9 @@ impl Worker {
     }
 
     fn resume(&mut self, connectors: Vec<ConnectorProps>) {
-        self.paused = false;
+        if !self.paused {
+            return;
+        }
         self.hardware.connectors = connectors;
         let mut plan = self.reset_plan();
         let crtcs: Vec<CrtcId> = self.screens.keys().copied().collect();
@@ -378,8 +380,14 @@ impl Worker {
                     screen.cursor.shown = visible;
                 }
             }
+            Err(error) if lacks_master(&error) => {
+                tracing::info!("outputs wait for DRM master to be restored");
+                self.lose_master();
+                return;
+            }
             Err(error) => tracing::warn!("failed to restore outputs: {error}"),
         }
+        self.paused = false;
         for crtc in crtcs {
             if let Some(screen) = self.screens.get(&crtc) {
                 screen.publish();
@@ -394,9 +402,16 @@ impl Worker {
             Ok(()) => tracing::debug!("disabled all outputs before the first modeset"),
             Err(error) => {
                 tracing::warn!("failed to reset outputs: {error}");
-                self.paused = paused_by(&error);
+                if lacks_master(&error) {
+                    self.lose_master();
+                }
             }
         }
+    }
+
+    pub(super) fn lose_master(&mut self) {
+        self.paused = true;
+        let _ = self.events.send(KmsEvent::MasterLost);
     }
 
     fn reset_plan(&self) -> Plan {
@@ -514,10 +529,6 @@ impl Worker {
         commit.encode(&mut self.request);
         self.request.submit(&self.fd, flags)
     }
-}
-
-pub(super) fn paused_by(error: &io::Error) -> bool {
-    matches!(error.raw_os_error(), Some(libc::EACCES) | Some(libc::EPERM))
 }
 
 fn signaled(fence: &std::os::fd::OwnedFd) -> bool {

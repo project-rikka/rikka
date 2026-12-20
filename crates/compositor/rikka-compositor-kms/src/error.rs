@@ -89,6 +89,10 @@ pub enum Error {
     CommitterGone,
 }
 
+pub(crate) fn lacks_master(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(libc::EACCES | libc::EPERM))
+}
+
 pub(crate) fn seat_error(errno: impl Into<i32>) -> io::Error {
     io::Error::from_raw_os_error(errno.into())
 }

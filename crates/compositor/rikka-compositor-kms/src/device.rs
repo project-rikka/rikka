@@ -18,7 +18,7 @@ use crate::connector::Connector;
 use crate::cursor::CursorPool;
 use crate::dmabuf::Dmabuf;
 use crate::drm_fd::DrmFd;
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, lacks_master};
 use crate::event::KmsEvent;
 use crate::frame_commit::{FrameCommit, Modeset, PlaneScanout, PlaneUpdate};
 use crate::framebuffer::{Framebuffer, Origin};
@@ -137,6 +137,13 @@ impl Device {
 
     pub fn gpu(&self) -> &Gpu {
         &self.gpu
+    }
+
+    pub fn is_master(&self) -> bool {
+        match drm_ffi::auth::auth_magic_token(self.fd.as_fd(), 0) {
+            Ok(_) => true,
+            Err(error) => !lacks_master(&error),
+        }
     }
 
     pub fn connectors(&self) -> Result<Vec<Connector>> {

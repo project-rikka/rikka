@@ -8,11 +8,12 @@ use rikka_compositor_types::Flip;
 
 use super::decide::{AsyncSupport, Content, Decision, WakeReason, arrived, decide, eligible};
 use super::screen::{Frame, InFlightCommit, Queued};
-use super::worker::{Worker, paused_by};
+use super::worker::Worker;
 use crate::blob::Blob;
 use crate::cursor::CursorImage;
 use crate::damage::Damage;
 use crate::drm_fd::DrmFd;
+use crate::error::lacks_master;
 use crate::event::{KmsEvent, Rejection};
 use crate::frame_commit::{Config, FrameCommit, PlaneUpdate};
 use crate::ids::CrtcId;
@@ -144,6 +145,10 @@ impl Worker {
         }
         let config = match self.validate(crtc, &mut attempt) {
             Ok(config) => config,
+            Err(error) if lacks_master(&error) => {
+                self.failed(crtc, attempt, error);
+                return;
+            }
             Err(error) => {
                 self.refused(crtc, attempt, error);
                 return;
@@ -202,6 +207,7 @@ impl Worker {
                 attempt.cursor = None;
                 Ok(attempt.commit.config(attempt.asynchronous))
             }
+            TestResult::Failed(error) if lacks_master(&error) => Err(error),
             TestResult::Failed(error) if attempt.tears() => {
                 tracing::debug!("{crtc} refused an async page flip, flipping on vblank: {error}");
                 if let Some(screen) = self.screens.get_mut(&crtc) {
@@ -384,10 +390,10 @@ impl Worker {
         if tears {
             flags |= AtomicCommitFlags::PAGE_FLIP_ASYNC;
         }
-        match (self.request.submit(&self.fd, testing(flags)), tears) {
-            (Ok(()), _) => screen.validated.insert(config),
-            (Err(_), true) => screen.async_refused.insert(config),
-            (Err(_), false) => {}
+        match self.request.submit(&self.fd, testing(flags)) {
+            Ok(()) => screen.validated.insert(config),
+            Err(error) if tears && !lacks_master(&error) => screen.async_refused.insert(config),
+            Err(_) => {}
         }
     }
 
@@ -396,6 +402,9 @@ impl Worker {
         let Err(error) = self.submit_commit(commit, flags) else {
             return TestResult::Passed;
         };
+        if lacks_master(&error) {
+            return TestResult::Failed(error);
+        }
         match commit.without_cursor() {
             Some(rest) if self.submit_commit(&rest, flags).is_ok() => {
                 *commit = rest;
@@ -460,9 +469,9 @@ impl Worker {
     }
 
     fn failed(&mut self, crtc: CrtcId, attempt: Attempt, error: io::Error) {
-        if paused_by(&error) {
+        if lacks_master(&error) {
             tracing::info!("{crtc} lost DRM master");
-            self.paused = true;
+            self.lose_master();
             if let Some(frame) = attempt.frame {
                 self.retire(crtc, frame, false);
             }

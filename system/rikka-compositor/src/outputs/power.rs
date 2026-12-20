@@ -1,7 +1,6 @@
 use std::time::Instant;
 
-use crate::context::parts;
-use crate::context::{InputCtx, LockCtx};
+use crate::context::{InputCtx, LockCtx, parts, person};
 use crate::session::Session;
 
 impl Session {
@@ -12,18 +11,31 @@ impl Session {
 
 impl InputCtx<'_> {
     pub(crate) fn wake_displays(&mut self) {
-        let now = Instant::now();
-        if !self.session.displays_asleep() || !self.session.slumber.may_wake(now) {
+        if !self.session.displays_asleep() || !self.session.slumber.may_wake(Instant::now()) {
             return;
         }
+        self.relight_displays();
+    }
+
+    pub(crate) fn session_resumed(&mut self) {
+        person!(self).activity();
+        self.relight_displays();
+    }
+
+    pub(crate) fn relight_displays(&mut self) {
+        let asleep = self.session.displays_asleep();
         if !self.backend.wake_displays(&mut parts!(self)) {
-            self.session.slumber.failed_to_wake(now);
-            tracing::warn!("displays did not wake; retrying on the next input");
+            if asleep {
+                self.session.slumber.failed_to_wake(Instant::now());
+                tracing::warn!("displays did not wake");
+            }
             return;
         }
-        self.session.slumber.woke();
         self.frames.request_all();
-        tracing::info!("displays woke");
+        if asleep {
+            self.session.slumber.woke();
+            tracing::info!("displays woke");
+        }
     }
 }
 

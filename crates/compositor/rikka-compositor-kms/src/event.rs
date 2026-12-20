@@ -27,6 +27,7 @@ pub enum KmsEvent {
     Lost {
         crtc: CrtcId,
     },
+    MasterLost,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
