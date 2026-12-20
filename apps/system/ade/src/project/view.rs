@@ -5,7 +5,6 @@ use rikka_types::{Key, Modifiers};
 use rikka_ui::search::{Action, Step};
 use rikka_widgets::{column, find_bar, find_mark, row};
 
-use crate::ade::Ade;
 use crate::labels;
 use crate::project::act::act;
 use crate::project::chat::AdeChat;
@@ -14,6 +13,7 @@ use crate::project::state::Project;
 use crate::project::tab::Tab;
 use crate::project::terminal::Terminal;
 use crate::project::{composer, file, git, palette, sidebar};
+use crate::workbench::{FrameId, Workbench};
 
 const FIND: &str = "ade-conversation-find";
 const PALETTE: &str = "ade-palette-mark";
@@ -21,7 +21,7 @@ const PALETTE_SHOWN: &str = "ade-palette";
 const PALETTE_INSET: f32 = 24.0;
 const PALETTE_DROP: f32 = 72.0;
 
-pub(crate) fn view() -> impl View {
+pub(crate) fn view(frame: FrameId) -> impl View {
     let body = column! {
         row! {
             spacer()
@@ -33,7 +33,7 @@ pub(crate) fn view() -> impl View {
         .justify(Justify::Center)
         .fill_width();
         row! {
-            component(|project: &Project| project, sidebar::view);
+            component_with(|project: &Project| project, frame, sidebar::view);
             rule_upright();
             component(|project: &Project| project, work);
         }
@@ -173,7 +173,7 @@ fn thread_pane(project: &Project) -> impl View {
     let work = column! {
         find_mark(FIND);
         component(|project: &Project| project, conversation);
-        component(|ade: &Ade| ade, composing);
+        component(|workbench: &Workbench| workbench, composing);
         find_bar(finding.search())
             .anchored_to(FIND)
             .on_action(|transcript: &mut Transcript, action: Action| transcript.find(action));
@@ -228,8 +228,8 @@ fn conversation(project: &Project) -> Element {
     })
 }
 
-fn composing(ade: &Ade) -> Element {
-    let (Some(project), setup) = (ade.project(), ade.setup()) else {
+fn composing(workbench: &Workbench) -> Element {
+    let (Some(project), setup) = (workbench.here(), workbench.setup()) else {
         return Element::empty();
     };
     let runner = project.runner();

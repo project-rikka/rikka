@@ -26,7 +26,7 @@ impl Feeds {
         let place = shell.setting(DOMAIN, PLACE).and_then(Place::from_setting);
         let saved = places::saved(shell.setting(DOMAIN, PLACES).unwrap_or_default());
         let feeds = Feeds {
-            services: Services::start(daemons, place),
+            services: Services::start(daemons, place, shell.seam()),
             places: Places::new(shell.seam(), saved),
             audio_tap: AudioTap::default(),
             scale: Scale::default(),

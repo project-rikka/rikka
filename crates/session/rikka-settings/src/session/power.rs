@@ -12,6 +12,7 @@ pub const SUSPEND_BATTERY: &str = "suspend-battery";
 pub const DIM: &str = "dim";
 pub const SAVER_ON_LOW_BATTERY: &str = "saver-on-low-battery";
 pub const BATTERY_PERCENTAGE: &str = "battery-percentage";
+pub const AWAKE_FOR_AGENTS: &str = "awake-for-agents";
 
 pub const SCREEN_OFF_PLUGGED_DEFAULT: i64 = 10;
 pub const SCREEN_OFF_BATTERY_DEFAULT: i64 = 5;
@@ -20,6 +21,7 @@ pub const SUSPEND_BATTERY_DEFAULT: i64 = 15;
 pub const DIM_DEFAULT: bool = true;
 pub const SAVER_ON_LOW_BATTERY_DEFAULT: bool = true;
 pub const BATTERY_PERCENTAGE_DEFAULT: bool = false;
+pub const AWAKE_FOR_AGENTS_DEFAULT: bool = true;
 
 pub const MINUTES: RangeInclusive<i64> = 0..=240;
 
@@ -62,4 +64,8 @@ pub fn schema() -> Schema {
             Key::bool(BATTERY_PERCENTAGE, BATTERY_PERCENTAGE_DEFAULT)
                 .summary("Whether the taskbar shows the battery charge as a percentage"),
         )
+        .key(Key::bool(AWAKE_FOR_AGENTS, AWAKE_FOR_AGENTS_DEFAULT).summary(
+            "Whether the computer stays awake while AI agents work, with the lid closed too; \
+             on battery only until the charge runs low",
+        ))
 }

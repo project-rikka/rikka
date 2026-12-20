@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use rikka_mpris::Player;
 use rikka_privacy::{Sensor, User};
+use rikka_session::agents::{Board, Doing};
 use shell_activity::Activity;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -11,6 +12,7 @@ pub(crate) enum Live {
     Sensor { sensor: Sensor, users: Vec<User> },
     LowBattery { charge: f32 },
     Charging { charge: f32, left: Option<Duration> },
+    Agents(Board),
 }
 
 impl Live {
@@ -18,22 +20,32 @@ impl Live {
         match self {
             Live::Media(_) => 0,
             Live::Recording(_) => 1,
+            Live::Agents(board) if asks(board) => 2,
             Live::Sensor {
                 sensor: Sensor::Screen,
                 ..
-            } => 2,
+            } => 3,
             Live::Sensor {
                 sensor: Sensor::Camera,
                 ..
-            } => 3,
+            } => 4,
             Live::Sensor {
                 sensor: Sensor::Microphone,
                 ..
-            } => 4,
-            Live::LowBattery { .. } => 5,
-            Live::Charging { .. } => 6,
+            } => 5,
+            Live::LowBattery { .. } => 6,
+            Live::Agents(_) => 7,
+            Live::Charging { .. } => 8,
         }
     }
+}
+
+#[must_use]
+pub(crate) fn asks(board: &Board) -> bool {
+    board
+        .agents
+        .iter()
+        .any(|agent| agent.doing == Doing::Asking)
 }
 
 #[must_use]
@@ -52,6 +64,7 @@ pub(crate) fn ranked(activities: &[Activity], recording: Option<Instant>) -> Vec
                 charge: *charge,
                 left: *left,
             }),
+            Activity::Agents { board } => Some(Live::Agents(board.clone())),
         })
         .chain(recording.map(Live::Recording))
         .collect();

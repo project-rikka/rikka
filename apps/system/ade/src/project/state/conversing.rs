@@ -237,6 +237,7 @@ impl Project {
             runners,
             open,
             store,
+            cut_short,
             ..
         } = self;
         let Some(store) = store.as_ref() else {
@@ -244,7 +245,9 @@ impl Project {
         };
         let threads = threads.release_unless(|id| id == open.as_str());
         let desks: Vec<Desk> = runners
-            .release_unless(|id, runner| id == open.as_str() || !runner.is_idle())
+            .release_unless(|id, runner| {
+                id == open.as_str() || !runner.is_idle() || cut_short.contains(id)
+            })
             .into_iter()
             .map(Runner::into_desk)
             .collect();
@@ -576,7 +579,11 @@ impl Project {
             }
             RunOutcome::Finished => {
                 let carried_on = matches!(reply, Reply::Done);
-                if let Reply::Failed(trouble) = reply {
+                let failed = matches!(reply, Reply::Failed(_));
+                let resuming = self.stopped_by_sleep(thread, failed);
+                if let Reply::Failed(trouble) = reply
+                    && !resuming
+                {
                     self.report_trouble(trouble, Some(thread.to_owned()));
                 }
                 self.list(thread);
@@ -602,7 +609,7 @@ impl Project {
         }
     }
 
-    pub(in crate::project) fn woke(&mut self, thread: &str, setup: &Setup) {
+    pub(crate) fn woke(&mut self, thread: &str, setup: &Setup) {
         let Some(runner) = self.runners.get(thread) else {
             skip_view();
             return;
@@ -634,7 +641,7 @@ impl Project {
         Ok(true)
     }
 
-    pub(in crate::project) fn delete(&mut self, thread: String) {
+    pub(crate) fn delete(&mut self, thread: String) {
         if let Some(mut runner) = self.runners.remove(&thread) {
             runner.halt();
             dispose(runner.into_desk());

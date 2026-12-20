@@ -2,9 +2,10 @@ use rikka_app::prelude::*;
 use rikka_brightness::{Control, Display, Keyboard};
 use rikka_power_profiles::{Degraded, Profile};
 use rikka_settings::session::power::{
-    DIM, DIM_DEFAULT, MINUTES, SAVER_ON_LOW_BATTERY, SAVER_ON_LOW_BATTERY_DEFAULT,
-    SCREEN_OFF_BATTERY, SCREEN_OFF_BATTERY_DEFAULT, SCREEN_OFF_PLUGGED, SCREEN_OFF_PLUGGED_DEFAULT,
-    SUSPEND_BATTERY, SUSPEND_BATTERY_DEFAULT, SUSPEND_PLUGGED, SUSPEND_PLUGGED_DEFAULT,
+    AWAKE_FOR_AGENTS, AWAKE_FOR_AGENTS_DEFAULT, DIM, DIM_DEFAULT, MINUTES, SAVER_ON_LOW_BATTERY,
+    SAVER_ON_LOW_BATTERY_DEFAULT, SCREEN_OFF_BATTERY, SCREEN_OFF_BATTERY_DEFAULT,
+    SCREEN_OFF_PLUGGED, SCREEN_OFF_PLUGGED_DEFAULT, SUSPEND_BATTERY, SUSPEND_BATTERY_DEFAULT,
+    SUSPEND_PLUGGED, SUSPEND_PLUGGED_DEFAULT,
 };
 use rikka_widgets::column;
 
@@ -28,6 +29,7 @@ const SCREEN_OFF_ON_BATTERY: &str = "settings-power-screen-off-battery";
 const SUSPEND_ON_BATTERY: &str = "settings-power-suspend-battery";
 const SUSPEND_UNAVAILABLE: &str = "settings-power-suspend-unavailable";
 const HOLD: &str = "settings-power-hold";
+const AWAKE_HOLD: &str = "settings-power-awake-hold";
 const BRIGHTNESS: &str = "settings-power-brightness";
 const KEYBOARD_LIGHT: &str = "settings-power-keyboard-light";
 
@@ -252,6 +254,25 @@ fn sleep(page: &PowerPage, has_battery: bool) -> impl View {
                 motion::unfold(
                     SUSPEND_UNAVAILABLE,
                     text(tr!("settings.power.suspend-unavailable")).caption().muted(),
+                );
+            }
+            flag_or(
+                page,
+                tr!("settings.power.awake-for-agents"),
+                AWAKE_FOR_AGENTS,
+                AWAKE_FOR_AGENTS_DEFAULT,
+            );
+            text(tr!("settings.power.awake-for-agents-reach")).caption().muted();
+            for holder in page.power().idle_holders() {
+                motion::unfold(
+                    (AWAKE_HOLD, holder.who.as_str(), holder.why.as_str()),
+                    text(tr!(
+                        "settings.power.awake-hold",
+                        app = holder.who.as_str(),
+                        reason = holder.why.as_str(),
+                    ))
+                    .caption()
+                    .muted(),
                 );
             }
         }

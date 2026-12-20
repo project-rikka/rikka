@@ -13,7 +13,7 @@ use rikka_compositor_types::Press;
 use super::chassis::Posture;
 use super::pending::{Moved, PendingEvent};
 use crate::context::{InputCtx, InputRef, input_ctx, input_ref, parts, person, windows_ref};
-use crate::context::{WindowsCtx, switcher_ctx, windows_ctx};
+use crate::context::{WindowsCtx, lock_ctx, switcher_ctx, windows_ctx};
 use crate::state::Compositor;
 use crate::windows::around;
 
@@ -109,6 +109,21 @@ impl Compositor {
             tracing::info!("lid {}", if now.lid_closed { "closed" } else { "opened" });
             self.displays_resized();
         }
+        if now.lid_closed && !before.lid_closed && self.locks_behind_lid() {
+            lock_ctx!(self).lid_closed();
+        }
+    }
+
+    fn locks_behind_lid(&self) -> bool {
+        let lit_elsewhere = self
+            .outputs
+            .iter()
+            .any(|output| !output.head().built_in && output.enabled_config().is_some());
+        !lit_elsewhere
+            && self
+                .settings
+                .as_ref()
+                .is_some_and(|settings| settings.locks_before_sleep())
     }
 
     fn pointer_moved(

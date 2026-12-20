@@ -17,14 +17,20 @@ use crate::wayland::locked::Locked;
 use crate::wayland::outputs::Outputs;
 use crate::wayland::scale::SurfaceSize;
 use crate::wayland::session::Session;
-use crate::wayland::toplevel::Toplevel;
+use crate::wayland::toplevel::{Attributes, Toplevel};
 use crate::window::{
     Closing, RequestedGeometry, Shaping, WindowHandlers, WindowShape, WindowTitle, set_chrome,
     set_client_side,
 };
 
+#[derive(Clone, Copy, Debug)]
+struct Hidden {
+    maximized: bool,
+}
+
 pub(crate) struct WindowState {
     pub(crate) id: WindowId,
+    app_id: String,
     pub(crate) alive: WindowAlive,
     pub(crate) toplevel: Toplevel,
     pub(crate) chrome: WindowChrome,
@@ -59,10 +65,14 @@ pub(crate) struct WindowState {
     locked: Option<Locked>,
     inhibitor: Option<ShortcutInhibitor>,
     withheld: bool,
+    hidden: Option<Hidden>,
+    hiding: bool,
+    restored: Option<(u32, u32)>,
 }
 
 pub(crate) struct Parts {
     pub(crate) id: WindowId,
+    pub(crate) app_id: String,
     pub(crate) toplevel: Toplevel,
     pub(crate) alive: WindowAlive,
     pub(crate) chrome: WindowChrome,
@@ -79,6 +89,7 @@ impl WindowState {
     pub(crate) fn new(parts: Parts) -> Self {
         let Parts {
             id,
+            app_id,
             toplevel,
             alive,
             chrome,
@@ -92,6 +103,7 @@ impl WindowState {
         } = parts;
         Self {
             id,
+            app_id,
             alive,
             toplevel,
             chrome,
@@ -126,6 +138,58 @@ impl WindowState {
             locked: None,
             inhibitor: None,
             withheld: false,
+            hidden: None,
+            hiding: false,
+            restored: None,
+        }
+    }
+
+    pub(crate) fn is_hidden(&self) -> bool {
+        self.hidden.is_some()
+    }
+
+    pub(crate) fn take_hiding(&mut self) -> bool {
+        std::mem::take(&mut self.hiding)
+    }
+
+    pub(crate) fn hide(&mut self, ui: &mut Ui) -> Option<Handler> {
+        if self.hidden.is_some() {
+            return None;
+        }
+        self.hidden = Some(Hidden {
+            maximized: self.states.maximized,
+        });
+        if self.states.is_floating() {
+            self.restored = self.size;
+        }
+        self.toplevel.unmap();
+        self.size = None;
+        self.states = States::default();
+        self.configures = Configures::new();
+        self.incoming = Configuring::default();
+        self.arrived = None;
+        self.sealed = None;
+        self.committed = None;
+        self.locked = None;
+        self.inhibitor = None;
+        let focused = std::mem::take(&mut self.keyboards) > 0;
+        self.sync_chrome(ui);
+        focused.then(|| self.blur.clone()).flatten()
+    }
+
+    pub(crate) fn reveal(&mut self, session: &Session, token: Option<&str>) {
+        if let Some(hidden) = self.hidden.take() {
+            self.toplevel.remap(&Attributes {
+                app_id: &self.app_id,
+                title: self.chrome.title.as_str(),
+                min_size: self.requested.min_size,
+                fixed: (!self.requested.resizable).then_some(self.requested.size),
+                maximized: hidden.maximized,
+                server_decorations: !self.client_side,
+            });
+        }
+        if let Some(token) = token {
+            session.activate(self.toplevel.surface(), token);
         }
     }
 
@@ -198,10 +262,10 @@ impl WindowState {
     }
 
     fn first_size(&self, bounds: Option<(u32, u32)>) -> (u32, u32) {
-        let requested = (
+        let requested = self.restored.unwrap_or((
             whole(self.requested.size.width).max(1),
             whole(self.requested.size.height).max(1),
-        );
+        ));
         match bounds {
             Some((width, height)) => (requested.0.min(width), requested.1.min(height)),
             None => requested,
@@ -422,6 +486,9 @@ impl WindowState {
     }
 
     fn apply_window_requests(&mut self, ui: &mut Ui, session: &Session, client: &Client) -> bool {
+        let hidden = self.hidden.is_some();
+        let mut hiding = false;
+        let mut revealing = None;
         let toplevel = &self.toplevel;
         let raising = &mut self.raising;
         let states = self.states;
@@ -430,7 +497,7 @@ impl WindowState {
             Some(grab) => act(grab),
             None => tracing::debug!("no button press serial for a window grab"),
         };
-        self.closing.serve(ui, |request| match request {
+        let closes = self.closing.serve(ui, |request| match request {
             WindowRequest::Move => grabbed(&|grab| toplevel.start_move(grab)),
             WindowRequest::Minimize => toplevel.minimize(),
             WindowRequest::ToggleMaximize => toplevel.set_maximized(!states.maximized),
@@ -439,10 +506,17 @@ impl WindowState {
             }
             WindowRequest::Fullscreen(on) => toplevel.set_fullscreen(on),
             WindowRequest::ToggleFullscreen => toplevel.set_fullscreen(!states.fullscreen),
+            WindowRequest::Activate(token) if hidden => revealing = Some(token),
             WindowRequest::Activate(token) => session.activate(toplevel.surface(), &token),
             WindowRequest::Raise(target) => raising.push(target),
+            WindowRequest::Hide => hiding = true,
             WindowRequest::AskToClose | WindowRequest::Close => {}
-        })
+        });
+        if let Some(token) = revealing {
+            self.reveal(session, Some(&token));
+        }
+        self.hiding |= hiding;
+        closes
     }
 }
 

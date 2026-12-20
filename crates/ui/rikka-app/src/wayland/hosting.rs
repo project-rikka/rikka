@@ -116,8 +116,11 @@ impl<'a> Windows<'a> {
             .service(&mut hosted.ui, self.session, self.client);
         let raising = hosted.state.take_raising();
         let quits = hosted.state.take_quitting();
+        let hides = hosted.state.take_hiding();
         if closes {
             self.close(id);
+        } else if hides {
+            self.hide(id);
         }
         self.raise(id, raising);
         if quits {
@@ -129,18 +132,24 @@ impl<'a> Windows<'a> {
         let mut raising = Vec::new();
         let mut quits = false;
         let mut closing = Vec::new();
+        let mut hiding = Vec::new();
         for (id, hosted) in self.hosting.iter_mut() {
             if hosted
                 .state
                 .service(&mut hosted.ui, self.session, self.client)
             {
                 closing.push(*id);
+            } else if hosted.state.take_hiding() {
+                hiding.push(*id);
             }
             raising.push((*id, hosted.state.take_raising()));
             quits |= hosted.state.take_quitting();
         }
         for id in closing {
             self.close(id);
+        }
+        for id in hiding {
+            self.hide(id);
         }
         for (id, targets) in raising {
             self.raise(id, targets);
@@ -169,18 +178,32 @@ impl<'a> Windows<'a> {
         }
     }
 
-    fn raise(&self, from: WindowId, targets: Vec<WindowRef>) {
-        let Some(asking) = self.hosting.get(&from) else {
+    fn hide(&mut self, id: WindowId) {
+        self.hosting.release_surface(&id);
+        let Some(hosted) = self.hosting.get_mut(&id) else {
             return;
         };
+        if let Some(blurred) = hosted.state.hide(&mut hosted.ui) {
+            hosted.ui.start(blurred);
+        }
+    }
+
+    fn raise(&mut self, from: WindowId, targets: Vec<WindowRef>) {
         for target in targets {
-            match self.hosting.get(&WindowId::from(target.get())) {
-                Some(raised) => self.session.transfer_focus(
-                    asking.state.toplevel.surface(),
-                    raised.state.toplevel.surface(),
-                ),
-                None => tracing::debug!("no window matches {target:?}"),
-            }
+            let target = WindowId::from(target.get());
+            let Some(raised) = self.hosting.get_mut(&target) else {
+                tracing::debug!("no window matches {target:?}");
+                continue;
+            };
+            raised.state.reveal(self.session, None);
+            let (Some(asking), Some(raised)) = (self.hosting.get(&from), self.hosting.get(&target))
+            else {
+                continue;
+            };
+            self.session.transfer_focus(
+                asking.state.toplevel.surface(),
+                raised.state.toplevel.surface(),
+            );
         }
     }
 }

@@ -1,4 +1,5 @@
 use crate::action::{Action, PowerCapabilities};
+use crate::holders::Holder;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Event {
@@ -7,4 +8,5 @@ pub(crate) enum Event {
         action: Action,
         error: Option<String>,
     },
+    Held(Vec<Holder>),
 }

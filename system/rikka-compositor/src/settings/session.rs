@@ -122,11 +122,19 @@ impl SessionSettings {
     }
 
     pub(crate) fn locks_at_login(&self) -> bool {
+        self.lock_flag(lock::AT_LOGIN, lock::AT_LOGIN_DEFAULT)
+    }
+
+    pub(crate) fn locks_before_sleep(&self) -> bool {
+        self.lock_flag(lock::BEFORE_SLEEP, lock::BEFORE_SLEEP_DEFAULT)
+    }
+
+    fn lock_flag(&self, key: &str, default: bool) -> bool {
         Settings::local_with_layers(lock::schema(), self.layers.clone())
-            .map(|settings| settings.read_or(lock::AT_LOGIN, lock::AT_LOGIN_DEFAULT))
+            .map(|settings| settings.read_or(key, default))
             .unwrap_or_else(|error| {
-                tracing::warn!("cannot read lock settings, starting locked: {error}");
-                lock::AT_LOGIN_DEFAULT
+                tracing::warn!("cannot read lock settings, using {key} = {default}: {error}");
+                default
             })
     }
 

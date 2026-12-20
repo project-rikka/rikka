@@ -3,24 +3,23 @@ use std::path::PathBuf;
 use rikka_app::prelude::*;
 use rikka_widgets::column;
 
-use crate::ade::{self, Ade};
+use crate::frame;
 use crate::labels;
 use crate::notice::notice;
-use crate::settings::Section;
-use crate::setup::Setup;
+use crate::workbench::{FrameId, Workbench};
 
 const TILE: f32 = 84.0;
 const GLYPH: f32 = 30.0;
-const RECENTS: f32 = 380.0;
-const RECENTS_KEY: &str = "ade-welcome-recents";
+const PROJECTS: f32 = 380.0;
+const PROJECTS_KEY: &str = "ade-welcome-projects";
 const SIGNED_OUT: &str = "ade-welcome-signed-out";
 
-pub(crate) fn view(setup: &Setup) -> impl View {
+pub(crate) fn view(workbench: &Workbench, frame: FrameId) -> impl View {
     container(
         column! {
-            head(setup);
-            if !setup.config.recents().is_empty() {
-                motion::unfold(RECENTS_KEY, recents(setup));
+            head(workbench, frame);
+            if !workbench.shelf().is_empty() {
+                motion::unfold(PROJECTS_KEY, projects(workbench, frame));
             }
         }
         .gap(Space::ROOMY)
@@ -32,17 +31,15 @@ pub(crate) fn view(setup: &Setup) -> impl View {
     .padding(Space::WIDE)
 }
 
-fn head(setup: &Setup) -> impl View {
+fn head(workbench: &Workbench, frame: FrameId) -> impl View {
     column! {
-        tile(MaterialSymbol::FOLDER_OPEN, tr!("ade.welcome.open"));
+        tile(frame);
         text(tr!("ade.welcome.hint")).label().muted();
-        if setup.llm.selected_account().is_none() {
+        if workbench.setup().llm.selected_account().is_none() {
             motion::unfold(
                 SIGNED_OUT,
                 notice(MaterialSymbol::KEY, tr!("ade.welcome.signed-out"), palette().warning)
-                    .on_dismiss(tr!("ade.welcome.sign-in"), |ade: &mut Ade| {
-                        ade.open_settings(Section::Llm);
-                    }),
+                    .on_dismiss(tr!("ade.welcome.sign-in"), frame::sign_in(frame)),
             );
         }
     }
@@ -51,23 +48,23 @@ fn head(setup: &Setup) -> impl View {
     .shrink(0.0)
 }
 
-fn tile(symbol: MaterialSymbol, label: Label) -> impl View {
+fn tile(frame: FrameId) -> impl View {
     column! {
-        button(icon(symbol).extent(Length::px(GLYPH)))
+        button(icon(MaterialSymbol::FOLDER_OPEN).extent(Length::px(GLYPH)))
             .icon_only()
-            .on_press(ade::ask)
+            .on_press(move || frame::choose_folder(frame))
             .width(TILE)
             .height(TILE);
-        text(label).label().medium();
+        text(tr!("ade.welcome.open")).label().medium();
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
 }
 
-fn recents(setup: &Setup) -> impl View {
-    let recents = setup.config.recents();
-    let opening: Vec<PathBuf> = recents.to_vec();
-    let rows = list(recents.iter().map(|project| {
+fn projects(workbench: &Workbench, frame: FrameId) -> impl View {
+    let shelf = workbench.shelf();
+    let opening: Vec<PathBuf> = shelf.to_vec();
+    let rows = list(shelf.iter().map(|project| {
         list_item(labels::file_name(project))
             .keyed(project)
             .secondary(project.display().to_string())
@@ -76,16 +73,18 @@ fn recents(setup: &Setup) -> impl View {
     .selected(None)
     .activates_on_press(true)
     .on_activate(
-        move |ade: &mut Ade, index: usize| match opening.get(index) {
-            Some(project) => ade.open(project.clone()),
-            None => ade::ask(),
+        move |workbench: &mut Workbench, index: usize| match opening.get(index) {
+            Some(root) => {
+                workbench.show(frame, root.clone());
+            }
+            None => frame::choose_folder(frame),
         },
     )
     .fill_width();
     column! {
-        text(tr!("ade.welcome.recent")).caption().medium();
+        text(tr!("ade.welcome.projects")).caption().medium();
         rows;
     }
     .gap(Space::SNUG)
-    .width(RECENTS)
+    .width(PROJECTS)
 }

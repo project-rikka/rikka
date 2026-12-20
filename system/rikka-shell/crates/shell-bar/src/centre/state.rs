@@ -19,6 +19,7 @@ pub(crate) struct Centre {
     joining: Option<ApId>,
     passphrase: TextDocument,
     notifications: HistoryList,
+    held_awake: bool,
 }
 
 impl Centre {
@@ -30,10 +31,12 @@ impl Centre {
             joining: None,
             passphrase: TextDocument::default(),
             notifications: HistoryList::new(&shared.history),
+            held_awake: false,
         }
     }
 
     pub(crate) fn start(&mut self) {
+        self.held_awake = false;
         self.shared.history.mark_read();
         let daemons = self.daemons();
         stream(daemons.sound().changes().map(|_| ()), moved);
@@ -112,6 +115,7 @@ impl Centre {
     }
 
     pub(crate) fn dismiss(&mut self) {
+        self.held_awake = false;
         self.shared.centre.set(false);
     }
 
@@ -186,8 +190,22 @@ impl Centre {
     }
 
     pub(crate) fn ask(&mut self, action: Action) {
+        let held = self.daemons().power().state().idle_held();
+        if action == Action::Suspend && !self.held_awake && held {
+            self.held_awake = true;
+            return;
+        }
         self.daemons().power().ask(action);
         self.dismiss();
+    }
+
+    pub(crate) fn stay_awake(&mut self) {
+        self.held_awake = false;
+    }
+
+    #[must_use]
+    pub(crate) fn is_held_awake(&self) -> bool {
+        self.held_awake
     }
 
     pub(crate) fn settings(&mut self) {

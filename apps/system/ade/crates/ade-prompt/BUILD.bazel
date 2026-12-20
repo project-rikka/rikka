@@ -11,6 +11,7 @@ rikka_library(
         "//apps/system/ade:prompts/interjected.md",
         "//apps/system/ade:prompts/memory.md",
         "//apps/system/ade:prompts/skills.md",
+        "//apps/system/ade:prompts/slept.md",
         "//apps/system/ade:prompts/subagent.md",
         "//apps/system/ade:prompts/system.md",
         "//apps/system/ade:prompts/tools/agent.md",

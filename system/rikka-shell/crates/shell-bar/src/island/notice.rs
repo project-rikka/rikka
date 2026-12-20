@@ -1,5 +1,6 @@
 use rikka_power_profiles::Profile;
 use rikka_privacy::{Sensor, User};
+use rikka_session::agents::{Happening, Moment};
 use rikka_ui::{Label, MaterialSymbol, tr};
 use shell_activity::ActivityEvent;
 use shell_feeds::{percent, symbols};
@@ -146,6 +147,7 @@ impl Notice {
                 false => Notice::new(MaterialSymbol::VPN_KEY, tr!("shell.island.vpn-off"))
                     .detail(Label::from(name.as_str())),
             },
+            ActivityEvent::Agents { moments } => return agents(moments),
             ActivityEvent::Track { .. }
             | ActivityEvent::Playback { .. }
             | ActivityEvent::Volume { .. }
@@ -191,6 +193,88 @@ pub(crate) fn who(users: &[User]) -> Label {
         true => tr!("shell.island.in-use"),
         false => Label::from(names.join(", ")),
     }
+}
+
+fn agents(moments: &[Moment]) -> Option<Notice> {
+    match moments {
+        [] => None,
+        [moment] => Some(happened(moment)),
+        many => {
+            let count = |happening| {
+                many.iter()
+                    .filter(|moment| moment.happening == happening)
+                    .count() as i64
+            };
+            let tally: Vec<String> = [
+                (
+                    Happening::Asking,
+                    tr!(
+                        "shell.island.agents-asking",
+                        count = count(Happening::Asking)
+                    ),
+                ),
+                (
+                    Happening::Finished,
+                    tr!(
+                        "shell.island.agents-finished",
+                        count = count(Happening::Finished)
+                    ),
+                ),
+                (
+                    Happening::Failed,
+                    tr!(
+                        "shell.island.agents-failed",
+                        count = count(Happening::Failed)
+                    ),
+                ),
+            ]
+            .into_iter()
+            .filter(|(happening, _)| count(*happening) > 0)
+            .map(|(_, label)| label.to_string())
+            .collect();
+            let tone = match count(Happening::Asking) > 0 {
+                true => Tone::Warning,
+                false => Tone::Plain,
+            };
+            Some(
+                Notice::new(
+                    MaterialSymbol::AUTO_AWESOME,
+                    tr!("shell.island.agents-away"),
+                )
+                .tone(tone)
+                .detail(tally.join(" · ")),
+            )
+        }
+    }
+}
+
+fn happened(moment: &Moment) -> Notice {
+    let (symbol, tone, title) = match moment.happening {
+        Happening::Asking => (
+            MaterialSymbol::HELP,
+            Tone::Warning,
+            tr!("shell.island.agent-asking"),
+        ),
+        Happening::Finished => (
+            MaterialSymbol::CHECK_CIRCLE,
+            Tone::Good,
+            tr!("shell.island.agent-finished"),
+        ),
+        Happening::Failed => (
+            MaterialSymbol::ERROR,
+            Tone::Danger,
+            tr!("shell.island.agent-failed"),
+        ),
+    };
+    let detail = match moment.title.is_empty() {
+        true => Label::from(moment.project.as_str()),
+        false => tr!(
+            "shell.island.agent-thread",
+            project = moment.project.as_str(),
+            thread = moment.title.as_str()
+        ),
+    };
+    Notice::new(symbol, title).tone(tone).detail(detail)
 }
 
 fn profile_symbol(profile: Profile) -> MaterialSymbol {

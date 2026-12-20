@@ -442,7 +442,11 @@ impl Runner {
 
     fn opened(&mut self, open: LaunchRequest) {
         if matches!(self.policy, Some(Policy::Single)) {
-            if let Some((_, hosted)) = self.hosting.iter().next() {
+            if let Some((_, hosted)) = self
+                .hosting
+                .iter()
+                .find(|(_, hosted)| !hosted.state.is_hidden())
+            {
                 bring_forward(hosted.state.hwnd());
             }
             let reached = self.hosting.values_mut().find_map(|hosted| {
@@ -470,9 +474,9 @@ impl Runner {
         }
     }
 
-    fn present(&self, id: WindowId) {
-        if let Some(hosted) = self.hosting.get(&id) {
-            bring_forward(hosted.state.hwnd());
+    fn present(&mut self, id: WindowId) {
+        if let Some(hosted) = self.hosting.get_mut(&id) {
+            hosted.state.reveal();
         }
     }
 
@@ -668,10 +672,10 @@ impl Runner {
         }
     }
 
-    fn raise(&self, targets: Vec<WindowRef>) {
+    fn raise(&mut self, targets: Vec<WindowRef>) {
         for target in targets {
-            match self.hosting.get(&WindowId::from(target.get())) {
-                Some(raised) => bring_forward(raised.state.hwnd()),
+            match self.hosting.get_mut(&WindowId::from(target.get())) {
+                Some(raised) => raised.state.reveal(),
                 None => tracing::debug!("no window matches {target:?}"),
             }
         }

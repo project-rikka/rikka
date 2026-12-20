@@ -20,6 +20,8 @@ const INTERJECTED: &str = include_str!("../../../prompts/interjected.md");
 const SUBAGENT: &str = include_str!("../../../prompts/subagent.md");
 const APP: &str = include_str!("../../../prompts/app.md");
 
+pub const SLEPT: &str = include_str!("../../../prompts/slept.md");
+
 const TOOLS: [(&str, &str); 2] = [
     (AGENT, include_str!("../../../prompts/tools/agent.md")),
     (SKILL, include_str!("../../../prompts/tools/skill.md")),

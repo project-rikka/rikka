@@ -361,12 +361,18 @@ impl Runner {
     }
 
     fn present(&mut self, id: WindowId) {
-        let Some(hosted) = self.hosting.get(&id) else {
+        let Some(hosted) = self.hosting.get_mut(&id) else {
             return;
         };
+        let token = self.token.take();
+        if hosted.state.is_hidden() {
+            hosted.state.reveal(&self.session, token.as_deref());
+            self.touch(id);
+            return;
+        }
         let surface = hosted.state.toplevel.surface();
         self.session
-            .reactivate(Some(surface), self.token.take().as_deref(), &self.app_name);
+            .reactivate(Some(surface), token.as_deref(), &self.app_name);
     }
 
     fn reopened(&mut self, open: LaunchRequest) {
@@ -384,7 +390,7 @@ impl Runner {
         let shown = self
             .hosting
             .iter()
-            .next()
+            .find(|(_, hosted)| !hosted.state.is_hidden())
             .map(|(_, hosted)| hosted.state.toplevel.surface());
         self.session.reactivate(shown, token, &self.app_name);
     }

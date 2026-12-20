@@ -1,23 +1,33 @@
-use zbus::Connection;
+use std::collections::HashMap;
+
+use zbus::{Connection, Message, OwnedVariant};
 
 use crate::action::{Action, PowerCapabilities, permits};
 use crate::error::{Error, Result};
 use crate::event::Event;
+use crate::holders::{self, Holder};
 use crate::request::Request;
 use crate::state::State;
-use std::convert::Infallible;
 
 use rikka_bus::login::ManagerProxy;
-use rikka_bus::{DaemonError, EventSink, Handler, Notifier, StartError};
+use rikka_bus::{DaemonError, EventSink, Handler, Notifier, Rule, Signals, StartError, Watch};
+
+const LOGIND: &str = "org.freedesktop.login1";
+const MANAGER: &str = "org.freedesktop.login1.Manager";
+const MANAGER_PATH: &str = "/org/freedesktop/login1";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const PROPERTIES_CHANGED: &str = "PropertiesChanged";
+const BLOCK_INHIBITED: &str = "BlockInhibited";
 
 pub(crate) struct Logind {
     manager: ManagerProxy<'static>,
+    _watch: Option<Watch>,
 }
 
 impl Handler for Logind {
     type Config = ();
     type Request = Request;
-    type Notice = Infallible;
+    type Notice = ();
     type Event = Event;
     type State = State;
 
@@ -26,11 +36,12 @@ impl Handler for Logind {
 
     fn open(
         (): (),
-        _stirs: Notifier<Logind>,
+        stirs: Notifier<Logind>,
         report: &EventSink<Event>,
     ) -> Result<Logind, StartError> {
-        let logind = open()?;
+        let logind = open(stirs)?;
         report.emit(Event::Started(logind.capabilities()));
+        report.emit(Event::Held(logind.holders()));
         Ok(logind)
     }
 
@@ -40,11 +51,22 @@ impl Handler for Logind {
                 action,
                 error: failure(self.ask(action)),
             }),
+            Request::SuspendUnheld => {
+                let holders = self.holders();
+                let held = holders.iter().any(|holder| holder.idle);
+                report.emit(Event::Held(holders));
+                if !held {
+                    report.emit(Event::Answered {
+                        action: Action::Suspend,
+                        error: failure(self.ask(Action::Suspend)),
+                    });
+                }
+            }
         }
     }
 
-    fn handle_notice(&mut self, stir: Infallible, _report: &EventSink<Event>) {
-        match stir {}
+    fn handle_notice(&mut self, (): (), report: &EventSink<Event>) {
+        report.emit(Event::Held(self.holders()));
     }
 }
 
@@ -71,6 +93,13 @@ impl Logind {
         capabilities
     }
 
+    fn holders(&self) -> Vec<Holder> {
+        zbus::block_on(self.manager.list_inhibitors())
+            .map(holders::holders_of)
+            .inspect_err(|error| tracing::debug!("failed to list logind inhibitors: {error}"))
+            .unwrap_or_default()
+    }
+
     fn ask(&self, action: Action) -> Result<()> {
         match action {
             Action::PowerOff => zbus::block_on(self.manager.power_off(true)),
@@ -81,10 +110,36 @@ impl Logind {
     }
 }
 
-fn open() -> Result<Logind> {
+fn open(stirs: Notifier<Logind>) -> Result<Logind> {
     let connection = zbus::block_on(Connection::system()).map_err(Error::unreachable)?;
     let manager = zbus::block_on(ManagerProxy::new(&connection)).map_err(Error::unreachable)?;
-    Ok(Logind { manager })
+    let watch = Signals::new()
+        .rule(
+            Rule::new()
+                .sender(LOGIND)
+                .interface(PROPERTIES)
+                .path(MANAGER_PATH)
+                .member(PROPERTIES_CHANGED)
+                .arg(0, MANAGER),
+        )
+        .each(&connection, changed, move |()| stirs.notify(()))
+        .inspect_err(|error| tracing::warn!("cannot follow logind's inhibitors: {error}"))
+        .ok();
+    Ok(Logind {
+        manager,
+        _watch: watch,
+    })
+}
+
+fn changed(message: &Message) -> Option<()> {
+    let (_, changed, invalidated) = message
+        .body()
+        .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
+        .inspect_err(|error| tracing::debug!("invalid logind PropertiesChanged: {error}"))
+        .ok()?;
+    let inhibitors = changed.contains_key(BLOCK_INHIBITED)
+        || invalidated.iter().any(|name| name == BLOCK_INHIBITED);
+    inhibitors.then_some(())
 }
 
 fn failure(done: Result<()>) -> Option<String> {

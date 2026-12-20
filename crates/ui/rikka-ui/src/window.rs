@@ -39,6 +39,7 @@ pub enum WindowRequest {
     ToggleFullscreen,
     Activate(String),
     Raise(WindowRef),
+    Hide,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

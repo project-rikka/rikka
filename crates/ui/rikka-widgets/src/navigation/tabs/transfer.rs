@@ -2,13 +2,15 @@ use std::any::Any;
 use std::marker::PhantomData;
 
 use rikka_types::Point;
-use rikka_ui::{Handler, IntoHandler, set_drag_payload, take_drag_payload};
+use rikka_ui::{
+    Accept, DragOffer, Handler, IntoHandler, Offer, set_drag_payload, take_drag_payload,
+};
 
 use super::strip::Strip;
 
 const KIND: &str = "application/x-rikka-tab";
 
-pub(crate) fn mime(group: &str) -> String {
+fn mime(group: &str) -> String {
     format!("{KIND};group={group};pid={}", std::process::id())
 }
 
@@ -50,6 +52,16 @@ impl Transfer<()> {
         TransferGroup {
             group: group.into(),
         }
+    }
+
+    pub fn offer(group: &str, label: &str) -> Offer {
+        Offer::new().with(mime(group), label.as_bytes().to_vec())
+    }
+
+    #[must_use]
+    pub fn accepts(group: &str, offer: &DragOffer) -> Option<Accept> {
+        let mime = mime(group);
+        offer.offers(&mime).then(|| Accept::moving(mime))
     }
 }
 

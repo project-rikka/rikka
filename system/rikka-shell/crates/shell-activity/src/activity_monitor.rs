@@ -8,6 +8,10 @@ use rikka_brightness::Brightness;
 use rikka_network::Network;
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
+use rikka_seam::SeamClient;
+use rikka_session::agents::{self, Sighting};
+use rikka_session::following;
+use rikka_session::lock::{self, LockState};
 use rikka_sound::Sound;
 use rikka_worker::{Observable, Stop, Worker};
 use tokio::sync::{broadcast, mpsc};
@@ -29,6 +33,7 @@ pub struct Sources {
     pub profiles: PowerProfiles,
     pub media: Observable<rikka_mpris::State>,
     pub privacy: Privacy,
+    pub seam: SeamClient,
 }
 
 enum Update {
@@ -40,6 +45,8 @@ enum Update {
     Profiles(rikka_power_profiles::State),
     Media(rikka_mpris::State),
     Privacy(rikka_privacy::State),
+    Agents(Sighting),
+    Lock(LockState),
     Shutdown,
 }
 
@@ -140,6 +147,12 @@ async fn monitor(
         sources.profiles.changes().map(Update::Profiles).boxed(),
         sources.media.changes().map(Update::Media).boxed(),
         sources.privacy.changes().map(Update::Privacy).boxed(),
+        agents::sightings().map(Update::Agents).boxed(),
+        following::states(&sources.seam, lock::CAPABILITY, lock::CHANGED, || {
+            lock::PROTOCOL.method(lock::STATE)
+        })
+        .map(Update::Lock)
+        .boxed(),
         futures_util::stream::once(async move {
             shutdown_rx.recv().await;
             Update::Shutdown
@@ -170,6 +183,8 @@ async fn monitor(
             Update::Battery(state) => (tracker.battery(state), true),
             Update::Media(state) => (tracker.media(state), true),
             Update::Privacy(state) => (tracker.privacy(state), true),
+            Update::Agents(sighting) => tracker.agents(sighting),
+            Update::Lock(state) => (tracker.lock(state), false),
         };
         if activity_events.receiver_count() > 0 {
             for activity_event in events {

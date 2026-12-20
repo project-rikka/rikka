@@ -1,34 +1,29 @@
-use std::rc::Rc;
-
 use ade_thread::Summary;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
-use crate::hint::hint;
-use crate::labels;
-use crate::project::act::{act, given, given_with_setup, with_setup};
+use crate::frame;
+use crate::project::act::{given, with_setup};
 use crate::project::state::Project;
 use crate::project::tab::Tab;
-use crate::project::{explorer, git};
+use crate::project::{explorer, git, shelf};
+use crate::workbench::{FrameId, Workbench};
 
 const WIDTH: f32 = 268.0;
-const READING: &str = "ade-threads-reading";
-const EMPTY: &str = "ade-threads-empty";
-const LIST: &str = "ade-threads-list";
 const GLYPH: f32 = 18.0;
 
 pub(super) struct Line<'a> {
     pub(super) thread: &'a Summary,
-    pub(super) place: Option<String>,
+    pub(super) in_worktree: bool,
     pub(super) running: bool,
     pub(super) asking: bool,
     pub(super) wrong: bool,
 }
 
-pub(super) fn view(project: &Project) -> impl View {
+pub(super) fn view(project: &Project, frame: &FrameId) -> impl View {
     let tab = project.tab();
     let body = match tab {
-        Tab::Threads => component(|project: &Project| project, threads_pane),
+        Tab::Threads => component_with(|workbench: &Workbench| workbench, *frame, threads_pane),
         Tab::Files => component(|project: &Project| project, files_pane),
         Tab::Git => component(|project: &Project| project, git_pane),
     };
@@ -52,16 +47,25 @@ pub(super) fn view(project: &Project) -> impl View {
     .fill_height()
 }
 
-fn threads_pane(project: &Project) -> impl View {
+fn threads_pane(workbench: &Workbench, frame: &FrameId) -> Element {
+    let Some(project) = workbench.here() else {
+        return Element::empty();
+    };
     let _minute = project.minute();
-    let lines = project.lines();
     column! {
-        new();
-        threads_list(lines.as_deref(), project.open_thread(), &project.places().threads);
+        row! {
+            new();
+            add_project(*frame);
+        }
+        .gap(Space::TIGHT)
+        .align_items(Align::Center)
+        .fill_width();
+        shelf::view(workbench, project, *frame);
     }
     .gap(Space::SNUG)
     .grow(1.0)
     .fill_width()
+    .any()
 }
 
 fn files_pane(project: &Project) -> Element {
@@ -85,60 +89,14 @@ fn new() -> impl View {
     .secondary()
     .small()
     .on_press(with_setup(|project, setup| project.begin(setup)))
-    .fill_width()
+    .grow(1.0)
 }
 
-fn threads_list(threads: Option<&[Line<'_>]>, open: &str, place: &Place) -> Element {
-    let Some(threads) = threads else {
-        return motion::swap(READING, hint(tr!("ade.sidebar.reading")));
-    };
-    if threads.is_empty() {
-        return motion::swap(EMPTY, hint(tr!("ade.sidebar.no-threads")));
-    }
-    let ids: Rc<[String]> = threads
-        .iter()
-        .map(|line| line.thread.id().to_owned())
-        .collect();
-    let selected = ids.iter().position(|id| id == open);
-
-    motion::swap(
-        LIST,
-        list(threads.iter().map(row_for))
-            .selected(selected)
-            .on_select(given_with_setup(
-                move |project, setup, index: usize| match ids.get(index) {
-                    Some(id) => project.choose(id.clone(), setup),
-                    None => project.begin(setup),
-                },
-            ))
-            .place(place)
-            .fill(),
-    )
-}
-
-fn row_for(line: &Line<'_>) -> ListItem {
-    let title = match line.thread.title().is_empty() {
-        true => tr!("ade.sidebar.untitled"),
-        false => Label::from(line.thread.title()),
-    };
-
-    let deleting = line.thread.id().to_owned();
-    let item = list_item(title)
-        .keyed(line.thread.id())
-        .trailing(labels::time_ago(line.thread.updated()))
-        .on_action(
-            MaterialSymbol::DELETE,
-            act(move |project| project.delete(deleting.clone())),
-        );
-    let item = match &line.place {
-        Some(place) => item.secondary(place.clone()),
-        None => item,
-    };
-
-    match (line.running, line.asking, line.wrong) {
-        (true, true, _) => item.icon(MaterialSymbol::HELP).tint(palette().warning),
-        (true, false, _) => item.busy(true).tint(palette().accent),
-        (false, _, true) => item.icon(MaterialSymbol::ERROR).tint(palette().danger),
-        (false, _, false) => item.icon(MaterialSymbol::CHAT_BUBBLE),
-    }
+fn add_project(frame: FrameId) -> impl View {
+    button(icon(MaterialSymbol::CREATE_NEW_FOLDER).extent(Length::px(GLYPH)))
+        .icon_only()
+        .secondary()
+        .small()
+        .on_press(move || frame::choose_folder(frame))
+        .tooltip(tr!("ade.shelf.add"))
 }

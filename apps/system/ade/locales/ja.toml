@@ -4,11 +4,12 @@ name = "日本語"
 
 [ade]
 title = "ADE"
+window-title = "{project} — ADE"
 
 [ade.welcome]
 open = "開く"
 hint = "プロジェクトフォルダーを開く"
-recent = "最近のプロジェクト"
+projects = "プロジェクト"
 chooser = "プロジェクトを開く"
 accept = "開く"
 signed-out = "サインイン済みのモデルがありません。"
@@ -23,6 +24,15 @@ waiting = "最初のフレームを待っています…"
 [ade.terminal]
 title = "端末"
 entering = "flake の開発シェルに入っています…"
+
+[ade.awake]
+why = "AI エージェントが作業中です"
+
+[ade.shelf]
+add = "プロジェクトを追加"
+new-thread = "新しいスレッド"
+new-window = "新しいウィンドウで開く"
+remove = "サイドバーから外す"
 
 [ade.sidebar]
 files = "ファイル"

@@ -1,20 +1,28 @@
-mod ade;
+mod agents;
+mod frame;
 mod hint;
 mod labels;
 mod notice;
+mod presence;
 mod project;
+mod roster;
 mod screen;
 mod settings;
 mod setup;
+mod vigil;
 mod welcome;
+mod workbench;
 
 use rikka_app::prelude::*;
 
-use crate::ade::Ade;
+use crate::frame::Doors;
+use crate::workbench::Workbench;
 
 rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
+    let doors = Doors::default();
+    let workbench = Shared::new(Workbench::load(doors.clone()));
     App::new("rikka-ade")
         .i18n(
             rikka_i18n::embedded!()
@@ -23,15 +31,6 @@ fn main() -> rikka_app::Result<()> {
                 .embedded(rikka_llm_settings::CATALOGS)
                 .embedded(rikka_usage_bar::CATALOGS),
         )
-        .windows(|_: LaunchRequest| window())
+        .on_activate(move |request: LaunchRequest| doors.arrive(&workbench, request))
         .run()
-}
-
-fn window() -> Window<Ade> {
-    Window::new(Ade::new, ade::view)
-        .title(tr!("ade.title"))
-        .size(1180.0, 780.0)
-        .min_size(880.0, 560.0)
-        .on_start(Ade::start)
-        .caption(ade::bar)
 }

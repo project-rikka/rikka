@@ -26,7 +26,7 @@ use strip::{PADDING, Strip, TabEntrance};
 use transfer::{Dragging, PendingDrag, Places, TransferPolicy};
 
 pub use transfer::Transfer;
-pub(crate) use transfer::{mime as group_mime, payload_handler};
+pub(crate) use transfer::payload_handler;
 
 const SEPARATOR_HEIGHT: f32 = 0.55;
 
@@ -189,10 +189,6 @@ impl Tabs {
         } else {
             ControlSize::default()
         })
-    }
-
-    fn mime(&self) -> Option<String> {
-        self.moving.group().map(transfer::mime)
     }
 
     fn slots(&self, state: &TabsState, drag_room: bool) -> usize {

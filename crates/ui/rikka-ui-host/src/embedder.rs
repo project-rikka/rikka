@@ -251,6 +251,35 @@ where
     }
 
     pub fn remove(&mut self, key: &K) -> Option<S> {
+        self.stop_painting(key);
+        let mut hosted = self.hosted.remove(key)?;
+        drop(hosted.surface.take());
+        if let Some(painter) = self.painter.as_mut() {
+            painter.retire(key);
+        }
+        Some(hosted.state)
+    }
+
+    pub fn release_surface(&mut self, key: &K) {
+        self.stop_painting(key);
+        let Some(entry) = self.hosted.get_mut(key) else {
+            return;
+        };
+        drop(entry.surface.take());
+        entry.waiting_on_surface.clear();
+        entry.drawable = false;
+        entry.built = false;
+        entry.awaiting = false;
+        entry.unshown = None;
+        entry.resting = None;
+        entry.scene.damage_all();
+        entry.resend = true;
+        if let Some(painter) = self.painter.as_mut() {
+            painter.retire(key);
+        }
+    }
+
+    fn stop_painting(&mut self, key: &K) {
         if let Some(painter) = self.painter.as_ref() {
             painter.stop(key);
         }
@@ -264,12 +293,6 @@ where
             self.took(done);
         }
         self.finished.retain(|(finished, _)| finished != key);
-        let mut hosted = self.hosted.remove(key)?;
-        drop(hosted.surface.take());
-        if let Some(painter) = self.painter.as_mut() {
-            painter.retire(key);
-        }
-        Some(hosted.state)
     }
 
     pub fn get(&self, key: &K) -> Option<&Hosted<S, W>> {

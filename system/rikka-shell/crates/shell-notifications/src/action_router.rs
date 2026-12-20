@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rikka_notifications::{CloseReason, Notification, Notifier, Posted};
-use rikka_seam::{Reply, SeamClient};
-use rikka_session::activation::{ActivationClient, ActivationToken};
+use rikka_seam::SeamClient;
+use rikka_session::activation::ActivationClient;
 
 use crate::action_request::ActionRequest;
 use crate::invoker::ActionInvoker;
@@ -85,7 +85,7 @@ impl ActionRouter {
             (self.notifier.clone(), self.invoker.clone(), key.to_owned());
         let spawned = std::thread::Builder::new()
             .name("rikka-shell-activation".to_owned())
-            .spawn(move || deliver(&notifier, &invoker, id, &owned, token(minting)));
+            .spawn(move || deliver(&notifier, &invoker, id, &owned, minting.wait(MINTING)));
         if let Err(error) = spawned {
             tracing::debug!("running action without activation token: {error}");
             deliver(&self.notifier, &self.invoker, id, key, None);
@@ -104,19 +104,4 @@ fn deliver(
     if let Some(reason) = invoker.finish(id) {
         notifier.close(id, reason);
     }
-}
-
-fn token(minting: Reply) -> Option<String> {
-    let Some(answer) = rikka_worker::block_on_timeout(minting, MINTING) else {
-        tracing::debug!("timed out waiting for activation token");
-        return None;
-    };
-    let minted = answer
-        .inspect_err(|error| tracing::debug!("failed to get activation token: {error}"))
-        .ok()?;
-    minted
-        .decode::<ActivationToken>()
-        .ok()
-        .map(|minted| minted.token)
-        .filter(|token| !token.is_empty())
 }

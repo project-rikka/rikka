@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use rikka_seam::{Reply, SeamClient, Version};
 use serde::{Deserialize, Serialize};
 
@@ -44,7 +46,27 @@ impl ActivationClient {
         PROTOCOL.call_with(&self.seam, MINT, &ActivationRequest::new(app_id))
     }
 
-    pub fn mint_unattributed(&self) -> Reply {
-        PROTOCOL.call_with(&self.seam, MINT, &ActivationRequest::default())
+    pub fn mint_unattributed(&self) -> Minting {
+        Minting(PROTOCOL.call_with(&self.seam, MINT, &ActivationRequest::default()))
+    }
+}
+
+#[derive(Debug)]
+#[must_use = "a minted token is useless unless waited for"]
+pub struct Minting(Reply);
+
+impl Minting {
+    pub fn wait(self, timeout: Duration) -> Option<String> {
+        let Some(answer) = rikka_worker::block_on_timeout(self.0, timeout) else {
+            tracing::debug!("timed out waiting for an activation token");
+            return None;
+        };
+        answer
+            .inspect_err(|error| tracing::debug!("failed to get an activation token: {error}"))
+            .ok()?
+            .decode::<ActivationToken>()
+            .ok()
+            .map(|minted| minted.token)
+            .filter(|token| !token.is_empty())
     }
 }

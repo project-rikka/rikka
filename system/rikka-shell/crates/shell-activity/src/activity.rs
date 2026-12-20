@@ -3,6 +3,7 @@ use std::time::Duration;
 use rikka_battery::{Charge, Warning};
 use rikka_mpris::Player;
 use rikka_privacy::{Sensor, User};
+use rikka_session::agents::Board;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Activity {
@@ -10,12 +11,14 @@ pub enum Activity {
     Media { player: Box<Player> },
     LowBattery { charge: f32, warning: Warning },
     Charging { charge: f32, left: Option<Duration> },
+    Agents { board: Board },
 }
 
 pub(super) fn current(
     privacy: &rikka_privacy::State,
     media: &rikka_mpris::State,
     battery: &rikka_battery::State,
+    agents: &Board,
 ) -> Vec<Activity> {
     let mut activities: Vec<Activity> = [Sensor::Screen, Sensor::Camera, Sensor::Microphone]
         .into_iter()
@@ -44,6 +47,11 @@ pub(super) fn current(
             }
             _ => {}
         }
+    }
+    if !agents.agents.is_empty() {
+        activities.push(Activity::Agents {
+            board: agents.clone(),
+        });
     }
     activities
 }

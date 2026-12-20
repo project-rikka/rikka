@@ -7,7 +7,7 @@ use rikka_ui::WindowChrome;
 use crate::sender::{Route, WindowAlive};
 use crate::tasks::{LoopProxy, WindowId};
 use crate::wayland::hosting::Windows;
-use crate::wayland::toplevel::{ParentToplevel, Toplevel, ToplevelConfig};
+use crate::wayland::toplevel::{Attributes, ParentToplevel, Toplevel, ToplevelConfig};
 use crate::wayland::window_state::{Parts, WindowState};
 use crate::window::{BuiltWindow, Opening, RequestedGeometry, WindowParent, set_chrome};
 
@@ -29,12 +29,14 @@ pub(crate) fn open(
         &windows.client.globals,
         id,
         &ToplevelConfig {
-            app_id: app_name,
-            title: look.title.as_str(),
-            min_size: look.min_size,
-            fixed: (!look.resizable).then_some(look.size),
-            maximized: look.maximized,
-            server_decorations: look.server_decorations,
+            attributes: Attributes {
+                app_id: app_name,
+                title: look.title.as_str(),
+                min_size: look.min_size,
+                fixed: (!look.resizable).then_some(look.size),
+                maximized: look.maximized,
+                server_decorations: look.server_decorations,
+            },
             expected_scale: windows.client.outputs.expected_scale(),
             parent: look
                 .parent
@@ -73,6 +75,7 @@ pub(crate) fn open(
     ui.set_viewport(requested.size, 1.0);
     let state = WindowState::new(Parts {
         id,
+        app_id: app_name.to_owned(),
         toplevel,
         alive,
         chrome,

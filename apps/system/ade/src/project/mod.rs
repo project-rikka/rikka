@@ -18,6 +18,7 @@ mod palette;
 mod places;
 mod runner;
 mod runners;
+mod shelf;
 mod sidebar;
 mod state;
 mod tab;
@@ -42,5 +43,5 @@ pub(crate) const ARRIVAL: Curve = Curve::Tween {
 
 pub(crate) use handle::ProjectHandle;
 pub(crate) use hub::{hub, titled};
-pub(crate) use state::Project;
+pub(crate) use state::{Project, glance};
 pub(crate) use view::{heading, place, view};

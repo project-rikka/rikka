@@ -4,11 +4,12 @@ name = "简体中文"
 
 [ade]
 title = "ADE"
+window-title = "{project} — ADE"
 
 [ade.welcome]
 open = "打开"
 hint = "打开项目文件夹"
-recent = "最近的项目"
+projects = "项目"
 chooser = "打开项目"
 accept = "打开"
 signed-out = "尚未登录任何模型。"
@@ -23,6 +24,15 @@ waiting = "正在等待第一帧…"
 [ade.terminal]
 title = "终端"
 entering = "正在进入 flake 的开发 shell…"
+
+[ade.awake]
+why = "AI 智能体正在工作"
+
+[ade.shelf]
+add = "添加项目"
+new-thread = "新建会话"
+new-window = "在新窗口中打开"
+remove = "从侧边栏移除"
 
 [ade.sidebar]
 files = "文件"

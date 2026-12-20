@@ -5,9 +5,21 @@
       "summary": "ADE",
       "keys": [
         {
-          "name": "recents",
+          "name": "projects",
           "default": [],
-          "summary": "Recently opened projects, newest first",
+          "summary": "Projects listed in the sidebar, newest added first",
+          "role": "state"
+        },
+        {
+          "name": "folded",
+          "default": [],
+          "summary": "Projects whose threads are folded away in the sidebar",
+          "role": "state"
+        },
+        {
+          "name": "last",
+          "default": "",
+          "summary": "The project shown when ADE last opened a window",
           "role": "state"
         }
       ]
@@ -2792,6 +2804,11 @@
           "name": "battery-percentage",
           "default": false,
           "summary": "Whether the taskbar shows the battery charge as a percentage"
+        },
+        {
+          "name": "awake-for-agents",
+          "default": true,
+          "summary": "Whether the computer stays awake while AI agents work, with the lid closed too; on battery only until the charge runs low"
         }
       ]
     },

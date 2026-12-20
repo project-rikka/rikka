@@ -1,5 +1,7 @@
 use zbus::{Connection, OwnedObjectPath};
 
+pub type Inhibitor = (String, String, String, String, u32, u32);
+
 #[zbus::proxy(
     interface = "org.freedesktop.login1.Manager",
     default_service = "org.freedesktop.login1",
@@ -24,6 +26,8 @@ pub trait Manager {
     fn can_hibernate(&self) -> zbus::Result<String>;
 
     fn inhibit(&self, what: &str, who: &str, why: &str, mode: &str) -> zbus::Result<zbus::OwnedFd>;
+
+    fn list_inhibitors(&self) -> zbus::Result<Vec<Inhibitor>>;
 }
 
 #[zbus::proxy(

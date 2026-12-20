@@ -4,12 +4,12 @@ use rikka_app::prelude::*;
 use rikka_llm::{ModelInfo, Trouble};
 use rikka_widgets::row;
 
-use crate::ade::Ade;
 use crate::project::chat::AdeChat;
 use crate::project::machine::{self, Machine};
 use crate::project::runner::Runner;
 use crate::project::terminal::{self, Terminal};
 use crate::project::worktree;
+use crate::workbench::Workbench;
 
 const MODELS: f32 = 260.0;
 const WORKTREE: &str = "ade-composer-worktree";
@@ -42,17 +42,19 @@ pub(super) fn view(composing: Composing<'_>) -> impl View {
     let screen = composing
         .machine
         .and_then(|machine| machine::view(machine, composing.folded, !composing.answering));
-    let mut composer =
-        Composer::<AdeChat>::new(composing.draft, component(|ade: &Ade| ade, controls))
-            .thread(composing.thread)
-            .attached(composing.attached)
-            .model(composing.model)
-            .asking(composing.asking)
-            .offering(composing.offering)
-            .error(composing.error_message)
-            .jobs(composing.jobs, composing.watching)
-            .waiting(composing.waiting)
-            .panels(composing.panels);
+    let mut composer = Composer::<AdeChat>::new(
+        composing.draft,
+        component(|workbench: &Workbench| workbench, controls),
+    )
+    .thread(composing.thread)
+    .attached(composing.attached)
+    .model(composing.model)
+    .asking(composing.asking)
+    .offering(composing.offering)
+    .error(composing.error_message)
+    .jobs(composing.jobs, composing.watching)
+    .waiting(composing.waiting)
+    .panels(composing.panels);
     if let Some(screen) = screen {
         composer = composer.screen(screen, !composing.folded);
     }
@@ -66,8 +68,8 @@ pub(super) fn view(composing: Composing<'_>) -> impl View {
     composer.view()
 }
 
-fn controls(ade: &Ade) -> Element {
-    let (Some(project), setup) = (ade.project(), ade.setup()) else {
+fn controls(workbench: &Workbench) -> Element {
+    let (Some(project), setup) = (workbench.here(), workbench.setup()) else {
         return Element::empty();
     };
     let selection = project.thread().and_then(Thread::selection);

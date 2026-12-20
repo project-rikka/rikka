@@ -28,7 +28,12 @@ impl PowerSaving {
 impl Feature for PowerSaving {
     fn install(self, shell: Shell) -> Shell {
         let shell = shell.settings(schema());
-        watch::watch(self.daemons.battery(), &self.profiles, shell.seam());
+        watch::watch(
+            self.daemons.battery(),
+            &self.profiles,
+            self.daemons.power(),
+            shell.seam(),
+        );
         let idles = [shell.idle(), shell.idle(), shell.idle()];
         let policy = Policy::new(idles.clone(), self.daemons, self.profiles);
         let (shell, held) = shell.hold(policy);

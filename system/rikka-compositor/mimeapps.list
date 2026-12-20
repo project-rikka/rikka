@@ -95,10 +95,12 @@ text/html=rikka-browser.desktop
 application/xhtml+xml=rikka-browser.desktop
 x-scheme-handler/http=rikka-browser.desktop
 x-scheme-handler/https=rikka-browser.desktop
+inode/directory=rikka-files.desktop
 
 # Everything an application can open, by default or not: what a person is
 # offered under "open with".
 [Added Associations]
+inode/directory=rikka-files.desktop;rikka-ade.desktop;
 text/html=rikka-browser.desktop;rikka-viewer.desktop;
 application/xhtml+xml=rikka-browser.desktop
 x-scheme-handler/http=rikka-browser.desktop

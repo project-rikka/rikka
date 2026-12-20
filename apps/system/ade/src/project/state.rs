@@ -5,6 +5,7 @@ mod conversing;
 mod mcp;
 mod offers;
 mod palette;
+mod sleeping;
 mod waiting;
 mod worktrees;
 
@@ -26,6 +27,7 @@ use rikka_llm_accounts::Selection;
 use rikka_terminal::Report;
 use rikka_ui::search::Action;
 
+use crate::agents::Agents;
 use crate::project::act::given_with_setup;
 use crate::project::file::Viewer;
 use crate::project::git::Git;
@@ -41,7 +43,9 @@ use crate::project::threads::Threads;
 use crate::project::tool_call::ToolCallLabels;
 use crate::project::workspace::Workspace;
 use crate::project::worktree::{Making, canonical_path};
+use crate::roster::Roster;
 use crate::setup::Setup;
+use crate::workbench::ProjectId;
 
 const THREADS: &str = "rikka-ade/projects";
 
@@ -62,6 +66,16 @@ struct Offered {
 
 #[derive(State)]
 pub(crate) struct Project {
+    #[untracked]
+    id: ProjectId,
+    #[untracked]
+    reported: Agents,
+    #[untracked]
+    asleep: bool,
+    #[untracked]
+    slept: BTreeSet<String>,
+    #[untracked]
+    cut_short: BTreeSet<String>,
     #[untracked]
     root: PathBuf,
     #[untracked]
@@ -114,8 +128,18 @@ pub(crate) struct Project {
 }
 
 impl Project {
-    pub(crate) fn open(root: PathBuf, setup: &Setup, handle: &ProjectHandle) -> Project {
-        let mut project = Project {
+    pub(crate) fn new(
+        id: ProjectId,
+        root: PathBuf,
+        setup: &Setup,
+        handle: &ProjectHandle,
+    ) -> Project {
+        Project {
+            id,
+            reported: Agents::default(),
+            asleep: false,
+            slept: BTreeSet::new(),
+            cut_short: BTreeSet::new(),
             workspaces: Tracked::default(),
             runners: Runners::default(),
             hub: crate::project::hub(Some(&root)),
@@ -147,14 +171,19 @@ impl Project {
             error_message: Tracked::new(None),
             minute: Tracked::new(0),
             here: canonical_path(&root),
-            root: root.clone(),
-        };
+            root,
+        }
+    }
 
-        project.follow_servers();
-        project.enter(root.clone(), setup);
-        recall(root);
+    pub(crate) fn start(&mut self, setup: &Setup) {
+        self.follow_servers();
+        self.enter(self.root.clone(), setup);
+        recall(self.root.clone());
         every_keyed(AGE, MINUTE, |project: &mut Project| project.aged());
-        project
+    }
+
+    pub(crate) fn listed(&self) -> Vec<Summary> {
+        self.threads.listed().to_vec()
     }
 
     fn aged(&mut self) {
@@ -192,6 +221,17 @@ impl Project {
         if !amending {
             transcript.stop_amending();
         }
+        self.report();
+    }
+
+    fn report(&mut self) {
+        let agents = self.agents();
+        if agents == self.reported {
+            return;
+        }
+        self.reported = agents.clone();
+        let id = self.id;
+        act_unscoped(move |roster: &mut Roster| roster.agents_moved(id, agents.clone()));
     }
 
     pub(crate) fn workspace(&mut self, root: &Path) -> Option<&mut Workspace> {
@@ -207,12 +247,12 @@ impl Project {
         self.tab.set(tab);
     }
 
-    pub(super) fn begin(&mut self, setup: &Setup) {
+    pub(crate) fn begin(&mut self, setup: &Setup) {
         self.error_message.set(None);
         self.show(String::new(), setup);
     }
 
-    pub(super) fn choose(&mut self, id: String, setup: &Setup) {
+    pub(crate) fn choose(&mut self, id: String, setup: &Setup) {
         self.error_message.set(None);
         self.show(id, setup);
     }
@@ -403,6 +443,18 @@ impl Project {
         }
     }
 }
+pub(crate) fn glance(project: &Path) -> Vec<Summary> {
+    match kept_in(project)
+        .and_then(|folder| Store::open(&folder).map_err(|error| error.to_string()))
+    {
+        Ok(store) => store.summaries(),
+        Err(reason) => {
+            tracing::warn!(%reason, project = %project.display(), "failed to list threads");
+            Vec::new()
+        }
+    }
+}
+
 fn read_thread(store: &Store, id: &str) -> Result<Box<Thread>, String> {
     store
         .read(id)

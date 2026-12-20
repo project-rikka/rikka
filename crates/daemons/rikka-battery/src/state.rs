@@ -5,7 +5,7 @@ use futures_util::{Stream, StreamExt};
 use crate::device::{Device, DeviceId};
 use crate::history::Sample;
 use crate::pack::Pack;
-use crate::reading::Reading;
+use crate::reading::{Reading, Warning};
 use crate::session::{Request, Upower};
 use rikka_bus::{Apply, Monitor, Refused, Refusing, Service};
 
@@ -22,6 +22,16 @@ pub struct State {
     pub packs: Vec<Pack>,
     pub history: Vec<Sample>,
     pub error: Option<Refused<Action>>,
+}
+
+impl State {
+    #[must_use]
+    pub fn runs_low(&self) -> bool {
+        self.on_battery
+            && self
+                .main
+                .is_some_and(|reading| reading.warning >= Warning::Low)
+    }
 }
 
 #[derive(Clone, Debug)]

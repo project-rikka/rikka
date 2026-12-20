@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use rikka_battery::Warning;
 use rikka_power::Action;
 use rikka_power_profiles::{PowerProfiles, Profile};
 use rikka_session::display_power;
@@ -42,6 +41,8 @@ pub(super) struct Policy {
     on_battery: bool,
     undimmed: Option<(String, f32)>,
     saver_replaced: Option<Profile>,
+    drowsy: bool,
+    held_awake: bool,
     timers: Timers,
     daemons: Daemons,
     profiles: PowerProfiles,
@@ -66,6 +67,8 @@ impl Policy {
             on_battery: false,
             undimmed: None,
             saver_replaced: None,
+            drowsy: false,
+            held_awake: false,
             timers: Timers {
                 dim,
                 screen_off,
@@ -105,11 +108,12 @@ impl Policy {
         if moved {
             self.arm();
         }
-        let low = state.on_battery
-            && state
-                .main
-                .is_some_and(|reading| reading.warning >= Warning::Low);
-        self.save_power(low);
+        self.save_power(state.runs_low());
+        let held_awake = self.daemons.power().state().idle_held();
+        let released = std::mem::replace(&mut self.held_awake, held_awake) && !held_awake;
+        if self.drowsy && released {
+            self.suspend();
+        }
     }
 
     fn save_power(&mut self, low: bool) {
@@ -173,12 +177,17 @@ impl Policy {
         }
     }
 
-    fn suspend(&self) {
+    fn suspend(&mut self) {
+        self.drowsy = true;
         let power = self.daemons.power();
         if power.state().capabilities.allows(Action::Suspend) {
-            tracing::info!("idle; suspending");
-            power.ask(Action::Suspend);
+            tracing::info!("idle; suspending unless something keeps the computer awake");
+            power.suspend_unheld();
         }
+    }
+
+    fn wake(&mut self) {
+        self.drowsy = false;
     }
 }
 
@@ -187,5 +196,6 @@ pub(super) fn listen(idles: &[Idle; 3], held: Slot<Policy>) {
     dim.on_idle(move |host| host.get_mut(held).dim());
     dim.on_resume(move |host| host.get_mut(held).undim());
     screen_off.on_idle(|host| display_power::sleep(host.seam()));
-    suspend.on_idle(move |host| host.get(held).suspend());
+    suspend.on_idle(move |host| host.get_mut(held).suspend());
+    suspend.on_resume(move |host| host.get_mut(held).wake());
 }

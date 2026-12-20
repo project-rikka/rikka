@@ -23,25 +23,33 @@ const LOGIND_LOCK_TIMEOUT: Duration = Duration::from_secs(1);
 pub(crate) struct Locking {
     awaiting: Option<LockId>,
     shown: Vec<OutputId>,
-    logind_request: Option<Instant>,
+    locker_asked: Option<Instant>,
 }
 
 impl LockCtx<'_> {
+    pub(crate) fn lid_closed(&mut self) {
+        self.want_locker("the lid closed");
+    }
+
     fn logind_lock(&mut self) {
-        if self.windows.desktop.locked() || self.locking.logind_request.is_some() {
+        self.want_locker("logind asked");
+    }
+
+    fn want_locker(&mut self, cause: &str) {
+        if self.windows.desktop.locked() || self.locking.locker_asked.is_some() {
             return;
         }
-        tracing::info!("logind requested lock");
+        tracing::info!("locking: {cause}");
         let requested_at = Instant::now();
-        self.locking.logind_request = Some(requested_at);
+        self.locking.locker_asked = Some(requested_at);
         self.session.guarded.request_locker();
         self.core
             .reactor
             .after(LOGIND_LOCK_TIMEOUT, move |compositor: &mut Compositor| {
-                if compositor.locking.logind_request != Some(requested_at) {
+                if compositor.locking.locker_asked != Some(requested_at) {
                     return;
                 }
-                tracing::warn!("no screen locker responded to logind; sealing session");
+                tracing::warn!("no screen locker responded; sealing session");
                 lock_ctx!(compositor).set_session_locked();
                 session_ctx!(compositor).await_locker(LOCKER_TIMEOUT);
             });
@@ -122,7 +130,7 @@ impl LockCtx<'_> {
     }
 
     fn logind_unlock(&mut self) {
-        self.locking.logind_request = None;
+        self.locking.locker_asked = None;
         if !self.windows.desktop.locked() {
             return;
         }

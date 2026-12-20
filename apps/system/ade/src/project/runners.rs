@@ -43,6 +43,13 @@ impl Runners {
         released
     }
 
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &Runner)> {
+        self.roster.read();
+        self.runners
+            .iter()
+            .map(|(thread, runner)| (thread.as_str(), runner))
+    }
+
     pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Runner> {
         self.runners.values_mut()
     }

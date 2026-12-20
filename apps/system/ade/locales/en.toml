@@ -4,11 +4,12 @@ name = "English"
 
 [ade]
 title = "ADE"
+window-title = "{project} — ADE"
 
 [ade.welcome]
 open = "Open"
 hint = "Open a project folder"
-recent = "Recent"
+projects = "Projects"
 chooser = "Open a project"
 accept = "Open"
 signed-out = "No model is signed in."
@@ -23,6 +24,15 @@ waiting = "Waiting for the first frame…"
 [ade.terminal]
 title = "Terminal"
 entering = "Entering the flake's dev shell…"
+
+[ade.awake]
+why = "AI agents are working"
+
+[ade.shelf]
+add = "Add a project"
+new-thread = "New thread"
+new-window = "Open in a new window"
+remove = "Remove from the sidebar"
 
 [ade.sidebar]
 files = "Files"

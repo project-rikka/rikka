@@ -11,7 +11,7 @@ const COLUMNS: usize = 2;
 pub(crate) fn view(centre: &Centre) -> impl View {
     let readings = Readings::from_daemons(centre.daemons());
     column! {
-        header::view(&readings);
+        header::view(centre, &readings);
         grid_of(COLUMNS, tiles(centre, &readings))
             .gap(Space::SNUG)
             .fill_width();

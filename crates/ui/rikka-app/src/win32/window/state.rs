@@ -8,8 +8,8 @@ use rikka_ui::{Command, Handler, Ui, WindowChrome, WindowRef, WindowRequest, req
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, IsIconic, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow,
-    SetWindowTextW,
+    GetClientRect, IsIconic, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
+    SetForegroundWindow, SetWindowTextW,
 };
 use windows::core::HSTRING;
 
@@ -114,6 +114,7 @@ pub(crate) struct WindowState {
     shown: bool,
     painted: bool,
     withheld: bool,
+    hidden: bool,
     look: Option<Look>,
     locked: Option<PointerLock>,
     grab: Option<KeyboardGrab>,
@@ -173,6 +174,7 @@ impl WindowState {
             focused: false,
             shown,
             painted: false,
+            hidden: false,
             withheld: false,
             look: None,
             locked: None,
@@ -222,7 +224,18 @@ impl WindowState {
     }
 
     pub(crate) fn is_drawable(&self) -> bool {
-        self.measured.is_some() && !self.minimized && !self.withheld
+        self.measured.is_some() && !self.minimized && !self.withheld && !self.hidden
+    }
+
+    pub(crate) fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    pub(crate) fn reveal(&mut self) {
+        if std::mem::take(&mut self.hidden) {
+            placement::show(self.hwnd(), SW_SHOW);
+        }
+        bring_forward(self.hwnd());
     }
 
     pub(crate) fn withhold(&mut self, withheld: bool) {
@@ -427,8 +440,12 @@ impl WindowState {
                 let on = self.fullscreen.is_none();
                 self.set_fullscreen(on);
             }
-            WindowRequest::Activate(_) => bring_forward(window),
+            WindowRequest::Activate(_) => self.reveal(),
             WindowRequest::Raise(target) => self.raising.push(target),
+            WindowRequest::Hide => {
+                self.hidden = true;
+                placement::show(window, SW_HIDE);
+            }
             WindowRequest::AskToClose | WindowRequest::Close => {}
         }
     }

@@ -20,13 +20,17 @@ pub(crate) enum ParentToplevel<'a> {
     Exported(&'a str),
 }
 
-pub(crate) struct ToplevelConfig<'a> {
+pub(crate) struct Attributes<'a> {
     pub(crate) app_id: &'a str,
     pub(crate) title: &'a str,
     pub(crate) min_size: Option<Size>,
     pub(crate) fixed: Option<Size>,
     pub(crate) maximized: bool,
     pub(crate) server_decorations: bool,
+}
+
+pub(crate) struct ToplevelConfig<'a> {
+    pub(crate) attributes: Attributes<'a>,
     pub(crate) expected_scale: Option<f64>,
     pub(crate) parent: Option<ParentToplevel<'a>>,
     pub(crate) modal: bool,
@@ -38,6 +42,7 @@ pub(crate) struct Toplevel {
     toplevel: XdgToplevel,
     decoration: Option<ZxdgToplevelDecorationV1>,
     dialog: Option<XdgDialogV1>,
+    parent: Option<XdgToplevel>,
     imported: Option<ZxdgImportedV2>,
     exported: Option<ZxdgExportedV2>,
     border: Option<Border>,
@@ -50,32 +55,20 @@ impl Toplevel {
         let surface = globals.compositor.create_surface().with_key(id);
         let xdg = globals.wm_base.get_xdg_surface(&surface).with_key(id);
         let toplevel = xdg.get_toplevel().with_key(id);
-        toplevel.set_app_id(config.app_id);
-        toplevel.set_title(config.title);
-        if let Some(min) = config.fixed.or(config.min_size) {
-            toplevel.set_min_size(whole(min.width), whole(min.height));
-        }
-        if let Some(fixed) = config.fixed {
-            toplevel.set_max_size(whole(fixed.width), whole(fixed.height));
-        }
-        if config.maximized {
-            toplevel.set_maximized();
-        }
-        let decoration = globals.decorations.as_ref().map(|manager| {
-            let decoration = manager.get_toplevel_decoration(&toplevel).with_key(id);
-            decoration.set_mode(match config.server_decorations {
-                true => Mode::ServerSide,
-                false => Mode::ClientSide,
-            });
-            decoration
-        });
-        let imported = match config.parent {
+        let decoration = globals
+            .decorations
+            .as_ref()
+            .map(|manager| manager.get_toplevel_decoration(&toplevel).with_key(id));
+        describe(&toplevel, decoration.as_ref(), &config.attributes);
+        let (parent, imported) = match config.parent {
             Some(ParentToplevel::Ours(parent)) => {
                 toplevel.set_parent(Some(parent));
-                None
+                (Some(parent.clone()), None)
             }
-            Some(ParentToplevel::Exported(handle)) => import_parent(globals, id, handle, &surface),
-            None => None,
+            Some(ParentToplevel::Exported(handle)) => {
+                (None, import_parent(globals, id, handle, &surface))
+            }
+            None => (None, None),
         };
         let dialog = match (config.modal, globals.dialogs.as_ref()) {
             (true, Some(dialogs)) => {
@@ -108,12 +101,34 @@ impl Toplevel {
             toplevel,
             decoration,
             dialog,
+            parent,
             imported,
             exported,
             border,
             scaling,
             placed: None,
         }
+    }
+
+    pub(crate) fn unmap(&mut self) {
+        self.surround(None);
+        self.surface.attach(None, 0, 0);
+        self.surface.commit();
+        self.placed = None;
+    }
+
+    pub(crate) fn remap(&self, attributes: &Attributes<'_>) {
+        describe(&self.toplevel, self.decoration.as_ref(), attributes);
+        if let Some(parent) = &self.parent {
+            self.toplevel.set_parent(Some(parent));
+        }
+        if let Some(imported) = &self.imported {
+            imported.set_parent_of(&self.surface);
+        }
+        if let Some(dialog) = &self.dialog {
+            dialog.set_modal();
+        }
+        self.surface.commit();
     }
 
     pub(crate) fn surface(&self) -> &WlSurface {
@@ -252,6 +267,30 @@ impl std::fmt::Debug for Toplevel {
         f.debug_struct("Toplevel")
             .field("surface", &self.surface.id())
             .finish_non_exhaustive()
+    }
+}
+
+fn describe(
+    toplevel: &XdgToplevel,
+    decoration: Option<&ZxdgToplevelDecorationV1>,
+    attributes: &Attributes<'_>,
+) {
+    toplevel.set_app_id(attributes.app_id);
+    toplevel.set_title(attributes.title);
+    if let Some(min) = attributes.fixed.or(attributes.min_size) {
+        toplevel.set_min_size(whole(min.width), whole(min.height));
+    }
+    if let Some(fixed) = attributes.fixed {
+        toplevel.set_max_size(whole(fixed.width), whole(fixed.height));
+    }
+    if attributes.maximized {
+        toplevel.set_maximized();
+    }
+    if let Some(decoration) = decoration {
+        decoration.set_mode(match attributes.server_decorations {
+            true => Mode::ServerSide,
+            false => Mode::ClientSide,
+        });
     }
 }
 

@@ -8,7 +8,7 @@ use rikka_ui::{
 
 use crate::navigation::panes::highlight::highlight;
 use crate::navigation::panes::{DropTarget, landing_at};
-use crate::navigation::tabs;
+use crate::navigation::tabs::{self, Transfer};
 
 #[must_use]
 #[derive(Widget)]
@@ -37,9 +37,9 @@ impl Pane {
         self
     }
 
-    fn mime(&self, offer: &DragOffer) -> Option<String> {
+    fn accepts(&self, offer: &DragOffer) -> Option<Accept> {
         let (group, _) = self.accepts.as_ref()?;
-        Some(tabs::group_mime(group)).filter(|mime| offer.offers(mime))
+        Transfer::accepts(group, offer)
     }
 }
 
@@ -77,7 +77,7 @@ impl Widget for Pane {
     fn event(&self, state: &mut PaneState, event: &Event, ctx: &mut EventCtx<'_>) {
         match event {
             Event::DragMoved { position, offer } => {
-                let Some(mime) = self.mime(offer) else {
+                let Some(accept) = self.accepts(offer) else {
                     return;
                 };
                 let landing = landing_at(ctx.bounds(), *position);
@@ -85,7 +85,7 @@ impl Widget for Pane {
                     state.landing = Some(landing);
                     ctx.request_paint();
                 }
-                ctx.accept_drag(Accept::moving(mime));
+                ctx.accept_drag(accept);
                 ctx.set_handled();
             }
             Event::DragLeft => {
@@ -96,7 +96,7 @@ impl Widget for Pane {
             Event::DragDropped {
                 position, offer, ..
             } => {
-                if self.mime(offer).is_none() {
+                if self.accepts(offer).is_none() {
                     return;
                 }
                 let landing = landing_at(ctx.bounds(), *position);

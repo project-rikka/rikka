@@ -210,6 +210,17 @@ impl<S: State> Window<S> {
         self
     }
 
+    #[cfg_attr(windows, expect(unused_mut, reason = "Win32 raises without tokens"))]
+    pub fn activation_token(mut self, token: Option<String>) -> Self {
+        #[cfg(unix)]
+        {
+            self.look.token = token;
+        }
+        #[cfg(windows)]
+        drop(token);
+        self
+    }
+
     pub fn on_start<M>(mut self, start: impl IntoHandler<(), (), M>) -> Self {
         self.start = Some(start.into_handler());
         self

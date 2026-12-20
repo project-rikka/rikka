@@ -2,12 +2,12 @@ use rikka_theme::Theme;
 use rikka_types::{Point, Rect, Size};
 use rikka_ui::{
     Accept, DragActions, DragEnd, DragIcon, DragOffer, DragStart, DragWindow, EventCtx, Handler,
-    Offer, View, has_drag_payload,
+    View, has_drag_payload,
 };
 
 use crate::control::ControlSize;
 use crate::navigation::tabs::strip::PADDING;
-use crate::navigation::tabs::transfer::{self, Dragging, PendingDrag};
+use crate::navigation::tabs::transfer::{self, Dragging, PendingDrag, Transfer};
 use crate::navigation::tabs::{Tab, Tabs, TabsState, tabs};
 
 impl Tabs {
@@ -21,7 +21,7 @@ impl Tabs {
     ) {
         state.armed = None;
         ctx.release_pointer();
-        let (Some(mime), Some(tab)) = (self.mime(), self.tabs.get(armed.index)) else {
+        let (Some(group), Some(tab)) = (self.moving.group(), self.tabs.get(armed.index)) else {
             return;
         };
         let strip = self.strip(state, bounds, state.scroll.rendered());
@@ -33,9 +33,8 @@ impl Tabs {
             position,
             ctx.theme().clone(),
         );
-        let offer = Offer::new().with(mime, tab.label.as_str().as_bytes().to_vec());
         ctx.start_drag(
-            DragStart::new(offer, icon)
+            DragStart::new(Transfer::offer(group, tab.label.as_str()), icon)
                 .actions(DragActions::MOVE)
                 .moves_windows(true),
         );
@@ -61,11 +60,11 @@ impl Tabs {
         bounds: Rect,
         position: Point,
         offer: &DragOffer,
-    ) -> Option<(String, usize)> {
-        let mime = self.mime().filter(|mime| offer.offers(mime))?;
+    ) -> Option<(Accept, usize)> {
+        let accept = Transfer::accepts(self.moving.group()?, offer)?;
         let slots = self.slots(state, true);
         let strip = self.laid_out(state, bounds, state.scroll.rendered(), slots);
-        Some((mime, transfer::landing_at(&strip, position, slots)))
+        Some((accept, transfer::landing_at(&strip, position, slots)))
     }
 
     pub(super) fn drag_over(
@@ -76,14 +75,14 @@ impl Tabs {
         position: Point,
         offer: &DragOffer,
     ) {
-        let Some((mime, at)) = self.landing_for(state, bounds, position, offer) else {
+        let Some((accept, at)) = self.landing_for(state, bounds, position, offer) else {
             return;
         };
         if state.landing != Some(at) {
             state.landing = Some(at);
             ctx.request_paint();
         }
-        ctx.accept_drag(Accept::moving(mime));
+        ctx.accept_drag(accept);
         ctx.set_handled();
     }
 
