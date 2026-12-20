@@ -82,7 +82,17 @@ impl Editor {
                 skip_view();
             },
         );
+        stream(self.shared.answers(), |editor: &mut Editor, ()| {
+            editor.answered();
+        });
         self.wear();
+        self.answered();
+    }
+
+    fn answered(&mut self) {
+        if let Some(widget) = self.shared.take_answer() {
+            self.select(Some(widget));
+        }
     }
 
     fn frame(&mut self) {
@@ -336,10 +346,12 @@ impl Editor {
             self.editing().clone(),
             self.editing().clone(),
         );
+        let asking = self.shared.clone();
         Restyle::new(
             move |content: Content| changing.restyle(widget, content),
             move |content: Content| tuning.tune(widget, content),
             move || settling.settle(),
+            move |dialog| asking.ask(widget, dialog),
         )
     }
 

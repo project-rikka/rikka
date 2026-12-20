@@ -1,10 +1,13 @@
 use ash::vk;
 use rustc_hash::FxHashMap;
 
+use crate::core::device::RenderDevice;
 use crate::core::instance::VulkanInstance;
 use crate::texture::packed::{COLOR_FORMATS, fourcc};
 
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
+
+pub const DRM_FORMAT_MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DrmFormat {
@@ -83,6 +86,15 @@ pub(crate) struct PlanarLayout {
 pub(crate) struct TextureFormat {
     pub image: vk::Format,
     pub layout: TextureLayout,
+}
+
+impl TextureFormat {
+    pub(crate) fn first_plane(&self) -> vk::Format {
+        match self.layout {
+            TextureLayout::Color { .. } => self.image,
+            TextureLayout::Planar(planar) => planar.views[0],
+        }
+    }
 }
 
 const fn planar(
@@ -198,13 +210,10 @@ pub(crate) fn texture_format(code: u32) -> Option<TextureFormat> {
         .map(|(_, image, layout)| TextureFormat { image, layout })
 }
 
-pub fn query_render_formats(
-    instance: &VulkanInstance,
-    physical: vk::PhysicalDevice,
-) -> Vec<DrmFormat> {
+pub(crate) fn query_render_formats(device: &RenderDevice) -> Vec<DrmFormat> {
     query_formats(
-        instance,
-        physical,
+        device.instance(),
+        device.physical(),
         RENDER_USE,
         FORMATS
             .iter()
@@ -213,14 +222,11 @@ pub fn query_render_formats(
     )
 }
 
-pub fn query_export_formats(
-    instance: &VulkanInstance,
-    physical: vk::PhysicalDevice,
-) -> Vec<DrmFormat> {
+pub(crate) fn query_export_formats(device: &RenderDevice) -> Vec<DrmFormat> {
     let mut formats = Vec::new();
     for (fourcc, format) in FORMATS.into_iter().chain(DEEP_FORMATS) {
         formats.extend(
-            exportable_modifiers(instance, physical, format, RENDER_USE)
+            exportable_modifiers(device.instance(), device.physical(), format, RENDER_USE)
                 .into_iter()
                 .map(|modifier| DrmFormat { fourcc, modifier }),
         );
@@ -228,16 +234,22 @@ pub fn query_export_formats(
     formats
 }
 
-pub fn query_texture_formats(
-    instance: &VulkanInstance,
-    physical: vk::PhysicalDevice,
-) -> Vec<DrmFormat> {
-    query_formats(
-        instance,
-        physical,
+pub(crate) fn query_texture_formats(device: &RenderDevice) -> Vec<DrmFormat> {
+    let mut formats = query_formats(
+        device.instance(),
+        device.physical(),
         SAMPLE_USE,
         texture_formats().map(|(fourcc, format, layout)| (fourcc, format, layout.views())),
-    )
+    );
+    if device.implicit_modifiers().is_some() {
+        let mut implicit: Vec<u32> = formats.iter().map(|format| format.fourcc).collect();
+        implicit.dedup();
+        formats.extend(implicit.into_iter().map(|fourcc| DrmFormat {
+            fourcc,
+            modifier: DRM_FORMAT_MOD_INVALID,
+        }));
+    }
+    formats
 }
 
 fn query_formats<'a>(

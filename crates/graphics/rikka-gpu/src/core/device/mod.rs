@@ -68,6 +68,7 @@ pub enum QueueRole {
 pub(crate) struct Interop {
     pub(crate) dmabuf: Option<DmabufDevice>,
     pub(crate) drm_nodes: Option<DrmNodeIds>,
+    pub(crate) implicit: std::sync::OnceLock<Option<rikka_implicit_modifier::Resolver>>,
 }
 
 #[cfg(windows)]
@@ -233,6 +234,24 @@ impl RenderDevice {
     #[cfg(unix)]
     pub fn drm_nodes(&self) -> Option<DrmNodeIds> {
         self.interop.drm_nodes
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn implicit_modifiers(&self) -> Option<&rikka_implicit_modifier::Resolver> {
+        self.interop.dmabuf.as_ref()?;
+        self.interop
+            .implicit
+            .get_or_init(|| {
+                let (major, minor) = self.interop.drm_nodes?.render?;
+                let node = crate::drm::device_node(major, minor)?;
+                rikka_implicit_modifier::Resolver::open(&node)
+                    .inspect_err(|error| {
+                        tracing::info!("implicit dmabuf modifiers unavailable: {error}");
+                    })
+                    .ok()
+                    .flatten()
+            })
+            .as_ref()
     }
 
     #[cfg(windows)]

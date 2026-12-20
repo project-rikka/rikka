@@ -5,6 +5,8 @@ use zbus::{ObjectPath, Variant};
 pub(crate) const SERVICE: &str = "org.bluez";
 pub(crate) const ROOT: &str = "/";
 
+pub(crate) const AGENT_MANAGER: &str = "org.bluez.AgentManager1";
+pub(crate) const AGENT_MANAGER_PATH: &str = "/org/bluez";
 pub(crate) const ADAPTER: &str = "org.bluez.Adapter1";
 pub(crate) const DEVICE: &str = "org.bluez.Device1";
 pub(crate) const BATTERY: &str = "org.bluez.Battery1";

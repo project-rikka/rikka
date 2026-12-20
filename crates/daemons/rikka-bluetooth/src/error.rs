@@ -8,6 +8,8 @@ pub(crate) enum Error {
     Rejected,
     #[error("pairing timed out on the remote device")]
     TimedOut,
+    #[error("operation already in progress")]
+    InProgress,
 }
 
 rikka_bus::daemon_error!(Error, Daemon::Bluez, names = named);
@@ -21,6 +23,7 @@ fn named(name: &str, detail: String) -> Error {
         "org.bluez.Error.AuthenticationTimeout" | "org.bluez.Error.ConnectionAttemptFailed" => {
             Error::TimedOut
         }
+        "org.bluez.Error.InProgress" => Error::InProgress,
         "org.bluez.Error.DoesNotExist" => Error::gone(),
         "org.bluez.Error.NotAuthorized" => Error::unauthorized(detail),
         _ => Error::from_standard_error_name(name, detail),

@@ -1,4 +1,5 @@
 mod act;
+mod discovery;
 mod proxies;
 mod read;
 
@@ -8,9 +9,11 @@ use zbus::Connection;
 use zbus::ObjectPath;
 use zbus::connection::Builder;
 
+use crate::adapter::AdapterId;
 use crate::agent::{self, Agent, Prompts};
 use crate::event::Event;
-use crate::request::Request;
+use crate::request::{Action, Request};
+use crate::session::discovery::{Discovery, Step};
 use crate::session::proxies::AgentManagerProxy;
 use crate::state::State;
 use rikka_bus::{EventSink, Handler, ManagedObjects, Notifier, ObjectChanges, StartError, Watch};
@@ -29,6 +32,10 @@ pub(crate) struct Kit {
 pub(crate) struct Bluez {
     connection: Connection,
     objects: ManagedObjects,
+    owner: Option<String>,
+    discovery: Discovery,
+    agency: Agency,
+    agent_offered: bool,
     prompts: Arc<Prompts>,
     _watch: Watch,
 }
@@ -57,40 +64,54 @@ impl Handler for Bluez {
         )?;
         let objects = ManagedObjects::read(&connection, proxies::SERVICE, proxies::ROOT)?;
         report.emit(Event::Changed(Box::new(read::snapshot(&objects))));
-
-        if kit.agency == Agency::Answers
-            && let Err(error) = register(&connection)
-        {
-            tracing::warn!("failed to register BlueZ agent: {error}");
-        }
-
-        Ok(Bluez {
+        let mut bluez = Bluez {
             connection,
+            owner: objects.owner().map(str::to_owned),
             objects,
+            discovery: Discovery::default(),
+            agency: kit.agency,
+            agent_offered: false,
             prompts: kit.prompts,
             _watch: watch,
-        })
+        };
+        bluez.offer_agent();
+        Ok(bluez)
     }
 
     fn handle_request(&mut self, request: Request, report: &EventSink<Event>) {
-        if request.is_slow() {
-            self.wait_on(request, report);
-            return;
+        match request {
+            Request::Scan(adapter, on) => self.discover(adapter, on, report),
+            request if request.is_slow() => self.wait_on(request, report),
+            request => {
+                let (action, device) = (request.action(), request.device().cloned());
+                let error = act::perform(&self.connection, request)
+                    .err()
+                    .map(|error| error.to_string());
+                report.emit(Event::Answered {
+                    action,
+                    device,
+                    error,
+                });
+            }
         }
-        let (action, device) = (request.action(), request.device().cloned());
-        let error = act::perform(&self.connection, request)
-            .err()
-            .map(|error| error.to_string());
-        report.emit(Event::Answered {
-            action,
-            device,
-            error,
-        });
     }
 
     fn handle_notice(&mut self, changes: ObjectChanges, report: &EventSink<Event>) {
         match self.objects.follow(&self.connection, changes) {
-            Ok(true) => report.emit(Event::Changed(Box::new(read::snapshot(&self.objects)))),
+            Ok(true) => {
+                self.follow_owner();
+                self.offer_agent();
+                let snapshot = read::snapshot(&self.objects);
+                let steps = self.discovery.plan(&snapshot);
+                for error in self.take(steps) {
+                    report.emit(Event::Answered {
+                        action: Action::Scan,
+                        device: None,
+                        error: Some(error),
+                    });
+                }
+                report.emit(Event::Changed(Box::new(snapshot)));
+            }
             Ok(false) => {}
             Err(error) => tracing::debug!("failed to follow BlueZ: {error}"),
         }
@@ -98,6 +119,53 @@ impl Handler for Bluez {
 }
 
 impl Bluez {
+    fn follow_owner(&mut self) {
+        if self.objects.owner() == self.owner.as_deref() {
+            return;
+        }
+        self.owner = self.objects.owner().map(str::to_owned);
+        self.agent_offered = false;
+        self.discovery.forget_sessions();
+    }
+
+    fn offer_agent(&mut self) {
+        let manager = self
+            .objects
+            .get(proxies::AGENT_MANAGER_PATH, proxies::AGENT_MANAGER)
+            .is_some();
+        if self.agency == Agency::Answers
+            && manager
+            && !self.agent_offered
+            && let Err(error) = register(&self.connection)
+        {
+            tracing::warn!("failed to register BlueZ agent: {error}");
+        }
+        self.agent_offered = manager;
+    }
+
+    fn discover(&mut self, adapter: AdapterId, on: bool, report: &EventSink<Event>) {
+        let steps = match on {
+            true => self.discovery.want(adapter, &read::snapshot(&self.objects)),
+            false => self.discovery.release(&adapter).into_iter().collect(),
+        };
+        report.emit(Event::Answered {
+            action: Action::Scan,
+            device: None,
+            error: self.take(steps).into_iter().next(),
+        });
+    }
+
+    fn take(&mut self, steps: Vec<Step>) -> Vec<String> {
+        steps
+            .into_iter()
+            .filter_map(|step| {
+                let error = act::discover(&self.connection, &step).err()?;
+                self.discovery.fail(step.adapter());
+                Some(error.to_string())
+            })
+            .collect()
+    }
+
     fn wait_on(&self, request: Request, report: &EventSink<Event>) {
         let (action, device) = (request.action(), request.device().cloned());
         let prompts = Arc::clone(&self.prompts);

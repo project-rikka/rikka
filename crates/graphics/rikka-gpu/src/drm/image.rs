@@ -7,10 +7,11 @@ use ash::vk;
 use crate::core::device::RenderDevice;
 use crate::core::image::{GpuImage, ImageMemory, PartialImage};
 use crate::drm::format::{
-    ImportUse, ModifierProperties, READABLE_RENDER_USE, RENDER_USE, SAMPLE_USE, TextureFormat,
-    TextureLayout, modifier_properties, mutable_flags, vk_format,
+    DRM_FORMAT_MOD_INVALID, ImportUse, ModifierProperties, READABLE_RENDER_USE, RENDER_USE,
+    SAMPLE_USE, TextureFormat, TextureLayout, modifier_properties, mutable_flags, vk_format,
 };
 use crate::error::{Error, Result};
+use crate::texture::packed::texel_bytes;
 
 pub(crate) const MAX_PLANES: usize = 4;
 
@@ -30,7 +31,32 @@ pub struct DmabufSpec<'a> {
     pub planes: &'a [DmabufPlane<'a>],
 }
 
-impl DmabufSpec<'_> {
+impl<'a> DmabufSpec<'a> {
+    pub(crate) fn explicit(
+        &self,
+        device: &RenderDevice,
+        first_plane: vk::Format,
+    ) -> Result<DmabufSpec<'a>> {
+        if self.modifier != DRM_FORMAT_MOD_INVALID {
+            return Ok(*self);
+        }
+        self.validate()?;
+        let resolver = device.implicit_modifiers().ok_or_else(|| {
+            Error::Unsupported("device cannot resolve implicit dmabuf modifiers".into())
+        })?;
+        let bytes_per_pixel = texel_bytes(first_plane)
+            .ok_or_else(|| Error::Unsupported(format!("no texel size for {first_plane:?}")))?;
+        let modifier = resolver
+            .resolve(self.planes[0].fd, bytes_per_pixel)
+            .map_err(|error| {
+                Error::Unsupported(format!(
+                    "failed to resolve the implicit modifier of DRM format {:#010x}: {error}",
+                    self.fourcc
+                ))
+            })?;
+        Ok(DmabufSpec { modifier, ..*self })
+    }
+
     fn validate(&self) -> Result<()> {
         if self.width == 0 || self.height == 0 {
             return Err(Error::Invalid(format!(
@@ -141,6 +167,7 @@ pub fn import_render(device: Arc<RenderDevice>, spec: &DmabufSpec<'_>) -> Result
     let format = vk_format(spec.fourcc).ok_or_else(|| {
         Error::Unsupported(format!("unsupported DRM format {:#010x}", spec.fourcc))
     })?;
+    let spec = &spec.explicit(&device, format)?;
     let readable = spec
         .check_import(&device, format, READABLE_RENDER_USE, &[])
         .is_ok();
@@ -174,6 +201,7 @@ pub(crate) fn import_color(
     } else {
         vk::ComponentMapping::default()
     };
+    let spec = &spec.explicit(&device, format.first_plane())?;
     import_single(
         device,
         spec,

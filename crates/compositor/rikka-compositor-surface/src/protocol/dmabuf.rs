@@ -128,7 +128,7 @@ pub(crate) fn params<S: SurfaceHost>(
                 .and_then(|dmabuf| import(state, &params, dmabuf, Some(buffer_id)))
                 .is_none()
             {
-                params.post_error(zwp_linux_buffer_params_v1::Error::InvalidWlBuffer);
+                params.failed();
             }
         }),
     };
@@ -157,9 +157,7 @@ fn build<S: SurfaceHost>(
         return Ok(None);
     };
     pending
-        .build(width, height, format, flags, |format| {
-            dmabuf.supports(format)
-        })
+        .build(width, height, format, flags, |fourcc| dmabuf.offers(fourcc))
         .map(Some)
 }
 
@@ -169,6 +167,10 @@ fn import<S: SurfaceHost>(
     dmabuf: Dmabuf,
     immediate: Option<WlBuffer>,
 ) -> Option<WlBuffer> {
+    if !state.surfaces().dmabuf.supports(&dmabuf.format) {
+        tracing::debug!(format = ?dmabuf.format, "refused a dmabuf with an unoffered modifier");
+        return None;
+    }
     if !state.import_dmabuf(&dmabuf) {
         return None;
     }

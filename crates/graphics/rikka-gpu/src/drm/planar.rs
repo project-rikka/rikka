@@ -110,6 +110,7 @@ pub(crate) fn import_planar(
     let TextureLayout::Planar(layout) = format.layout else {
         return Err(Error::Invalid("DRM format is not planar".to_owned()));
     };
+    let spec = &spec.explicit(&device, format.first_plane())?;
     let modifier = spec.check_import(&device, format.image, SAMPLE_USE, layout.views)?;
     if spec.planes.len() != layout.views.len() {
         return Err(Error::Invalid(format!(

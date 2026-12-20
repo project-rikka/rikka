@@ -92,6 +92,20 @@ fn tree_follows_added_changed_and_removed_objects() {
 }
 
 #[test]
+fn absent_service_is_followed_once_it_appears() {
+    let Some(_bus) = PrivateBus::start() else {
+        return;
+    };
+    let mut following = Following::start();
+    assert_eq!(following.objects.implementing(THING).count(), 0);
+
+    let service = FakeService::serve(SERVICE, ROOT);
+    thing(&service, FIRST, 1);
+    following.until(|objects| objects.get(FIRST, THING).is_some());
+    assert_eq!(following.level(FIRST), Some(1));
+}
+
+#[test]
 fn restarted_service_is_read_again() {
     let Some(_bus) = PrivateBus::start() else {
         return;
@@ -100,13 +114,25 @@ fn restarted_service_is_read_again() {
     thing(&first, FIRST, 1);
     let mut following = Following::start();
     assert_eq!(following.level(FIRST), Some(1));
+    let restarted_from = following
+        .objects
+        .owner()
+        .map(str::to_owned)
+        .expect("a running service should have an owner");
 
     first.leave();
     following.until(|objects| objects.get(FIRST, THING).is_none());
+    assert_eq!(following.objects.owner(), None);
 
     let second = FakeService::serve(SERVICE, ROOT);
     thing(&second, SECOND, 2);
     following.until(|objects| objects.get(SECOND, THING).is_some());
     assert_eq!(following.level(SECOND), Some(2));
     assert_eq!(following.level(FIRST), None);
+    assert!(
+        following
+            .objects
+            .owner()
+            .is_some_and(|owner| owner != restarted_from)
+    );
 }

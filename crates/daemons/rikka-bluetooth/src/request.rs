@@ -7,6 +7,8 @@ pub enum Request {
     Discoverable(AdapterId, bool),
     Pairable(AdapterId, bool),
     Rename(AdapterId, String),
+    /// Holds this client's discovery session on the adapter, starting it again whenever the
+    /// adapter powers on, until a `Scan` with `false` releases it.
     Scan(AdapterId, bool),
     Pair(DeviceId),
     Cancel(DeviceId),

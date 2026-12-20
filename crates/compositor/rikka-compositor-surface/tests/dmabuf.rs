@@ -9,6 +9,7 @@ use rustix::fs::{MemfdFlags, ftruncate, memfd_create};
 
 const MAIN: u64 = 0xe280;
 const ARGB: u32 = Fourcc::ARGB8888.0;
+const UNOFFERED: u32 = 1;
 
 fn linear(fourcc: Fourcc) -> Format {
     Format::new(fourcc, Modifier::LINEAR)
@@ -166,4 +167,36 @@ fn params_errors_are_protocol_errors() {
         |client, dmabuf| params(client, dmabuf, &fd, 64).set_sampling_device(&[0; 4]),
         8,
     );
+}
+
+#[test]
+fn unusable_dmabufs_fail_without_disconnecting() {
+    let fd = memory(64 * 32);
+    let flags = zwp_linux_buffer_params_v1::Flags::empty();
+    for (rejecting, modifier, immediate) in [
+        (false, UNOFFERED, true),
+        (false, UNOFFERED, false),
+        (true, 0, true),
+    ] {
+        let server = Server::with(move |state| {
+            enabled(state);
+            state.reject_dmabufs = rejecting;
+        });
+        let mut client = server.connect();
+        let dmabuf: zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1 = client.global(6);
+        let params = dmabuf.create_params();
+        params.add(fd.as_fd(), 0, 0, 64, 0, modifier);
+        match immediate {
+            true => {
+                let _buffer = params.create_immed(16, 32, ARGB, flags);
+            }
+            false => params.create(16, 32, ARGB, flags),
+        }
+        client.roundtrip();
+        assert_eq!(
+            client.received.dmabuf,
+            vec!["failed".to_owned()],
+            "rejecting {rejecting}, modifier {modifier}, immediate {immediate}"
+        );
+    }
 }

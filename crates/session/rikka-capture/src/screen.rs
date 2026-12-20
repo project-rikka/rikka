@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gbm::BufferObjectFlags;
+use rikka_gpu::DRM_FORMAT_MOD_INVALID;
 use rikka_wayland::{Display, EventLoop};
 use rikka_wayland_client::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1;
 use rikka_wayland_client::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1;
@@ -29,8 +30,6 @@ use crate::source::{ScreenOutput, ScreenWindow, Source};
 use crate::state::{
     State, on_ext_foreign_toplevel_handle_v1, on_ext_foreign_toplevel_list_v1, on_wl_output,
 };
-
-const MODIFIER_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 
 const MEMFD_NAME: &str = "rikka-capture";
 
@@ -217,7 +216,7 @@ impl Screen {
         let named: Vec<gbm::Modifier> = modifiers
             .iter()
             .copied()
-            .filter(|modifier| *modifier != MODIFIER_INVALID)
+            .filter(|modifier| *modifier != DRM_FORMAT_MOD_INVALID)
             .map(gbm::Modifier::from)
             .collect();
         let bo: gbm::BufferObject<()> = match named.is_empty() {
@@ -243,7 +242,7 @@ impl Screen {
         }
 
         let modifier = match named.is_empty() {
-            true => MODIFIER_INVALID,
+            true => DRM_FORMAT_MOD_INVALID,
             false => u64::from(bo.modifier()),
         };
         if !named.is_empty() && !modifiers.contains(&modifier) {

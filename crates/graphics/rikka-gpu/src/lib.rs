@@ -34,8 +34,9 @@ pub use crate::core::frame::FrameTimeline;
 pub use crate::core::sampler::Filtering;
 #[cfg(unix)]
 pub use crate::drm::{
-    ChromaSiting, DRM_FORMAT_MOD_LINEAR, DmabufPlane, DmabufSpec, DmabufTarget, DrmFormat,
-    ExportedDmabuf, ExportedPlane, SharedRows, Ycbcr, YcbcrMatrix, YcbcrRange, device_node,
+    ChromaSiting, DRM_FORMAT_MOD_INVALID, DRM_FORMAT_MOD_LINEAR, DmabufPlane, DmabufSpec,
+    DmabufTarget, DrmFormat, ExportedDmabuf, ExportedPlane, SharedRows, Ycbcr, YcbcrMatrix,
+    YcbcrRange, device_node,
 };
 pub use crate::error::{Capability, Cause, Error, Resource, Result, Store};
 pub use crate::external::{ExternalDevice, ExternalHandles, HostSubmit};
