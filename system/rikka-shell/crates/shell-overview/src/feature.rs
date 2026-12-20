@@ -13,6 +13,7 @@ use shell_kit::{
 use shell_wallpaper::stage::EXIT_DURATION;
 
 use crate::desktop::Desktop;
+use crate::session::Session;
 use crate::shared::Shared;
 use crate::stage::Stage;
 use crate::swipe::{SwipeState, Swipes};
@@ -56,6 +57,7 @@ impl Feature for Overview {
         let frost = DesktopFrost::default();
         let shared = Shared {
             seam: shell.seam(),
+            session: Session::follow(&shell.seam()),
             desktop: desktop.clone(),
             swipes: Swipes::default(),
             desk_scene: self.desk_scene,

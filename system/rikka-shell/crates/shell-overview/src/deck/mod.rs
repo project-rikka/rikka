@@ -12,6 +12,7 @@ use std::time::Instant;
 pub(crate) use cards::Cards;
 pub(crate) use drawn::Drawn;
 use input::{Drag, Dropped, Press, Scrolling, Spot};
+use overview_layout::stepped;
 use paint::DeckLayout;
 use rikka_types::{Point, Rect};
 use rikka_ui::{Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, View, Widget};
@@ -19,7 +20,6 @@ use shell_kit::DesktopFrost;
 use shell_kit::taskbar::Shape;
 use shell_wallpaper::Picture;
 
-use crate::stage::stepped;
 use crate::swipe::Swipes;
 
 pub(crate) struct Board {

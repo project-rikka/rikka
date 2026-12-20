@@ -1,6 +1,7 @@
 mod deck;
 mod desktop;
 mod feature;
+mod session;
 mod shared;
 mod stage;
 mod swipe;

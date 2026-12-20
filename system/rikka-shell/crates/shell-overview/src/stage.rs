@@ -1,20 +1,22 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use overview_layout::{listed, stepped};
 use rikka_seam::{Payload, Request, SeamClient, SeamError};
 use rikka_session::gestures::{self, Swipe};
 use rikka_session::toplevels::{Toplevel, ToplevelsClient};
-use rikka_session::workspaces::{self, COUNT, State as Spaces, WorkspacesClient};
+use rikka_session::workspaces::{COUNT, WorkspacesClient};
 use rikka_ui::{Element, State, skip_view, spawn, spawn_blocking, stream, stream_keyed};
 use shell_desk::Scene;
 use shell_desk::widgets::{Live, Mode};
 use shell_kit::taskbar::Shape;
-use shell_kit::toplevels::{self, Toplevels};
+use shell_kit::toplevels;
 use shell_kit::{CLOSE, Placement, framed};
 use shell_wallpaper::{self as wallpaper, Choice, Media};
 
 use crate::CAPABILITY;
 use crate::deck::{Backdrop, Board, Cards, Drawn, Membership, Pane, Space};
+use crate::session::Snapshot;
 use crate::shared::Shared;
 use crate::swipe::{SwipeState, Swipes};
 
@@ -24,9 +26,7 @@ const ARRIVING: &str = "overview.wallpaper";
 pub(crate) struct Stage {
     shared: Shared,
     place: Placement,
-    #[state]
-    windows: Toplevels,
-    workspaces: Spaces,
+    session: Option<Snapshot>,
     selected: Option<Arc<str>>,
     passing: Swipes,
     last_backdrop: Option<BackdropSnapshot>,
@@ -48,10 +48,9 @@ impl Stage {
         shared.desktop.load_shared(wallpaper::cover_of(&place));
         let live = Live::new(shared.desk_scene.clone());
         Stage {
+            session: shared.session.snapshot(),
             shared,
             place,
-            windows: Toplevels::default(),
-            workspaces: Spaces::default(),
             selected: None,
             passing: Swipes::default(),
             last_backdrop: None,
@@ -66,13 +65,8 @@ impl Stage {
         stream(self.shared.desktop.changes(), |stage: &mut Stage, ()| {
             stage.frame();
         });
-        let seam = self.seam().clone();
-        self.windows.start(&seam);
-        stream(
-            workspaces::states(&seam),
-            |stage: &mut Stage, state: Spaces| stage.workspaces = state,
-        );
-        stream(gestures::swipes(&seam), Stage::swiped);
+        stream(self.shared.session.snapshots(), Stage::followed);
+        stream(gestures::swipes(self.seam()), Stage::swiped);
         stream(self.drawn.departures(), |_: &mut Stage, ()| {});
         self.load_wallpaper();
     }
@@ -131,6 +125,14 @@ impl Stage {
         self.last_backdrop = Some(last_backdrop);
     }
 
+    fn followed(&mut self, session: Snapshot) {
+        if self.session.as_ref() == Some(&session) {
+            skip_view();
+            return;
+        }
+        self.session = Some(session);
+    }
+
     fn swiped(&mut self, swipe: Swipe) {
         if let SwipeState::Released(track) = self.passing.handle_swipe(swipe, true)
             && track.sideways_on(&self.place.name)
@@ -159,21 +161,22 @@ impl Stage {
     }
 
     fn own_toplevels(&self) -> impl Iterator<Item = &Toplevel> + '_ {
-        self.windows.on(&self.place)
+        self.session
+            .iter()
+            .flat_map(|session| &session.windows.toplevels)
+            .filter(|window| window.output == self.place.name)
     }
 
     fn showing(&self) -> usize {
-        self.workspaces
-            .display(&self.place.name)
+        self.session
+            .as_ref()
+            .and_then(|session| session.workspaces.display(&self.place.name))
             .map_or(1, |displayed| displayed.showing)
     }
 
     fn listed(&self) -> Vec<usize> {
-        let occupied: BTreeSet<usize> = self
-            .own_toplevels()
-            .map(|window| window.workspace)
-            .collect();
-        listed(&occupied, self.showing())
+        let occupied = self.own_toplevels().map(|window| window.workspace);
+        listed(occupied, self.showing(), COUNT)
     }
 
     fn spaces(&self) -> BTreeMap<usize, Membership> {
@@ -188,7 +191,8 @@ impl Stage {
         spaces
     }
 
-    pub(crate) fn board(&self) -> Board {
+    pub(crate) fn board(&self) -> Option<Board> {
+        self.session.as_ref()?;
         let showing = self.showing();
         let spaces: Vec<Space> = self
             .spaces()
@@ -211,7 +215,7 @@ impl Stage {
             .iter()
             .position(|space| space.number == showing)
             .unwrap_or(0);
-        Board {
+        Some(Board {
             selected: self.chosen(&spaces[showing_at]),
             spaces,
             showing: showing_at,
@@ -224,7 +228,7 @@ impl Stage {
             cards: self.cards.clone(),
             frost: self.shared.frost.clone(),
             drawn: self.drawn.clone(),
-        }
+        })
     }
 
     pub(crate) fn desks(&self, board: &Board) -> Vec<Element> {
@@ -266,26 +270,6 @@ impl Stage {
     }
 }
 
-fn listed(occupied: &BTreeSet<usize>, showing: usize) -> Vec<usize> {
-    let mut numbers = occupied.clone();
-    numbers.insert(showing);
-    if let Some(last) = numbers.last().copied()
-        && last < COUNT
-    {
-        numbers.insert(last + 1);
-    }
-    numbers.into_iter().collect()
-}
-
-pub(crate) fn stepped(listed: &[usize], showing: usize, step: i32) -> Option<usize> {
-    let at = listed.iter().position(|number| *number == showing)?;
-    let target = (at as i32 + step).clamp(0, listed.len() as i32 - 1) as usize;
-    listed
-        .get(target)
-        .copied()
-        .filter(|number| *number != showing)
-}
-
 fn send_request(
     request: impl std::future::Future<Output = Result<Payload, SeamError>> + Send + 'static,
 ) {
@@ -303,7 +287,7 @@ impl std::fmt::Debug for Stage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Stage")
             .field("output", &self.place.name)
-            .field("windows", &self.windows.count())
+            .field("windows", &self.own_toplevels().count())
             .finish_non_exhaustive()
     }
 }
