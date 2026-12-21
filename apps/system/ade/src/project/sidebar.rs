@@ -1,4 +1,4 @@
-use ade_thread::Summary;
+use ade_thread::{Summary, Unseen};
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
@@ -12,12 +12,30 @@ use crate::workbench::{FrameId, Workbench};
 const WIDTH: f32 = 268.0;
 const GLYPH: f32 = 18.0;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Standing {
+    #[default]
+    Settled,
+    Commands,
+    Finished,
+    Failed,
+    Working,
+    Asking,
+}
+
+impl From<Option<Unseen>> for Standing {
+    fn from(unseen: Option<Unseen>) -> Standing {
+        match unseen {
+            None => Standing::Settled,
+            Some(Unseen::Finished) => Standing::Finished,
+            Some(Unseen::Failed) => Standing::Failed,
+        }
+    }
+}
+
 pub(super) struct Line<'a> {
     pub(super) thread: &'a Summary,
-    pub(super) in_worktree: bool,
-    pub(super) running: bool,
-    pub(super) asking: bool,
-    pub(super) wrong: bool,
+    pub(super) standing: Standing,
 }
 
 pub(super) fn view(project: &Project, frame: &FrameId) -> impl View {

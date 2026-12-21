@@ -2,7 +2,6 @@ use rikka_battery::Warning;
 use rikka_mpris::{PlayerId, Track};
 use rikka_power_profiles::Profile;
 use rikka_privacy::{Sensor, User};
-use rikka_session::agents::Moment;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ActivityEvent {
@@ -64,8 +63,5 @@ pub enum ActivityEvent {
     Vpn {
         name: String,
         connected: bool,
-    },
-    Agents {
-        moments: Vec<Moment>,
     },
 }

@@ -7,7 +7,6 @@ use rikka_brightness::Brightness;
 use rikka_network::{Connectivity, Network};
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
-use rikka_seam::SeamClient;
 use rikka_sound::Sound;
 use rikka_sysmon::Machine;
 use rikka_weather::{Place, Weather};
@@ -22,7 +21,6 @@ pub struct Services(Arc<Parts>);
 struct Parts {
     place: Option<Place>,
     daemons: Daemons,
-    seam: SeamClient,
     media: OnceLock<Media>,
     machine: OnceLock<Machine>,
     weather: OnceLock<Weather>,
@@ -31,21 +29,16 @@ struct Parts {
 }
 
 impl Services {
-    pub(crate) fn start(daemons: Daemons, place: Option<Place>, seam: SeamClient) -> Services {
+    pub(crate) fn start(daemons: Daemons, place: Option<Place>) -> Services {
         Services(Arc::new(Parts {
             place,
             daemons,
-            seam,
             media: OnceLock::new(),
             machine: OnceLock::new(),
             weather: OnceLock::new(),
             profiles: OnceLock::new(),
             activity_monitor: OnceLock::new(),
         }))
-    }
-
-    pub fn seam(&self) -> &SeamClient {
-        &self.0.seam
     }
 
     pub fn sound(&self) -> &Sound {
@@ -105,7 +98,6 @@ impl Services {
                 profiles: self.profiles().clone(),
                 media: self.media().observable(),
                 privacy: Privacy::start(),
-                seam: self.0.seam.clone(),
             })
         })
     }

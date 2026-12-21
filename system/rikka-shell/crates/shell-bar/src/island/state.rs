@@ -2,9 +2,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rikka_mpris::{Control, Player};
-use rikka_session::agents::AgentId;
 use rikka_sound::Tap;
-use rikka_ui::{State, after_keyed, cancel, skip_view, spawn_blocking, stream};
+use rikka_ui::{State, after_keyed, cancel, skip_view, stream};
 use rikka_weather::TemperatureUnit;
 use shell_activity::{Activity, ActivityEvent};
 use shell_feeds::osd::{Gauge, KeyPress, Readout, SHOWN_FOR};
@@ -12,7 +11,6 @@ use shell_feeds::{Feeds, ScreenRecording};
 use shell_kit::{Need, Period, Placement};
 
 use crate::dock::Dock;
-use crate::island::agents;
 use crate::island::clock::Clock;
 use crate::island::forecast::Forecast;
 use crate::island::live::{self, Live};
@@ -332,20 +330,7 @@ impl Island {
     }
 
     fn offers_controls(&self) -> bool {
-        self.player().is_some()
-            || self.recording.since().is_some()
-            || self
-                .activities
-                .iter()
-                .any(|activity| matches!(activity, Activity::Agents { .. }))
-    }
-
-    pub(crate) fn open_agent(&mut self, agent: AgentId) {
-        self.aimed = false;
-        self.showing = false;
-        self.pace();
-        let seam = self.feeds.services.seam().clone();
-        spawn_blocking(move || agents::open(&seam, agent), |(): ()| skip_view());
+        self.player().is_some() || self.recording.since().is_some()
     }
 
     #[must_use]

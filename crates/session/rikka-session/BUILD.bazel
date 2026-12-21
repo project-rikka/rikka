@@ -8,11 +8,9 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-types",
-        "//crates/foundation/rikka-watch",
         "//crates/foundation/rikka-worker",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-settings",
-        "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:serde",
         "@crates//:thiserror",
@@ -25,12 +23,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-session",
-        "//crates/foundation/rikka-worker",
-        "//crates/session/rikka-seam",
-        "//crates/session/rikka-test-seam",
-        "@crates//:futures-util",
         "@crates//:serde_json",
-        "@crates//:tempfile",
     ],
 )
 

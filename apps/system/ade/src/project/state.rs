@@ -6,6 +6,7 @@ mod mcp;
 mod offers;
 mod palette;
 mod sleeping;
+mod standing;
 mod waiting;
 mod worktrees;
 
@@ -18,7 +19,7 @@ use std::time::Duration;
 
 use ade_chat::{Draft, Drafts, Models, Offers, Picking, Transcript};
 use ade_mcp::Hub;
-use ade_thread::{Attachment, Store, Summary, Thread};
+use ade_thread::{Attachment, Store, Summary, Thread, Unseen};
 use ade_tools::Entered;
 use rikka_app::prelude::*;
 use rikka_assist::Apps;
@@ -27,7 +28,6 @@ use rikka_llm_accounts::Selection;
 use rikka_terminal::Report;
 use rikka_ui::search::Action;
 
-use crate::agents::Agents;
 use crate::project::act::given_with_setup;
 use crate::project::file::Viewer;
 use crate::project::git::Git;
@@ -69,7 +69,7 @@ pub(crate) struct Project {
     #[untracked]
     id: ProjectId,
     #[untracked]
-    reported: Agents,
+    reported: bool,
     #[untracked]
     asleep: bool,
     #[untracked]
@@ -99,6 +99,7 @@ pub(crate) struct Project {
     threads: Threads,
     loaded: Tracked<bool>,
     open: Tracked<String>,
+    visible: Tracked<bool>,
     reading: Tracked<Option<String>>,
     pending: Tracked<Option<PathBuf>>,
     making: Tracked<Option<Making>>,
@@ -136,7 +137,7 @@ impl Project {
     ) -> Project {
         Project {
             id,
-            reported: Agents::default(),
+            reported: false,
             asleep: false,
             slept: BTreeSet::new(),
             cut_short: BTreeSet::new(),
@@ -151,6 +152,7 @@ impl Project {
             threads: Threads::default(),
             loaded: Tracked::new(false),
             open: Tracked::default(),
+            visible: Tracked::new(false),
             reading: Tracked::new(None),
             pending: Tracked::new(None),
             making: Tracked::new(None),
@@ -221,17 +223,18 @@ impl Project {
         if !amending {
             transcript.stop_amending();
         }
+        self.see();
         self.report();
     }
 
     fn report(&mut self) {
-        let agents = self.agents();
-        if agents == self.reported {
+        let occupied = self.is_occupied();
+        if occupied == self.reported {
             return;
         }
-        self.reported = agents.clone();
+        self.reported = occupied;
         let id = self.id;
-        act_unscoped(move |roster: &mut Roster| roster.agents_moved(id, agents.clone()));
+        act_unscoped(move |roster: &mut Roster| roster.occupy(id, occupied));
     }
 
     pub(crate) fn workspace(&mut self, root: &Path) -> Option<&mut Workspace> {
@@ -262,6 +265,9 @@ impl Project {
     }
 
     pub(super) fn report_trouble(&mut self, trouble: Trouble, thread: Option<String>) {
+        if let Some(thread) = &thread {
+            self.note(thread, Unseen::Failed);
+        }
         self.error_message
             .set(Some(ThreadError { thread, trouble }));
     }

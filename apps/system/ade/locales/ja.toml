@@ -33,6 +33,13 @@ add = "プロジェクトを追加"
 new-thread = "新しいスレッド"
 new-window = "新しいウィンドウで開く"
 remove = "サイドバーから外す"
+pinned = "ピン留め"
+projects = "プロジェクト"
+pin = "ピン留め"
+unpin = "ピン留めを外す"
+move-up = "上へ移動"
+move-down = "下へ移動"
+delete = "削除"
 
 [ade.sidebar]
 files = "ファイル"
