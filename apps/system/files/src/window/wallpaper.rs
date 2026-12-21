@@ -8,8 +8,8 @@ use files_wallpaper::Library;
 use rikka_app::prelude::*;
 use rikka_file_operations::Resolution;
 
+use crate::browsing::{After, Browsing};
 use crate::window::WindowState;
-use crate::window::jobs::After;
 use crate::wording;
 
 #[derive(Debug)]

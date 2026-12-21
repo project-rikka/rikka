@@ -3,16 +3,15 @@ use std::ops::Range;
 
 use files_convert::{Codec, Compression, Quality};
 use files_core::{Location, SortKey, ViewMode};
-use files_vfs::{Conflict, Denial, Question};
 use rikka_file_admin::Admin;
-use rikka_file_operations::Resolution;
 
 use rikka_app::prelude::*;
-use rikka_format::format_bytes;
 use rikka_ui::{DragAction, DragOffer, Element, View};
 use rikka_widgets::column;
 
 use crate::browser::accept_files;
+use crate::browsing::items::VIEW_MODES;
+use crate::browsing::{Asking, Commands, Menu, Menus, jobs, menus, sheets};
 use crate::clipboard;
 use crate::frame;
 use crate::places::Places;
@@ -20,16 +19,10 @@ use crate::services::Services;
 use crate::tab::Tab;
 use crate::tabs::Tabs;
 use crate::window::dialog::{FormatStage, Formatting};
-use crate::window::jobs::{self, Jobs};
-use crate::window::menus::{Menu, Menus, Shown};
-use crate::window::{
-    Asking, Compressing, Converting, Dialog, Elevation, TABS, VideoCompression, WindowState,
-};
+use crate::window::{Compressing, Converting, Dialog, TABS, VideoCompression, WindowState};
 use crate::wording;
 
-const MENU_KEY: &str = "files-menu";
 const DIALOG_KEY: &str = "files-dialog";
-const QUESTION_KEY: &str = "files-question";
 const DENIED_KEY: &str = "files-denied";
 const STATUS_JOB: &str = "files-status-job";
 const STATUS_FAILURE: &str = "files-status-failure";
@@ -42,7 +35,6 @@ const FORMAT_LABEL_ERROR: &str = "files-format-label-error";
 const FORMAT_MEASURED: &str = "files-format-measured";
 const FORMAT_UNMEASURED: &str = "files-format-unmeasured";
 const FORMAT_LABEL_WIDTH: f32 = 150.0;
-const SHEET_WIDTH: f32 = 440.0;
 const FORMAT_SHEET_WIDTH: f32 = 500.0;
 
 pub(crate) fn view(window: &WindowState) -> Element {
@@ -64,7 +56,7 @@ pub(crate) fn view(window: &WindowState) -> Element {
             .grow(1.0);
             status(window);
             if let Some(shown) = window.menus.open() {
-                overlay_menu(window, shown);
+                menus::overlay(shown, window.menu_items(shown.menu));
             }
             if let Some(shown) = window.dialog.showing() {
                 for layer in dialog(&window.services, shown, window.dialog.key()) {
@@ -72,7 +64,7 @@ pub(crate) fn view(window: &WindowState) -> Element {
                 }
             }
             if let Some(question) = question {
-                for layer in asking(question) {
+                for layer in sheets::question(question) {
                     layer;
                 }
             }
@@ -172,7 +164,6 @@ fn bar(window: &WindowState) -> impl View {
 }
 
 fn view_tool(mode: ViewMode) -> ToolItem {
-    const MODES: [ViewMode; 2] = [ViewMode::Icons, ViewMode::Details];
     let (symbol, other) = match mode {
         ViewMode::Icons => (MaterialSymbol::VIEW_LIST, ViewMode::Details),
         ViewMode::Details => (MaterialSymbol::GRID_VIEW, ViewMode::Icons),
@@ -183,10 +174,10 @@ fn view_tool(mode: ViewMode) -> ToolItem {
     tool_item(toggle).overflow([menu_item(tr!("files.toolbar.view"))
         .icon(MaterialSymbol::GRID_VIEW)
         .choices(
-            MODES.map(wording::view_mode),
-            MODES.iter().position(|each| *each == mode),
+            VIEW_MODES.map(wording::view_mode),
+            VIEW_MODES.iter().position(|each| *each == mode),
             |window: &mut WindowState, index: usize| {
-                if let Some(mode) = MODES.get(index) {
+                if let Some(mode) = VIEW_MODES.get(index) {
                     window.view_as(*mode);
                 }
             },
@@ -233,7 +224,7 @@ fn listing(window: &WindowState) -> impl View {
         .on_sort(|window: &mut WindowState, key: SortKey| window.sort_listing(key))
         .on_visible(|window: &mut WindowState, range: Range<usize>| window.visible(range))
         .on_rename(|window: &mut WindowState, name: String| window.rename_to(&name))
-        .on_rename_cancel(|tabs: &mut Tabs| tabs.active_mut().end_rename());
+        .on_rename_cancel(WindowState::end_rename);
     let browser = match takes_files {
         true => browser.on_drop_into(
             |window: &mut WindowState, folder: usize, offer: DragOffer, action: DragAction| {
@@ -303,123 +294,58 @@ fn status(window: &WindowState) -> impl View {
     }
 }
 
-fn overlay_menu(window: &WindowState, shown: Shown) -> Element {
-    let anchor = match shown.menu {
-        Menu::Context { at, .. } | Menu::Places { at, .. } => Anchor::at(at),
-    };
-    menu()
-        .items(window.menu_items(shown.menu))
-        .on_dismiss(Menus::close)
-        .build()
-        .keyed((MENU_KEY, shown.key))
-        .anchored(anchor)
-}
-
 fn dialog(services: &Services, dialog: &Dialog, key: u64) -> Vec<Element> {
-    let body = match dialog {
-        Dialog::Properties { heading, lines } => column! {
-            text(heading.as_str()).semibold();
-            for (name, value) in lines {
-                row! {
-                    text(name.as_str()).caption().muted().width(120.0);
-                    text(value.as_str()).caption().grow(1.0);
-                }
-                .gap(Space::NORMAL);
+    let (body, buttons) = match dialog {
+        Dialog::Sheet(sheet) => return sheets::layers::<WindowState>(sheet, (DIALOG_KEY, key)),
+        Dialog::ConfirmRun { program } => (
+            column! {
+                text(tr!("files.dialog.confirm-run")).semibold();
+                text(tr!("files.dialog.confirm-run-detail", name = &program.name())).caption();
             }
-        }
-        .gap(Space::SNUG)
-        .build(),
-        Dialog::ConfirmDelete { items, admin } => column! {
-            text(match admin {
-                true => tr!("files.admin.confirm-delete"),
-                false => tr!("files.dialog.confirm-delete"),
-            })
-            .semibold();
-            text(match admin {
-                true => tr!("files.admin.confirm-delete-detail", count = items.len()),
-                false => tr!("files.dialog.confirm-delete-detail", count = items.len()),
-            })
-            .caption();
-        }
-        .gap(Space::NORMAL)
-        .build(),
-        Dialog::Elevate(elevation) => column! {
-            text(tr!("files.admin.heading")).semibold();
-            text(match elevation {
-                Elevation::Create { at, folder: true } => {
-                    tr!("files.admin.create-folder", name = &at.name())
-                }
-                Elevation::Create { at, folder: false } => {
-                    tr!("files.admin.create-file", name = &at.name())
-                }
-                Elevation::Rename { at, name } => {
-                    tr!("files.admin.rename", name = &at.name(), to = name.as_str())
-                }
-            })
-            .caption();
-        }
-        .gap(Space::NORMAL)
-        .build(),
-        Dialog::ConfirmRun { program } => column! {
-            text(tr!("files.dialog.confirm-run")).semibold();
-            text(tr!("files.dialog.confirm-run-detail", name = &program.name())).caption();
-        }
-        .gap(Space::NORMAL)
-        .build(),
+            .gap(Space::NORMAL)
+            .build(),
+            Some(choice(tr!("files.dialog.run"), false).build()),
+        ),
         Dialog::Password {
             asking,
             typed,
             wrong,
-        } => password_body(asking, typed, *wrong).build(),
-        Dialog::Compress(sheet) => packing_body(sheet).build(),
-        Dialog::Convert(sheet) => converting_body(sheet).build(),
-        Dialog::CompressVideo(sheet) => video_compression_body(sheet).build(),
-        Dialog::Format(sheet) => format_body(services, sheet),
+        } => (
+            password_body(asking, typed, *wrong).build(),
+            Some(
+                choice(
+                    match asking.is_volume() {
+                        true => tr!("files.unlock.open"),
+                        false => tr!("files.locked.open"),
+                    },
+                    false,
+                )
+                .build(),
+            ),
+        ),
+        Dialog::Compress(sheet) => (
+            packing_body(sheet).build(),
+            Some(
+                choice(
+                    tr!("files.compress.go"),
+                    sheet.name.text().trim().is_empty(),
+                )
+                .build(),
+            ),
+        ),
+        Dialog::Convert(sheet) => (
+            converting_body(sheet).build(),
+            Some(choice(tr!("files.convert.go"), false).build()),
+        ),
+        Dialog::CompressVideo(sheet) => (
+            video_compression_body(sheet).build(),
+            Some(choice(tr!("files.compress-video.go"), false).build()),
+        ),
+        Dialog::Format(sheet) => (format_body(services, sheet), None),
     };
-
-    let buttons = match dialog {
-        Dialog::Properties { .. } => row! {
-            spacer().grow(1.0);
-            button(text(tr!("files.dialog.close")))
-                .primary()
-                .on_press(WindowState::dismiss);
-        }
-        .gap(Space::SNUG)
-        .build(),
-        Dialog::ConfirmDelete { .. } => row! {
-            spacer().grow(1.0);
-            button(text(tr!("files.dialog.cancel")))
-                .ghost()
-                .on_press(WindowState::dismiss);
-            button(text(tr!("files.dialog.delete")))
-                .danger()
-                .on_press(WindowState::accept);
-        }
-        .gap(Space::SNUG)
-        .build(),
-        Dialog::ConfirmRun { .. } => choice(tr!("files.dialog.run"), false).build(),
-        Dialog::Elevate(_) => choice(tr!("files.admin.continue"), false).build(),
-        Dialog::Password { asking, .. } => choice(
-            if asking.is_volume() {
-                tr!("files.unlock.open")
-            } else {
-                tr!("files.locked.open")
-            },
-            false,
-        )
-        .build(),
-        Dialog::Compress(sheet) => choice(
-            tr!("files.compress.go"),
-            sheet.name.text().trim().is_empty(),
-        )
-        .build(),
-        Dialog::Convert(_) => choice(tr!("files.convert.go"), false).build(),
-        Dialog::CompressVideo(_) => choice(tr!("files.compress-video.go"), false).build(),
-        Dialog::Format(_) => Element::empty(),
-    };
-    let (width, buttons) = match dialog {
-        Dialog::Format(_) => (FORMAT_SHEET_WIDTH, None),
-        _ => (SHEET_WIDTH, Some(buttons)),
+    let width = match dialog {
+        Dialog::Format(_) => FORMAT_SHEET_WIDTH,
+        _ => frame::SHEET_WIDTH,
     };
 
     frame::sheet(
@@ -797,102 +723,4 @@ fn choice(accept: Label, blocked: bool) -> impl View {
             .on_press(WindowState::accept);
     }
     .gap(Space::SNUG)
-}
-
-fn asking(question: &Question) -> Vec<Element> {
-    match question {
-        Question::Conflict(conflict) => collision(conflict),
-        Question::Denied(denial) => refusal(denial),
-    }
-}
-
-fn refusal(denial: &Denial) -> Vec<Element> {
-    let name = denial.at.name();
-    let (heading, detail, proceed) = match denial.permanent {
-        true => (
-            tr!("files.admin.untrashable", name = &name),
-            tr!("files.admin.untrashable-detail"),
-            button(text(tr!("files.admin.erase"))).danger(),
-        ),
-        false => (
-            tr!("files.admin.denied", name = &name),
-            tr!("files.admin.denied-detail"),
-            button(text(tr!("files.admin.continue"))).primary(),
-        ),
-    };
-    frame::sheet(
-        520.0,
-        (QUESTION_KEY, "denied"),
-        column! {
-            text(heading).semibold();
-            text(detail).caption().muted();
-            row! {
-                button(text(tr!("files.conflict.skip-all")))
-                    .ghost()
-                    .small()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, true));
-                spacer().grow(1.0);
-                button(text(tr!("files.conflict.skip")))
-                    .ghost()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, false));
-                proceed.on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Elevate, true));
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center);
-        }
-        .gap(Space::ROOMY)
-        .padding(20.0),
-        |jobs: &mut Jobs| jobs.cancel(),
-    )
-}
-
-fn collision(question: &Conflict) -> Vec<Element> {
-    let describe = |entry: &files_core::Entry| {
-        tr!(
-            "files.conflict.detail",
-            size = &format_bytes(entry.size),
-            modified = &files_core::format::timestamp(entry.modified),
-        )
-    };
-    frame::sheet(
-        520.0,
-        (QUESTION_KEY, "conflict"),
-        column! {
-            text(tr!("files.conflict.exists", name = &question.source.name)).semibold();
-            column! {
-                row! {
-                    text(tr!("files.conflict.source")).caption().muted().width(110.0);
-                    text(describe(&question.source)).caption();
-                }
-                .gap(Space::SNUG);
-                row! {
-                    text(tr!("files.conflict.existing")).caption().muted().width(110.0);
-                    text(describe(&question.existing)).caption();
-                }
-                .gap(Space::SNUG);
-            }
-            .gap(Space::TIGHT);
-            row! {
-                button(text(tr!("files.conflict.skip-all")))
-                    .ghost()
-                    .small()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, true));
-                spacer().grow(1.0);
-                button(text(tr!("files.conflict.skip")))
-                    .ghost()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, false));
-                button(text(tr!("files.conflict.keep")))
-                    .secondary()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Keep, false));
-                button(text(tr!("files.conflict.replace")))
-                    .primary()
-                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Replace, false));
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center);
-        }
-        .gap(Space::ROOMY)
-        .padding(20.0),
-        |jobs: &mut Jobs| jobs.cancel(),
-    )
 }

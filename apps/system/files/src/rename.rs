@@ -64,6 +64,10 @@ impl Renaming {
         self.open = None;
     }
 
+    pub(crate) fn subject(&self) -> Option<&Location> {
+        self.open.as_ref().map(|open| &open.at)
+    }
+
     pub(crate) fn showing(&self, tab: &Tab) -> Option<Rename> {
         let open = self.open.as_ref()?;
         Some(Rename {

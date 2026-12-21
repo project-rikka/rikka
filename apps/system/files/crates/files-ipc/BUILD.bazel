@@ -17,5 +17,6 @@ rikka_test(
     deps = [
         ":files-ipc",
         "//apps/system/files/crates/files-core",
+        "//crates/foundation/rikka-test-bus",
     ],
 )

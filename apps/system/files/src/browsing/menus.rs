@@ -1,4 +1,7 @@
 use rikka_app::prelude::*;
+use rikka_ui::Element;
+
+const MENU_KEY: &str = "files-menu";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Menu {
@@ -45,6 +48,18 @@ impl Menus {
         });
         self.open.set(shown);
     }
+}
+
+pub(crate) fn overlay(shown: Shown, items: Vec<MenuItem>) -> Element {
+    let anchor = match shown.menu {
+        Menu::Context { at, .. } | Menu::Places { at, .. } => Anchor::at(at),
+    };
+    menu()
+        .items(items)
+        .on_dismiss(Menus::close)
+        .build()
+        .keyed((MENU_KEY, shown.key))
+        .anchored(anchor)
 }
 
 #[derive(Default)]

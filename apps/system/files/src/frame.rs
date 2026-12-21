@@ -13,6 +13,7 @@ const CRUMBS: &str = "files-crumbs";
 const PATH_FIELD: &str = "files-path-field";
 pub(crate) const SIDEBAR: f32 = 208.0;
 pub(crate) const PATH_MIN: f32 = 96.0;
+pub(crate) const SHEET_WIDTH: f32 = 440.0;
 
 pub(crate) fn places(list: Places) -> impl View {
     let height = list.height();

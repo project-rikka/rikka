@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use files_core::{Entry, Location, SortKey};
+use files_core::{Entry, Location};
 use files_dialog::{Answer, Ask, Kind, OFF, ON, Outcome, Reply};
 use files_vfs::Change;
 use rikka_app::prelude::*;
@@ -10,11 +10,17 @@ use rikka_file_operations::Store;
 use rikka_mime::Database;
 use rikka_ui::State;
 
+use crate::browsing::{After, Browsing, Commands, Finished, Jobs, Menus, Sheet};
 use crate::devices::{self, Devices};
-use crate::rename::RenameOutcome;
 use crate::services::{Services, ViewOption};
 use crate::tab::{ChangeSet, Listed, Tab};
 use crate::{frame, listing, wording};
+
+#[derive(Debug)]
+pub(crate) enum Prompt {
+    Replace(Location),
+    Sheet(Sheet),
+}
 
 #[derive(State)]
 pub(crate) struct Dialog {
@@ -23,13 +29,18 @@ pub(crate) struct Dialog {
     pub(crate) tab: Tab,
     #[state]
     devices: Devices,
+    #[state]
+    pub(crate) jobs: Jobs,
+    #[state]
+    pub(crate) menus: Menus,
     sender: Sender<Dialog>,
     reply: Reply,
+    leaving: bool,
 
     pub(crate) name: TextDocument,
     pub(crate) filter: Option<usize>,
     pub(crate) picks: Vec<String>,
-    pub(crate) overwrite: frame::Shown<Location>,
+    pub(crate) prompt: frame::Shown<Prompt>,
 }
 
 impl Dialog {
@@ -63,15 +74,19 @@ impl Dialog {
             services,
             tab: Tab::new(0, start).unprivileged(),
             devices,
+            jobs: Jobs::new(Dialog::job_finished),
+            menus: Menus::default(),
             sender,
             reply,
-            overwrite: frame::Shown::default(),
+            leaving: false,
+            prompt: frame::Shown::default(),
         }
     }
 
     pub(crate) fn start(&mut self) {
         self.services
             .follow_options(&self.sender, Dialog::option_changed);
+        self.services.preload_applications();
         self.enter_folder();
         self.devices.look();
     }
@@ -82,18 +97,9 @@ impl Dialog {
         self.read();
     }
 
-    fn rebuild(&mut self) {
-        self.tab.rebuild(&self.services);
-        self.tab.refresh_thumbnails(&self.services);
-    }
-
     fn read(&mut self) {
         self.tab.start_loading();
         listing::read(&self.services, self.tab.at(), Dialog::listed);
-    }
-
-    pub(crate) fn refresh(&mut self) {
-        self.read();
     }
 
     fn changed(&mut self, change: Change) {
@@ -154,7 +160,7 @@ impl Dialog {
     }
 
     fn keep(&self, entry: &Entry) -> bool {
-        if entry.kind.is_directory() {
+        if entry.kind.is_directory() || self.tab.naming() == Some(&entry.location) {
             return true;
         }
         if self.ask.directory {
@@ -213,11 +219,6 @@ impl Dialog {
         }
     }
 
-    pub(crate) fn sort(&mut self, key: SortKey) {
-        self.tab.sort_by(key, &self.services);
-        self.rebuild();
-    }
-
     pub(crate) fn select_all(&mut self) {
         if self.ask.kind != Kind::Open || !self.ask.multiple {
             return;
@@ -226,8 +227,16 @@ impl Dialog {
     }
 
     pub(crate) fn escape(&mut self) {
-        if self.overwrite.showing().is_some() {
-            self.overwrite.dismiss();
+        if self.menus.open().is_some() {
+            self.menus.close();
+        } else if self.prompt.showing().is_some() {
+            self.dismiss_prompt();
+        } else if self
+            .jobs
+            .showing()
+            .is_some_and(|job| job.question.is_some())
+        {
+            self.jobs.cancel();
         } else if self.tab.editing_path().is_some() {
             self.tab.edit_path(false);
         } else {
@@ -241,32 +250,6 @@ impl Dialog {
 
     pub(crate) fn visible(&mut self, range: std::ops::Range<usize>) {
         self.tab.show_range(range, &self.services);
-    }
-
-    pub(crate) fn rename_to(&mut self, typed: &str) {
-        let vfs = &self.services.vfs;
-        match self
-            .tab
-            .commit_rename(typed, |at, name| vfs.rename(at, name))
-        {
-            RenameOutcome::Renamed { .. } => self.refresh(),
-            RenameOutcome::Refused { error, .. } => self.fail(wording::failure(&error)),
-            RenameOutcome::Nothing => {}
-        }
-    }
-
-    pub(crate) fn make_folder(&mut self) {
-        if self.ask.kind == Kind::Open || !self.tab.folder_allows().create {
-            return;
-        }
-        let at = self.tab.fresh_child(&self.services.vfs, true);
-        match self.services.vfs.create_directory(&at) {
-            Ok(()) => {
-                self.tab.begin_naming(&at, true);
-                self.refresh();
-            }
-            Err(error) => self.fail(wording::failure(&error)),
-        }
     }
 
     fn device_command_finished(&mut self, outcome: devices::Outcome) {
@@ -301,10 +284,6 @@ impl Dialog {
         }
     }
 
-    pub(crate) fn toggle_hidden(&mut self) {
-        self.services.toggle(ViewOption::Hidden);
-    }
-
     fn option_changed(&mut self, option: ViewOption) {
         match option {
             ViewOption::Hidden => self.refresh(),
@@ -312,25 +291,56 @@ impl Dialog {
         }
     }
 
-    pub(crate) fn overwrite(&mut self) {
-        let Some(at) = self.overwrite.showing().cloned() else {
+    pub(crate) fn replace(&mut self) {
+        let Some(Prompt::Replace(at)) = self.prompt.showing() else {
             return;
         };
-        self.overwrite.dismiss();
+        let at = at.clone();
+        self.dismiss_prompt();
         self.answer(vec![at]);
     }
 
-    pub(crate) fn dismiss(&mut self) {
+    pub(crate) fn dismiss_prompt(&mut self) {
+        self.prompt.dismiss();
+    }
+
+    pub(crate) fn dismiss_failure(&mut self) {
         self.tab.dismiss_failure();
-        self.overwrite.dismiss();
     }
 
     pub(crate) fn cancel(&mut self) {
-        self.reply.answer(&Outcome::Cancelled)
+        if !self.is_working() {
+            self.reply.answer(&Outcome::Cancelled)
+        }
+        self.leaving = true;
+        self.jobs.cancel();
     }
 
-    fn fail(&mut self, reason: String) {
-        self.tab.fail(reason);
+    pub(crate) fn is_working(&self) -> bool {
+        self.jobs.showing().is_some()
+    }
+
+    fn job_finished(&mut self, finished: Finished) {
+        let Finished { outcome, after } = finished;
+        match after {
+            After::Journal(journal, elevating) => self.settle_job(journal, elevating, &outcome),
+            After::Nothing | After::Retry(_) | After::ShowWallpaper(_) => {}
+        }
+        if self.leaving {
+            self.reply.answer(&Outcome::Cancelled)
+        }
+        self.report(&outcome);
+        self.refresh();
+    }
+
+    pub(crate) fn accept_label(&self) -> Label {
+        match self.ask.accept_label.as_str() {
+            "" => match self.ask.kind {
+                Kind::Open => tr!("files.chooser.open"),
+                Kind::Save | Kind::SaveInto => tr!("files.chooser.save"),
+            },
+            label => Label::from(label),
+        }
     }
 
     pub(crate) fn accept(&mut self) {
@@ -381,7 +391,7 @@ impl Dialog {
                 self.name.set_text("");
                 self.go(target);
             }
-            Ok(_) => self.overwrite.show(target),
+            Ok(_) => self.prompt.show(Prompt::Replace(target)),
             Err(_) => self.answer(vec![target]),
         }
     }
@@ -424,7 +434,7 @@ impl Dialog {
 
     fn answer(&self, chosen: Vec<Location>) {
         let paths: Vec<PathBuf> = chosen.iter().filter_map(Location::to_path).collect();
-        if paths.is_empty() {
+        if paths.is_empty() || self.is_working() {
             return;
         }
         let writable = self.ask.kind != Kind::Open || paths.iter().all(|path| writable(path));
@@ -454,6 +464,55 @@ fn places(chosen: &[&Entry], folders: bool) -> Vec<Location> {
 fn writable(path: &std::path::Path) -> bool {
     std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
         && std::fs::OpenOptions::new().write(true).open(path).is_ok()
+}
+
+impl Browsing for Dialog {
+    fn services(&self) -> &Services {
+        &self.services
+    }
+
+    fn tab(&self) -> &Tab {
+        &self.tab
+    }
+
+    fn browsed(&mut self) -> (&mut Tab, &Services) {
+        (&mut self.tab, &self.services)
+    }
+
+    fn tab_by_id(&mut self, id: u64) -> Option<&mut Tab> {
+        (self.tab.id() == id).then_some(&mut self.tab)
+    }
+
+    fn jobs(&self) -> &Jobs {
+        &self.jobs
+    }
+
+    fn jobs_mut(&mut self) -> &mut Jobs {
+        &mut self.jobs
+    }
+
+    fn sheet(&self) -> Option<&Sheet> {
+        match self.prompt.showing() {
+            Some(Prompt::Sheet(sheet)) => Some(sheet),
+            Some(Prompt::Replace(_)) | None => None,
+        }
+    }
+
+    fn show_sheet(&mut self, sheet: Sheet) {
+        self.prompt.show(Prompt::Sheet(sheet));
+    }
+
+    fn close_sheet(&mut self) {
+        self.dismiss_prompt();
+    }
+
+    fn fail(&mut self, reason: String) {
+        self.tab.fail(reason);
+    }
+
+    fn refresh(&mut self) {
+        self.read();
+    }
 }
 
 impl std::fmt::Debug for Dialog {

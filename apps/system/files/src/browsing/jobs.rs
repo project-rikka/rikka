@@ -1,15 +1,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use files_core::Location;
+use files_drives::VolumeId;
 use files_vfs::{Operation, Outcome, Question, Snapshot};
 use files_wallpaper::Library;
 use rikka_app::prelude::*;
 use rikka_file_operations::Resolution;
 use rikka_widgets::Flex;
 
-use crate::window::Asking;
-use crate::window::commands::Elevating;
-use crate::window::undo::Journal;
+use crate::browsing::commands::Elevating;
+use crate::browsing::undo::Journal;
 use crate::wording;
 
 const UPDATES: &str = "files-job-updates";
@@ -31,12 +32,32 @@ impl Showing {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Asking {
+    Volume { id: VolumeId, name: String },
+    Browse { archive: Location },
+    Extract { archive: Location, beside: Location },
+}
+
+impl Asking {
+    pub(crate) fn name(&self) -> String {
+        match self {
+            Self::Volume { name, .. } => name.clone(),
+            Self::Browse { archive } | Self::Extract { archive, .. } => archive.name(),
+        }
+    }
+
+    pub(crate) fn is_volume(&self) -> bool {
+        matches!(self, Self::Volume { .. })
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) enum After {
     #[default]
     Nothing,
     Retry(Asking),
-    Journal(Journal, Elevating),
+    Journal(Journal, Option<Elevating>),
     ShowWallpaper(Library),
 }
 

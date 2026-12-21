@@ -19,19 +19,34 @@ pub(crate) fn arriving_token() -> Option<String> {
     token.filter(|token| !token.is_empty())
 }
 
-pub(crate) fn token_for(app_id: &str, incoming: Option<String>) -> Option<String> {
-    incoming.or_else(|| request_activation_token(app_id))
+/// Mints an xdg-activation token that lets the program it is handed to raise its window,
+/// as a launcher or a file manager request does; `None` when the session grants none in time.
+pub fn activation_token() -> Option<String> {
+    mint(|client| client.mint_unattributed().blocking_wait(TOKEN_TIMEOUT))
 }
 
-fn request_activation_token(app_id: &str) -> Option<String> {
+pub(crate) fn token_for(app_id: &str, incoming: Option<String>) -> Option<String> {
+    incoming.or_else(|| {
+        let app_id = app_id.to_owned();
+        mint(move |client| {
+            attributed(&client, app_id)
+                .inspect_err(|error| tracing::debug!(%error, "failed to mint activation token"))
+                .ok()
+        })
+    })
+}
+
+fn mint(
+    minting: impl FnOnce(ActivationClient) -> Option<String> + Send + 'static,
+) -> Option<String> {
     let (answer, reply) = std::sync::mpsc::channel();
-    let app_id = app_id.to_owned();
     std::thread::Builder::new()
         .name("rikka-app-activation".to_owned())
         .spawn(move || {
-            let token = mint_token(app_id)
-                .inspect_err(|error| tracing::debug!(%error, "failed to mint activation token"))
-                .ok();
+            let token = SocketClient::from_env()
+                .inspect_err(|error| tracing::debug!(%error, "failed to reach the session"))
+                .ok()
+                .and_then(|connection| minting(ActivationClient::new(connection.client())));
             drop(answer.send(token));
         })
         .inspect_err(|error| tracing::debug!("failed to request activation token: {error}"))
@@ -44,10 +59,10 @@ fn request_activation_token(app_id: &str) -> Option<String> {
         .filter(|token| !token.is_empty())
 }
 
-fn mint_token(app_id: String) -> Result<String, Box<dyn std::error::Error>> {
-    let connection = SocketClient::from_env()?;
-    let reply = ActivationClient::new(connection.client())
-        .mint(app_id)
-        .blocking_wait()?;
+fn attributed(
+    client: &ActivationClient,
+    app_id: String,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let reply = client.mint(app_id).blocking_wait()?;
     Ok(reply.decode::<ActivationToken>()?.token)
 }

@@ -1,4 +1,5 @@
 mod browser;
+mod browsing;
 mod chooser;
 mod clipboard;
 mod crumbs;

@@ -7,9 +7,9 @@ use rikka_app::prelude::*;
 use rikka_ui::spawn_blocking;
 
 use crate::browser::Row;
+use crate::browsing::{After, Asking, Browsing};
 use crate::devices::Command;
-use crate::window::jobs::After;
-use crate::window::{Asking, Compressing, Dialog, WindowState};
+use crate::window::{Compressing, Dialog, WindowState};
 use crate::wording;
 
 pub(crate) const LEVELS: [Level; 3] = [Level::Balanced, Level::Fastest, Level::Best];

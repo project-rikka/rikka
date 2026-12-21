@@ -5,7 +5,7 @@ use rikka_widgets::column;
 use files_media::Outcome;
 
 use crate::media::{Candidate, MediaState, Page, Picked, Prompt, Run};
-use crate::wording;
+use crate::{frame, wording};
 
 const STAGE: &str = "files-media-stage";
 const PROMPT: &str = "files-media-prompt";
@@ -14,7 +14,6 @@ const PHASE: &str = "files-media-phase";
 const MEASURED: &str = "files-media-measured";
 const UNMEASURED: &str = "files-media-unmeasured";
 const IMAGE_DETAIL: &str = "files-media-image-detail";
-const PROMPT_WIDTH: f32 = 440.0;
 const ICON_SIZE: f32 = 40.0;
 const IMAGE_ICON_SIZE: f32 = 28.0;
 
@@ -335,7 +334,7 @@ fn prompt_sheet(media: &MediaState, candidates: &[Candidate], prompt: Prompt) ->
         .padding(20.0)
         .fill_width(),
     )
-    .width(PROMPT_WIDTH)
+    .width(frame::SHEET_WIDTH)
     .keyed((PROMPT, prompt == Prompt::Erase))
     .on_dismiss(MediaState::dismiss_prompt)
     .with_scrim()

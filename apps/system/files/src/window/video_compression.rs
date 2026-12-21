@@ -1,8 +1,8 @@
 use files_convert::{Codec, Compress, Compression, Quality};
 use rikka_app::prelude::*;
 
+use crate::browsing::After;
 use crate::window::archives::local;
-use crate::window::jobs::After;
 use crate::window::{Dialog, VideoCompression, WindowState};
 
 impl WindowState {

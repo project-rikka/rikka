@@ -12,7 +12,7 @@ use std::sync::Arc;
 use files_config::FolderView;
 use files_core::{Entry, FolderKind, Location, SCHEME_TRASH, SortKey, Sorting, ViewMode};
 use files_thumbs::Thumbnail;
-use files_vfs::{Capabilities, Change, Vfs, Watch};
+use files_vfs::{Capabilities, Change, Outcome, Vfs, Watch};
 use rikka_file_admin::Admin;
 use rikka_i18n::tr;
 use rikka_ui::{Label, MaterialSymbol, Place, TextDocument, Watchers, hash_of};
@@ -130,6 +130,10 @@ impl Tab {
     pub(crate) fn unprivileged(mut self) -> Self {
         self.unprivileged = true;
         self
+    }
+
+    pub(crate) fn elevates(&self) -> bool {
+        !self.unprivileged
     }
 
     fn allowed(&self, capabilities: Capabilities) -> Capabilities {
@@ -336,6 +340,18 @@ impl Tab {
 
     pub(crate) fn select_on_arrival(&mut self, locations: Vec<Location>) {
         self.pending_selection = locations;
+    }
+
+    pub(crate) fn select_landed(&mut self, outcome: &Outcome) {
+        let landed: Vec<Location> = outcome
+            .placed
+            .iter()
+            .filter(|placed| placed.to.parent().as_ref() == Some(&self.at))
+            .map(|placed| placed.to.clone())
+            .collect();
+        if !landed.is_empty() {
+            self.select_on_arrival(landed);
+        }
     }
 
     pub(crate) fn listed(&mut self, listed: Listed, services: &Services) -> bool {
@@ -560,6 +576,10 @@ impl Tab {
 
     pub(crate) fn begin_naming(&mut self, at: &Location, folder: bool) {
         self.renaming.begin(at.clone(), &at.name(), folder);
+    }
+
+    pub(crate) fn naming(&self) -> Option<&Location> {
+        self.renaming.subject()
     }
 
     pub(crate) fn view(&mut self, mode: ViewMode, services: &Services) {

@@ -1,4 +1,5 @@
 mod dialog;
+mod menu;
 mod view;
 
 use std::sync::Arc;
@@ -57,6 +58,7 @@ pub fn choose() -> rikka_app::Result<()> {
     ))
     .title(title)
     .on_start(Dialog::start)
+    .on_close_request(Dialog::cancel)
     .size(880.0, 580.0)
     .min_size(640.0, 400.0);
     let window = match parent {

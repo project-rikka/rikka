@@ -1,9 +1,10 @@
 use files_core::Location;
 use files_drives::VolumeId;
 
+use crate::browsing::{Asking, Browsing, Commands};
 use crate::devices::{Command, Kind, Outcome, Subject};
 use crate::places::Intent;
-use crate::window::{Asking, WindowState};
+use crate::window::WindowState;
 use crate::wording;
 
 impl WindowState {
@@ -33,39 +34,6 @@ impl WindowState {
     pub(crate) fn reorder(&mut self, moved: &Location, before: &Location) {
         let saved = files_places::reorder(moved, before);
         self.bookmarks_saved(saved);
-    }
-
-    pub(crate) fn pin(&mut self, at: &Location) {
-        let saved = files_places::add(at, None);
-        self.bookmarks_saved(saved);
-    }
-
-    pub(crate) fn unpin(&mut self, at: &Location) {
-        let saved = files_places::remove(at);
-        self.bookmarks_saved(saved);
-    }
-
-    fn bookmarks_saved(&mut self, saved: std::io::Result<()>) {
-        if let Err(error) = saved {
-            self.fail(wording::bookmarks(&error));
-        }
-        self.services.reload_places();
-    }
-
-    pub(super) fn pin_here(&mut self) {
-        let at = self.tabs.active().at().clone();
-        self.pin(&at);
-    }
-
-    pub(super) fn unpin_here(&mut self) {
-        let at = self.tabs.active().at().clone();
-        self.unpin(&at);
-    }
-
-    pub(super) fn pin_selection(&mut self) {
-        for at in self.tabs.active().selected_folders() {
-            self.pin(&at);
-        }
     }
 
     pub(super) fn device_command_finished(&mut self, outcome: Outcome) {

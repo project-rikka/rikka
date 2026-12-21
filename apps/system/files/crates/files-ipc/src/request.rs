@@ -34,6 +34,13 @@ impl Reveal {
     }
 
     #[must_use]
+    pub fn targets(&self) -> &[Location] {
+        match self {
+            Self::Folders(targets) | Self::Items(targets) | Self::Properties(targets) => targets,
+        }
+    }
+
+    #[must_use]
     pub fn destination(&self) -> Option<(Location, Vec<Location>)> {
         match self {
             Self::Folders(targets) => targets.first().map(|at| (at.clone(), Vec::new())),
