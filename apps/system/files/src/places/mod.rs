@@ -445,7 +445,7 @@ impl Places {
         ctx.request_focus();
         state.cursor = Some(index);
         match button {
-            PointerButton::Secondary if self.managed => {
+            PointerButton::Secondary => {
                 if let Some(on_context) = &self.on_context {
                     ctx.call(on_context, (index, at));
                 }

@@ -25,7 +25,8 @@ use crate::listing;
 
 pub(crate) use row::Row;
 
-use layout::{Column, ROW, TILE, TILE_LINES, tile_height};
+pub(crate) use layout::Column;
+use layout::{ROW, TILE, TILE_LINES, tile_height};
 use tile::Cell as Slot;
 
 const GUTTER: f32 = 26.0;

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use files_convert::{ModelFormat, MovieFormat, Quality, Scale, SoundFormat, Target};
-use files_core::ViewMode;
+use files_core::{SortKey, ViewMode};
 use files_drives::{Content, Disk, Volume};
 use files_format::{FileSystem, KIB, LabelError, MIB};
 use files_media::{Image, Layout, Method, Outcome, Phase as MediaPhase, Status};
@@ -17,6 +17,15 @@ pub(crate) fn view_mode(mode: ViewMode) -> Label {
     match mode {
         ViewMode::Icons => tr!("files.view.icons"),
         ViewMode::Details => tr!("files.view.details"),
+    }
+}
+
+pub(crate) fn sort_key(key: SortKey) -> Label {
+    match key {
+        SortKey::Name => tr!("files.column.name"),
+        SortKey::Modified => tr!("files.column.modified"),
+        SortKey::Kind => tr!("files.column.kind"),
+        SortKey::Size => tr!("files.column.size"),
     }
 }
 

@@ -7,16 +7,20 @@ use rikka_app::prelude::*;
 use rikka_ui::{Element, View};
 use rikka_widgets::column;
 
-use crate::chooser::dialog::Dialog;
-use crate::frame;
+use crate::browsing::keys::{self, BACK};
+use crate::browsing::{Browsing, Commands, Menu, Menus, jobs, menus, sheets};
+use crate::chooser::dialog::{Dialog, Prompt};
 use crate::places::Places;
 use crate::services::ViewOption;
-use crate::tab::Tab;
-use crate::window::keys;
+use crate::{clipboard, frame};
 
-const QUESTION_KEY: &str = "chooser-question";
+const PROMPT_KEY: &str = "chooser-prompt";
 
 pub(crate) fn view(dialog: &Dialog) -> Element {
+    let question = dialog
+        .jobs
+        .showing()
+        .and_then(|showing| showing.question.as_ref());
     frame::stage(
         column! {
             bar(dialog);
@@ -27,8 +31,16 @@ pub(crate) fn view(dialog: &Dialog) -> Element {
             }
             .grow(1.0);
             footer(dialog);
-            if let Some(at) = dialog.overwrite.showing() {
-                for layer in question(at, dialog.overwrite.key()) {
+            if let Some(shown) = dialog.menus.open() {
+                menus::overlay(shown, dialog.menu_items(shown.menu));
+            }
+            if let Some(prompt) = dialog.prompt.showing() {
+                for layer in prompt_layers(prompt, dialog.prompt.key()) {
+                    layer;
+                }
+            }
+            if let Some(question) = question {
+                for layer in sheets::question(question) {
                     layer;
                 }
             }
@@ -38,24 +50,15 @@ pub(crate) fn view(dialog: &Dialog) -> Element {
 }
 
 pub(crate) fn bind(window: Window<Dialog>) -> Window<Dialog> {
-    window
+    keys::bind(window)
         .on_command(Command::Back, Dialog::back)
         .on_command(Command::Forward, Dialog::forward)
         .on_command(Command::Up, Dialog::up)
         .on_command(Command::Home, Dialog::home)
         .on_command(Command::Refresh, Dialog::refresh)
-        .on_command(Command::Rename, |tab: &mut Tab| tab.begin_rename())
         .on_command(Command::SelectAll, Dialog::select_all)
-        .on_chord(keys::LOCATION[0].0, keys::LOCATION[0].1, edit_location)
-        .on_chord(keys::LOCATION[1].0, keys::LOCATION[1].1, edit_location)
-        .on_chord(keys::HIDDEN.0, keys::HIDDEN.1, Dialog::toggle_hidden)
-        .on_chord(keys::NEW_FOLDER.0, keys::NEW_FOLDER.1, Dialog::make_folder)
-        .on_chord(keys::BACK.0, keys::BACK.1, Dialog::back)
+        .on_chord(BACK.0, BACK.1, Dialog::back)
         .on_chord(Key::Escape, Modifiers::NONE, Dialog::escape)
-}
-
-fn edit_location(tab: &mut Tab) {
-    tab.edit_path(true);
 }
 
 fn bar(dialog: &Dialog) -> impl View {
@@ -84,14 +87,15 @@ fn bar(dialog: &Dialog) -> impl View {
     .gap(Space::HAIR)
     .priority(ToolPriority::Pinned);
     let mut actions = Vec::new();
-    if dialog.ask.kind != Kind::Open && tab.folder_allows().create {
+    if tab.folder_allows().create {
         actions.push(
             tool_button(
                 MaterialSymbol::CREATE_NEW_FOLDER,
                 tr!("files.menu.new-folder"),
             )
+            .shortcut(keys::chord(keys::NEW_FOLDER))
             .control_size(ControlSize::Medium)
-            .on_press(Dialog::make_folder)
+            .on_press(|dialog: &mut Dialog| dialog.create(true))
             .into(),
         );
     }
@@ -121,8 +125,8 @@ fn bar(dialog: &Dialog) -> impl View {
                 tab.at(),
                 tab.editing_path(),
                 |dialog: &mut Dialog, at: Location| dialog.go(at),
-                |tab: &mut Tab| tab.edit_path(true),
-                |tab: &mut Tab| tab.edit_path(false),
+                |dialog: &mut Dialog| dialog.tab_mut().edit_path(true),
+                |dialog: &mut Dialog| dialog.tab_mut().edit_path(false),
                 Dialog::path,
             ),
             frame::PATH_MIN,
@@ -135,7 +139,8 @@ fn sidebar(dialog: &Dialog) -> impl View {
         Places::new(dialog.services.rows(), Some(dialog.tab.at()))
             .managed(false)
             .on_open(|dialog: &mut Dialog, index| dialog.open_place(index))
-            .on_open_tab(|dialog: &mut Dialog, index| dialog.open_place(index)),
+            .on_open_tab(|dialog: &mut Dialog, index| dialog.open_place(index))
+            .on_context(|menus: &mut Menus, index, at| menus.show(Menu::Places { index, at })),
     )
 }
 
@@ -149,27 +154,31 @@ fn listing(dialog: &Dialog) -> impl View {
                 dialog.select(chosen, focus);
             },
         )
-        .on_sort(|dialog: &mut Dialog, key: SortKey| dialog.sort(key))
+        .on_context(|menus: &mut Menus, at| {
+            let pastable = clipboard::holds_files();
+            menus.show(Menu::Context { at, pastable });
+        })
+        .on_sort(|dialog: &mut Dialog, key: SortKey| dialog.sort_listing(key))
         .on_visible(|dialog: &mut Dialog, range: Range<usize>| dialog.visible(range))
         .on_rename(|dialog: &mut Dialog, name: String| dialog.rename_to(&name))
-        .on_rename_cancel(Tab::end_rename);
+        .on_rename_cancel(Dialog::end_rename);
     frame::listing(tab, 0, frame::browsing(tab, browser))
 }
 
 fn footer(dialog: &Dialog) -> impl View {
-    let accept = match dialog.ask.accept_label.as_str() {
-        "" => match dialog.ask.kind {
-            Kind::Open => tr!("files.chooser.open"),
-            Kind::Save | Kind::SaveInto => tr!("files.chooser.save"),
-        },
-        label => Label::from(label),
-    };
     column! {
         rule();
         column! {
+            collapsible(dialog.jobs.showing().map(|_| {
+                jobs::line(&dialog.jobs)
+                    .gap(Space::NORMAL)
+                    .align_items(Align::Center)
+                    .fill_width()
+            }))
+            .fill_width();
             collapsible(dialog.tab.failure.as_deref().map(|failure| {
                 banner(failure)
-                    .on_dismiss(tr!("files.job.dismiss"), Dialog::dismiss)
+                    .on_dismiss(tr!("files.job.dismiss"), Dialog::dismiss_failure)
                     .fill_width()
             }))
             .fill_width();
@@ -209,7 +218,7 @@ fn footer(dialog: &Dialog) -> impl View {
                 button(text(tr!("files.dialog.cancel")))
                     .ghost()
                     .on_press(Dialog::cancel);
-                button(text(accept))
+                button(text(dialog.accept_label()))
                     .primary()
                     .enabled(can_accept(dialog))
                     .on_press(Dialog::accept);
@@ -249,6 +258,9 @@ fn choice_view(dialog: &Dialog, index: usize, choice: &Choice) -> Element {
 }
 
 fn can_accept(dialog: &Dialog) -> bool {
+    if dialog.is_working() {
+        return false;
+    }
     match dialog.ask.kind {
         Kind::Open => dialog.ask.directory || dialog.tab.chosen_count() > 0,
         Kind::Save => !dialog.name.text().trim().is_empty(),
@@ -256,10 +268,17 @@ fn can_accept(dialog: &Dialog) -> bool {
     }
 }
 
-fn question(at: &Location, key: u64) -> Vec<Element> {
+fn prompt_layers(prompt: &Prompt, key: u64) -> Vec<Element> {
+    match prompt {
+        Prompt::Replace(at) => replacing(at, key),
+        Prompt::Sheet(sheet) => sheets::layers::<Dialog>(sheet, (PROMPT_KEY, key)),
+    }
+}
+
+fn replacing(at: &Location, key: u64) -> Vec<Element> {
     frame::sheet(
-        440.0,
-        (QUESTION_KEY, key),
+        frame::SHEET_WIDTH,
+        (PROMPT_KEY, key),
         column! {
             column! {
                 text(tr!("files.chooser.replace", name = &at.name())).semibold();
@@ -270,15 +289,15 @@ fn question(at: &Location, key: u64) -> Vec<Element> {
                 spacer().grow(1.0);
                 button(text(tr!("files.dialog.cancel")))
                     .ghost()
-                    .on_press(Dialog::dismiss);
+                    .on_press(Dialog::dismiss_prompt);
                 button(text(tr!("files.chooser.replace-yes")))
                     .danger()
-                    .on_press(Dialog::overwrite);
+                    .on_press(Dialog::replace);
             }
             .gap(Space::SNUG);
         }
         .gap(Space::ROOMY)
         .padding(20.0),
-        Dialog::dismiss,
+        Dialog::dismiss_prompt,
     )
 }

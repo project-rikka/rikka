@@ -4,8 +4,8 @@ use files_core::Location;
 use rikka_image::ColorScheme;
 use rikka_ui::{motion, theme};
 
+use crate::browsing::After;
 use crate::window::archives::local;
-use crate::window::jobs::After;
 use crate::window::{Converting, Dialog, WindowState};
 use crate::wording;
 

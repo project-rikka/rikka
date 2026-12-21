@@ -25,6 +25,8 @@ pub use error::{Error, Result, SendError};
 pub use instance::Instance;
 pub use lifecycle::{Dispatcher, Residency, dispatcher, quit};
 pub use sender::Sender;
+#[cfg(unix)]
+pub use wayland::token::activation_token;
 pub use window::{Factory, IntoWindows, Opening, Window, WindowParent, WindowShape, open_window};
 
 pub use rikka_heap::global_allocator;

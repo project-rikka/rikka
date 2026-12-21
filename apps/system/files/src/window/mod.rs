@@ -5,15 +5,11 @@ mod dialog;
 mod dropping;
 mod format;
 mod items;
-mod jobs;
 pub(crate) mod keys;
 mod media;
-mod menus;
 mod places;
-mod properties;
 mod search;
 mod strip;
-mod undo;
 mod video_compression;
 mod view;
 mod wallpaper;
@@ -22,11 +18,12 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
-use files_core::{Entry, Location, SortKey, ViewMode};
+use files_core::{Entry, Location};
 use files_vfs::Change;
 use rikka_app::prelude::*;
 use rikka_format::format_bytes;
 
+use crate::browsing::{Browsing, Jobs, Menus, Sheet};
 use crate::devices::Devices;
 use crate::manager::Windows;
 use crate::services::{Services, ViewOption};
@@ -34,10 +31,7 @@ use crate::tab::{ChangeSet, Listed, Tab};
 use crate::tabs::Tabs;
 use crate::{frame, listing, wording};
 
-use jobs::Jobs;
-use menus::Menus;
-
-pub(crate) use dialog::{Asking, Compressing, Converting, Dialog, Elevation, VideoCompression};
+pub(crate) use dialog::{Compressing, Converting, Dialog, VideoCompression};
 pub(crate) use view::{strip, view};
 
 pub(crate) const TABS: &str = "rikka.files.tab";
@@ -335,20 +329,6 @@ impl WindowState {
         tab.recheck_selection(&self.services.vfs);
     }
 
-    pub(crate) fn sort_listing(&mut self, key: SortKey) {
-        self.tabs.active_mut().sort_by(key, &self.services);
-        self.rebuild(self.tabs.active_id());
-    }
-
-    pub(crate) fn view_as(&mut self, mode: ViewMode) {
-        self.tabs.active_mut().view(mode, &self.services);
-        self.thumbnails();
-    }
-
-    pub(crate) fn toggle_hidden(&mut self) {
-        self.services.toggle(ViewOption::Hidden);
-    }
-
     fn option_changed(&mut self, option: ViewOption) {
         let ids: Vec<u64> = self.tabs.iter().map(Tab::id).collect();
         for id in ids {
@@ -411,11 +391,6 @@ impl WindowState {
         }
     }
 
-    pub(crate) fn fail(&mut self, reason: String) {
-        motion::reshape();
-        self.tabs.active_mut().fail(reason);
-    }
-
     pub(crate) fn dismiss_failure(&mut self) {
         motion::reshape();
         self.tabs.active_mut().dismiss_failure();
@@ -453,6 +428,56 @@ impl WindowState {
             size = &format_bytes(selected),
         )
         .to_string()
+    }
+}
+
+impl Browsing for WindowState {
+    fn services(&self) -> &Services {
+        &self.services
+    }
+
+    fn tab(&self) -> &Tab {
+        self.tabs.active()
+    }
+
+    fn browsed(&mut self) -> (&mut Tab, &Services) {
+        (self.tabs.active_mut(), &self.services)
+    }
+
+    fn tab_by_id(&mut self, id: u64) -> Option<&mut Tab> {
+        self.tabs.by_id_mut(id)
+    }
+
+    fn jobs(&self) -> &Jobs {
+        &self.jobs
+    }
+
+    fn jobs_mut(&mut self) -> &mut Jobs {
+        &mut self.jobs
+    }
+
+    fn sheet(&self) -> Option<&Sheet> {
+        match self.dialog.showing() {
+            Some(Dialog::Sheet(sheet)) => Some(sheet),
+            _ => None,
+        }
+    }
+
+    fn show_sheet(&mut self, sheet: Sheet) {
+        self.dialog.show(Dialog::Sheet(sheet));
+    }
+
+    fn close_sheet(&mut self) {
+        self.dismiss();
+    }
+
+    fn fail(&mut self, reason: String) {
+        motion::reshape();
+        self.tabs.active_mut().fail(reason);
+    }
+
+    fn refresh(&mut self) {
+        self.refresh_active();
     }
 }
 

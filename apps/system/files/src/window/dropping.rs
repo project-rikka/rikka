@@ -4,6 +4,7 @@ use files_core::Location;
 use files_vfs::Task as Job;
 use rikka_ui::{DragAction, DragOffer, spawn_blocking};
 
+use crate::browsing::Commands;
 use crate::window::WindowState;
 
 #[derive(Debug)]

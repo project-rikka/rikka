@@ -1,5 +1,6 @@
 use rikka_app::prelude::{ColumnSpec, column_spec};
-use rikka_i18n::tr;
+
+use crate::wording;
 
 pub(crate) const TILE: f32 = 116.0;
 pub(crate) const TILE_ART: f32 = 84.0;
@@ -23,15 +24,15 @@ impl Column {
     pub(crate) const ALL: [Self; 4] = [Self::Name, Self::Modified, Self::Kind, Self::Size];
 
     pub(crate) fn spec(self) -> ColumnSpec {
-        let (heading, floor, ceiling) = match self {
-            Self::Name => ("files.column.name", 120.0, 520.0),
-            Self::Modified => ("files.column.modified", 96.0, 200.0),
-            Self::Kind => ("files.column.kind", 72.0, 240.0),
-            Self::Size => ("files.column.size", 64.0, 140.0),
+        let ceiling = match self {
+            Self::Name => 520.0,
+            Self::Modified => 200.0,
+            Self::Kind => 240.0,
+            Self::Size => 140.0,
         };
 
-        column_spec(tr!(heading).to_string())
-            .floor(floor)
+        column_spec(wording::sort_key(self.sort_key()).to_string())
+            .floor(self.floor())
             .ceiling(ceiling)
             .right_aligned(self.right_aligned())
     }

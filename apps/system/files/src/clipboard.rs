@@ -76,6 +76,12 @@ pub(crate) fn publish(items: &[Location], cut: bool) {
     }
 }
 
+pub(crate) fn publish_text(text: &str) {
+    if let Err(error) = rikka_ui::clipboard::publish(Offer::text(text)) {
+        tracing::warn!(%error, "failed to copy text to clipboard");
+    }
+}
+
 pub(crate) fn holds_files() -> bool {
     rikka_ui::clipboard::has_files()
 }

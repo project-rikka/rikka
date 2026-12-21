@@ -6,6 +6,7 @@ use files_format::{FileSystem, Scheme};
 use rikka_app::prelude::*;
 use rikka_ui::TextDocument;
 
+use crate::browsing::Browsing;
 use crate::devices::{Command, Kind, Outcome};
 use crate::window::dialog::{FormatStage, Formatting};
 use crate::window::{Dialog, WindowState};
