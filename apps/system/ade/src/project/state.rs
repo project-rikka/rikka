@@ -229,9 +229,9 @@ impl Project {
         if agents == self.reported {
             return;
         }
-        self.reported = agents.clone();
+        self.reported = agents;
         let id = self.id;
-        act_unscoped(move |roster: &mut Roster| roster.agents_moved(id, agents.clone()));
+        act_unscoped(move |roster: &mut Roster| roster.agents_moved(id, agents));
     }
 
     pub(crate) fn workspace(&mut self, root: &Path) -> Option<&mut Workspace> {

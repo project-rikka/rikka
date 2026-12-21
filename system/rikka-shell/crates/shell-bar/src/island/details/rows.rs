@@ -1,12 +1,11 @@
 use std::mem::discriminant;
 
 use rikka_format::format_duration;
-use rikka_session::agents::{Agent, Doing};
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
     palette, text, tr,
 };
-use rikka_widgets::{ControlSize, button, column_of, icon, row, spacer};
+use rikka_widgets::{ControlSize, button, icon, row, spacer};
 use shell_feeds::percent;
 
 use crate::island::compact::tinted;
@@ -16,7 +15,6 @@ use crate::island::state::Island;
 use crate::state::Bar;
 
 const SYMBOL: f32 = 20.0;
-const AGENTS: usize = 3;
 
 pub(crate) fn row(live: &Live, island: &Island) -> Element {
     let sensor = match live {
@@ -73,43 +71,7 @@ fn describe(live: &Live, island: &Island) -> Element {
                 None,
             )
         }
-        Live::Agents(board) => column_of(board.agents.iter().take(AGENTS).map(agent))
-            .gap(Space::SNUG)
-            .fill_width()
-            .build(),
     }
-}
-
-fn agent(agent: &Agent) -> Element {
-    let project = agent.project.as_str();
-    let (symbol, tone, detail) = match agent.doing {
-        Doing::Asking => (
-            MaterialSymbol::HELP,
-            Tone::Warning,
-            tr!("shell.island.agent-waiting", project = project),
-        ),
-        Doing::Working => (
-            MaterialSymbol::AUTO_AWESOME,
-            Tone::Plain,
-            tr!("shell.island.agent-working", project = project),
-        ),
-    };
-    let title = match agent.title.is_empty() {
-        true => tr!("shell.island.agent-untitled"),
-        false => Label::from(agent.title.as_str()),
-    };
-    let opening = agent.id.clone();
-    let open = button(text(tr!("shell.island.open")))
-        .control_size(ControlSize::Small)
-        .on_press(move |island: &mut Island| island.open_agent(opening.clone()))
-        .build();
-    motion::unfold(
-        ("island.agent", agent.id.clone()),
-        motion::swap(
-            agent.doing == Doing::Asking,
-            line(symbol, tone, title, detail, Some(open)),
-        ),
-    )
 }
 
 fn line(

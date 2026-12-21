@@ -3,7 +3,6 @@ mod frame;
 mod hint;
 mod labels;
 mod notice;
-mod presence;
 mod project;
 mod roster;
 mod screen;

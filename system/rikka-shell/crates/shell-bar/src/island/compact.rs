@@ -1,13 +1,12 @@
 use std::mem::discriminant;
 
 use rikka_format::format_duration;
-use rikka_session::agents::Board;
 use rikka_sound::Tap;
 use rikka_theme::{Corner, Palette};
 use rikka_types::Color;
 use rikka_ui::{
     Align, Axis, Counting, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View,
-    motion, palette, text,
+    palette, text,
 };
 use rikka_widgets::{column, container, icon, row, spacer};
 use shell_feeds::{art, cover, percent, waveform};
@@ -35,7 +34,6 @@ const SPACING: Space = Space::SNUG;
 const PILL: &str = "island.pill";
 const MIRROR: &str = "island.mirror";
 const BUBBLE: &str = "island.bubble";
-const AGENTS: &str = "island.agents";
 
 const COVER: CoverFrame = CoverFrame::new(ART, 6.0);
 
@@ -227,17 +225,7 @@ fn leading(live: &Live) -> Element {
         ),
         Live::LowBattery { .. } => mark(MaterialSymbol::BATTERY_ALERT, palette.danger),
         Live::Charging { .. } => mark(MaterialSymbol::BOLT, palette.success),
-        Live::Agents(board) => agents_mark(board, palette),
     }
-}
-
-fn agents_mark(board: &Board, palette: Palette) -> Element {
-    let asks = live::asks(board);
-    let shown = match asks {
-        true => mark(MaterialSymbol::HELP, palette.warning),
-        false => mark(MaterialSymbol::AUTO_AWESOME, palette.accent),
-    };
-    motion::swap((AGENTS, asks), shown)
 }
 
 fn trailing(live: &Live, island: &Island, tap: Option<Tap>, axis: Axis) -> Option<Element> {
@@ -249,18 +237,9 @@ fn trailing(live: &Live, island: &Island, tap: Option<Tap>, axis: Axis) -> Optio
                 .build(),
         ),
         (Live::Sensor { sensor, .. }, _) => Some(mark(sensor_symbol(*sensor), palette.text_muted)),
-        (
-            Live::Recording(_) | Live::LowBattery { .. } | Live::Charging { .. } | Live::Agents(_),
-            Axis::Vertical,
-        ) => None,
-        (Live::Agents(board), Axis::Horizontal) => (board.agents.len() > 1).then(|| {
-            text(board.agents.len().to_string())
-                .label()
-                .tabular()
-                .odometer(Counting::Up)
-                .no_wrap()
-                .build()
-        }),
+        (Live::Recording(_) | Live::LowBattery { .. } | Live::Charging { .. }, Axis::Vertical) => {
+            None
+        }
         (Live::Recording(_), Axis::Horizontal) => Some(
             text(format_duration(island.elapsed()))
                 .label()
@@ -292,7 +271,6 @@ fn live_bubble(live: &Live) -> Element {
         ),
         Live::LowBattery { .. } => mark(MaterialSymbol::BATTERY_ALERT, palette.danger),
         Live::Charging { .. } => mark(MaterialSymbol::BOLT, palette.success),
-        Live::Agents(board) => agents_mark(board, palette),
     }
 }
 

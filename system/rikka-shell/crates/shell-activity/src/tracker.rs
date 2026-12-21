@@ -1,10 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use rikka_battery::{Charge, Level, Warning};
 use rikka_network::{ActiveState, Connectivity};
 use rikka_privacy::Sensor;
-use rikka_session::agents::{AgentId, Board, Moment, Sighting};
-use rikka_session::lock::LockState;
 
 use crate::activity::{self, Activity};
 use crate::activity_event::ActivityEvent;
@@ -81,9 +79,6 @@ pub(super) struct ActivityTracker {
     media: Option<rikka_mpris::State>,
     privacy: Option<rikka_privacy::State>,
     reach: Option<Reach>,
-    agents: Board,
-    locked: bool,
-    away: BTreeMap<AgentId, Moment>,
 }
 
 impl ActivityTracker {
@@ -197,36 +192,6 @@ impl ActivityTracker {
         }
     }
 
-    pub(super) fn agents(&mut self, sighting: Sighting) -> (Vec<ActivityEvent>, bool) {
-        match sighting {
-            Sighting::Board(board) => {
-                let moved = board != self.agents;
-                self.agents = board;
-                (Vec::new(), moved)
-            }
-            Sighting::Moment(moment) if self.locked => {
-                self.away.insert(moment.agent.clone(), moment);
-                (Vec::new(), false)
-            }
-            Sighting::Moment(moment) => (
-                vec![ActivityEvent::Agents {
-                    moments: vec![moment],
-                }],
-                false,
-            ),
-        }
-    }
-
-    pub(super) fn lock(&mut self, state: LockState) -> Vec<ActivityEvent> {
-        self.locked = state != LockState::Open;
-        if self.locked || self.away.is_empty() {
-            return Vec::new();
-        }
-        vec![ActivityEvent::Agents {
-            moments: std::mem::take(&mut self.away).into_values().collect(),
-        }]
-    }
-
     pub(super) fn activities(&self) -> Vec<Activity> {
         activity::current(
             self.privacy
@@ -238,7 +203,6 @@ impl ActivityTracker {
             self.battery
                 .as_ref()
                 .unwrap_or(&rikka_battery::State::default()),
-            &self.agents,
         )
     }
 

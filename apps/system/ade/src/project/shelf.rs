@@ -120,7 +120,7 @@ fn grow(tree: &mut Tree, workbench: &Workbench, here: &Project, frame: FrameId, 
     let folded = workbench.is_folded(root);
     let doing = live
         .and_then(|id| workbench.roster().agents(id))
-        .and_then(|agents| agents.doing());
+        .and_then(|agents| agents.doing);
     tree.push(
         header(root, frame, current, folded, doing),
         Target::Project(root.to_owned()),

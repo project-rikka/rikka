@@ -16,8 +16,6 @@ rikka_library(
         "//crates/daemons/rikka-privacy",
         "//crates/daemons/rikka-sound",
         "//crates/foundation/rikka-worker",
-        "//crates/session/rikka-seam",
-        "//crates/session/rikka-session",
         "@crates//:futures-util",
         "@crates//:tokio",
         "@crates//:tracing",

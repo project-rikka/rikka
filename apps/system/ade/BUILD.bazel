@@ -47,8 +47,6 @@ rikka_binary(
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-theme",
-        "//crates/session/rikka-seam",
-        "//crates/session/rikka-session",
         "//crates/session/rikka-settings",
         "//crates/ui/rikka-app",
         "//crates/ui/rikka-syntax",

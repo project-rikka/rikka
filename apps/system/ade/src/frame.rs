@@ -105,7 +105,6 @@ pub(crate) fn window(
         started(shared, &doors, frame, sender, arrival);
     })
     .on_focus(move |roster: &mut Roster| roster.focus(frame))
-    .on_blur(move |roster: &mut Roster| roster.blur(frame))
     .on_close_request(move |workbench: &mut Workbench| {
         workbench.hide(frame);
         request_window(WindowRequest::Hide);
@@ -130,7 +129,7 @@ fn started(
     let first = workbench.roster().is_empty();
     workbench.roster_mut().attach(frame, sender.clone());
     if first {
-        workbench.roster_mut().start_presence(sender);
+        workbench.roster_mut().start_vigil(sender);
         workbench.glance_shelf();
         if let Some(changes) = workbench.setup().llm.changes() {
             stream(changes, |workbench: &mut Workbench, announced| {
@@ -209,21 +208,6 @@ fn summon(shared: &mut Shared<Workbench>, root: Option<PathBuf>, token: Option<S
         _ => {}
     }
     workbench.roster_mut().activate(frame, token);
-}
-
-pub(crate) fn open_agent(
-    shared: &mut Shared<Workbench>,
-    root: PathBuf,
-    thread: String,
-    token: Option<String>,
-) {
-    summon(shared, Some(root.clone()), token);
-    let workbench = shared.get_mut();
-    if let Some(id) = workbench.live(&root) {
-        workbench.within(id, move |project, setup| {
-            project.choose(thread.clone(), setup)
-        });
-    }
 }
 
 pub(crate) fn detach(shared: &mut Shared<Workbench>, from: FrameId, root: PathBuf) {

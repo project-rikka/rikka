@@ -8,7 +8,7 @@ use rikka_app::prelude::*;
 use rikka_llm::Trouble;
 use rikka_llm_accounts::{Llm, Selection};
 
-use crate::agents::{Agents, Busy, Doing};
+use crate::agents::{Agents, Doing};
 use crate::project::places::Places;
 use crate::project::runner::Runner;
 use crate::project::sidebar;
@@ -69,15 +69,7 @@ impl Project {
     }
 
     pub(crate) fn agents(&self) -> Agents {
-        let mut agents = Agents {
-            root: self.root.clone(),
-            shown: self.open.to_string(),
-            failed: self
-                .error_message
-                .as_ref()
-                .and_then(|error_message| error_message.thread.clone()),
-            ..Agents::default()
-        };
+        let mut agents = Agents::default();
         for (thread, runner) in self.runners.iter() {
             agents.occupied |= runner.is_occupied();
             let doing = match () {
@@ -86,13 +78,8 @@ impl Project {
                 _ => continue,
             };
             agents.occupied = true;
-            agents.busy.push(Busy {
-                thread: thread.to_owned(),
-                title: runner.thread().title().to_owned(),
-                doing,
-            });
+            agents.doing = agents.doing.max(Some(doing));
         }
-        agents.busy.sort_by(|a, b| a.thread.cmp(&b.thread));
         agents
     }
 
