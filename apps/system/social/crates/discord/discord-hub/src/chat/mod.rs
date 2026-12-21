@@ -7,6 +7,7 @@ pub mod me;
 pub mod menus;
 pub mod nav;
 pub mod people;
+pub mod rail;
 pub mod screens;
 pub mod signing;
 pub mod spaces;

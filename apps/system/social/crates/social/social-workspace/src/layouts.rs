@@ -5,6 +5,7 @@ use rikka_file_format::JsonFormat;
 use serde::{Deserialize, Serialize};
 use social_kit::{Address, document};
 
+use crate::seats::SeatOrder;
 use crate::tree::Tree;
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-social-layouts");
@@ -30,6 +31,8 @@ struct Stored {
     quiet: bool,
     #[serde(default)]
     guests: BTreeSet<String>,
+    #[serde(default)]
+    seats: SeatOrder,
     #[serde(default)]
     read: VecDeque<String>,
 }
@@ -103,5 +106,14 @@ impl Layouts {
             true => self.stored.guests.insert(service.to_owned()),
             false => self.stored.guests.remove(service),
         };
+    }
+
+    #[must_use]
+    pub fn seats(&self) -> &SeatOrder {
+        &self.stored.seats
+    }
+
+    pub fn set_seats(&mut self, seats: SeatOrder) {
+        self.stored.seats = seats;
     }
 }

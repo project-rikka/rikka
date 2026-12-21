@@ -73,7 +73,9 @@ pub use requests::{
     Draft, Focus, ForumPage, ForumPost, Limits, Page, PostQuery, Progress, ReplyTo, SpaceDraft,
     SpaceTemplate, Upload, UploadSource, unwatched,
 };
-pub use store::{Area, RailItem, Row, Section, Store, Timeline, Unseen};
+pub use store::{
+    Area, RailEntry, RailItem, RailMove, RailSpot, Row, Section, SpaceSpot, Store, Timeline, Unseen,
+};
 pub use update::{
     Feed, LinkState, Notice, ReactionChange, ReactionKind, Ready, Ringing, Roster, RosterGroup,
     RosterRow, Unread, Update, Updates,

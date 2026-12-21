@@ -17,6 +17,8 @@ use crate::lists::collection::{Cell, Collection, CollectionState, KeyFn, Lines, 
 
 const KIND: &str = "application/x-rikka-reorder";
 
+const ONTO_EDGE: f32 = 0.25;
+
 static LIFTS: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) type LiftFn = Rc<dyn Fn(usize) -> Option<Lift>>;
@@ -33,6 +35,7 @@ type Carry = Rc<dyn Fn()>;
 pub struct Lift {
     rows: Range<usize>,
     stops: Vec<usize>,
+    onto: Vec<usize>,
     offer: Offer,
     carry: Option<Carry>,
 }
@@ -45,9 +48,20 @@ impl Lift {
         Lift {
             rows,
             stops,
+            onto: Vec::new(),
             offer: Offer::new(),
             carry: None,
         }
+    }
+
+    /// Lets the run be dropped onto these rows as well as between them: while
+    /// the carried row covers the middle half of one, the list holds still and
+    /// marks that row as the drop target.
+    pub fn onto(mut self, rows: impl IntoIterator<Item = usize>) -> Lift {
+        self.onto = rows.into_iter().collect();
+        self.onto.sort_unstable();
+        self.onto.dedup();
+        self
     }
 
     /// Offers more data with the drag, so targets outside the list can take it.
@@ -66,6 +80,10 @@ impl Lift {
     fn lands(&self, stop: usize) -> bool {
         (stop < self.rows.start || stop > self.rows.end) && self.stops.binary_search(&stop).is_ok()
     }
+
+    fn gathers(&self, row: usize) -> bool {
+        !self.rows.contains(&row) && self.onto.binary_search(&row).is_ok()
+    }
 }
 
 impl std::fmt::Debug for Lift {
@@ -73,6 +91,7 @@ impl std::fmt::Debug for Lift {
         f.debug_struct("Lift")
             .field("rows", &self.rows)
             .field("stops", &self.stops)
+            .field("onto", &self.onto)
             .finish_non_exhaustive()
     }
 }
@@ -85,11 +104,25 @@ pub struct Reordered {
     pub before: usize,
 }
 
+/// A run of rows dropped onto the row at `onto`, one of the rows its
+/// [`Lift::onto`] named.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DroppedOnto {
+    pub rows: Range<usize>,
+    pub onto: usize,
+}
+
+enum Dropped {
+    Between(Reordered),
+    Onto(DroppedOnto),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Landing {
     Stay,
     Before(u64),
     End,
+    Onto(u64),
 }
 
 #[derive(Debug)]
@@ -107,9 +140,23 @@ struct Carried {
     grip: f32,
     over: Option<Point>,
     landing: Landing,
+    gap: Landing,
     landed: Option<u64>,
     cargo: bool,
     edge: EdgeScroll,
+}
+
+impl Carried {
+    fn aim(&mut self, landing: Landing) -> bool {
+        let gap = match landing {
+            Landing::Onto(_) => self.gap,
+            between => between,
+        };
+        let changed = self.landing != landing || self.gap != gap;
+        self.landing = landing;
+        self.gap = gap;
+        changed
+    }
 }
 
 #[derive(Debug)]
@@ -117,6 +164,7 @@ struct Order {
     key: u64,
     shown: Box<[usize]>,
     hole: usize,
+    onto: Option<usize>,
 }
 
 impl Order {
@@ -191,6 +239,7 @@ impl Collection {
             grip: along.coord(from) - along.coord(rect.origin),
             over: None,
             landing: Landing::Stay,
+            gap: Landing::Stay,
             landed: None,
             cargo: lift.carry.is_some(),
             edge: EdgeScroll::default(),
@@ -282,8 +331,7 @@ impl Collection {
         if at.is_none() {
             carried.edge.stop();
         }
-        if shown || carried.landing != landing {
-            carried.landing = landing;
+        if carried.aim(landing) || shown {
             ctx.handle().rebuild();
         }
         ctx.request_paint();
@@ -291,7 +339,7 @@ impl Collection {
 
     fn drop_at(&self, state: &mut CollectionState, at: Point, body: Rect, ctx: &mut EventCtx<'_>) {
         let landing = self.landing_at(state, at, body);
-        let reordered = self.reordered(state, landing);
+        let dropped = self.dropped(state, landing);
         let Some(carried) = state.reordering.carried.as_mut() else {
             return;
         };
@@ -300,25 +348,30 @@ impl Collection {
         }
         carried.edge.stop();
         ctx.handle().rebuild();
-        let Some(reordered) = reordered else {
+        let Some(dropped) = dropped else {
             carried.over = None;
-            carried.landing = Landing::Stay;
+            carried.aim(Landing::Stay);
             return;
         };
         carried.over = Some(at);
-        carried.landing = landing;
+        carried.aim(landing);
         carried.landed = Some(self.made);
-        ctx.act(&self.props.on_reorder, (reordered,));
+        match dropped {
+            Dropped::Between(reordered) => ctx.act(&self.props.on_reorder, (reordered,)),
+            Dropped::Onto(onto) => ctx.act(&self.props.on_drop_onto, (onto,)),
+        }
     }
 
-    fn reordered(&self, state: &CollectionState, landing: Landing) -> Option<Reordered> {
+    fn dropped(&self, state: &CollectionState, landing: Landing) -> Option<Dropped> {
         let carried = state.reordering.carried.as_ref()?;
         let (head, lift) = self.carried_lift(carried)?;
+        let rows = lift.rows.clone();
+        if let Landing::Onto(name) = landing {
+            let onto = self.index_of(name).filter(|row| lift.gathers(*row))?;
+            return Some(Dropped::Onto(DroppedOnto { rows, onto }));
+        }
         let before = self.stop_of(landing, lift);
-        (before != head).then(|| Reordered {
-            rows: lift.rows.clone(),
-            before,
-        })
+        (before != head).then_some(Dropped::Between(Reordered { rows, before }))
     }
 
     fn index_of(&self, name: u64) -> Option<usize> {
@@ -345,7 +398,7 @@ impl Collection {
 
     fn stop_of(&self, landing: Landing, lift: &Lift) -> usize {
         let stop = match landing {
-            Landing::Stay => None,
+            Landing::Stay | Landing::Onto(_) => None,
             Landing::Before(name) => self.index_of(name),
             Landing::End => Some(self.count),
         };
@@ -380,13 +433,18 @@ impl Collection {
             if lift.rows.contains(&model) {
                 continue;
             }
+            let height = state.spans.height(display);
+            let inset = height * ONTO_EDGE;
+            if lift.gathers(model) && (reach + inset..=reach + height - inset).contains(&top) {
+                return Landing::Onto(named(model));
+            }
             if model == lift.rows.end {
                 consider(Landing::Stay, reach);
             }
             if lift.lands(model) {
                 consider(Landing::Before(named(model)), reach);
             }
-            reach += state.spans.height(display);
+            reach += height;
         }
         if lift.rows.end == self.count {
             consider(Landing::Stay, reach);
@@ -438,9 +496,8 @@ impl Collection {
         }
         let landing = self.landing_at(state, at, body);
         if let Some(carried) = state.reordering.carried.as_mut()
-            && carried.landing != landing
+            && carried.aim(landing)
         {
-            carried.landing = landing;
             ctx.request_build();
         }
     }
@@ -492,7 +549,7 @@ impl Collection {
             return None;
         }
         let (head, lift) = self.carried_lift(carried)?;
-        let before = self.stop_of(carried.landing, lift);
+        let before = self.stop_of(carried.gap, lift);
         let mut shown = Vec::with_capacity(self.count + 1 - lift.rows.len());
         let mut hole = 0;
         for model in 0..self.count {
@@ -508,10 +565,17 @@ impl Collection {
             hole = shown.len();
             shown.push(head);
         }
+        let onto = match carried.landing {
+            Landing::Onto(name) => self
+                .index_of(name)
+                .and_then(|model| shown.iter().position(|shown| *shown == model)),
+            Landing::Stay | Landing::Before(_) | Landing::End => None,
+        };
         Some(Order {
             key: hash_of((self.made, head, before, self.count)),
             shown: shown.into(),
             hole,
+            onto,
         })
     }
 
@@ -543,6 +607,7 @@ impl Collection {
         };
         props.selected = displayed(self.props.selected);
         props.focus = displayed(self.props.focus);
+        props.aimed = order.onto;
         props.reveal = None;
         props.lifts = None;
         props.drags = None;

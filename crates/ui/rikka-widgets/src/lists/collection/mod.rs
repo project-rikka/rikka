@@ -42,7 +42,7 @@ pub(crate) use spans::Spans;
 pub(crate) use walk::KeyboardWalk;
 
 pub use lines::Surface;
-pub use reorder::{Lift, Reordered};
+pub use reorder::{DroppedOnto, Lift, Reordered};
 pub use sweep::MarqueeChange;
 
 const ESTIMATE: f32 = 160.0;
@@ -123,6 +123,8 @@ pub(crate) struct Props {
     pub(crate) drags: Option<DragFn>,
     pub(crate) lifts: Option<LiftFn>,
     pub(crate) on_reorder: Action<(Reordered,)>,
+    pub(crate) on_drop_onto: Action<(DroppedOnto,)>,
+    pub(crate) aimed: Option<usize>,
     pub(crate) typeahead: Option<TypedFn>,
     pub(crate) on_visible: Action<(Range<usize>,)>,
     pub(crate) on_approach_start: Action,
@@ -163,6 +165,8 @@ impl Default for Props {
             drags: None,
             lifts: None,
             on_reorder: Action::default(),
+            on_drop_onto: Action::default(),
+            aimed: None,
             typeahead: None,
             on_visible: Action::default(),
             on_approach_start: Action::default(),
@@ -196,6 +200,7 @@ impl Clone for Props {
             drags: self.drags.clone(),
             lifts: self.lifts.clone(),
             on_reorder: self.on_reorder.clone(),
+            on_drop_onto: self.on_drop_onto.clone(),
             typeahead: self.typeahead.clone(),
             on_visible: self.on_visible.clone(),
             on_approach_start: self.on_approach_start.clone(),
@@ -433,15 +438,25 @@ impl Collection {
 
     fn surface<'a>(&self, state: &'a CollectionState, body: Rect) -> Surface<'a> {
         let across = self.across(state).max(1);
+        self.surface_at(&state.spans, across, body, state.viewing.scroll.rendered())
+    }
+
+    fn surface_at<'a>(
+        &self,
+        spans: &'a Spans,
+        across: usize,
+        body: Rect,
+        offset: f32,
+    ) -> Surface<'a> {
         Surface {
             body,
             lines: self.lines,
-            offset: state.viewing.scroll.rendered(),
+            offset,
             across,
             breadth: self.lines.breadth(body.width(), across, self.props.gap),
             gap: self.props.gap,
             count: self.count,
-            spans: &state.spans,
+            spans,
         }
     }
 
@@ -1079,6 +1094,9 @@ impl Collection {
         if self.props.lit {
             self.light(state, ctx, body, offset);
         }
+        if self.props.aimed.is_some() || state.fills.aiming() {
+            self.paint_aim(state, ctx, body, offset);
+        }
         self.paint_sweep(state, ctx, body);
 
         state.viewing.paint_bar(
@@ -1400,6 +1418,22 @@ impl Collection {
             .collect()
     }
 
+    fn paint_aim(
+        &self,
+        state: &mut CollectionState,
+        ctx: &mut PaintCtx<'_>,
+        body: Rect,
+        offset: f32,
+    ) {
+        let surface = self.surface_at(&state.spans, state.across.max(1), body, offset);
+        let aimed = self
+            .props
+            .aimed
+            .filter(|index| *index < self.count)
+            .map(|index| (index, surface.cell(index)));
+        state.fills.aim(ctx, self.along(), aimed);
+    }
+
     fn light(&self, state: &mut CollectionState, ctx: &mut PaintCtx<'_>, body: Rect, offset: f32) {
         let along = self.along();
         let chosen = self.selection();
@@ -1413,16 +1447,7 @@ impl Collection {
             window,
             ..
         } = state;
-        let surface = Surface {
-            body,
-            lines: self.lines,
-            offset,
-            across,
-            breadth: self.lines.breadth(body.width(), across, self.props.gap),
-            gap: self.props.gap,
-            count: self.count,
-            spans,
-        };
+        let surface = self.surface_at(spans, across, body, offset);
         let (Some(ride), Some(named)) = (ride.as_ref(), &self.props.named) else {
             let hovered = hovered.filter(|index| *index < self.count);
             fills.paint(ctx, along, |cell| surface.cell(cell), chosen, hovered);
@@ -1651,6 +1676,14 @@ macro_rules! collection_methods {
             on_reorder: impl ::rikka_ui::IntoHandler<($crate::Reordered,), (), Marker>,
         ) -> Self {
             self.props.on_reorder = ::rikka_ui::Action::new(on_reorder);
+            self
+        }
+
+        pub fn on_drop_onto<Marker>(
+            mut self,
+            on_drop_onto: impl ::rikka_ui::IntoHandler<($crate::DroppedOnto,), (), Marker>,
+        ) -> Self {
+            self.props.on_drop_onto = ::rikka_ui::Action::new(on_drop_onto);
             self
         }
 

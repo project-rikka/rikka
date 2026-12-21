@@ -153,6 +153,19 @@ impl Widget for DropZone {
     }
 }
 
+pub(crate) fn paint_glow(ctx: &mut PaintCtx<'_>, rect: Rect) {
+    let (selection, accent) = {
+        let palette = ctx.palette();
+        (palette.selection, palette.accent)
+    };
+    ctx.draw_quad(
+        Quad::new(rect)
+            .fill(selection.scale_alpha(TINT))
+            .stroke(RIM, accent)
+            .radius(Corner::Item),
+    );
+}
+
 struct Glow {
     lit: Rc<Lit>,
 }
@@ -177,18 +190,7 @@ impl Widget for Glow {
             return;
         }
         let bounds = ctx.bounds();
-        let (selection, accent) = {
-            let palette = ctx.palette();
-            (palette.selection, palette.accent)
-        };
-        ctx.with_opacity(shown, |ctx| {
-            ctx.draw_quad(
-                Quad::new(bounds)
-                    .fill(selection.scale_alpha(TINT))
-                    .stroke(RIM, accent)
-                    .radius(Corner::Item),
-            );
-        });
+        ctx.with_opacity(shown, |ctx| paint_glow(ctx, bounds));
     }
 
     fn hit_test(&self, _bounds: Rect, _point: Point) -> bool {

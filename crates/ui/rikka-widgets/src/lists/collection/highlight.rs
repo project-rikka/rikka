@@ -4,7 +4,11 @@ use rikka_types::{Color, Point, Rect, Size};
 use rikka_ui::motion::indicator::{self, Indicator};
 use rikka_ui::{Axis, Corner, PaintCtx, Quad, motion};
 
+use crate::blocks::drop_zone;
+
 const HOVER: (&str, &str) = ("highlights", "hover");
+
+const AIM: (&str, &str) = ("highlights", "aim");
 
 const SELECTION: (&str, &str) = ("highlights", "selection");
 
@@ -85,6 +89,7 @@ impl HighlightRect {
 pub struct Highlights {
     hover: Fill,
     selection: Fill,
+    aim: Fill,
 }
 
 impl Highlights {
@@ -126,6 +131,24 @@ impl Highlights {
         HighlightRect {
             along,
             fill: Some(rect),
+        }
+    }
+
+    pub(crate) fn aiming(&self) -> bool {
+        self.aim.across.is_some()
+    }
+
+    pub(crate) fn aim(
+        &mut self,
+        ctx: &mut PaintCtx<'_>,
+        along: Axis,
+        aimed: Option<(usize, Rect)>,
+    ) {
+        let origin = ctx.bounds().origin;
+        let aimed = aimed.map(|(cell, rect)| (cell, rect.translate(Point::ZERO - origin)));
+        if let Some((rect, shown)) = self.aim.resolve(ctx, AIM, along, aimed, Color::WHITE) {
+            let rect = rect.translate(origin);
+            ctx.with_opacity(shown.a, |ctx| drop_zone::paint_glow(ctx, rect));
         }
     }
 

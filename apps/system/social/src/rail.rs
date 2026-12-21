@@ -4,7 +4,7 @@ use rikka_app::prelude::*;
 use rikka_widgets::column;
 use social_kit::{Connection, Presence, Service, Signing, Unread};
 use social_surface::Surface;
-use social_workspace::Shown;
+use social_workspace::{SeatId, Shown};
 
 use crate::social::{RAIL, Social};
 
@@ -64,6 +64,15 @@ pub(crate) struct Seat {
     pub(crate) holder: Holder,
 }
 
+impl Seat {
+    fn id(&self) -> SeatId {
+        SeatId {
+            service: self.service.slug.to_owned(),
+            account: self.presence.account.clone(),
+        }
+    }
+}
+
 pub(crate) fn seats_of(social: &Social, surface: &dyn Surface) -> Vec<Seat> {
     let service = surface.service();
     let presences = surface.presences();
@@ -95,11 +104,12 @@ fn guest(service: &Service) -> Presence {
 }
 
 fn seats(social: &Social) -> Vec<Seat> {
-    social
+    let listed = social
         .services
         .iter()
         .flat_map(|surface| seats_of(social, &**surface))
-        .collect()
+        .collect();
+    social.seats.arrange(listed, Seat::id)
 }
 
 pub(crate) fn view(social: &Social) -> Element {
@@ -130,7 +140,9 @@ pub(crate) fn view(social: &Social) -> Element {
     let seats = Rc::new(seats(social));
     let chosen = seat_shown(social, &seats, &shown);
     let listed = Rc::clone(&seats);
-    let accounts = lazy_column(seats.len(), move |slot| seat_tile(&listed[slot.index]))
+    let moving = Rc::clone(&seats);
+    let count = seats.len();
+    let accounts = lazy_column(count, move |slot| seat_tile(&listed[slot.index]))
         .uniform(Length::px(ITEM))
         .selected(chosen)
         .lit(true)
@@ -146,6 +158,11 @@ pub(crate) fn view(social: &Social) -> Element {
             if let Some(seat) = seats.get(index) {
                 social.open_account(seat.service.slug, seat.presence.account.clone(), false);
             }
+        })
+        .reorders(move |index| Some(Lift::new(index..index + 1, 0..=count)))
+        .on_reorder(move |social: &mut Social, reordered: Reordered| {
+            let shown: Vec<SeatId> = moving.iter().map(Seat::id).collect();
+            social.move_seats(&shown, reordered);
         })
         .grow(1.0)
         .fill_width();

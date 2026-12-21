@@ -58,6 +58,64 @@ pub struct GuildFolders {
     pub guild_positions: Vec<u64>,
 }
 
+impl GuildFolders {
+    pub fn folders(&self) -> Vec<Folder> {
+        self.folders
+            .iter()
+            .map(|folder| Folder {
+                id: folder.id.as_ref().map(|id| id.value.to_string()),
+                name: folder
+                    .name
+                    .as_ref()
+                    .map(|name| name.value.clone())
+                    .filter(|name| !name.is_empty()),
+                color: folder
+                    .color
+                    .as_ref()
+                    .and_then(|color| u32::try_from(color.value).ok()),
+                spaces: folder
+                    .guild_ids
+                    .iter()
+                    .map(|&id| SpaceId::new(id))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    pub fn arranged(&self, folders: &[Folder]) -> Option<GuildFolders> {
+        let written = folders
+            .iter()
+            .map(|folder| {
+                let id = match &folder.id {
+                    Some(id) => Some(Int64Value {
+                        value: id.parse().ok()?,
+                    }),
+                    None => None,
+                };
+                Some(GuildFolder {
+                    guild_ids: folder.spaces.iter().map(|space| space.get()).collect(),
+                    id,
+                    name: folder.name.clone().map(|value| StringValue { value }),
+                    color: folder.color.map(|color| UInt64Value {
+                        value: u64::from(color),
+                    }),
+                })
+            })
+            .collect::<Option<Vec<GuildFolder>>>()?;
+        let guild_positions = match self.guild_positions.is_empty() {
+            true => Vec::new(),
+            false => written
+                .iter()
+                .flat_map(|folder| folder.guild_ids.iter().copied())
+                .collect(),
+        };
+        Some(GuildFolders {
+            folders: written,
+            guild_positions,
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Message)]
 pub struct GuildFolder {
     #[prost(fixed64, repeated, tag = "1")]
@@ -194,26 +252,9 @@ impl Preloaded {
 
     pub fn folders(&self) -> Vec<Folder> {
         self.guild_folders
-            .iter()
-            .flat_map(|folders| &folders.folders)
-            .map(|folder| Folder {
-                id: folder.id.as_ref().map(|id| id.value.to_string()),
-                name: folder
-                    .name
-                    .as_ref()
-                    .map(|name| name.value.clone())
-                    .filter(|name| !name.is_empty()),
-                color: folder
-                    .color
-                    .as_ref()
-                    .and_then(|color| u32::try_from(color.value).ok()),
-                spaces: folder
-                    .guild_ids
-                    .iter()
-                    .map(|&id| SpaceId::new(id))
-                    .collect(),
-            })
-            .collect()
+            .as_ref()
+            .map(GuildFolders::folders)
+            .unwrap_or_default()
     }
 
     pub fn status(&self) -> Option<Status> {

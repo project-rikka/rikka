@@ -1,5 +1,5 @@
 use social_kit::Address;
-use social_workspace::{Axis, Layouts, Opened, Tree};
+use social_workspace::{Axis, Layouts, Opened, SeatId, SeatOrder, Tree};
 
 fn pair() -> Tree<Opened> {
     Tree::Split {
@@ -24,6 +24,13 @@ fn layouts_survive_reopening() {
     layouts.set_guest("youtube", true);
     layouts.set_guest("bilibili", true);
     layouts.set_guest("bilibili", false);
+    let mut seats = SeatOrder::default();
+    let listed = ["x", "youtube"].map(|service| SeatId {
+        service: service.to_owned(),
+        account: None,
+    });
+    seats.move_rows(&listed, 1..2, 0);
+    layouts.set_seats(seats.clone());
     layouts.save().expect("saved");
     let reopened = Layouts::open(folder.path());
     assert_eq!(reopened.last(), Some(&pair()));
@@ -33,4 +40,5 @@ fn layouts_survive_reopening() {
     assert!(reopened.is_quiet());
     assert!(reopened.has_guest("youtube"));
     assert!(!reopened.has_guest("bilibili"));
+    assert_eq!(reopened.seats(), &seats);
 }

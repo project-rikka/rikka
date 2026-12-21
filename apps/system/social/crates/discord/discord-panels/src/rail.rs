@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use discord_core::{Folder, RailItem, Space as ChatSpace, SpaceId, Unseen};
+use discord_core::{
+    Folder, RailEntry, RailItem, RailMove, RailSpot, Space as ChatSpace, SpaceId, SpaceSpot, Unseen,
+};
 use discord_hub::account::{LinkedAccount, Scope};
 use discord_hub::chat::Chat;
 use discord_hub::menus::Subject;
@@ -47,6 +49,12 @@ impl Target {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choosing {
+    Itself,
+    ByList,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Look {
     selected: bool,
@@ -65,6 +73,7 @@ enum Band {
 enum Line {
     Space {
         space: ChatSpace,
+        folder: Option<String>,
         look: Look,
         band: Option<(Band, Color)>,
     },
@@ -85,6 +94,18 @@ impl Line {
             Line::Folder { id, .. } => Target::Folder(id.clone()),
         }
     }
+
+    fn is_top(&self) -> bool {
+        matches!(self, Line::Folder { .. } | Line::Space { folder: None, .. })
+    }
+
+    fn is_member_of(&self, id: &str) -> bool {
+        matches!(self, Line::Space { folder: Some(folder), .. } if folder == id)
+    }
+
+    fn is_folder(&self, id: Option<&str>) -> bool {
+        matches!(self, Line::Folder { id: folder, .. } if Some(folder.as_str()) == id)
+    }
 }
 
 pub fn view(chat: &Chat) -> Element {
@@ -97,11 +118,37 @@ pub fn view(chat: &Chat) -> Element {
         unseen: linked.directs_unseen(),
         dimmed: false,
     };
-    let lines = Rc::new(lines(chat, linked, &scope));
+    let lines: Rc<[Line]> = lines(chat, linked, &scope).into();
+    let chosen = lines
+        .iter()
+        .position(|line| matches!(line, Line::Space { look, .. } if look.selected));
+    let shown = Rc::clone(&lines);
     let named = Rc::clone(&lines);
-    let spaces = lazy_column(lines.len(), move |slot| line_view(&lines[slot.index]))
+    let choosing = Rc::clone(&lines);
+    let lifting = Rc::clone(&lines);
+    let moving = Rc::clone(&lines);
+    let gathering = Rc::clone(&lines);
+    let spaces = lazy_column(lines.len(), move |slot| line_view(&shown[slot.index]))
         .uniform(PITCH)
         .named(move |index| named.get(index).map_or(0, |line| hash_of(line.target())))
+        .selected(chosen)
+        .on_select(move |chat: &mut Chat, index: usize| {
+            if let Some(line) = choosing.get(index) {
+                line.target().go(chat);
+            }
+        })
+        .focusable(false)
+        .reorders(move |index| lift(&lifting, index))
+        .on_reorder(move |chat: &mut Chat, reordered: Reordered| {
+            if let Some(change) = moved(&moving, reordered) {
+                chat.arrange_rail(change);
+            }
+        })
+        .on_drop_onto(move |chat: &mut Chat, dropped: DroppedOnto| {
+            if let Some(change) = gathered(&gathering, dropped) {
+                chat.arrange_rail(change);
+            }
+        })
         .place(chat.rail_place())
         .shows(linked.key())
         .grow(1.0)
@@ -122,6 +169,7 @@ pub fn view(chat: &Chat) -> Element {
             .any(),
             tr!("discord.rail.home").to_string(),
             home,
+            Choosing::Itself,
         );
         container(spacer())
             .background(palette().outline)
@@ -137,6 +185,7 @@ pub fn view(chat: &Chat) -> Element {
                 .any(),
             tr!("discord.rail.add-server").to_string(),
             Look::default(),
+            Choosing::Itself,
         );
     }
     .gap(Space::SNUG)
@@ -152,7 +201,7 @@ fn lines(chat: &Chat, linked: &LinkedAccount, scope: &Scope) -> Vec<Line> {
     let mut lines = Vec::new();
     for item in linked.rail() {
         match item {
-            RailItem::Space(space) => lines.push(space_line(linked, space, scope, None)),
+            RailItem::Space(space) => lines.push(space_line(linked, space, scope, None, None)),
             RailItem::Folder { folder, spaces } => {
                 let open = chat.is_unfolded(folder.id.as_deref().unwrap_or_default());
                 folder_lines(&mut lines, linked, folder, &spaces, scope, open);
@@ -166,10 +215,12 @@ fn space_line(
     linked: &LinkedAccount,
     space: &ChatSpace,
     scope: &Scope,
+    folder: Option<&str>,
     band: Option<(Band, Color)>,
 ) -> Line {
     Line::Space {
         space: space.clone(),
+        folder: folder.map(str::to_owned),
         look: Look {
             selected: scope.space() == Some(&space.id),
             unseen: linked.space_unseen(&space.id),
@@ -213,7 +264,7 @@ fn folder_lines(
         },
     };
     lines.push(Line::Folder {
-        id,
+        id: id.clone(),
         name,
         tint,
         look,
@@ -233,15 +284,107 @@ fn folder_lines(
             true => Band::Foot,
             false => Band::Inside,
         };
-        space_line(linked, space, scope, Some((band, tint)))
+        space_line(linked, space, scope, Some(&id), Some((band, tint)))
     }));
+}
+
+fn lift(lines: &[Line], index: usize) -> Option<Lift> {
+    let count = lines.len();
+    match lines.get(index)? {
+        Line::Folder { id, .. } => {
+            let members = lines[index + 1..]
+                .iter()
+                .take_while(|line| line.is_member_of(id))
+                .count();
+            let tops = (0..count).filter(|at| lines[*at].is_top());
+            Some(Lift::new(index..index + 1 + members, tops.chain([count])))
+        }
+        Line::Space { folder, .. } => {
+            let home = folder.as_deref();
+            let holders =
+                (0..count).filter(|at| lines[*at].is_top() && !lines[*at].is_folder(home));
+            Some(Lift::new(index..index + 1, 0..=count).onto(holders))
+        }
+    }
+}
+
+fn moved(lines: &[Line], Reordered { rows, before }: Reordered) -> Option<RailMove> {
+    match lines.get(rows.start)? {
+        Line::Folder { id, .. } => Some(RailMove::Folder {
+            folder: id.clone(),
+            to: rail_spot(lines.get(before))?,
+        }),
+        Line::Space { space, .. } => {
+            let to = match lines.get(before) {
+                Some(Line::Space {
+                    space: next,
+                    folder: Some(folder),
+                    ..
+                }) => SpaceSpot::Folder {
+                    folder: folder.clone(),
+                    before: next.id,
+                },
+                top => SpaceSpot::Rail(rail_spot(top)?),
+            };
+            Some(RailMove::Space {
+                space: space.id,
+                to,
+            })
+        }
+    }
+}
+
+fn rail_spot(line: Option<&Line>) -> Option<RailSpot> {
+    match line {
+        None => Some(RailSpot::End),
+        Some(Line::Folder { id, .. }) => Some(RailSpot::Before(RailEntry::Folder(id.clone()))),
+        Some(Line::Space {
+            space,
+            folder: None,
+            ..
+        }) => Some(RailSpot::Before(RailEntry::Space(space.id))),
+        Some(Line::Space {
+            folder: Some(_), ..
+        }) => None,
+    }
+}
+
+fn gathered(lines: &[Line], DroppedOnto { rows, onto }: DroppedOnto) -> Option<RailMove> {
+    let Line::Space { space, .. } = lines.get(rows.start)? else {
+        return None;
+    };
+    match lines.get(onto)? {
+        Line::Folder { id, .. } => Some(RailMove::File {
+            space: space.id,
+            folder: id.clone(),
+        }),
+        Line::Space {
+            space: target,
+            folder: None,
+            ..
+        } => Some(RailMove::Stack {
+            space: space.id,
+            onto: target.id,
+        }),
+        Line::Space {
+            folder: Some(_), ..
+        } => None,
+    }
 }
 
 fn line_view(line: &Line) -> Element {
     match line {
-        Line::Space { space, look, band } => {
+        Line::Space {
+            space, look, band, ..
+        } => {
             let face = pictures::face(space.icon.as_ref(), &space.name, TILE).any();
-            let tile = tile(Target::Space(space.id), face, space.name.clone(), *look);
+            let tile = tile(
+                Target::Space(space.id),
+                face,
+                space.name.clone(),
+                *look,
+                Choosing::ByList,
+            );
             banded(band.map(|(band, tint)| band_view(band, tint, 1.0)), tile)
         }
         Line::Folder {
@@ -290,7 +433,13 @@ fn line_view(line: &Line) -> Element {
                 .animate(FOLDING);
             banded(
                 Some(band),
-                tile(Target::Folder(id.clone()), face, name.clone(), *look),
+                tile(
+                    Target::Folder(id.clone()),
+                    face,
+                    name.clone(),
+                    *look,
+                    Choosing::ByList,
+                ),
             )
         }
     }
@@ -326,7 +475,7 @@ fn band_view(band: Band, tint: Color, shown: f32) -> Element {
     .any()
 }
 
-fn tile(target: Target, face: Element, name: String, look: Look) -> Element {
+fn tile(target: Target, face: Element, name: String, look: Look, choosing: Choosing) -> Element {
     let subject = target.subject();
     let tile = local_state(false, move |hovered: bool, set: Setter<bool>| {
         let pill = match () {
@@ -372,9 +521,15 @@ fn tile(target: Target, face: Element, name: String, look: Look) -> Element {
                     .any(),
             );
         }
-        let target = target.clone();
-        container(column_of(layers).fill_width())
-            .on_press(move |chat: &mut Chat| target.go(chat))
+        let shaped = container(column_of(layers).fill_width());
+        let shaped = match choosing {
+            Choosing::Itself => {
+                let target = target.clone();
+                shaped.on_press(move |chat: &mut Chat| target.go(chat))
+            }
+            Choosing::ByList => shaped,
+        };
+        shaped
             .on_hover(move |inside: bool| {
                 set(inside);
                 skip_view();

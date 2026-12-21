@@ -7,7 +7,8 @@ use rikka_app::prelude::*;
 use social_kit::{Address, Opening, Saves, Signing, ViewId};
 use social_surface::{Opener, Request, Room, Surface, Translations};
 use social_workspace::{
-    Half, Held, Layouts, Opened, PaneId, Pick, Shown, Side, Trail, Tree, Workspace,
+    Half, Held, Layouts, Opened, PaneId, Pick, SeatId, SeatOrder, Shown, Side, Trail, Tree,
+    Workspace,
 };
 
 use crate::finder::Finder;
@@ -84,6 +85,7 @@ pub(crate) struct Social {
     pub(crate) watching_alerts: bool,
     pub(crate) quiet: Tracked<bool>,
     pub(crate) guests: Tracked<BTreeSet<&'static str>>,
+    pub(crate) seats: Tracked<SeatOrder>,
     #[untracked]
     focused_before: Option<PaneId>,
     #[untracked]
@@ -122,6 +124,7 @@ impl Social {
             watching_alerts: false,
             quiet: Tracked::new(layouts.is_quiet()),
             guests: Tracked::new(guests),
+            seats: Tracked::new(layouts.seats().clone()),
             layouts,
             saves,
             saved: Revision::new(),
@@ -701,13 +704,42 @@ impl Social {
     pub(crate) fn remove_guest(&mut self, service: &'static str) {
         self.guests.remove(service);
         self.layouts.set_guest(service, false);
+        self.forget_seat(service, None);
+        self.save_soon();
+    }
+
+    pub(crate) fn move_seats(&mut self, shown: &[SeatId], Reordered { rows, before }: Reordered) {
+        let mut seats = (*self.seats).clone();
+        seats.move_rows(shown, rows, before);
+        self.keep_seats(seats);
         self.save_soon();
     }
 
     pub(crate) fn forget_account(&mut self, service: &'static str, account: String) {
+        if self.forget_seat(service, Some(account.clone())) {
+            self.save_soon();
+        }
         if let Some(surface) = self.surface_mut(service) {
             surface.forget(&account);
         }
+    }
+
+    fn forget_seat(&mut self, service: &str, account: Option<String>) -> bool {
+        let mut seats = (*self.seats).clone();
+        let seat = SeatId {
+            service: service.to_owned(),
+            account,
+        };
+        let forgotten = seats.forget(&seat);
+        if forgotten {
+            self.keep_seats(seats);
+        }
+        forgotten
+    }
+
+    fn keep_seats(&mut self, seats: SeatOrder) {
+        self.layouts.set_seats(seats.clone());
+        self.seats.set(seats);
     }
 
     pub(crate) fn closing(&mut self) {

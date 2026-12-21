@@ -28,6 +28,7 @@ pub(crate) struct Session {
     rest: Rest,
     identity: Arc<Identity>,
     state: Mutex<State>,
+    settings: tokio::sync::Mutex<()>,
     premium: AtomicU8,
     mint: Mint,
     feed: Feed,
@@ -64,6 +65,7 @@ impl Session {
             rest,
             identity,
             state: Mutex::new(State::new(Moment::now())),
+            settings: tokio::sync::Mutex::new(()),
             premium: AtomicU8::new(0),
             mint: Mint::default(),
             feed,
@@ -72,6 +74,10 @@ impl Session {
             streams: Streams::default(),
         });
         (session, updates)
+    }
+
+    pub(crate) async fn writing_settings(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.settings.lock().await
     }
 
     pub(crate) fn rest(&self) -> &Rest {

@@ -1,3 +1,4 @@
+mod arrange;
 mod layout;
 mod timeline;
 
@@ -17,6 +18,7 @@ use crate::model::voice::VoiceState;
 use crate::requests::{Draft, Page};
 use crate::update::{LinkState, Ready, Ringing, Roster, Unread, Update};
 
+pub use arrange::{RailEntry, RailMove, RailSpot, SpaceSpot};
 pub use layout::{RailItem, Row, Section};
 pub use timeline::Timeline;
 
@@ -604,7 +606,6 @@ impl Store {
 
     #[must_use]
     pub fn rail(&self) -> Vec<RailItem<'_>> {
-        let mut placed: HashSet<&SpaceId> = HashSet::new();
         let mut items = Vec::new();
         for folder in &self.folders {
             let spaces: Vec<&Space> = folder
@@ -612,7 +613,6 @@ impl Store {
                 .iter()
                 .filter_map(|id| self.spaces.get(id))
                 .collect();
-            placed.extend(spaces.iter().map(|space| &space.id));
             match (folder.id.as_ref(), spaces.as_slice()) {
                 (_, []) => {}
                 (None, [space]) => items.push(RailItem::Space(space)),
@@ -620,15 +620,25 @@ impl Store {
                 (Some(_), _) => items.push(RailItem::Folder { folder, spaces }),
             }
         }
+        let mut rail: Vec<RailItem<'_>> =
+            self.unplaced().into_iter().map(RailItem::Space).collect();
+        rail.extend(items);
+        rail
+    }
+
+    fn unplaced(&self) -> Vec<&Space> {
+        let placed: HashSet<&SpaceId> = self
+            .folders
+            .iter()
+            .flat_map(|folder| &folder.spaces)
+            .collect();
         let mut loose: Vec<&Space> = self
             .spaces
             .values()
             .filter(|space| !placed.contains(&space.id))
             .collect();
         loose.sort_by_key(|space| Reverse(space.id));
-        let mut rail: Vec<RailItem<'_>> = loose.into_iter().map(RailItem::Space).collect();
-        rail.extend(items);
-        rail
+        loose
     }
 
     #[must_use]

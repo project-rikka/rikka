@@ -16,6 +16,7 @@ const LIFTED: f32 = 24.0;
 struct Shelf {
     rows: Vec<&'static str>,
     chosen: Vec<usize>,
+    dropped_onto: Vec<DroppedOnto>,
 }
 
 impl Shelf {
@@ -33,6 +34,10 @@ fn is_head(row: &str) -> bool {
     row.starts_with('#')
 }
 
+fn takes_drops(row: &str) -> bool {
+    row.starts_with('+')
+}
+
 fn lift(rows: &[&'static str], index: usize) -> Option<Lift> {
     if !is_head(rows.get(index)?) {
         return None;
@@ -42,7 +47,8 @@ fn lift(rows: &[&'static str], index: usize) -> Option<Lift> {
         .clone()
         .find(|head| *head > index)
         .unwrap_or(rows.len());
-    Some(Lift::new(index..end, heads.chain([rows.len()])))
+    let targets = (0..rows.len()).filter(|at| takes_drops(rows[*at]));
+    Some(Lift::new(index..end, heads.chain([rows.len()])).onto(targets))
 }
 
 fn shelf_view(shelf: &Shelf) -> Element {
@@ -58,6 +64,7 @@ fn shelf_view(shelf: &Shelf) -> Element {
     .named(move |index| hash_of(naming[index]))
     .reorders(move |index| lift(&lifting, index))
     .on_reorder(Shelf::reorder)
+    .on_drop_onto(|shelf: &mut Shelf, dropped: DroppedOnto| shelf.dropped_onto.push(dropped))
     .on_select(|shelf: &mut Shelf, index: usize| shelf.chosen.push(index))
     .fill()
     .build()
@@ -73,6 +80,7 @@ impl Harness {
         let shelf = Shelf {
             rows: rows.to_vec(),
             chosen: Vec::new(),
+            dropped_onto: Vec::new(),
         };
         let mut ui = TypedUi::new(shelf, shelf_view, Theme::dark());
         ui.set_viewport(VIEW, 1.0);
@@ -175,6 +183,51 @@ fn row_dropped_lower_lands_between_the_rows_it_passed() {
         harness.ui.state().chosen.is_empty(),
         "lifting a row does not choose it"
     );
+}
+
+#[test]
+fn row_held_over_the_middle_of_a_target_drops_onto_it() {
+    let mut harness = Harness::new(&["#a", "#b", "+c", "#d"]);
+    let mime = harness.lift(0);
+    let over = carried_top_at(ROW * 1.5);
+
+    assert_eq!(harness.hover(over, &mime), Some(mime.clone()));
+    harness.drop_at(over, &mime);
+
+    assert_eq!(harness.rows(), ["#a", "#b", "+c", "#d"]);
+    assert_eq!(
+        harness.ui.state().dropped_onto,
+        [DroppedOnto {
+            rows: 0..1,
+            onto: 2
+        }]
+    );
+}
+
+#[test]
+fn row_near_the_edge_of_a_target_lands_beside_it() {
+    let mut harness = Harness::new(&["#a", "#b", "+c", "#d"]);
+    let mime = harness.lift(0);
+    let over = carried_top_at(ROW + ROW / 8.0);
+
+    harness.hover(over, &mime);
+    harness.drop_at(over, &mime);
+
+    assert_eq!(harness.rows(), ["#b", "+c", "#a", "#d"]);
+    assert!(harness.ui.state().dropped_onto.is_empty());
+}
+
+#[test]
+fn rows_not_named_as_targets_only_take_the_run_between_them() {
+    let mut harness = Harness::new(&["#a", "#b", "#c", "#d"]);
+    let mime = harness.lift(0);
+    let over = carried_top_at(ROW * 1.5);
+
+    harness.hover(over, &mime);
+    harness.drop_at(over, &mime);
+
+    assert!(harness.ui.state().dropped_onto.is_empty());
+    assert_eq!(harness.rows(), ["#b", "#a", "#c", "#d"]);
 }
 
 #[test]
