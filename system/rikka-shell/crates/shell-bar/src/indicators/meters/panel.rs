@@ -1,4 +1,4 @@
-use rikka_format::format_bytes;
+use rikka_format::{format_bytes, percent};
 use rikka_sysmon::Vitals;
 use rikka_types::Color;
 use rikka_ui::{
@@ -7,7 +7,6 @@ use rikka_ui::{
 };
 use rikka_widgets::{column, column_of, container, icon, row};
 use shell_feeds::marks::{columns, span};
-use shell_feeds::percent;
 use shell_feeds::vitals::{
     History, RECEIVE, SEND, Trace, brief_rate, celsius, rate, uptime, used_of,
 };

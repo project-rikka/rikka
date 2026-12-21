@@ -22,7 +22,21 @@ pub(super) fn silenced(muted: bool, config: Option<&MuteConfig>, now: i64) -> bo
 
 impl State {
     pub(super) fn track(&mut self, wire: wire::Channel, guild: Option<String>, joined: bool) {
-        let shown = self.channels.remove(&wire.id).and_then(|old| old.shown);
+        let shown = match self.channels.remove(&wire.id) {
+            Some(old) => {
+                if old.guild != guild {
+                    self.unindex(old.guild.as_deref(), &wire.id);
+                }
+                old.shown
+            }
+            None => None,
+        };
+        if let Some(guild) = guild.as_deref() {
+            self.guild_channels
+                .entry(guild.to_owned())
+                .or_default()
+                .insert(wire.id.clone());
+        }
         self.channels.insert(
             wire.id.clone(),
             Tracked {
@@ -68,12 +82,14 @@ impl State {
         for guild in &guilds {
             self.space_out(guild, false, outcome);
         }
-        let ids: Vec<String> = self
-            .channels
-            .iter()
-            .filter(|(_, tracked)| guild.is_none() || tracked.guild.as_deref() == guild)
-            .map(|(id, _)| id.clone())
-            .collect();
+        let ids: Vec<String> = match guild {
+            Some(guild) => self
+                .guild_channels
+                .get(guild)
+                .map(|ids| ids.iter().cloned().collect())
+                .unwrap_or_default(),
+            None => self.channels.keys().cloned().collect(),
+        };
         for id in ids {
             self.channel_out(&id, false, outcome);
         }
@@ -108,14 +124,14 @@ impl State {
 
     pub(super) fn space_muted(&self, guild: &str, now: i64) -> bool {
         self.notifications
-            .get(&Some(guild.to_owned()))
+            .get(Some(guild))
             .is_some_and(|settings| silenced(settings.muted, settings.mute_config.as_ref(), now))
     }
 
     fn space_notify(&self, guild: &str, known: &Guild) -> SpaceNotify {
         let settings = self
             .notifications
-            .get(&Some(guild.to_owned()))
+            .get(Some(guild))
             .cloned()
             .unwrap_or_default();
         let inherited = settings.message_notifications == notification_level::INHERIT;
@@ -171,11 +187,7 @@ impl State {
     }
 
     fn override_of(&self, guild: Option<&str>, channel: &str) -> Option<&ChannelOverride> {
-        self.notifications
-            .get(&guild.map(str::to_owned))?
-            .channel_overrides
-            .iter()
-            .find(|entry| entry.channel_id == channel)
+        self.notifications.channel(guild, channel)
     }
 
     fn override_muted(&self, tracked: &Tracked, now: i64) -> bool {
@@ -183,17 +195,17 @@ impl State {
             .is_some_and(|entry| silenced(entry.muted, entry.mute_config.as_ref(), now))
     }
 
-    fn lineage(&self, tracked: &Tracked) -> Vec<String> {
-        let mut chain = vec![tracked.wire.id.clone()];
-        let mut parent = tracked.wire.parent_id.clone();
+    fn lineage<'a>(&'a self, tracked: &'a Tracked) -> Vec<&'a str> {
+        let mut chain = vec![tracked.wire.id.as_str()];
+        let mut parent = tracked.wire.parent_id.as_deref();
         while let Some(id) = parent {
             if chain.contains(&id) || chain.len() > 3 {
                 break;
             }
             parent = self
                 .channels
-                .get(&id)
-                .and_then(|known| known.wire.parent_id.clone());
+                .get(id)
+                .and_then(|known| known.wire.parent_id.as_deref());
             chain.push(id);
         }
         chain
@@ -202,7 +214,7 @@ impl State {
     pub(super) fn muted_anywhere(&self, tracked: &Tracked, now: i64) -> bool {
         let guild = tracked.guild.as_deref();
         guild.is_some_and(|guild| self.space_muted(guild, now))
-            || self.lineage(tracked).iter().any(|id| {
+            || self.lineage(tracked).into_iter().any(|id| {
                 self.override_of(guild, id)
                     .is_some_and(|entry| silenced(entry.muted, entry.mute_config.as_ref(), now))
             })
@@ -214,7 +226,7 @@ impl State {
         };
         let mut levels: Vec<u8> = self
             .lineage(tracked)
-            .iter()
+            .into_iter()
             .map(|id| {
                 self.override_of(Some(guild), id)
                     .map_or(notification_level::INHERIT, |entry| {
@@ -224,7 +236,7 @@ impl State {
             .collect();
         levels.push(
             self.notifications
-                .get(&Some(guild.to_owned()))
+                .get(Some(guild))
                 .map_or(notification_level::INHERIT, |settings| {
                     settings.message_notifications
                 }),
@@ -243,7 +255,7 @@ impl State {
     }
 
     pub(super) fn reader(&self, guild: Option<&str>) -> Reader<'_> {
-        let settings = self.notifications.get(&guild.map(str::to_owned));
+        let settings = self.notifications.get(guild);
         Reader {
             me: &self.me.id,
             roles: guild
@@ -315,8 +327,21 @@ impl State {
         permissions::abilities(allowed, locked)
     }
 
+    pub(super) fn unindex(&mut self, guild: Option<&str>, channel: &str) {
+        let Some(guild) = guild else {
+            return;
+        };
+        if let Some(ids) = self.guild_channels.get_mut(guild) {
+            ids.remove(channel);
+            if ids.is_empty() {
+                self.guild_channels.remove(guild);
+            }
+        }
+    }
+
     pub(super) fn forget_channel(&mut self, id: &str, outcome: &mut Outcome) {
-        if self.channels.remove(id).is_some() {
+        if let Some(old) = self.channels.remove(id) {
+            self.unindex(old.guild.as_deref(), id);
             outcome.update(Update::ChannelGone(snowflake::id::<ChannelId>(id)));
         }
     }

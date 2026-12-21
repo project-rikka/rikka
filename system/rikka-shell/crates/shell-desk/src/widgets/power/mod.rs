@@ -4,6 +4,7 @@ mod labels;
 pub(crate) use charges::Charging;
 use desk_layout::{Power, Size};
 use rikka_battery::{Charge, Reading};
+use rikka_format::percent;
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, Justify, Label, Length, MaterialSymbol, Space, Styled, TextAlign, TextStyled,
@@ -11,7 +12,7 @@ use rikka_ui::{
 };
 use rikka_widgets::{column, icon, row, spacer};
 use shell_feeds::marks::span;
-use shell_feeds::{percent, symbols};
+use shell_feeds::symbols;
 
 use crate::widgets::card::padded;
 use crate::widgets::kit::{BAR, CONTENT, LINE, counted, gauge, paired, rolled, section};

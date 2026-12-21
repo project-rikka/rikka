@@ -146,14 +146,15 @@ impl Updates {
     }
 
     fn linked(&mut self, monitor: Monitor, runs: rikka_nix::Result<Vec<Run>>) {
-        self.monitor = Some(monitor);
         let runs = match runs {
             Ok(runs) => runs,
             Err(error) => {
+                self.monitor = None;
                 self.link = Link::Failed(error.to_string());
                 return;
             }
         };
+        self.monitor = Some(monitor);
         let heard = std::mem::replace(&mut self.runs, runs);
         for run in heard {
             self.keep(run);

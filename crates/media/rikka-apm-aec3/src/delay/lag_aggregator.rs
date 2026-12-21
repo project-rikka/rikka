@@ -1,4 +1,6 @@
-use crate::common::{BLOCK_LEN_LOG2, BLOCKS_PER_SECOND, MATCHED_FILTER_WINDOW_SUB_BLOCKS};
+use crate::common::{
+    BLOCK_LEN_LOG2, BLOCKS_PER_SECOND, MATCHED_FILTER_WINDOW_SUB_BLOCKS, first_max_index,
+};
 use crate::config::{Delay, DelaySelectionThresholds};
 use crate::delay::estimate::{DelayEstimate, Quality};
 use crate::delay::matched_filter::LagEstimate;
@@ -177,14 +179,4 @@ impl PreEchoLagAggregator {
         };
         self.candidate = (candidate_block_size << self.block_size_log2) as i32;
     }
-}
-
-fn first_max_index(values: &[i32]) -> usize {
-    let mut best = 0;
-    for (index, value) in values.iter().enumerate() {
-        if *value > values[best] {
-            best = index;
-        }
-    }
-    best
 }

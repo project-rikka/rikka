@@ -54,12 +54,10 @@ impl Source {
 
     fn next(&mut self, packet: &mut Packet) -> Result<bool> {
         loop {
-            let read = unsafe { avformat::av_read_frame(self.input.as_ptr(), packet.as_mut_ptr()) };
-            if read == avutil::AVERROR_EOF {
+            if !self.input.read_packet(packet)? {
                 self.done = true;
                 return Ok(false);
             }
-            check("av_read_frame", read)?;
             if packet.stream_index() == self.stream {
                 return Ok(true);
             }

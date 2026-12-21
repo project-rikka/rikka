@@ -153,7 +153,7 @@ pub(crate) fn short_url(url: &str) -> String {
 pub(crate) fn host_of(url: &str) -> String {
     url::Url::parse(url)
         .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
+        .and_then(|url| url.host_str().map(browser_pages::host_key))
         .unwrap_or_default()
 }
 

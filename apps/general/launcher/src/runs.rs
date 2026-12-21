@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use launcher_auth::Session;
 use launcher_content::Migration;
 use launcher_game::{Exit, Game, Launch, Player, QuickPlay, split_arguments};
-use launcher_install::{Progress, Verify};
+use launcher_install::{Progress, Verify, blocking};
 use launcher_instance::Instance;
 use launcher_meta::{GameTarget, Platform};
 use launcher_release::{Client, Host};
@@ -18,7 +18,7 @@ use crate::launcher::Launcher;
 use crate::logs::Pending;
 use crate::preferences::Preferences;
 use crate::release;
-use crate::services::{Services, blocking, scan, update};
+use crate::services::{Services, scan, update};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -33,19 +33,33 @@ pub(crate) enum Activity {
     Running,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Generation(u64);
+
 enum Run {
     Preparing {
+        generation: Generation,
         cancel: CancelToken,
         progress: Option<Progress>,
     },
     Running {
+        generation: Generation,
         game: Game,
     },
+}
+
+impl Run {
+    fn generation(&self) -> Generation {
+        match self {
+            Run::Preparing { generation, .. } | Run::Running { generation, .. } => *generation,
+        }
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Runs {
     runs: HashMap<String, Run>,
+    issued: u64,
 }
 
 impl std::fmt::Debug for Runs {
@@ -58,6 +72,26 @@ impl std::fmt::Debug for Runs {
 }
 
 impl Runs {
+    fn begin(&mut self, id: &str, cancel: CancelToken) -> Generation {
+        self.issued += 1;
+        let generation = Generation(self.issued);
+        self.runs.insert(
+            id.to_owned(),
+            Run::Preparing {
+                generation,
+                cancel,
+                progress: None,
+            },
+        );
+        generation
+    }
+
+    fn owns(&self, id: &str, generation: Generation) -> bool {
+        self.runs
+            .get(id)
+            .is_some_and(|run| run.generation() == generation)
+    }
+
     pub(crate) fn activity(&self, id: &str) -> Activity {
         match self.runs.get(id) {
             None => Activity::Idle,
@@ -91,6 +125,7 @@ enum ClientChoice {
 
 struct Job {
     id: String,
+    generation: Generation,
     services: Arc<Services>,
     authenticator: Arc<launcher_auth::Authenticator>,
     account: String,
@@ -102,7 +137,11 @@ struct Job {
     pending: Pending,
 }
 
-fn throttled(id: String, sender: Sender<Launcher>) -> impl Fn(Progress) + Send + Sync + 'static {
+fn throttled(
+    id: String,
+    generation: Generation,
+    sender: Sender<Launcher>,
+) -> impl Fn(Progress) + Send + Sync + 'static {
     let last: Mutex<Option<(Instant, launcher_install::Stage)>> = Mutex::new(None);
     move |progress: Progress| {
         let now = Instant::now();
@@ -121,7 +160,7 @@ fn throttled(id: String, sender: Sender<Launcher>) -> impl Fn(Progress) + Send +
         *last = Some((now, progress.stage));
         let id = id.clone();
         if sender
-            .send(move |launcher: &mut Launcher| launcher.runs_progress(&id, progress))
+            .send(move |launcher: &mut Launcher| launcher.runs_progress(&id, generation, progress))
             .is_err()
         {
             tracing::debug!("install progress after the window closed");
@@ -145,25 +184,25 @@ impl Job {
             return Ok((instance, None));
         }
         let mut migration = None;
-        let mut content = None;
+        let mut changes = None;
         if instance.config.game.is_some() {
-            let (mut scanned, files) = scan(self.services.clone(), self.id.clone())
+            let mut scanned = scan(self.services.clone(), self.id.clone())
                 .await
                 .map_err(failed)?;
             migration = Some(
                 self.services
                     .catalog
-                    .migrate(&mut scanned, &files, &target.minecraft)
+                    .migrate(&mut scanned.instance, &scanned.files, &target.minecraft)
                     .await
                     .map_err(failed)?,
             );
-            content = Some(scanned.config.content);
+            changes = Some(scanned.changes());
         }
         let wanted = target.clone();
         let instance = update(self.services.clone(), self.id.clone(), move |config| {
             config.game = Some(wanted);
-            if let Some(content) = content {
-                config.content = content;
+            if let Some(changes) = changes {
+                changes.apply(&mut config.content);
             }
         })
         .await
@@ -182,7 +221,7 @@ impl Job {
             .prepare(
                 &host,
                 self.cancel.clone(),
-                throttled(self.id.clone(), self.sender.clone()),
+                throttled(self.id.clone(), self.generation, self.sender.clone()),
             )
             .await
             .map_err(|error| match error {
@@ -212,7 +251,7 @@ impl Job {
                 &self.preferences.java_choice(),
                 Verify::Presence,
                 self.cancel.clone(),
-                throttled(self.id.clone(), self.sender.clone()),
+                throttled(self.id.clone(), self.generation, self.sender.clone()),
             )
             .await
             .map_err(|error| match error {
@@ -259,13 +298,16 @@ impl Job {
         let lines_sender = self.sender.clone();
         let pending = self.pending.clone();
         let exit_id = self.id.clone();
+        let generation = self.generation;
         let exit_sender = self.sender.clone();
         let game = Game::spawn(
             command,
             move |line| pending.push(&lines_id, line, &lines_sender),
             move |exit| {
                 if exit_sender
-                    .send(move |launcher: &mut Launcher| launcher.exited(&exit_id, exit))
+                    .send(move |launcher: &mut Launcher| {
+                        launcher.exited(&exit_id, generation, exit)
+                    })
                     .is_err()
                 {
                     tracing::debug!("the game exited after the window closed");
@@ -308,16 +350,11 @@ impl Launcher {
             return;
         };
         let cancel = CancelToken::new();
-        self.runs.runs.insert(
-            id.clone(),
-            Run::Preparing {
-                cancel: cancel.clone(),
-                progress: None,
-            },
-        );
+        let generation = self.runs.begin(&id, cancel.clone());
         self.logs.start(&id);
         let job = Job {
             id: id.clone(),
+            generation,
             services,
             authenticator,
             account,
@@ -332,19 +369,25 @@ impl Launcher {
             ("launcher-run", id.clone()),
             job.run(),
             move |launcher: &mut Launcher, started: Result<Started, Failure>| {
-                launcher.started(&id, started);
+                launcher.started(&id, generation, started);
             },
         );
     }
 
-    fn runs_progress(&mut self, id: &str, shown: Progress) {
-        if let Some(Run::Preparing { progress, .. }) = self.runs.runs.get_mut(id) {
+    fn runs_progress(&mut self, id: &str, generation: Generation, shown: Progress) {
+        if let Some(Run::Preparing {
+            generation: current,
+            progress,
+            ..
+        }) = self.runs.runs.get_mut(id)
+            && *current == generation
+        {
             *progress = Some(shown);
         }
     }
 
-    fn started(&mut self, id: &str, started: Result<Started, Failure>) {
-        let still_preparing = matches!(self.runs.runs.get(id), Some(Run::Preparing { .. }));
+    fn started(&mut self, id: &str, generation: Generation, started: Result<Started, Failure>) {
+        let current = self.runs.owns(id, generation);
         match started {
             Ok(started) => {
                 self.accounts.remember(&started.session);
@@ -361,11 +404,15 @@ impl Launcher {
                         count = &migration.incompatible.len().to_string()
                     ));
                 }
-                match still_preparing {
+                match current {
                     true if started.game.is_running() => {
-                        self.runs
-                            .runs
-                            .insert(id.to_owned(), Run::Running { game: started.game });
+                        self.runs.runs.insert(
+                            id.to_owned(),
+                            Run::Running {
+                                generation,
+                                game: started.game,
+                            },
+                        );
                     }
                     true => {}
                     false => {
@@ -375,17 +422,20 @@ impl Launcher {
                     }
                 }
             }
-            Err(failure) => {
+            Err(failure) if current => {
                 self.runs.runs.remove(id);
                 if let Failure::Failed(reason) = failure {
                     self.fail(tr!("launcher.run.failed", reason = reason.as_str()));
                 }
             }
+            Err(_) => {}
         }
     }
 
-    fn exited(&mut self, id: &str, exit: Exit) {
-        self.runs.runs.remove(id);
+    fn exited(&mut self, id: &str, generation: Generation, exit: Exit) {
+        if self.runs.owns(id, generation) {
+            self.runs.runs.remove(id);
+        }
         if exit.crashed() {
             self.fail(tr!(
                 "launcher.run.crashed",
@@ -413,7 +463,7 @@ impl Launcher {
                 cancel.cancel();
                 self.runs.runs.remove(id);
             }
-            Some(Run::Running { game }) => {
+            Some(Run::Running { game, .. }) => {
                 if let Err(error) = game.stop() {
                     self.fail(error.to_string());
                 }

@@ -88,19 +88,45 @@ pub(crate) fn leg(channel: &Channel<'_>, local: i64, side: Side) -> Option<i64> 
     Some((other - local).abs())
 }
 
+struct Extent {
+    low: f64,
+    high: f64,
+}
+
+impl Extent {
+    fn new() -> Extent {
+        Extent {
+            low: f64::INFINITY,
+            high: f64::NEG_INFINITY,
+        }
+    }
+
+    fn include(&mut self, value: f64) {
+        if value.is_finite() {
+            self.low = self.low.min(value);
+            self.high = self.high.max(value);
+        }
+    }
+
+    fn extend(&mut self, values: impl IntoIterator<Item = f64>) {
+        values.into_iter().for_each(|value| self.include(value));
+    }
+}
+
 fn fit(clip: &Clip, property: &Property, plot: Plot) -> (f64, f64) {
     let Some(channel) = clip.channel(property) else {
         return (0.0, 1.0);
     };
     let last = (clip.length() - 1).max(0);
     let steps = last.clamp(1, SAMPLES);
-    let mut values: Vec<f64> = (0..=steps)
-        .filter_map(|step| sample(&channel, plot, (step * last) as f64 / steps as f64))
-        .collect();
+    let mut extent = Extent::new();
+    extent.extend(
+        (0..=steps).filter_map(|step| sample(&channel, plot, (step * last) as f64 / steps as f64)),
+    );
     for local in channel.frames() {
-        values.extend(key_values(&channel, plot, local));
+        extent.extend(key_values(&channel, plot, local));
         if plot == Plot::Speed {
-            values.extend(
+            extent.extend(
                 [Side::Incoming, Side::Outgoing]
                     .into_iter()
                     .filter_map(|side| channel.timing(local)?.handle(side))
@@ -109,20 +135,15 @@ fn fit(clip: &Clip, property: &Property, plot: Plot) -> (f64, f64) {
         }
     }
     match plot {
-        Plot::Value => values.extend(channel.spans().iter().flat_map(|span| {
+        Plot::Value => extent.extend(channel.spans().iter().flat_map(|span| {
             [span.outgoing, span.incoming]
                 .into_iter()
                 .flatten()
                 .map(|point| point[1])
         })),
-        Plot::Speed => values.push(0.0),
+        Plot::Speed => extent.include(0.0),
     }
-    let values: Vec<f64> = values
-        .into_iter()
-        .filter(|value| value.is_finite())
-        .collect();
-    let low = values.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let Extent { low, high } = extent;
     if !low.is_finite() || !high.is_finite() {
         return (0.0, 1.0);
     }

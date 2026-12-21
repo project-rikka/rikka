@@ -4,7 +4,7 @@ use glam::{Affine3A, Vec3};
 use rikka_mesh_edit::{
     EdgeId, EditMesh, ElementKind, FaceId, FaceTriangulator, IdMap, IdSet, LoopId, VertId,
 };
-use rikka_spatial::{Aabb, Bvh, Culling, Ray, TriangleBvh};
+use rikka_spatial::{Aabb, Bvh, Culling, Ray, TriangleBvh, triangle_normal};
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
@@ -14,7 +14,7 @@ use rikka_mesh_edit::math::line_point_factor;
 
 use crate::fast::geometry::{
     LineLine, intersect_line_line, intersect_segment_triangle, point_in_triangle_prism,
-    scale_triangle, triangle_normal,
+    scale_triangle,
 };
 use crate::fast::separate::split_tagged_edges;
 use crate::operation::Operation;

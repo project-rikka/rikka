@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use tokio::io::AsyncReadExt;
 use twitter_core::{
     Cookies, Cursor, Draft, Error, List, ListId, MediaId, NotificationTab, Page, Poll, Post,
     Result, TweetId, User, UserId,
@@ -380,32 +381,38 @@ async fn upload(
     alt: &str,
     progress: impl Fn(u64, u64),
 ) -> Result<MediaId> {
-    let bytes = tokio::fs::read(path)
-        .await
-        .map_err(|error| Error::Unreachable(format!("cannot read {}: {error}", path.display())))?;
+    let unreadable = |error: std::io::Error| {
+        Error::Unreachable(format!("cannot read {}: {error}", path.display()))
+    };
+    let mut file = tokio::fs::File::open(path).await.map_err(unreadable)?;
+    let total = file.metadata().await.map_err(unreadable)?.len();
     let mime = mime_guess::from_path(path)
         .first_raw()
         .unwrap_or("application/octet-stream")
         .to_owned();
     let category = MediaCategory::from_mime(&mime);
-    let total = bytes.len() as u64;
     let init = session
         .post_empty(&twitter_web::upload_init(total, &mime, category))
         .await?;
     let media =
         twitter_web::uploaded_media(&init).ok_or_else(|| Error::unreadable("media upload"))?;
     let mut sent = 0;
-    for (segment, chunk) in bytes.chunks(UPLOAD_CHUNK).enumerate() {
+    let mut segment = 0;
+    while sent < total {
+        let size = (total - sent).min(UPLOAD_CHUNK as u64) as usize;
+        let mut chunk = vec![0; size];
+        file.read_exact(&mut chunk).await.map_err(unreadable)?;
         let form = rikka_net::Form::new().part(
             "media",
-            rikka_net::Part::bytes(chunk.to_vec())
+            rikka_net::Part::bytes(chunk)
                 .file_name(file_name(path))
                 .content_type("application/octet-stream"),
         );
         session
             .upload(&twitter_web::upload_append(&media, segment), form)
             .await?;
-        sent += chunk.len() as u64;
+        sent += size as u64;
+        segment += 1;
         progress(sent, total);
     }
     let mut status = session

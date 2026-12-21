@@ -78,3 +78,40 @@ impl Config {
         self.last_played = Some(ended);
     }
 }
+
+/// What a job changed in an instance's content records, so that it can be applied
+/// to the records as they are stored now instead of overwriting them wholesale.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ContentChanges {
+    written: BTreeMap<String, ContentRecord>,
+    removed: Vec<String>,
+}
+
+impl ContentChanges {
+    /// The records written or removed to turn `before` into `after`.
+    #[must_use]
+    pub fn between(
+        before: &BTreeMap<String, ContentRecord>,
+        after: &BTreeMap<String, ContentRecord>,
+    ) -> ContentChanges {
+        ContentChanges {
+            written: after
+                .iter()
+                .filter(|(key, record)| before.get(*key) != Some(record))
+                .map(|(key, record)| (key.clone(), record.clone()))
+                .collect(),
+            removed: before
+                .keys()
+                .filter(|key| !after.contains_key(*key))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    pub fn apply(self, content: &mut BTreeMap<String, ContentRecord>) {
+        for key in &self.removed {
+            content.remove(key);
+        }
+        content.extend(self.written);
+    }
+}

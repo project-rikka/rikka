@@ -477,10 +477,11 @@ pub(crate) fn equip(source: &Source, model: &mut Model, asset: Guid, top: Option
     model.metadata.coordinates = as_unity_reads(model.metadata.coordinates);
     let meta = source.meta(asset);
     let objects = Objects::of(model, meta.as_ref());
+    let names = BoneNames::of(model);
     let mut humanoid = Humanoid::default();
     for (bone, name) in meta.as_ref().map(Meta::human_bones).unwrap_or_default() {
         if humanoid.bone(bone).is_none() {
-            humanoid.set_bone(bone, bone_named(model, name));
+            humanoid.set_bone(bone, names.find(name));
         }
     }
 
@@ -524,15 +525,33 @@ pub(crate) fn equip(source: &Source, model: &mut Model, asset: Guid, top: Option
     }
 }
 
-fn bone_named(model: &Model, name: &str) -> Option<NodeId> {
-    let mut named = (0..model.nodes.len() as u32)
-        .map(NodeId)
-        .filter(|node| model.node(*node).name == name);
-    let first = named.next()?;
-    let bound = |node: &NodeId| model.skins.iter().any(|skin| skin.joints.contains(node));
-    match bound(&first) {
-        true => Some(first),
-        false => named.find(bound).or(Some(first)),
+struct BoneNames<'a> {
+    named: FxHashMap<&'a str, Vec<NodeId>>,
+    joints: FxHashSet<NodeId>,
+}
+
+impl<'a> BoneNames<'a> {
+    fn of(model: &'a Model) -> Self {
+        let mut named: FxHashMap<&str, Vec<NodeId>> = FxHashMap::default();
+        for index in 0..model.nodes.len() as u32 {
+            let node = NodeId(index);
+            named.entry(&model.node(node).name).or_default().push(node);
+        }
+        let joints = model
+            .skins
+            .iter()
+            .flat_map(|skin| skin.joints.iter().copied())
+            .collect();
+        Self { named, joints }
+    }
+
+    fn find(&self, name: &str) -> Option<NodeId> {
+        let nodes = self.named.get(name)?;
+        nodes
+            .iter()
+            .copied()
+            .find(|node| self.joints.contains(node))
+            .or_else(|| nodes.first().copied())
     }
 }
 

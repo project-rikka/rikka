@@ -366,6 +366,7 @@ impl Paint {
         if index < self.active || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.prune();
         self.retitle();
         Some(tab)
     }

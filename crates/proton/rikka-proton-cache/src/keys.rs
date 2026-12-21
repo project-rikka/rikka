@@ -1,4 +1,5 @@
 use rikka_proton_pgp::{Hash, SecretBytes, SymmetricKey, hmac};
+use rikka_types::framed;
 
 use crate::error::Result;
 
@@ -60,13 +61,4 @@ impl Keys {
 
 fn record_identity(table: &str, key: &[u8]) -> Vec<u8> {
     framed(&[RECORD, table.as_bytes(), key])
-}
-
-fn framed(parts: &[&[u8]]) -> Vec<u8> {
-    let mut framed = Vec::with_capacity(parts.iter().map(|part| part.len() + 8).sum());
-    for part in parts {
-        framed.extend_from_slice(&(part.len() as u64).to_be_bytes());
-        framed.extend_from_slice(part);
-    }
-    framed
 }

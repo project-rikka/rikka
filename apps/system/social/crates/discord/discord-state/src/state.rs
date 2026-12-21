@@ -1,6 +1,7 @@
 mod dispatch;
 mod ingest;
 mod looks;
+mod notifications;
 mod notify;
 mod permissions;
 mod reads;
@@ -17,9 +18,10 @@ use serde_json::Value;
 
 use discord_translate as translate;
 use discord_wire as wire;
-use discord_wire::{GuildFolders, GuildSettings, Preloaded, Properties, commands};
+use discord_wire::{GuildFolders, Preloaded, Properties, commands};
 
 use crate::moment::Moment;
+use notifications::Notifications;
 use reads::{ChannelActivity, Reads};
 use roster::MemberList;
 
@@ -111,7 +113,8 @@ pub struct State {
     sessions: Vec<wire::Session>,
     guilds: HashMap<String, Guild>,
     channels: HashMap<String, Tracked>,
-    notifications: HashMap<Option<String>, GuildSettings>,
+    notifications: Notifications,
+    guild_channels: HashMap<String, HashSet<String>>,
     reads: Reads,
     blocked: HashSet<String>,
     calls: HashMap<String, Ringing>,
@@ -144,7 +147,8 @@ impl State {
             sessions: Vec::new(),
             guilds: HashMap::new(),
             channels: HashMap::new(),
-            notifications: HashMap::new(),
+            notifications: Notifications::default(),
+            guild_channels: HashMap::new(),
             reads: Reads::default(),
             blocked: HashSet::new(),
             calls: HashMap::new(),
@@ -427,7 +431,7 @@ impl State {
         self.guilds
             .values()
             .any(|guild| passed(guild.timeout_until))
-            || self.notifications.values().any(|settings| {
+            || self.notifications.all().any(|settings| {
                 passed(mute_end(settings.mute_config.as_ref()))
                     || settings
                         .channel_overrides

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop, read_model};
+use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop, joined, read_model};
 use animator_document::{PlacedProp, Scene};
 use animator_motion::Take;
 use animator_prop::{PropKind, PropSource};
@@ -98,12 +98,6 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
         }
         staged
     })
-}
-
-fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
-    handle
-        .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 impl Staged {

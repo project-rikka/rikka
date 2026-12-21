@@ -6,9 +6,8 @@ use std::time::Instant;
 use animator_sound::Poses;
 use animator_stage::Replica;
 use animator_transport::MixLayout;
-use rikka_audio_decode::WavWriter;
 use rikka_types::PixelSize;
-use rikka_video::{AudioConfig, AudioEncoder, SoundFormat};
+use rikka_video::{AudioConfig, AudioSink};
 
 use super::encode::PROGRESS_EVERY;
 use super::mixdown::Mixdown;
@@ -20,45 +19,15 @@ use crate::{MIX_CHANNELS, MIX_RATE};
 
 const POSING_SIZE: u32 = 16;
 
-enum AudioSink {
-    Wav(WavWriter),
-    Aac(AudioEncoder),
-}
-
-impl AudioSink {
-    fn open(encoding: &Encoding, path: &Path) -> Result<AudioSink, ExportError> {
-        Ok(match encoding.sound_format {
-            SoundFormat::Wav => AudioSink::Wav(WavWriter::create(
-                path,
-                MIX_RATE,
-                MIX_CHANNELS,
-                encoding.wav_depth,
-            )?),
-            SoundFormat::Aac => AudioSink::Aac(AudioEncoder::new(
-                path,
-                AudioConfig::new(MIX_RATE, MIX_CHANNELS)
-                    .bitrate(u64::from(encoding.sound_bitrate) * KILO),
-            )?),
-        })
-    }
-
-    fn write(&mut self, samples: &[f32]) -> Result<(), ExportError> {
-        match self {
-            AudioSink::Wav(writer) => writer.write(samples)?,
-            AudioSink::Aac(encoder) => encoder.push(samples)?,
-        }
-        Ok(())
-    }
-
-    fn finish(self) -> Result<(), ExportError> {
-        match self {
-            AudioSink::Wav(writer) => writer.finish()?,
-            AudioSink::Aac(encoder) => {
-                encoder.finish()?;
-            }
-        }
-        Ok(())
-    }
+fn open_sink(encoding: &Encoding, path: &Path) -> Result<AudioSink, ExportError> {
+    let config =
+        AudioConfig::new(MIX_RATE, MIX_CHANNELS).bitrate(u64::from(encoding.sound_bitrate) * KILO);
+    Ok(AudioSink::create(
+        path,
+        encoding.sound_format,
+        config,
+        encoding.wav_depth,
+    )?)
 }
 
 pub(crate) fn tape(
@@ -88,7 +57,7 @@ pub(crate) fn tape(
         return Ok(None);
     }
     let plan = Plan::for_export(&export);
-    let mut sink = AudioSink::open(&export.encoding, &path)?;
+    let mut sink = open_sink(&export.encoding, &path)?;
     report(Report::Opened { backend: None });
     let total = plan.frames();
     let mut reported_at: Option<Instant> = None;

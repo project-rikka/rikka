@@ -1,9 +1,9 @@
 use desk_layout::Meter;
-use rikka_format::format_bytes;
+use rikka_format::{format_bytes, percent};
 use rikka_sysmon::Vitals;
 use rikka_ui::{Label, MaterialSymbol, tr};
+use shell_feeds::symbols;
 use shell_feeds::vitals::{RECEIVE, SEND, Trace, brief_rate, celsius, rate, used_of};
-use shell_feeds::{percent, symbols};
 
 pub(super) struct MeterReading {
     pub(crate) meter: Meter,

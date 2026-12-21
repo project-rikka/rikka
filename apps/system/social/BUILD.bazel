@@ -16,7 +16,6 @@ rikka_binary(
         "//apps/system/social/crates/youtube/youtube-surface",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-dirs",
-        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-i18n",
         "//crates/media/rikka-video",

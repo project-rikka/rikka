@@ -3,6 +3,8 @@ use std::ops::RangeInclusive;
 use rikka_types::{Color, Key, Point, Rect};
 use rikka_ui::{Action, PaintCtx, Quad};
 
+use crate::controls::slider::SliderScale;
+
 pub(crate) const TRACK_WIDTH: f32 = 112.0;
 
 const TRACK_THICKNESS: f32 = 4.0;
@@ -12,8 +14,7 @@ const NUDGE_FRACTION: f32 = 0.05;
 #[derive(Clone, Debug)]
 pub(crate) struct MenuSlider {
     pub(crate) value: f32,
-    range: RangeInclusive<f32>,
-    pub(crate) step: Option<f32>,
+    pub(crate) scale: SliderScale,
     pub(crate) change: Action<(f32,)>,
 }
 
@@ -21,32 +22,9 @@ impl MenuSlider {
     pub(crate) fn new(value: f32, range: RangeInclusive<f32>) -> Self {
         Self {
             value,
-            range,
-            step: None,
+            scale: SliderScale::new(range),
             change: Action::default(),
         }
-    }
-
-    fn span(&self) -> f32 {
-        self.range.end() - self.range.start()
-    }
-
-    fn fraction(&self) -> f32 {
-        let span = self.span();
-        if span <= 0.0 {
-            return 0.0;
-        }
-        ((self.value - self.range.start()) / span).clamp(0.0, 1.0)
-    }
-
-    fn snapped(&self, value: f32) -> f32 {
-        let snapped = match self.step {
-            Some(step) if step > 0.0 => {
-                self.range.start() + ((value - self.range.start()) / step).round() * step
-            }
-            _ => value,
-        };
-        snapped.clamp(*self.range.start(), *self.range.end())
     }
 
     pub(crate) fn track(row: Rect, inset: f32) -> Rect {
@@ -59,21 +37,17 @@ impl MenuSlider {
         if travel <= 0.0 {
             return self.value;
         }
-        let fraction = ((x - track.x() - KNOB / 2.0) / travel).clamp(0.0, 1.0);
-        self.snapped(self.range.start() + fraction * self.span())
+        self.scale.value_at((x - track.x() - KNOB / 2.0) / travel)
     }
 
     pub(crate) fn keyed(&self, key: Key) -> Option<f32> {
-        let nudge = self
-            .step
-            .filter(|step| *step > 0.0)
-            .unwrap_or(self.span() * NUDGE_FRACTION);
+        let nudge = self.scale.nudge(NUDGE_FRACTION);
         let value = match key {
             Key::ArrowLeft => self.value - nudge,
             Key::ArrowRight => self.value + nudge,
             _ => return None,
         };
-        Some(self.snapped(value))
+        Some(self.scale.snapped(value))
     }
 
     pub(crate) fn paint(&self, ctx: &mut PaintCtx<'_>, track: Rect, enabled: bool) {
@@ -95,7 +69,7 @@ impl MenuSlider {
         let radius = TRACK_THICKNESS / 2.0;
         ctx.draw_quad(Quad::new(line).fill(rail).radius(radius));
         let travel = (track.width() - KNOB).max(0.0);
-        let reached = KNOB / 2.0 + travel * self.fraction();
+        let reached = KNOB / 2.0 + travel * self.scale.fraction(self.value);
         ctx.draw_quad(
             Quad::new(Rect::new(line.x(), line.y(), reached, TRACK_THICKNESS))
                 .fill(fill)

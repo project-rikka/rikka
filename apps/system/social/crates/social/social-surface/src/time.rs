@@ -40,3 +40,12 @@ pub fn since(at: Timestamp) -> String {
         Some(RelativeTime::Days(_)) => date(at),
     }
 }
+
+#[must_use]
+pub fn since_millis(at_millis: i64) -> Option<String> {
+    Some(since(
+        Timestamp::from_millisecond(at_millis)
+            .ok()
+            .filter(|_| at_millis > 0)?,
+    ))
+}

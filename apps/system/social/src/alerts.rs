@@ -5,7 +5,6 @@ use rikka_widgets::{column, row};
 use social_kit::{Alert, AlertKind};
 
 use crate::social::Social;
-use crate::wording::ago;
 
 const ROW: f32 = 72.0;
 const FACE: f32 = 40.0;
@@ -103,7 +102,7 @@ fn line(line: &Line) -> Element {
                     .no_wrap()
                     .grow(1.0)
                     .min_width(0.0);
-                if let Some(when) = ago(alert.at) {
+                if let Some(when) = social_surface::time::since_millis(alert.at) {
                     text(when).caption().muted().no_wrap();
                 }
             }

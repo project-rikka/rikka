@@ -1,22 +1,11 @@
-use std::f32::consts::{FRAC_2_PI, PI, TAU};
+use std::f32::consts::FRAC_2_PI;
 
 use glam::Vec3;
-
-pub(crate) fn normalize(vector: Vec3) -> Vec3 {
-    let squared = vector.dot(vector);
-    match squared > 1.0e-35 {
-        true => vector * (1.0 / squared.sqrt()),
-        false => Vec3::ZERO,
-    }
-}
-
-pub(crate) fn triangle_normal(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
-    normalize((a - b).cross(b - c))
-}
+use rikka_mesh_edit::math::normal_tri;
 
 pub(crate) fn interpolation_weights(triangle: [Vec3; 3], point: Vec3) -> Vec3 {
     let [a, b, c] = triangle;
-    let normal = triangle_normal(a, b, c).abs();
+    let normal = normal_tri(a, b, c).abs();
     let (i, j) = if normal.z >= normal.x && normal.z >= normal.y {
         (0, 1)
     } else if normal.y >= normal.x && normal.y >= normal.z {
@@ -38,35 +27,6 @@ pub(crate) fn interpolation_weights(triangle: [Vec3; 3], point: Vec3) -> Vec3 {
 
 pub(crate) fn manhattan_length(vector: Vec3) -> f32 {
     vector.abs().element_sum()
-}
-
-pub(crate) fn safe_asin(value: f32) -> f32 {
-    value.clamp(-1.0, 1.0).asin()
-}
-
-pub(crate) fn angle_normalized(first: Vec3, second: Vec3) -> f32 {
-    match first.dot(second) >= 0.0 {
-        true => 2.0 * safe_asin(first.distance(second) / 2.0),
-        false => PI - 2.0 * safe_asin(first.distance(-second) / 2.0),
-    }
-}
-
-pub(crate) fn angle(first: Vec3, second: Vec3) -> f32 {
-    angle_normalized(first.normalize_or_zero(), second.normalize_or_zero())
-}
-
-pub(crate) fn project_plane_normalized(vector: Vec3, plane: Vec3) -> Vec3 {
-    vector - plane * vector.dot(plane)
-}
-
-pub(crate) fn angle_signed_on_axis(first: Vec3, second: Vec3, axis: Vec3) -> f32 {
-    let first = project_plane_normalized(first, axis);
-    let second = project_plane_normalized(second, axis);
-    let angle = angle(first, second);
-    match second.cross(first).dot(axis) < 0.0 {
-        true => TAU - angle,
-        false => angle,
-    }
 }
 
 pub(crate) fn mid_angle_weighted(first: Vec3, second: Vec3) -> Vec3 {

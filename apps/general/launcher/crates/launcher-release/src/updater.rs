@@ -1,12 +1,11 @@
 use std::time::Duration;
 
-use launcher_install::Progress;
+use launcher_install::{Progress, blocking};
 use rikka_net::CancelToken;
 use tokio::sync::Mutex;
 
 use crate::clients::{Client, Clients};
 use crate::error::{Error, Result};
-use crate::fs;
 use crate::manifest::{Manifest, Platform};
 use crate::releases::Releases;
 use crate::requirement::Host;
@@ -97,7 +96,7 @@ impl Updater {
             .take(KEPT_RELEASES)
             .collect();
         let clients = self.clients.clone();
-        fs::blocking(move || clients.prune(&kept)).await?;
+        blocking(move || clients.prune(&kept)).await?;
         Ok(client)
     }
 

@@ -1,10 +1,11 @@
+use rikka_format::percent;
 use rikka_ui::{
     Align, Counting, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextAlign,
     TextStyled, View, motion, palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
 use rikka_widgets::{icon, row, row_of};
-use shell_feeds::{degrees, describe, percent, sky, symbol};
+use shell_feeds::{degrees, describe, sky, symbol};
 
 use crate::widgets::kit::{Eyebrow, counted, eyebrow, figures, rolled};
 

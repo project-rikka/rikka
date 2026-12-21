@@ -29,7 +29,44 @@ pub(crate) struct Session {
 #[derive(Debug, Default)]
 struct Drafts {
     next: u64,
+    reserved: usize,
     staged: HashMap<u64, Staged>,
+}
+
+struct Reservation<'a> {
+    drafts: &'a Mutex<Drafts>,
+    held: bool,
+}
+
+impl<'a> Reservation<'a> {
+    fn take(drafts: &'a Mutex<Drafts>) -> Result<Self, Refusal> {
+        let mut locked = drafts.lock();
+        if locked.staged.len() + locked.reserved >= MAX_DRAFTS {
+            return Err(Refusal::Failed(format!(
+                "a session holds at most {MAX_DRAFTS} drafts"
+            )));
+        }
+        locked.reserved += 1;
+        Ok(Self { drafts, held: true })
+    }
+
+    fn fulfil(mut self, staged: Staged) -> u64 {
+        let mut drafts = self.drafts.lock();
+        drafts.reserved -= 1;
+        self.held = false;
+        let token = drafts.next;
+        drafts.next += 1;
+        drafts.staged.insert(token, staged);
+        token
+    }
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        if self.held {
+            self.drafts.lock().reserved -= 1;
+        }
+    }
 }
 
 impl Session {
@@ -109,19 +146,12 @@ impl Session {
         synced: bool,
     ) -> Result<(zbus::OwnedFd, u64), Refusal> {
         let path = self.admit(&header, path)?;
-        if self.drafts.lock().staged.len() >= MAX_DRAFTS {
-            return Err(Refusal::Failed(format!(
-                "a session holds at most {MAX_DRAFTS} drafts"
-            )));
-        }
+        let reservation = Reservation::take(&self.drafts)?;
         let (staged, fd) = zruntime::unblock(move || {
             stage(&path, synced).map_err(|error| Refusal::of(Error::from_io(&error, &path)))
         })
         .await?;
-        let mut drafts = self.drafts.lock();
-        let token = drafts.next;
-        drafts.next += 1;
-        drafts.staged.insert(token, staged);
+        let token = reservation.fulfil(staged);
         Ok((zbus::OwnedFd::from(fd), token))
     }
 

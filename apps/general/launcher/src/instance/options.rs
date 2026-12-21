@@ -7,7 +7,6 @@ use rikka_widgets::{column, row};
 use crate::editors::{memory_editor, window_editor};
 use crate::launcher::Launcher;
 use crate::services::update;
-use crate::widgets::{heading, labelled};
 
 pub(crate) struct OptionsForm {
     name: TextDocument,

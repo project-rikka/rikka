@@ -9,6 +9,7 @@ mod offering;
 mod reaching;
 mod relay;
 mod serving;
+mod tooling;
 
 pub use asking::{Unanswered, ask};
 pub use catalog::exposed;
@@ -20,3 +21,4 @@ pub use offering::Offering;
 pub use reaching::{App, Apps, Connection, UsedTool};
 pub use relay::relaying;
 pub use serving::ToolRegistration;
+pub use tooling::{function, handles, tool_named};

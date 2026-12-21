@@ -5,6 +5,34 @@ use rikka_proton_pass::FolderId;
 use crate::folder::Folder;
 use crate::limits::{FolderLimit, FolderLimits, MoveBlock};
 
+#[derive(Clone, Debug)]
+pub struct Mover<'tree> {
+    tree: &'tree FolderTree,
+    origin: Option<FolderId>,
+    subtree: HashSet<FolderId>,
+    height: usize,
+    limits: FolderLimits,
+}
+
+impl Mover<'_> {
+    #[must_use]
+    pub fn block(&self, parent: Option<&FolderId>) -> Option<MoveBlock> {
+        if self.origin.as_ref() == parent {
+            return Some(MoveBlock::Here);
+        }
+        if parent.is_some_and(|parent| self.subtree.contains(parent)) {
+            return Some(MoveBlock::Inside);
+        }
+        if self.tree.children(parent).count() >= self.limits.children {
+            return Some(MoveBlock::Children);
+        }
+        if self.tree.depth(parent) + 1 + self.height > self.limits.depth {
+            return Some(MoveBlock::Depth);
+        }
+        None
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct FolderTree {
     folders: HashMap<FolderId, Folder>,
@@ -132,20 +160,19 @@ impl FolderTree {
         parent: Option<&FolderId>,
         limits: FolderLimits,
     ) -> Option<MoveBlock> {
+        self.mover(id, limits)?.block(parent)
+    }
+
+    #[must_use]
+    pub fn mover(&self, id: &FolderId, limits: FolderLimits) -> Option<Mover<'_>> {
         let folder = self.folders.get(id)?;
-        if folder.parent.as_ref() == parent {
-            return Some(MoveBlock::Here);
-        }
-        if parent.is_some_and(|parent| self.subtree(id).contains(parent)) {
-            return Some(MoveBlock::Inside);
-        }
-        if self.children(parent).count() >= limits.children {
-            return Some(MoveBlock::Children);
-        }
-        if self.depth(parent) + 1 + self.height(id) > limits.depth {
-            return Some(MoveBlock::Depth);
-        }
-        None
+        Some(Mover {
+            tree: self,
+            origin: folder.parent.clone(),
+            subtree: self.subtree(id),
+            height: self.height(id),
+            limits,
+        })
     }
 
     pub fn remove(&mut self, id: &FolderId) -> HashSet<FolderId> {
@@ -190,22 +217,31 @@ impl FolderTree {
     }
 
     fn link(&mut self) {
-        let mut children: HashMap<Option<FolderId>, Vec<FolderId>> = HashMap::new();
+        let mut grouped: HashMap<Option<FolderId>, Vec<(String, &Folder)>> = HashMap::new();
         for folder in self.folders.values() {
             let parent = folder
                 .parent
                 .clone()
                 .filter(|parent| self.folders.contains_key(parent));
-            children.entry(parent).or_default().push(folder.id.clone());
+            grouped
+                .entry(parent)
+                .or_default()
+                .push((folder.name.to_lowercase(), folder));
         }
-        for siblings in children.values_mut() {
-            siblings.sort_by(|one, other| {
-                let (one, other) = (&self.folders[one], &self.folders[other]);
-                rikka_format::natural_cmp(&one.name.to_lowercase(), &other.name.to_lowercase())
-                    .then_with(|| one.name.cmp(&other.name))
-                    .then_with(|| one.id.cmp(&other.id))
-            });
-        }
-        self.children = children;
+        self.children = grouped
+            .into_iter()
+            .map(|(parent, mut siblings)| {
+                siblings.sort_by(|(one_key, one), (other_key, other)| {
+                    rikka_format::natural_cmp(one_key, other_key)
+                        .then_with(|| one.name.cmp(&other.name))
+                        .then_with(|| one.id.cmp(&other.id))
+                });
+                let ids = siblings
+                    .into_iter()
+                    .map(|(_, folder)| folder.id.clone())
+                    .collect();
+                (parent, ids)
+            })
+            .collect();
     }
 }

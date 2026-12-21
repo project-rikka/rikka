@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import type { Plugin } from "vite";
 import { parseCatalog, ROLES, type Palette } from "./palette";
 
@@ -20,6 +20,18 @@ export interface Palettes {
 
 function catalog(sources: ThemeSources): Palette[] {
   return parseCatalog(readFileSync(sources.palettes, "utf8"));
+}
+
+function cachedCatalog(sources: ThemeSources): () => Palette[] {
+  let cached:
+    { readonly modified: number; readonly palettes: Palette[] } | undefined;
+  return () => {
+    const modified = statSync(sources.palettes).mtimeMs;
+    if (cached?.modified !== modified) {
+      cached = { modified, palettes: catalog(sources) };
+    }
+    return cached.palettes;
+  };
 }
 
 function named(palettes: readonly Palette[], slug: string): Palette {
@@ -46,6 +58,7 @@ export function readPalettes(sources: ThemeSources): Palettes {
 }
 
 export function rikkaTheme(sources: ThemeSources): Plugin {
+  const palettesOf = cachedCatalog(sources);
   return {
     name: "rikka-theme",
     resolveId(id) {
@@ -70,7 +83,7 @@ export function rikkaTheme(sources: ThemeSources): Plugin {
         return undefined;
       }
       this.addWatchFile(sources.palettes);
-      const palettes = catalog(sources);
+      const palettes = palettesOf();
       if (module === CATALOG) {
         return `export const palettes = ${JSON.stringify(palettes)};\n`;
       }

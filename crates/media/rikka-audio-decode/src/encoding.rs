@@ -94,7 +94,9 @@ pub struct Encoding {
 }
 
 impl Encoding {
-    pub(crate) fn for_codec(codec: Codec) -> Encoding {
+    /// The encoding of `codec` with its usual losslessness and no known bitrate or DSD rate.
+    #[must_use]
+    pub fn for_codec(codec: Codec) -> Encoding {
         Encoding {
             codec,
             lossless: codec.is_lossless(),

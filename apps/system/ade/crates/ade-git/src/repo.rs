@@ -1,6 +1,7 @@
 mod sync;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::branch::{Branch, Kind};
@@ -30,6 +31,10 @@ const WORKTREES_DIR: [&str; 2] = [".rikka", "worktrees"];
 const INACTIVE_WORKTREE: [&str; 2] = ["bare", "prunable"];
 
 const WORKTREES_EXCLUDE: &str = "/.rikka/worktrees/";
+
+const LOCAL_REFS: &str = "refs/heads";
+
+const REMOTE_REFS: &str = "refs/remotes";
 
 #[derive(Clone, Debug)]
 pub struct Repo {
@@ -259,7 +264,32 @@ impl Repo {
         };
         let head = status.branch();
 
-        let local = self.named(&["branch", "--list"]);
+        let listing = git(&self.root)
+            .args([
+                "for-each-ref",
+                "--format=%(refname)",
+                LOCAL_REFS,
+                REMOTE_REFS,
+            ])
+            .read()
+            .unwrap_or_default();
+        let mut local = Vec::new();
+        let mut remote = Vec::new();
+        for line in listing.lines().map(str::trim) {
+            if let Some(name) = line
+                .strip_prefix(LOCAL_REFS)
+                .and_then(|name| name.strip_prefix('/'))
+            {
+                local.push(name.to_owned());
+            } else if let Some(name) = line
+                .strip_prefix(REMOTE_REFS)
+                .and_then(|name| name.strip_prefix('/'))
+            {
+                remote.push(name.to_owned());
+            }
+        }
+        let here: HashSet<&str> = local.iter().map(String::as_str).collect();
+
         let mut branches: Vec<Branch> = local
             .iter()
             .map(|name| {
@@ -273,14 +303,14 @@ impl Repo {
             .collect();
 
         branches.extend(
-            self.named(&["branch", "--remotes", "--list"])
-                .into_iter()
+            remote
+                .iter()
                 .filter(|name| !name.contains("/HEAD"))
                 .filter(|name| {
                     let leaf = name.split_once('/').map_or(name.as_str(), |(_, leaf)| leaf);
-                    !local.iter().any(|here| here == leaf)
+                    !here.contains(leaf)
                 })
-                .map(|name| Branch::new(name, Kind::Remote, false, false)),
+                .map(|name| Branch::new(name.clone(), Kind::Remote, false, false)),
         );
         branches
     }
@@ -335,7 +365,15 @@ impl Repo {
     fn exclude_worktrees(&self) -> Result<()> {
         let folder = self.common_dir.join("info");
         let at = folder.join("exclude");
-        let existing = std::fs::read_to_string(&at).unwrap_or_default();
+        let write_error = |error: std::io::Error| Error::Create {
+            path: at.clone(),
+            reason: error.to_string(),
+        };
+        let existing = match std::fs::read_to_string(&at) {
+            Ok(existing) => existing,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(write_error(error)),
+        };
         if existing
             .lines()
             .any(|line| line.trim() == WORKTREES_EXCLUDE)
@@ -343,19 +381,20 @@ impl Repo {
             return Ok(());
         }
 
-        let write_error = |error: std::io::Error| Error::Create {
-            path: at.clone(),
-            reason: error.to_string(),
-        };
-        let mut contents = existing;
-        if !contents.is_empty() && !contents.ends_with('\n') {
-            contents.push('\n');
+        let mut addition = String::new();
+        if !existing.is_empty() && !existing.ends_with('\n') {
+            addition.push('\n');
         }
-        contents.push_str(WORKTREES_EXCLUDE);
-        contents.push('\n');
+        addition.push_str(WORKTREES_EXCLUDE);
+        addition.push('\n');
 
         std::fs::create_dir_all(&folder).map_err(write_error)?;
-        std::fs::write(&at, contents).map_err(write_error)
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&at)
+            .and_then(|mut file| file.write_all(addition.as_bytes()))
+            .map_err(write_error)
     }
 
     #[must_use]
@@ -400,19 +439,6 @@ impl Repo {
         folders.insert(self.common_dir.join("logs"));
         folders.insert(self.common_dir.join("worktrees"));
         folders
-    }
-
-    fn named(&self, args: &[&str]) -> Vec<String> {
-        git(&self.root)
-            .args(args.iter().copied())
-            .arg("--format=%(refname:short)")
-            .read()
-            .unwrap_or_default()
-            .lines()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect()
     }
 
     fn against(&self, base: &str, change: &Change) -> Result<String> {

@@ -7,8 +7,9 @@ use memchr::memmem;
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
 use crate::dist::about;
-use crate::dist::release::{Asset, Entry, Fragment, Link, write_json};
+use crate::dist::release::{Asset, Entry, Fragment, Link};
 use crate::dist::store::{self, Stored};
+use crate::dist::windows::archive_name;
 use crate::release::Version;
 use crate::shipped::{Component, Contents, PORTALS, Provision, Shared};
 use crate::{host, nix, tree};
@@ -149,12 +150,15 @@ impl Builder<'_> {
             templates: relative(&tree, &laid.templates)?,
             links,
             source: stored.artifact,
+            windows: component
+                .windows
+                .map(|_| archive_name(component.id, self.version)),
         };
         let fragment = Fragment {
             id: component.id.to_owned(),
             entry,
         };
-        write_json(&self.out.join(format!("{}.json", fragment.id)), &fragment)?;
+        host::write_json(&self.out.join(format!("{}.json", fragment.id)), &fragment)?;
         println!(
             "stored {} {} as {}",
             component.id,

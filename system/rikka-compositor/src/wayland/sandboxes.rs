@@ -50,8 +50,8 @@ struct Sandbox {
 }
 
 struct Draft {
-    listen: Option<OwnedFd>,
-    close: Option<OwnedFd>,
+    listen: OwnedFd,
+    close: OwnedFd,
     context: SecurityContext,
 }
 
@@ -75,8 +75,8 @@ fn manager(
         return manager.post_error(ManagerError::InvalidListenFd);
     }
     let draft = compositor.sandboxes.drafts.insert(Draft {
-        listen: Some(listen_fd),
-        close: Some(close_fd),
+        listen: listen_fd,
+        close: close_fd,
         context: SecurityContext::default(),
     });
     id.set_key(draft);
@@ -90,17 +90,28 @@ fn context(
     if matches!(request, wp_security_context_v1::Request::Destroy) {
         return;
     }
-    let Some(draft) = context
-        .key::<DraftId>()
-        .and_then(|id| compositor.sandboxes.drafts.get_mut(id))
-    else {
+    let Some(id) = context.key::<DraftId>() else {
         return context.post_error(Error::AlreadyUsed);
     };
-    if draft.listen.is_none() {
-        return context.post_error(Error::AlreadyUsed);
+    if matches!(request, wp_security_context_v1::Request::Commit) {
+        let Some(draft) = compositor.sandboxes.drafts.remove(id) else {
+            return context.post_error(Error::AlreadyUsed);
+        };
+        let Compositor {
+            sandboxes, core, ..
+        } = compositor;
+        return sandboxes.open(
+            core,
+            UnixListener::from(draft.listen),
+            draft.close,
+            draft.context,
+        );
     }
+    let Some(draft) = compositor.sandboxes.drafts.get_mut(id) else {
+        return context.post_error(Error::AlreadyUsed);
+    };
     match request {
-        wp_security_context_v1::Request::Destroy => {}
+        wp_security_context_v1::Request::Destroy | wp_security_context_v1::Request::Commit => {}
         wp_security_context_v1::Request::SetSandboxEngine { name } => {
             describe(&context, &mut draft.context.sandbox_engine, name);
         }
@@ -109,15 +120,6 @@ fn context(
         }
         wp_security_context_v1::Request::SetInstanceId { instance_id } => {
             describe(&context, &mut draft.context.instance_id, instance_id);
-        }
-        wp_security_context_v1::Request::Commit => {
-            if let (Some(listen), Some(close)) = (draft.listen.take(), draft.close.take()) {
-                let sandbox = draft.context.clone();
-                let Compositor {
-                    sandboxes, core, ..
-                } = compositor;
-                sandboxes.open(core, UnixListener::from(listen), close, sandbox);
-            }
         }
     }
 }

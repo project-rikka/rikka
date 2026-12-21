@@ -11,6 +11,7 @@ rikka_library(
         "//crates/foundation/rikka-simd",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-psd",
+        "//crates/graphics/rikka-spline",
         "//crates/graphics/rikka-vector",
     ],
 )

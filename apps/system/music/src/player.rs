@@ -623,21 +623,24 @@ impl Player {
     }
 
     pub(crate) fn handle_event(&mut self, event: PlaybackEvent) {
-        self.apply_event(event);
-        self.announce();
+        match self.apply_event(event) {
+            true => self.announce(),
+            false => skip_view(),
+        }
     }
 
-    fn apply_event(&mut self, event: PlaybackEvent) {
+    fn apply_event(&mut self, event: PlaybackEvent) -> bool {
         let now = Instant::now();
         let Some(route) = self.route.clone() else {
-            return;
+            return false;
         };
         if let Some(track) = event.track()
             && *track != route.track.id
         {
-            return;
+            return false;
         }
         let substituted = self.via.is_some();
+        let mut changed = true;
         match event {
             PlaybackEvent::Loading { .. } => self.loading.set(true),
             PlaybackEvent::Playing { at, .. } => {
@@ -658,6 +661,8 @@ impl Player {
                         true => self.clock.run(at, now),
                         false => self.clock.stop(at),
                     }
+                } else {
+                    changed = false;
                 }
             }
             PlaybackEvent::Length { length, .. } => {
@@ -690,6 +695,7 @@ impl Player {
             }
             PlaybackEvent::Failed(reason) => self.error_message.set(Some(reason)),
         }
+        changed
     }
 
     fn playback(&self) -> Option<Arc<dyn Playback>> {

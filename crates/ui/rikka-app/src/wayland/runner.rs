@@ -43,8 +43,6 @@ pub(crate) struct Runner {
     settling: Vec<WindowId>,
     pub(crate) screens_moved: bool,
     travelling: bool,
-    exiting: bool,
-    error: Option<Error>,
 }
 
 pub(crate) struct RunnerConfig {
@@ -102,8 +100,6 @@ impl Runner {
             settling: Vec::new(),
             screens_moved: false,
             travelling: false,
-            exiting: false,
-            error: None,
         }
     }
 
@@ -125,21 +121,16 @@ impl Runner {
 
     fn settle_lifetime(&mut self) {
         let windowless = self.hosting.is_empty() && self.pending.is_empty();
-        if self.lifetime.ends(windowless, Instant::now()) {
-            self.exiting = true;
-        }
+        self.lifetime.settle(windowless, Instant::now());
     }
 
     pub(crate) fn exiting(&self) -> bool {
-        self.exiting
+        self.lifetime.has_ended()
     }
 
     pub(crate) fn finish(mut self) -> Result<()> {
         self.release();
-        match self.error {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        self.lifetime.outcome()
     }
 
     fn release(&mut self) {
@@ -156,11 +147,7 @@ impl Runner {
     }
 
     pub(crate) fn fail(&mut self, error: Error) {
-        tracing::error!("fatal error: {error}");
-        if self.error.is_none() {
-            self.error = Some(error);
-        }
-        self.exiting = true;
+        self.lifetime.fail(error);
     }
 
     pub(crate) fn window_mut(&mut self, id: WindowId) -> Option<&mut WindowState> {
@@ -451,7 +438,7 @@ impl Runner {
         self.follow_seats();
         self.settle_lifetime();
         let hinted = outcome.wake.delay().map(|delay| Instant::now() + delay);
-        let woken = hosting::next_wake(&self.hosting);
+        let woken = self.hosting.next_wake();
         hinted
             .into_iter()
             .chain(woken)

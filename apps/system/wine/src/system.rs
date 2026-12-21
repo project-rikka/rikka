@@ -4,7 +4,7 @@ use rikka_widgets::column;
 use wine_launch::{GpuVendor, Host, Ntsync, Priorities};
 use wine_runners::CpuLevel;
 
-use crate::widgets::{heading, status_line};
+use crate::widgets::status_line;
 use crate::wine::Wine;
 
 fn gpu_names(host: &Host) -> String {

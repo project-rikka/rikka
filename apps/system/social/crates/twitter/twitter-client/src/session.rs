@@ -162,17 +162,20 @@ impl Session {
     }
 
     fn authorized(&self, builder: RequestBuilder, transaction: Option<String>) -> RequestBuilder {
-        let cookies = self.cookies.lock().clone();
+        let (cookie, csrf) = {
+            let cookies = self.cookies.lock();
+            (cookies.header(), cookies.get(CSRF_TOKEN).map(str::to_owned))
+        };
         let mut builder = builder
             .header(header::AUTHORIZATION, BEARER)
-            .header(header::COOKIE, cookies.header())
+            .header(header::COOKIE, cookie)
             .header("x-twitter-auth-type", "OAuth2Session")
             .header("x-twitter-active-user", "yes")
             .header("x-twitter-client-language", self.language.as_str())
             .header(header::REFERER, "https://x.com/")
             .header(header::ORIGIN, "https://x.com")
             .header(header::ACCEPT, "*/*");
-        if let Some(csrf) = cookies.get(CSRF_TOKEN) {
+        if let Some(csrf) = csrf {
             builder = builder.header("x-csrf-token", csrf);
         }
         if let Some(transaction) = transaction {

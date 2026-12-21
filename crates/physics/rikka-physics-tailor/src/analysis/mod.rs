@@ -222,10 +222,12 @@ impl ClothAnalysis {
     }
 
     fn index(&self, vertex: VertexKey) -> Option<u32> {
-        self.parts
-            .iter()
-            .find(|(node, _, len)| *node == vertex.node && vertex.vertex < *len)
-            .map(|(_, first, _)| first + vertex.vertex)
+        let at = self
+            .parts
+            .binary_search_by_key(&vertex.node.index(), |(node, _, _)| node.index())
+            .ok()?;
+        let (_, first, len) = self.parts[at];
+        (vertex.vertex < len).then(|| first + vertex.vertex)
     }
 }
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -19,6 +19,7 @@ use crate::streams::{ChatLine, DanmakuFeed, LiveLog};
 const STEP_VOLUME: f32 = 0.05;
 const CLOCK_GRAIN_MS: u128 = 250;
 const SEGMENT_AHEAD: Duration = Duration::from_secs(30);
+const SEGMENT_RETRY: Duration = Duration::from_secs(30);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(15);
 const LIVE_ID_BASE: u64 = 1 << 60;
 
@@ -116,6 +117,7 @@ pub(crate) struct Player {
     pub(crate) pending: Option<Duration>,
     pub(crate) danmaku: Arc<DanmakuFeed>,
     pub(crate) segments: BTreeSet<u32>,
+    failed_segments: HashMap<u32, Instant>,
     pub(crate) log: Arc<LiveLog>,
     pub(crate) live_origin: Instant,
     pub(crate) tracks: Vec<SubtitleTrack>,
@@ -162,6 +164,7 @@ impl Player {
             pending: None,
             danmaku: Arc::new(danmaku),
             segments: BTreeSet::new(),
+            failed_segments: HashMap::new(),
             log: Arc::new(LiveLog::default()),
             live_origin: Instant::now(),
             tracks: Vec::new(),
@@ -430,6 +433,11 @@ impl Player {
         }
     }
 
+    pub(crate) fn segment_failed(&mut self, segment: u32) {
+        self.segments.remove(&segment);
+        self.failed_segments.insert(segment, Instant::now());
+    }
+
     pub(crate) fn wanted_segment(&self) -> Option<u32> {
         if self.is_live() || self.cid().is_none() {
             return None;
@@ -443,7 +451,13 @@ impl Player {
         [current, ahead]
             .into_iter()
             .filter(|segment| *segment <= last)
-            .find(|segment| !self.segments.contains(segment))
+            .find(|segment| {
+                !self.segments.contains(segment)
+                    && self
+                        .failed_segments
+                        .get(segment)
+                        .is_none_or(|failed| failed.elapsed() >= SEGMENT_RETRY)
+            })
     }
 
     pub(crate) fn heartbeat_due(&mut self) -> Option<u64> {

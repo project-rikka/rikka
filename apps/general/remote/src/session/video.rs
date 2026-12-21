@@ -15,6 +15,7 @@ const THREAD: &str = "rikka-remote-viewer-picture";
 const DEVICE_PATIENCE: Duration = Duration::from_secs(5);
 const MOST_QUEUED_FRAMES: usize = 3;
 const DECODING_SMOOTHING: u32 = 8;
+const TICKS_PER_MICROSECOND: u32 = 16;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum VideoError {
@@ -49,21 +50,24 @@ enum Picture {
 #[derive(Debug, Default)]
 struct Load {
     queued: AtomicUsize,
-    decoding_us: AtomicU32,
+    decoding_ticks: AtomicU32,
 }
 
 impl Load {
     fn decoded(&self, took: Duration) {
-        let sample = took.as_micros().min(u128::from(u32::MAX)) as u32;
-        let known = self.decoding_us.load(Ordering::Relaxed);
+        let sample = took
+            .as_micros()
+            .saturating_mul(u128::from(TICKS_PER_MICROSECOND))
+            .min(u128::from(u32::MAX)) as u32;
+        let known = self.decoding_ticks.load(Ordering::Relaxed);
         let smoothed = match known {
-            0 => sample,
+            0 => sample.max(1),
             known => {
                 let moved = (i64::from(sample) - i64::from(known)) / i64::from(DECODING_SMOOTHING);
                 (i64::from(known) + moved).max(1) as u32
             }
         };
-        self.decoding_us.store(smoothed, Ordering::Relaxed);
+        self.decoding_ticks.store(smoothed, Ordering::Relaxed);
     }
 }
 
@@ -95,8 +99,8 @@ impl VideoWorker {
     }
 
     pub(crate) fn decoding_us(&self) -> u16 {
-        let decoding = self.load.decoding_us.load(Ordering::Relaxed);
-        decoding.min(u32::from(u16::MAX)) as u16
+        let ticks = self.load.decoding_ticks.load(Ordering::Relaxed);
+        (ticks / TICKS_PER_MICROSECOND).min(u32::from(u16::MAX)) as u16
     }
 
     pub(crate) fn push(&self, frame: VideoFrame) {
@@ -129,7 +133,6 @@ pub(crate) fn gpu_codecs(device: Option<&FeedDevice>) -> Vec<Codec> {
     [
         (Codec::H265, vk::VideoCodecOperationFlagsKHR::DECODE_H265),
         (Codec::H264, vk::VideoCodecOperationFlagsKHR::DECODE_H264),
-        (Codec::Av1, vk::VideoCodecOperationFlagsKHR::DECODE_AV1),
     ]
     .into_iter()
     .filter(|(_, operation)| operations.contains(*operation))

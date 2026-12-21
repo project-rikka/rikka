@@ -8,7 +8,7 @@ mod instances;
 mod metadata;
 mod worlds;
 
-pub use config::{Config, ContentRecord, Window};
+pub use config::{Config, ContentChanges, ContentRecord, Window};
 pub use content::{ContentFile, ContentKind, DISABLED, Place};
 pub use error::{Error, Result};
 pub use files::{LogFile, LogKind, Screenshot, read_log};

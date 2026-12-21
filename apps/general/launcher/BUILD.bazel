@@ -25,6 +25,7 @@ rikka_application(
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-net",
@@ -37,7 +38,6 @@ rikka_application(
         "@crates//:jiff",
         "@crates//:serde",
         "@crates//:serde_json",
-        "@crates//:tokio",
         "@crates//:tracing",
     ] + select({
         "@platforms//os:linux": [],

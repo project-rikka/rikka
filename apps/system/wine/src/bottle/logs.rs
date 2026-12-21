@@ -7,7 +7,6 @@ use rikka_ui::Element;
 use rikka_widgets::row;
 
 use crate::load::{Load, loading};
-use crate::widgets::labelled;
 use crate::wine::Wine;
 
 const TAIL: u64 = 512 * 1024;

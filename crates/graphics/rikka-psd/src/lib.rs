@@ -55,8 +55,8 @@ pub use style::{
     ColorStop, Common, Contour, ContourPoint, Effects, FillContent, Glow, GlowPaint, GlowSource,
     GlowTechnique, Gradient, GradientFill, GradientKind, GradientStyle, Interpolation,
     Justification, LayerKind, LineAlignment, LineCap, LineJoin, LutFormat, OpacityStop, Overlay,
-    ParagraphRun, PatternFill, Satin, Shadow, SmartObject, Spline, StopColor, Stroke,
-    StrokePosition, TextLayer, TextRun, TextStyle, VectorStroke, Vibrance,
+    ParagraphRun, PatternFill, Satin, Shadow, SmartObject, StopColor, Stroke, StrokePosition,
+    TextLayer, TextRun, TextStyle, VectorStroke, Vibrance,
 };
 pub use transform::{
     Affine, Axis, CpuResampler, Edge, Geometry, Kernel, QuarterTurn, ResampleOptions, Resampler,

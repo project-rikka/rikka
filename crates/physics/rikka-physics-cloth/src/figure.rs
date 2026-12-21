@@ -100,7 +100,7 @@ pub(crate) struct Figure {
     pub(crate) planes: usize,
     pub(crate) motion: Motion,
     pub(crate) shown: Vec<glam::Mat4>,
-    pub(crate) posture: Option<Posture>,
+    pub(crate) posture: Option<Arc<Posture>>,
     pub(crate) grabbing: GrabState,
     pub(crate) outputs: Option<Outputs>,
     pub(crate) captures: Mutex<Ring>,

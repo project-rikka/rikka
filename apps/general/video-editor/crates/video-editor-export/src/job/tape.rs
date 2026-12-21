@@ -1,9 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rikka_audio_decode::WavWriter;
 use rikka_types::CancelToken;
-use rikka_video::{AudioConfig, AudioEncoder, SoundFormat};
+use rikka_video::{AudioConfig, AudioSink};
 use video_editor_project::Project;
 
 use super::{KILO, Progress, Report, Reporter, Summary};
@@ -14,45 +13,10 @@ use crate::plan::Plan;
 use crate::settings::Audio;
 use crate::span::Span;
 
-enum AudioSink {
-    Wav(WavWriter),
-    Aac(AudioEncoder),
-}
-
-impl AudioSink {
-    fn open(audio: &Audio, path: &Path) -> Result<AudioSink> {
-        Ok(match audio.codec {
-            SoundFormat::Wav => AudioSink::Wav(WavWriter::create(
-                path,
-                audio.sample_rate,
-                CHANNELS,
-                audio.depth,
-            )?),
-            SoundFormat::Aac => AudioSink::Aac(AudioEncoder::new(
-                path,
-                AudioConfig::new(audio.sample_rate, CHANNELS)
-                    .bitrate(u64::from(audio.bitrate) * KILO),
-            )?),
-        })
-    }
-
-    fn write(&mut self, samples: &[f32]) -> Result<()> {
-        match self {
-            AudioSink::Wav(writer) => writer.write(samples)?,
-            AudioSink::Aac(encoder) => encoder.push(samples)?,
-        }
-        Ok(())
-    }
-
-    fn finish(self) -> Result<()> {
-        match self {
-            AudioSink::Wav(writer) => writer.finish()?,
-            AudioSink::Aac(encoder) => {
-                encoder.finish()?;
-            }
-        }
-        Ok(())
-    }
+fn open_sink(audio: &Audio, path: &Path) -> Result<AudioSink> {
+    let config =
+        AudioConfig::new(audio.sample_rate, CHANNELS).bitrate(u64::from(audio.bitrate) * KILO);
+    Ok(AudioSink::create(path, audio.codec, config, audio.depth)?)
 }
 
 pub(super) fn tape(
@@ -64,7 +28,7 @@ pub(super) fn tape(
     cancel: &CancelToken,
 ) -> Result<Option<Summary>> {
     let plan = Plan::new(span, project.rate(), project.rate());
-    let mut sink = AudioSink::open(audio, output.draft())?;
+    let mut sink = open_sink(audio, output.draft())?;
     report(Report::Opened { backend: None });
     let mut mixdown = Mixdown::new(Arc::clone(project), span.first(), audio.sample_rate);
     let total = plan.frames();

@@ -34,15 +34,12 @@ pub(crate) struct Source {
 impl Upstream {
     pub(crate) fn read(engine: &Path) -> Result<Upstream> {
         let path = engine.join(PIN);
-        serde_json::from_str(&host::read(&path)?)
-            .with_context(|| format!("failed to parse {}", path.display()))
+        host::read_json(&path)
     }
 
     pub(crate) fn write(&self, engine: &Path) -> Result<()> {
         let path = engine.join(PIN);
-        let text = serde_json::to_string_pretty(self)
-            .with_context(|| format!("failed to encode {}", path.display()))?;
-        host::write(&path, text + "\n")
+        host::write_json(&path, self)
     }
 
     pub(crate) fn tag(&self) -> String {

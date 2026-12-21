@@ -5,8 +5,8 @@ use rikka_spatial::{
 };
 
 use crate::kdop::{KdopHit, KdopRay};
-use crate::math::normalize;
 use crate::target::Target;
+use rikka_mesh_edit::math::normalize;
 
 const LINE_EPSILON: f32 = 0.000001;
 

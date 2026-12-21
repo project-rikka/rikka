@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use rikka_present::Presenter;
 use rikka_ui::{Event, WindowRef};
 use rikka_ui_host::Embedder;
@@ -11,16 +9,6 @@ use crate::wayland::session::Session;
 use crate::wayland::window_state::WindowState;
 
 pub(crate) type Hosting = Embedder<WindowId, WindowState, Presenter>;
-
-pub(crate) fn next_wake(hosting: &Hosting) -> Option<Instant> {
-    hosting
-        .iter()
-        .filter(|(_, hosted)| {
-            hosted.has_surface() && !hosted.awaits_frame() && hosted.state.is_drawable()
-        })
-        .filter_map(|(_, hosted)| hosted.ui.next_wake())
-        .min()
-}
 
 pub(crate) fn window_of(hosting: &Hosting, surface: &WlSurface) -> Option<WindowId> {
     hosting

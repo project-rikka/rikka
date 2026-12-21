@@ -1,10 +1,9 @@
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use rikka_renderer::{OffscreenTarget, Renderer, Scene, Uploads};
-use rikka_types::{Color, Size};
-use rikka_ui::{DragIcon, Rendering, State, Ui};
-use rikka_ui_host::Resources;
+use rikka_renderer::{OffscreenTarget, Renderer};
+use rikka_types::Size;
+use rikka_ui::DragIcon;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
@@ -20,18 +19,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::carried::{self, Carried};
 use crate::error::Result;
 use crate::win32::window::placement;
 
 const CLASS: PCWSTR = w!("RikkaDragGhost");
 
 pub(crate) struct Ghost {
-    ui: Ui,
-    shown: bool,
-    scene: Scene,
+    carried: Carried,
     target: OffscreenTarget,
-    resources: Resources,
-    uploads: Uploads,
     hotspot: (i32, i32),
     window: GhostWindow,
 }
@@ -54,24 +50,18 @@ impl Ghost {
             (icon.hotspot.x * scale).round() as i32,
             (icon.hotspot.y * scale).round() as i32,
         );
-        let mut ui = carried(icon);
-        ui.set_viewport(size, scale);
         let (width, height) = pixels(size, scale);
         let target = renderer.create_target(width, height)?;
         Ok(Ghost {
-            ui,
-            shown: true,
-            scene: Scene::new(),
+            carried: Carried::new(renderer, icon, scale),
             target,
-            resources: Resources::new(),
-            uploads: renderer.uploads(),
             hotspot,
             window,
         })
     }
 
     pub(crate) fn follow(&self, cursor: POINT) {
-        if !self.shown {
+        if !self.carried.is_shown() {
             return;
         }
         if let Err(error) = unsafe {
@@ -90,38 +80,25 @@ impl Ghost {
     }
 
     pub(crate) fn hide(&mut self) {
-        if !self.shown {
+        if !self.carried.is_shown() {
             return;
         }
-        self.shown = false;
+        self.carried.hide();
         placement::show(self.window.0, SW_HIDE);
     }
+}
 
-    pub(crate) fn settle_pictures(&mut self) {
-        self.resources.show(std::iter::once(&self.ui));
-        if !self.resources.wants_commit() {
-            return;
-        }
-        let frame = self.resources.commit(&self.uploads);
-        self.ui
-            .images_arrived(&frame.settled, !frame.updated.is_empty() || frame.repainted);
-        for texture in frame.updated {
-            self.scene.notify_texture_updated(texture);
-        }
+impl carried::Ghost for Ghost {
+    fn carried(&mut self) -> &mut Carried {
+        &mut self.carried
     }
 
-    pub(crate) fn loads_pictures(&self) -> bool {
-        self.resources.wants_commit()
+    fn wants_draw(&self) -> bool {
+        self.carried.is_shown() && self.carried.wants_draw()
     }
 
-    pub(crate) fn wants_draw(&self) -> bool {
-        self.shown && (self.ui.needs_render() || self.scene.has_damage())
-    }
-
-    pub(crate) fn draw(&mut self, renderer: &mut Renderer) {
-        self.ui
-            .render(Rendering::new(&mut self.scene).resolving(&mut self.resources));
-        if let Err(error) = renderer.draw(&mut self.scene, &mut self.target) {
+    fn draw(&mut self, renderer: &mut Renderer) {
+        if let Err(error) = renderer.draw(self.carried.render(), &mut self.target) {
             tracing::warn!("failed to paint drag icon: {error}");
             return;
         }
@@ -139,12 +116,6 @@ impl Ghost {
         if let Err(error) = show_pixels(self.window.0, size, &rgba) {
             tracing::warn!("failed to show drag icon: {error}");
         }
-    }
-}
-
-impl Drop for Ghost {
-    fn drop(&mut self) {
-        self.resources.release(&self.uploads);
     }
 }
 
@@ -223,22 +194,6 @@ fn show_pixels(window: HWND, size: SIZE, rgba: &[u8]) -> windows::core::Result<(
     };
     unsafe { SelectObject(dc.0, previous) };
     updated
-}
-
-fn carried(icon: DragIcon) -> Ui {
-    let theme = icon.theme().clone();
-    let mut ui = Ui::new(
-        Carried { icon },
-        |carried: &Carried| carried.icon.draw(),
-        theme,
-    );
-    ui.set_background(Some(Color::TRANSPARENT));
-    ui
-}
-
-#[derive(State)]
-struct Carried {
-    icon: DragIcon,
 }
 
 fn pixels(size: Size, scale: f32) -> (u32, u32) {

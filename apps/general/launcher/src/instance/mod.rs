@@ -21,7 +21,8 @@ use crate::format;
 use crate::launcher::Launcher;
 use crate::pictures;
 use crate::runs::Activity;
-use crate::widgets::{icon_button, labelled, stat};
+use crate::widgets::icon_button;
+use rikka_format::format_bytes;
 
 const ICON: f32 = 72.0;
 
@@ -144,8 +145,8 @@ fn play_area(launcher: &Launcher, id: &str) -> Element {
                 if progress.total_bytes > 0 {
                     line.push_str(&format!(
                         " · {} / {}",
-                        format::bytes(progress.bytes),
-                        format::bytes(progress.total_bytes)
+                        format_bytes(progress.bytes),
+                        format_bytes(progress.total_bytes)
                     ));
                 }
                 line

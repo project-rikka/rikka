@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use launcher_install::blocking;
 use rikka_net::CancelToken;
 
 use crate::archive;
@@ -63,7 +64,7 @@ impl Upgrades {
         let partial = self.folder.join(format!("{version}{PARTIAL}"));
         fs::remove(&partial)?;
         let (from, into) = (archive.clone(), partial.clone());
-        fs::blocking(move || archive::extract(&from, &into)).await?;
+        blocking(move || archive::extract(&from, &into)).await?;
         std::fs::remove_file(&archive).map_err(Error::io(&archive))?;
         std::fs::rename(&partial, &staged).map_err(Error::io(&staged))?;
         for older in self.staged_versions().filter(|older| *older < version) {

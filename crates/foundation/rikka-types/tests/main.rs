@@ -1,6 +1,7 @@
 mod cancel;
 mod color;
 mod fnv;
+mod framing;
 mod geometry;
 mod gradient;
 mod lens;

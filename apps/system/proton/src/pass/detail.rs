@@ -8,7 +8,7 @@ use rikka_widgets::{column, row};
 
 use crate::pass::emblem::emblem;
 use crate::pass::rows::{self, Row};
-use crate::pass::{Pass, list, marks, sheet};
+use crate::pass::{Pass, list, marks};
 use crate::{pane, wording};
 
 pub(crate) fn view(vault: &Pass, opened: &OpenedItem) -> impl View {
@@ -136,12 +136,10 @@ fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
     let at = vault
         .entry_of(&opened.share, &opened.id)
         .map_or_else(|| Location::vault(opened.share.clone()), Entry::location);
-    let filed = vault.vaults().vault(&at.share).map(|item_vault| {
-        (
-            marks::symbol_of(item_vault.icon),
-            sheet::place(vault.vaults(), &at),
-        )
-    });
+    let filed = vault
+        .vaults()
+        .vault(&at.share)
+        .map(|item_vault| (marks::symbol_of(item_vault.icon), vault.vaults().place(&at)));
 
     row! {
         emblem(

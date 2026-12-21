@@ -41,16 +41,18 @@ impl Graph {
         self.verts.len() - 1
     }
 
-    fn undirected(&self) -> Vec<(usize, usize)> {
+    fn undirected(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let count = self.boundary.len();
-        let mut edges: Vec<(usize, usize)> = (0..count)
-            .map(|i| (self.boundary[i], self.boundary[(i + 1) % count]))
-            .collect();
-        edges.extend_from_slice(&self.wires);
-        edges
+        (0..count)
+            .map(move |i| (self.boundary[i], self.boundary[(i + 1) % count]))
+            .chain(self.wires.iter().copied())
     }
 
     fn prune_dangling(&mut self) {
+        let mut on_boundary = vec![false; self.verts.len()];
+        for &vertex in &self.boundary {
+            on_boundary[vertex] = true;
+        }
         loop {
             let mut degree = vec![0usize; self.verts.len()];
             for &(a, b) in &self.wires {
@@ -58,9 +60,8 @@ impl Graph {
                 degree[b] += 1;
             }
             let before = self.wires.len();
-            let boundary = &self.boundary;
             self.wires.retain(|&(a, b)| {
-                let dangling = |v: usize| degree[v] == 1 && !boundary.contains(&v);
+                let dangling = |v: usize| degree[v] == 1 && !on_boundary[v];
                 !(dangling(a) || dangling(b))
             });
             if self.wires.len() == before {

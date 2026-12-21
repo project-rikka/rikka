@@ -159,3 +159,29 @@ fn keyframe_time_that_is_not_a_number_is_rejected() {
         .expect_err("a keyframe at no time");
     assert!(matches!(error, Error::Invalid(_)), "{error}");
 }
+
+#[test]
+fn signed_index_accessor_is_rejected() {
+    let document = r#"{
+      "asset": { "version": "2.0" },
+      "buffers": [{ "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAECAA==", "byteLength": 40 }],
+      "bufferViews": [
+        { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+        { "buffer": 0, "byteOffset": 36, "byteLength": 3 }
+      ],
+      "accessors": [
+        { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+          "min": [0, 0, 0], "max": [1, 1, 0] },
+        { "bufferView": 1, "componentType": 5120, "count": 3, "type": "SCALAR" }
+      ],
+      "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 1 }] }],
+      "nodes": [{ "mesh": 0 }],
+      "scenes": [{ "nodes": [0] }]
+    }"#;
+
+    let error = Import::named_bytes("model.gltf", document.as_bytes().to_vec(), registry())
+        .run()
+        .expect_err("signed indices");
+
+    assert!(matches!(error, Error::Damaged(_)), "{error}");
+}

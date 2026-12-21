@@ -1,9 +1,9 @@
 use crate::error::Result;
 use crate::ops::passes::adjust;
-use crate::ops::spline::Spline;
 use crate::ops::{Effect, kind};
 use crate::picture::Frame;
 use crate::work::Work;
+use rikka_spline::Spline;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Channel {

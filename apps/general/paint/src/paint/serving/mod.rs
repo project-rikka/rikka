@@ -212,7 +212,7 @@ impl Paint {
         self.waiting.push(Waiting { tab, on, answer });
     }
 
-    fn prune(&mut self) {
+    pub(super) fn prune(&mut self) {
         let (pending, orphaned): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut self.waiting)
             .into_iter()
             .partition(|waiting| self.tabs.iter().any(|tab| tab.id() == waiting.tab));
@@ -284,21 +284,7 @@ impl Paint {
     }
 
     fn handles(&self) -> Vec<String> {
-        self.tabs
-            .iter()
-            .enumerate()
-            .map(|(at, tab)| {
-                let name = tab.name();
-                let before = self.tabs[..at]
-                    .iter()
-                    .filter(|earlier| earlier.name() == name)
-                    .count();
-                match before {
-                    0 => name,
-                    more => format!("{name} ({})", more + 1),
-                }
-            })
-            .collect()
+        rikka_assist::handles(self.tabs.iter().map(|tab| tab.name()))
     }
 
     fn tab_called(&self, name: Option<&str>) -> Result<usize, String> {

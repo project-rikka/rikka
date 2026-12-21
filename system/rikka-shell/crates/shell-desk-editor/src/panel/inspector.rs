@@ -1,4 +1,5 @@
 use desk_layout::{Frame, LEAST_SHARE, Place, Size, Widget, WidgetId};
+use rikka_format::percent;
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
     tr,
@@ -7,7 +8,6 @@ use rikka_widgets::{
     ButtonVariant, ControlSize, button, column, icon, row, scrollable, segmented, slider,
 };
 use shell_desk::widgets;
-use shell_feeds::percent;
 
 use crate::sizes;
 use crate::stage::Editor;

@@ -138,7 +138,7 @@ impl Pass {
                 let client = clients.pass()?;
                 Ok(delete_vault(&client, &share).await?)
             },
-            |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done),
+            |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done, None),
         );
     }
 
@@ -206,7 +206,7 @@ impl Pass {
                 let client = clients.pass()?;
                 Ok(delete_items(&client, &[&entry]).await?)
             },
-            move |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done),
+            move |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done, Some(&share)),
         );
     }
 
@@ -332,6 +332,7 @@ impl Pass {
 
     pub(super) fn act(&mut self, entry: Entry, back: bool) {
         let clients = self.clients.clone();
+        let share = entry.share.clone();
         self.spawn(
             async move {
                 let client = clients.pass()?;
@@ -341,14 +342,15 @@ impl Pass {
                 }
                 .map_err(Failure::from)
             },
-            move |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done),
+            move |vault: &mut Pass, done: Result<(), Failure>| vault.acted(done, Some(&share)),
         );
     }
 
-    pub(super) fn acted(&mut self, done: Result<(), Failure>) {
-        match done {
-            Ok(()) => self.refresh(),
-            Err(reason) => self.error.set(reason),
+    pub(super) fn acted(&mut self, done: Result<(), Failure>, share: Option<&ShareId>) {
+        match (done, share) {
+            (Ok(()), Some(share)) => self.read(share),
+            (Ok(()), None) => self.refresh(),
+            (Err(reason), _) => self.error.set(reason),
         }
     }
 
@@ -500,10 +502,13 @@ impl Pass {
             .chosen
             .as_ref()
             .and_then(|(share, id)| self.vaults.entry(share, id))
-            .and_then(Entry::domain);
-        let wanted = chosen
-            .into_iter()
-            .chain(shown[visible].iter().filter_map(|entry| entry.domain()));
+            .and_then(Entry::domain)
+            .map(str::to_owned);
+        let wanted = chosen.into_iter().chain(
+            shown[visible]
+                .iter()
+                .filter_map(|entry| entry.domain().map(str::to_owned)),
+        );
         self.logos.want(wanted);
         self.fetch_logos();
     }

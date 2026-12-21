@@ -175,17 +175,14 @@ impl<'a> Panel<'a> {
         x: f32,
     ) -> Option<f32> {
         let slider = self.items.get(row)?.slider.as_ref()?;
-        let track = self.track(bounds, offset, row);
-        Some(slider.value_at(track, x))
+        Some(slider.value_at(self.track(bounds, offset, row), x))
     }
 
     pub(crate) fn slider_hit(&self, bounds: Rect, offset: f32, row: usize, x: f32) -> Option<f32> {
+        let slider = self.items.get(row)?.slider.as_ref()?;
         let track = self.track(bounds, offset, row);
         let reach = track.x() - self.size.gap()..=track.max_x() + self.size.gap();
-        reach
-            .contains(&x)
-            .then(|| self.slider_value(bounds, offset, row, x))
-            .flatten()
+        reach.contains(&x).then(|| slider.value_at(track, x))
     }
 
     fn track(&self, bounds: Rect, offset: f32, row: usize) -> Rect {

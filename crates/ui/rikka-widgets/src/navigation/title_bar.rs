@@ -2,8 +2,8 @@ use rikka_theme::{Theme, caption};
 use rikka_types::{Color, Point, PointerButton, Rect};
 use rikka_ui::text::{Label, TextRun};
 use rikka_ui::{
-    Align, Behavior, Element, Env, Event, EventCtx, Inset, Justify, Layout, Length, PaintCtx, Quad,
-    Style, View, Widget, WindowChrome, WindowPart, WindowRequest, motion,
+    Align, Behavior, DRAG_SLOP, Element, Env, Event, EventCtx, Inset, Justify, Layout, Length,
+    PaintCtx, Quad, Style, View, Widget, WindowChrome, WindowPart, WindowRequest, motion,
 };
 
 use crate::navigation::caption_button::{CaptionKind, caption_button};
@@ -21,8 +21,6 @@ const BUTTON_KEY: &str = "rikka:title-bar:button";
 const CONTENT_INSET: f32 = 8.0;
 
 const SEPARATOR: f32 = caption::SEPARATOR;
-
-const DRAG_SLOP: f32 = 4.0;
 
 pub struct CaptionBar {
     columns: Vec<(SplitRatios, Element)>,

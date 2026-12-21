@@ -6,8 +6,8 @@ use rikka_spatial::{PointTree, SegmentBvh, TriangleBvh};
 
 use crate::error::Result;
 use crate::kdop::KdopTree;
-use crate::math::normalize;
 use crate::normals::shading_point_normals;
+use rikka_mesh_edit::math::normalize;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct BoundaryVertex {

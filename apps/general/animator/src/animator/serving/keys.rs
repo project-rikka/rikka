@@ -39,6 +39,12 @@ impl Animator {
             KeysAction::Tag(tag) => Change::tagging(chosen.clone(), tag),
         };
         let count = chosen.len();
+        if change.is_empty() {
+            return Ok(Reply::new(match count {
+                0 => "No keys matched; nothing changed.",
+                _ => "The keys already match; nothing changed.",
+            }));
+        }
         self.commit(subject, change);
         self.timeline.pick(FxHashSet::default());
         self.refresh();

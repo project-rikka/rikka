@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::host;
@@ -43,6 +43,8 @@ pub(crate) struct Entry {
     pub(crate) templates: Vec<String>,
     pub(crate) links: BTreeMap<String, Link>,
     pub(crate) source: Artifact,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) windows: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -58,11 +60,11 @@ pub(crate) struct Release {
 
 impl Release {
     pub(crate) fn read(path: &Path) -> Result<Release> {
-        read_json(path)
+        host::read_json(path)
     }
 
     pub(crate) fn write(&self, path: &Path) -> Result<()> {
-        write_json(path, self)
+        host::write_json(path, self)
     }
 
     pub(crate) fn merge(&mut self, fragments: impl IntoIterator<Item = Fragment>) {
@@ -70,16 +72,4 @@ impl Release {
             self.components.insert(fragment.id, fragment.entry);
         }
     }
-}
-
-pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
-    serde_json::from_str(&host::read(path)?)
-        .with_context(|| format!("failed to parse {}", path.display()))
-}
-
-pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
-    let mut text = serde_json::to_string_pretty(value)
-        .with_context(|| format!("failed to encode {}", path.display()))?;
-    text.push('\n');
-    host::write(path, text)
 }

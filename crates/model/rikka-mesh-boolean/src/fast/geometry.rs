@@ -101,8 +101,3 @@ pub(crate) fn scale_triangle(triangle: [Vec3; 3], factor: f32) -> [Vec3; 3] {
     let center = (triangle[0] + triangle[1] + triangle[2]) / 3.0;
     triangle.map(|corner| center + (corner - center) * factor)
 }
-
-pub(crate) fn triangle_normal(triangle: [Vec3; 3]) -> Vec3 {
-    let [a, b, c] = triangle;
-    (b - a).cross(c - a).normalize_or_zero()
-}

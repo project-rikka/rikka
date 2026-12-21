@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use animator_cloth::PhysicsMode;
 use animator_motion::GazeMode;
-use rikka_assist::{Error, Prepared, Result};
+use rikka_assist::{Prepared, Result};
 use rikka_prompt::{Facts, Prompt};
 use rikka_tool::Function;
 use rikka_tool::{Schema, ToolBuilder, Value};
@@ -96,27 +96,13 @@ fn point() -> Schema {
 
 pub(crate) fn declarations(prepared: &Prepared) -> Result<Vec<rikka_tool::Tool>> {
     let facts = prepared.facts();
-    let camera = prepared.tool(Tool::Camera as usize);
-    Tool::ALL
-        .into_iter()
-        .map(|tool| {
-            let prompt = prepared.tool(tool as usize);
-            schema(
-                tool,
-                rikka_tool::Tool::new(prompt.name()).description(prompt.body(facts)?),
-                &ParamDocs { prompt, facts },
-                &ParamDocs {
-                    prompt: camera,
-                    facts,
-                },
-            )?
-            .build()
-            .map_err(|source| Error::Declaration {
-                name: prompt.name().to_owned(),
-                source,
-            })
-        })
-        .collect()
+    let camera = ParamDocs {
+        prompt: prepared.tool(Tool::Camera as usize),
+        facts,
+    };
+    prepared.declarations(&Tool::ALL, |tool, prompt, declared| {
+        schema(tool, declared, &ParamDocs { prompt, facts }, &camera)
+    })
 }
 
 pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
@@ -152,20 +138,16 @@ pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Res
     Ok(declarations(prepared)?
         .into_iter()
         .zip(Tool::ALL)
-        .map(|(declared, tool)| function(declared, reading(tool), Arc::clone(tool_host)))
+        .map(|(declared, tool)| {
+            let parser = reading(tool);
+            rikka_assist::function(
+                declared,
+                move |input| parser(input).map_err(ToolError::from),
+                Arc::clone(tool_host),
+                |tool_host, request| tool_host.handle(request),
+            )
+        })
         .collect())
-}
-
-fn function(
-    tool: rikka_tool::Tool,
-    reading: RequestParser,
-    tool_host: Arc<dyn ToolHost>,
-) -> Function {
-    Function::new(tool, move |input: Value| {
-        let request = reading(input).map_err(ToolError::from);
-        let tool_host = Arc::clone(&tool_host);
-        async move { tool_host.handle(request?).await }
-    })
 }
 
 fn schema(

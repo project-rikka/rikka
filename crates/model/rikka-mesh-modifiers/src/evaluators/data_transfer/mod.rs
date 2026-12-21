@@ -338,7 +338,7 @@ fn transfer_normals(
         let sum = sources.iter().fold(Vec3::ZERO, |sum, &(index, weight)| {
             sum + source_normals[index as usize] * weight
         });
-        let mut value = crate::math::normalize(sum);
+        let mut value = rikka_mesh_edit::math::normalize(sum);
         if let Some(transform) = transform {
             value = transform.invert_normal(value);
         }
@@ -354,9 +354,9 @@ fn mix_normal(mix: &Mix<'_>, element: usize, destination: Vec3, source: Vec3) ->
     let factor = mix.factor_at(element);
     let target = match mix.mode {
         MixMode::ReplaceAboveThreshold | MixMode::ReplaceBelowThreshold => return source,
-        MixMode::Mix | MixMode::Add => crate::math::normalize(destination + source),
-        MixMode::Subtract => crate::math::normalize(destination - source),
-        MixMode::Multiply => crate::math::normalize(destination * source),
+        MixMode::Mix | MixMode::Add => rikka_mesh_edit::math::normalize(destination + source),
+        MixMode::Subtract => rikka_mesh_edit::math::normalize(destination - source),
+        MixMode::Multiply => rikka_mesh_edit::math::normalize(destination * source),
         MixMode::Replace => source,
     };
     slerp_safe(destination, target, factor)

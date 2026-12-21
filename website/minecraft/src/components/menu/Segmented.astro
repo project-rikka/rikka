@@ -12,7 +12,16 @@ interface Props {
 }
 
 const { name, legend, segments, checked } = Astro.props;
+const placements = segments
+  .slice(1)
+  .map(
+    (_, index) =>
+      `.track:has(.segment:nth-child(${index + 2}) :checked) { --index: ${index + 1}; }`,
+  )
+  .join("\n");
 ---
+
+<style is:inline set:html={placements}></style>
 
 <fieldset class="segmented" style={`--count: ${segments.length}`}>
   <legend class="visually-hidden">{legend}</legend>
@@ -62,26 +71,6 @@ const { name, legend, segments, checked } = Astro.props;
     background: var(--client-selection);
     translate: calc(var(--index) * 100%) 0;
     transition: translate var(--slow) var(--ease);
-  }
-
-  .track:has(.segment:nth-child(2) :checked) {
-    --index: 1;
-  }
-
-  .track:has(.segment:nth-child(3) :checked) {
-    --index: 2;
-  }
-
-  .track:has(.segment:nth-child(4) :checked) {
-    --index: 3;
-  }
-
-  .track:has(.segment:nth-child(5) :checked) {
-    --index: 4;
-  }
-
-  .track:has(.segment:nth-child(6) :checked) {
-    --index: 5;
   }
 
   .segment {

@@ -20,7 +20,7 @@ use crate::kinds::{KINDS, kind_label, kind_symbol};
 use crate::launcher::Launcher;
 use crate::load::Load;
 use crate::pictures;
-use crate::widgets::{labelled, stat};
+use rikka_format::format_count;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const ROW: f32 = 112.0;
@@ -56,6 +56,7 @@ pub(crate) struct Discover {
     catalog: Load<Rc<[Category]>>,
     pub(crate) target: Option<String>,
     pub(crate) installing: BTreeSet<String>,
+    searched_game: Option<String>,
 }
 
 impl Default for Discover {
@@ -70,6 +71,7 @@ impl Default for Discover {
             catalog: Load::Idle,
             target: None,
             installing: BTreeSet::new(),
+            searched_game: None,
         }
     }
 }
@@ -136,8 +138,10 @@ impl Launcher {
         let Some(services) = self.services() else {
             return;
         };
+        cancel("launcher-search-debounce");
         let game = self.target().minecraft;
         let discover = &mut self.discover;
+        discover.searched_game = Some(game.clone());
         let offset = match (reset, discover.results.ready()) {
             (false, Some(results)) => u32::try_from(results.hits.len()).unwrap_or(u32::MAX),
             _ => 0,
@@ -179,6 +183,13 @@ impl Launcher {
                 }
             },
         );
+    }
+
+    pub(crate) fn search_for_target(&mut self) {
+        let searched = self.discover.searched_game.as_deref();
+        if searched.is_some_and(|searched| searched != self.target().minecraft) {
+            self.search(true);
+        }
     }
 
     fn query_changed(&mut self) {
@@ -323,8 +334,8 @@ fn hit_card(hit: &SearchHit, kind: ContentKind, state: InstallState) -> Element 
                 .align_items(Align::Center);
                 text(hit.description.clone()).caption().muted().fill_width();
                 row! {
-                    stat(MaterialSymbol::DOWNLOAD, format::count(hit.downloads));
-                    stat(MaterialSymbol::FAVORITE, format::count(hit.follows));
+                    stat(MaterialSymbol::DOWNLOAD, format_count(hit.downloads));
+                    stat(MaterialSymbol::FAVORITE, format_count(hit.follows));
                     updated.map(|updated| stat(MaterialSymbol::UPDATE, updated));
                     row_of(
                         hit.display_categories

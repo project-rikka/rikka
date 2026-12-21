@@ -23,7 +23,7 @@ use crate::tasks::{LoopEvent, LoopProxy, LoopReceiver, LoopSink, WindowId};
 use crate::win32::clock::Clock;
 use crate::win32::drag::{DragLoop, Dragging};
 use crate::win32::heard::{self, Heard};
-use crate::win32::hosting::{self, Hosting, Windows};
+use crate::win32::hosting::{Hosting, Windows};
 use crate::win32::input::cursor::Cursors;
 use crate::win32::monitor;
 use crate::win32::open::{self, Opener};
@@ -54,8 +54,6 @@ pub(crate) struct Runner {
     touched: Vec<WindowId>,
     heard: Vec<(WindowId, Heard)>,
     modals: Vec<(WindowId, Modal)>,
-    exiting: bool,
-    error: Option<Error>,
 }
 
 impl Runner {
@@ -101,8 +99,6 @@ impl Runner {
             touched: Vec::new(),
             heard: Vec::new(),
             modals: Vec::new(),
-            exiting: false,
-            error: None,
         }
     }
 
@@ -119,13 +115,11 @@ impl Runner {
 
     fn settle_lifetime(&mut self) {
         let windowless = self.hosting.is_empty() && self.pending.is_empty();
-        if self.lifetime.ends(windowless, Instant::now()) {
-            self.exiting = true;
-        }
+        self.lifetime.settle(windowless, Instant::now());
     }
 
     pub(crate) fn exiting(&self) -> bool {
-        self.exiting
+        self.lifetime.has_ended()
     }
 
     pub(crate) fn wait_handles(&self) -> [HANDLE; 2] {
@@ -148,18 +142,11 @@ impl Runner {
         lifecycle::uninstall();
         self.dragging.release();
         self.hosting.shutdown();
-        match self.error.take() {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        self.lifetime.outcome()
     }
 
     pub(crate) fn fail(&mut self, error: Error) {
-        tracing::error!("fatal error: {error}");
-        if self.error.is_none() {
-            self.error = Some(error);
-        }
-        self.exiting = true;
+        self.lifetime.fail(error);
     }
 
     pub(crate) fn window_part(&self, id: WindowId, point: Point) -> Option<WindowPart> {
@@ -264,7 +251,7 @@ impl Runner {
     }
 
     pub(crate) fn modal_turn(&mut self) {
-        if self.exiting {
+        if self.exiting() {
             return;
         }
         self.turn();
@@ -318,7 +305,7 @@ impl Runner {
         }
         self.settle_lifetime();
         let hinted = outcome.wake.delay().map(|delay| Instant::now() + delay);
-        let woken = hosting::next_wake(&self.hosting);
+        let woken = self.hosting.next_wake();
         let scrolling = self
             .hosting
             .iter()

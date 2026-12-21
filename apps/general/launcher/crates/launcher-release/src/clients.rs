@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use launcher_install::{Progress, Stage};
+use launcher_install::{Progress, Stage, blocking};
 use rikka_net::CancelToken;
 use serde::{Deserialize, Serialize};
 
@@ -198,7 +198,7 @@ impl Clients {
         let archive = staging.join(NATIVES_ARCHIVE);
         let natives = staging.join(NATIVES);
         let (extracted, into) = (archive.clone(), natives.clone());
-        fs::blocking(move || archive::extract(&extracted, &into)).await?;
+        blocking(move || archive::extract(&extracted, &into)).await?;
         std::fs::remove_file(&archive).map_err(Error::io(&archive))?;
         if !natives.join(&platform.library).is_file() {
             return Err(Error::NoLibrary {

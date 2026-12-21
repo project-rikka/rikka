@@ -3,6 +3,7 @@ use std::sync::Arc;
 use rikka_app::prelude::*;
 use rikka_text::TextSpan;
 use rikka_widgets::{column, row};
+use social_surface::lines::clamp;
 use youtube_api::{ChannelCard, ChannelRef, Item, PlaylistCard, PlaylistId, Rich, Video};
 
 use crate::nav::Place;
@@ -25,13 +26,6 @@ pub(crate) fn lit(glyph: Icon, on: bool) -> Icon {
         true => glyph.filled(),
         false => glyph,
     }
-}
-
-pub(crate) fn clamp(content: Text, lines: f32, line: f32) -> Element {
-    container(content)
-        .max_height(Length::px(lines * line))
-        .clip_content()
-        .any()
 }
 
 fn overlay_badge(label: Label, live: bool) -> Element {

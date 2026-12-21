@@ -1,6 +1,6 @@
 use std::mem::discriminant;
 
-use rikka_format::format_duration;
+use rikka_format::{format_duration, percent};
 use rikka_session::agents::Board;
 use rikka_sound::Tap;
 use rikka_theme::{Corner, Palette};
@@ -10,7 +10,7 @@ use rikka_ui::{
     motion, palette, text,
 };
 use rikka_widgets::{column, container, icon, row, spacer};
-use shell_feeds::{art, cover, percent, waveform};
+use shell_feeds::{art, cover, waveform};
 use shell_kit::taskbar::DEPTH;
 
 use crate::axis;

@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use proton_vaults::{
-    Card, DecryptedItem, Draft, Entry, ItemType, OpenedItem, Ssh, Strength, Vault, Vaults, Wifi,
+    Card, DecryptedItem, Draft, Entry, ItemType, OpenedItem, Site, Ssh, Strength, Vault, Vaults,
+    Wifi,
 };
 use rikka_proton_pass::{
     Item, ItemContent, ItemFlags, ItemId, ItemLogin, Metadata, Passkey, ShareId,
@@ -14,7 +15,7 @@ pub(crate) fn entry(share: &str, id: &str, title: &str, item_type: ItemType) -> 
         item_type,
         title: title.to_owned(),
         subtitle: "person@proton.me".to_owned(),
-        website: Some("https://proton.me".to_owned()),
+        site: Some(Site::new("https://proton.me")),
         pinned: false,
         trashed: false,
         has_code: false,

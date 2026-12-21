@@ -11,7 +11,7 @@ use crate::launcher::{Confirm, Launcher};
 use crate::load::{Load, loading};
 use crate::pictures;
 use crate::runs::Activity;
-use crate::widgets::{heading, icon_button, labelled};
+use crate::widgets::icon_button;
 
 const ICON: f32 = 48.0;
 

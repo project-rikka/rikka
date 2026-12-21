@@ -905,11 +905,12 @@ impl Widget for Collection {
         let content = state.spans.content();
         let reported_content = (content - state.reported_content).abs() > NUDGE;
         state.reported_content = content;
+        let sight = self.sight(state);
         let prefetches = rikka_ui::prefetch_deadline().is_some_and(|until| Instant::now() < until)
-            && self.lacks_ahead(state);
+            && sight.lacks_ahead(&state.window);
         reported_content
             || (remeasured && state.ride.is_some())
-            || !self.holds(state)
+            || !sight.holds(&state.window)
             || prefetches
             || shed
     }
@@ -1002,15 +1003,15 @@ impl Widget for Collection {
             offset,
         );
 
-        let holds = self.holds(state);
-        if holds {
+        let sight = self.sight(state);
+        if sight.holds(&state.window) {
             state.retries = 0;
             state.steady = true;
         } else if state.retries < RETRIES {
             state.retries += 1;
             ctx.request_build();
         }
-        if self.lacks_ahead(state) {
+        if sight.lacks_ahead(&state.window) {
             ctx.request_prefetch();
         }
         if !ctx.departing() && !self.due(state).is_empty() {
@@ -1108,25 +1109,31 @@ impl Widget for Collection {
     }
 }
 
-impl Collection {
-    fn holds(&self, state: &CollectionState) -> bool {
-        let visible_range = state
-            .spans
-            .visible_range(state.viewing.scroll.ready_for(), state.room);
-        let allowed = self
-            .ahead(state, &visible_range, state.room)
-            .around(&visible_range);
-        state.window.start <= visible_range.start
-            && state.window.end >= visible_range.end
-            && state.window.len() <= allowed.len().saturating_mul(SPARE)
+struct Sight {
+    visible: Range<usize>,
+    ahead: Ahead,
+}
+
+impl Sight {
+    fn holds(&self, window: &Range<usize>) -> bool {
+        let allowed = self.ahead.around(&self.visible);
+        window.start <= self.visible.start
+            && window.end >= self.visible.end
+            && window.len() <= allowed.len().saturating_mul(SPARE)
     }
 
-    fn lacks_ahead(&self, state: &CollectionState) -> bool {
+    fn lacks_ahead(&self, window: &Range<usize>) -> bool {
+        self.ahead.lacks(window)
+    }
+}
+
+impl Collection {
+    fn sight(&self, state: &CollectionState) -> Sight {
         let furthest = state.furthest(state.room);
         let aimed = state.viewing.scroll.ready_for().clamp(0.0, furthest);
-        let visible_range = state.spans.visible_range(aimed, state.room);
-        self.ahead(state, &visible_range, state.room)
-            .lacks(&state.window)
+        let visible = state.spans.visible_range(aimed, state.room);
+        let ahead = self.ahead(state, &visible, state.room);
+        Sight { visible, ahead }
     }
 
     fn ahead(&self, state: &CollectionState, visible_range: &Range<usize>, room: f32) -> Ahead {

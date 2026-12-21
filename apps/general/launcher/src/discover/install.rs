@@ -7,7 +7,7 @@ use rikka_widgets::{column, row};
 use crate::instance::Tab;
 use crate::launcher::{Launcher, Page, STAGE};
 use crate::load::Load;
-use crate::services::{scan, update};
+use crate::services::{merge_content, scan};
 
 const SHEET: f32 = 420.0;
 
@@ -82,9 +82,10 @@ impl Launcher {
         let requested = project.clone();
         spawn(
             async move {
-                let (mut instance, files) = scan(services.clone(), id.clone())
+                let mut scanned = scan(services.clone(), id.clone())
                     .await
                     .map_err(|error| error.to_string())?;
+                let files = std::mem::take(&mut scanned.files);
                 let plan = services
                     .catalog
                     .plan(&files, &requested, place, &game, version.as_deref())
@@ -92,11 +93,10 @@ impl Launcher {
                     .map_err(|error| error.to_string())?;
                 services
                     .catalog
-                    .apply(&mut instance, &plan)
+                    .apply(&mut scanned.instance, &plan)
                     .await
                     .map_err(|error| error.to_string())?;
-                let content = instance.config.content;
-                let instance = update(services, id, move |config| config.content = content)
+                let instance = merge_content(services, id, scanned.changes())
                     .await
                     .map_err(|error| error.to_string())?;
                 Ok((instance, plan))

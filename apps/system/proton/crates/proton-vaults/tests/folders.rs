@@ -140,3 +140,34 @@ fn removing_a_folder_drops_its_subtree_and_items() {
     assert_eq!(tree.len(), 1);
     assert_eq!(vaults.all(), 1);
 }
+
+#[test]
+fn places_follow_folder_changes() {
+    let mut vaults = stocked();
+    let names = |vaults: &Vaults| -> Vec<String> {
+        vaults
+            .places()
+            .iter()
+            .map(|(_, place)| place.clone())
+            .collect()
+    };
+    assert_eq!(
+        names(&vaults),
+        [
+            "Personal",
+            "Personal › home",
+            "Personal › Work",
+            "Personal › Work › Projects",
+            "Personal › Work › Projects › Alpha",
+        ]
+    );
+
+    vaults.rename_folder(&at(Some("work")), "Office");
+    assert!(names(&vaults).contains(&"Personal › Office › Projects › Alpha".to_owned()));
+
+    vaults.remove_folder(&at(Some("projects")));
+    assert_eq!(
+        names(&vaults),
+        ["Personal", "Personal › home", "Personal › Office"]
+    );
+}

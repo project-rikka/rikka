@@ -9,6 +9,7 @@ rikka_library(
     deps = [
         "//crates/foundation/rikka-simd",
         "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-spline",
         "//crates/graphics/rikka-image-resample",
         "@crates//:flate2",
         "@crates//:moxcms",

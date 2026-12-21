@@ -12,7 +12,6 @@ use rikka_widgets::{column, row};
 use crate::launcher::Launcher;
 use crate::load::{Load, loading};
 use crate::logs::{self, Lines};
-use crate::widgets::labelled;
 
 #[derive(Default)]
 pub(crate) struct LogState {

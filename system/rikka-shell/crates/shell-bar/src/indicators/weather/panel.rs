@@ -1,5 +1,6 @@
 use std::time::SystemTime;
 
+use rikka_format::percent;
 use rikka_session::settings_app::{Link, Section};
 use rikka_ui::{
     Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextAlign, TextStyled,
@@ -8,9 +9,7 @@ use rikka_ui::{
 use rikka_weather::{ATTRIBUTION, Day, Hour, Place, Report, State, TemperatureUnit};
 use rikka_widgets::{ControlSize, button, column, column_of, container, icon, row, row_of};
 use shell_feeds::marks::span;
-use shell_feeds::{
-    Feeds, NameLength, TemperatureRange, degrees, describe, percent, sky, symbol, weekday,
-};
+use shell_feeds::{Feeds, NameLength, TemperatureRange, degrees, describe, sky, symbol, weekday};
 
 use crate::dropdown_panel::ROW_INSET;
 use crate::indicators::Shelf;

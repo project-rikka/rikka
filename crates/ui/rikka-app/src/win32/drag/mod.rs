@@ -7,7 +7,7 @@ pub(crate) mod target;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rikka_clipboard_core::Offer;
 use rikka_types::{DragAction, DragActions, Point};
@@ -23,6 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::HRESULT;
 
+use crate::carried;
 use crate::tasks::WindowId;
 use crate::win32::drag::data::DataObject;
 use crate::win32::drag::ghost::Ghost;
@@ -30,7 +31,6 @@ use crate::win32::drag::source::DropSource;
 use crate::win32::hosting::{Hosting, Windows};
 use crate::win32::input::{logical, scale_of};
 
-const PICTURE_POLL: Duration = Duration::from_millis(16);
 const DROPPED_DATA_LIMIT: usize = 256 * 1024 * 1024;
 
 #[derive(Default)]
@@ -212,16 +212,7 @@ impl Dragging {
     }
 
     pub(crate) fn paint_ghost(&mut self, hosting: &mut Hosting) -> Option<Instant> {
-        let ghost = self.active.as_mut()?.ghost.as_mut()?;
-        ghost.settle_pictures();
-        if ghost.wants_draw()
-            && let Some(mut renderer) = hosting.renderer()
-        {
-            ghost.draw(&mut renderer);
-        }
-        ghost
-            .loads_pictures()
-            .then(|| Instant::now() + PICTURE_POLL)
+        carried::paint(self.active.as_mut()?.ghost.as_mut()?, hosting)
     }
 
     pub(crate) fn release(&mut self) {

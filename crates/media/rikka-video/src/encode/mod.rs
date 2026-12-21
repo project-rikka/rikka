@@ -40,7 +40,7 @@ pub(crate) use quality::{
 };
 #[cfg(unix)]
 pub use rikka_vulkan_video::Imported;
-pub use sound::AudioEncoder;
+pub use sound::{AudioEncoder, AudioSink};
 #[cfg(unix)]
 pub(crate) use vulkan::VulkanCoder;
 

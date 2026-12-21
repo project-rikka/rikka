@@ -1,6 +1,7 @@
 use bilibili_api::{LiveRoom, Mid, SpaceOrder, UserCard, Video};
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
+use social_surface::lines::clamp;
 
 use crate::hub::Bili;
 use crate::nav::{Route, UserTab};
@@ -9,13 +10,6 @@ use crate::{brand, pictures, wording};
 pub(crate) const CAPTION: f32 = 76.0;
 const LABEL_LINE: f32 = 20.0;
 const FACE: f32 = 40.0;
-
-pub(crate) fn clamp(content: Text, lines: f32, line: f32) -> Element {
-    container(content)
-        .max_height(Length::px(lines * line))
-        .clip_content()
-        .any()
-}
 
 fn overlay_badge(label: String, tint: Color) -> Element {
     container(

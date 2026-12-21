@@ -28,7 +28,7 @@ pub(crate) fn windows(
     )?;
     let mut archives = BTreeMap::new();
     for (id, zip) in shipped {
-        let archive = out.join(format!("{FILE_PREFIX}{id}-{version}-{SYSTEM}.zip"));
+        let archive = out.join(archive_name(id, version));
         host::copy(built.only(zip)?, &archive)?;
         println!(
             "packed {id} {version} for Windows into {}",
@@ -37,4 +37,8 @@ pub(crate) fn windows(
         archives.insert(id, archive);
     }
     Ok(archives)
+}
+
+pub(crate) fn archive_name(id: &str, version: Version) -> String {
+    format!("{FILE_PREFIX}{id}-{version}-{SYSTEM}.zip")
 }

@@ -190,6 +190,14 @@ impl Requester {
         Origin::parse(&self.origin).map_or_else(|| self.origin.clone(), |parsed| parsed.host)
     }
 
+    /// The host shown to the person: the top-level site's when embedded, else the requester's own.
+    pub fn host_for_display(&self) -> String {
+        match &self.top_site {
+            Some(top) => Requester::origin(top.clone()).host(),
+            None => self.host(),
+        }
+    }
+
     pub fn engine_uri(&self) -> &str {
         self.top_site.as_deref().unwrap_or(&self.origin)
     }

@@ -1,13 +1,12 @@
 use std::mem::discriminant;
 
-use rikka_format::format_duration;
+use rikka_format::{format_duration, percent};
 use rikka_session::agents::{Agent, Doing};
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
     palette, text, tr,
 };
 use rikka_widgets::{ControlSize, button, column_of, icon, row, spacer};
-use shell_feeds::percent;
 
 use crate::island::compact::tinted;
 use crate::island::live::Live;

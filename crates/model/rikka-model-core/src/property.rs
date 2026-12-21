@@ -1,6 +1,6 @@
 use glam::Vec3;
 
-use crate::animation::{AnimationId, Curve};
+use crate::animation::{AnimationId, Curve, ascending};
 use crate::error::{Error, Result};
 use crate::node::NodeId;
 
@@ -159,19 +159,5 @@ impl PropertyChannel {
         }
         self.track
             .validate(&format!("property channel of {}", self.target))
-    }
-}
-
-fn ascending(times: &[f32], what: &str) -> Result<()> {
-    if times.iter().any(|time| !time.is_finite()) {
-        return Err(Error::Invalid(format!(
-            "{what} has a switch time that is not finite"
-        )));
-    }
-    match times.windows(2).all(|pair| pair[0] <= pair[1]) {
-        true => Ok(()),
-        false => Err(Error::Invalid(format!(
-            "{what} has decreasing switch times"
-        ))),
     }
 }

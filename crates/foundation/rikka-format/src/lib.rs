@@ -3,6 +3,7 @@ mod count;
 mod duration;
 mod naming;
 mod natural;
+mod percent;
 mod relative_time;
 mod timestamp;
 mod truncate;
@@ -15,6 +16,7 @@ pub use naming::{
     with_stem,
 };
 pub use natural::natural_cmp;
+pub use percent::percent;
 pub use relative_time::{RelativeTime, relative_time, time_ago};
 pub use timestamp::format_timestamp;
 pub use truncate::truncate;

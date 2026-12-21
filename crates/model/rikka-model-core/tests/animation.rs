@@ -163,3 +163,19 @@ fn instance_animates_independently_of_clones() {
         Vec3::new(0.0, 2.5, 0.0)
     );
 }
+
+#[test]
+fn player_speed_scales_advance() {
+    let model = sliding();
+    let slide = model.find_animation("slide").expect("the animation");
+    let mut player = AnimationPlayer::new();
+    player.play(&model, slide);
+
+    player.set_speed(0.5);
+    player.advance(1.0);
+    assert!((player.time() - 0.5).abs() < 1e-6);
+    assert_eq!(player.speed(), 0.5);
+
+    player.set_speed(f32::NAN);
+    assert_eq!(player.speed(), 0.5);
+}

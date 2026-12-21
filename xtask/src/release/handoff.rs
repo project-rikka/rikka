@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::dist::{read_json, write_json};
+use crate::host;
 use crate::release::Version;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -23,11 +23,11 @@ pub(super) struct Shipment {
 
 impl Plan {
     pub(super) fn read(path: &Path) -> Result<Plan> {
-        read_json(path)
+        host::read_json(path)
     }
 
     pub(super) fn write(&self, path: &Path) -> Result<()> {
-        write_json(path, self)
+        host::write_json(path, self)
     }
 
     pub(super) fn version(&self) -> Result<Version> {
@@ -37,11 +37,11 @@ impl Plan {
 
 impl Shipment {
     pub(super) fn read(path: &Path) -> Result<Shipment> {
-        read_json(path)
+        host::read_json(path)
     }
 
     pub(super) fn write(&self, path: &Path) -> Result<()> {
-        write_json(path, self)
+        host::write_json(path, self)
     }
 
     pub(super) fn require_version(&self, plan: &Plan) -> Result<()> {

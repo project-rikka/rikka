@@ -1,4 +1,4 @@
-use rikka_image_edit::Spline;
+use rikka_spline::Spline;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const GAP: f32 = 4.0 / 255.0;

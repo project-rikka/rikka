@@ -56,12 +56,7 @@ impl Source {
     }
 
     pub(crate) fn read(&mut self, packet: &mut Packet) -> Result<bool> {
-        let result = unsafe { avformat::av_read_frame(self.ctx.as_ptr(), packet.as_mut_ptr()) };
-        if result == avutil::AVERROR_EOF {
-            return Ok(false);
-        }
-        check("av_read_frame", result)?;
-        Ok(true)
+        Ok(self.ctx.read_packet(packet)?)
     }
 
     fn best(&self, kind: AVMediaType, related: i32) -> Option<usize> {

@@ -1,4 +1,4 @@
-use rikka_sync::{Mutex, MutexGuard};
+use rikka_sync::{Listeners, Mutex, MutexGuard};
 use rikka_types::{Locator, MediaClock};
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -17,7 +17,7 @@ const SIZE_UNKNOWN: u64 = u64::MAX;
 
 const OPENING_SEEKS: u64 = 1;
 
-type Listener = dyn Fn(VideoEvent) + Send + Sync;
+type Listener = rikka_sync::Listener<VideoEvent>;
 
 #[derive(Clone)]
 pub struct VideoController(Arc<Shared>);
@@ -67,7 +67,7 @@ struct Shared {
     state: AtomicU8,
     settled_seeks: AtomicU64,
     changed: Observable<()>,
-    listeners: Mutex<Vec<Weak<Listener>>>,
+    listeners: Listeners<VideoEvent>,
 }
 
 struct Commands {
@@ -137,7 +137,7 @@ impl VideoController {
             state: AtomicU8::new(VideoState::Opening.code()),
             settled_seeks: AtomicU64::new(0),
             changed: Observable::default(),
-            listeners: Mutex::new(Vec::new()),
+            listeners: Listeners::new(),
         }))
     }
 
@@ -208,9 +208,7 @@ impl VideoController {
 
     pub fn watch(&self, listener: impl Fn(VideoEvent) + Send + Sync + 'static) -> VideoWatch {
         let listener: Arc<Listener> = Arc::new(listener);
-        let mut listeners = self.0.listeners.lock();
-        listeners.retain(|listener| listener.strong_count() > 0);
-        listeners.push(Arc::downgrade(&listener));
+        self.0.listeners.add(&listener);
         VideoWatch {
             _listener: listener,
         }
@@ -244,18 +242,7 @@ impl Shared {
 
     fn changed(&self) {
         self.changed.set(());
-        self.tell(VideoEvent::Changed);
-    }
-
-    fn tell(&self, event: VideoEvent) {
-        let listeners: Vec<Arc<Listener>> = {
-            let mut listeners = self.listeners.lock();
-            listeners.retain(|listener| listener.strong_count() > 0);
-            listeners.iter().filter_map(Weak::upgrade).collect()
-        };
-        for listener in listeners {
-            listener(event);
-        }
+        self.listeners.tell(VideoEvent::Changed);
     }
 }
 
@@ -282,7 +269,7 @@ impl VideoConsumer for VideoController {
     fn set_position(&self, position: Duration) {
         let micros = position.as_micros().min(i64::MAX as u128) as i64;
         if self.0.position_us.swap(micros, Ordering::Relaxed) != micros {
-            self.0.tell(VideoEvent::Progressed);
+            self.0.listeners.tell(VideoEvent::Progressed);
         }
     }
 

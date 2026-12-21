@@ -9,6 +9,7 @@ use animator_wind::WindSetting;
 use rikka_keyframe::{Ease, Family};
 use rikka_mmd::VmdCurve;
 use rikka_physics_tailor::Preset;
+use rikka_prompt::listed;
 
 pub(crate) const DOFS: [Dof; 3] = [Dof::Bend, Dof::Side, Dof::Twist];
 
@@ -96,14 +97,6 @@ fn family_name(family: Family) -> &'static str {
         Family::Elastic => "elastic",
         Family::Bounce => "bounce",
     }
-}
-
-fn listed<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
-    names
-        .into_iter()
-        .map(|name| format!("`{name}`"))
-        .collect::<Vec<String>>()
-        .join(", ")
 }
 
 pub(crate) fn curves() -> String {

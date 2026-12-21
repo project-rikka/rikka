@@ -32,6 +32,17 @@ impl Content {
         }
     }
 
+    pub(crate) fn joined_text(content: &[Content]) -> String {
+        let mut text = String::new();
+        for block in content.iter().filter_map(Content::as_text) {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(block);
+        }
+        text
+    }
+
     #[must_use]
     pub fn as_tool_use(&self) -> Option<&ToolUse> {
         match self {

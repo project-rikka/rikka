@@ -9,7 +9,13 @@ use crate::notepad::Notepad;
 pub(crate) struct Watching {
     sender: Sender<Notepad>,
     watcher: Option<Watcher>,
-    folders: HashMap<PathBuf, usize>,
+    folders: HashMap<PathBuf, Folder>,
+}
+
+#[derive(Default)]
+struct Folder {
+    files: usize,
+    registered: bool,
 }
 
 impl Watching {
@@ -25,16 +31,23 @@ impl Watching {
         let Some(folder) = file.parent() else {
             return;
         };
-        let count = self.folders.entry(folder.to_path_buf()).or_default();
-        *count += 1;
-        if *count > 1 {
+        let known = self.folders.entry(folder.to_path_buf()).or_default();
+        known.files += 1;
+        if known.registered {
             return;
         }
         let Some(watcher) = self.watcher() else {
             return;
         };
-        if let Err(error) = watcher.watch(folder, Reach::Contents) {
-            tracing::warn!(%error, folder = %folder.display(), "failed to watch folder");
+        match watcher.watch(folder, Reach::Contents) {
+            Ok(()) => {
+                if let Some(known) = self.folders.get_mut(folder) {
+                    known.registered = true;
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, folder = %folder.display(), "failed to watch folder");
+            }
         }
     }
 
@@ -42,15 +55,16 @@ impl Watching {
         let Some(folder) = file.parent() else {
             return;
         };
-        let Some(count) = self.folders.get_mut(folder) else {
+        let Some(known) = self.folders.get_mut(folder) else {
             return;
         };
-        *count -= 1;
-        if *count > 0 {
+        known.files -= 1;
+        if known.files > 0 {
             return;
         }
+        let registered = known.registered;
         self.folders.remove(folder);
-        if let Some(watcher) = &self.watcher {
+        if registered && let Some(watcher) = &self.watcher {
             watcher.unwatch(folder);
         }
     }

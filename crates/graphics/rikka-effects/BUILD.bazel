@@ -9,6 +9,7 @@ rikka_library(
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-image-edit",
+        "//crates/graphics/rikka-spline",
         "@crates//:serde",
         "@crates//:thiserror",
     ],

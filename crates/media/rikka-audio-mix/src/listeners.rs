@@ -1,8 +1,6 @@
-use rikka_sync::Mutex;
+use rikka_sync::Listener;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
-
-type Listener = dyn Fn(PlaybackEvent) + Send + Sync;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PlaybackEvent {
@@ -14,7 +12,7 @@ pub enum PlaybackEvent {
 
 #[must_use]
 pub struct PlaybackWatch {
-    _listener: Arc<Listener>,
+    _listener: Arc<Listener<PlaybackEvent>>,
 }
 
 impl std::fmt::Debug for PlaybackWatch {
@@ -25,15 +23,13 @@ impl std::fmt::Debug for PlaybackWatch {
 
 #[derive(Default)]
 pub struct Listeners {
-    listeners: Mutex<Vec<Weak<Listener>>>,
+    heard: rikka_sync::Listeners<PlaybackEvent>,
     finished: AtomicBool,
 }
 
 impl Listeners {
-    pub fn add(&self, listener: Arc<Listener>) -> PlaybackWatch {
-        let mut listeners = self.listeners.lock();
-        listeners.retain(|listener| listener.strong_count() > 0);
-        listeners.push(Arc::downgrade(&listener));
+    pub fn add(&self, listener: Arc<Listener<PlaybackEvent>>) -> PlaybackWatch {
+        self.heard.add(&listener);
         PlaybackWatch {
             _listener: listener,
         }
@@ -41,10 +37,7 @@ impl Listeners {
 
     #[must_use]
     pub fn is_heard(&self) -> bool {
-        self.listeners
-            .lock()
-            .iter()
-            .any(|listener| listener.strong_count() > 0)
+        self.heard.is_heard()
     }
 
     #[must_use]
@@ -54,31 +47,20 @@ impl Listeners {
 
     pub(crate) fn finish(&self) {
         if !self.finished.swap(true, Ordering::AcqRel) {
-            self.tell(PlaybackEvent::Finished);
+            self.heard.tell(PlaybackEvent::Finished);
         }
     }
 
     pub fn progressed(&self) {
-        self.tell(PlaybackEvent::Progressed);
+        self.heard.tell(PlaybackEvent::Progressed);
     }
 
     pub fn waiting(&self) {
-        self.tell(PlaybackEvent::Waiting);
+        self.heard.tell(PlaybackEvent::Waiting);
     }
 
     pub fn buffered(&self) {
-        self.tell(PlaybackEvent::Buffered);
-    }
-
-    fn tell(&self, event: PlaybackEvent) {
-        let listeners: Vec<Arc<Listener>> = {
-            let mut listeners = self.listeners.lock();
-            listeners.retain(|listener| listener.strong_count() > 0);
-            listeners.iter().filter_map(Weak::upgrade).collect()
-        };
-        for listener in listeners {
-            listener(event);
-        }
+        self.heard.tell(PlaybackEvent::Buffered);
     }
 }
 

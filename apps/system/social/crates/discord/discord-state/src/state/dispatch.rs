@@ -63,11 +63,7 @@ impl State {
                 if let Some(update) = parse::<wire::GuildEmojis>(event, data) {
                     outcome.update(Update::Emojis {
                         space: snowflake::id::<SpaceId>(update.guild_id.as_str()),
-                        emojis: update
-                            .emojis
-                            .iter()
-                            .filter_map(translate::custom_emoji)
-                            .collect(),
+                        emojis: translate::custom_emojis(&update.emojis),
                     });
                 }
             }
@@ -75,18 +71,7 @@ impl State {
                 if let Some(update) = parse::<wire::GuildStickers>(event, data) {
                     outcome.update(Update::Stickers {
                         space: snowflake::id::<SpaceId>(update.guild_id.as_str()),
-                        stickers: update
-                            .stickers
-                            .iter()
-                            .map(|sticker| {
-                                translate::sticker(
-                                    &sticker.id,
-                                    &sticker.name,
-                                    sticker.format_type,
-                                    sticker.description.as_deref(),
-                                )
-                            })
-                            .collect(),
+                        stickers: translate::stickers(&update.stickers),
                     });
                 }
             }
@@ -169,7 +154,7 @@ impl State {
             "USER_GUILD_SETTINGS_UPDATE" => {
                 if let Some(settings) = parse::<wire::GuildSettings>(event, data) {
                     let guild = settings.guild_id.clone();
-                    self.notifications.insert(guild.clone(), settings);
+                    self.notifications.insert(settings);
                     if let Some(guild) = guild.as_deref() {
                         self.space_out(guild, false, outcome);
                     }
@@ -286,30 +271,15 @@ impl State {
         let space = snowflake::id::<SpaceId>(guild.id.as_str());
         outcome.update(Update::Roles {
             space,
-            roles: guild.roles.iter().map(translate::role).collect(),
+            roles: translate::roles(&guild.roles),
         });
         outcome.update(Update::Emojis {
             space,
-            emojis: guild
-                .emojis
-                .iter()
-                .filter_map(translate::custom_emoji)
-                .collect(),
+            emojis: translate::custom_emojis(&guild.emojis),
         });
         outcome.update(Update::Stickers {
             space,
-            stickers: guild
-                .stickers
-                .iter()
-                .map(|sticker| {
-                    translate::sticker(
-                        &sticker.id,
-                        &sticker.name,
-                        sticker.format_type,
-                        sticker.description.as_deref(),
-                    )
-                })
-                .collect(),
+            stickers: translate::stickers(&guild.stickers),
         });
         for channel in guild.channels.iter().chain(&guild.threads) {
             self.channel_out(&channel.id, true, outcome);
@@ -338,7 +308,7 @@ impl State {
             known.roles = guild.roles.clone();
             outcome.update(Update::Roles {
                 space: snowflake::id::<SpaceId>(guild.id.as_str()),
-                roles: guild.roles.iter().map(translate::role).collect(),
+                roles: translate::roles(&guild.roles),
             });
         }
         self.space_out(&guild.id, false, outcome);
@@ -357,8 +327,9 @@ impl State {
             return;
         }
         self.guilds.remove(&removed.id);
-        self.channels
-            .retain(|_, tracked| tracked.guild.as_deref() != Some(removed.id.as_str()));
+        for channel in self.guild_channels.remove(&removed.id).unwrap_or_default() {
+            self.channels.remove(&channel);
+        }
         self.lists.retain(|(guild, _), _| guild != &removed.id);
         self.known_members.remove(&removed.id);
         outcome.update(Update::SpaceGone(snowflake::id::<SpaceId>(
@@ -502,7 +473,7 @@ impl State {
         if let Some(known) = self.guilds.get(guild) {
             outcome.update(Update::Roles {
                 space: snowflake::id::<SpaceId>(guild),
-                roles: known.roles.iter().map(translate::role).collect(),
+                roles: translate::roles(&known.roles),
             });
         }
         self.refresh(Some(guild), outcome);

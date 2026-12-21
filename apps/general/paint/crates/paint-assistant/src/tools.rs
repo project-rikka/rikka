@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_assist::{Error, Prepared, Result};
+use rikka_assist::{Prepared, Result};
 use rikka_prompt::{Facts, Prompt};
 use rikka_tool::Function;
 use rikka_tool::{Schema, ToolBuilder, Value};
@@ -135,52 +135,31 @@ fn reading(tool: Tool) -> Reading {
 }
 
 pub fn order(tool: &str, input: Value) -> std::result::Result<Order, String> {
-    let known = Tool::ALL
-        .into_iter()
-        .find(|known| known.stem() == tool)
-        .ok_or_else(|| {
-            format!(
-                "Paint has no tool \"{tool}\"; its tools are {}",
-                Tool::ALL.map(Tool::stem).join(", ")
-            )
-        })?;
+    let known = rikka_assist::tool_named("Paint", &Tool::ALL, Tool::stem, tool)?;
     reading(known)(input)
 }
 
 pub(crate) fn declarations(prepared: &Prepared) -> Result<Vec<rikka_tool::Tool>> {
     let facts = prepared.facts();
-    Tool::ALL
-        .into_iter()
-        .map(|tool| {
-            let prompt = prepared.tool(tool as usize);
-            schema(
-                tool,
-                rikka_tool::Tool::new(prompt.name()).description(prompt.body(facts)?),
-                &ToolDescriber { prompt, facts },
-            )?
-            .build()
-            .map_err(|source| Error::Declaration {
-                name: prompt.name().to_owned(),
-                source,
-            })
-        })
-        .collect()
+    prepared.declarations(&Tool::ALL, |tool, prompt, declared| {
+        schema(tool, declared, &ToolDescriber { prompt, facts })
+    })
 }
 
 pub(crate) fn declare(prepared: &Prepared, host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
     Ok(declarations(prepared)?
         .into_iter()
         .zip(Tool::ALL)
-        .map(|(declared, tool)| function(declared, reading(tool), Arc::clone(host)))
+        .map(|(declared, tool)| {
+            let reading = reading(tool);
+            rikka_assist::function(
+                declared,
+                move |input| reading(input),
+                Arc::clone(host),
+                |host, order| host.handle(order),
+            )
+        })
         .collect())
-}
-
-fn function(tool: rikka_tool::Tool, reading: Reading, host: Arc<dyn ToolHost>) -> Function {
-    Function::new(tool, move |input: Value| {
-        let order = reading(input);
-        let host = Arc::clone(&host);
-        async move { host.handle(order?).await }
-    })
 }
 
 fn schema(kind: Tool, tool: ToolBuilder, descriptions: &ToolDescriber<'_>) -> Result<ToolBuilder> {

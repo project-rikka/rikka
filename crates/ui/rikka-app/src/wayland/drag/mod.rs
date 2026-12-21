@@ -1,7 +1,7 @@
 mod ghost;
 mod wire;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rikka_types::Point;
 use rikka_ui::{
@@ -9,6 +9,7 @@ use rikka_ui::{
 };
 use rikka_wayland_client::wl_surface::WlSurface;
 
+use crate::carried;
 use crate::tasks::WindowId;
 use crate::wayland::data_device::{self, Delivery, DragEvent, End, Icon};
 
@@ -16,8 +17,6 @@ use crate::wayland::drag::ghost::Ghost;
 use crate::wayland::drag::wire::{Local, Wire};
 use crate::wayland::hosting::{Hosting, Windows};
 use crate::wayland::session::Session;
-
-const PICTURE_POLL: Duration = Duration::from_millis(16);
 
 #[derive(Default)]
 pub(crate) struct Dragging {
@@ -191,16 +190,7 @@ impl Dragging {
     }
 
     pub(crate) fn paint_ghost(&mut self, hosting: &mut Hosting) -> Option<Instant> {
-        let ghost = self.active.as_mut()?.ghost.as_mut()?;
-        ghost.settle_pictures();
-        if ghost.wants_draw()
-            && let Some(mut renderer) = hosting.renderer()
-        {
-            ghost.draw(&mut renderer);
-        }
-        ghost
-            .loads_pictures()
-            .then(|| Instant::now() + PICTURE_POLL)
+        carried::paint(self.active.as_mut()?.ghost.as_mut()?, hosting)
     }
 
     pub(crate) fn release(&mut self) {

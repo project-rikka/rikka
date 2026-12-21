@@ -7,6 +7,31 @@ use crate::location::Location;
 use crate::strength::Strength;
 
 #[derive(Clone, Debug)]
+pub struct Site {
+    address: String,
+    domain: Option<String>,
+}
+
+impl Site {
+    #[must_use]
+    pub fn new(address: impl Into<String>) -> Site {
+        let address = address.into();
+        let domain = domain::of(&address);
+        Site { address, domain }
+    }
+
+    #[must_use]
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
+    #[must_use]
+    pub fn domain(&self) -> Option<&str> {
+        self.domain.as_deref()
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Entry {
     pub share: ShareId,
     pub id: ItemId,
@@ -14,7 +39,7 @@ pub struct Entry {
     pub item_type: ItemType,
     pub title: String,
     pub subtitle: String,
-    pub website: Option<String>,
+    pub site: Option<Site>,
     pub pinned: bool,
     pub trashed: bool,
     pub has_code: bool,
@@ -44,9 +69,10 @@ impl Entry {
             item_type,
             title: item.name().to_owned(),
             subtitle: subtitle(item, item_type),
-            website: content
+            site: content
                 .login()
-                .and_then(|login| login.urls.first().cloned()),
+                .and_then(|login| login.urls.first())
+                .map(Site::new),
             pinned: item.is_pinned(),
             trashed: item.state() == ItemState::Trashed,
             has_code: !content.totp_uris().is_empty(),
@@ -68,8 +94,8 @@ impl Entry {
     }
 
     #[must_use]
-    pub fn domain(&self) -> Option<String> {
-        domain::of(self.website.as_deref()?)
+    pub fn domain(&self) -> Option<&str> {
+        self.site.as_ref()?.domain()
     }
 
     #[must_use]
@@ -79,7 +105,9 @@ impl Entry {
 
     pub(crate) fn folded(&self) -> String {
         let mut folded = self.title.to_lowercase();
-        for text in std::iter::once(self.subtitle.as_str()).chain(self.website.as_deref()) {
+        for text in
+            std::iter::once(self.subtitle.as_str()).chain(self.site.as_ref().map(Site::address))
+        {
             folded.push('\n');
             folded.push_str(&text.to_lowercase());
         }

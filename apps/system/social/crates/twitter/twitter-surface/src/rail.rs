@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
+use social_surface::rail::{Look, Row};
 use twitter_core::SavedAccount;
 
 use crate::app::{Breadth, Twitter};
@@ -9,19 +10,20 @@ use crate::desk::{destination_label, destination_symbol};
 use crate::navigation::Destination;
 use crate::{brand, pictures};
 
-const WIDE: f32 = 260.0;
-const COMPACT: f32 = 88.0;
-const ITEM: f32 = 52.0;
-const ICON: f32 = 26.0;
+const LOOK: Look = Look::Plain;
 const FACE: f32 = 40.0;
 
 pub(crate) fn view(twitter: &Twitter) -> Element {
     let wide = twitter.breadth() == Breadth::Wide;
-    let selected = twitter.nav().destination().and_then(|destination| {
-        Destination::ALL
-            .iter()
-            .position(|known| *known == destination)
-    });
+    let selected = twitter
+        .nav()
+        .root_route()
+        .destination()
+        .and_then(|destination| {
+            Destination::ALL
+                .iter()
+                .position(|known| *known == destination)
+        });
     let badges = twitter.badges();
     let counts: Rc<[u64]> = Destination::ALL
         .iter()
@@ -36,9 +38,18 @@ pub(crate) fn view(twitter: &Twitter) -> Element {
         .collect();
     let destinations = lazy_column(Destination::ALL.len(), move |slot| {
         let destination = Destination::ALL[slot.index];
-        entry(destination, counts[slot.index], wide, slot.selected)
+        Row::new(
+            LOOK,
+            brand::accent(),
+            destination_symbol(destination),
+            destination_label(destination),
+        )
+        .count(counts[slot.index].min(u64::from(u32::MAX)) as u32)
+        .wide(wide)
+        .selected(slot.selected)
+        .build()
     })
-    .uniform(Length::px(ITEM))
+    .uniform(Length::px(LOOK.height()))
     .padding(Inset::xy(Space::NONE, Space::TIGHT))
     .selected(selected)
     .lit(true)
@@ -48,7 +59,7 @@ pub(crate) fn view(twitter: &Twitter) -> Element {
         }
     })
     .fill_width()
-    .height(ITEM * Destination::ALL.len() as f32 + Space::TIGHT.px() * 2.0);
+    .height(LOOK.height() * Destination::ALL.len() as f32 + Space::TIGHT.px() * 2.0);
     let post = match wide {
         true => button(text(tr!("twitter.post-action")).label().bold())
             .primary()
@@ -79,39 +90,9 @@ pub(crate) fn view(twitter: &Twitter) -> Element {
         account(twitter, wide);
     }
     .padding(Inset::xy(Space::SNUG, Space::NORMAL))
-    .width(if wide { WIDE } else { COMPACT })
+    .width(LOOK.width(wide))
     .fill_height()
     .any()
-}
-
-fn entry(destination: Destination, count: u64, wide: bool, selected: bool) -> Element {
-    let glyph = icon(destination_symbol(destination))
-        .extent(Length::px(ICON))
-        .color(palette().text);
-    let marked = match count {
-        0 => glyph.any(),
-        count => badged(
-            glyph,
-            count_badge(count.min(u64::from(u32::MAX)) as u32).tint(brand::accent()),
-        ),
-    };
-    let body = match wide {
-        true => row! {
-            marked;
-            text(destination_label(destination))
-                .heading()
-                .weight(if selected { font::BOLD } else { font::REGULAR })
-                .no_wrap();
-        }
-        .gap(Space::LOOSE)
-        .align_items(Align::Center)
-        .padding(Inset::xy(Space::NORMAL, Space::NONE))
-        .height(ITEM)
-        .fill_width()
-        .any(),
-        false => container(marked).center().height(ITEM).fill_width().any(),
-    };
-    body.tooltip(destination_label(destination)).any()
 }
 
 fn account(twitter: &Twitter, wide: bool) -> Element {

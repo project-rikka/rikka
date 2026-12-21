@@ -1,14 +1,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use launcher_install::JavaChoice;
+use launcher_install::{JavaChoice, blocking};
 use launcher_meta::GameTarget;
 use launcher_release::{Client, Host, Manifest, Requirement, Version};
 use rikka_app::prelude::*;
 use rikka_net::CancelToken;
 
 use crate::launcher::Launcher;
-use crate::services::blocking;
 use crate::target;
 
 const DEVELOPMENT_CLIENT: &str = "RIKKA_CLIENT_PATH";
@@ -105,6 +104,11 @@ impl Launcher {
     }
 
     fn client_checked(&mut self, checked: Checked) {
+        self.apply_check(checked);
+        self.search_for_target();
+    }
+
+    fn apply_check(&mut self, checked: Checked) {
         match checked.installed {
             Ok(installed) => self.client.installed = installed,
             Err(error) => self.fail(error),
@@ -176,6 +180,7 @@ impl Launcher {
             self.client.available = None;
         }
         self.client.installed = Some(client);
+        self.search_for_target();
     }
 }
 

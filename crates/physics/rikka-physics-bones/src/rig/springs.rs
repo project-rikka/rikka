@@ -82,7 +82,11 @@ pub(super) fn rig(model: &Model, vrm: &Vrm, rest: &[Mat4]) -> SpringRig {
     let legacy = vrm.version == VrmVersion::Legacy;
     let world = |node: NodeId| rest.get(node.index()).copied().unwrap_or(Mat4::IDENTITY);
     let order = model.order();
-    let rank = |node: NodeId| order.iter().position(|visited| *visited == node);
+    let mut rank = vec![None; model.nodes.len()];
+    for (at, node) in order.iter().enumerate() {
+        rank[node.index()] = Some(at);
+    }
+    let mut inside = vec![false; model.nodes.len()];
     let mut chains: Vec<SpringChain> = springs
         .springs
         .iter()
@@ -120,7 +124,7 @@ pub(super) fn rig(model: &Model, vrm: &Vrm, rest: &[Mat4]) -> SpringRig {
                     (length > SHORTEST_BONE).then(|| SpringLink {
                         head: joint.node,
                         parent: model.node(joint.node).parent,
-                        carried: carried(model, &order, joint.node),
+                        carried: carried(model, &order, joint.node, &mut inside),
                         rest_rotation: model.node(joint.node).transform.rotation,
                         axis: local / length,
                         length,
@@ -139,12 +143,17 @@ pub(super) fn rig(model: &Model, vrm: &Vrm, rest: &[Mat4]) -> SpringRig {
         })
         .filter(|chain| !chain.links.is_empty())
         .collect();
-    chains.sort_by_key(|chain| rank(chain.links[0].head));
+    chains.sort_by_cached_key(|chain| rank[chain.links[0].head.index()]);
     SpringRig { chains, colliders }
 }
 
-fn carried(model: &Model, order: &[NodeId], head: NodeId) -> Vec<(NodeId, NodeId)> {
-    let mut inside = vec![false; model.nodes.len()];
+fn carried(
+    model: &Model,
+    order: &[NodeId],
+    head: NodeId,
+    inside: &mut [bool],
+) -> Vec<(NodeId, NodeId)> {
+    inside.fill(false);
     inside[head.index()] = true;
     let mut carried = Vec::new();
     for &node in order {

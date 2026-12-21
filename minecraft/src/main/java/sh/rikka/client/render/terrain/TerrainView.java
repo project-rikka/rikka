@@ -12,6 +12,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -75,7 +76,7 @@ public final class TerrainView implements AutoCloseable {
 
 	private final VulkanDevice device;
 	private final List<List<Batch>> batches = new ArrayList<>();
-	private final List<GpuBuffer> keys = new ArrayList<>();
+	private final Reference2IntOpenHashMap<GpuBuffer> batchOf = new Reference2IntOpenHashMap<>();
 	private final Matrix4f viewProjection = new Matrix4f();
 	private final ByteBuffer constants = ByteBuffer.allocateDirect(CULL_CONSTANT_BYTES).order(ByteOrder.nativeOrder());
 	private int[] items = new int[INITIAL_ITEMS];
@@ -222,15 +223,15 @@ public final class TerrainView implements AutoCloseable {
 
 	private void buildGrouped(SectionTable table, ObjectArrayList<SectionRenderDispatcher.RenderSection> visible, int layer) {
 		List<Batch> layerBatches = this.batches.get(layer);
-		this.keys.clear();
+		this.batchOf.clear();
 		for (int index = 0; index < visible.size(); index++) {
 			GpuBuffer vertexBuffer = table.vertexBuffer(slot(visible.get(index)), layer);
 			if (vertexBuffer == null) {
 				continue;
 			}
-			int key = this.keys.indexOf(vertexBuffer);
+			int key = this.batchOf.getOrDefault(vertexBuffer, -1);
 			if (key < 0) {
-				this.keys.add(vertexBuffer);
+				this.batchOf.put(vertexBuffer, layerBatches.size());
 				layerBatches.add(new Batch(vertexBuffer, 0L, false));
 			} else {
 				layerBatches.get(key).itemCount++;
@@ -247,7 +248,7 @@ public final class TerrainView implements AutoCloseable {
 			int slot = visible.get(index).index;
 			GpuBuffer vertexBuffer = table.vertexBuffer(slot, layer);
 			if (vertexBuffer != null) {
-				Batch batch = layerBatches.get(this.keys.indexOf(vertexBuffer));
+				Batch batch = layerBatches.get(this.batchOf.getInt(vertexBuffer));
 				this.items[batch.firstItem + batch.itemCount++] = slot | layer << LAYER_SHIFT;
 			}
 		}

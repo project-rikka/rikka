@@ -59,7 +59,6 @@ pub(crate) struct PermissionPrompt {
     pub(crate) request: Asking,
     pub(crate) asks: Vec<Ask>,
     pub(crate) requester: Requester,
-    pub(crate) site: String,
 }
 
 #[derive(Debug)]

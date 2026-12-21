@@ -266,11 +266,12 @@ impl<'m> Figure<'m> {
     }
 
     pub(crate) fn index(&self, key: VertexKey) -> Option<u32> {
-        self.parts
-            .iter()
-            .find(|part| part.node == key.node)
-            .filter(|part| key.vertex < part.len)
-            .map(|part| part.first + key.vertex)
+        let at = self
+            .parts
+            .binary_search_by_key(&key.node.index(), |part| part.node.index())
+            .ok()?;
+        let part = &self.parts[at];
+        (key.vertex < part.len).then(|| part.first + key.vertex)
     }
 
     pub(crate) fn corners(&self, triangle: &RestTriangle) -> [Vec3; 3] {

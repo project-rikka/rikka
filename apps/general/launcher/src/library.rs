@@ -11,7 +11,6 @@ use crate::format;
 use crate::launcher::{Confirm, Launcher, Page, STAGE};
 use crate::pictures;
 use crate::runs::Activity;
-use crate::widgets::stat;
 
 const CARD: f32 = 252.0;
 const ICON: f32 = 56.0;
@@ -143,7 +142,7 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
         }
         .gap(Space::HAIR)
         .grow(1.0);
-        button(crate::widgets::labelled(MaterialSymbol::ADD, tr!("launcher.library.new")))
+        button(labelled(MaterialSymbol::ADD, tr!("launcher.library.new")))
             .primary()
             .on_press(Launcher::begin_creating);
     }
@@ -216,7 +215,7 @@ fn tile(tile: &Tile) -> Element {
     let played = tile.id.clone();
     let stopped = tile.id.clone();
     let action = match &tile.activity {
-        Activity::Idle => button(crate::widgets::labelled(
+        Activity::Idle => button(labelled(
             MaterialSymbol::PLAY_ARROW,
             tr!("launcher.action.play"),
         ))
@@ -234,14 +233,11 @@ fn tile(tile: &Tile) -> Element {
         .gap(Space::TIGHT)
         .fill_width()
         .any(),
-        Activity::Running => button(crate::widgets::labelled(
-            MaterialSymbol::STOP,
-            tr!("launcher.action.stop"),
-        ))
-        .danger()
-        .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped))
-        .fill_width()
-        .any(),
+        Activity::Running => button(labelled(MaterialSymbol::STOP, tr!("launcher.action.stop")))
+            .danger()
+            .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped))
+            .fill_width()
+            .any(),
     };
     let played_at = match tile.last_played {
         Some(unix) => format::ago(unix),

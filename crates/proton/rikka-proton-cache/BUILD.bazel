@@ -9,6 +9,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
         "//crates/proton/rikka-proton-pgp",
         "@crates//:rusqlite",
         "@crates//:serde",

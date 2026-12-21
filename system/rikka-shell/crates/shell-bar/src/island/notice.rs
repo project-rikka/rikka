@@ -1,9 +1,10 @@
+use rikka_format::percent;
 use rikka_power_profiles::Profile;
 use rikka_privacy::{Sensor, User};
 use rikka_session::agents::{Happening, Moment};
 use rikka_ui::{Label, MaterialSymbol, tr};
 use shell_activity::ActivityEvent;
-use shell_feeds::{percent, symbols};
+use shell_feeds::symbols;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tone {

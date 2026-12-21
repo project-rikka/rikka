@@ -27,13 +27,13 @@ mod values;
 pub use alias::alias_prefix;
 pub use decrypted_item::DecryptedItem;
 pub use draft::Draft;
-pub use entry::Entry;
+pub use entry::{Entry, Site};
 pub use error::{Error, Result};
 pub use filing::{
     create_folder, delete_folder, folder_access, folders, move_folder, move_items, rename_folder,
 };
 pub use folder::Folder;
-pub use folder_tree::FolderTree;
+pub use folder_tree::{FolderTree, Mover};
 pub use generator::{MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordOptions, generate_password};
 pub use history::{Change, HistoryEntry};
 pub use identity::{IdentityField, IdentitySection};

@@ -2,8 +2,8 @@ use std::path::Path;
 
 use anyhow::{Result, bail};
 
-use crate::dist::release::{Fragment, RELEASE, Release, read_json};
-use crate::tree;
+use crate::dist::release::{Fragment, RELEASE, Release};
+use crate::{host, tree};
 
 pub(crate) fn publish(entries: &Path, into: &Path) -> Result<()> {
     let fragments = fragments(entries)?;
@@ -26,7 +26,7 @@ fn fragments(entries: &Path) -> Result<Vec<Fragment>> {
             .extension()
             .is_some_and(|extension| extension == "json")
         {
-            fragments.push(read_json(&file)?);
+            fragments.push(host::read_json(&file)?);
         }
     }
     Ok(fragments)

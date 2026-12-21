@@ -25,9 +25,9 @@ pub use convert::{AudioTarget, Converted, Converting, Handling, VideoTarget, con
 #[cfg(unix)]
 pub use encode::Imported;
 pub use encode::{
-    AudioEncoder, EncodeSpeed, EncodedVideo, EncoderBackend, EncoderChoice, EncoderConfig, Feed,
-    KeyframeSpacing, ParameterSets, RateControl, Spherical, SphericalProjection, StereoPacking,
-    VideoCodec, VideoEncoder,
+    AudioEncoder, AudioSink, EncodeSpeed, EncodedVideo, EncoderBackend, EncoderChoice,
+    EncoderConfig, Feed, KeyframeSpacing, ParameterSets, RateControl, Spherical,
+    SphericalProjection, StereoPacking, VideoCodec, VideoEncoder,
 };
 pub use error::{Error, Result};
 pub use export::{Container, RateMode, SoundFormat};

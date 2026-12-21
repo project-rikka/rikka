@@ -19,7 +19,7 @@ impl SourceFormat {
     #[must_use]
     pub fn pcm(rate: u32, channels: u16) -> SourceFormat {
         SourceFormat {
-            encoding: encoded(UNDECLARED),
+            encoding: Encoding::for_codec(UNDECLARED),
             channels: channels.max(1),
             resolution: Resolution::Pcm {
                 rate: rate.max(1),
@@ -34,7 +34,7 @@ impl SourceFormat {
         SourceFormat {
             encoding: Encoding {
                 dsd_rate: Some(rate),
-                ..encoded(Codec::Dsd)
+                ..Encoding::for_codec(Codec::Dsd)
             },
             channels: channels.max(1),
             resolution: Resolution::Dsd { rate },
@@ -63,7 +63,7 @@ impl SourceFormat {
         self.encoding = Encoding {
             dsd_rate: self.encoding.dsd_rate,
             bitrate: self.encoding.bitrate,
-            ..encoded(codec)
+            ..Encoding::for_codec(codec)
         };
         self
     }
@@ -112,14 +112,5 @@ impl From<&AudioInfo> for SourceFormat {
             Some(bits) if info.encoding.lossless => format.bits(bits),
             _ => format,
         }
-    }
-}
-
-fn encoded(codec: Codec) -> Encoding {
-    Encoding {
-        codec,
-        lossless: codec.is_lossless(),
-        bitrate: None,
-        dsd_rate: None,
     }
 }

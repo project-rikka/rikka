@@ -14,6 +14,7 @@ use crate::library::{self, Creating};
 use crate::logs::Logs;
 use crate::preferences::Preferences;
 use crate::runs::Runs;
+use crate::saving::Saving;
 use crate::services::{Services, USER_AGENT};
 use crate::settings::{self, SettingsPage};
 use crate::sidebar;
@@ -74,6 +75,8 @@ pub(crate) struct Launcher {
     pub(crate) page: Page,
     pub(crate) previous: Page,
     pub(crate) preferences: Preferences,
+    #[untracked]
+    pub(crate) preferences_saving: Saving,
     pub(crate) instances: Vec<Instance>,
     pub(crate) selected: Option<String>,
     pub(crate) creating: Option<Creating>,
@@ -81,6 +84,8 @@ pub(crate) struct Launcher {
     pub(crate) notice: Option<Notice>,
     pub(crate) authenticator: Option<Arc<Authenticator>>,
     pub(crate) accounts: Accounts,
+    #[untracked]
+    pub(crate) accounts_saving: Saving,
     pub(crate) client: RikkaClient,
     pub(crate) signing: Option<SignIn>,
     pub(crate) account_menu: bool,
@@ -148,6 +153,7 @@ impl Launcher {
             page: Page::Library,
             previous: Page::Library,
             preferences,
+            preferences_saving: Saving::default(),
             instances: Vec::new(),
             selected: None,
             creating: None,
@@ -155,6 +161,7 @@ impl Launcher {
             notice,
             authenticator: None,
             accounts,
+            accounts_saving: Saving::default(),
             client: RikkaClient::default(),
             signing: None,
             account_menu: false,
@@ -268,9 +275,21 @@ impl Launcher {
         let Some(services) = self.services() else {
             return;
         };
-        if let Err(error) = self.preferences.save(&services.preferences_file()) {
-            self.fail(error);
+        if !self.preferences_saving.begin() {
+            return;
         }
+        let preferences = self.preferences.clone();
+        spawn_blocking(
+            move || preferences.save(&services.preferences_file()),
+            |launcher: &mut Launcher, saved: Result<(), String>| {
+                if let Err(error) = saved {
+                    launcher.fail(error);
+                }
+                if launcher.preferences_saving.finish() {
+                    launcher.save_preferences();
+                }
+            },
+        );
     }
 
     pub(crate) fn instance(&self, id: &str) -> Option<&Instance> {

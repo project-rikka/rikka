@@ -49,15 +49,6 @@ impl std::fmt::Debug for Sealed {
     }
 }
 
-pub(crate) fn framed(parts: &[&[u8]]) -> Vec<u8> {
-    let mut framed = Vec::with_capacity(parts.iter().map(|part| part.len() + 8).sum());
-    for part in parts {
-        framed.extend_from_slice(&(part.len() as u64).to_be_bytes());
-        framed.extend_from_slice(part);
-    }
-    framed
-}
-
 fn cipher(key: &[u8; KEY_BYTES]) -> Result<XChaCha20Poly1305> {
     XChaCha20Poly1305::new_from_slice(key).map_err(|_| Error::Cipher)
 }

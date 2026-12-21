@@ -1,16 +1,16 @@
 use std::cell::OnceCell;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::Vec3;
 use rikka_model_core::polygon;
 
 use crate::PARALLEL;
 use crate::names::SHARP_EDGE;
+use crate::normal_space::NormalSpace;
 use crate::polymesh::Polymesh;
 use crate::topology::GroupedIndices;
 
-const TRIGO_THRESHOLD: f32 = 1.0 - 1.0e-4;
-const SAME_NORMAL: f32 = 1.0e-4;
+pub(crate) const TRIGO_THRESHOLD: f32 = 1.0 - 1.0e-4;
 const GRAIN: usize = 1 << 13;
 
 #[derive(Debug, Default)]
@@ -64,18 +64,9 @@ struct CornerInfo {
     edge_next: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Space {
-    normal: Vec3,
-    reference: Vec3,
-    ortho: Vec3,
-    alpha: f32,
-    beta: f32,
-}
-
 pub(crate) struct Fan {
     pub(crate) corners: Vec<u32>,
-    pub(crate) space: Space,
+    pub(crate) space: NormalSpace,
 }
 
 struct Sharpness<'a> {
@@ -91,107 +82,6 @@ impl Sharpness<'_> {
     fn face(&self, face: usize) -> bool {
         self.faces.get(face).copied().unwrap_or(false)
     }
-}
-
-fn fan_space(normal: Vec3, reference: Vec3, other: Vec3, edges: &[Vec3]) -> Space {
-    let reference_dot = reference.dot(normal);
-    let other_dot = other.dot(normal);
-    let mut space = Space {
-        normal,
-        reference: Vec3::ZERO,
-        ortho: Vec3::ZERO,
-        alpha: 0.0,
-        beta: 0.0,
-    };
-    if reference_dot.abs() >= TRIGO_THRESHOLD || other_dot.abs() >= TRIGO_THRESHOLD {
-        return space;
-    }
-    space.alpha = match edges.is_empty() {
-        false => {
-            edges
-                .iter()
-                .map(|edge| acos_approx(edge.dot(normal)))
-                .sum::<f32>()
-                / edges.len() as f32
-        }
-        true => (acos_approx(reference.dot(normal)) + acos_approx(other.dot(normal))) / 2.0,
-    };
-    space.reference = (reference - normal * reference_dot).normalize_or_zero();
-    space.ortho = normal.cross(space.reference).normalize_or_zero();
-    let projected = (other - normal * other_dot).normalize_or_zero();
-    let dot = space.reference.dot(projected);
-    space.beta = match dot < TRIGO_THRESHOLD {
-        true => {
-            let beta = acos_approx(dot);
-            match space.ortho.dot(projected) < 0.0 {
-                true => TAU - beta,
-                false => beta,
-            }
-        }
-        false => TAU,
-    };
-    space
-}
-
-fn decode(space: &Space, data: [i32; 2]) -> Vec3 {
-    if data[0] == 0 || space.alpha == 0.0 || space.beta == 0.0 {
-        return space.normal;
-    }
-    let unit = |value: i32| value as f32 / f32::from(i16::MAX);
-    let alpha_factor = unit(data[0]);
-    let alpha = match alpha_factor > 0.0 {
-        true => space.alpha,
-        false => TAU - space.alpha,
-    } * alpha_factor;
-    let beta_factor = unit(data[1]);
-    let mut normal = space.normal * alpha.cos();
-    if beta_factor == 0.0 {
-        normal += space.reference * alpha.sin();
-    } else {
-        let beta = match beta_factor > 0.0 {
-            true => space.beta,
-            false => TAU - space.beta,
-        } * beta_factor;
-        normal += space.reference * (alpha.sin() * beta.cos());
-        normal += space.ortho * (alpha.sin() * beta.sin());
-    }
-    normal
-}
-
-fn unit_to_short(value: f32) -> i16 {
-    (value * f32::from(i16::MAX) + 0.5).floor() as i16
-}
-
-fn encode(space: &Space, custom: Vec3) -> [i16; 2] {
-    if custom == Vec3::ZERO
-        || (space.normal - custom).abs().max_element() <= SAME_NORMAL
-        || space.alpha == 0.0
-        || space.beta == 0.0
-    {
-        return [0, 0];
-    }
-    let cos_alpha = space.normal.dot(custom);
-    let alpha = acos_approx(cos_alpha);
-    let first = match alpha > space.alpha {
-        true => unit_to_short(-(TAU - alpha) / (TAU - space.alpha)),
-        false => unit_to_short(alpha / space.alpha),
-    };
-    let projected = (space.normal * -cos_alpha + custom).normalize_or_zero();
-    let cos_beta = space.reference.dot(projected);
-    let second = match cos_beta < TRIGO_THRESHOLD {
-        true => {
-            let mut beta = acos_approx(cos_beta);
-            if space.ortho.dot(projected) < 0.0 {
-                beta = TAU - beta;
-            }
-            match beta > space.beta {
-                true => unit_to_short(-(TAU - beta) / (TAU - space.beta)),
-                false => unit_to_short(beta / space.beta),
-            }
-        }
-        false => 0,
-    };
-    [first, second]
 }
 
 fn corner_of(mesh: &Polymesh, face: usize, point: u32) -> usize {
@@ -382,7 +272,7 @@ impl Polymesh {
         let mut decoded = vec![Vec3::ZERO; self.corner_count()];
         for fan in &fans {
             let data = encoded[fan.corners[0] as usize];
-            let normal = decode(&fan.space, [i32::from(data[0]), i32::from(data[1])]);
+            let normal = fan.space.decode(data);
             for &corner in &fan.corners {
                 decoded[corner as usize] = normal;
             }
@@ -485,7 +375,7 @@ impl Polymesh {
                         / count as f32
                 }
             };
-            let data = encode(&fan.space, average);
+            let data = fan.space.encode(average);
             for &corner in &fan.corners {
                 encoded[corner as usize] = data;
             }
@@ -600,6 +490,7 @@ impl Polymesh {
         let mut directions: Vec<Vec3> = Vec::new();
         let mut visited: Vec<bool> = Vec::new();
         let mut fan: Vec<usize> = Vec::new();
+        let mut edges: Vec<Vec3> = Vec::new();
         let spaces_needed = custom.is_some() || want_fans;
 
         for point in range {
@@ -711,14 +602,15 @@ impl Polymesh {
                     let first = infos[fan[0]].edge_next;
                     let last =
                         infos[*fan.last().expect("fans have at least one corner")].edge_previous;
-                    let mut edges = Vec::new();
+                    edges.clear();
                     if fan.len() > 1 {
                         edges.extend(fan.iter().map(|&local| directions[infos[local].edge_next]));
                         if last != first {
                             edges.push(directions[last]);
                         }
                     }
-                    let space = fan_space(normal, directions[first], directions[last], &edges);
+                    let space =
+                        NormalSpace::define(normal, directions[first], directions[last], &edges);
                     if let Some(custom) = custom {
                         let mut sum = [0i32; 2];
                         for &local in &fan {
@@ -727,7 +619,7 @@ impl Polymesh {
                             sum[1] += i32::from(data[1]);
                         }
                         let count = fan.len() as i32;
-                        normal = decode(&space, [sum[0] / count, sum[1] / count]);
+                        normal = space.decode([(sum[0] / count) as i16, (sum[1] / count) as i16]);
                     }
                     if want_fans {
                         found.push(Fan {

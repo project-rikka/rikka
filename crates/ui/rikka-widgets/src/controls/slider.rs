@@ -20,13 +20,72 @@ const ARROW_FRACTION: f32 = 0.01;
 const TICK: f32 = 4.0;
 const TICK_ALPHA: f32 = 0.35;
 
+#[derive(Clone, Debug)]
+pub(crate) struct SliderScale {
+    range: RangeInclusive<f32>,
+    step: Option<f32>,
+}
+
+impl SliderScale {
+    pub(crate) fn new(range: RangeInclusive<f32>) -> Self {
+        Self { range, step: None }
+    }
+
+    pub(crate) fn set_range(&mut self, range: RangeInclusive<f32>) {
+        self.range = range;
+    }
+
+    pub(crate) fn set_step(&mut self, step: f32) {
+        self.step = Some(step.abs()).filter(|step| *step > 0.0);
+    }
+
+    pub(crate) fn start(&self) -> f32 {
+        *self.range.start()
+    }
+
+    pub(crate) fn end(&self) -> f32 {
+        *self.range.end()
+    }
+
+    pub(crate) fn span(&self) -> f32 {
+        self.end() - self.start()
+    }
+
+    pub(crate) fn fraction(&self, value: f32) -> f32 {
+        let span = self.span();
+        if span <= 0.0 {
+            return 0.0;
+        }
+        ((value - self.start()) / span).clamp(0.0, 1.0)
+    }
+
+    pub(crate) fn clamped(&self, value: f32) -> f32 {
+        value.clamp(self.start(), self.end())
+    }
+
+    pub(crate) fn snapped(&self, value: f32) -> f32 {
+        let snapped = match self.step {
+            Some(step) => self.start() + ((value - self.start()) / step).round() * step,
+            None => value,
+        };
+        self.clamped(snapped)
+    }
+
+    pub(crate) fn value_at(&self, fraction: f32) -> f32 {
+        self.snapped(self.start() + fraction.clamp(0.0, 1.0) * self.span())
+    }
+
+    pub(crate) fn nudge(&self, unstepped_fraction: f32) -> f32 {
+        self.step.unwrap_or(self.span() * unstepped_fraction)
+    }
+}
+
 #[must_use]
 #[derive(Widget)]
 pub struct Slider {
     #[debug]
     value: f32,
-    range: RangeInclusive<f32>,
-    step: Option<f32>,
+    scale: SliderScale,
     ticks: Option<usize>,
     size: ControlSize,
     color: Option<Color>,
@@ -40,8 +99,7 @@ pub struct Slider {
 pub fn slider(value: f32) -> Slider {
     Slider {
         value,
-        range: 0.0..=1.0,
-        step: None,
+        scale: SliderScale::new(0.0..=1.0),
         ticks: None,
         size: ControlSize::default(),
         color: None,
@@ -54,12 +112,12 @@ pub fn slider(value: f32) -> Slider {
 
 impl Slider {
     pub fn range(mut self, range: RangeInclusive<f32>) -> Self {
-        self.range = range;
+        self.scale.set_range(range);
         self
     }
 
     pub fn step(mut self, step: f32) -> Self {
-        self.step = Some(step.abs());
+        self.scale.set_step(step);
         self
     }
 
@@ -113,40 +171,8 @@ impl Slider {
         }
     }
 
-    fn span(&self) -> f32 {
-        self.range.end() - self.range.start()
-    }
-
-    fn fraction(&self) -> f32 {
-        let span = self.span();
-        if span <= 0.0 {
-            return 0.0;
-        }
-        ((self.value - self.range.start()) / span).clamp(0.0, 1.0)
-    }
-
-    fn snapped(&self, value: f32) -> f32 {
-        let snapped = match self.step {
-            Some(step) if step > 0.0 => {
-                self.range.start() + ((value - self.range.start()) / step).round() * step
-            }
-            _ => value,
-        };
-        snapped.clamp(*self.range.start(), *self.range.end())
-    }
-
-    fn value_at(&self, fraction: f32) -> f32 {
-        self.snapped(self.range.start() + fraction.clamp(0.0, 1.0) * self.span())
-    }
-
-    fn nudge(&self) -> f32 {
-        self.step
-            .filter(|step| *step > 0.0)
-            .unwrap_or(self.span() * ARROW_FRACTION)
-    }
-
     fn shifted(&self, delta: f32) -> f32 {
-        (self.value + delta).clamp(*self.range.start(), *self.range.end())
+        self.scale.clamped(self.value + delta)
     }
 
     fn fraction_at(&self, bounds: Rect, x: f32) -> f32 {
@@ -196,7 +222,11 @@ impl Widget for Slider {
         };
 
         let offset = ctx
-            .steer("offset", self.fraction(), state.grab.is_held())
+            .steer(
+                "offset",
+                self.scale.fraction(self.value),
+                state.grab.is_held(),
+            )
             .clamp(0.0, 1.0);
 
         let swell = ctx.animate_curve(
@@ -257,7 +287,7 @@ impl Widget for Slider {
                 ctx.act(&self.on_change, (value,));
             }
         };
-        let pointed = |x: f32| self.value_at(self.fraction_at(bounds, x));
+        let pointed = |x: f32| self.scale.value_at(self.fraction_at(bounds, x));
 
         match state.grab.update(event, ctx) {
             Some(GrabStep::Moved { to, .. }) => return change(ctx, pointed(to.x)),
@@ -280,16 +310,20 @@ impl Widget for Slider {
             }
             Event::KeyPressed { key, .. } if ctx.focused() => {
                 let value = match key {
-                    Key::ArrowLeft | Key::ArrowDown => self.shifted(-self.nudge()),
-                    Key::ArrowRight | Key::ArrowUp => self.shifted(self.nudge()),
-                    Key::PageDown => self.shifted(-self.span() * PAGE_FRACTION),
-                    Key::PageUp => self.shifted(self.span() * PAGE_FRACTION),
-                    Key::Home => *self.range.start(),
-                    Key::End => *self.range.end(),
+                    Key::ArrowLeft | Key::ArrowDown => {
+                        self.shifted(-self.scale.nudge(ARROW_FRACTION))
+                    }
+                    Key::ArrowRight | Key::ArrowUp => {
+                        self.shifted(self.scale.nudge(ARROW_FRACTION))
+                    }
+                    Key::PageDown => self.shifted(-self.scale.span() * PAGE_FRACTION),
+                    Key::PageUp => self.shifted(self.scale.span() * PAGE_FRACTION),
+                    Key::Home => self.scale.start(),
+                    Key::End => self.scale.end(),
                     _ => return,
                 };
                 ctx.set_handled();
-                let value = self.snapped(value);
+                let value = self.scale.snapped(value);
                 if value == self.value {
                     return;
                 }

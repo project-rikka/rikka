@@ -1,28 +1,63 @@
+use std::collections::HashMap;
+use std::convert::Infallible;
 use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::SystemTime;
+
+use rikka_sync::Mutex;
+use rikka_worker::{Stop, Worker};
 
 use crate::error::{Error, Result};
 
 const SPOOLS: &str = ".spool";
 const HIDDEN: char = '.';
+const WORKER: &str = "rikka-music-cache";
 
 static SPOOLED: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AudioCache {
     inner: Arc<Inner>,
 }
 
-#[derive(Debug)]
 struct Inner {
+    shared: Arc<Shared>,
+    worker: Option<Worker<Waker>>,
+}
+
+struct Shared {
     root: PathBuf,
     limit: AtomicU64,
-    tidying: AtomicBool,
-    again: AtomicBool,
+    index: Mutex<Index>,
+}
+
+enum Wake {
+    Settle,
+    Stop,
+}
+
+struct Waker(Sender<Wake>);
+
+impl Stop for Waker {
+    fn stop(&self) {
+        let _ = self.0.send(Wake::Stop);
+    }
+}
+
+#[derive(Default)]
+struct Index {
+    held: HashMap<PathBuf, Held>,
+    total: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Held {
+    size: u64,
+    used: SystemTime,
 }
 
 #[derive(Clone, Debug)]
@@ -38,20 +73,144 @@ struct CacheEntry {
     used: SystemTime,
 }
 
+impl std::fmt::Debug for AudioCache {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AudioCache")
+            .field("root", &self.inner.shared.root)
+            .field("limit", &self.limit())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Index {
+    fn replace(&mut self, found: Vec<CacheEntry>) {
+        self.held = found
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.path,
+                    Held {
+                        size: entry.size,
+                        used: entry.used,
+                    },
+                )
+            })
+            .collect();
+        self.total = self.held.values().map(|held| held.size).sum();
+    }
+
+    fn record(&mut self, path: PathBuf, size: u64, used: SystemTime) {
+        if let Some(old) = self.held.insert(path, Held { size, used }) {
+            self.total = self.total.saturating_sub(old.size);
+        }
+        self.total = self.total.saturating_add(size);
+    }
+
+    fn touch(&mut self, path: &Path, used: SystemTime) {
+        if let Some(held) = self.held.get_mut(path) {
+            held.used = used;
+        }
+    }
+
+    fn forget(&mut self, path: &Path) {
+        if let Some(old) = self.held.remove(path) {
+            self.total = self.total.saturating_sub(old.size);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.held.clear();
+        self.total = 0;
+    }
+
+    fn victims(&self, limit: u64) -> Vec<PathBuf> {
+        if self.total <= limit {
+            return Vec::new();
+        }
+        let mut oldest: Vec<(&PathBuf, &Held)> = self.held.iter().collect();
+        oldest.sort_by_key(|(_, held)| held.used);
+        let mut total = self.total;
+        let mut victims = Vec::new();
+        for (path, held) in oldest {
+            if total <= limit {
+                break;
+            }
+            total = total.saturating_sub(held.size);
+            victims.push(path.clone());
+        }
+        victims
+    }
+}
+
+impl Shared {
+    fn limit(&self) -> u64 {
+        self.limit.load(Ordering::Relaxed)
+    }
+
+    fn rescan(&self) {
+        let found = entries(&self.root);
+        self.index.lock().replace(found);
+    }
+
+    fn overflowing(&self) -> bool {
+        self.index.lock().total > self.limit()
+    }
+
+    fn evict(&self) -> u64 {
+        let victims = self.index.lock().victims(self.limit());
+        for victim in victims {
+            match fs::remove_file(&victim) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    tracing::debug!("failed to evict {}: {error}", victim.display());
+                }
+                _ => self.index.lock().forget(&victim),
+            }
+        }
+        self.index.lock().total
+    }
+}
+
+fn start(shared: &Arc<Shared>) -> Option<Worker<Waker>> {
+    let (wakes, queue) = mpsc::channel();
+    let shared = Arc::clone(shared);
+    Worker::spawn(WORKER, Waker(wakes), move || {
+        Ok::<_, Infallible>(move || serve(&shared, &queue))
+    })
+    .map_err(|error| tracing::warn!("failed to start the audio cache worker: {error}"))
+    .ok()
+}
+
+fn serve(shared: &Shared, queue: &Receiver<Wake>) {
+    shared.rescan();
+    shared.evict();
+    while let Ok(Wake::Settle) = queue.recv() {
+        while let Ok(wake) = queue.try_recv() {
+            if matches!(wake, Wake::Stop) {
+                return;
+            }
+        }
+        shared.evict();
+    }
+}
+
 impl AudioCache {
     #[must_use]
     pub fn open(root: impl Into<PathBuf>, limit: u64) -> AudioCache {
-        let cache = AudioCache {
-            inner: Arc::new(Inner {
-                root: root.into(),
-                limit: AtomicU64::new(limit),
-                tidying: AtomicBool::new(false),
-                again: AtomicBool::new(false),
-            }),
-        };
-        sweep(&cache.inner.root.join(SPOOLS));
-        cache.prune();
-        cache
+        let shared = Arc::new(Shared {
+            root: root.into(),
+            limit: AtomicU64::new(limit),
+            index: Mutex::new(Index::default()),
+        });
+        sweep(&shared.root.join(SPOOLS));
+        let worker = start(&shared);
+        if worker.is_none() {
+            shared.rescan();
+            shared.evict();
+        }
+        AudioCache {
+            inner: Arc::new(Inner { shared, worker }),
+        }
     }
 
     #[must_use]
@@ -59,28 +218,29 @@ impl AudioCache {
         let name = file_name(slug);
         ProviderCache {
             cache: self.clone(),
-            folder: self.inner.root.join(&name),
-            spools: self.inner.root.join(SPOOLS).join(name),
+            folder: self.inner.shared.root.join(&name),
+            spools: self.inner.shared.root.join(SPOOLS).join(name),
         }
     }
 
     #[must_use]
     pub fn limit(&self) -> u64 {
-        self.inner.limit.load(Ordering::Relaxed)
+        self.inner.shared.limit()
     }
 
     pub fn set_limit(&self, bytes: u64) {
-        self.inner.limit.store(bytes, Ordering::Relaxed);
+        self.inner.shared.limit.store(bytes, Ordering::Relaxed);
         self.prune();
     }
 
     #[must_use]
     pub fn prune_and_measure(&self) -> u64 {
-        prune(&self.inner.root, self.limit())
+        self.inner.shared.rescan();
+        self.inner.shared.evict()
     }
 
     pub fn clear(&self) -> Result<()> {
-        let entries = match fs::read_dir(&self.inner.root) {
+        let entries = match fs::read_dir(&self.inner.shared.root) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(disk(error)),
@@ -96,34 +256,18 @@ impl AudioCache {
             };
             removed.map_err(disk)?;
         }
+        self.inner.shared.index.lock().clear();
         Ok(())
     }
 
     pub fn prune(&self) {
-        if self.inner.tidying.swap(true, Ordering::AcqRel) {
-            self.inner.again.store(true, Ordering::Release);
-            return;
-        }
-        let inner = Arc::clone(&self.inner);
-        let started = std::thread::Builder::new()
-            .name("rikka-music-cache".into())
-            .spawn(move || {
-                loop {
-                    inner.again.store(false, Ordering::Release);
-                    prune(&inner.root, inner.limit.load(Ordering::Relaxed));
-                    if inner.again.load(Ordering::Acquire) {
-                        continue;
-                    }
-                    inner.tidying.store(false, Ordering::Release);
-                    let missed = inner.again.load(Ordering::Acquire);
-                    if !missed || inner.tidying.swap(true, Ordering::AcqRel) {
-                        break;
-                    }
-                }
-            });
-        if let Err(error) = started {
-            self.inner.tidying.store(false, Ordering::Release);
-            tracing::warn!("failed to prune audio cache: {error}");
+        let woken = self
+            .inner
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.handle().0.send(Wake::Settle).is_ok());
+        if !woken {
+            self.inner.shared.evict();
         }
     }
 }
@@ -137,7 +281,14 @@ impl ProviderCache {
     #[must_use]
     pub fn find(&self, key: &str) -> Option<PathBuf> {
         let path = self.folder.join(file_name(key));
-        touch(&path).ok().map(|()| path)
+        touch(&path).ok()?;
+        self.cache
+            .inner
+            .shared
+            .index
+            .lock()
+            .touch(&path, SystemTime::now());
+        Some(path)
     }
 
     pub fn insert(&self, key: &str, staged: &Path) -> Result<()> {
@@ -151,7 +302,12 @@ impl ProviderCache {
             fs::remove_file(staged).map_err(disk)?;
         }
         touch(&path).map_err(disk)?;
-        self.cache.prune();
+        let size = fs::metadata(&path).map_err(disk)?.len();
+        let shared = &self.cache.inner.shared;
+        shared.index.lock().record(path, size, SystemTime::now());
+        if shared.overflowing() {
+            self.cache.prune();
+        }
         Ok(())
     }
 
@@ -228,24 +384,6 @@ fn entries(root: &Path) -> Vec<CacheEntry> {
         }
     }
     cache_entries
-}
-
-fn prune(root: &Path, limit: u64) -> u64 {
-    let mut cache_entries = entries(root);
-    let mut total: u64 = cache_entries.iter().map(|entry| entry.size).sum();
-    cache_entries.sort_by_key(|entry| entry.used);
-    for oldest in cache_entries {
-        if total <= limit {
-            break;
-        }
-        match fs::remove_file(&oldest.path) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                tracing::debug!("failed to evict {}: {error}", oldest.path.display());
-            }
-            _ => total = total.saturating_sub(oldest.size),
-        }
-    }
-    total
 }
 
 fn sweep(spools: &Path) {

@@ -62,3 +62,13 @@ pub(crate) fn sum_of_squares(values: &[f32]) -> f32 {
 pub(crate) fn sum(values: &[f32]) -> f32 {
     values.iter().fold(0.0, |sum, value| sum + value)
 }
+
+pub(crate) fn first_max_index<T: PartialOrd>(values: &[T]) -> usize {
+    let mut best = 0;
+    for (index, value) in values.iter().enumerate() {
+        if *value > values[best] {
+            best = index;
+        }
+    }
+    best
+}

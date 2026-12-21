@@ -113,17 +113,6 @@ fn clamp_nonzero(value: f32, epsilon: f32) -> f32 {
     }
 }
 
-pub(super) fn normalize_length(vector: Vec3) -> (Vec3, f32) {
-    let squared = vector.dot(vector);
-    match squared > 1.0e-35 {
-        true => {
-            let length = squared.sqrt();
-            (vector * (1.0 / length), length)
-        }
-        false => (Vec3::ZERO, 0.0),
-    }
-}
-
 pub(crate) fn evaluate(
     solidify: &Solidify,
     mesh: &mut Polymesh,

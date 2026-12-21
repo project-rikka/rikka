@@ -163,6 +163,7 @@ enum Order {
         composition: Composition,
     },
     Redraw,
+    Close,
 }
 
 impl std::fmt::Debug for Composition {
@@ -200,6 +201,12 @@ pub(crate) struct Worker {
     level: Arc<AtomicU32>,
     _alive: Arc<()>,
     _thread: Detached,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.send(Order::Close);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -506,6 +513,7 @@ fn serve(
                     });
                 }
                 Order::Redraw => redraw = true,
+                Order::Close => return,
                 Order::Read(reading) => {
                     batch.settle(&mut document, drawing, report);
                     (reading.0)(WorkerView {

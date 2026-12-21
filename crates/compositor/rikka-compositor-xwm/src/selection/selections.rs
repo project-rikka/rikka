@@ -86,8 +86,41 @@ impl Slot {
 }
 
 #[derive(Debug)]
+struct Slots {
+    clipboard: Slot,
+    primary: Slot,
+    drag: Slot,
+}
+
+impl Slots {
+    fn get(&self, kind: SelectionKind) -> &Slot {
+        match kind {
+            SelectionKind::Clipboard => &self.clipboard,
+            SelectionKind::Primary => &self.primary,
+            SelectionKind::Drag => &self.drag,
+        }
+    }
+
+    fn get_mut(&mut self, kind: SelectionKind) -> &mut Slot {
+        match kind {
+            SelectionKind::Clipboard => &mut self.clipboard,
+            SelectionKind::Primary => &mut self.primary,
+            SelectionKind::Drag => &mut self.drag,
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Slot> {
+        [&self.clipboard, &self.primary, &self.drag].into_iter()
+    }
+
+    fn iter_mut(&mut self) -> impl Iterator<Item = &mut Slot> {
+        [&mut self.clipboard, &mut self.primary, &mut self.drag].into_iter()
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Selections {
-    slots: [Slot; 3],
+    slots: Slots,
     outgoing: Vec<OutgoingTransfer>,
     incoming: Vec<IncomingTransfer>,
     spare: Vec<Window>,
@@ -125,7 +158,11 @@ impl Selections {
             time: CURRENT_TIME,
         })?;
         Ok(Self {
-            slots: [clipboard, primary, drag],
+            slots: Slots {
+                clipboard,
+                primary,
+                drag,
+            },
             outgoing: Vec::new(),
             incoming: Vec::new(),
             spare: Vec::new(),
@@ -308,13 +345,14 @@ impl Selections {
 
     pub(crate) fn converted(&mut self, io: &mut Io<'_>, notify: &SelectionNotifyEvent) -> Outcome {
         let delivered = notify.property != NONE;
-        if let Some(index) = self
+        let helper = self
             .slots
             .iter()
-            .position(|slot| slot.window == notify.requestor)
-        {
+            .find(|slot| slot.window == notify.requestor)
+            .map(|slot| slot.kind);
+        if let Some(kind) = helper {
             if notify.target == io.link.atoms.TARGETS {
-                self.targets_arrived(io, index, delivered)?;
+                self.targets_arrived(io, kind, delivered)?;
             }
             return Ok(());
         }
@@ -591,8 +629,13 @@ impl Selections {
         });
     }
 
-    fn targets_arrived(&mut self, io: &mut Io<'_>, index: usize, delivered: bool) -> Outcome {
-        let slot = &self.slots[index];
+    fn targets_arrived(
+        &mut self,
+        io: &mut Io<'_>,
+        kind: SelectionKind,
+        delivered: bool,
+    ) -> Outcome {
+        let slot = self.slots.get(kind);
         if !matches!(slot.owner, Owner::Client(_)) {
             return Ok(());
         }
@@ -684,11 +727,11 @@ impl Selections {
     }
 
     fn slot(&self, kind: SelectionKind) -> &Slot {
-        &self.slots[kind as usize]
+        self.slots.get(kind)
     }
 
     fn slot_mut(&mut self, kind: SelectionKind) -> &mut Slot {
-        &mut self.slots[kind as usize]
+        self.slots.get_mut(kind)
     }
 
     fn slot_for(&mut self, selection: Atom) -> Option<&mut Slot> {

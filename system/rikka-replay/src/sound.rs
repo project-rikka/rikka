@@ -119,10 +119,19 @@ impl AudioTrack {
         if lag <= SILENCE_THRESHOLD.as_micros() as i64 {
             return true;
         }
-        let missing =
-            (lag - SILENCE_SLACK.as_micros() as i64) as u64 * u64::from(self.rate) / 1_000_000;
-        let silence = vec![0.0; missing as usize * self.channels];
-        self.encode(&silence, store)
+        let mut missing = ((lag - SILENCE_SLACK.as_micros() as i64) as u64 * u64::from(self.rate)
+            / 1_000_000) as usize;
+        let mut silence = std::mem::take(&mut self.block);
+        silence.fill(0.0);
+        let frames_per_block = silence.len() / self.channels;
+        let mut kept = true;
+        while missing > 0 && kept {
+            let frames = missing.min(frames_per_block);
+            kept = self.encode(&silence[..frames * self.channels], store);
+            missing -= frames;
+        }
+        self.block = silence;
+        kept
     }
 
     fn encode(&mut self, samples: &[f32], store: &SharedStore) -> bool {

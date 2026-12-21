@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use nixpkgs_search::{Cancel, Catalog, Package, Result};
@@ -15,6 +16,7 @@ pub(super) struct Search {
     looked_up_attributes: Vec<String>,
     looked_up: bool,
     described: Vec<Arc<Package>>,
+    described_at: HashMap<String, usize>,
     describing: CancelGuard,
 }
 
@@ -28,6 +30,7 @@ impl Search {
             looked_up_attributes: Vec::new(),
             looked_up: false,
             described: Vec::new(),
+            described_at: HashMap::new(),
             describing: CancelGuard::default(),
         }
     }
@@ -85,6 +88,12 @@ impl Search {
         match described {
             Ok(packages) => {
                 self.described = packages.into_iter().map(Arc::new).collect();
+                self.described_at.clear();
+                for (at, found) in self.described.iter().enumerate() {
+                    self.described_at
+                        .entry(found.attribute.clone())
+                        .or_insert(at);
+                }
                 Ok(())
             }
             Err(error) => {
@@ -102,9 +111,7 @@ impl Search {
     }
 
     pub(super) fn description(&self, attribute: &str) -> Option<&Arc<Package>> {
-        self.described
-            .iter()
-            .find(|found| found.attribute == attribute)
+        self.described.get(*self.described_at.get(attribute)?)
     }
 }
 

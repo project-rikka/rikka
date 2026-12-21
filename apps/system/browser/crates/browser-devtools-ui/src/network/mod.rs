@@ -690,7 +690,8 @@ fn matches_filter(request: &Request, text: &str) -> bool {
         let matched = match part.split_once(':') {
             Some(("status-code", value)) => request.status.as_deref() == Some(value),
             Some(("method", value)) => request.method.eq_ignore_ascii_case(value),
-            Some(("domain", value)) => crate::widgets::host_of(&request.url).contains(value),
+            Some(("domain", value)) => crate::widgets::host_of(&request.url)
+                .contains(browser_pages::host_key(value).as_str()),
             Some(("mime-type", value)) => request.mime_type.to_lowercase().contains(value),
             Some(("larger-than", value)) => value
                 .parse::<u64>()

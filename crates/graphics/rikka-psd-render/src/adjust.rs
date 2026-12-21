@@ -2,9 +2,10 @@ mod apply;
 
 use rikka_psd::{
     Adjustment, AdjustmentLayer, BlackWhite, ColorLookup, CurveData, Curves, GradientMap,
-    HueSaturation, Levels, LutFormat, PhotoFilter, PhotoFilterColor, Spline, Vibrance, hsl_to_rgb,
+    HueSaturation, Levels, LutFormat, PhotoFilter, PhotoFilterColor, Vibrance, hsl_to_rgb,
     lab_to_rgb, rgb_to_hsl,
 };
+use rikka_spline::Spline;
 use rikka_vector::luminosity;
 
 use crate::blend::with_luminosity;

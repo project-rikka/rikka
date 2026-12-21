@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use rikka_app::prelude::*;
-use rikka_battery::{Charge, Device, DeviceKind, Level, Pack, Reading, Technology};
+use rikka_battery::{Charge, Device, DeviceKind, Gauge, Level, Pack, Reading, Technology};
+use rikka_format::percent;
 use rikka_settings::session::power::BATTERY_PERCENTAGE;
 use rikka_settings::session::power::BATTERY_PERCENTAGE_DEFAULT;
 use rikka_widgets::{column, row};
@@ -147,10 +148,6 @@ pub(crate) fn peripherals(devices: &[Device]) -> impl View {
     )
 }
 
-pub(crate) fn percent(fraction: f32) -> String {
-    format!("{}%", (fraction.clamp(0.0, 1.0) * 100.0).round() as u8)
-}
-
 fn condition(reading: &Reading) -> Label {
     let left = reading.left.map(span);
     match (reading.state, left) {
@@ -204,19 +201,17 @@ fn technology(technology: Technology) -> String {
 }
 
 fn symbol(reading: &Reading) -> MaterialSymbol {
-    match reading.state {
-        Charge::Charging => MaterialSymbol::BATTERY_CHARGING_FULL,
-        Charge::Full => MaterialSymbol::BATTERY_FULL,
-        _ if reading.charge <= 0.1 => MaterialSymbol::BATTERY_ALERT,
-        _ => match (reading.charge * 6.0).round() as u8 {
-            0 => MaterialSymbol::BATTERY_0_BAR,
-            1 => MaterialSymbol::BATTERY_1_BAR,
-            2 => MaterialSymbol::BATTERY_2_BAR,
-            3 => MaterialSymbol::BATTERY_3_BAR,
-            4 => MaterialSymbol::BATTERY_4_BAR,
-            5 => MaterialSymbol::BATTERY_5_BAR,
-            _ => MaterialSymbol::BATTERY_6_BAR,
-        },
+    match reading.gauge() {
+        Gauge::Charging => MaterialSymbol::BATTERY_CHARGING_FULL,
+        Gauge::Full => MaterialSymbol::BATTERY_FULL,
+        Gauge::Alert => MaterialSymbol::BATTERY_ALERT,
+        Gauge::Bars(0) => MaterialSymbol::BATTERY_0_BAR,
+        Gauge::Bars(1) => MaterialSymbol::BATTERY_1_BAR,
+        Gauge::Bars(2) => MaterialSymbol::BATTERY_2_BAR,
+        Gauge::Bars(3) => MaterialSymbol::BATTERY_3_BAR,
+        Gauge::Bars(4) => MaterialSymbol::BATTERY_4_BAR,
+        Gauge::Bars(5) => MaterialSymbol::BATTERY_5_BAR,
+        Gauge::Bars(_) => MaterialSymbol::BATTERY_6_BAR,
     }
 }
 

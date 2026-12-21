@@ -106,9 +106,21 @@ impl Launcher {
         let Some(services) = self.services() else {
             return;
         };
-        if let Err(error) = self.accounts.save(&services.accounts_file()) {
-            self.fail(error.to_string());
+        if !self.accounts_saving.begin() {
+            return;
         }
+        let accounts = self.accounts.clone();
+        spawn_blocking(
+            move || accounts.save(&services.accounts_file()),
+            |launcher: &mut Launcher, saved: launcher_auth::Result<()>| {
+                if let Err(error) = saved {
+                    launcher.fail(error.to_string());
+                }
+                if launcher.accounts_saving.finish() {
+                    launcher.save_accounts();
+                }
+            },
+        );
     }
 
     fn select_account(&mut self, id: String) {
@@ -181,7 +193,7 @@ pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
         ),
         None => motion::swap(
             "sign-in",
-            button(crate::widgets::labelled(
+            button(labelled(
                 MaterialSymbol::LOGIN,
                 tr!("launcher.accounts.sign-in"),
             ))
@@ -203,7 +215,7 @@ pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
             })
             .collect();
         entries.push(
-            button(crate::widgets::labelled(
+            button(labelled(
                 MaterialSymbol::PERSON_ADD,
                 tr!("launcher.accounts.add"),
             ))
@@ -302,7 +314,7 @@ pub(crate) fn sign_in_sheet(launcher: &Launcher) -> Vec<Element> {
             "code",
             column! {
                 text(tr!("launcher.accounts.step-open", url = url.as_str())).label().fill_width();
-                button(crate::widgets::labelled(
+                button(labelled(
                     MaterialSymbol::OPEN_IN_NEW,
                     tr!("launcher.accounts.open-link"),
                 ))

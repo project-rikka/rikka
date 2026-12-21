@@ -183,10 +183,7 @@ pub(crate) fn choices(context: &MenuContext<'_>) -> Vec<Choice> {
 
 fn quoted(selected: &str) -> String {
     let flat: String = selected.split_whitespace().collect::<Vec<_>>().join(" ");
-    match flat.char_indices().nth(QUOTED) {
-        Some((end, _)) => format!("{}…", &flat[..end]),
-        None => flat,
-    }
+    rikka_format::truncate(&flat, QUOTED).into_owned()
 }
 
 fn edit_label(command: EditCommand) -> Label {

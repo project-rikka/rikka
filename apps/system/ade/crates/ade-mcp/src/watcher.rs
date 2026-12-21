@@ -1,8 +1,37 @@
+use futures_util::future::join_all;
 use rikka_mcp::protocol::{NotificationFilter, method};
-use rikka_mcp::{Notes, WeakClient};
+use rikka_mcp::{Client, Notes, WeakClient};
 
 use crate::listing::Lister;
 use crate::watch::Watch;
+
+#[derive(Clone, Copy)]
+enum Listing {
+    Tools,
+    Prompts,
+    Resources,
+}
+
+impl Listing {
+    fn what(self) -> &'static str {
+        match self {
+            Listing::Tools => "tool(s)",
+            Listing::Prompts => "prompt(s)",
+            Listing::Resources => "resource(s)",
+        }
+    }
+
+    fn followed(filter: &NotificationFilter) -> Vec<Listing> {
+        [
+            (filter.tools_list_changed, Listing::Tools),
+            (filter.prompts_list_changed, Listing::Prompts),
+            (filter.resources_list_changed, Listing::Resources),
+        ]
+        .into_iter()
+        .filter_map(|(followed, listing)| followed.then_some(listing))
+        .collect()
+    }
+}
 
 pub(crate) struct Watcher {
     lister: Lister,
@@ -24,13 +53,13 @@ impl Watcher {
             };
             match note.method.as_str() {
                 method::TOOLS_LIST_CHANGED => {
-                    self.relisted("tool(s)", self.lister.tools(&connection).await);
+                    self.relist(&connection, &[Listing::Tools]).await;
                 }
                 method::PROMPTS_LIST_CHANGED => {
-                    self.relisted("prompt(s)", self.lister.prompts(&connection).await);
+                    self.relist(&connection, &[Listing::Prompts]).await;
                 }
                 method::RESOURCES_LIST_CHANGED => {
-                    self.relisted("resource(s)", self.lister.resources(&connection).await);
+                    self.relist(&connection, &[Listing::Resources]).await;
                 }
                 method::SUBSCRIPTIONS_ACKNOWLEDGED => {
                     let followed = note
@@ -40,15 +69,8 @@ impl Watcher {
                             serde_json::from_value::<NotificationFilter>(filter).ok()
                         })
                         .unwrap_or_default();
-                    if followed.tools_list_changed {
-                        self.relisted("tool(s)", self.lister.tools(&connection).await);
-                    }
-                    if followed.prompts_list_changed {
-                        self.relisted("prompt(s)", self.lister.prompts(&connection).await);
-                    }
-                    if followed.resources_list_changed {
-                        self.relisted("resource(s)", self.lister.resources(&connection).await);
-                    }
+                    self.relist(&connection, &Listing::followed(&followed))
+                        .await;
                 }
                 method::PROGRESS | method::MESSAGE => {
                     tracing::debug!(
@@ -64,6 +86,21 @@ impl Watcher {
                     );
                 }
             }
+        }
+    }
+
+    async fn relist(&self, client: &Client, listings: &[Listing]) {
+        let relisted = join_all(listings.iter().map(|listing| async move {
+            let count = match listing {
+                Listing::Tools => self.lister.tools(client).await,
+                Listing::Prompts => self.lister.prompts(client).await,
+                Listing::Resources => self.lister.resources(client).await,
+            };
+            (listing.what(), count)
+        }))
+        .await;
+        for (what, count) in relisted {
+            self.relisted(what, count);
         }
     }
 

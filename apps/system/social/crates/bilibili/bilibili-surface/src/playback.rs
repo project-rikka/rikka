@@ -239,7 +239,7 @@ impl Bili {
                         match danmaku {
                             Ok(danmaku) => player.add_danmaku(danmaku),
                             Err(error) => {
-                                player.segments.remove(&segment);
+                                player.segment_failed(segment);
                                 tracing::debug!(
                                     "failed to load danmaku segment {segment}: {error}"
                                 );

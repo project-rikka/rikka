@@ -1,13 +1,16 @@
 use std::collections::{HashMap, HashSet};
 
+use futures_util::StreamExt;
 use futures_util::future::{join, join_all};
-use music_core::{Connection, Error, Id, PlaylistPage, Result, Service};
+use futures_util::stream::FuturesOrdered;
+use music_core::{Catalog, Connection, Error, Id, PlaylistPage, Result, Service, Track};
 
 use crate::blend::{Blend, BlendId, Entry, EntryKey, Match, Mirror};
 use crate::marker::{blend_name, description, mirror_name};
 use crate::matching;
 
 const RETRY: u64 = 7 * 24 * 60 * 60;
+const LOOKUPS: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountError {
@@ -334,24 +337,43 @@ fn pull(
 async fn matched(working: &Blend, link: &Connection) -> (Vec<(EntryKey, Match)>, Option<Error>) {
     let service = link.service.slug;
     let checked = rikka_types::unix_seconds();
+    let due: Vec<&Entry> = working
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry.track.service.slug != service
+                && match entry.matches.get(service) {
+                    None => true,
+                    Some(Match::Missing { checked: when }) => checked.saturating_sub(*when) > RETRY,
+                    Some(Match::Found(_)) => false,
+                }
+        })
+        .collect();
+    let mut due = due.into_iter();
+    let catalog = link.catalog.as_ref();
+    let mut lookups = FuturesOrdered::new();
     let mut decided = Vec::new();
-    for entry in &working.entries {
-        let due = entry.track.service.slug != service
-            && match entry.matches.get(service) {
-                None => true,
-                Some(Match::Missing { checked: when }) => checked.saturating_sub(*when) > RETRY,
-                Some(Match::Found(_)) => false,
+    loop {
+        while lookups.len() < LOOKUPS {
+            let Some(entry) = due.next() else {
+                break;
             };
-        if !due {
-            continue;
+            lookups.push_back(lookup(catalog, entry));
         }
-        match matching::find(link.catalog.as_ref(), &entry.track).await {
-            Ok(Some(track)) => decided.push((entry.key, Match::Found(track.id))),
-            Ok(None) => decided.push((entry.key, Match::Missing { checked })),
+        let Some((key, found)) = lookups.next().await else {
+            break;
+        };
+        match found {
+            Ok(Some(track)) => decided.push((key, Match::Found(track.id))),
+            Ok(None) => decided.push((key, Match::Missing { checked })),
             Err(error) => return (decided, Some(error)),
         }
     }
     (decided, None)
+}
+
+async fn lookup(catalog: &dyn Catalog, entry: &Entry) -> (EntryKey, Result<Option<Track>>) {
+    (entry.key, matching::find(catalog, &entry.track).await)
 }
 
 fn record_match(

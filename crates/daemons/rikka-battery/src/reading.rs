@@ -50,3 +50,39 @@ pub struct Reading {
     pub warning: Warning,
     pub rate: Option<f32>,
 }
+
+/// How a battery reading is drawn, independent of any icon set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gauge {
+    /// Taking charge from a supply.
+    Charging,
+    /// Fully charged.
+    Full,
+    /// So low that the person should be warned.
+    Alert,
+    /// Lit bars out of [`Gauge::BARS`], from empty to full.
+    Bars(u8),
+}
+
+impl Gauge {
+    /// Bars of a full gauge.
+    pub const BARS: u8 = 6;
+
+    const ALERT_BELOW: f32 = 0.1;
+}
+
+impl Reading {
+    /// Classifies the reading for drawing.
+    #[must_use]
+    pub fn gauge(&self) -> Gauge {
+        match self.state {
+            Charge::Charging => Gauge::Charging,
+            Charge::Full => Gauge::Full,
+            _ if self.charge <= Gauge::ALERT_BELOW => Gauge::Alert,
+            _ => Gauge::Bars(
+                ((self.charge.clamp(0.0, 1.0) * f32::from(Gauge::BARS)).round() as u8)
+                    .min(Gauge::BARS),
+            ),
+        }
+    }
+}

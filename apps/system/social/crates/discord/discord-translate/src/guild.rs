@@ -85,3 +85,24 @@ pub fn sticker(id: &str, name: &str, format_type: u8, description: Option<&str>)
             .filter(|text| !text.is_empty()),
     }
 }
+
+pub fn roles(wire: &[wire::Role]) -> Vec<Role> {
+    wire.iter().map(role).collect()
+}
+
+pub fn custom_emojis(wire: &[wire::Emoji]) -> Vec<Emoji> {
+    wire.iter().filter_map(custom_emoji).collect()
+}
+
+pub fn stickers(wire: &[wire::Sticker]) -> Vec<Sticker> {
+    wire.iter()
+        .map(|item| {
+            sticker(
+                &item.id,
+                &item.name,
+                item.format_type,
+                item.description.as_deref(),
+            )
+        })
+        .collect()
+}

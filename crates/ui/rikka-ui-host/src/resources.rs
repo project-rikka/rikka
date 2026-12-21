@@ -3,7 +3,7 @@ use std::sync::Once;
 use rikka_image::ColorScheme;
 use rikka_picture::consume::VideoConsumer;
 use rikka_picture::{Changes, Pulse, VideoController, VideoState};
-use rikka_renderer::{TextureId, Uploads};
+use rikka_renderer::{Scene, TextureId, Uploads};
 use rikka_theme::Theme;
 use rikka_ui::{ImageSource, SourceKey, TextureResolver, Ui};
 
@@ -30,6 +30,23 @@ pub struct ResourceFrame {
     pub pulsed: Vec<(SourceKey, Pulse)>,
 }
 
+impl ResourceFrame {
+    pub fn deliver(&self, ui: &mut Ui, scene: &mut Scene) {
+        ui.images_arrived(&self.settled, !self.updated.is_empty() || self.repainted);
+        for texture in &self.updated {
+            scene.notify_texture_updated(*texture);
+        }
+    }
+
+    pub fn join_pulses(&self, ui: &Ui, pulses: &mut Vec<Pulse>) {
+        for (key, pulse) in &self.pulsed {
+            if ui.shows_image(key) {
+                Pulse::join(pulses, pulse.clone());
+            }
+        }
+    }
+}
+
 impl Resources {
     #[must_use]
     pub fn new() -> Resources {
@@ -45,7 +62,16 @@ impl Resources {
         self.images.has_work() || self.videos.as_ref().is_some_and(|videos| videos.has_work())
     }
 
-    pub fn show<'a>(&mut self, uis: impl Iterator<Item = &'a Ui> + Clone) {
+    pub fn commit_shown<'a>(
+        &mut self,
+        uis: impl Iterator<Item = &'a Ui> + Clone,
+        uploads: &Uploads,
+    ) -> Option<ResourceFrame> {
+        self.show(uis);
+        self.wants_commit().then(|| self.commit(uploads))
+    }
+
+    fn show<'a>(&mut self, uis: impl Iterator<Item = &'a Ui> + Clone) {
         self.showing.clear();
         self.showing.extend(uis.clone().map(Ui::shown_revision));
         self.showing.sort_unstable();
@@ -67,7 +93,7 @@ impl Resources {
         });
     }
 
-    pub fn commit(&mut self, uploads: &Uploads) -> ResourceFrame {
+    fn commit(&mut self, uploads: &Uploads) -> ResourceFrame {
         let (video, starting) = match &mut self.videos {
             Some(videos) => (videos.advance(uploads), videos.is_starting()),
             None => (VideoFrame::default(), false),

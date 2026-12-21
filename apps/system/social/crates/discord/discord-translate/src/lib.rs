@@ -9,7 +9,9 @@ mod voice;
 
 pub use cdn::avatar;
 pub use channel::{Looks, channel, kind, kind_code};
-pub use guild::{SpaceLooks, custom_emoji, reaction_emoji, role, space, sticker};
+pub use guild::{
+    SpaceLooks, custom_emoji, custom_emojis, reaction_emoji, role, roles, space, sticker, stickers,
+};
 pub use manage::{
     audit_log, automod_rule, ban, channel_settings, incidents, integration, invite, member_hit,
     mfa_challenge, notify_code, notify_level, onboarding, overwrite, space_emoji, space_settings,

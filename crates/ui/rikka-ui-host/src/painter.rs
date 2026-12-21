@@ -36,23 +36,27 @@ pub(crate) struct PaintResult<K, W> {
     pub(crate) settling: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HandId(u64);
+
 enum Painted<K, W> {
     Done(PaintResult<K, W>),
-    Exited(K),
+    Exited(HandId),
 }
 
-struct Leaving<K: Clone, W> {
-    key: K,
+struct Leaving<K, W> {
+    hand: HandId,
     done: Sender<Painted<K, W>>,
 }
 
-impl<K: Clone, W> Drop for Leaving<K, W> {
+impl<K, W> Drop for Leaving<K, W> {
     fn drop(&mut self) {
-        let _ = self.done.send(Painted::Exited(self.key.clone()));
+        let _ = self.done.send(Painted::Exited(self.hand));
     }
 }
 
 struct Hand<W> {
+    id: HandId,
     orders: Sender<Order<W>>,
     returned: Receiver<Box<SceneFrame>>,
     closing: Arc<AtomicBool>,
@@ -78,6 +82,7 @@ pub(crate) struct Painter<K, W> {
     painted: Receiver<Painted<K, W>>,
     wake: Option<Waking>,
     parting: Vec<JoinHandle<()>>,
+    hired: u64,
 }
 
 impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
@@ -91,6 +96,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
             painted,
             wake,
             parting: Vec::new(),
+            hired: 0,
         }
     }
 
@@ -157,13 +163,15 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
         let wake = self.wake.clone();
         let mine = Arc::clone(&closing);
         let named = key.clone();
+        self.hired += 1;
+        let id = HandId(self.hired);
         let thread = std::thread::Builder::new()
             .name(String::from("rikka-ui-painter"))
             .spawn(move || {
-                let leaving = Leaving { key: named, done };
+                let leaving = Leaving { hand: id, done };
                 let preparer = renderer.lock().preparer();
                 paint(Painting {
-                    key: leaving.key.clone(),
+                    key: named,
                     renderer: &renderer,
                     preparer,
                     receiver: &receiver,
@@ -177,6 +185,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
             .hands
             .entry(key)
             .insert_entry(Hand {
+                id,
                 orders,
                 returned,
                 closing,
@@ -199,17 +208,14 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
     }
 
     pub(crate) fn next_painted(&self, while_painting: &K) -> Option<PaintResult<K, W>> {
-        if self
-            .hands
-            .get(while_painting)
-            .is_none_or(|hand| hand.thread.is_finished())
-        {
+        let hand = self.hands.get(while_painting)?;
+        if hand.thread.is_finished() {
             return None;
         }
         loop {
             match self.painted.recv().ok()? {
                 Painted::Done(one) => return Some(one),
-                Painted::Exited(key) if key == *while_painting => return None,
+                Painted::Exited(exited) if exited == hand.id => return None,
                 Painted::Exited(_) => {}
             }
         }

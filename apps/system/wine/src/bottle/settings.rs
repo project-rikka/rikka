@@ -10,7 +10,6 @@ use wine_bottles::{
 use wine_launch::GpuVendor;
 use wine_runners::{GameDatabase, Runner};
 
-use crate::widgets::{heading, labelled};
 use crate::wine::Wine;
 
 const OVERLAYS: [Overlay; 3] = [Overlay::Off, Overlay::Frames, Overlay::Detailed];

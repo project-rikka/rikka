@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use launcher_auth::{Cape, Profile, SkinVariant};
+use launcher_install::blocking;
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 use rikka_ui::Element;
@@ -12,8 +13,6 @@ use rikka_widgets::{column, row};
 use crate::launcher::Launcher;
 use crate::load::{Load, loading};
 use crate::pictures;
-use crate::services::blocking;
-use crate::widgets::{heading, labelled};
 
 use render::Rendered;
 

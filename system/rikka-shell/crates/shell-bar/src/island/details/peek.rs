@@ -1,9 +1,10 @@
+use rikka_format::percent;
 use rikka_mpris::Track;
 use rikka_theme::Corner;
 use rikka_ui::{Align, Element, Length, Space, Styled, TextStyled, View, motion, palette, text};
 use rikka_widgets::{column, icon, progress, row};
 use shell_activity::ActivityEvent;
-use shell_feeds::{cover, percent, waveform};
+use shell_feeds::{cover, waveform};
 
 use crate::island::compact::tinted;
 use crate::island::cover_transition::{CoverFrame, CoverTarget};

@@ -8,7 +8,7 @@ mod nodes;
 mod pods;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::rc::{Rc, Weak};
 
@@ -196,8 +196,9 @@ impl Session {
     }
 
     fn meter(&mut self, nodes: &[u32]) {
-        self.meters.retain(|node, _| nodes.contains(node));
-        self.peaks.only(nodes);
+        let wanted: HashSet<u32> = nodes.iter().copied().collect();
+        self.meters.retain(|node, _| wanted.contains(node));
+        self.peaks.only(&wanted);
         for node in nodes {
             if self.meters.contains_key(node) {
                 continue;

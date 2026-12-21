@@ -116,7 +116,7 @@ impl Audio {
     }
 
     fn graph_changed(&mut self, graph: Snapshot) {
-        let reshaped = shaped(&self.graph) != shaped(&graph);
+        let reshaped = !same_shape(&self.graph, &graph);
         for node in &graph.nodes {
             match self.volumes.get_mut(&node.id) {
                 Some(volume) => volume.set(node.volume.clone()),
@@ -304,12 +304,59 @@ impl Audio {
     }
 }
 
-fn shaped(graph: &Snapshot) -> Snapshot {
-    let mut shaped = graph.clone();
-    for node in &mut shaped.nodes {
-        node.volume = Volume::default();
-    }
-    shaped
+fn same_shape(old: &Snapshot, new: &Snapshot) -> bool {
+    let Snapshot {
+        nodes,
+        devices,
+        default_sink,
+        default_source,
+        graph,
+    } = old;
+    nodes.len() == new.nodes.len()
+        && nodes
+            .iter()
+            .zip(&new.nodes)
+            .all(|(old, new)| same_node(old, new))
+        && *devices == new.devices
+        && *default_sink == new.default_sink
+        && *default_source == new.default_source
+        && *graph == new.graph
+}
+
+fn same_node(old: &Node, new: &Node) -> bool {
+    let Node {
+        id,
+        serial,
+        kind,
+        name,
+        title,
+        detail,
+        icon,
+        device,
+        route,
+        volume: _,
+        format,
+        quantum,
+        target,
+        latency_offset,
+        running,
+        hardware,
+    } = old;
+    *id == new.id
+        && *serial == new.serial
+        && *kind == new.kind
+        && *name == new.name
+        && *title == new.title
+        && *detail == new.detail
+        && *icon == new.icon
+        && *device == new.device
+        && *route == new.route
+        && *format == new.format
+        && *quantum == new.quantum
+        && *target == new.target
+        && *latency_offset == new.latency_offset
+        && *running == new.running
+        && *hardware == new.hardware
 }
 
 pub(super) fn option_at<T: Copy>(offered: &[T], index: Option<usize>) -> Option<T> {

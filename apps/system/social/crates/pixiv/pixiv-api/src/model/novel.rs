@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use social_kit::Rich;
 
+use super::bookmark::set_bookmarked;
 use super::series::WireSeriesRef;
 use super::{
     AiType, Pictures, Rating, SeriesRef, Tag, User, WireTag, WireUser, nullable, tags, timestamp,
@@ -35,13 +36,7 @@ impl Novel {
     #[must_use]
     pub fn with_bookmark(&self, bookmarked: bool) -> Novel {
         let mut changed = self.clone();
-        if changed.bookmarked != bookmarked {
-            changed.bookmarks = match bookmarked {
-                true => changed.bookmarks + 1,
-                false => changed.bookmarks.saturating_sub(1),
-            };
-            changed.bookmarked = bookmarked;
-        }
+        set_bookmarked(&mut changed.bookmarked, &mut changed.bookmarks, bookmarked);
         changed
     }
 }

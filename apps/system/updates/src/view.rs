@@ -135,6 +135,7 @@ fn pane(updates: &Updates) -> Element {
 
 fn header(run: &Run) -> impl View {
     let (symbol, tint) = describe::symbol(run);
+    let state = describe::state(run);
     column! {
         row! {
             icon(symbol).extent(Length::px(24.0)).color(tint);
@@ -142,8 +143,8 @@ fn header(run: &Run) -> impl View {
                 row! {
                     text(describe::title(run)).title().semibold().no_wrap();
                     motion::roll(
-                        describe::state(run).to_string(),
-                        text(describe::state(run)).caption().color(tint).no_wrap(),
+                        state.to_string(),
+                        text(state).caption().color(tint).no_wrap(),
                     );
                 }
                 .gap(Space::SNUG)

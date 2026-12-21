@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rikka_account_book::Accounts;
 use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
-use social_surface::{Opener, Toast, Translations, views};
+use social_surface::{Navigation, Opener, Toast, Translations, views};
 use twitter_client::{BadgeCounts, Client, Link};
 use twitter_core::{SavedAccount, User};
 
@@ -17,7 +17,7 @@ use crate::chats::{Chats, Mail};
 use crate::composer::Composers;
 use crate::feeds::Feeds;
 use crate::gallery::Gallery;
-use crate::navigation::Navigation;
+use crate::navigation::Route;
 use crate::signing::Signing;
 
 pub(crate) use actions::Confirm;
@@ -85,7 +85,7 @@ pub(crate) struct XView {
     #[state]
     pub(crate) signing: Signing,
     #[state]
-    pub(crate) nav: Navigation,
+    pub(crate) nav: Navigation<Route>,
     #[state]
     pub(crate) feeds: Feeds,
     #[state]
@@ -285,7 +285,7 @@ impl Twitter {
         &self.here().signing
     }
 
-    pub(crate) fn nav(&self) -> &Navigation {
+    pub(crate) fn nav(&self) -> &Navigation<Route> {
         &self.here().nav
     }
 

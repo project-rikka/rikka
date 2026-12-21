@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use launcher_content::{Identified, Planned};
-use launcher_instance::{ContentFile, ContentKind, Instance, Place};
+use launcher_instance::{ContentChanges, ContentFile, ContentKind, Instance, Place};
 use launcher_modrinth::Project;
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
@@ -13,8 +13,8 @@ use crate::kinds::{kind_label, kind_symbol};
 use crate::launcher::{Confirm, Launcher, Page};
 use crate::load::{Load, loading_with};
 use crate::pictures;
-use crate::services::{scan, update};
-use crate::widgets::{icon_button, labelled};
+use crate::services::{merge_content, scan};
+use crate::widgets::icon_button;
 
 const ROW: f32 = 64.0;
 const ICON: f32 = 40.0;
@@ -77,12 +77,13 @@ impl Launcher {
         spawn_keyed(
             "launcher-content",
             async move {
-                let (mut instance, files) = scan(services.clone(), id.clone())
+                let mut scanned = scan(services.clone(), id.clone())
                     .await
                     .map_err(|error| error.to_string())?;
+                let files = std::mem::take(&mut scanned.files);
                 let (identified, problem) = match services
                     .catalog
-                    .identify(&mut instance, files.clone(), known)
+                    .identify(&mut scanned.instance, files.clone(), known)
                     .await
                 {
                     Ok(identified) => (identified, None),
@@ -97,8 +98,7 @@ impl Launcher {
                         Some(error.to_string()),
                     ),
                 };
-                let content = instance.config.content;
-                let instance = update(services, id, move |config| config.content = content)
+                let instance = merge_content(services, id, scanned.changes())
                     .await
                     .map_err(|error| error.to_string())?;
                 Ok((instance, identified, problem))
@@ -234,14 +234,15 @@ impl Launcher {
                     .instances
                     .get(&id)
                     .map_err(|error| error.to_string())?;
+                let stored = instance.config.content.clone();
                 let plan = launcher_content::Plan { items };
                 services
                     .catalog
                     .apply(&mut instance, &plan)
                     .await
                     .map_err(|error| error.to_string())?;
-                let content = instance.config.content;
-                update(services, id, move |config| config.content = content)
+                let changes = ContentChanges::between(&stored, &instance.config.content);
+                merge_content(services, id, changes)
                     .await
                     .map_err(|error| error.to_string())?;
                 Ok(keys)
@@ -293,6 +294,7 @@ impl Launcher {
                     .instances
                     .get(&id)
                     .map_err(|error| error.to_string())?;
+                let stored = instance.config.content.clone();
                 let mut imported = 0;
                 for path in picked {
                     let kind = import_kind(&path, filter);
@@ -301,10 +303,10 @@ impl Launcher {
                         .map_err(|error| error.to_string())?;
                     imported += 1;
                 }
-                let content = instance.config.content;
+                let changes = ContentChanges::between(&stored, &instance.config.content);
                 services
                     .instances
-                    .update(&id, move |config| config.content = content)
+                    .update(&id, move |config| changes.apply(&mut config.content))
                     .map_err(|error| error.to_string())?;
                 Ok(imported)
             },

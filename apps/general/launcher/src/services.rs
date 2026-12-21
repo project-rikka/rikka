@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use launcher_content::Catalog;
-use launcher_install::{Installer, Store};
-use launcher_instance::{Config, ContentFile, Instance, Instances};
+use launcher_install::{Installer, Store, blocking};
+use launcher_instance::{Config, ContentChanges, ContentFile, ContentRecord, Instance, Instances};
 use launcher_release::{Clients, GITHUB, Releases, Updater};
 
 use crate::release;
@@ -60,21 +61,42 @@ impl Services {
     }
 }
 
-pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
-        Ok(value) => value,
-        Err(error) => std::panic::resume_unwind(error.into_panic()),
+pub(crate) struct Scanned {
+    pub(crate) instance: Instance,
+    pub(crate) files: Vec<ContentFile>,
+    stored: BTreeMap<String, ContentRecord>,
+}
+
+impl Scanned {
+    pub(crate) fn changes(&self) -> ContentChanges {
+        ContentChanges::between(&self.stored, &self.instance.config.content)
     }
 }
 
 pub(crate) async fn scan(
     services: Arc<Services>,
     id: String,
-) -> launcher_instance::Result<(Instance, Vec<ContentFile>)> {
+) -> launcher_instance::Result<Scanned> {
     blocking(move || {
         let mut instance = services.instances.get(&id)?;
+        let stored = instance.config.content.clone();
         let files = instance.content()?;
-        Ok((instance, files))
+        Ok(Scanned {
+            instance,
+            files,
+            stored,
+        })
+    })
+    .await
+}
+
+pub(crate) async fn merge_content(
+    services: Arc<Services>,
+    id: String,
+    changes: ContentChanges,
+) -> launcher_instance::Result<Instance> {
+    update(services, id, move |config| {
+        changes.apply(&mut config.content)
     })
     .await
 }

@@ -1,15 +1,14 @@
 use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
+use rikka_mesh_edit::math::{angle_normalized, angle_signed_on_axis_vectors, normalize};
 use rikka_polymesh::{Domain, Polymesh};
 
 use super::super::offset_shape_keys;
 use super::super::vertex_group::Group;
 use super::{MaterialOffsets, mark_group};
 use crate::kinds::solidify::Solidify;
-use crate::math::{
-    angle_normalized, angle_signed_on_axis, mid_angle_weighted, normalize, shell_distance,
-};
+use crate::math::{mid_angle_weighted, shell_distance};
 
 const UNUSED: u32 = u32::MAX;
 const PAIRED: u32 = u32::MAX - 1;
@@ -106,7 +105,7 @@ pub(crate) fn evaluate(solidify: &Solidify, mesh: &mut Polymesh, materials: Mate
                 };
                 let [a, b] = mesh.edges[edge];
                 let axis = normalize(originals[a as usize] - originals[b as usize]);
-                let angle = angle_signed_on_axis(
+                let angle = angle_signed_on_axis_vectors(
                     face_normals[*first as usize],
                     face_normals[*second as usize],
                     axis,
@@ -228,7 +227,7 @@ pub(crate) fn evaluate(solidify: &Solidify, mesh: &mut Polymesh, materials: Mate
                 }
                 if do_bevel_convex {
                     let axis = normalize(originals[a as usize] - originals[b as usize]);
-                    edge_angles[edge] = Some(angle_signed_on_axis(n0, n1, axis));
+                    edge_angles[edge] = Some(angle_signed_on_axis_vectors(n0, n1, axis));
                 }
             }
         }

@@ -57,10 +57,18 @@ impl Component {
         }
     }
 
+    fn require_unsigned(self, origin: Origin) -> Result<()> {
+        match self {
+            Self::U8 | Self::U16 | Self::U32 => Ok(()),
+            Self::I8 | Self::I16 | Self::F32 => Err(Error::Damaged(format!(
+                "{origin} holds {self:?} values, expected unsigned integers"
+            ))),
+        }
+    }
+
     fn integer(self, bytes: &[u8]) -> u32 {
         match self {
-            Self::I8 => u32::from(bytes[0]),
-            Self::U8 => u32::from(bytes[0]),
+            Self::I8 | Self::U8 => u32::from(bytes[0]),
             Self::I16 | Self::U16 => u32::from(u16::from_le_bytes([bytes[0], bytes[1]])),
             Self::U32 | Self::F32 => u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
         }
@@ -223,11 +231,7 @@ impl<'a> Accessors<'a> {
 
     pub(crate) fn integers(&self, index: Index) -> Result<Vec<u32>> {
         let accessor = self.accessor(index)?;
-        if Component::from_code(accessor.component_type)? == Component::F32 {
-            return Err(Error::Damaged(format!(
-                "accessor {index} is floating point, expected integers"
-            )));
-        }
+        Component::from_code(accessor.component_type)?.require_unsigned(Origin::Accessor(index))?;
         let source = match accessor.buffer_view {
             Some(view) => Some(self.source(accessor, view, index)?),
             None => None,
@@ -362,6 +366,9 @@ impl<'a> Accessors<'a> {
         index: Index,
     ) -> Result<Vec<usize>> {
         let indices = &sparse.indices;
+        let origin = Origin::SparseIndices(index);
+        let component = Component::from_code(indices.component_type)?;
+        component.require_unsigned(origin)?;
         let source = Source::new(
             self.buffers.view(self.document, indices.buffer_view)?,
             Layout {
@@ -369,10 +376,10 @@ impl<'a> Accessors<'a> {
                 stride: None,
                 count: sparse.count,
                 shape: Shape::Scalar,
-                component: Component::from_code(indices.component_type)?,
+                component,
                 normalized: false,
             },
-            Origin::SparseIndices(index),
+            origin,
         )?;
         let mut elements = vec![0; sparse.count];
         source.integers(&mut elements);

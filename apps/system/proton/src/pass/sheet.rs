@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use proton_session::{ErrorBanner, Failure};
-use proton_vaults::{Entry, FolderLimit, Location, MoveBlock, Vaults};
+use proton_vaults::{Entry, FolderLimit, FolderLimits, Location, MoveBlock, Mover, Vaults};
 use rikka_app::prelude::*;
 use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
@@ -88,7 +88,7 @@ pub(crate) fn view(vault: &Pass, sheet: &FolderSheet) -> Element {
                     true => tr!("proton.pass.new-folder"),
                     false => tr!("proton.pass.new-subfolder"),
                 },
-                Some(place(vault.vaults(), parent)),
+                Some(vault.vaults().place(parent)),
                 tr!("proton.pass.folder-create"),
             ),
         ),
@@ -302,6 +302,7 @@ impl Pass {
         };
         let vaults = self.vaults();
         let access = self.folder_access();
+        let blocking = Blocking::new(vaults, &sheet.task, access.allowed, access.limits);
         let mut targets = Vec::new();
 
         for vault in vaults.vaults().iter().filter(|vault| vault.writable) {
@@ -312,7 +313,7 @@ impl Pass {
             }
             let at = Location::vault(vault.share.clone());
             targets.push(Target {
-                blocked: blocked(vaults, &sheet.task, &at, access.allowed, access.limits),
+                blocked: blocking.of(&at),
                 at,
                 depth: 0,
                 name: vault.name.clone(),
@@ -322,7 +323,7 @@ impl Pass {
                 for (depth, folder) in tree.walk() {
                     let at = folder.location();
                     targets.push(Target {
-                        blocked: blocked(vaults, &sheet.task, &at, access.allowed, access.limits),
+                        blocked: blocking.of(&at),
                         at,
                         depth,
                         name: folder.name.clone(),
@@ -335,36 +336,48 @@ impl Pass {
     }
 }
 
-fn blocked(
-    vaults: &Vaults,
-    task: &Task,
-    at: &Location,
+struct Blocking<'a> {
+    task: &'a Task,
     allowed: bool,
-    limits: proton_vaults::FolderLimits,
-) -> Option<Label> {
-    match task {
-        Task::Move(moving) => {
-            if moving
-                .entries
-                .iter()
-                .all(|entry| entry.share == at.share && entry.folder == at.folder)
-            {
-                return Some(tr!("proton.pass.here"));
-            }
-            (!at.is_vault() && !allowed).then(|| tr!("proton.pass.plan-folders"))
+    mover: Option<Mover<'a>>,
+}
+
+impl<'a> Blocking<'a> {
+    fn new(vaults: &'a Vaults, task: &'a Task, allowed: bool, limits: FolderLimits) -> Self {
+        let mover = match task {
+            Task::Relocate(folder) => vaults
+                .folders(&folder.share)
+                .zip(folder.folder.as_ref())
+                .and_then(|(tree, moved)| tree.mover(moved, limits)),
+            _ => None,
+        };
+        Blocking {
+            task,
+            allowed,
+            mover,
         }
-        Task::Relocate(folder) => {
-            let tree = vaults.folders(&folder.share)?;
-            let moved = folder.folder.as_ref()?;
-            let reason = tree.move_block(moved, at.folder.as_ref(), limits)?;
-            Some(match reason {
+    }
+
+    fn of(&self, at: &Location) -> Option<Label> {
+        match self.task {
+            Task::Move(moving) => {
+                if moving
+                    .entries
+                    .iter()
+                    .all(|entry| entry.share == at.share && entry.folder == at.folder)
+                {
+                    return Some(tr!("proton.pass.here"));
+                }
+                (!at.is_vault() && !self.allowed).then(|| tr!("proton.pass.plan-folders"))
+            }
+            Task::Relocate(_) => Some(match self.mover.as_ref()?.block(at.folder.as_ref())? {
                 MoveBlock::Here => tr!("proton.pass.here"),
                 MoveBlock::Inside => tr!("proton.pass.into-itself"),
                 MoveBlock::Children => tr!("proton.pass.limit-children"),
                 MoveBlock::Depth => tr!("proton.pass.move-depth"),
-            })
+            }),
+            Task::Create(_) | Task::Rename(_) | Task::Delete(_) => None,
         }
-        Task::Create(_) | Task::Rename(_) | Task::Delete(_) => None,
     }
 }
 
@@ -378,22 +391,6 @@ pub(crate) fn limit_reason(limit: FolderLimit) -> Label {
 
 pub(crate) fn folder_mark() -> (MaterialSymbol, Color) {
     (MaterialSymbol::FOLDER, palette().text_muted)
-}
-
-pub(crate) fn place(vaults: &Vaults, at: &Location) -> String {
-    let vault = vaults
-        .vault(&at.share)
-        .map(|vault| vault.name.clone())
-        .unwrap_or_default();
-    std::iter::once(vault)
-        .chain(
-            vaults
-                .path(at)
-                .into_iter()
-                .map(|folder| folder.name.clone()),
-        )
-        .collect::<Vec<_>>()
-        .join(" › ")
 }
 
 fn folder_name(vaults: &Vaults, at: &Location) -> String {

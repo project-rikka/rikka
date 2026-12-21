@@ -12,6 +12,7 @@ mod merge;
 mod mesh_in;
 mod mesh_out;
 mod names;
+mod normal_space;
 mod normals;
 mod polymesh;
 mod shape_keys;
@@ -38,6 +39,7 @@ pub use names::{
     SHARP_FACE, UV_PIN_PREFIX, UV_SEAM, UV_SELECT_EDGE, UV_SELECT_FACE, UV_SELECT_VERT,
     uv_pin_name,
 };
+pub use normal_space::NormalSpace;
 pub use normals::{Shading, acos_approx, polygon_normal};
 pub use polymesh::Polymesh;
 pub use shape_keys::{ShapeKey, ShapeKeys};

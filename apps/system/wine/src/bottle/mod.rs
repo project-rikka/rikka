@@ -14,7 +14,7 @@ use wine_bottles::{Bottle, DllMode};
 use wine_runners::GameDatabase;
 use wine_runtime::RuntimeId;
 
-use crate::widgets::{kind_symbol, labelled};
+use crate::widgets::kind_symbol;
 use crate::wine::{Confirm, JobKey, STAGE, Wine};
 
 pub(crate) use logs::Logs;

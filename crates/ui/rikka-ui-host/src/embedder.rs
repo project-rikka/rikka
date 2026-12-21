@@ -251,17 +251,14 @@ where
     }
 
     pub fn remove(&mut self, key: &K) -> Option<S> {
-        self.stop_painting(key);
+        self.retire_painter(key);
         let mut hosted = self.hosted.remove(key)?;
         drop(hosted.surface.take());
-        if let Some(painter) = self.painter.as_mut() {
-            painter.retire(key);
-        }
         Some(hosted.state)
     }
 
     pub fn release_surface(&mut self, key: &K) {
-        self.stop_painting(key);
+        self.retire_painter(key);
         let Some(entry) = self.hosted.get_mut(key) else {
             return;
         };
@@ -274,12 +271,9 @@ where
         entry.resting = None;
         entry.scene.damage_all();
         entry.resend = true;
-        if let Some(painter) = self.painter.as_mut() {
-            painter.retire(key);
-        }
     }
 
-    fn stop_painting(&mut self, key: &K) {
+    fn retire_painter(&mut self, key: &K) {
         if let Some(painter) = self.painter.as_ref() {
             painter.stop(key);
         }
@@ -293,6 +287,9 @@ where
             self.took(done);
         }
         self.finished.retain(|(finished, _)| finished != key);
+        if let Some(painter) = self.painter.as_mut() {
+            painter.retire(key);
+        }
     }
 
     pub fn get(&self, key: &K) -> Option<&Hosted<S, W>> {
@@ -356,7 +353,9 @@ where
             wake: match paced && !unheard {
                 true => unshown,
                 false => wake_hint(animating || unheard || prefetching, &resources)
-                    .soonest(self.next_wake())
+                    .soonest(self.next_wake().map_or(WakeHint::Idle, |at| {
+                        WakeHint::In(at.saturating_duration_since(Instant::now()))
+                    }))
                     .soonest(unshown),
             },
         }
@@ -392,14 +391,12 @@ where
             .fold(WakeHint::Idle, WakeHint::soonest)
     }
 
-    fn next_wake(&self) -> WakeHint {
-        let now = Instant::now();
+    pub fn next_wake(&self) -> Option<Instant> {
         self.hosted
             .values()
-            .filter(|entry| !entry.painting && !entry.awaiting && entry.drawable)
+            .filter(|entry| entry.drawable && !entry.awaiting && entry.has_surface())
             .filter_map(|entry| entry.ui.next_wake())
-            .map(|at| WakeHint::In(at.saturating_duration_since(now)))
-            .fold(WakeHint::Idle, WakeHint::soonest)
+            .min()
     }
 
     fn in_flight(&self) -> bool {
@@ -468,23 +465,14 @@ where
         let Some(painter) = painter.as_ref() else {
             return ResourceFrame::default();
         };
-        resources.show(hosted.values().map(|entry| &entry.ui));
-        if !resources.wants_commit() {
+        let Some(frame) =
+            resources.commit_shown(hosted.values().map(|entry| &entry.ui), painter.uploads())
+        else {
             return ResourceFrame::default();
-        }
-        let frame = resources.commit(painter.uploads());
+        };
         for entry in hosted.values_mut() {
-            entry
-                .ui
-                .images_arrived(&frame.settled, !frame.updated.is_empty() || frame.repainted);
-            for texture in &frame.updated {
-                entry.texture_updated(*texture);
-            }
-            for (key, pulse) in &frame.pulsed {
-                if entry.ui.shows_image(key) {
-                    Pulse::join(&mut entry.pulses, pulse.clone());
-                }
-            }
+            frame.deliver(&mut entry.ui, &mut entry.scene);
+            frame.join_pulses(&entry.ui, &mut entry.pulses);
         }
         frame
     }

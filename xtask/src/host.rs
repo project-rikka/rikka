@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 const HASH_CHUNK: usize = 1 << 20;
@@ -107,6 +109,18 @@ pub(crate) fn read(path: &Path) -> Result<String> {
 pub(crate) fn write(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     create_parent(path)?;
     std::fs::write(path, contents).with_context(|| format!("failed to write {}", path.display()))
+}
+
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    serde_json::from_str(&read(path)?)
+        .with_context(|| format!("failed to parse {}", path.display()))
+}
+
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(value)
+        .with_context(|| format!("failed to encode {}", path.display()))?;
+    text.push('\n');
+    write(path, text)
 }
 
 pub(crate) fn copy(source: &Path, destination: &Path) -> Result<()> {

@@ -3,6 +3,8 @@ use std::time::Duration;
 
 use crate::audio::{AudioConfig, AudioTrack};
 use crate::error::Result;
+use crate::export::SoundFormat;
+use rikka_audio_decode::{WavDepth, WavWriter};
 use rikka_ffmpeg::OutputContext;
 use rikka_video_core::init;
 
@@ -49,5 +51,58 @@ impl std::fmt::Debug for AudioEncoder {
             .field("config", &self.config)
             .field("frames", &self.frames)
             .finish_non_exhaustive()
+    }
+}
+
+/// A sound file being written: uncompressed WAV or AAC in an `.m4a` container.
+pub enum AudioSink {
+    Wav(WavWriter),
+    Aac(AudioEncoder),
+}
+
+impl AudioSink {
+    /// Creates `path` in `format` for `config`'s rate and channels; `depth` applies to WAV and
+    /// the bitrate of `config` to AAC.
+    pub fn create(
+        path: impl AsRef<Path>,
+        format: SoundFormat,
+        config: AudioConfig,
+        depth: WavDepth,
+    ) -> Result<AudioSink> {
+        Ok(match format {
+            SoundFormat::Wav => AudioSink::Wav(WavWriter::create(
+                path,
+                config.sample_rate(),
+                config.channels(),
+                depth,
+            )?),
+            SoundFormat::Aac => AudioSink::Aac(AudioEncoder::new(path, config)?),
+        })
+    }
+
+    /// Appends interleaved samples.
+    pub fn write(&mut self, samples: &[f32]) -> Result<()> {
+        match self {
+            AudioSink::Wav(writer) => writer.write(samples)?,
+            AudioSink::Aac(encoder) => encoder.push(samples)?,
+        }
+        Ok(())
+    }
+
+    /// Completes the file.
+    pub fn finish(self) -> Result<()> {
+        match self {
+            AudioSink::Wav(writer) => writer.finish()?,
+            AudioSink::Aac(encoder) => {
+                encoder.finish()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for AudioSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AudioSink").finish_non_exhaustive()
     }
 }

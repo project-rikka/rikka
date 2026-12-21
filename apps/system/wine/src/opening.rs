@@ -7,7 +7,6 @@ use rikka_widgets::{column, row};
 use wine_bottles::{Bottle, program_name};
 
 use crate::run::Invocation;
-use crate::widgets::labelled;
 use crate::wine::{Page, STAGE, Wine};
 
 const SHEET: f32 = 460.0;

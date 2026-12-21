@@ -1,3 +1,4 @@
+import { object } from "../../json";
 import { isVariant, type Variant } from "./variant";
 
 export const ROLES = [
@@ -81,10 +82,7 @@ function table<K extends string>(
   value: unknown,
   keys: readonly K[],
 ): Record<K, string> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`theme ${slug}: missing ${name}`);
-  }
-  const entries = value as Record<string, unknown>;
+  const entries = object(value, `theme ${slug}: ${name}`);
   return Object.fromEntries(
     keys.map((key) => {
       const color = entries[key];
@@ -97,10 +95,7 @@ function table<K extends string>(
 }
 
 function readPalette(value: unknown): Palette {
-  if (typeof value !== "object" || value === null) {
-    throw new Error("rikka-theme: a palette is not an object");
-  }
-  const theme = value as Record<string, unknown>;
+  const theme = object(value, "rikka-theme: a palette");
   const slug = theme["slug"];
   const name = theme["name"];
   const variant = theme["variant"];
@@ -121,9 +116,9 @@ function readPalette(value: unknown): Palette {
 }
 
 export function parseCatalog(source: string): Palette[] {
-  const catalog = JSON.parse(source) as { themes?: unknown };
-  if (!Array.isArray(catalog.themes)) {
+  const catalog = object(JSON.parse(source), "rikka-theme: palettes.json");
+  if (!Array.isArray(catalog["themes"])) {
     throw new Error("rikka-theme: palettes.json lists no themes");
   }
-  return catalog.themes.map(readPalette);
+  return catalog["themes"].map(readPalette);
 }

@@ -7,6 +7,7 @@ rikka_library(
         "//system/rikka-shell:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",
         "//crates/graphics/rikka-theme",
@@ -17,7 +18,6 @@ rikka_library(
         "//crates/ui/rikka-widgets",
         "//system/rikka-shell/crates/desk-layout",
         "//system/rikka-shell/crates/shell-desk",
-        "//system/rikka-shell/crates/shell-feeds",
         "//system/rikka-shell/crates/shell-kit",
         "//system/rikka-shell/crates/shell-wallpaper",
         "@crates//:futures-util",

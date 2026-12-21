@@ -49,6 +49,7 @@ pub(crate) async fn receive(
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(|error| written(&folder, error))?;
+    ensure_room(&folder, declared)?;
     let nonce = getrandom::u64().map_err(|error| written(&folder, std::io::Error::other(error)))?;
     let part = folder.join(format!(".{name}.{nonce:016x}.part"));
     let mut file = tokio::fs::OpenOptions::new()
@@ -93,6 +94,14 @@ pub(crate) async fn receive(
         tracing::warn!("cannot remove {}: {error}", part.display());
     }
     copied.map(|name| Received { name, folder })
+}
+
+fn ensure_room(folder: &Path, declared: u64) -> Result<(), UploadError> {
+    let stats = rustix::fs::statvfs(folder).map_err(|error| written(folder, error.into()))?;
+    match declared > stats.f_bavail.saturating_mul(stats.f_frsize) {
+        true => Err(UploadError::NoSpace),
+        false => Ok(()),
+    }
 }
 
 fn claim(part: &Path, folder: &Path, name: &str) -> Result<String, UploadError> {

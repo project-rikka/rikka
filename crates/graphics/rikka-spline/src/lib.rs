@@ -1,3 +1,6 @@
+//! Natural cubic spline interpolation for tone curves and contours.
+
+/// A natural cubic spline through points sorted by `x`, held flat beyond its first and last point.
 #[derive(Clone, Debug)]
 pub struct Spline {
     xs: Vec<f64>,
@@ -6,6 +9,7 @@ pub struct Spline {
 }
 
 impl Spline {
+    /// Builds the spline through `points`, which may come in any order.
     #[must_use]
     pub fn from_points(points: impl IntoIterator<Item = (f64, f64)>) -> Spline {
         let mut points: Vec<(f64, f64)> = points.into_iter().collect();
@@ -14,7 +18,9 @@ impl Spline {
         Spline::new(&xs, &ys)
     }
 
-    pub(crate) fn new(xs: &[f64], ys: &[f64]) -> Spline {
+    /// Builds the spline through `(xs[i], ys[i])`, where `xs` ascends and both slices have equal length.
+    #[must_use]
+    pub fn new(xs: &[f64], ys: &[f64]) -> Spline {
         let count = xs.len();
         let mut second = vec![0.0; count];
         if count > 2 {
@@ -42,6 +48,7 @@ impl Spline {
         }
     }
 
+    /// The curve's value at `x`; the identity when the spline has no points.
     #[must_use]
     pub fn evaluate(&self, x: f64) -> f64 {
         let count = self.xs.len();

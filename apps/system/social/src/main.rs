@@ -15,7 +15,6 @@ mod sharing_view;
 mod social;
 mod start;
 mod strip;
-mod wording;
 
 use rikka_app::WindowShape;
 use rikka_app::prelude::*;

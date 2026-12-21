@@ -6,6 +6,7 @@ use discord_core::{
 };
 use serde::de::DeserializeOwned;
 
+use super::notifications::Notifications;
 use super::reads::Reads;
 use super::{Guild, Outcome, Pending, State};
 use discord_translate as translate;
@@ -41,11 +42,7 @@ impl State {
             .as_deref()
             .map(Preloaded::decode_base64)
             .unwrap_or_default();
-        self.notifications = ready
-            .user_guild_settings
-            .iter()
-            .map(|settings| (settings.guild_id.clone(), settings.clone()))
-            .collect();
+        self.notifications = Notifications::from_settings(&ready.user_guild_settings);
         self.reads = Reads::load(&ready.read_state);
         self.blocked = ready
             .relationships
@@ -241,30 +238,9 @@ impl State {
         let mut roles = Vec::new();
         for guild in &ready.guilds {
             let space = snowflake::id::<SpaceId>(guild.id.as_str());
-            roles.push((space, guild.roles.iter().map(translate::role).collect()));
-            emojis.push((
-                space,
-                guild
-                    .emojis
-                    .iter()
-                    .filter_map(translate::custom_emoji)
-                    .collect(),
-            ));
-            stickers.push((
-                space,
-                guild
-                    .stickers
-                    .iter()
-                    .map(|sticker| {
-                        translate::sticker(
-                            &sticker.id,
-                            &sticker.name,
-                            sticker.format_type,
-                            sticker.description.as_deref(),
-                        )
-                    })
-                    .collect(),
-            ));
+            roles.push((space, translate::roles(&guild.roles)));
+            emojis.push((space, translate::custom_emojis(&guild.emojis)));
+            stickers.push((space, translate::stickers(&guild.stickers)));
         }
         Ready {
             me: translate::user(&ready.user),

@@ -65,7 +65,7 @@ impl Charging {
             .filter_map(|device| {
                 Some(PowerDevice {
                     name: device.name.clone(),
-                    symbol: symbol(device.kind),
+                    symbol: symbols::peripheral(device.kind),
                     charge: device.charge.or_else(|| roughly(device.level))?,
                     charging: device.state == Charge::Charging,
                 })
@@ -95,27 +95,5 @@ fn roughly(level: Level) -> Option<f32> {
         Level::Normal => Some(0.55),
         Level::High => Some(0.8),
         Level::Full => Some(1.0),
-    }
-}
-
-#[must_use]
-pub(crate) fn symbol(kind: DeviceKind) -> MaterialSymbol {
-    match kind {
-        DeviceKind::Mouse => MaterialSymbol::MOUSE,
-        DeviceKind::Keyboard => MaterialSymbol::KEYBOARD,
-        DeviceKind::Touchpad => MaterialSymbol::TOUCH_APP,
-        DeviceKind::Pen => MaterialSymbol::STYLUS,
-        DeviceKind::Tablet => MaterialSymbol::TABLET_MAC,
-        DeviceKind::Phone => MaterialSymbol::SMARTPHONE,
-        DeviceKind::Headset => MaterialSymbol::HEADSET,
-        DeviceKind::Headphones => MaterialSymbol::HEADPHONES,
-        DeviceKind::Speakers => MaterialSymbol::SPEAKER,
-        DeviceKind::GamingInput => MaterialSymbol::SPORTS_ESPORTS,
-        DeviceKind::Wearable => MaterialSymbol::WATCH,
-        DeviceKind::RemoteControl => MaterialSymbol::SETTINGS_REMOTE,
-        DeviceKind::MediaPlayer => MaterialSymbol::MUSIC_NOTE,
-        DeviceKind::Computer => MaterialSymbol::COMPUTER,
-        DeviceKind::Ups => MaterialSymbol::POWER,
-        DeviceKind::Other => MaterialSymbol::DEVICES_OTHER,
     }
 }

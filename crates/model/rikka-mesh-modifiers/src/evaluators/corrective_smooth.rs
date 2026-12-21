@@ -3,8 +3,8 @@ use rikka_polymesh::Polymesh;
 
 use super::vertex_group::Group;
 use crate::kinds::corrective_smooth::{CorrectiveSmooth, RestSource, SmoothType};
-use crate::math::normalize;
 use crate::note::SkipReason;
+use rikka_mesh_edit::math::normalize;
 
 const PARALLEL_EPSILON: f32 = f32::EPSILON * 10.0;
 

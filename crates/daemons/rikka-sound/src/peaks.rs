@@ -1,5 +1,5 @@
 use rikka_sync::Mutex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -23,7 +23,7 @@ impl Peaks {
         level
     }
 
-    pub(crate) fn only(&self, nodes: &[u32]) {
+    pub(crate) fn only(&self, nodes: &HashSet<u32>) {
         self.levels().retain(|node, _| nodes.contains(node));
     }
 

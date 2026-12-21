@@ -8,7 +8,7 @@ use wine_bottles::{Bottle, ProgramOrigin};
 
 use crate::format;
 use crate::run::{self, Invocation};
-use crate::widgets::{labelled, picture, stat};
+use crate::widgets::picture;
 use crate::wine::Wine;
 
 const CARD: f32 = 240.0;

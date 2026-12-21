@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use rikka_types::{CursorShape, Key, Modifiers, Point, PointerButton, Rect, ScrollDelta, Size};
 use rikka_ui::{
-    Action, Arranged, Behavior, Command, Element, Event, EventCtx, Gesture, IntoHandler, Layout,
-    Length, PaintCtx, Quad, ScrollSource, Style, Styled, Tooltip, Widget, palette, theme,
+    Action, Arranged, Behavior, Command, DRAG_SLOP, Element, Event, EventCtx, Gesture, IntoHandler,
+    Layout, Length, PaintCtx, Quad, ScrollSource, Style, Styled, Tooltip, Widget, palette, theme,
 };
 use rustc_hash::FxHashMap;
 
@@ -21,7 +21,6 @@ const MAJOR_EVERY: i32 = 5;
 const SPARSEST_GRID: f32 = 9.0;
 const ZOOM_STEP: f32 = 1.2;
 const NUDGE: f32 = 8.0;
-const DRAG_SLOP: f32 = 3.0;
 const KEY_PAN: f32 = 48.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -447,12 +446,10 @@ impl NodeCanvas {
             Drag::Nodes { from, by, .. }
             | Drag::Frame { from, by, .. }
             | Drag::Resize { from, by, .. } => {
-                let moved = at - *from;
-                let slop = DRAG_SLOP / view.zoom;
-                if *by == Point::ZERO && moved.x.abs() < slop && moved.y.abs() < slop {
+                if *by == Point::ZERO && at.distance(*from) * view.zoom <= DRAG_SLOP {
                     return;
                 }
-                *by = moved;
+                *by = at - *from;
             }
             Drag::Link {
                 pointer, target, ..

@@ -5,7 +5,6 @@ use wine_bottles::{Bottle, Category, DEPENDENCIES};
 use wine_launch::Purpose;
 
 use crate::run::Invocation;
-use crate::widgets::{heading, labelled};
 use crate::wine::Wine;
 
 const CATEGORIES: [Category; 4] = [

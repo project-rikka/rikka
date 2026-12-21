@@ -103,7 +103,8 @@ pub(crate) fn strands(
         .iter()
         .map(|clump| is_rooted(figure, clump, roles))
         .collect();
-    let rides = |index: usize| !rooted[index] && rooted.contains(&true);
+    let any_rooted = rooted.contains(&true);
+    let rides = |index: usize| !rooted[index] && any_rooted;
     for (index, (clump, triangles)) in clumps.iter().zip(&by_clump).enumerate() {
         if rides(index) {
             vertex_map.extend(clump.iter().map(|member| (*member, UNMAPPED, Vec::new())));

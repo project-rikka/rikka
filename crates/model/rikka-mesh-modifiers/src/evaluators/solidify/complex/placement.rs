@@ -1,12 +1,12 @@
 use std::f32::consts::PI;
 
 use glam::{Mat3, Vec3, Vec4};
+use rikka_mesh_edit::math::{angle_vectors, normalize_with_length};
 use rikka_polymesh::Polymesh;
 
-use super::{EdgeGroup, Settings, Topology, normalize_length};
+use super::{EdgeGroup, Settings, Topology};
 use crate::evaluators::vertex_group::Group;
 use crate::kinds::solidify::{BoundaryShape, Solidify, ThicknessMode};
-use crate::math::angle;
 
 const BOUNDARY_FIX_THRESHOLD: f32 = 0.7;
 const MATRIX_EPSILON: f32 = 5.0e-5;
@@ -187,7 +187,8 @@ impl Context<'_> {
             if best_p < EQUAL_PLANES {
                 break;
             }
-            let (merged, _) = normalize_length(planes[best0].truncate() + planes[best1].truncate());
+            let (merged, _) =
+                normalize_with_length(planes[best0].truncate() + planes[best1].truncate());
             let offset = (planes[best0].w + planes[best1].w) * 0.5;
             planes[best0] = merged.extend(offset);
             planes.remove(best1);
@@ -227,7 +228,7 @@ impl Context<'_> {
             let (first, second) = (planes[0].truncate(), planes[1].truncate());
             let q = first.dot(second);
             let mut d = 1.0 - q * q;
-            *move_normal = normalize_length(first.cross(second)).0;
+            *move_normal = normalize_with_length(first.cross(second)).0;
             let (scaled_first, scaled_second) = if d > f32::EPSILON * 10.0 && q < stop_explosion {
                 d = 1.0 / d;
                 (
@@ -296,7 +297,7 @@ impl Context<'_> {
                     topology.coords[topology.vm[mesh.corner_verts[corner] as usize] as usize]
                 };
                 let origin = topology.coords[vert];
-                weight = angle(at(previous) - origin, at(next) - origin);
+                weight = angle_vectors(at(previous) - origin, at(next) - origin);
                 match reversed {
                     true => total_back += weight * offset * offset,
                     false => total += weight * offset * offset,
@@ -407,7 +408,7 @@ impl Context<'_> {
             fix.disabled = match len > 2 {
                 false => true,
                 true => {
-                    let (normalized, length) = normalize_length(move_normal);
+                    let (normalized, length) = normalize_with_length(move_normal);
                     move_normal = normalized;
                     length == 0.0
                 }
@@ -419,13 +420,13 @@ impl Context<'_> {
             let e0 = self.far_vertex(first.old_edge, vert) - origin;
             let e1 = self.far_vertex(last.old_edge, vert) - origin;
             let constraint = match self.solidify.nonmanifold_boundary_mode {
-                BoundaryShape::Flat => normalize_length(e0.cross(e1)).0,
+                BoundaryShape::Flat => normalize_with_length(e0.cross(e1)).0,
                 BoundaryShape::Round | BoundaryShape::None => {
                     let f0 = first.faces[0].map_or(Vec3::ZERO, |side| self.side_normal(side));
                     let f1 = last.faces[0].map_or(Vec3::ZERO, |side| self.side_normal(side));
-                    let n0 = normalize_length(e0.cross(f0)).0;
-                    let n1 = normalize_length(f1.cross(e1)).0;
-                    normalize_length(n0 + n1).0
+                    let n0 = normalize_with_length(e0.cross(f0)).0;
+                    let n1 = normalize_with_length(f1.cross(e1)).0;
+                    normalize_with_length(n0 + n1).0
                 }
             };
             let d = constraint.dot(move_normal);

@@ -1,4 +1,4 @@
-use crate::common::{FFT_LEN_BY_2, Spectrum};
+use crate::common::{FFT_LEN_BY_2, Spectrum, first_max_index};
 use crate::render::RenderBuffer;
 
 const COUNTER_THRESHOLD: usize = 5;
@@ -109,16 +109,6 @@ impl RenderSignalAnalyzer {
             }
         }
     }
-}
-
-fn first_max_index(values: &[f32]) -> usize {
-    let mut best = 0;
-    for (index, value) in values.iter().enumerate() {
-        if *value > values[best] {
-            best = index;
-        }
-    }
-    best
 }
 
 fn max_abs_of(values: &[f32]) -> f32 {

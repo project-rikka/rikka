@@ -5,6 +5,7 @@ use ash::vk;
 use etagere::{AllocId, AtlasAllocator, size2};
 use rikka_sync::Mutex;
 use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 
 use crate::text::curve_store::{CurveSlot, CurveStore, EncodedCurves};
 use crate::text::pending_uploads::PendingUploads;
@@ -493,50 +494,43 @@ impl GlyphAtlas {
         let slice = ctx.staging.stage(staged)?;
         ctx.begin_pass("rikka.glyphs");
         barriers.clear();
-        for (k, lane_pages) in pages.iter_mut().enumerate() {
-            for page in lane_pages {
-                if pending
-                    .iter()
-                    .any(|copy| lane(copy.kind) == k && copy.page == page.id)
-                {
-                    barriers.extend(page.table.image.transition(ImageAccess::TRANSFER_DST));
-                }
-            }
-        }
-        record_barriers(ctx.device, ctx.cmd, barriers);
-
+        regions.clear();
+        let mut targets: SmallVec<[(vk::Image, Range<usize>); 8]> = SmallVec::new();
         for run in pending.chunk_by(|a, b| a.kind == b.kind && a.page == b.page) {
-            regions.clear();
-            for copy in run {
-                regions.push(
-                    vk::BufferImageCopy::default()
-                        .buffer_offset(slice.offset + copy.bytes.start as vk::DeviceSize)
-                        .image_subresource(color_subresource_layers())
-                        .image_offset(vk::Offset3D {
-                            x: copy.origin[0] as i32,
-                            y: copy.origin[1] as i32,
-                            z: 0,
-                        })
-                        .image_extent(vk::Extent3D {
-                            width: copy.extent[0],
-                            height: copy.extent[1],
-                            depth: 1,
-                        }),
-                );
-            }
             let Some(page) = pages[lane(run[0].kind)]
-                .iter()
+                .iter_mut()
                 .find(|page| page.id == run[0].page)
             else {
                 continue;
             };
+            barriers.extend(page.table.image.transition(ImageAccess::TRANSFER_DST));
+            let first = regions.len();
+            regions.extend(run.iter().map(|copy| {
+                vk::BufferImageCopy::default()
+                    .buffer_offset(slice.offset + copy.bytes.start as vk::DeviceSize)
+                    .image_subresource(color_subresource_layers())
+                    .image_offset(vk::Offset3D {
+                        x: copy.origin[0] as i32,
+                        y: copy.origin[1] as i32,
+                        z: 0,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: copy.extent[0],
+                        height: copy.extent[1],
+                        depth: 1,
+                    })
+            }));
+            targets.push((page.table.image.handle(), first..regions.len()));
+        }
+        record_barriers(ctx.device, ctx.cmd, barriers);
+        for (image, copied) in targets {
             unsafe {
                 ctx.device.handle().cmd_copy_buffer_to_image(
                     ctx.cmd,
                     slice.buffer,
-                    page.table.image.handle(),
+                    image,
                     vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    regions,
+                    &regions[copied],
                 );
             }
         }

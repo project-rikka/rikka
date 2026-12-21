@@ -4,7 +4,7 @@ mod pending_changes;
 mod thumbnails;
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -269,18 +269,23 @@ impl Tab {
     }
 
     pub(crate) fn update_entries(&mut self, fresh: Vec<Entry>, services: &Services) -> bool {
+        if fresh.is_empty() {
+            return false;
+        }
+        let mut fresh: HashMap<Location, Entry> = fresh
+            .into_iter()
+            .map(|entry| (entry.location.clone(), entry))
+            .collect();
         let mut changed = false;
-        for mut entry in fresh {
-            let Some(known) = self
-                .entries
-                .iter_mut()
-                .find(|known| known.location == entry.location)
-            else {
+        for known in &mut self.entries {
+            let Some(mut entry) = fresh.remove(&known.location) else {
                 continue;
             };
             entry.hidden = known.hidden;
-            *known = entry;
-            changed = true;
+            if *known != entry {
+                *known = entry;
+                changed = true;
+            }
         }
         if changed {
             self.rebuild(services);

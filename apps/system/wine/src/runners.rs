@@ -5,7 +5,6 @@ use wine_runners::{Origin, Release, Requirement, Runner};
 use wine_runtime::RuntimeId;
 
 use crate::load::loading;
-use crate::widgets::{heading, labelled};
 use crate::wine::{Confirm, Job, JobKey, Wine};
 
 fn requirement_label(requirement: &Requirement) -> Label {

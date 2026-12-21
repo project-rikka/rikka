@@ -40,7 +40,7 @@ impl EditorCanvas {
             Event::PointerLeft | Event::PointerExited => {
                 if state.drag.is_none() {
                     state.thumb = None;
-                    self.sheet.session.mark(|marks| marks.hovered = None);
+                    self.sheet.session.hover(None);
                     ctx.request_paint();
                 }
             }
@@ -397,7 +397,7 @@ impl EditorCanvas {
             _ => None,
         };
         let hovered = hovered.filter(|_| state.settled);
-        self.sheet.session.mark(|marks| marks.hovered = hovered);
+        self.sheet.session.hover(hovered);
     }
 
     fn scrolled(

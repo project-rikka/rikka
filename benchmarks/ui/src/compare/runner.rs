@@ -301,7 +301,7 @@ fn sweep(session: &Session, bounds: Bounds, deadline: Instant) -> Result<usize, 
         };
         session.point(x, top + row * ROW_HEIGHT as i32)?;
         moves += 1;
-        sleep_until(started + HOVER_STEP * moves as u32);
+        sleep_until((started + HOVER_STEP * moves as u32).min(deadline));
     }
     Ok(moves)
 }

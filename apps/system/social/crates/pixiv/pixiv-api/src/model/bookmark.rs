@@ -100,3 +100,14 @@ impl From<WireBookmarkTag> for BookmarkTag {
         }
     }
 }
+
+pub(super) fn set_bookmarked(bookmarked: &mut bool, bookmarks: &mut u64, now: bool) {
+    if *bookmarked == now {
+        return;
+    }
+    *bookmarks = match now {
+        true => *bookmarks + 1,
+        false => bookmarks.saturating_sub(1),
+    };
+    *bookmarked = now;
+}

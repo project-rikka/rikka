@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -71,7 +72,9 @@ impl Drafts {
         let stale = std::fs::read_dir(&folder)
             .map_err(|error| Error::CreateFolder(folder.clone(), error))?;
         for entry in stale.flatten() {
-            remove_file(&entry.path());
+            if is_draft_name(&entry.file_name()) {
+                remove_file(&entry.path());
+            }
         }
         Ok(Drafts { folder })
     }
@@ -83,11 +86,7 @@ impl Drafts {
 
     #[must_use]
     pub(crate) fn contains_draft(&self, path: &Path) -> bool {
-        path.parent() == Some(self.folder.as_path())
-            && path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(DRAFT) && name.ends_with(EXTENSION))
+        path.parent() == Some(self.folder.as_path()) && path.file_name().is_some_and(is_draft_name)
     }
 
     #[must_use]
@@ -100,6 +99,15 @@ impl Drafts {
             }
         }
     }
+}
+
+fn is_draft_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(DRAFT))
+        .and_then(|name| name.strip_suffix(EXTENSION)?.strip_suffix('.'))
+        .is_some_and(|serial| {
+            !serial.is_empty() && serial.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 pub(crate) fn remove_file(path: &Path) {

@@ -165,7 +165,7 @@ fn drag_start(entry: &Entry, movable: &HashSet<ShareId>, theme: &Theme) -> Optio
 }
 
 fn cell(entry: &Entry, logos: &HashMap<String, Logo>) -> Element {
-    let logo = entry.domain().and_then(|domain| logos.get(&domain));
+    let logo = entry.domain().and_then(|domain| logos.get(domain));
     let mut cell = rows::cell(&entry.title, subtitle(entry), tint(entry.item_type)).logo(logo);
 
     if entry.pinned {

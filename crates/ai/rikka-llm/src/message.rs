@@ -68,14 +68,7 @@ impl Message {
 
     #[must_use]
     pub fn text(&self) -> String {
-        let mut text = String::new();
-        for block in self.content.iter().filter_map(Content::as_text) {
-            if !text.is_empty() {
-                text.push('\n');
-            }
-            text.push_str(block);
-        }
-        text
+        Content::joined_text(&self.content)
     }
 
     pub fn tool_calls(&self) -> impl Iterator<Item = &ToolUse> {

@@ -9,7 +9,6 @@ use rikka_widgets::{column, row};
 use crate::editors::{memory_editor, window_editor};
 use crate::launcher::Launcher;
 use crate::preferences::Preferences;
-use crate::widgets::{heading, labelled};
 
 pub(crate) struct SettingsPage {
     jvm: TextDocument,

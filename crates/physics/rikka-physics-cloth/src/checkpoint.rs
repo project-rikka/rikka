@@ -29,7 +29,7 @@ struct Captured {
     contacts: Vec<u8>,
     shown: Vec<Mat4>,
     motion: Motion,
-    posture: Option<Posture>,
+    posture: Option<Arc<Posture>>,
     grabbing: GrabState,
 }
 

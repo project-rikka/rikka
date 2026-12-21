@@ -59,6 +59,7 @@ pub struct Vaults {
     vaults: Vec<Vault>,
     listed: HashMap<ShareId, Listing>,
     folders: HashMap<ShareId, FolderTree>,
+    places: Vec<(Location, String)>,
     ordered: Vec<Indexed>,
     shown: Arc<Vec<Arc<Entry>>>,
     counts: HashMap<ShareId, usize>,
@@ -197,6 +198,37 @@ impl Vaults {
     }
 
     #[must_use]
+    pub fn place(&self, at: &Location) -> String {
+        let vault = self
+            .vault(&at.share)
+            .map(|vault| vault.name.clone())
+            .unwrap_or_default();
+        std::iter::once(vault)
+            .chain(self.path(at).into_iter().map(|folder| folder.name.clone()))
+            .collect::<Vec<_>>()
+            .join(" › ")
+    }
+
+    #[must_use]
+    pub fn places(&self) -> &[(Location, String)] {
+        &self.places
+    }
+
+    fn rebuild_places(&mut self) {
+        let mut places = Vec::new();
+        for vault in self.vaults.iter().filter(|vault| vault.writable) {
+            places.push((Location::vault(vault.share.clone()), vault.name.clone()));
+            if let Some(tree) = self.folders.get(&vault.share) {
+                for (_, folder) in tree.walk() {
+                    let at = folder.location();
+                    places.push((at.clone(), self.place(&at)));
+                }
+            }
+        }
+        self.places = places;
+    }
+
+    #[must_use]
     pub fn exists(&self, at: &Location) -> bool {
         self.vault(&at.share).is_some()
             && at.folder.as_ref().is_none_or(|folder| {
@@ -247,6 +279,7 @@ impl Vaults {
         self.listed.retain(|share, _| known(share));
         self.folders.retain(|share, _| known(share));
         self.vaults = vaults;
+        self.rebuild_places();
         self.keep_chosen();
         self.gathered();
     }
@@ -259,6 +292,7 @@ impl Vaults {
 
     pub fn set_folders(&mut self, share: &ShareId, folders: Vec<Folder>) {
         self.folders.insert(share.clone(), FolderTree::new(folders));
+        self.rebuild_places();
         self.keep_chosen();
         self.settle();
     }
@@ -288,6 +322,7 @@ impl Vaults {
                 listing.remove(id);
             }
         }
+        self.rebuild_places();
         self.keep_chosen();
         self.gathered();
     }
@@ -297,11 +332,13 @@ impl Vaults {
             .entry(folder.share.clone())
             .or_default()
             .insert(folder);
+        self.rebuild_places();
     }
 
     pub fn rename_folder(&mut self, at: &Location, name: &str) {
         if let (Some(tree), Some(folder)) = (self.folders.get_mut(&at.share), at.folder.as_ref()) {
             tree.rename(folder, name);
+            self.rebuild_places();
         }
     }
 

@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use desk_layout::visualizer::{self, Backing, Channels, Direction, Origin, Paint, Style, Swatch};
 use desk_layout::{Content, Visualizer};
+use rikka_format::percent;
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, text,
@@ -12,7 +13,6 @@ use rikka_widgets::{
     ButtonVariant, ControlSize, button, collapsible, color_well, column, field, icon, row, row_of,
     segmented, slider,
 };
-use shell_feeds::percent;
 
 use crate::widgets::kit::{dial, section};
 use crate::widgets::options::{Change, Restyle, edited, toggle};

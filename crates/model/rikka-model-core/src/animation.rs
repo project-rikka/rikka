@@ -362,17 +362,15 @@ struct Span {
     factor: f32,
 }
 
-fn ascending(times: &[f32], what: &str) -> Result<()> {
+pub(crate) fn ascending(times: &[f32], what: &str) -> Result<()> {
     if times.iter().any(|time| !time.is_finite()) {
         return Err(Error::Invalid(format!(
-            "{what} has a keyframe time that is not finite"
+            "{what} has a time that is not finite"
         )));
     }
     match times.windows(2).all(|pair| pair[0] <= pair[1]) {
         true => Ok(()),
-        false => Err(Error::Invalid(format!(
-            "{what} has decreasing keyframe times"
-        ))),
+        false => Err(Error::Invalid(format!("{what} has decreasing times"))),
     }
 }
 fn span(times: &[f32], time: f32) -> Option<Span> {

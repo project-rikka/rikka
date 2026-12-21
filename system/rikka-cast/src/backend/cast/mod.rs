@@ -365,7 +365,7 @@ fn resolve_source(screen: &mut Screen, source: &CastSource) -> Result<(Source, P
                 false => output.description.clone(),
             };
             Ok((
-                Source::Output(output.name.clone()),
+                source.capture_source(),
                 Placement {
                     position: Some((output.x, output.y)),
                     size: (output.logical_width as i32, output.logical_height as i32),
@@ -384,7 +384,7 @@ fn resolve_source(screen: &mut Screen, source: &CastSource) -> Result<(Source, P
                 false => window.title.clone(),
             };
             Ok((
-                Source::Window(window.identifier.clone()),
+                source.capture_source(),
                 Placement {
                     position: None,
                     size: (0, 0),

@@ -12,6 +12,7 @@ mod sheet;
 mod shelves;
 mod vaults;
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
@@ -136,7 +137,7 @@ impl Pass {
 
     pub(crate) fn logo_of(&self, share: &ShareId, id: &ItemId) -> Option<&Logo> {
         let domain = self.vaults.entry(share, id)?.domain()?;
-        self.logos.get(&domain)
+        self.logos.get(domain)
     }
 
     pub(crate) fn showing(&mut self, visible: Range<usize>) {
@@ -320,25 +321,22 @@ impl Pass {
         }
     }
 
-    pub(crate) fn spots(&self) -> Vec<(Location, String)> {
-        let filing = self.folder_access().allowed;
-        let mut spots = Vec::new();
-        for vault in self.vaults.vaults().iter().filter(|vault| vault.writable) {
-            let at = Location::vault(vault.share.clone());
-            spots.push((at, vault.name.clone()));
-            let Some(tree) = self.vaults.folders(&vault.share).filter(|_| filing) else {
-                continue;
-            };
-            for (_, folder) in tree.walk() {
-                let at = folder.location();
-                spots.push((at.clone(), sheet::place(&self.vaults, &at)));
-            }
+    pub(crate) fn spots(&self) -> Cow<'_, [(Location, String)]> {
+        let places = self.vaults.places();
+        match self.folder_access().allowed {
+            true => Cow::Borrowed(places),
+            false => Cow::Owned(
+                places
+                    .iter()
+                    .filter(|(at, _)| at.is_vault())
+                    .cloned()
+                    .collect(),
+            ),
         }
-        spots
     }
 
     pub(crate) fn file_in(&mut self, at: usize) {
-        let Some((spot, _)) = self.spots().into_iter().nth(at) else {
+        let Some(spot) = self.spots().get(at).map(|(spot, _)| spot.clone()) else {
             return;
         };
         let Some(editor) = self.editor.as_mut() else {
@@ -500,7 +498,7 @@ fn content(vault: &Pass) -> Element {
     if let Some(editor) = vault.editor() {
         let spots = match editor.is_new() {
             true => vault.spots(),
-            false => Vec::new(),
+            false => Cow::Borrowed(&[][..]),
         };
         return editor::view(editor, &spots).build();
     }

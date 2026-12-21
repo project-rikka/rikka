@@ -16,10 +16,3 @@ pub(crate) fn discard(folder: &Path) {
         tracing::debug!("keeping {} for now: {error}", folder.display());
     }
 }
-
-pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
-        Ok(value) => value,
-        Err(error) => std::panic::resume_unwind(error.into_panic()),
-    }
-}

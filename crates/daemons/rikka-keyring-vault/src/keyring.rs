@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use hkdf::Hkdf;
 use rikka_fs::Replace;
+use rikka_types::framed;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
@@ -16,7 +17,7 @@ use crate::format::{
 use crate::item::{Attributes, Item, NewItem, Secret, Stored};
 use crate::kdf::{PasswordKdf, SALT_BYTES};
 use crate::locked::{KEY_BYTES, KeyPage, KeyRole};
-use crate::seal::{NONCE_BYTES, Sealed, framed};
+use crate::seal::{NONCE_BYTES, Sealed};
 
 const ID_BYTES: usize = 16;
 const FIRST_ITEM: u64 = 1;

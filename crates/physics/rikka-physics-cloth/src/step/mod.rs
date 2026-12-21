@@ -178,7 +178,7 @@ impl Cloth {
         let effort = self.settings.effort;
         for (&id, figure) in &mut self.figures {
             if let Some(posture) = inputs.posture(id) {
-                figure.posture = Some(posture.clone());
+                figure.posture = Some(Arc::clone(posture));
             }
             let Some(posture) = &figure.posture else {
                 continue;
@@ -280,7 +280,7 @@ impl Cloth {
                     round.push(inertia_context(figure, &from, &to, Some(warming)));
                     std::mem::swap(&mut from, &mut to);
                 }
-                figure.motion.joints = Some(current.clone());
+                figure.motion.joints = None;
             }
             let previous = figure
                 .motion

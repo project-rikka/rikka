@@ -43,12 +43,7 @@ impl Error {
 
     #[must_use]
     pub fn from_status(status: u16, message: String) -> Error {
-        match status {
-            401 | 403 => Error::Refused(message),
-            404 => Error::Missing(message),
-            429 | 500..600 => Error::Unreachable(message),
-            _ => Error::Unreadable(message),
-        }
+        rikka_innertube::Error::from_status(status, message).into()
     }
 }
 

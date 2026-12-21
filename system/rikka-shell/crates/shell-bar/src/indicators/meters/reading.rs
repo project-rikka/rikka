@@ -1,7 +1,7 @@
+use rikka_format::percent;
 use rikka_sysmon::Vitals;
 use rikka_types::Color;
 use rikka_ui::palette;
-use shell_feeds::percent;
 use shell_feeds::vitals::{brief_rate, celsius, heat};
 
 use crate::indicators::meters::Meter;

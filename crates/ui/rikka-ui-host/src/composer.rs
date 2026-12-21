@@ -159,23 +159,15 @@ where
             composed,
             ..
         } = self;
-        resources.show(composed.values().map(|entry| &entry.ui));
-        if !resources.wants_commit() {
+        let Some(frame) = resources.commit_shown(
+            composed.values().map(|entry| &entry.ui),
+            &renderer.uploads(),
+        ) else {
             return;
-        }
-        let frame = resources.commit(&renderer.uploads());
+        };
         for entry in composed.values_mut() {
-            entry
-                .ui
-                .images_arrived(&frame.settled, !frame.updated.is_empty() || frame.repainted);
-            for texture in &frame.updated {
-                entry.scene.notify_texture_updated(*texture);
-            }
-            for (key, pulse) in &frame.pulsed {
-                if entry.ui.shows_image(key) {
-                    Pulse::join(&mut entry.pulses, pulse.clone());
-                }
-            }
+            frame.deliver(&mut entry.ui, &mut entry.scene);
+            frame.join_pulses(&entry.ui, &mut entry.pulses);
         }
     }
 }

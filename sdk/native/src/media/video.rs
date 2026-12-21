@@ -138,10 +138,15 @@ impl Video {
     }
 
     pub(crate) fn set_settings(&self, change: impl FnOnce(&mut Settings)) {
-        let mut settings = self.current_settings();
+        let before = self.current_settings();
+        let mut settings = before;
         change(&mut settings);
-        self.movie.set_volume(settings.volume);
-        self.movie.set_looping(settings.looping);
+        if settings.volume != before.volume {
+            self.movie.set_volume(settings.volume);
+        }
+        if settings.looping != before.looping {
+            self.movie.set_looping(settings.looping);
+        }
     }
 
     fn current_settings(&self) -> Settings {

@@ -418,6 +418,20 @@ impl Surface for Twitter {
             .collect()
     }
 
+    fn unread_threads(&self) -> u32 {
+        self.joined.read();
+        self.links
+            .iter()
+            .filter(|linked| *linked.mail.phase() == Phase::Ready)
+            .flat_map(|linked| &linked.mail.snapshot().conversations)
+            .filter(|conversation| {
+                conversation.unread > 0
+                    && !conversation.muted
+                    && conversation.thread.messages().last().is_some()
+            })
+            .count() as u32
+    }
+
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
         self.alerts.iter().cloned().collect()

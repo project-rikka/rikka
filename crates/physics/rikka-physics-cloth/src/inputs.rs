@@ -10,7 +10,7 @@ use crate::figure::FigureId;
 #[must_use]
 #[derive(Clone, Debug)]
 pub struct Inputs {
-    pub(crate) figures: Vec<(FigureId, Posture)>,
+    pub(crate) figures: Vec<(FigureId, Arc<Posture>)>,
     pub(crate) wind: Wind,
     pub(crate) reactions: Vec<(FigureId, NodeId, ComputeBuffer)>,
     pub(crate) grabs: Vec<(FigureId, Grab)>,
@@ -36,11 +36,11 @@ impl Inputs {
         self.figures.retain(|(id, _)| *id != figure);
         self.figures.push((
             figure,
-            Posture {
+            Arc::new(Posture {
                 model: Arc::clone(instance.model()),
                 transform: instance.transform(),
                 worlds: instance.worlds().to_vec(),
-            },
+            }),
         ));
         self
     }
@@ -64,7 +64,7 @@ impl Inputs {
         self
     }
 
-    pub(crate) fn posture(&self, figure: FigureId) -> Option<&Posture> {
+    pub(crate) fn posture(&self, figure: FigureId) -> Option<&Arc<Posture>> {
         self.figures
             .iter()
             .find(|(id, _)| *id == figure)

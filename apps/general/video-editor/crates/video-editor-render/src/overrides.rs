@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use video_editor_project::{Appearance, ClipId, EffectSlot, Graphic};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
-    appearances: BTreeMap<ClipId, Appearance>,
-    effects: BTreeMap<ClipId, Vec<EffectSlot>>,
+    appearances: Arc<BTreeMap<ClipId, Appearance>>,
+    effects: Arc<BTreeMap<ClipId, Vec<EffectSlot>>>,
     drawing: Option<Graphic>,
 }
 
@@ -14,7 +15,7 @@ impl Overrides {
         if self.appearances.get(&clip) == Some(&appearance) {
             return false;
         }
-        self.appearances.insert(clip, appearance);
+        Arc::make_mut(&mut self.appearances).insert(clip, appearance);
         true
     }
 
@@ -22,7 +23,7 @@ impl Overrides {
         if self.effects.get(&clip) == Some(&effects) {
             return false;
         }
-        self.effects.insert(clip, effects);
+        Arc::make_mut(&mut self.effects).insert(clip, effects);
         true
     }
 
@@ -31,8 +32,8 @@ impl Overrides {
     }
 
     pub fn clear(&mut self) {
-        self.appearances.clear();
-        self.effects.clear();
+        self.appearances = Arc::default();
+        self.effects = Arc::default();
         self.drawing = None;
     }
 

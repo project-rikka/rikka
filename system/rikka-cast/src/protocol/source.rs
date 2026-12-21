@@ -1,3 +1,4 @@
+use rikka_capture::Source;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -25,6 +26,13 @@ impl CastSource {
         CastSource {
             kind: SourceKind::Window,
             id: id.into(),
+        }
+    }
+
+    pub(crate) fn capture_source(&self) -> Source {
+        match self.kind {
+            SourceKind::Monitor => Source::Output(self.id.clone()),
+            SourceKind::Window => Source::Window(self.id.clone()),
         }
     }
 }

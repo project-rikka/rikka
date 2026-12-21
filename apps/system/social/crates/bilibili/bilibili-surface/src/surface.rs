@@ -290,6 +290,18 @@ impl Surface for Bili {
             .collect()
     }
 
+    fn unread_threads(&self) -> u32 {
+        self.shown.read();
+        self.joined.read();
+        self.links
+            .iter()
+            .flat_map(|linked| linked.conversations.iter())
+            .filter(|conversation| {
+                conversation.is_user() && conversation.unread > 0 && !conversation.muted
+            })
+            .count() as u32
+    }
+
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
         self.alerts.iter().cloned().collect()

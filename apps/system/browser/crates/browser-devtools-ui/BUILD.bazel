@@ -8,6 +8,7 @@ rikka_library(
     ],
     deps = [
         "//apps/system/browser/crates/browser-devtools",
+        "//apps/system/browser/crates/browser-pages",
         "//crates/desktop/rikka-dialog",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-fs",

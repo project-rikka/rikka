@@ -7,6 +7,7 @@ use crate::avutil::{self, AVDictionary};
 use crate::error::{Error, Result, check};
 use crate::interrupt::Interrupt;
 use crate::io::{ByteSource, CustomIo};
+use crate::packet::Packet;
 use crate::path::c_path;
 
 const ARRIVING_PROBE_PACKETS: core::ffi::c_int = 1;
@@ -101,6 +102,16 @@ impl InputContext {
 
     pub fn as_ptr(&self) -> *mut AVFormatContext {
         self.ctx
+    }
+
+    /// Reads the next packet of any stream into `packet`, returning `false` at the end of the input.
+    pub fn read_packet(&mut self, packet: &mut Packet) -> Result<bool> {
+        let result = unsafe { avformat::av_read_frame(self.ctx, packet.as_mut_ptr()) };
+        if result == avutil::AVERROR_EOF {
+            return Ok(false);
+        }
+        check("av_read_frame", result)?;
+        Ok(true)
     }
 }
 

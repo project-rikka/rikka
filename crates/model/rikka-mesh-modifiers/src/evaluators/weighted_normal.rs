@@ -5,7 +5,7 @@ use glam::Vec3;
 use rikka_polymesh::{Domain, Polymesh};
 
 use crate::kinds::weighted_normal::{WeightedNormal, WeightedNormalMode};
-use crate::math::normalize;
+use rikka_mesh_edit::math::{angle_normalized, normalize};
 
 pub(crate) const FACE_STRENGTH: &str = "__mod_weightednormals_faceweight";
 const FACE_STRENGTH_WEAK: i32 = -16384;
@@ -95,18 +95,6 @@ fn face_area(mesh: &Polymesh, face: usize) -> f32 {
         previous = current;
     }
     sum.length() * 0.5
-}
-
-fn angle_normalized(a: Vec3, b: Vec3) -> f32 {
-    let safe_asin = |x: f32| match x {
-        x if x <= -1.0 => -PI / 2.0,
-        x if x >= 1.0 => PI / 2.0,
-        x => x.asin(),
-    };
-    match a.dot(b) >= 0.0 {
-        true => 2.0 * safe_asin((a - b).length() / 2.0),
-        false => PI - 2.0 * safe_asin((a + b).length() / 2.0),
-    }
 }
 
 fn face_angles(mesh: &Polymesh, face: usize, angles: &mut Vec<f32>) {

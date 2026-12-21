@@ -7,7 +7,6 @@ use std::time::Duration;
 use browser_pages::{TabActivity, discardable_tabs, is_exempt, is_pressed, web_host};
 use browser_store::Timestamp;
 use rikka_app::prelude::*;
-use rikka_web::Session;
 
 use crate::page::Page;
 use crate::shell::Shell;
@@ -51,7 +50,7 @@ impl Shell {
     }
 
     pub(crate) fn discard(&mut self, tab: TabId) {
-        let Some(view) = self.discardable_view(tab) else {
+        let Some(view) = self.view_of(tab) else {
             return;
         };
         let state = view.state();
@@ -65,47 +64,35 @@ impl Shell {
         self.changed();
     }
 
-    fn discardable_view(&self, tab: TabId) -> Option<Session> {
-        let activity = self.activity(tab)?;
-        let idle = Duration::ZERO;
-        if !activity.is_discardable(Timestamp::now(), idle) {
-            return None;
-        }
-        self.view_of(tab)
-    }
-
     fn activities(&self) -> Vec<TabActivity> {
-        let tabs = self
-            .model()
-            .window(self.id())
-            .map(|layout| layout.tabs())
-            .unwrap_or_default();
-        tabs.into_iter()
-            .filter_map(|tab| self.activity(tab))
-            .collect()
-    }
-
-    fn activity(&self, tab: TabId) -> Option<TabActivity> {
         let model = self.model();
-        let layout = model.window(self.id())?;
-        let tab_entry = model.tab(tab)?;
-        let live = tab_entry.page().live();
-        let seen = layout.active() == Some(tab)
-            || model
-                .shown_split(self.id())
-                .is_some_and(|group| group.holds(tab))
-            || self.peek.holds(tab);
+        let Some(layout) = model.window(self.id()) else {
+            return Vec::new();
+        };
         let never = self.browser().preferences().never_discarded();
-        Some(TabActivity {
-            tab,
-            live: live.is_some() && tab_entry.internal.is_none(),
-            seen,
-            last_active: tab_entry.last_active,
-            playing: *tab_entry.meta.sound == Sound::Playing,
-            capturing: *tab_entry.meta.capture != Capturing::default(),
-            asking: self.awaits_user(tab),
-            exempt: is_exempt(web_host(&tab_entry.meta.url).as_deref(), &never),
-        })
+        let split = model.shown_split(self.id());
+        let active = layout.active();
+        layout
+            .tabs()
+            .into_iter()
+            .filter_map(|tab| {
+                let tab_entry = model.tab(tab)?;
+                let live = tab_entry.page().live();
+                let seen = active == Some(tab)
+                    || split.is_some_and(|group| group.holds(tab))
+                    || self.peek.holds(tab);
+                Some(TabActivity {
+                    tab,
+                    live: live.is_some() && tab_entry.internal.is_none(),
+                    seen,
+                    last_active: tab_entry.last_active,
+                    playing: *tab_entry.meta.sound == Sound::Playing,
+                    capturing: *tab_entry.meta.capture != Capturing::default(),
+                    asking: self.awaits_user(tab),
+                    exempt: is_exempt(web_host(&tab_entry.meta.url).as_deref(), &never),
+                })
+            })
+            .collect()
     }
 
     fn awaits_user(&self, tab: TabId) -> bool {

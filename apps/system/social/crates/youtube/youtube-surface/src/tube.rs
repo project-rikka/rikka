@@ -773,7 +773,8 @@ impl Tube {
         self.ratings.insert(video.clone(), rating);
         let youtube = self.youtube.clone();
         let id = video.clone();
-        spawn(
+        spawn_keyed(
+            ("youtube-rate", video.clone()),
             async move { youtube.rate(&id, rating).await },
             move |tube: &mut Tube, rated: youtube_api::Result<()>| {
                 if let Err(error) = rated {
@@ -807,7 +808,8 @@ impl Tube {
         self.here_mut().feeds.forget(&FeedKey::Subscriptions);
         let youtube = self.youtube.clone();
         let id = channel.clone();
-        spawn(
+        spawn_keyed(
+            ("youtube-subscribe", channel.clone()),
             async move { youtube.subscribe(&id, subscribed).await },
             move |tube: &mut Tube, done: youtube_api::Result<()>| {
                 if let Err(error) = done {

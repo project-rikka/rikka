@@ -15,7 +15,6 @@ pub(crate) mod passes;
 mod place;
 pub(crate) mod resizing;
 mod sharpen;
-mod spline;
 mod stamp;
 mod stylize;
 mod tone;
@@ -48,7 +47,6 @@ pub use matte::{ChannelShift, DropShadow, Outline};
 pub use noise::{AddNoise, Distribution, ReduceNoise};
 pub use place::Place;
 pub use sharpen::{Clarity, HighPass, Removal, SmartSharpen, UnsharpMask};
-pub use spline::Spline;
 pub use stamp::Stamp;
 pub use stylize::{
     Dither, Dithering, Emboss, FindEdges, Glow, Mosaic, OilPaint, ShadowsHighlights, Vignette,

@@ -21,14 +21,24 @@ export interface LiveRelease {
   readonly checksum: ReleaseFile;
 }
 
-function componentVersion(id: string): string {
+interface Component {
+  readonly where: string;
+  readonly entry: Readonly<Record<string, unknown>>;
+  readonly version: string;
+}
+
+function component(id: string): Component {
   const components = object(
     readWorkspaceJson(RELEASE)["components"],
     `${RELEASE} components`,
   );
   const where = `${RELEASE} components.${id}`;
-  const component = object(components[id], where);
-  return string(component["version"], `${where}.version`);
+  const entry = object(components[id], where);
+  return {
+    where,
+    entry,
+    version: string(entry["version"], `${where}.version`),
+  };
 }
 
 function releaseFile(version: string, name: string): ReleaseFile {
@@ -39,18 +49,16 @@ function releaseFile(version: string, name: string): ReleaseFile {
 }
 
 export function componentRelease(id: string): ComponentRelease {
-  const version = componentVersion(id);
+  const { where, entry, version } = component(id);
+  const archive = string(entry["windows"], `${where}.windows`);
   return {
     version,
-    windowsDownload: releaseFile(
-      version,
-      `rikka-${id}-${version}-windows-x86_64.zip`,
-    ).url,
+    windowsDownload: releaseFile(version, archive).url,
   };
 }
 
 export function liveRelease(): LiveRelease {
-  const version = componentVersion(LIVE_COMPONENT);
+  const { version } = component(LIVE_COMPONENT);
   const image = `rikkaos-${version}-x86_64.iso`;
   return {
     version,

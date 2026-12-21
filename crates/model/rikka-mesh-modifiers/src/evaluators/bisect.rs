@@ -1,4 +1,5 @@
 use glam::Vec3;
+use rikka_mesh_edit::math::normalize_with_length;
 use rikka_mesh_edit::{EdgeId, EditMesh, FaceId, LoopId, VertId};
 use rikka_polymesh::Polymesh;
 
@@ -238,7 +239,8 @@ fn bisect_face(
             }
         }
     }
-    let (sort_direction, length) = normalize_length(mesh.face_normal(face).cross(plane.normal));
+    let (sort_direction, length) =
+        normalize_with_length(mesh.face_normal(face).cross(plane.normal));
     if length == 0.0 {
         return Ok(());
     }
@@ -289,15 +291,4 @@ fn bisect_face(
         }
     }
     Ok(())
-}
-
-fn normalize_length(vector: Vec3) -> (Vec3, f32) {
-    let squared = vector.dot(vector);
-    match squared > 1.0e-35 {
-        true => {
-            let length = squared.sqrt();
-            (vector * (1.0 / length), length)
-        }
-        false => (Vec3::ZERO, 0.0),
-    }
 }

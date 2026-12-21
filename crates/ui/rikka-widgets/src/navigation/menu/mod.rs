@@ -159,7 +159,7 @@ impl MenuItem {
     pub fn step(mut self, step: f32) -> Self {
         debug_assert!(self.slider.is_some(), "step applies to a menu slider");
         if let Some(slider) = &mut self.slider {
-            slider.step = Some(step);
+            slider.scale.set_step(step);
         }
         self
     }

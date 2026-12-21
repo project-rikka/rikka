@@ -1,5 +1,6 @@
 use std::hash::Hash;
 
+use rikka_format::percent;
 use rikka_mpris::Player;
 use rikka_ui::{
     Align, Axis, Counting, Element, Length, MaterialSymbol, Styled, TextStyled, View, palette,
@@ -7,7 +8,7 @@ use rikka_ui::{
 };
 use rikka_widgets::{container, icon};
 use shell_feeds::osd::{Gauge, Readout, Transport};
-use shell_feeds::{percent, symbols};
+use shell_feeds::symbols;
 
 use crate::axis;
 use crate::glide::{glide, grows};

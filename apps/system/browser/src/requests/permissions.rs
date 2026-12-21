@@ -85,7 +85,6 @@ impl Shell {
                 if let Asking::Content(content) = &request {
                     content.notify_shown();
                 }
-                let site = requester.host();
                 self.browser()
                     .page_services()
                     .requests_mut()
@@ -95,7 +94,6 @@ impl Shell {
                         request,
                         asks,
                         requester,
-                        site,
                     });
             }
         }
@@ -198,7 +196,7 @@ fn asked_label(prompting: &PermissionPrompt) -> Label {
         Some(PermissionKind::MediaKeySystemAccess) => tr!("browser.permission.protected-media"),
         Some(PermissionKind::StorageAccess) => tr!(
             "browser.permission.storage-access",
-            site = &Requester::origin(prompting.requester.origin.clone()).host()
+            site = &prompting.requester.host()
         ),
         _ => tr!("browser.permission.other"),
     }
@@ -218,10 +216,7 @@ fn asked_symbol(prompting: &PermissionPrompt) -> MaterialSymbol {
 
 pub(crate) fn prompt(tab_requests: &TabRequests, tab: TabId) -> Option<Element> {
     let prompting = tab_requests.prompts.front()?;
-    let site = match &prompting.requester.top_site {
-        Some(top) => Requester::origin(top.clone()).host(),
-        None => prompting.site.clone(),
-    };
+    let site = prompting.requester.host_for_display();
     let card = container(
         column! {
             row! {

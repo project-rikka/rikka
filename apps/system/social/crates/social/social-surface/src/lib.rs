@@ -1,8 +1,10 @@
 pub mod downloads;
+pub mod lines;
 mod navigation;
 mod opener;
 pub mod pictures;
 mod provider;
+pub mod rail;
 mod rich;
 mod shelf;
 mod surface;

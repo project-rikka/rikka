@@ -14,7 +14,8 @@ use crate::kinds::{kind_label, kind_symbol};
 use crate::launcher::{Launcher, Page};
 use crate::load::{Load, loading, loading_with};
 use crate::pictures;
-use crate::widgets::{icon_button, labelled, stat};
+use crate::widgets::icon_button;
+use rikka_format::format_count;
 
 const ICON: f32 = 96.0;
 const GALLERY: f32 = 300.0;
@@ -211,8 +212,8 @@ fn header(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Element
             text(project.description.clone()).label().muted().fill_width();
             row! {
                 kind.map(|kind| badge(kind_label(kind)).tint(palette().accent));
-                stat(MaterialSymbol::DOWNLOAD, format::count(project.downloads));
-                stat(MaterialSymbol::FAVORITE, format::count(project.followers));
+                stat(MaterialSymbol::DOWNLOAD, format_count(project.downloads));
+                stat(MaterialSymbol::FAVORITE, format_count(project.followers));
                 format::iso_ago(&project.updated).map(|updated| stat(MaterialSymbol::UPDATE, updated));
                 (!authors.is_empty()).then(|| stat(MaterialSymbol::GROUP, authors.clone()));
             }
@@ -242,9 +243,7 @@ fn header(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Element
     .any()
 }
 
-fn version_row(launcher: &Launcher, project: &Project, version: &Version) -> Element {
-    let installed = launcher.installed_projects();
-    let state = install_state(launcher, &installed, &project.id);
+fn version_row(project: &Project, state: InstallState, version: &Version) -> Element {
     let date = format::iso_ago(&version.date_published)
         .map(|date| date.to_string())
         .unwrap_or_default();
@@ -264,7 +263,7 @@ fn version_row(launcher: &Launcher, project: &Project, version: &Version) -> Ele
         .gap(Space::HAIR)
         .grow(1.0)
         .min_width(0.0);
-        stat(MaterialSymbol::DOWNLOAD, format::count(version.downloads));
+        stat(MaterialSymbol::DOWNLOAD, format_count(version.downloads));
         match (state, content_kind(project.project_type)) {
             (InstallState::Available | InstallState::NoTarget, Some(kind)) => staged_install_button(
                 state,
@@ -300,15 +299,19 @@ fn section(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Elemen
                         .muted()
                         .any(),
                 ),
-                false => (
-                    "list",
-                    card(
-                        column_of(versions.iter().map(|version| version_row(launcher, project, version)))
-                            .gap(Space::HAIR)
-                            .fill_width(),
+                false => {
+                    let installed = launcher.installed_projects();
+                    let state = install_state(launcher, &installed, &project.id);
+                    (
+                        "list",
+                        card(
+                            column_of(versions.iter().map(|version| version_row(project, state, version)))
+                                .gap(Space::HAIR)
+                                .fill_width(),
+                        )
+                        .any(),
                     )
-                    .any(),
-                ),
+                }
             }
         }),
         Section::Gallery => match project.gallery.is_empty() {

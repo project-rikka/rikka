@@ -16,6 +16,7 @@ mod pictures;
 mod preferences;
 mod release;
 mod runs;
+mod saving;
 mod services;
 mod settings;
 mod sidebar;

@@ -37,6 +37,9 @@ pub enum Error {
     Picture(#[from] rikka_image::Error),
 
     #[error(transparent)]
+    Sound(#[from] rikka_audio_decode::Error),
+
+    #[error(transparent)]
     Gpu(#[from] rikka_gpu::Error),
 
     #[cfg(unix)]
@@ -48,19 +51,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl From<rikka_ffmpeg::Error> for Error {
     fn from(error: rikka_ffmpeg::Error) -> Self {
-        match error {
-            rikka_ffmpeg::Error::Av {
-                context,
-                code,
-                message,
-            } => Error::Av {
-                context,
-                code,
-                message,
-            },
-            rikka_ffmpeg::Error::Unsupported(message) => Error::Unsupported(message),
-            rikka_ffmpeg::Error::Unavailable(message) => Error::Unavailable(message),
-        }
+        rikka_video_core::Error::from(error).into()
     }
 }
 

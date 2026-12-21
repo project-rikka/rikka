@@ -100,6 +100,13 @@ impl Session {
         self.0.marks.borrow().clone()
     }
 
+    pub(crate) fn hover(&self, hovered: Option<Hovered>) {
+        if self.0.marks.borrow().hovered == hovered {
+            return;
+        }
+        self.mark(|marks| marks.hovered = hovered);
+    }
+
     pub(crate) fn mark(&self, change: impl FnOnce(&mut Marks)) {
         let mut marks = self.0.marks.borrow().clone();
         change(&mut marks);

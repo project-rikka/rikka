@@ -3,22 +3,17 @@ use std::rc::Rc;
 use pixiv_account::SavedAccount;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
+use social_surface::rail::{Look, Row};
 
 use crate::hub::Pixiv;
 use crate::nav::Destination;
 use crate::{brand, pictures};
 
-const WIDE: f32 = 232.0;
-const COMPACT: f32 = 76.0;
-const ITEM: f32 = 48.0;
-const ICON: f32 = 24.0;
+const LOOK: Look = Look::Accented;
 const FACE: f32 = 36.0;
 
 pub(crate) fn width(wide: bool) -> f32 {
-    match wide {
-        true => WIDE,
-        false => COMPACT,
-    }
+    LOOK.width(wide)
 }
 
 pub(crate) fn view(pixiv: &Pixiv) -> Element {
@@ -44,14 +39,19 @@ pub(crate) fn view(pixiv: &Pixiv) -> Element {
         })
         .collect();
     let destinations = lazy_column(Destination::ALL.len(), move |slot| {
-        entry(
-            Destination::ALL[slot.index],
-            counts[slot.index],
-            wide,
-            slot.selected,
+        let destination = Destination::ALL[slot.index];
+        Row::new(
+            LOOK,
+            brand::accent(),
+            destination.symbol(),
+            destination.label(),
         )
+        .count(counts[slot.index])
+        .wide(wide)
+        .selected(slot.selected)
+        .build()
     })
-    .uniform(Length::px(ITEM))
+    .uniform(Length::px(LOOK.height()))
     .selected(selected)
     .lit(true)
     .on_select(|pixiv: &mut Pixiv, index: usize| {
@@ -60,7 +60,7 @@ pub(crate) fn view(pixiv: &Pixiv) -> Element {
         }
     })
     .fill_width()
-    .height(ITEM * Destination::ALL.len() as f32);
+    .height(LOOK.height() * Destination::ALL.len() as f32);
     let logo = row! {
         icon(brand::mark()).extent(Length::px(28.0)).color(brand::accent());
         if wide {
@@ -81,35 +81,6 @@ pub(crate) fn view(pixiv: &Pixiv) -> Element {
     .width(width(wide))
     .fill_height()
     .any()
-}
-
-fn entry(destination: Destination, count: u32, wide: bool, selected: bool) -> Element {
-    let glyph = icon(destination.symbol()).extent(Length::px(ICON));
-    let glyph = match selected {
-        true => glyph.filled().color(brand::accent()),
-        false => glyph.color(palette().text),
-    };
-    let marked = match count {
-        0 => glyph.any(),
-        count => badged(glyph, count_badge(count).tint(brand::accent())),
-    };
-    let body = match wide {
-        true => row! {
-            marked;
-            text(destination.label())
-                .label()
-                .weight(if selected { font::BOLD } else { font::REGULAR })
-                .no_wrap();
-        }
-        .gap(Space::NORMAL)
-        .align_items(Align::Center)
-        .padding(Inset::xy(Space::NORMAL, Space::NONE))
-        .height(ITEM)
-        .fill_width()
-        .any(),
-        false => container(marked).center().height(ITEM).fill_width().any(),
-    };
-    body.tooltip(destination.label()).any()
 }
 
 fn account(pixiv: &Pixiv, wide: bool) -> Element {

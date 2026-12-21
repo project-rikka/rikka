@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use rikka_prompt::{Facts, Prompt};
-use rikka_tool::{Function, Tool};
+use rikka_tool::{Function, Tool, ToolBuilder};
 
 use crate::catalog::exposed;
 use crate::effect::Effect;
@@ -172,6 +172,29 @@ impl std::fmt::Debug for Kit {
 }
 
 impl Prepared {
+    /// Declares `tools` in kit order: each starts from its prompt's name and body,
+    /// `describe` adds its parameters, and the result is checked.
+    pub fn declarations<T: Copy>(
+        &self,
+        tools: &[T],
+        describe: impl Fn(T, &Prompt, ToolBuilder) -> Result<ToolBuilder>,
+    ) -> Result<Vec<Tool>> {
+        tools
+            .iter()
+            .enumerate()
+            .map(|(index, &tool)| {
+                let prompt = self.tool(index);
+                let declared = Tool::new(prompt.name()).description(prompt.body(&self.facts)?);
+                describe(tool, prompt, declared)?
+                    .build()
+                    .map_err(|source| Error::Declaration {
+                        name: prompt.name().to_owned(),
+                        source,
+                    })
+            })
+            .collect()
+    }
+
     #[must_use]
     pub fn tool(&self, index: usize) -> &Prompt {
         &self.tools[index]

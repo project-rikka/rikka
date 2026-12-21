@@ -1,4 +1,3 @@
-use rikka_app::prelude::*;
 use twitter_client::{Address, Engagers, Feed, People, ProfileTab, SearchTab};
 use twitter_core::{ListId, NotificationTab, TweetId};
 
@@ -133,6 +132,12 @@ impl Route {
         }
         .url()
     }
+}
+
+impl social_surface::Route for Route {
+    fn home() -> Route {
+        Route::Home(Feed::ForYou)
+    }
 
     fn same_page(&self, other: &Route) -> bool {
         match (self, other) {
@@ -183,72 +188,5 @@ impl Link {
             Address::Post(text) => return Some(Link::Post(text)),
         };
         Some(Link::Route(route))
-    }
-}
-
-#[derive(State)]
-pub(crate) struct Navigation {
-    stack: Tracked<Vec<Route>>,
-}
-
-impl Navigation {
-    pub(crate) fn new() -> Navigation {
-        Navigation {
-            stack: Tracked::new(vec![Route::Home(Feed::ForYou)]),
-        }
-    }
-
-    pub(crate) fn top(&self) -> &Route {
-        self.stack.last().unwrap_or(&Route::Home(Feed::ForYou))
-    }
-
-    pub(crate) fn depth(&self) -> usize {
-        self.stack.len()
-    }
-
-    pub(crate) fn can_go_back(&self) -> bool {
-        self.stack.len() > 1
-    }
-
-    pub(crate) fn destination(&self) -> Option<Destination> {
-        self.stack.first().and_then(Route::destination)
-    }
-
-    pub(crate) fn root(&mut self, route: Route) {
-        self.stack.set(vec![route]);
-    }
-
-    pub(crate) fn push(&mut self, route: Route) {
-        if self.top() == &route {
-            return;
-        }
-        if self.top().same_page(&route) {
-            self.retab(route);
-            return;
-        }
-        self.stack.push(route);
-    }
-
-    pub(crate) fn retab(&mut self, route: Route) {
-        if let Some(top) = self.stack.last_mut() {
-            *top = route;
-        }
-    }
-
-    pub(crate) fn back(&mut self) -> bool {
-        if self.stack.len() <= 1 {
-            return false;
-        }
-        self.stack.pop();
-        true
-    }
-}
-
-impl std::fmt::Debug for Navigation {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Navigation")
-            .field("stack", &*self.stack)
-            .finish()
     }
 }

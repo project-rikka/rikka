@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use crate::format;
 use crate::run::Invocation;
-use crate::widgets::{kind_symbol, labelled, stat};
+use crate::widgets::kind_symbol;
 use crate::wine::{JobKey, Page, STAGE, Wine};
 use rikka_app::prelude::*;
 use rikka_ui::{Element, hash_of};

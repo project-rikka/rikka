@@ -1,4 +1,5 @@
 use glam::{Vec2, Vec3, Vec4};
+use rikka_model_core::polygon;
 
 pub fn normalize(vector: Vec3) -> Vec3 {
     let squared = vector.length_squared();
@@ -65,19 +66,6 @@ pub fn angle_three(a: Vec3, b: Vec3, c: Vec3) -> f32 {
     angle_vectors(a - b, c - b)
 }
 
-pub fn ortho_basis(normal: Vec3) -> (Vec3, Vec3) {
-    let squared = normal.x * normal.x + normal.y * normal.y;
-    if squared > f32::EPSILON {
-        let scale = 1.0 / squared.sqrt();
-        let first = Vec3::new(normal.y * scale, -normal.x * scale, 0.0);
-        let second = normal.cross(first);
-        (first, second)
-    } else {
-        let sign = if normal.z < 0.0 { -1.0 } else { 1.0 };
-        (Vec3::new(sign, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0))
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AxisProjection {
     x: Vec3,
@@ -88,7 +76,7 @@ pub struct AxisProjection {
 impl AxisProjection {
     #[must_use]
     pub fn new(normal: Vec3) -> AxisProjection {
-        let (x, y) = ortho_basis(normal);
+        let (x, y) = polygon::basis(normal);
         AxisProjection { x, y, z: normal }
     }
 

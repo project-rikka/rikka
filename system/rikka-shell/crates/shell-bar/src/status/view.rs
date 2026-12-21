@@ -1,10 +1,11 @@
+use rikka_format::percent;
 use rikka_sound::Volume;
 use rikka_types::{Point, PointerButton, Rect};
 use rikka_ui::{
     Align, Axis, Counting, Length, MaterialSymbol, Space, TextStyled, View, motion, palette, text,
 };
 use rikka_widgets::{container, icon};
-use shell_feeds::{Daemons, percent, symbols};
+use shell_feeds::{Daemons, symbols};
 use shell_kit::{highlight_button, presses};
 
 use crate::axis;

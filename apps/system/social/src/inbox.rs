@@ -6,7 +6,6 @@ use social_kit::{Service, Thread};
 use social_workspace::{PaneId, Pick};
 
 use crate::social::Social;
-use crate::wording::ago;
 
 const LIST: f32 = 320.0;
 const ROW: f32 = 64.0;
@@ -98,7 +97,7 @@ fn line(line: &Line) -> Element {
                     .no_wrap()
                     .grow(1.0)
                     .min_width(0.0);
-                if let Some(when) = ago(thread.at) {
+                if let Some(when) = social_surface::time::since_millis(thread.at) {
                     text(when).caption().muted().no_wrap();
                 }
             }

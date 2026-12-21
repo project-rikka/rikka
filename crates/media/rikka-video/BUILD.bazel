@@ -12,6 +12,7 @@ rikka_library(
         "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-image",
         "//crates/media/rikka-annexb",
+        "//crates/media/rikka-audio-decode",
         "//crates/media/rikka-coded",
         "//crates/media/rikka-ffmpeg",
         "//crates/media/rikka-resample",

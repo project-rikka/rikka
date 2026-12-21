@@ -1,13 +1,14 @@
 use std::f32::consts::SQRT_2;
 
 use glam::{Mat3, Vec2, Vec3};
+use rikka_mesh_edit::math::{normal_tri, normalize};
 use rikka_polymesh::Polymesh;
 use rikka_spatial::{Candidate, Culling, Ray, closest_point_on_triangle};
 
 use super::vertex_group::Group;
 use super::{Scope, limit_positions, target};
 use crate::kinds::shrinkwrap::{CullFace, Shrinkwrap, WrapMethod, WrapMode};
-use crate::math::{interpolation_weights, manhattan_length, normalize, triangle_normal};
+use crate::math::{interpolation_weights, manhattan_length};
 use crate::normals::{NormalsDomain, normals_domain, shading_point_normals};
 use crate::note::SkipReason;
 use crate::space::SpaceTransform;
@@ -180,7 +181,7 @@ fn nearest_point(tree: &Tree<'_>, query: Vec3) -> Option<Hit> {
             (distance <= limit).then(|| Hit {
                 triangle,
                 point: closest.point,
-                normal: triangle_normal(corners[0], corners[1], corners[2]),
+                normal: normal_tri(corners[0], corners[1], corners[2]),
                 distance,
             })
         })
@@ -558,7 +559,7 @@ fn project_normal(
         return None;
     }
     let corners = target.triangle_positions(found.triangle);
-    let normal = transform.invert_normal(triangle_normal(corners[0], corners[1], corners[2]));
+    let normal = transform.invert_normal(normal_tri(corners[0], corners[1], corners[2]));
     if cull.any() {
         let dot = direction.dot(normal);
         if (cull.front && dot <= 0.0) || (cull.back && dot >= 0.0) {

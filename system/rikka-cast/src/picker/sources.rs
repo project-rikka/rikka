@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_capture::{Screen, Shot, ShotOptions, Source};
+use rikka_capture::{Screen, Shot, ShotOptions};
 use rikka_image::Image;
 use rikka_seam::net::SocketClient;
 use rikka_session::toplevels::{State, ToplevelsClient};
@@ -132,11 +132,7 @@ fn stacking_index(stacking: Option<&State>, identifier: &str) -> Option<usize> {
 }
 
 pub(crate) fn preview(screen: &mut Screen, source: &CastSource) -> Option<Preview> {
-    let capture_source = match source.kind {
-        SourceKind::Monitor => Source::Output(source.id.clone()),
-        SourceKind::Window => Source::Window(source.id.clone()),
-    };
-    let shot = match Shot::take_with(screen, &capture_source, ShotOptions::default()) {
+    let shot = match Shot::take_with(screen, &source.capture_source(), ShotOptions::default()) {
         Ok(shot) => shot,
         Err(error) => {
             eprintln!(

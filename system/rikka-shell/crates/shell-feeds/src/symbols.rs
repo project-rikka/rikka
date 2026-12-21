@@ -1,4 +1,4 @@
-use rikka_battery::{Charge, Reading};
+use rikka_battery::{DeviceKind as PeripheralKind, Gauge, Reading};
 use rikka_bluetooth::DeviceKind;
 use rikka_network::{AccessPoint, Bars};
 use rikka_sound::Volume;
@@ -62,23 +62,38 @@ pub fn bluetooth<T>(on: bool, connected: Option<T>) -> MaterialSymbol {
 }
 
 pub fn battery(battery: &Reading) -> MaterialSymbol {
-    match battery.state {
-        Charge::Charging => MaterialSymbol::BATTERY_CHARGING_FULL,
-        Charge::Full => MaterialSymbol::BATTERY_FULL,
-        _ if battery.charge <= 0.1 => MaterialSymbol::BATTERY_ALERT,
-        _ => bars_of(battery.charge),
+    match battery.gauge() {
+        Gauge::Charging => MaterialSymbol::BATTERY_CHARGING_FULL,
+        Gauge::Full => MaterialSymbol::BATTERY_FULL,
+        Gauge::Alert => MaterialSymbol::BATTERY_ALERT,
+        Gauge::Bars(0) => MaterialSymbol::BATTERY_0_BAR,
+        Gauge::Bars(1) => MaterialSymbol::BATTERY_1_BAR,
+        Gauge::Bars(2) => MaterialSymbol::BATTERY_2_BAR,
+        Gauge::Bars(3) => MaterialSymbol::BATTERY_3_BAR,
+        Gauge::Bars(4) => MaterialSymbol::BATTERY_4_BAR,
+        Gauge::Bars(5) => MaterialSymbol::BATTERY_5_BAR,
+        Gauge::Bars(_) => MaterialSymbol::BATTERY_6_BAR,
     }
 }
 
-fn bars_of(charge: f32) -> MaterialSymbol {
-    match (charge * 6.0).round() as u8 {
-        0 => MaterialSymbol::BATTERY_0_BAR,
-        1 => MaterialSymbol::BATTERY_1_BAR,
-        2 => MaterialSymbol::BATTERY_2_BAR,
-        3 => MaterialSymbol::BATTERY_3_BAR,
-        4 => MaterialSymbol::BATTERY_4_BAR,
-        5 => MaterialSymbol::BATTERY_5_BAR,
-        _ => MaterialSymbol::BATTERY_6_BAR,
+pub fn peripheral(kind: PeripheralKind) -> MaterialSymbol {
+    match kind {
+        PeripheralKind::Mouse => MaterialSymbol::MOUSE,
+        PeripheralKind::Keyboard => MaterialSymbol::KEYBOARD,
+        PeripheralKind::Touchpad => MaterialSymbol::TOUCH_APP,
+        PeripheralKind::Pen => MaterialSymbol::STYLUS,
+        PeripheralKind::Tablet => MaterialSymbol::TABLET_MAC,
+        PeripheralKind::Phone => MaterialSymbol::SMARTPHONE,
+        PeripheralKind::Headset => MaterialSymbol::HEADSET,
+        PeripheralKind::Headphones => MaterialSymbol::HEADPHONES,
+        PeripheralKind::Speakers => MaterialSymbol::SPEAKER,
+        PeripheralKind::GamingInput => MaterialSymbol::SPORTS_ESPORTS,
+        PeripheralKind::Wearable => MaterialSymbol::WATCH,
+        PeripheralKind::RemoteControl => MaterialSymbol::SETTINGS_REMOTE,
+        PeripheralKind::MediaPlayer => MaterialSymbol::MUSIC_NOTE,
+        PeripheralKind::Computer => MaterialSymbol::COMPUTER,
+        PeripheralKind::Ups => MaterialSymbol::POWER,
+        PeripheralKind::Other => MaterialSymbol::DEVICES_OTHER,
     }
 }
 

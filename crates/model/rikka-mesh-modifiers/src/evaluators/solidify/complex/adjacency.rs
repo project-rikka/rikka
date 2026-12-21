@@ -1,9 +1,10 @@
 use std::f64::consts::TAU;
 
 use glam::Vec3;
+use rikka_mesh_edit::math::normalize_with_length;
 use rikka_polymesh::Polymesh;
 
-use super::{EMPTY, NewEdge, Settings, Topology, normalize_length, other_side};
+use super::{EMPTY, NewEdge, Settings, Topology, other_side};
 use crate::kinds::solidify::{Solidify, ThicknessMode};
 
 struct AdjFaces {
@@ -460,7 +461,7 @@ impl Builder<'_> {
             }
             direction
         };
-        let (direction, length) = normalize_length(sum(v2) - sum(v1));
+        let (direction, length) = normalize_with_length(sum(v2) - sum(v1));
         match length == 0.0 {
             true => Vec3::Z,
             false => direction,
@@ -503,7 +504,7 @@ impl Builder<'_> {
                         normal -= direction * along;
                         length = match along != 0.0 {
                             true => {
-                                let (normalized, length) = normalize_length(normal);
+                                let (normalized, length) = normalize_with_length(normal);
                                 normal = normalized;
                                 length
                             }

@@ -377,23 +377,24 @@ impl Manager {
     }
 
     fn refresh_listing(&mut self) {
+        let listed = self.plan.listed();
         let rows = match self.section {
             Section::Search => Arc::clone(self.search.found()),
-            Section::Installed => Arc::new(self.installed()),
+            Section::Installed => Arc::new(self.installed(&listed)),
             Section::Apps | Section::Generations => Rows::default(),
         };
-        let listing = Listing::new(self.index.catalog().cloned(), rows, self.marks());
+        let marks = self.marks(&listed);
+        let listing = Listing::new(self.index.catalog().cloned(), rows, marks);
         if let Err(error) = self.listing_view.set_listing(listing) {
             self.error = Some(error.into());
         }
     }
 
-    fn installed(&self) -> Vec<Row> {
+    fn installed(&self, listed: &[&str]) -> Vec<Row> {
         let catalog = self.index.catalog();
-        self.plan
-            .listed()
-            .into_iter()
-            .map(|attribute| {
+        listed
+            .iter()
+            .map(|&attribute| {
                 if let Some(id) = catalog.and_then(|catalog| catalog.find(attribute)) {
                     return Row::Cataloged(id);
                 }
@@ -405,12 +406,10 @@ impl Manager {
             .collect()
     }
 
-    fn marks(&self) -> Marks {
-        let marks: HashMap<String, _> = self
-            .plan
-            .listed()
-            .into_iter()
-            .map(|attribute| (attribute.to_owned(), self.plan.mark(attribute)))
+    fn marks(&self, listed: &[&str]) -> Marks {
+        let marks: HashMap<String, _> = listed
+            .iter()
+            .map(|&attribute| (attribute.to_owned(), self.plan.mark(attribute)))
             .collect();
         Arc::new(marks)
     }

@@ -47,7 +47,7 @@ pub use interp::FaceSample;
 pub use join::{DoubleFace, JoinOptions, JoinedFace};
 pub use journal::{Changes, JournalMark};
 pub use lnor::{
-    EncodedCustomNormals, FanWalk, NormalSpace, NormalSpaces, corner_normals, edge_smooth_topology,
+    EncodedCustomNormals, FanWalk, NormalSpaces, corner_normals, edge_smooth_topology,
     is_cyclic_smooth_fan, walk_fan,
 };
 pub use math_layers::{MathLayer, MathLayerKind};

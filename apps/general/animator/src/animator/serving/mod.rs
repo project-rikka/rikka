@@ -72,20 +72,9 @@ impl Animator {
 
     fn handles(&self) -> Vec<(String, FigureId)> {
         let figures = self.cast.figures();
-        figures
-            .iter()
-            .enumerate()
-            .map(|(at, figure)| {
-                let before = figures[..at]
-                    .iter()
-                    .filter(|earlier| earlier.name == figure.name)
-                    .count();
-                let handle = match before {
-                    0 => figure.name.clone(),
-                    more => format!("{} ({})", figure.name, more + 1),
-                };
-                (handle, figure.id)
-            })
+        rikka_assist::handles(figures.iter().map(|figure| figure.name.clone()))
+            .into_iter()
+            .zip(figures.iter().map(|figure| figure.id))
             .collect()
     }
 
