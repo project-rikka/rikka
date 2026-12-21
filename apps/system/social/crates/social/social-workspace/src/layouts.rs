@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use rikka_file_format::JsonFormat;
@@ -27,6 +28,8 @@ struct Stored {
     last: Option<Tree<Opened>>,
     seen: i64,
     quiet: bool,
+    #[serde(default)]
+    guests: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -72,5 +75,17 @@ impl Layouts {
 
     pub fn set_quiet(&mut self, quiet: bool) {
         self.stored.quiet = quiet;
+    }
+
+    #[must_use]
+    pub fn has_guest(&self, service: &str) -> bool {
+        self.stored.guests.contains(service)
+    }
+
+    pub fn set_guest(&mut self, service: &str, added: bool) {
+        match added {
+            true => self.stored.guests.insert(service.to_owned()),
+            false => self.stored.guests.remove(service),
+        };
     }
 }

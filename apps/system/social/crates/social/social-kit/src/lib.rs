@@ -16,5 +16,5 @@ pub use inbox::{Thread, newest_first};
 pub use presence::{Connection, Presence, Unread};
 pub use rich::{Mark, Marked, Rich};
 pub use saves::{Saved, Saves};
-pub use service::{Service, ViewId};
+pub use service::{Service, Signing, ViewId};
 pub use share::{ShareTarget, SharedLink};

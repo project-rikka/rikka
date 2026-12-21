@@ -20,6 +20,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: 0xFF0033,
     mark_background: 0xFF0033,
+    signing: social_kit::Signing::Optional,
 };
 
 const PICTURE: u32 = 320;
@@ -125,21 +126,15 @@ impl Surface for Tube {
     }
 
     fn presences(&self) -> Vec<Presence> {
-        let (name, picture, connection) = match &self.session {
-            Session::SignedIn { account, .. } => (
-                account.name.clone(),
-                account.avatar.fitting(AVATAR).map(str::to_owned),
-                Connection::Linked,
-            ),
-            Session::Connecting => (SERVICE.name.to_owned(), None, Connection::Connecting),
-            Session::Guest => (SERVICE.name.to_owned(), None, Connection::Linked),
+        let Session::SignedIn { account, .. } = &self.session else {
+            return Vec::new();
         };
         vec![Presence {
             account: None,
-            name,
-            picture,
+            name: account.name.clone(),
+            picture: account.avatar.fitting(AVATAR).map(str::to_owned),
             unread: social_kit::Unread::default(),
-            connection,
+            connection: Connection::Linked,
         }]
     }
 

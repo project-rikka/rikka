@@ -9,6 +9,13 @@ pub struct Service {
     pub mark: IconGlyph,
     pub accent: u32,
     pub mark_background: u32,
+    pub signing: Signing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signing {
+    Required,
+    Optional,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

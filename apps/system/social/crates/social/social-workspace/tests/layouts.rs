@@ -21,9 +21,14 @@ fn layouts_survive_reopening() {
     layouts.see(42);
     layouts.see(7);
     layouts.set_quiet(true);
+    layouts.set_guest("youtube", true);
+    layouts.set_guest("bilibili", true);
+    layouts.set_guest("bilibili", false);
     layouts.save().expect("saved");
     let reopened = Layouts::open(folder.path());
     assert_eq!(reopened.last(), Some(&pair()));
     assert_eq!(reopened.seen(), 42);
     assert!(reopened.is_quiet());
+    assert!(reopened.has_guest("youtube"));
+    assert!(!reopened.has_guest("bilibili"));
 }

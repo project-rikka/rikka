@@ -22,6 +22,7 @@ pub static SERVICE: Service = Service {
     ),
     accent: 0x5865F2,
     mark_background: 0x5865F2,
+    signing: social_kit::Signing::Required,
 };
 
 pub(crate) const PICTURE: u32 = 96;

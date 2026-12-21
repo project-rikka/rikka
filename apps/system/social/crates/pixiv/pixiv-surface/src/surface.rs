@@ -19,6 +19,7 @@ pub(crate) static SERVICE: Service = Service {
     mark: IconGlyph::new(IconFont::FontAwesomeBrands, BrandSymbol::PIXIV.codepoint()),
     accent: brand::BLUE,
     mark_background: brand::BLUE,
+    signing: social_kit::Signing::Required,
 };
 
 const FOUND_USERS: usize = 6;

@@ -20,6 +20,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: brand::PINK,
     mark_background: brand::PINK,
+    signing: social_kit::Signing::Optional,
 };
 
 const FOUND: usize = 8;
@@ -116,8 +117,7 @@ impl Surface for Bili {
     }
 
     fn presences(&self) -> Vec<Presence> {
-        let mut presences: Vec<Presence> = self
-            .saved
+        self.saved
             .iter()
             .map(|saved| {
                 let linked = self.linked(&saved.key);
@@ -138,17 +138,7 @@ impl Surface for Bili {
                     connection,
                 }
             })
-            .collect();
-        if presences.is_empty() {
-            presences.push(Presence {
-                account: None,
-                name: SERVICE.name.to_owned(),
-                picture: None,
-                unread: Unread::default(),
-                connection: Connection::Linked,
-            });
-        }
-        presences
+            .collect()
     }
 
     fn open(&mut self, view: ViewId, opening: Opening) {

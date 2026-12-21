@@ -20,6 +20,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: brand::YELLOW,
     mark_background: brand::INK,
+    signing: social_kit::Signing::Required,
 };
 
 const FOUND_CREATORS: usize = 8;

@@ -4,7 +4,7 @@ use std::time::Duration;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use rikka_app::WindowShape;
 use rikka_app::prelude::*;
-use social_kit::{Address, Opening, Saves, ViewId};
+use social_kit::{Address, Opening, Saves, Signing, ViewId};
 use social_surface::{Opener, Request, Room, Surface, Translations};
 use social_workspace::{
     Half, Held, Layouts, Opened, PaneId, Pick, Shown, Side, Trail, Tree, Workspace,
@@ -81,6 +81,7 @@ pub(crate) struct Social {
     pub(crate) seen: Tracked<i64>,
     pub(crate) seen_before: Tracked<i64>,
     pub(crate) quiet: Tracked<bool>,
+    pub(crate) guests: Tracked<BTreeSet<&'static str>>,
     #[untracked]
     focused_before: Option<PaneId>,
     #[untracked]
@@ -102,6 +103,14 @@ impl Social {
     ) -> Social {
         let workspace = Workspace::new();
         let first = workspace.focus();
+        let guests = services
+            .iter()
+            .map(|surface| surface.service())
+            .filter(|service| {
+                service.signing == Signing::Optional && layouts.has_guest(service.slug)
+            })
+            .map(|service| service.slug)
+            .collect();
         Social {
             services,
             opener,
@@ -109,6 +118,7 @@ impl Social {
             seen: Tracked::new(layouts.seen()),
             seen_before: Tracked::new(layouts.seen()),
             quiet: Tracked::new(layouts.is_quiet()),
+            guests: Tracked::new(guests),
             layouts,
             saves,
             saved: Revision::new(),
@@ -671,6 +681,19 @@ impl Social {
             surface.quiet(quiet);
         }
         self.layouts.set_quiet(quiet);
+        self.save_soon();
+    }
+
+    pub(crate) fn add_guest(&mut self, service: &'static str) {
+        self.guests.insert(service);
+        self.layouts.set_guest(service, true);
+        let pane = self.focus();
+        self.open_service(pane, service, Opening::Account(None));
+    }
+
+    pub(crate) fn remove_guest(&mut self, service: &'static str) {
+        self.guests.remove(service);
+        self.layouts.set_guest(service, false);
         self.save_soon();
     }
 

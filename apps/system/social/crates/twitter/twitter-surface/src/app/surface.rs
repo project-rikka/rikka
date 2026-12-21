@@ -25,6 +25,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: 0x1D9BF0,
     mark_background: 0x000000,
+    signing: social_kit::Signing::Required,
 };
 
 const POST: &str = "post";

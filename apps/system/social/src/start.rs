@@ -1,7 +1,9 @@
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
+use social_kit::Signing;
 use social_workspace::{PaneId, Shown};
 
+use crate::rail::seats_of;
 use crate::social::Social;
 
 const WIDTH: f32 = 520.0;
@@ -21,10 +23,10 @@ pub(crate) fn view(social: &Social, pane: PaneId) -> Element {
         .map(|surface| {
             let service = surface.service();
             let slug = service.slug;
-            let accounts: Vec<Element> = surface
-                .presences()
+            let accounts: Vec<Element> = seats_of(social, &**surface)
                 .into_iter()
-                .map(|presence| {
+                .map(|seat| {
+                    let presence = seat.presence;
                     let account = presence.account.clone();
                     button(
                         row! {
@@ -42,12 +44,24 @@ pub(crate) fn view(social: &Social, pane: PaneId) -> Element {
                     .any()
                 })
                 .collect();
+            let guest = (service.signing == Signing::Optional
+                && !social.guests.contains(slug))
+            .then(|| {
+                button(text(tr!("social.start.add-guest")))
+                    .ghost()
+                    .small()
+                    .on_press(move |social: &mut Social| {
+                        social.focus_on(pane);
+                        social.add_guest(slug);
+                    })
+            });
             column! {
                 row! {
                     icon(social_surface::mark(service))
                         .extent(Length::px(20.0))
                         .color(social_surface::accent(service));
                     text(service.name).label().semibold().grow(1.0);
+                    guest;
                     button(text(tr!("social.start.add")))
                         .ghost()
                         .small()

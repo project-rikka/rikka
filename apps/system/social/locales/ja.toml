@@ -26,6 +26,9 @@ dock = "メインウィンドウに戻します"
 [social.rail]
 open-beside = "隣に開きます"
 sign-out = "サインアウトします"
+sign-in = "サインインします"
+add-guest = "サインインせずに使います"
+remove-guest = "サイドバーから外します"
 add-account = "アカウントを追加します"
 quiet-on = "通知を一時停止します"
 quiet-off = "通知を再開します"
@@ -41,7 +44,8 @@ automatic = "自動で翻訳"
 
 [social.start]
 title = "ここに開くものを選びます"
-add = "アカウントを追加"
+add = "アカウントを追加します"
+add-guest = "サインインせずに使います"
 
 [social.inbox]
 empty = "会話はまだありません。"
