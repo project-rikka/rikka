@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use rikka_app::prelude::*;
 use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
-use social_kit::{Address, Connection, Found, Opening, Presence, Saved, Service, ViewId};
+use social_kit::{
+    Address, Alert, Connection, Found, Opening, Presence, Saved, Service, Unread, ViewId,
+};
 use social_surface::{Keeping, Room, Searching, Surface};
 use youtube_api::{PlaylistId, Target, Video, WATCH_LATER};
 
@@ -20,6 +22,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: 0xFF0033,
     mark_background: 0xFF0033,
+    signing: social_kit::Signing::Optional,
 };
 
 const PICTURE: u32 = 320;
@@ -125,21 +128,18 @@ impl Surface for Tube {
     }
 
     fn presences(&self) -> Vec<Presence> {
-        let (name, picture, connection) = match &self.session {
-            Session::SignedIn { account, .. } => (
-                account.name.clone(),
-                account.avatar.fitting(AVATAR).map(str::to_owned),
-                Connection::Linked,
-            ),
-            Session::Connecting => (SERVICE.name.to_owned(), None, Connection::Connecting),
-            Session::Guest => (SERVICE.name.to_owned(), None, Connection::Linked),
+        let Session::SignedIn { account, .. } = &self.session else {
+            return Vec::new();
         };
         vec![Presence {
             account: None,
-            name,
-            picture,
-            unread: social_kit::Unread::default(),
-            connection,
+            name: account.name.clone(),
+            picture: account.avatar.fitting(AVATAR).map(str::to_owned),
+            unread: Unread {
+                count: self.bell.unseen,
+                ..Unread::default()
+            },
+            connection: Connection::Linked,
         }]
     }
 
@@ -216,6 +216,24 @@ impl Surface for Tube {
 
     fn claims(&self, url: &str) -> bool {
         Place::from_url(url).is_some() || Target::from_url(url).is_some()
+    }
+
+    fn alerts(&self) -> Vec<Alert> {
+        self.bell.alerts.iter().cloned().collect()
+    }
+
+    fn unlisted_alerts(&self) -> u32 {
+        self.bell.unseen
+    }
+
+    fn see_alerts(&mut self) {
+        if self.is_signed_in() {
+            self.see_bell();
+        }
+    }
+
+    fn alert_opened(&mut self, alert: &Alert) {
+        self.notification_opened(&alert.id);
     }
 
     fn translates(&self) -> bool {

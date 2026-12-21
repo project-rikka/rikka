@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use rikka_app::prelude::*;
+use social_kit::AlertKind;
 use twitter_client::{Feed, SearchTab, Typeahead};
 use twitter_core::{Cursor, List, ListId, NotificationTab, Page, TweetId};
 
@@ -105,7 +106,7 @@ impl Twitter {
                     twitter.signed_out_here();
                     return;
                 }
-                if loading == Loading::Newer
+                if matches!(loading, Loading::First | Loading::Newer)
                     && let (FeedKey::Notifications(tab), Ok(Loaded::Page(page))) = (&key, &result)
                 {
                     twitter.mark_seen(*tab, page);
@@ -142,18 +143,16 @@ impl Twitter {
     }
 
     fn mark_seen(&mut self, tab: NotificationTab, page: &Page) {
-        let (Some(client), Some(cursor)) = (self.client(), page.top.clone()) else {
-            return;
-        };
-        spawn(
-            async move { client.mark_notifications_seen(tab, cursor).await },
-            |_: &mut Twitter, result: twitter_core::Result<()>| {
-                skip_view();
-                if let Err(error) = result {
-                    tracing::debug!("failed to mark notifications seen: {error}");
-                }
-            },
-        );
+        if let Some(key) = self.current_key().map(str::to_owned) {
+            self.notices_read(&key, |kind| match tab {
+                NotificationTab::All => true,
+                NotificationTab::Mentions => matches!(kind, AlertKind::Mention | AlertKind::Reply),
+                NotificationTab::Verified => false,
+            });
+        }
+        if let (Some(client), Some(cursor)) = (self.client(), page.top.clone()) {
+            super::surface::report_seen(client, tab, cursor);
+        }
     }
 
     pub(crate) fn expand_thread(&mut self, key: FeedKey, cursor: Cursor) {

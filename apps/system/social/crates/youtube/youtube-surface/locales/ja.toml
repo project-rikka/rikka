@@ -129,6 +129,12 @@ history-empty = "視聴した動画がここに表示されます"
 clear-history = "再生履歴を削除"
 forget = "履歴から削除"
 
+[youtube.bell]
+title = "通知"
+empty = "通知はまだありません"
+failed = "通知を読み込めませんでした"
+more = "さらに表示"
+
 [youtube.account]
 sign-in = "ログイン"
 sign-out = "ログアウト"

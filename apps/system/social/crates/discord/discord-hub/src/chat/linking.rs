@@ -79,6 +79,7 @@ impl Chat {
             tracing::warn!("failed to forget a Discord account: {error}");
         }
         self.alerts.forget_account(key);
+        self.forget_unalerted_messages();
         self.alerted.changed();
         self.unlink(key);
         for view in self.views.values_mut() {

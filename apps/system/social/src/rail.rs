@@ -2,7 +2,8 @@ use std::rc::Rc;
 
 use rikka_app::prelude::*;
 use rikka_widgets::column;
-use social_kit::{Connection, Presence, Service};
+use social_kit::{Connection, Presence, Service, Signing, Unread};
+use social_surface::Surface;
 use social_workspace::Shown;
 
 use crate::social::{RAIL, Social};
@@ -50,23 +51,54 @@ impl Place {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holder {
+    Account,
+    Guest,
+}
+
 #[derive(Clone, Debug, PartialEq)]
-struct Seat {
-    service: &'static Service,
-    presence: Presence,
+pub(crate) struct Seat {
+    pub(crate) service: &'static Service,
+    pub(crate) presence: Presence,
+    pub(crate) holder: Holder,
+}
+
+pub(crate) fn seats_of(social: &Social, surface: &dyn Surface) -> Vec<Seat> {
+    let service = surface.service();
+    let presences = surface.presences();
+    if presences.is_empty() && social.guests.contains(service.slug) {
+        return vec![Seat {
+            service,
+            presence: guest(service),
+            holder: Holder::Guest,
+        }];
+    }
+    presences
+        .into_iter()
+        .map(|presence| Seat {
+            service,
+            presence,
+            holder: Holder::Account,
+        })
+        .collect()
+}
+
+fn guest(service: &Service) -> Presence {
+    Presence {
+        account: None,
+        name: service.name.to_owned(),
+        picture: None,
+        unread: Unread::default(),
+        connection: Connection::Linked,
+    }
 }
 
 fn seats(social: &Social) -> Vec<Seat> {
     social
         .services
         .iter()
-        .flat_map(|surface| {
-            let service = surface.service();
-            surface
-                .presences()
-                .into_iter()
-                .map(move |presence| Seat { service, presence })
-        })
+        .flat_map(|surface| seats_of(social, &**surface))
         .collect()
 }
 
@@ -183,9 +215,9 @@ fn seat_tile(seat: &Seat) -> Element {
         },
     };
     let service = seat.service.slug;
-    let account = presence.account.clone();
-    let beside = account.clone();
-    let forgotten = account.clone();
+    let holder = seat.holder;
+    let beside = presence.account.clone();
+    let forgotten = presence.account.clone();
     context_area(
         tile(
             pictured.any(),
@@ -203,15 +235,24 @@ fn seat_tile(seat: &Seat) -> Element {
                         }
                     }),
             ];
-            if let Some(account) = forgotten.clone() {
-                items.push(menu_separator());
-                items.push(
+            let leaving = match (holder, forgotten.clone()) {
+                (Holder::Guest, _) => Some(
+                    menu_item(tr!("social.rail.remove-guest"))
+                        .icon(MaterialSymbol::CLOSE)
+                        .on_press(move |social: &mut Social| social.remove_guest(service)),
+                ),
+                (Holder::Account, Some(account)) => Some(
                     menu_item(tr!("social.rail.sign-out"))
                         .icon(MaterialSymbol::LOGOUT)
                         .on_press(move |social: &mut Social| {
                             social.forget_account(service, account.clone())
                         }),
-                );
+                ),
+                (Holder::Account, None) => None,
+            };
+            if let Some(leaving) = leaving {
+                items.push(menu_separator());
+                items.push(leaving);
             }
             items
         },
@@ -236,9 +277,20 @@ fn add_account(social: &Social) -> Element {
                 .iter()
                 .map(|service| {
                     let slug = service.slug;
-                    menu_item(service.name)
-                        .icon(social_surface::mark(service))
-                        .on_press(move |social: &mut Social| social.sign_in(slug))
+                    let item = menu_item(service.name).icon(social_surface::mark(service));
+                    match service.signing {
+                        Signing::Required => {
+                            item.on_press(move |social: &mut Social| social.sign_in(slug))
+                        }
+                        Signing::Optional => item.items([
+                            menu_item(tr!("social.rail.sign-in"))
+                                .icon(MaterialSymbol::LOGIN)
+                                .on_press(move |social: &mut Social| social.sign_in(slug)),
+                            menu_item(tr!("social.rail.add-guest"))
+                                .icon(MaterialSymbol::PUBLIC)
+                                .on_press(move |social: &mut Social| social.add_guest(slug)),
+                        ]),
+                    }
                 })
                 .collect()
         },

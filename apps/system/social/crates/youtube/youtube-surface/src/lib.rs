@@ -1,4 +1,5 @@
 mod account;
+mod bell;
 mod cards;
 mod comments;
 mod controls;

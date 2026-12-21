@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use rikka_app::prelude::*;
 use social_kit::{Alert, Saved, Thread, newest_first};
-use social_workspace::PaneId;
+use social_workspace::{PaneId, Shown};
 
 use crate::social::Social;
 
@@ -36,28 +38,63 @@ impl Social {
         alerts
     }
 
-    pub(crate) fn unseen_alerts(&self) -> u32 {
-        let seen = *self.seen;
-        self.services
-            .iter()
-            .flat_map(|surface| surface.alerts())
-            .filter(|alert| alert.at > seen)
-            .count() as u32
+    pub(crate) fn is_unread(&self, alert: &Alert) -> bool {
+        alert.unread && !self.has_read(&alert.key())
     }
 
-    pub(crate) fn see_alerts(&mut self) {
-        let newest = self
+    fn has_read(&self, key: &str) -> bool {
+        self.read_alerts.read();
+        self.layouts.has_read(key)
+    }
+
+    pub(crate) fn is_fresh(&self, alert: &Alert) -> bool {
+        let key = alert.key();
+        (alert.unread && !self.has_read(&key)) || self.fresh_alerts.contains(&key)
+    }
+
+    pub(crate) fn unseen_alerts(&self) -> u32 {
+        let listed = self
             .services
             .iter()
             .flat_map(|surface| surface.alerts())
-            .map(|alert| alert.at)
-            .max()
-            .unwrap_or_default();
-        self.seen_before.set(*self.seen);
-        if newest > *self.seen {
-            self.seen.set(newest);
-            self.layouts.see(newest);
+            .filter(|alert| self.is_unread(alert))
+            .count() as u32;
+        let unlisted: u32 = self
+            .services
+            .iter()
+            .map(|surface| surface.unlisted_alerts())
+            .sum();
+        listed + unlisted
+    }
+
+    pub(crate) fn watch_alerts(&mut self) {
+        let watching = self
+            .panes
+            .values()
+            .any(|pane| *pane.shown() == Shown::Alerts);
+        if watching == self.watching_alerts {
+            return;
+        }
+        self.watching_alerts = watching;
+        let unread: HashSet<String> = self
+            .alerts()
+            .iter()
+            .filter(|alert| self.is_unread(alert))
+            .map(Alert::key)
+            .collect();
+        let fresh = match watching {
+            true => unread.clone(),
+            false => HashSet::new(),
+        };
+        if *self.fresh_alerts != fresh {
+            self.fresh_alerts.set(fresh);
+        }
+        if self.layouts.mark_read(unread) {
+            self.read_alerts.changed();
             self.save_soon();
+        }
+        for surface in &mut self.services {
+            surface.see_alerts();
         }
     }
 
@@ -140,9 +177,12 @@ impl Social {
     }
 
     pub(crate) fn open_alert(&mut self, alert: &Alert) {
-        if let Some(service) = self.slug(alert.service) {
-            self.open_address(service, alert.address.clone(), true);
-        }
+        let Some(surface) = self.surface_mut(alert.service) else {
+            return;
+        };
+        surface.alert_opened(alert);
+        let service = surface.service().slug;
+        self.open_address(service, alert.address.clone(), true);
     }
 
     pub(crate) fn open_saved(&mut self, saved: &Saved) {

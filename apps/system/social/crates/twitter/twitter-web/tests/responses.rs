@@ -155,6 +155,42 @@ fn notifications_parse_messages_users_and_targets() {
 }
 
 #[test]
+fn notifications_newer_than_the_unread_mark_are_unread() {
+    let notice = |entry: &str, sort: &str| {
+        json!({ "entry_id": entry, "sort_index": sort, "content": { "__typename": "TimelineTimelineItem", "content": {
+            "__typename": "TimelineNotification",
+            "icon": "heart_icon",
+            "message": { "text": entry },
+            "timestamp_ms": "1765000000000"
+        } } })
+    };
+    let unread = |marks: &[serde_json::Value]| -> Vec<bool> {
+        let mut instructions = vec![
+            json!({ "__typename": "TimelineAddEntries", "entries": [ notice("notification-A", "30"), notice("notification-B", "20"), notice("notification-C", "10") ] }),
+        ];
+        instructions.extend_from_slice(marks);
+        let response = json!({ "data": { "viewer_v2": { "user_results": { "result": { "notification_timeline": { "timeline": { "instructions": instructions } } } } } } });
+        timeline(&response)
+            .entries
+            .iter()
+            .map(|entry| matches!(entry, Entry::Notification(notification) if notification.unread))
+            .collect()
+    };
+    let mark = json!({ "__typename": "TimelineMarkEntriesUnreadGreaterThanSortIndex", "sort_index": "15" });
+    let clear = json!({ "__typename": "TimelineClearEntriesUnreadState" });
+    assert_eq!(unread(std::slice::from_ref(&mark)), [true, true, false]);
+    assert_eq!(
+        unread(&[
+            json!({ "type": "TimelineMarkEntriesUnreadGreaterThanSortIndex", "sortIndex": 25 })
+        ]),
+        [true, false, false]
+    );
+    assert_eq!(unread(&[clear.clone(), mark.clone()]), [true, true, false]);
+    assert_eq!(unread(&[mark, clear]), [false, false, false]);
+    assert_eq!(unread(&[]), [false, false, false]);
+}
+
+#[test]
 fn notification_times_read_millis_and_rfc3339() {
     for stamp in [
         json!("1765000000000"),

@@ -351,6 +351,9 @@ impl Bili {
             (DETAIL, "notices", format!("{kind:?}")),
             async move { client.notices(kind, cursor).await },
             move |bili: &mut Bili, page: bilibili_api::Result<NoticePage>| {
+                if !more && page.is_ok() {
+                    bili.notices_seen(kind);
+                }
                 bili.here_mut().feeds.notices_landed(kind, more, page);
             },
         );

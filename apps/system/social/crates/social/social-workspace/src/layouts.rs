@@ -1,3 +1,4 @@
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use rikka_file_format::JsonFormat;
@@ -8,6 +9,7 @@ use crate::tree::Tree;
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-social-layouts");
 const FILE: &str = "layouts.json";
+const READ_KEPT: usize = 2000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opened {
@@ -25,22 +27,27 @@ pub enum Opened {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Stored {
     last: Option<Tree<Opened>>,
-    seen: i64,
     quiet: bool,
+    #[serde(default)]
+    guests: BTreeSet<String>,
+    #[serde(default)]
+    read: VecDeque<String>,
 }
 
 #[derive(Debug)]
 pub struct Layouts {
     file: PathBuf,
     stored: Stored,
+    read: HashSet<String>,
 }
 
 impl Layouts {
     #[must_use]
     pub fn open(folder: &Path) -> Layouts {
         let file = folder.join(FILE);
-        let stored = document::load(FORMAT, folder, FILE, "social layouts");
-        Layouts { file, stored }
+        let stored: Stored = document::load(FORMAT, folder, FILE, "social layouts");
+        let read = stored.read.iter().cloned().collect();
+        Layouts { file, stored, read }
     }
 
     pub fn save(&self) -> Result<(), rikka_file_format::Error> {
@@ -57,12 +64,24 @@ impl Layouts {
     }
 
     #[must_use]
-    pub fn seen(&self) -> i64 {
-        self.stored.seen
+    pub fn has_read(&self, alert: &str) -> bool {
+        self.read.contains(alert)
     }
 
-    pub fn see(&mut self, until: i64) {
-        self.stored.seen = self.stored.seen.max(until);
+    pub fn mark_read(&mut self, alerts: impl IntoIterator<Item = String>) -> bool {
+        let mut added = false;
+        for alert in alerts {
+            if self.read.insert(alert.clone()) {
+                self.stored.read.push_back(alert);
+                added = true;
+            }
+        }
+        while self.stored.read.len() > READ_KEPT {
+            if let Some(forgotten) = self.stored.read.pop_front() {
+                self.read.remove(&forgotten);
+            }
+        }
+        added
     }
 
     #[must_use]
@@ -72,5 +91,17 @@ impl Layouts {
 
     pub fn set_quiet(&mut self, quiet: bool) {
         self.stored.quiet = quiet;
+    }
+
+    #[must_use]
+    pub fn has_guest(&self, service: &str) -> bool {
+        self.stored.guests.contains(service)
+    }
+
+    pub fn set_guest(&mut self, service: &str, added: bool) {
+        match added {
+            true => self.stored.guests.insert(service.to_owned()),
+            false => self.stored.guests.remove(service),
+        };
     }
 }

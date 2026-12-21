@@ -20,6 +20,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: brand::YELLOW,
     mark_background: brand::INK,
+    signing: social_kit::Signing::Required,
 };
 
 const FOUND_CREATORS: usize = 8;
@@ -210,6 +211,13 @@ impl Surface for Fanbox {
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
         self.alerts.iter().cloned().collect()
+    }
+
+    fn see_alerts(&mut self) {
+        let keys: Vec<String> = self.links.iter().map(|linked| linked.key.clone()).collect();
+        for key in &keys {
+            self.see_notices(key);
+        }
     }
 
     fn find(&self, query: &str) -> Vec<Found> {

@@ -1,4 +1,6 @@
-use bilibili_api::{Address as BiliAddress, Entry, Mid, SearchKind, SearchOrder, Source, Video};
+use bilibili_api::{
+    Address as BiliAddress, Entry, Mid, NoticeKind, SearchKind, SearchOrder, Source, Video,
+};
 use rikka_app::prelude::*;
 use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
 use social_kit::{
@@ -20,6 +22,7 @@ pub(crate) static SERVICE: Service = Service {
     ),
     accent: brand::PINK,
     mark_background: brand::PINK,
+    signing: social_kit::Signing::Optional,
 };
 
 const FOUND: usize = 8;
@@ -116,8 +119,7 @@ impl Surface for Bili {
     }
 
     fn presences(&self) -> Vec<Presence> {
-        let mut presences: Vec<Presence> = self
-            .saved
+        self.saved
             .iter()
             .map(|saved| {
                 let linked = self.linked(&saved.key);
@@ -138,17 +140,7 @@ impl Surface for Bili {
                     connection,
                 }
             })
-            .collect();
-        if presences.is_empty() {
-            presences.push(Presence {
-                account: None,
-                name: SERVICE.name.to_owned(),
-                picture: None,
-                unread: Unread::default(),
-                connection: Connection::Linked,
-            });
-        }
-        presences
+            .collect()
     }
 
     fn open(&mut self, view: ViewId, opening: Opening) {
@@ -305,6 +297,29 @@ impl Surface for Bili {
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
         self.alerts.iter().cloned().collect()
+    }
+
+    fn unlisted_alerts(&self) -> u32 {
+        self.joined.read();
+        self.links
+            .iter()
+            .map(|linked| {
+                NoticeKind::ALL
+                    .into_iter()
+                    .map(|kind| linked.unread.of(kind))
+                    .sum::<u32>()
+            })
+            .sum()
+    }
+
+    fn see_alerts(&mut self) {
+        if self.alerts.mark_read(|_| true) {
+            self.alerted.changed();
+        }
+        let keys: Vec<String> = self.links.iter().map(|linked| linked.key.clone()).collect();
+        for key in &keys {
+            self.list_notices(key);
+        }
     }
 
     fn translates(&self) -> bool {

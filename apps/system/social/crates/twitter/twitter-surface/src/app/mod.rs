@@ -11,7 +11,7 @@ use rikka_app::prelude::*;
 use social_kit::{Alerts, ViewId};
 use social_surface::{Navigation, Opener, Toast, Translations, views};
 use twitter_client::{BadgeCounts, Client, Link};
-use twitter_core::{SavedAccount, User};
+use twitter_core::{Cursor, SavedAccount, User};
 
 use crate::chats::{Chats, Mail};
 use crate::composer::Composers;
@@ -47,6 +47,7 @@ pub(crate) struct Linked {
     pub(crate) link: Link,
     pub(crate) me: Arc<User>,
     pub(crate) badges: Tracked<BadgeCounts>,
+    pub(crate) notices_top: Option<Cursor>,
     pub(crate) mail: Mail,
 }
 

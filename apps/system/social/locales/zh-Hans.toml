@@ -26,6 +26,9 @@ dock = "放回主窗口"
 [social.rail]
 open-beside = "在旁边打开"
 sign-out = "退出登录"
+sign-in = "登录"
+add-guest = "不登录直接使用"
+remove-guest = "从侧边栏移除"
 add-account = "添加账号"
 quiet-on = "暂停通知"
 quiet-off = "恢复通知"
@@ -42,6 +45,7 @@ automatic = "自动翻译"
 [social.start]
 title = "在这里打开内容"
 add = "添加账号"
+add-guest = "不登录直接使用"
 
 [social.inbox]
 empty = "还没有对话。"

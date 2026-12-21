@@ -15,6 +15,7 @@ pub struct Notification {
     pub tweets: Vec<Arc<Tweet>>,
     pub at: Option<Timestamp>,
     pub url: Option<String>,
+    pub unread: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -1,4 +1,4 @@
-use discord_core::{ChannelId, Notice, SpaceId};
+use discord_core::{ChannelId, MessageId, Notice, SpaceId};
 use rikka_app::prelude::*;
 use rikka_notify::Invoked;
 use social_kit::{Address, Alert, AlertKind, Opening};
@@ -9,6 +9,11 @@ use crate::notices::{NotificationTarget, desktop, worth};
 use crate::surface::SERVICE;
 
 const EVENTS: &str = "discord-notice-events";
+
+pub(crate) struct Sent {
+    channel: ChannelId,
+    message: MessageId,
+}
 
 impl Chat {
     pub(crate) fn listen_for_notices(&mut self) {
@@ -138,11 +143,36 @@ impl Chat {
                 .as_ref()
                 .map(|picture| picture.url_for_size(crate::surface::PICTURE)),
             at: message.at,
+            unread: true,
             address: Address::new(Some(key.to_owned()), channel_url(space, &message.channel)),
         };
+        let id = alert.id.clone();
         if self.alerts.push(alert) {
+            self.alerted_messages.insert(
+                id,
+                Sent {
+                    channel: message.channel,
+                    message: message.id,
+                },
+            );
+            self.forget_unalerted_messages();
             self.alerted.changed();
         }
+    }
+
+    pub(crate) fn forget_unalerted_messages(&mut self) {
+        let alerts = &self.alerts;
+        self.alerted_messages
+            .retain(|id, _| alerts.iter().any(|alert| &alert.id == id));
+    }
+
+    pub(crate) fn read_in_channel(&self, alert: &Alert) -> bool {
+        let Some(sent) = self.alerted_messages.get(&alert.id) else {
+            return false;
+        };
+        self.linked(&alert.account)
+            .and_then(|linked| linked.last_read(&sent.channel))
+            .is_some_and(|last| *last >= sent.message)
     }
 }
 

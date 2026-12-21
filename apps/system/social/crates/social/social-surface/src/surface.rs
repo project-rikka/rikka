@@ -59,6 +59,16 @@ pub trait Surface: State {
         Vec::new()
     }
 
+    fn unlisted_alerts(&self) -> u32 {
+        0
+    }
+
+    fn see_alerts(&mut self) {}
+
+    fn alert_opened(&mut self, alert: &Alert) {
+        let _ = alert;
+    }
+
     fn find(&self, query: &str) -> Vec<Found>;
 
     fn translates(&self) -> bool {

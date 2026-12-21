@@ -20,6 +20,7 @@ use youtube_preferences::Preferences;
 use youtube_sponsorblock::SponsorBlock;
 
 use crate::account::{Account, Session};
+use crate::bell::Bell;
 use crate::comments::Discussion;
 use crate::feeds::{FeedKey, Feeds, Head, Loaded, Topic};
 use crate::nav::{Nav, Place};
@@ -57,6 +58,7 @@ pub(crate) struct TubeView {
     pub(crate) portal: Option<SignInPortal>,
     pub(crate) sidebar_open: bool,
     pub(crate) drawer_open: bool,
+    pub(crate) bell_open: bool,
     pub(crate) description_open: bool,
     pub(crate) controls: bool,
     pub(crate) size: Tracked<Size>,
@@ -80,6 +82,7 @@ impl TubeView {
             portal: None,
             sidebar_open: true,
             drawer_open: false,
+            bell_open: false,
             description_open: false,
             controls: true,
             size: Tracked::new(Size::new(WIDTH, HEIGHT)),
@@ -106,6 +109,7 @@ pub(crate) struct Tube {
     pub(crate) youtube: YouTube,
     pub(crate) sponsorblock: SponsorBlock,
     pub(crate) session: Session,
+    pub(crate) bell: Bell,
     pub(crate) player: Option<Player>,
     pub(crate) details: HashMap<VideoId, Details>,
     pub(crate) ratings: HashMap<VideoId, Rating>,
@@ -144,6 +148,7 @@ impl Tube {
             youtube: guest(),
             sponsorblock: SponsorBlock::new(),
             session: Session::Connecting,
+            bell: Bell::new(),
             player: None,
             details: HashMap::new(),
             ratings: HashMap::new(),
@@ -231,12 +236,14 @@ impl Tube {
         self.ratings.clear();
         self.subscribed.clear();
         self.details.clear();
+        self.start_bell();
         self.each_view(Tube::reopen);
     }
 
     pub(crate) fn signed_out(&mut self) {
         self.youtube = guest();
         self.session = Session::Guest;
+        self.stop_bell();
         self.details.clear();
         self.each_view(Tube::reopen);
     }

@@ -25,7 +25,19 @@ pub struct Alert {
     pub body: String,
     pub picture: Option<String>,
     pub at: i64,
+    pub unread: bool,
     pub address: Address,
+}
+
+impl Alert {
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}:{}:{}:{}", self.service, self.account, self.id, self.at)
+    }
+
+    fn is(&self, account: &str, id: &str) -> bool {
+        self.account == account && self.id == id
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -44,21 +56,53 @@ impl Alerts {
     }
 
     pub fn push(&mut self, alert: Alert) -> bool {
-        if self
+        let Some(index) = self
             .items
             .iter()
-            .any(|known| known.id == alert.id && known.account == alert.account)
-        {
-            return false;
+            .position(|known| known.is(&alert.account, &alert.id))
+        else {
+            return self.insert(alert);
+        };
+        let known = &mut self.items[index];
+        if alert.at > known.at {
+            self.items.remove(index);
+            return self.insert(alert);
         }
+        let read = known.unread && !alert.unread;
+        if read {
+            known.unread = false;
+        }
+        read
+    }
+
+    fn insert(&mut self, alert: Alert) -> bool {
         let at = self
             .items
             .iter()
             .position(|known| known.at <= alert.at)
             .unwrap_or(self.items.len());
+        if at >= self.limit {
+            return false;
+        }
         self.items.insert(at, alert);
         self.items.truncate(self.limit);
         true
+    }
+
+    pub fn mark_read(&mut self, mut read: impl FnMut(&Alert) -> bool) -> bool {
+        let mut changed = false;
+        for alert in self.items.iter_mut().filter(|alert| alert.unread) {
+            if read(alert) {
+                alert.unread = false;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    #[must_use]
+    pub fn get(&self, account: &str, id: &str) -> Option<&Alert> {
+        self.items.iter().find(|known| known.is(account, id))
     }
 
     pub fn forget_account(&mut self, account: &str) {

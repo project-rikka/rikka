@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::Duration;
 
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use rikka_app::WindowShape;
 use rikka_app::prelude::*;
-use social_kit::{Address, Opening, Saves, ViewId};
+use social_kit::{Address, Opening, Saves, Signing, ViewId};
 use social_surface::{Opener, Request, Room, Surface, Translations};
 use social_workspace::{
     Half, Held, Layouts, Opened, PaneId, Pick, Shown, Side, Trail, Tree, Workspace,
@@ -78,9 +78,12 @@ pub(crate) struct Social {
     pub(crate) satellite_sizes: BTreeMap<PaneId, Size>,
     #[untracked]
     size: Size,
-    pub(crate) seen: Tracked<i64>,
-    pub(crate) seen_before: Tracked<i64>,
+    pub(crate) read_alerts: Revision,
+    pub(crate) fresh_alerts: Tracked<HashSet<String>>,
+    #[untracked]
+    pub(crate) watching_alerts: bool,
     pub(crate) quiet: Tracked<bool>,
+    pub(crate) guests: Tracked<BTreeSet<&'static str>>,
     #[untracked]
     focused_before: Option<PaneId>,
     #[untracked]
@@ -102,13 +105,23 @@ impl Social {
     ) -> Social {
         let workspace = Workspace::new();
         let first = workspace.focus();
+        let guests = services
+            .iter()
+            .map(|surface| surface.service())
+            .filter(|service| {
+                service.signing == Signing::Optional && layouts.has_guest(service.slug)
+            })
+            .map(|service| service.slug)
+            .collect();
         Social {
             services,
             opener,
             requests: Some(requests),
-            seen: Tracked::new(layouts.seen()),
-            seen_before: Tracked::new(layouts.seen()),
+            read_alerts: Revision::new(),
+            fresh_alerts: Tracked::new(HashSet::new()),
+            watching_alerts: false,
             quiet: Tracked::new(layouts.is_quiet()),
+            guests: Tracked::new(guests),
             layouts,
             saves,
             saved: Revision::new(),
@@ -132,7 +145,7 @@ impl Social {
             .map(|surface| &**surface)
     }
 
-    fn surface_mut(&mut self, service: &str) -> Option<&mut Box<dyn Surface>> {
+    pub(crate) fn surface_mut(&mut self, service: &str) -> Option<&mut Box<dyn Surface>> {
         self.services
             .iter_mut()
             .find(|surface| surface.service().slug == service)
@@ -305,9 +318,12 @@ impl Social {
 
     fn arrived(&mut self, pane: PaneId, shown: &Shown) {
         match shown {
-            Shown::Alerts => self.see_alerts(),
             Shown::Saved => self.refresh_saves(),
-            Shown::Start | Shown::Service { .. } | Shown::Inbox(_) | Shown::Settings => {}
+            Shown::Start
+            | Shown::Service { .. }
+            | Shown::Inbox(_)
+            | Shown::Alerts
+            | Shown::Settings => {}
         }
         self.focus_on(pane);
         self.reshaped();
@@ -596,6 +612,7 @@ impl Social {
     }
 
     pub(crate) fn reshaped(&mut self) {
+        self.watch_alerts();
         let width = (self.size.width - RAIL).max(0.0);
         let height = (self.size.height - CAPTION).max(0.0);
         let extents = self
@@ -671,6 +688,19 @@ impl Social {
             surface.quiet(quiet);
         }
         self.layouts.set_quiet(quiet);
+        self.save_soon();
+    }
+
+    pub(crate) fn add_guest(&mut self, service: &'static str) {
+        self.guests.insert(service);
+        self.layouts.set_guest(service, true);
+        let pane = self.focus();
+        self.open_service(pane, service, Opening::Account(None));
+    }
+
+    pub(crate) fn remove_guest(&mut self, service: &'static str) {
+        self.guests.remove(service);
+        self.layouts.set_guest(service, false);
         self.save_soon();
     }
 

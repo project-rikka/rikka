@@ -26,6 +26,9 @@ dock = "Return to main window"
 [social.rail]
 open-beside = "Open beside"
 sign-out = "Sign out"
+sign-in = "Sign in"
+add-guest = "Use without signing in"
+remove-guest = "Remove from sidebar"
 add-account = "Add account"
 quiet-on = "Pause notifications"
 quiet-off = "Resume notifications"
@@ -42,6 +45,7 @@ automatic = "Translate automatically"
 [social.start]
 title = "Open something here"
 add = "Add account"
+add-guest = "Use without signing in"
 
 [social.inbox]
 empty = "No conversations yet."

@@ -240,6 +240,7 @@ impl Twitter {
             me: Arc::clone(&link.user),
             link,
             badges: Tracked::new(BadgeCounts::default()),
+            notices_top: None,
             mail: Mail::new(),
         };
         match self.links.iter().position(|known| known.key == key) {
@@ -292,20 +293,29 @@ impl Twitter {
         spawn(
             async move { client.badge_counts().await },
             move |twitter: &mut Twitter, counts: twitter_core::Result<BadgeCounts>| match counts {
-                Ok(counts) => match twitter.linked_mut(&key) {
-                    Some(linked) if counts != *linked.badges => {
-                        let more = counts.notifications > linked.badges.notifications;
-                        linked.badges.set(counts);
-                        if more {
-                            twitter.fetch_alerts(&key);
-                        }
-                    }
-                    _ => skip_view(),
-                },
+                Ok(counts) => twitter.badges_landed(&key, counts),
                 Err(error) if error.is_signed_out() => twitter.signed_out(&key),
                 Err(error) => tracing::debug!("failed to read badge counts: {error}"),
             },
         );
+    }
+
+    fn badges_landed(&mut self, key: &str, counts: BadgeCounts) {
+        let Some(linked) = self.linked_mut(key) else {
+            skip_view();
+            return;
+        };
+        let before = *linked.badges;
+        if counts != before {
+            linked.badges.set(counts);
+        }
+        if counts.notifications > before.notifications {
+            self.fetch_alerts(key);
+        }
+        let seen_elsewhere = counts.notifications == 0 && self.notices_read(key, |_| true);
+        if counts == before && !seen_elsewhere {
+            skip_view();
+        }
     }
 
     pub(crate) fn clear_notification_badge(&mut self) {

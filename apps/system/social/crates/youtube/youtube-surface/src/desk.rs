@@ -62,6 +62,9 @@ fn view(tube: &Tube) -> Element {
     if let Some(suggestions) = crate::search::suggestions(tube) {
         layers.push(suggestions);
     }
+    if let Some(bell) = crate::bell::panel(tube) {
+        layers.push(bell);
+    }
     layers.extend(crate::sidebar::drawer(tube));
     column_of(layers).fill().any()
 }
@@ -164,6 +167,9 @@ fn top_bar(tube: &Tube) -> Element {
                         .small()
                         .on_press(|tube: &mut Tube| tube.root(Place::Downloads))
                         .tooltip(tr!("youtube.nav.downloads"));
+                    }
+                    if tube.is_signed_in() {
+                        crate::bell::button_of(tube);
                     }
                     account_button(tube);
             }

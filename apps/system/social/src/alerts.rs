@@ -31,7 +31,6 @@ struct Line {
 }
 
 pub(crate) fn view(social: &Social, place: &Place) -> Element {
-    let seen = *social.seen_before;
     let lines: Rc<Vec<Line>> = Rc::new(
         social
             .alerts()
@@ -39,7 +38,7 @@ pub(crate) fn view(social: &Social, place: &Place) -> Element {
             .filter_map(|alert| {
                 let accent = social_surface::accent(social.surface(alert.service)?.service());
                 Some(Line {
-                    fresh: alert.at > seen,
+                    fresh: social.is_fresh(&alert),
                     alert,
                     accent,
                 })

@@ -201,6 +201,8 @@ pub struct Chat {
     pub shown: Revision,
     #[untracked]
     pub alerts: Alerts,
+    #[untracked]
+    pub(crate) alerted_messages: HashMap<String, alerts::Sent>,
     pub(crate) alerted: Revision,
     #[untracked]
     discord: Arc<Discord>,
@@ -245,6 +247,7 @@ impl Chat {
             views: HashMap::new(),
             shown: Revision::new(),
             alerts: Alerts::new(ALERTS_KEPT),
+            alerted_messages: HashMap::new(),
             alerted: Revision::new(),
             discord,
             krisp_state: Tracked::new(krisp.state()),
