@@ -234,7 +234,8 @@ pub(crate) fn view(wine: &Wine) -> Element {
         container(
             segmented(Tab::ALL.iter().position(|shown| *shown == tab).unwrap_or_default())
                 .segments(Tab::ALL.map(Tab::label))
-                .on_select(Wine::set_tab),
+                .on_select(Wine::set_tab)
+                .fill_width(),
         )
         .padding(Inset::xy(Space::WIDE, Space::NONE));
         page_stack(tab as usize, body).grow(1.0).fill_width();

@@ -117,7 +117,7 @@ pub(crate) fn framed(
     column! {
         bar(bili, title, trailing);
         if let Some(strip) = strip {
-            container(strip)
+            container(strip.fill_width())
                 .padding(Inset::edges(Space::NONE, Space::LOOSE, Space::SNUG, Space::LOOSE))
                 .fill_width();
         }

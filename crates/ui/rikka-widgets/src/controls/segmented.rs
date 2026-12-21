@@ -119,9 +119,10 @@ impl Widget for Segmented {
     type State = SegmentedState;
 
     fn layout(&self) -> Layout {
+        let height = Length::px(Track::height(self.size));
         Layout::row()
-            .size(Length::FILL, Length::px(Track::height(self.size)))
-            .fixed()
+            .size(Length::HUG, height)
+            .min_height(height)
             .with(&self.style)
     }
 

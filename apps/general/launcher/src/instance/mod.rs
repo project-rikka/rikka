@@ -283,7 +283,8 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
                     if let Some(tab) = Tab::ALL.get(index) {
                         launcher.set_tab(*tab);
                     }
-                }),
+                })
+                .fill_width(),
         )
         .padding(Inset::xy(Space::WIDE, Space::NONE));
         page_stack(tab as usize, body).grow(1.0).fill_width();

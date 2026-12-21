@@ -37,7 +37,8 @@ pub(crate) fn side(paint: &Paint, tab: &Tab) -> Element {
             segmented(at)
                 .segments([tr!("paint.layers.title"), tr!("paint.history.title")])
                 .focusless()
-                .on_select(|paint: &mut Paint, at: usize| paint.show_panel(PANELS[at])),
+                .on_select(|paint: &mut Paint, at: usize| paint.show_panel(PANELS[at]))
+                .fill_width(),
         )
         .padding(Space::SNUG)
         .fill_width();
