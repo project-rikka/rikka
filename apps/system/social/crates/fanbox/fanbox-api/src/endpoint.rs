@@ -7,6 +7,12 @@ pub const API: &str = "https://api.fanbox.cc";
 const PAGE_SIZE: &str = "10";
 const RECOMMENDED: &str = "20";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Reading {
+    MarkRead,
+    KeepUnread,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Post {
     pub url: String,
@@ -91,12 +97,16 @@ pub fn search_creators(query: &str, page: u32) -> String {
 }
 
 #[must_use]
-pub fn notices(page: u32) -> String {
+pub fn notices(page: u32, reading: Reading) -> String {
+    let skip_marking = match reading {
+        Reading::MarkRead => "0",
+        Reading::KeepUnread => "1",
+    };
     get(
         "bell.list",
         &[
             ("page", &page.to_string()),
-            ("skipConvertUnreadNotification", "0"),
+            ("skipConvertUnreadNotification", skip_marking),
             ("commentOnly", "0"),
         ],
     )

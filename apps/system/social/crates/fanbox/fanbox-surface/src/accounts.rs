@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use fanbox_api::{Address, Notice, Page};
+use fanbox_api::{Address, Notice, Page, Reading};
 use fanbox_client::Client;
 use pixiv_account::{Change, Enrollment, Observed, Step};
 use pixiv_client::Link;
@@ -18,6 +18,7 @@ const SIGN_IN: &str = "fanbox-sign-in";
 const CHECK: &str = "fanbox-check";
 const NOTICES: &str = "fanbox-notices";
 const NOTICE_POLL: &str = "fanbox-notice-poll";
+const NOTICE_SEEN: &str = "fanbox-notice-seen";
 const NOTICE_PERIOD: Duration = Duration::from_secs(600);
 const COMMENTED: &str = "on_post_comment";
 const LIKED: &str = "on_post_like";
@@ -136,7 +137,12 @@ impl Fanbox {
         };
         spawn_keyed(
             (NOTICE_POLL, key.clone()),
-            async move { futures_util::try_join!(client.unread_notices(), client.notices(1)) },
+            async move {
+                futures_util::try_join!(
+                    client.unread_notices(),
+                    client.notices(1, Reading::KeepUnread)
+                )
+            },
             move |fanbox: &mut Fanbox, result: fanbox_api::Result<(u32, Page<Notice>)>| match result
             {
                 Ok((unread, page)) => fanbox.notices_landed(&key, unread, &page),
@@ -159,8 +165,11 @@ impl Fanbox {
         if *linked.unread != unread {
             linked.unread.set(unread);
         }
-        let mut added = false;
-        for notice in page.items.iter().take(unread as usize) {
+        let (fresh, read) = page.items.split_at(page.items.len().min(unread as usize));
+        let mut added = self.alerts.mark_read(|alert| {
+            alert.account == key && read.iter().any(|notice| notice.id == alert.id)
+        });
+        for notice in fresh {
             added |= self.alerts.push(Alert {
                 service: SERVICE.slug,
                 account: key.to_owned(),
@@ -174,6 +183,7 @@ impl Fanbox {
                 body: notice.detail.clone(),
                 picture: notice.picture.clone(),
                 at: notice.at.as_millisecond(),
+                unread: true,
                 address: social_kit::Address::new(
                     Some(key.to_owned()),
                     notice
@@ -193,11 +203,48 @@ impl Fanbox {
         let Some(key) = self.current_key().map(str::to_owned) else {
             return;
         };
-        if let Some(linked) = self.linked_mut(&key)
+        self.notices_seen(&key);
+    }
+
+    fn notices_seen(&mut self, key: &str) {
+        if self.alerts.mark_read(|alert| alert.account == key) {
+            self.alerted.changed();
+        }
+        if let Some(linked) = self.linked_mut(key)
             && *linked.unread != 0
         {
             linked.unread.set(0);
         }
+    }
+
+    pub(crate) fn see_notices(&mut self, key: &str) {
+        let listed = self
+            .alerts
+            .iter()
+            .any(|alert| alert.account == key && alert.unread);
+        let Some(linked) = self
+            .linked(key)
+            .filter(|linked| *linked.bond == Bond::Connected)
+        else {
+            return;
+        };
+        if !listed && *linked.unread == 0 {
+            return;
+        }
+        let client = linked.client.clone();
+        self.notices_seen(key);
+        unscoped(|| {
+            spawn_keyed(
+                (NOTICE_SEEN, key.to_owned()),
+                async move { client.notices(1, Reading::MarkRead).await },
+                |_: &mut Fanbox, result: fanbox_api::Result<Page<Notice>>| {
+                    skip_view();
+                    if let Err(error) = result {
+                        tracing::debug!("failed to mark FANBOX notifications read: {error}");
+                    }
+                },
+            );
+        });
     }
 
     pub(crate) fn connect(&mut self) {

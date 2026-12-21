@@ -37,5 +37,6 @@ pub(crate) fn notification(entry: &str, content: &Value) -> Option<Notification>
         tweets,
         at: sent,
         url: owned(content, &["url", "url"]),
+        unread: false,
     })
 }

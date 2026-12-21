@@ -23,6 +23,7 @@ const PORTAL_COOKIES: &str = "bilibili-portal-cookies";
 const ADOPT: &str = "bilibili-adopt";
 const POLL: &str = "bilibili-poll";
 const POLL_EVERY: Duration = Duration::from_secs(120);
+const LIST: &str = "bilibili-list-notices";
 const SIGN_IN_PAGE: &str =
     "https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2F";
 const LANDING: &str = "https://www.bilibili.com/";
@@ -57,6 +58,19 @@ const SCRIPT: &str = r#"(() => {
   };
   try { const kept = localStorage.getItem("ac_time_value"); if (kept) post(kept); } catch (_) {}
 })();"#;
+
+struct Listed {
+    page: NoticePage,
+    unread: u32,
+}
+
+fn alert_kind(kind: NoticeKind) -> AlertKind {
+    match kind {
+        NoticeKind::Reply => AlertKind::Reply,
+        NoticeKind::Mention => AlertKind::Mention,
+        NoticeKind::Like => AlertKind::Reaction,
+    }
+}
 
 impl Bili {
     pub(crate) fn start_accounts(&mut self) {
@@ -225,61 +239,35 @@ impl Bili {
             return;
         };
         let client = linked.client.clone();
-        let known = *linked.unread;
         unscoped(|| {
             spawn_keyed(
                 ("bilibili-poll-work", key.clone()),
                 async move {
                     let unread = client.unread().await?;
                     let conversations = client.conversations().await?;
-                    let mut pages = Vec::new();
-                    for (kind, count, seen) in [
-                        (NoticeKind::Reply, unread.replies, known.replies),
-                        (NoticeKind::Mention, unread.mentions, known.mentions),
-                        (NoticeKind::Like, unread.likes, known.likes),
-                    ] {
-                        if count <= seen {
-                            continue;
-                        }
-                        match client.notices(kind, None).await {
-                            Ok(page) => pages.push(page),
-                            Err(error) => {
-                                tracing::debug!("failed to read bilibili {kind:?} notices: {error}")
-                            }
-                        }
-                    }
-                    Ok((unread, conversations, pages))
+                    Ok((unread, conversations))
                 },
                 move |bili: &mut Bili,
-                      polled: bilibili_api::Result<(
-                    Unread,
-                    Vec<Conversation>,
-                    Vec<NoticePage>,
-                )>| match polled {
-                    Ok((unread, conversations, pages)) => {
-                        bili.polled(&key, unread, conversations, pages)
-                    }
-                    Err(error) if error.is_signed_out() => bili.signed_out(&key),
-                    Err(error) => {
-                        skip_view();
-                        tracing::debug!("failed to poll bilibili: {error}");
+                      polled: bilibili_api::Result<(Unread, Vec<Conversation>)>| {
+                    match polled {
+                        Ok((unread, conversations)) => bili.polled(&key, unread, conversations),
+                        Err(error) if error.is_signed_out() => bili.signed_out(&key),
+                        Err(error) => {
+                            skip_view();
+                            tracing::debug!("failed to poll bilibili: {error}");
+                        }
                     }
                 },
             )
         });
     }
 
-    fn polled(
-        &mut self,
-        key: &str,
-        unread: Unread,
-        conversations: Vec<Conversation>,
-        pages: Vec<NoticePage>,
-    ) {
+    fn polled(&mut self, key: &str, unread: Unread, conversations: Vec<Conversation>) {
         let Some(linked) = self.linked_mut(key) else {
             return;
         };
-        if *linked.unread != unread {
+        let before = *linked.unread;
+        if before != unread {
             linked.unread.set(unread);
         }
         let conversations: Arc<[Conversation]> = conversations.into();
@@ -287,14 +275,83 @@ impl Bili {
             linked.conversations.set(conversations);
             self.shown.changed();
         }
+        for kind in NoticeKind::ALL {
+            if before.of(kind) > 0 && unread.of(kind) == 0 {
+                self.notices_read(key, kind);
+            }
+        }
+    }
+
+    pub(crate) fn list_notices(&mut self, key: &str) {
+        let Some(linked) = self.linked_mut(key) else {
+            return;
+        };
+        let unread = *linked.unread;
+        let kinds: Vec<(NoticeKind, u32)> = NoticeKind::ALL
+            .into_iter()
+            .map(|kind| (kind, unread.of(kind)))
+            .filter(|(_, count)| *count > 0)
+            .collect();
+        if kinds.is_empty() {
+            return;
+        }
+        linked.unread.set(
+            kinds
+                .iter()
+                .fold(unread, |unread, (kind, _)| unread.without(*kind)),
+        );
+        let client = linked.client.clone();
+        let key = key.to_owned();
+        unscoped(|| {
+            spawn_keyed(
+                (LIST, key.clone()),
+                async move {
+                    let mut listed = Vec::new();
+                    for (kind, unread) in kinds {
+                        match client.notices(kind, None).await {
+                            Ok(page) => listed.push(Listed { page, unread }),
+                            Err(error) => {
+                                tracing::debug!("failed to read bilibili {kind:?} notices: {error}")
+                            }
+                        }
+                    }
+                    listed
+                },
+                move |bili: &mut Bili, listed: Vec<Listed>| bili.notices_listed(&key, listed),
+            );
+        });
+    }
+
+    pub(crate) fn notices_seen(&mut self, kind: NoticeKind) {
+        let Some(key) = self.current_key().map(str::to_owned) else {
+            return;
+        };
+        if let Some(linked) = self.linked_mut(&key) {
+            let unread = linked.unread.without(kind);
+            if *linked.unread != unread {
+                linked.unread.set(unread);
+            }
+        }
+        self.notices_read(&key, kind);
+    }
+
+    fn notices_read(&mut self, key: &str, kind: NoticeKind) {
+        let kind = alert_kind(kind);
+        if self
+            .alerts
+            .mark_read(|alert| alert.account == key && alert.kind == kind)
+        {
+            self.alerted.changed();
+        }
+    }
+
+    fn notices_listed(&mut self, key: &str, listed: Vec<Listed>) {
+        if self.linked(key).is_none() {
+            return;
+        }
         let mut added = false;
-        for page in pages {
-            for notice in page.notices {
-                let kind = match notice.kind {
-                    NoticeKind::Reply => AlertKind::Reply,
-                    NoticeKind::Mention => AlertKind::Mention,
-                    NoticeKind::Like => AlertKind::Reaction,
-                };
+        for Listed { page, unread } in listed {
+            for (index, notice) in page.notices.into_iter().enumerate() {
                 let body = match notice.said.is_empty() {
                     true => notice.title.clone(),
                     false => notice.said.clone(),
@@ -303,11 +360,12 @@ impl Bili {
                     service: SERVICE.slug,
                     account: key.to_owned(),
                     id: format!("{:?}-{}", notice.kind, notice.id),
-                    kind,
+                    kind: alert_kind(notice.kind),
                     title: notice.user.name.clone(),
                     body,
                     picture: Some(notice.user.face.clone()).filter(|face| !face.is_empty()),
                     at: notice.at * 1000,
+                    unread: index < unread as usize,
                     address: social_kit::Address::new(
                         Some(key.to_owned()),
                         notice
@@ -318,8 +376,9 @@ impl Bili {
                 });
             }
         }
-        if added {
-            self.alerted.changed();
+        match added {
+            true => self.alerted.changed(),
+            false => skip_view(),
         }
     }
 

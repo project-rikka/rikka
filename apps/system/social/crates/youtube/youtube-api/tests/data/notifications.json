@@ -1,0 +1,86 @@
+{
+  "responseContext": {},
+  "actions": [
+    {
+      "openPopupAction": {
+        "popup": {
+          "multiPageMenuRenderer": {
+            "header": {
+              "simpleMenuHeaderRenderer": {
+                "title": { "simpleText": "Notifications" }
+              }
+            },
+            "sections": [
+              {
+                "multiPageMenuNotificationSectionRenderer": {
+                  "items": [
+                    {
+                      "notificationRenderer": {
+                        "thumbnail": {
+                          "thumbnails": [
+                            { "url": "https://yt3.ggpht.com/cooks=s88", "width": 88, "height": 88 }
+                          ]
+                        },
+                        "videoThumbnail": {
+                          "thumbnails": [
+                            { "url": "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", "width": 480, "height": 360 }
+                          ]
+                        },
+                        "shortMessage": { "simpleText": "Aiko Cooks uploaded: Five-minute ramen" },
+                        "sentTimeText": { "simpleText": "3 hours ago" },
+                        "navigationEndpoint": {
+                          "commandMetadata": {
+                            "webCommandMetadata": { "url": "/watch?v=aaaaaaaaaaa" }
+                          },
+                          "watchEndpoint": { "videoId": "aaaaaaaaaaa" }
+                        },
+                        "recordClickEndpoint": {
+                          "recordNotificationInteractionsEndpoint": {
+                            "serializedInteractionsRequest": "CAEQ-first"
+                          }
+                        },
+                        "read": false,
+                        "notificationId": "7001"
+                      }
+                    },
+                    {
+                      "notificationRenderer": {
+                        "thumbnail": {
+                          "thumbnails": [
+                            { "url": "//yt3.ggpht.com/plays=s88", "width": 88, "height": 88 }
+                          ]
+                        },
+                        "shortMessage": {
+                          "runs": [
+                            { "text": "Aiko Plays is live: " },
+                            { "text": "Late night run" }
+                          ]
+                        },
+                        "sentTimeText": { "simpleText": "2 days ago" },
+                        "navigationEndpoint": {
+                          "commandMetadata": {
+                            "webCommandMetadata": { "url": "/watch?v=bbbbbbbbbbb" }
+                          }
+                        },
+                        "read": true,
+                        "notificationId": "7000"
+                      }
+                    },
+                    {
+                      "continuationItemRenderer": {
+                        "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+                        "continuationEndpoint": {
+                          "getNotificationMenuEndpoint": { "ctoken": "next-page" }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

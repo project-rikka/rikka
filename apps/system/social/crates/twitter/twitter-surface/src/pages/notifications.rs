@@ -10,6 +10,7 @@ const FACE: f32 = 32.0;
 const SHOWN_FACES: usize = 8;
 const GUTTER: f32 = 40.0;
 const SNIPPET: usize = 160;
+const UNREAD_TINT: f32 = 0.08;
 
 pub(crate) fn notification_row(notification: &Notification) -> Element {
     let (symbol, color) = kind_icon(notification.kind);
@@ -54,6 +55,10 @@ pub(crate) fn notification_row(notification: &Notification) -> Element {
     .padding(Inset::all(Space::NORMAL))
     .fill_width();
     let cell = container(body)
+        .background(match notification.unread {
+            true => brand::accent().with_alpha(UNREAD_TINT),
+            false => Color::TRANSPARENT,
+        })
         .on_press(
             move |twitter: &mut Twitter| match (opened, &first_user, &url) {
                 (Some(tweet), _, _) => twitter.open_tweet(tweet),

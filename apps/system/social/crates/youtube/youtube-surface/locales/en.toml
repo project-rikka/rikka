@@ -129,6 +129,12 @@ history-empty = "Videos you watch appear here"
 clear-history = "Clear watch history"
 forget = "Remove from history"
 
+[youtube.bell]
+title = "Notifications"
+empty = "No notifications yet"
+failed = "Couldn't load notifications"
+more = "Show more"
+
 [youtube.account]
 sign-in = "Sign in"
 sign-out = "Sign out"

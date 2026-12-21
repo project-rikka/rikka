@@ -252,6 +252,10 @@ impl Surface for Pixiv {
         self.alerts.iter().cloned().collect()
     }
 
+    fn see_alerts(&mut self) {
+        self.read_every_notice();
+    }
+
     fn find(&self, query: &str) -> Vec<Found> {
         let Some(linked) = self.first_linked() else {
             return Vec::new();

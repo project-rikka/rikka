@@ -210,6 +210,10 @@ pub enum NoticeKind {
     Like,
 }
 
+impl NoticeKind {
+    pub const ALL: [NoticeKind; 3] = [NoticeKind::Reply, NoticeKind::Mention, NoticeKind::Like];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Notice {
     pub id: u64,
@@ -308,5 +312,24 @@ impl Unread {
     #[must_use]
     pub fn total(self) -> u32 {
         self.replies + self.mentions + self.likes + self.system
+    }
+
+    #[must_use]
+    pub fn of(self, kind: NoticeKind) -> u32 {
+        match kind {
+            NoticeKind::Reply => self.replies,
+            NoticeKind::Mention => self.mentions,
+            NoticeKind::Like => self.likes,
+        }
+    }
+
+    #[must_use]
+    pub fn without(mut self, kind: NoticeKind) -> Unread {
+        match kind {
+            NoticeKind::Reply => self.replies = 0,
+            NoticeKind::Mention => self.mentions = 0,
+            NoticeKind::Like => self.likes = 0,
+        }
+        self
     }
 }

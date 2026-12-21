@@ -8,8 +8,8 @@ use social_kit::{
 };
 use social_surface::{Keeping, Room, Searching, Surface};
 use twitter_chat::Message;
-use twitter_client::{Address as XAddress, ChatConversation, ChatSnapshot};
-use twitter_core::{Entry, NotificationKind, NotificationTab, Patch, Tweet, TweetId, User};
+use twitter_client::{Address as XAddress, ChatConversation, ChatSnapshot, Client};
+use twitter_core::{Cursor, Entry, NotificationKind, NotificationTab, Patch, Tweet, TweetId, User};
 
 use super::{Twitter, XView};
 use crate::chats::{self, Phase};
@@ -29,6 +29,7 @@ pub(crate) static SERVICE: Service = Service {
 };
 
 const POST: &str = "post";
+const CHAT_ALERT: &str = "chat:";
 const PICTURE: u32 = 96;
 const EXCERPT: usize = 120;
 const SHARE_TARGETS: usize = 20;
@@ -83,6 +84,23 @@ fn thread_of(
         unread: u32::try_from(conversation.unread).unwrap_or(u32::MAX),
         muted: conversation.muted,
     })
+}
+
+pub(crate) fn report_seen(client: Client, tab: NotificationTab, cursor: Cursor) {
+    spawn(
+        async move { client.mark_notifications_seen(tab, cursor).await },
+        |_: &mut Twitter, result: twitter_core::Result<()>| {
+            skip_view();
+            if let Err(error) = result {
+                tracing::debug!("failed to mark notifications seen: {error}");
+            }
+        },
+    );
+}
+
+fn chat_of(alert: &Alert) -> Option<&str> {
+    let (conversation, _) = alert.id.strip_prefix(CHAT_ALERT)?.rsplit_once(':')?;
+    Some(conversation)
 }
 
 fn alert_kind(kind: NotificationKind) -> AlertKind {
@@ -152,7 +170,7 @@ impl Twitter {
                 Some(Alert {
                     service: SERVICE.slug,
                     account: key.to_owned(),
-                    id: format!("chat:{}:{}", conversation.id, last.sequence),
+                    id: format!("{CHAT_ALERT}{}:{}", conversation.id, last.sequence),
                     kind: AlertKind::Message,
                     title: chats::title(&snapshot, conversation, Some(me.id)),
                     body: chats::summary(last, false),
@@ -160,6 +178,7 @@ impl Twitter {
                         .first()
                         .and_then(|user| picture_of(user)),
                     at: sent_at(last),
+                    unread: true,
                     address: Address::new(
                         Some(key.to_owned()),
                         XAddress::Chat(conversation.id.clone()).url(),
@@ -193,6 +212,9 @@ impl Twitter {
                         return;
                     }
                 };
+                if let Some(linked) = twitter.linked_mut(&key) {
+                    linked.notices_top = page.top.clone();
+                }
                 let mut added = false;
                 for entry in page.entries {
                     let Entry::Notification(notification) = entry else {
@@ -223,6 +245,7 @@ impl Twitter {
                             .unwrap_or_default(),
                         picture: notification.users.first().and_then(|user| picture_of(user)),
                         at: notification.at.map_or(0, |at| at.as_millisecond()),
+                        unread: notification.unread,
                         address: Address::new(Some(key.clone()), url),
                     });
                 }
@@ -232,6 +255,51 @@ impl Twitter {
                 }
             },
         );
+    }
+
+    pub(crate) fn notices_read(&mut self, key: &str, kinds: impl Fn(AlertKind) -> bool) -> bool {
+        let read = self.alerts.mark_read(|alert| {
+            alert.account == key && chat_of(alert).is_none() && kinds(alert.kind)
+        });
+        if read {
+            self.alerted.changed();
+        }
+        read
+    }
+
+    fn see_notices(&mut self, key: &str) {
+        let listed = self
+            .alerts
+            .iter()
+            .any(|alert| alert.account == key && alert.unread && chat_of(alert).is_none());
+        let client = self.client_of(key);
+        let Some(linked) = self.linked_mut(key) else {
+            return;
+        };
+        let counted = linked.badges.notifications > 0;
+        if !listed && !counted {
+            return;
+        }
+        if counted {
+            let mut counts = *linked.badges;
+            counts.notifications = 0;
+            linked.badges.set(counts);
+        }
+        let (Some(client), Some(cursor)) = (client, linked.notices_top.clone()) else {
+            return;
+        };
+        unscoped(|| report_seen(client, NotificationTab::All, cursor));
+    }
+
+    fn chat_unread(&self, key: &str, conversation: &str) -> bool {
+        self.linked(key).is_some_and(|linked| {
+            linked
+                .mail
+                .snapshot()
+                .conversations
+                .iter()
+                .any(|known| known.id == conversation && known.unread > 0)
+        })
     }
 
     fn patch_everywhere(&mut self, key: &str, tweet: TweetId, patch: Patch) {
@@ -421,7 +489,28 @@ impl Surface for Twitter {
 
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
-        self.alerts.iter().cloned().collect()
+        self.alerts
+            .iter()
+            .map(|alert| {
+                let mut alert = alert.clone();
+                if alert.unread
+                    && let Some(conversation) = chat_of(&alert)
+                {
+                    alert.unread = self.chat_unread(&alert.account, conversation);
+                }
+                alert
+            })
+            .collect()
+    }
+
+    fn see_alerts(&mut self) {
+        let keys: Vec<String> = self.links.iter().map(|linked| linked.key.clone()).collect();
+        for key in &keys {
+            self.see_notices(key);
+        }
+        if self.alerts.mark_read(|_| true) {
+            self.alerted.changed();
+        }
     }
 
     fn translates(&self) -> bool {

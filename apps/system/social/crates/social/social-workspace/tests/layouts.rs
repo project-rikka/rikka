@@ -18,8 +18,8 @@ fn layouts_survive_reopening() {
     let folder = tempfile::tempdir().expect("temporary folder");
     let mut layouts = Layouts::open(folder.path());
     layouts.remember(pair());
-    layouts.see(42);
-    layouts.see(7);
+    assert!(layouts.mark_read(["x:a:1:5".to_owned(), "x:a:2:6".to_owned()]));
+    assert!(!layouts.mark_read(["x:a:1:5".to_owned()]));
     layouts.set_quiet(true);
     layouts.set_guest("youtube", true);
     layouts.set_guest("bilibili", true);
@@ -27,7 +27,9 @@ fn layouts_survive_reopening() {
     layouts.save().expect("saved");
     let reopened = Layouts::open(folder.path());
     assert_eq!(reopened.last(), Some(&pair()));
-    assert_eq!(reopened.seen(), 42);
+    assert!(reopened.has_read("x:a:1:5"));
+    assert!(reopened.has_read("x:a:2:6"));
+    assert!(!reopened.has_read("x:a:1:6"));
     assert!(reopened.is_quiet());
     assert!(reopened.has_guest("youtube"));
     assert!(!reopened.has_guest("bilibili"));

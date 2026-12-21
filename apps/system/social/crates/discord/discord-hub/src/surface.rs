@@ -338,7 +338,20 @@ impl Surface for Chat {
 
     fn alerts(&self) -> Vec<Alert> {
         self.alerted.read();
-        self.alerts.iter().cloned().collect()
+        self.alerts
+            .iter()
+            .map(|alert| {
+                let mut alert = alert.clone();
+                alert.unread = alert.unread && !self.read_in_channel(&alert);
+                alert
+            })
+            .collect()
+    }
+
+    fn see_alerts(&mut self) {
+        if self.alerts.mark_read(|_| true) {
+            self.alerted.changed();
+        }
     }
 
     fn translates(&self) -> bool {

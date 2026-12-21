@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fanbox_api::{Address, Comment, Found, Notice, Page, Post, PostId};
+use fanbox_api::{Address, Comment, Found, Notice, Page, Post, PostId, Reading};
 use fanbox_client::Feed;
 use rikka_app::prelude::*;
 
@@ -342,7 +342,7 @@ impl Fanbox {
         }
         spawn_keyed(
             "fanbox-notices-page",
-            async move { client.notices(1).await },
+            async move { client.notices(1, Reading::MarkRead).await },
             |fanbox: &mut Fanbox, result: fanbox_api::Result<Page<Notice>>| {
                 fanbox.here_mut().feeds.land_detail(
                     |feeds: &mut Feeds| &mut feeds.notices,

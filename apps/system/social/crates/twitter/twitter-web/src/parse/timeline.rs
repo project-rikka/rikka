@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use twitter_core::{Context, Cursor, Entry, Page, Thread};
 
-use crate::json::{array, at, find_object, owned, text, typename};
+use crate::json::{array, at, find_object, number, owned, text, typename};
 use crate::parse::list::list;
 use crate::parse::notification::notification;
 use crate::parse::trend::trend;
@@ -32,21 +32,23 @@ pub(crate) fn page(response: &Value) -> Page {
     let Some(timeline) = find_object(response, "instructions") else {
         return page;
     };
-    for instruction in array(timeline, &["instructions"]) {
+    let instructions = array(timeline, &["instructions"]);
+    let unread_above = unread_above(instructions);
+    for instruction in instructions {
         match typename(instruction) {
             "TimelineAddEntries" => {
                 for entry in array(instruction, &["entries"]) {
-                    add(&mut page, entry, false);
+                    add(&mut page, entry, false, unread_above);
                 }
             }
             "TimelinePinEntry" => {
                 if let Some(entry) = at(instruction, &["entry"]) {
-                    add(&mut page, entry, true);
+                    add(&mut page, entry, true, unread_above);
                 }
             }
             "TimelineReplaceEntry" => {
                 if let Some(entry) = at(instruction, &["entry"]) {
-                    add(&mut page, entry, false);
+                    add(&mut page, entry, false, unread_above);
                 }
             }
             "TimelineAddToModule" => {
@@ -69,14 +71,35 @@ pub(crate) fn page(response: &Value) -> Page {
     page
 }
 
+fn unread_above(instructions: &[Value]) -> Option<u64> {
+    let mut unread_above = None;
+    for instruction in instructions {
+        match typename(instruction) {
+            "TimelineMarkEntriesUnreadGreaterThanSortIndex" => {
+                unread_above = sort_index(instruction);
+            }
+            "TimelineClearEntriesUnreadState" => unread_above = None,
+            _ => {}
+        }
+    }
+    unread_above
+}
+
+fn sort_index(value: &Value) -> Option<u64> {
+    number(value, &["sort_index"]).or_else(|| number(value, &["sortIndex"]))
+}
+
 fn entry_id(entry: &Value) -> &str {
     text(entry, &["entry_id"])
         .or_else(|| text(entry, &["entryId"]))
         .unwrap_or_default()
 }
 
-fn add(page: &mut Page, entry: &Value, pinned: bool) {
+fn add(page: &mut Page, entry: &Value, pinned: bool, unread_above: Option<u64>) {
     let id = entry_id(entry);
+    let unread = unread_above
+        .zip(sort_index(entry))
+        .is_some_and(|(mark, index)| index > mark);
     let Some(content) = at(entry, &["content"]) else {
         return;
     };
@@ -89,8 +112,11 @@ fn add(page: &mut Page, entry: &Value, pinned: bool) {
         },
         "TimelineTimelineItem" => {
             if let Some(inner) = item_content(content)
-                && let Some(entry) = item(id, inner, pinned)
+                && let Some(mut entry) = item(id, inner, pinned)
             {
+                if let Entry::Notification(notification) = &mut entry {
+                    notification.unread = unread;
+                }
                 page.entries.push(entry);
             }
         }

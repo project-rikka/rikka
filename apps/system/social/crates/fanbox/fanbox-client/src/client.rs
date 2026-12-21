@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fanbox_api::{
-    Article, Comment, Creator, Cursor, Error, Found, Notice, Page, Plan, Post, PostId, Result,
-    endpoint, parse,
+    Article, Comment, Creator, Cursor, Error, Found, Notice, Page, Plan, Post, PostId, Reading,
+    Result, endpoint, parse,
 };
 use pixiv_browser::Browser;
 use rikka_net::{Bytes, Overwrite, ServiceRuntime};
@@ -126,8 +126,8 @@ impl Client {
         parse::found_creators(&self.get(endpoint::search_creators(&query, page)).await?)
     }
 
-    pub async fn notices(&self, page: u32) -> Result<Page<Notice>> {
-        parse::notices(&self.get(endpoint::notices(page)).await?)
+    pub async fn notices(&self, page: u32, reading: Reading) -> Result<Page<Notice>> {
+        parse::notices(&self.get(endpoint::notices(page, reading)).await?)
     }
 
     pub async fn unread_notices(&self) -> Result<u32> {

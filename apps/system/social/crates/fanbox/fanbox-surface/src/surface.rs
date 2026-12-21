@@ -213,6 +213,13 @@ impl Surface for Fanbox {
         self.alerts.iter().cloned().collect()
     }
 
+    fn see_alerts(&mut self) {
+        let keys: Vec<String> = self.links.iter().map(|linked| linked.key.clone()).collect();
+        for key in &keys {
+            self.see_notices(key);
+        }
+    }
+
     fn find(&self, query: &str) -> Vec<Found> {
         let Some(linked) = self.first_connected() else {
             return Vec::new();

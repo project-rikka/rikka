@@ -9,11 +9,13 @@ use crate::model::{
     Account, ChannelId, ChannelPage, Comments, Continuation, Endpoint, Page, PlaylistId,
     PlaylistPage, Rating, Results, Roster, ShortsSequence, Subscription, VideoId, Watch,
 };
+use crate::notifications::Notifications;
 use crate::{browse, channel, comments, items, watch};
 
 const SUGGESTIONS: &str = "https://suggestqueries.google.com/complete/search";
 const SEEDLESS_SHORTS: &str = "CA8%3D";
 const SHORTS_INPUT: &str = "REEL_WATCH_INPUT_TYPE_SEEDLESS";
+const NOTIFICATION_INBOX: &str = "NOTIFICATIONS_MENU_REQUEST_TYPE_INBOX";
 pub const WATCH_LATER: &str = "WL";
 
 #[derive(Clone, Debug)]
@@ -238,6 +240,48 @@ impl YouTube {
                 "browse/edit_playlist",
                 Client::Web,
                 json!({ "playlistId": WATCH_LATER, "actions": [action] }),
+                Identity::Account,
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn unseen_notifications(&self) -> Result<u32> {
+        let answer = self
+            .tube
+            .post(
+                "notification/get_unseen_count",
+                Client::Web,
+                json!({}),
+                Identity::Account,
+            )
+            .await?;
+        Ok(Notifications::unseen_from_response(&answer))
+    }
+
+    pub async fn notifications(&self, continuation: Option<&str>) -> Result<Notifications> {
+        let mut payload = json!({ "notificationsMenuRequestType": NOTIFICATION_INBOX });
+        if let Some(token) = continuation {
+            payload["ctoken"] = json!(token);
+        }
+        let answer = self
+            .tube
+            .post(
+                "notification/get_notification_menu",
+                Client::Web,
+                payload,
+                Identity::Account,
+            )
+            .await?;
+        Ok(Notifications::from_response(&answer))
+    }
+
+    pub async fn notification_opened(&self, opening: &str) -> Result<()> {
+        self.tube
+            .post(
+                "notification/record_interactions",
+                Client::Web,
+                json!({ "serializedRecordNotificationInteractionsRequest": opening }),
                 Identity::Account,
             )
             .await?;

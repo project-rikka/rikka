@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -156,14 +157,18 @@ impl Pixiv {
     }
 
     pub(crate) fn notices_landed(&mut self, key: &str, page: &Page<Notification>) {
-        let unread = page.items.iter().filter(|item| item.unread).count() as u32;
-        let Some(linked) = self.linked_mut(key) else {
+        if self.linked(key).is_none() {
             return;
-        };
-        if *linked.unread != unread {
-            linked.unread.set(unread);
         }
-        let mut added = false;
+        let read: HashSet<String> = page
+            .items
+            .iter()
+            .filter(|item| !item.unread)
+            .map(|item| item.id.to_string())
+            .collect();
+        let mut added = self
+            .alerts
+            .mark_read(|alert| alert.account == key && read.contains(&alert.id));
         for notification in page.items.iter().filter(|item| item.unread) {
             added |= self.alerts.push(Alert {
                 service: SERVICE.slug,
@@ -178,6 +183,7 @@ impl Pixiv {
                 body: notification.group.clone().unwrap_or_default(),
                 picture: notification.face.clone(),
                 at: notification.at.as_millisecond(),
+                unread: true,
                 address: social_kit::Address::new(
                     Some(key.to_owned()),
                     notification
@@ -191,16 +197,40 @@ impl Pixiv {
         if added {
             self.alerted.changed();
         }
+        self.count_unread(key);
     }
 
     pub(crate) fn clear_unread(&mut self) {
         let Some(key) = self.current_key().map(str::to_owned) else {
             return;
         };
-        if let Some(linked) = self.linked_mut(&key)
-            && *linked.unread != 0
+        if self.alerts.mark_read(|alert| alert.account == key) {
+            self.alerted.changed();
+        }
+        self.count_unread(&key);
+    }
+
+    pub(crate) fn read_every_notice(&mut self) {
+        if self.alerts.mark_read(|_| true) {
+            self.alerted.changed();
+        }
+        for linked in &mut self.links {
+            if *linked.unread != 0 {
+                linked.unread.set(0);
+            }
+        }
+    }
+
+    fn count_unread(&mut self, key: &str) {
+        let unread = self
+            .alerts
+            .iter()
+            .filter(|alert| alert.account == key && alert.unread)
+            .count() as u32;
+        if let Some(linked) = self.linked_mut(key)
+            && *linked.unread != unread
         {
-            linked.unread.set(0);
+            linked.unread.set(unread);
         }
     }
 

@@ -96,6 +96,7 @@ impl Social {
         self.satellites.remove(&pane);
         if self.detached.remove(&pane) {
             self.forget_pane(pane);
+            self.watch_alerts();
         }
     }
 
