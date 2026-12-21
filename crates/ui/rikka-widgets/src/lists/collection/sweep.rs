@@ -1,5 +1,5 @@
 use rikka_types::{Modifiers, Point, Rect};
-use rikka_ui::scroll::{EdgeAxes, EdgeScroll};
+use rikka_ui::scroll::{EdgeAxes, EdgeScroll, Viewing};
 use rikka_ui::{Axis, Event, EventCtx, PaintCtx, motion};
 
 use crate::controls::marquee::{Marquee, paint_marquee};
@@ -31,6 +31,37 @@ struct Sweep {
 impl Sweeping {
     pub(crate) fn is_active(&self) -> bool {
         self.sweep.is_some()
+    }
+}
+
+pub(super) struct Edge {
+    pub(super) body: Rect,
+    pub(super) pointer: Point,
+    pub(super) furthest: f32,
+}
+
+impl Edge {
+    pub(super) fn follow(
+        &self,
+        along: Axis,
+        scroll: &mut EdgeScroll,
+        viewing: &mut Viewing,
+        ctx: &mut PaintCtx<'_>,
+    ) -> bool {
+        let axes = match along {
+            Axis::Vertical => EdgeAxes::Vertical,
+            Axis::Horizontal => EdgeAxes::Horizontal,
+        };
+        let Some(travel) = scroll.step(self.body, self.pointer, axes, ctx.now()) else {
+            return false;
+        };
+        let delta = along.coord(travel);
+        if delta != 0.0 && !viewing.nudged(delta, self.furthest) {
+            scroll.stop();
+            return false;
+        }
+        ctx.request_frame();
+        true
     }
 }
 
@@ -129,23 +160,18 @@ impl Collection {
         body: Rect,
         furthest: f32,
     ) {
-        let along = self.along();
-        let Some(sweep) = state.sweeping.sweep.as_mut() else {
+        let CollectionState {
+            sweeping, viewing, ..
+        } = state;
+        let Some(sweep) = sweeping.sweep.as_mut() else {
             return;
         };
-        let axes = match along {
-            Axis::Vertical => EdgeAxes::Vertical,
-            Axis::Horizontal => EdgeAxes::Horizontal,
+        let edge = Edge {
+            body,
+            pointer: sweep.pointer,
+            furthest,
         };
-        let Some(travel) = sweep.edge.step(body, sweep.pointer, axes, ctx.now()) else {
-            return;
-        };
-        let delta = along.coord(travel);
-        if delta == 0.0 || state.viewing.nudged(delta, furthest) {
-            ctx.request_frame();
-        } else {
-            sweep.edge.stop();
-        }
+        edge.follow(self.along(), &mut sweep.edge, viewing, ctx);
     }
 
     pub(super) fn paint_sweep(

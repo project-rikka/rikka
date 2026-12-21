@@ -1,9 +1,8 @@
 use std::time::Duration;
 
-use rikka_agent::Notice;
+use ade_thread::Notice;
 use rikka_app::prelude::*;
 
-use crate::project::runner::Runner;
 use crate::setup::Setup;
 
 use super::Project;
@@ -51,9 +50,8 @@ impl Project {
     }
 
     fn resume(&mut self, thread: &str) {
-        let Some(assistant) = self.runners.get(thread).and_then(Runner::assistant) else {
-            return;
-        };
-        assistant.notices().post(Notice::new(ade_prompt::SLEPT));
+        if let Some(runner) = self.runners.get_mut(thread) {
+            runner.post(Notice::new(ade_prompt::SLEPT));
+        }
     }
 }

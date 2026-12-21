@@ -79,6 +79,7 @@ impl Project {
     }
 
     pub(in crate::project) fn desk_event(&mut self, thread: &str, event: DeskEvent) {
+        let working = self.is_working(thread);
         let Some(runner) = self.runners.get_mut(thread) else {
             skip_view();
             return;
@@ -90,6 +91,7 @@ impl Project {
             self.handle
                 .say_with_setup(move |project, setup| project.woke(&thread, setup));
         }
+        self.concluded(thread, working);
         if moved {
             self.release_idle();
         }
@@ -557,6 +559,7 @@ impl Project {
             tracing::warn!(%reason, "failed to compact conversation");
         }
         let shown = *self.open == thread && self.runner().and_then(Runner::hand).is_none();
+        let working = self.is_working(thread);
         let Some(runner) = self.runners.get_mut(thread) else {
             skip_view();
             return;
@@ -589,6 +592,7 @@ impl Project {
                 self.list(thread);
                 self.unheard(thread, carried_on);
                 self.wake(thread);
+                self.concluded(thread, working);
                 self.release_idle();
                 self.sync_agent_folder();
                 self.settle();
@@ -637,6 +641,7 @@ impl Project {
         if !begin(runner, hired).map_err(|error| unready(&error))? {
             return Ok(false);
         }
+        self.unmark(thread);
         self.list(thread);
         Ok(true)
     }

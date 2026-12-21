@@ -31,6 +31,7 @@ const CHEVRON_TARGET: f32 = 4.0;
 const ACTION_TARGET: f32 = 4.0;
 const CHECK_TARGET: f32 = 5.0;
 const TAG_GAP: f32 = 0.5;
+const UNREAD_DOT: f32 = 0.45;
 
 const ACTION: &str = "action";
 const ACTION_LAYER: &str = "action.layer";
@@ -54,6 +55,7 @@ pub struct ListItem {
     check: Option<CheckState>,
     icon: Option<IconSource>,
     busy: bool,
+    unread: bool,
     tint: Option<Color>,
     ink: Option<Color>,
     depth: usize,
@@ -77,6 +79,7 @@ pub fn list_item(label: impl Into<Label>) -> ListItem {
         check: None,
         icon: None,
         busy: false,
+        unread: false,
         tint: None,
         ink: None,
         depth: 0,
@@ -129,6 +132,11 @@ impl ListItem {
 
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
+        self
+    }
+
+    pub fn unread(mut self, unread: bool) -> Self {
+        self.unread = unread;
         self
     }
 
@@ -218,7 +226,7 @@ impl ListItem {
     }
 
     fn leads(&self) -> bool {
-        self.icon.is_some() || self.busy
+        self.icon.is_some() || self.busy || self.unread
     }
 
     fn looks_like(&self, other: &ListItem) -> bool {
@@ -230,6 +238,7 @@ impl ListItem {
             && self.check == other.check
             && self.icon == other.icon
             && self.busy == other.busy
+            && self.unread == other.unread
             && self.tint == other.tint
             && self.ink == other.ink
             && self.depth == other.depth
@@ -384,6 +393,7 @@ pub(crate) fn row(mut item: ListItem, metrics: Metrics, selected: bool) -> Eleme
 #[derive(Clone, Debug, PartialEq)]
 enum Leading {
     Busy,
+    Unread,
     Icon(IconSource),
 }
 
@@ -448,10 +458,11 @@ impl Row {
         row: Rect,
         meta_color: Color,
     ) {
-        let leading = match (self.item.busy, &self.item.icon) {
-            (true, _) => Leading::Busy,
-            (false, Some(icon)) => Leading::Icon(icon.clone()),
-            (false, None) => {
+        let leading = match (self.item.busy, self.item.unread, &self.item.icon) {
+            (true, _, _) => Leading::Busy,
+            (false, true, _) => Leading::Unread,
+            (false, false, Some(icon)) => Leading::Icon(icon.clone()),
+            (false, false, None) => {
                 state.leading.forget();
                 return;
             }
@@ -478,6 +489,7 @@ impl Row {
         for (shown_leading, shown) in swap.advance(ctx, LEADING, &leading) {
             ctx.popped(shown, rect.center(), |ctx| match shown_leading {
                 Leading::Busy => spinner::spun(ctx, spun, rect, accent, track),
+                Leading::Unread => ctx.draw_circle(rect.center(), icon_size * UNREAD_DOT, accent),
                 Leading::Icon(icon) => ctx.draw_icon_source(rect, icon, icon_size, tint),
             });
         }

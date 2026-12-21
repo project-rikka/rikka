@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use ade_config::Pin;
 use ade_thread::Summary;
 use rikka_app::prelude::*;
 use rikka_llm_accounts::AccountsChanged;
@@ -208,6 +209,30 @@ impl Workbench {
         self.setup().config.is_folded(root)
     }
 
+    pub(crate) fn pinned(&self) -> &[Pin] {
+        self.setup().config.pinned()
+    }
+
+    pub(crate) fn is_pinned(&self, root: &Path, thread: &str) -> bool {
+        self.setup().config.is_pinned(root, thread)
+    }
+
+    pub(crate) fn pin(&mut self, pin: Pin) {
+        self.setup_mut().config.pin(pin);
+    }
+
+    pub(crate) fn unpin(&mut self, pin: &Pin) {
+        self.setup_mut().config.unpin(&pin.project, &pin.thread);
+    }
+
+    pub(crate) fn move_pin(&mut self, pin: &Pin, before: Option<&Pin>) {
+        self.setup_mut().config.move_pin(pin, before);
+    }
+
+    pub(crate) fn move_project(&mut self, root: &Path, before: Option<&Path>) {
+        self.setup_mut().config.move_project(root, before);
+    }
+
     pub(crate) fn glance(&self, root: &Path) -> Option<&[Summary]> {
         self.glances.get(root).map(|listed| &listed[..])
     }
@@ -223,12 +248,6 @@ impl Workbench {
         act: impl FnOnce(&mut Project, &mut Setup) -> R,
     ) -> Option<R> {
         self.core.work_here(act)
-    }
-
-    pub(crate) fn within(&self, id: ProjectId, act: impl Fn(&mut Project, &mut Setup) + 'static) {
-        act_keyed(id, Projects::project_of, move |core: &mut Core| {
-            core.work_here(&act);
-        });
     }
 
     pub(crate) fn glance_shelf(&self) {
@@ -284,13 +303,13 @@ impl Workbench {
 
     pub(crate) fn begin_in(&mut self, frame: FrameId, root: PathBuf) {
         if let Some(id) = self.show(frame, root) {
-            self.within(id, |project, setup| project.begin(setup));
+            within(id, |project, setup| project.begin(setup));
         }
     }
 
     pub(crate) fn choose_in(&mut self, frame: FrameId, root: PathBuf, thread: String) {
         if let Some(id) = self.show(frame, root) {
-            self.within(id, move |project, setup| {
+            within(id, move |project, setup| {
                 project.choose(thread.clone(), setup)
             });
         }
@@ -303,7 +322,7 @@ impl Workbench {
         let project = Project::new(id, root.clone(), self.setup(), &handle);
         self.core.projects.insert(id, project);
         self.glances.remove(&root);
-        self.within(id, |project, setup| project.start(setup));
+        within(id, |project, setup| project.start(setup));
         Some(id)
     }
 
@@ -342,7 +361,7 @@ impl Workbench {
             skip_view();
             return;
         };
-        self.roster.forget_agents(id);
+        self.roster.forget_occupancy(id);
         let listed: Rc<[Summary]> = project.listed().into();
         let root = project.root().to_owned();
         drop(project);
@@ -384,22 +403,28 @@ impl Workbench {
 
     pub(crate) fn sleeping(&mut self) {
         for id in self.core.projects.ids() {
-            self.within(id, |project, _| project.sleeping());
+            within(id, |project, _| project.sleeping());
         }
     }
 
     pub(crate) fn waking(&mut self) {
         for id in self.core.projects.ids() {
-            self.within(id, |project, setup| project.waking(setup));
+            within(id, |project, setup| project.waking(setup));
         }
     }
 
     pub(crate) fn accounts_changed(&mut self, announced: AccountsChanged) {
         self.setup_mut().llm.apply_change(announced);
         for id in self.core.projects.ids() {
-            self.within(id, |project, setup| project.reconsider(setup));
+            within(id, |project, setup| project.reconsider(setup));
         }
     }
+}
+
+pub(crate) fn within(id: ProjectId, act: impl Fn(&mut Project, &mut Setup) + 'static) {
+    act_keyed(id, Projects::project_of, move |core: &mut Core| {
+        core.work_here(&act);
+    });
 }
 
 fn glance(root: PathBuf) {

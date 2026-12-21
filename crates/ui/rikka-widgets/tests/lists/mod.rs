@@ -7,6 +7,7 @@ mod list;
 mod marquee;
 mod overflow;
 mod regrouping;
+mod reordering;
 mod scrolling;
 mod seats;
 mod typeahead;

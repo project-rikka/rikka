@@ -6,13 +6,21 @@ use rikka_settings::{Key, Role, Schema};
 const DOMAIN: &str = "rikka.ade";
 const PROJECTS: &str = "projects";
 const FOLDED: &str = "folded";
+const PINNED: &str = "pinned";
 const LAST: &str = "last";
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Pin {
+    pub project: PathBuf,
+    pub thread: String,
+}
 
 #[derive(Debug)]
 pub struct Config {
     settings: Option<Settings>,
     projects: Vec<PathBuf>,
     folded: Vec<PathBuf>,
+    pinned: Vec<Pin>,
     last: Option<PathBuf>,
 }
 
@@ -32,6 +40,7 @@ impl Config {
         Config {
             projects: paths(PROJECTS),
             folded: paths(FOLDED),
+            pinned: read_setting(settings.as_ref(), PINNED),
             last: (!last.is_empty()).then(|| PathBuf::from(last)),
             settings,
         }
@@ -43,12 +52,17 @@ impl Config {
             .summary("ADE")
             .key(
                 Key::list(PROJECTS, [])
-                    .summary("Projects listed in the sidebar, newest added first")
+                    .summary("Projects listed in the sidebar, in sidebar order")
                     .role(Role::State),
             )
             .key(
                 Key::list(FOLDED, [])
                     .summary("Projects whose threads are folded away in the sidebar")
+                    .role(Role::State),
+            )
+            .key(
+                Key::list(PINNED, [])
+                    .summary("Threads pinned to the top of the sidebar, in sidebar order")
                     .role(Role::State),
             )
             .key(
@@ -71,6 +85,16 @@ impl Config {
         store_paths(self.settings.as_mut(), PROJECTS, &self.projects);
     }
 
+    pub fn move_project(&mut self, project: &Path, before: Option<&Path>) {
+        if moved(
+            &mut self.projects,
+            |known| known == project,
+            |known| Some(known.as_path()) == before,
+        ) {
+            store_paths(self.settings.as_mut(), PROJECTS, &self.projects);
+        }
+    }
+
     pub fn remove_project(&mut self, project: &Path) {
         let before = self.projects.len();
         self.projects.retain(|known| known != project);
@@ -78,6 +102,11 @@ impl Config {
             store_paths(self.settings.as_mut(), PROJECTS, &self.projects);
         }
         self.set_folded(project, false);
+        let pins = self.pinned.len();
+        self.pinned.retain(|pin| pin.project != project);
+        if self.pinned.len() != pins {
+            write_setting(self.settings.as_mut(), PINNED, &self.pinned);
+        }
         if self.last.as_deref() == Some(project) {
             self.last = None;
             write_setting(self.settings.as_mut(), LAST, &String::new());
@@ -101,6 +130,45 @@ impl Config {
     }
 
     #[must_use]
+    pub fn pinned(&self) -> &[Pin] {
+        &self.pinned
+    }
+
+    #[must_use]
+    pub fn is_pinned(&self, project: &Path, thread: &str) -> bool {
+        self.pinned
+            .iter()
+            .any(|pin| pin.project == project && pin.thread == thread)
+    }
+
+    pub fn pin(&mut self, pin: Pin) {
+        if self.is_pinned(&pin.project, &pin.thread) {
+            return;
+        }
+        self.pinned.push(pin);
+        write_setting(self.settings.as_mut(), PINNED, &self.pinned);
+    }
+
+    pub fn unpin(&mut self, project: &Path, thread: &str) {
+        if !self.is_pinned(project, thread) {
+            return;
+        }
+        self.pinned
+            .retain(|pin| pin.project != project || pin.thread != thread);
+        write_setting(self.settings.as_mut(), PINNED, &self.pinned);
+    }
+
+    pub fn move_pin(&mut self, pin: &Pin, before: Option<&Pin>) {
+        if moved(
+            &mut self.pinned,
+            |known| known == pin,
+            |known| Some(known) == before,
+        ) {
+            write_setting(self.settings.as_mut(), PINNED, &self.pinned);
+        }
+    }
+
+    #[must_use]
     pub fn last(&self) -> Option<&Path> {
         self.last.as_deref()
     }
@@ -116,6 +184,20 @@ impl Config {
             &project.to_string_lossy().into_owned(),
         );
     }
+}
+
+fn moved<T>(
+    listed: &mut Vec<T>,
+    is_moved: impl Fn(&T) -> bool,
+    is_before: impl Fn(&T) -> bool,
+) -> bool {
+    let Some(from) = listed.iter().position(&is_moved) else {
+        return false;
+    };
+    let item = listed.remove(from);
+    let to = listed.iter().position(&is_before).unwrap_or(listed.len());
+    listed.insert(to, item);
+    to != from
 }
 
 fn store_paths(settings: Option<&mut Settings>, key: &str, listed: &[PathBuf]) {

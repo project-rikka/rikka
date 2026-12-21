@@ -33,6 +33,13 @@ add = "Add a project"
 new-thread = "New thread"
 new-window = "Open in a new window"
 remove = "Remove from the sidebar"
+pinned = "Pinned"
+projects = "Projects"
+pin = "Pin"
+unpin = "Unpin"
+move-up = "Move up"
+move-down = "Move down"
+delete = "Delete"
 
 [ade.sidebar]
 files = "Files"

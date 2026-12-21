@@ -8,10 +8,8 @@ use rikka_app::prelude::*;
 use rikka_llm::Trouble;
 use rikka_llm_accounts::{Llm, Selection};
 
-use crate::agents::{Agents, Doing};
 use crate::project::places::Places;
 use crate::project::runner::Runner;
-use crate::project::sidebar;
 use crate::project::tab::Tab;
 use crate::project::terminal::Terminal;
 
@@ -39,48 +37,6 @@ impl Project {
     pub(crate) fn place(&self) -> Option<String> {
         let shown = self.shown_root();
         (shown != self.root).then(|| self.named(&shown))
-    }
-
-    pub(in crate::project) fn lines(&self) -> Option<Vec<sidebar::Line<'_>>> {
-        if !*self.loaded {
-            return None;
-        }
-        let wrong = |id: &str| {
-            self.error_message
-                .as_ref()
-                .is_some_and(|error_message| error_message.thread.as_deref() == Some(id))
-        };
-        Some(
-            self.threads
-                .listed()
-                .iter()
-                .map(|summary| {
-                    let runner = self.runners.get(summary.id());
-                    sidebar::Line {
-                        in_worktree: summary.worktree().is_some(),
-                        running: runner.is_some_and(Runner::is_running),
-                        asking: runner.and_then(Runner::asking).is_some(),
-                        wrong: wrong(summary.id()),
-                        thread: summary,
-                    }
-                })
-                .collect(),
-        )
-    }
-
-    pub(crate) fn agents(&self) -> Agents {
-        let mut agents = Agents::default();
-        for (thread, runner) in self.runners.iter() {
-            agents.occupied |= runner.is_occupied();
-            let doing = match () {
-                _ if runner.asking().is_some() => Doing::Asking,
-                _ if runner.is_busy() || self.cut_short.contains(thread) => Doing::Working,
-                _ => continue,
-            };
-            agents.occupied = true;
-            agents.doing = agents.doing.max(Some(doing));
-        }
-        agents
     }
 
     pub(in crate::project) fn thread(&self) -> Option<&Thread> {

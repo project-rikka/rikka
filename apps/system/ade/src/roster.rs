@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rikka_app::prelude::*;
 
-use crate::agents::Agents;
 use crate::screen::Screen;
 use crate::vigil::Vigil;
-use crate::workbench::{FrameId, ProjectId, Workbench};
+use crate::workbench::{self, FrameId, ProjectId, Workbench};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frame {
@@ -32,7 +31,8 @@ struct Window {
 #[derive(Default, State)]
 pub(crate) struct Roster {
     frames: Tracked<BTreeMap<FrameId, Frame>>,
-    agents: Tracked<BTreeMap<ProjectId, Agents>>,
+    #[untracked]
+    occupied: BTreeSet<ProjectId>,
     #[untracked]
     windows: BTreeMap<FrameId, Window>,
     #[untracked]
@@ -103,7 +103,9 @@ impl Roster {
     pub(crate) fn show(&mut self, id: FrameId, project: Option<ProjectId>) -> Option<ProjectId> {
         let frame = self.frames.get_mut(&id)?;
         frame.screen = Screen::Work;
-        std::mem::replace(&mut frame.shown, project)
+        let previous = std::mem::replace(&mut frame.shown, project);
+        exhibit(previous, project);
+        previous
     }
 
     pub(crate) fn set_screen(&mut self, id: FrameId, screen: Screen) {
@@ -143,7 +145,9 @@ impl Roster {
         self.windows.get_mut(&id)?.hidden = true;
         let frame = self.frames.get_mut(&id)?;
         frame.screen = Screen::Work;
-        frame.shown.take()
+        let previous = frame.shown.take();
+        exhibit(previous, None);
+        previous
     }
 
     pub(crate) fn raise(&mut self, id: FrameId) {
@@ -170,33 +174,29 @@ impl Roster {
         }
     }
 
-    pub(crate) fn agents(&self, project: ProjectId) -> Option<&Agents> {
-        self.agents.get(&project)
-    }
-
     pub(crate) fn is_occupied(&self, project: ProjectId) -> bool {
-        self.agents
-            .get(&project)
-            .is_some_and(|agents| agents.occupied)
+        self.occupied.contains(&project)
     }
 
-    pub(crate) fn agents_moved(&mut self, project: ProjectId, agents: Agents) {
-        let idle = !agents.occupied;
-        self.agents.insert(project, agents);
+    pub(crate) fn occupy(&mut self, project: ProjectId, occupied: bool) {
+        match occupied {
+            true => self.occupied.insert(project),
+            false => self.occupied.remove(&project),
+        };
         self.watch_over();
-        if idle && self.shown_in(project).is_none() {
+        if !occupied && self.shown_in(project).is_none() {
             act_unscoped(move |workbench: &mut Workbench| workbench.retire_later(project));
         }
         self.settle_residency();
     }
 
-    pub(crate) fn forget_agents(&mut self, project: ProjectId) {
-        self.agents.remove(&project);
+    pub(crate) fn forget_occupancy(&mut self, project: ProjectId) {
+        self.occupied.remove(&project);
         self.watch_over();
     }
 
     fn watch_over(&mut self) {
-        let occupied = self.agents.values().any(|agents| agents.occupied);
+        let occupied = !self.occupied.is_empty();
         if let Some(vigil) = self.vigil.as_mut() {
             vigil.occupied(occupied);
         }
@@ -204,10 +204,22 @@ impl Roster {
 
     pub(crate) fn settle_residency(&self) {
         let unseen = !self.windows.is_empty() && self.windows.values().all(|window| window.hidden);
-        let idle = !self.agents.values().any(|agents| agents.occupied);
+        let idle = self.occupied.is_empty();
         if unseen && idle {
             rikka_app::quit();
         }
+    }
+}
+
+fn exhibit(previous: Option<ProjectId>, shown: Option<ProjectId>) {
+    if previous == shown {
+        return;
+    }
+    if let Some(id) = previous {
+        workbench::within(id, |project, _| project.set_visible(false));
+    }
+    if let Some(id) = shown {
+        workbench::within(id, |project, _| project.set_visible(true));
     }
 }
 
@@ -215,7 +227,7 @@ impl std::fmt::Debug for Roster {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Roster")
             .field("frames", &self.windows.len())
-            .field("agents", &self.agents.len())
+            .field("occupied", &self.occupied.len())
             .finish_non_exhaustive()
     }
 }

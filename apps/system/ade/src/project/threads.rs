@@ -96,15 +96,22 @@ impl Threads {
     }
 
     pub(crate) fn list(&mut self, summary: Summary) {
-        match self
+        let at = self
             .listed
             .iter()
-            .position(|listed| listed.id() == summary.id())
-        {
-            Some(at) if self.listed[at] == summary => {}
-            Some(at) => self.listed[at] = summary,
-            None => self.listed.insert(0, summary),
+            .position(|listed| listed.id() == summary.id());
+        if at.is_some_and(|at| self.listed[at] == summary) {
+            return;
         }
+        if let Some(at) = at {
+            self.listed.remove(at);
+        }
+        let to = self
+            .listed
+            .iter()
+            .position(|listed| listed.updated() <= summary.updated())
+            .unwrap_or(self.listed.len());
+        self.listed.insert(to, summary);
     }
 
     pub(crate) fn release_unless(&mut self, keep: impl Fn(&str) -> bool) -> Vec<Thread> {

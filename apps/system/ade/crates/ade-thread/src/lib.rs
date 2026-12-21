@@ -41,7 +41,7 @@ pub use side_effect::{OutputLog, SideEffect};
 pub use store::{Crew, Store, named};
 pub use subagent::Subagent;
 pub use subagents::Subagents;
-pub use thread::{Summary, Thread};
+pub use thread::{Summary, Thread, Unseen};
 pub use turn::{Body, RoundSummary, Speaker, Turn, TurnText};
 
 pub use ade_tools::{

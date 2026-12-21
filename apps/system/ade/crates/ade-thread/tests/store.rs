@@ -2,7 +2,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ade_thread::{Answer, Attachment, CallResult, Reply, Store, Thread};
+use ade_thread::{Answer, Attachment, CallResult, Reply, Store, Thread, Unseen};
 use rikka_llm::{Media, Usage, json};
 
 use crate::support::PNG;
@@ -175,6 +175,31 @@ fn saved_thread_round_trips_and_lists_summary() {
     assert_eq!(listed[0].id(), newer.id(), "the one changed last leads");
     assert_eq!(listed[1].title(), "the first one");
     assert_eq!(listed[1].updated(), older.updated());
+}
+
+#[test]
+fn unseen_mark_is_kept_until_cleared() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let mut thread = going("look at this later");
+    thread.answer("done", Vec::new());
+    thread.set_unseen(Some(Unseen::Failed));
+    let store = Store::new(folder.path());
+    store.keep(&thread);
+    drop(store);
+
+    let store = Store::new(folder.path());
+    assert_eq!(store.summaries()[0].unseen(), Some(Unseen::Failed));
+    let mut reopened = store
+        .read(thread.id())
+        .expect("conversation should read back");
+    assert_eq!(reopened.unseen(), Some(Unseen::Failed));
+    reopened.set_unseen(None);
+    store.keep(&reopened);
+    drop(store);
+
+    assert_eq!(Store::new(folder.path()).summaries()[0].unseen(), None);
+    let written = std::fs::read_to_string(meta(folder.path(), &thread)).expect("meta should exist");
+    assert!(!written.contains("unseen"), "a seen thread writes no mark");
 }
 
 #[test]

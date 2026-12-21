@@ -6,8 +6,8 @@ use std::sync::Arc;
 use ade_chat::{AskForm, QuestionQueue};
 use ade_computer::{Computer, Event};
 use ade_thread::{
-    Answer, Ask, Assistant, Desk, DeskEvent, Job, QueuedAsk, Replies, Reply, RunOutcome, Store,
-    Subagent, Thread,
+    Answer, Ask, Assistant, Desk, DeskEvent, Job, Notice, QueuedAsk, Replies, Reply, RunOutcome,
+    Store, Subagent, Thread,
 };
 use rikka_agent::ToolKit;
 use rikka_app::prelude::*;
@@ -29,6 +29,7 @@ pub(crate) struct Runner {
     machine: Tracked<Machine>,
     asks: Tracked<QuestionQueue>,
     running: Tracked<bool>,
+    busy: Tracked<bool>,
     waiting: Tracked<Vec<QueuedAsk>>,
     jobs: Tracked<Vec<Job>>,
     asked: Vec<u64>,
@@ -72,6 +73,7 @@ impl Runner {
             machine: Tracked::default(),
             asks: Tracked::default(),
             running: Tracked::new(false),
+            busy: Tracked::new(false),
             waiting: Tracked::default(),
             jobs: Tracked::default(),
             asked: Vec::new(),
@@ -342,19 +344,28 @@ impl Runner {
     }
 
     pub(crate) fn is_busy(&self) -> bool {
-        self.desk.is_answering()
-            || self
-                .desk
-                .assistant()
-                .is_some_and(|assistant| assistant.notices().is_waking())
-            || self
-                .jobs
-                .iter()
-                .any(|job| job.kind() == ade_thread::Kind::Agent && job.state().is_running())
+        *self.busy
+    }
+
+    pub(crate) fn runs_commands(&self) -> bool {
+        self.runs(ade_thread::Kind::Command)
+    }
+
+    fn runs(&self, kind: ade_thread::Kind) -> bool {
+        self.jobs
+            .iter()
+            .any(|job| job.kind() == kind && job.state().is_running())
     }
 
     pub(crate) fn is_occupied(&self) -> bool {
         self.desk.is_occupied()
+    }
+
+    pub(crate) fn post(&mut self, notice: Notice) {
+        if let Some(assistant) = self.desk.assistant() {
+            assistant.notices().post(notice);
+        }
+        self.mirror_desk();
     }
 
     pub(crate) fn is_idle(&self) -> bool {
@@ -453,6 +464,12 @@ impl Runner {
         if moved {
             *self.jobs = jobs.to_vec();
         }
+        let waking = self
+            .desk
+            .assistant()
+            .is_some_and(|assistant| assistant.notices().is_waking());
+        self.busy
+            .set(*self.running || waking || self.runs(ade_thread::Kind::Agent));
         let asked: Vec<u64> = self
             .desk
             .questions()

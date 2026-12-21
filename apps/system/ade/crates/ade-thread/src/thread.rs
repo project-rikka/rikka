@@ -15,6 +15,15 @@ const TITLE: usize = 60;
 
 static MINTED: AtomicU64 = AtomicU64::new(0);
 
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Unseen {
+    Finished,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Summary {
     id: String,
@@ -30,6 +39,8 @@ pub struct Summary {
     filled: u64,
     #[serde(default)]
     turns: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unseen: Option<Unseen>,
 }
 
 impl Summary {
@@ -73,6 +84,11 @@ impl Summary {
         self.turns
     }
 
+    #[must_use]
+    pub fn unseen(&self) -> Option<Unseen> {
+        self.unseen
+    }
+
     pub(crate) fn lists_like(&self, other: &Summary) -> bool {
         self.id == other.id
             && self.title == other.title
@@ -80,6 +96,7 @@ impl Summary {
             && self.worktree == other.worktree
             && self.selection == other.selection
             && self.turns == other.turns
+            && self.unseen == other.unseen
     }
 }
 
@@ -94,6 +111,7 @@ pub struct Thread {
     turns: Vec<Arc<Turn>>,
     filled: u64,
     running: bool,
+    unseen: Option<Unseen>,
 }
 
 impl Thread {
@@ -113,6 +131,7 @@ impl Thread {
             turns: Vec::new(),
             filled: 0,
             running: false,
+            unseen: None,
         }
     }
 
@@ -153,6 +172,15 @@ impl Thread {
     #[must_use]
     pub fn worktree(&self) -> Option<&Path> {
         self.worktree.as_deref()
+    }
+
+    #[must_use]
+    pub fn unseen(&self) -> Option<Unseen> {
+        self.unseen
+    }
+
+    pub fn set_unseen(&mut self, unseen: Option<Unseen>) {
+        self.unseen = unseen;
     }
 
     #[must_use]
@@ -199,6 +227,7 @@ impl Thread {
             selection: self.selection.clone(),
             filled: self.filled,
             turns: self.turns().len(),
+            unseen: self.unseen,
         }
     }
 
@@ -214,6 +243,7 @@ impl Thread {
             turns,
             filled: summary.filled,
             running: false,
+            unseen: summary.unseen,
         }
     }
 

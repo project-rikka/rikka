@@ -2,6 +2,7 @@ mod ahead;
 mod cells;
 pub(crate) mod highlight;
 pub(crate) mod lines;
+mod reorder;
 mod ride;
 mod rider;
 mod shuffle;
@@ -26,6 +27,7 @@ use crate::blocks::animated_position::AnimatedPosition;
 use crate::lists::typeahead::{Typeahead, Typed};
 use ahead::{Ahead, Heading};
 use cells::{Cells, Keys};
+use reorder::{LiftFn, Reordering};
 use ride::{DriftState, Ride, Riders};
 use rider::Rider;
 use rikka_ui::scroll::{Following, Place, ScrollPosition, Viewing, bar};
@@ -40,6 +42,7 @@ pub(crate) use spans::Spans;
 pub(crate) use walk::KeyboardWalk;
 
 pub use lines::Surface;
+pub use reorder::{Lift, Reordered};
 pub use sweep::MarqueeChange;
 
 const ESTIMATE: f32 = 160.0;
@@ -118,6 +121,8 @@ pub(crate) struct Props {
     pub(crate) on_marquee: Action<(MarqueeChange,)>,
     pub(crate) on_pointer: Option<PointerFn>,
     pub(crate) drags: Option<DragFn>,
+    pub(crate) lifts: Option<LiftFn>,
+    pub(crate) on_reorder: Action<(Reordered,)>,
     pub(crate) typeahead: Option<TypedFn>,
     pub(crate) on_visible: Action<(Range<usize>,)>,
     pub(crate) on_approach_start: Action,
@@ -156,6 +161,8 @@ impl Default for Props {
             on_marquee: Action::default(),
             on_pointer: None,
             drags: None,
+            lifts: None,
+            on_reorder: Action::default(),
             typeahead: None,
             on_visible: Action::default(),
             on_approach_start: Action::default(),
@@ -187,6 +194,8 @@ impl Clone for Props {
             on_marquee: self.on_marquee.clone(),
             on_pointer: self.on_pointer.clone(),
             drags: self.drags.clone(),
+            lifts: self.lifts.clone(),
+            on_reorder: self.on_reorder.clone(),
             typeahead: self.typeahead.clone(),
             on_visible: self.on_visible.clone(),
             on_approach_start: self.on_approach_start.clone(),
@@ -363,31 +372,44 @@ impl Collection {
         body: Rect,
         ctx: &mut EventCtx<'_>,
     ) -> bool {
-        let Some(drags) = &self.props.drags else {
+        if self.props.drags.is_none() && self.props.lifts.is_none() {
             return false;
-        };
+        }
         match *event {
             Event::PointerPressed {
                 button: PointerButton::Primary,
                 position,
-                ..
+                modifiers,
             } => {
                 state.lifting = self
                     .surface(state, body)
                     .at(position)
                     .filter(|index| self.reaches(*index))
-                    .map(|index| (index, position));
+                    .map(|index| Lifting {
+                        index,
+                        from: position,
+                        modifiers,
+                        deferred: self.lift_at(index).is_some(),
+                    });
                 false
             }
             Event::PointerMoved(to) => {
-                let Some((index, from)) = state.lifting else {
+                let Some(lifting) = state.lifting else {
                     return false;
                 };
-                if to.distance(from) <= DRAG_SLOP {
+                if to.distance(lifting.from) <= DRAG_SLOP {
                     return false;
                 }
                 state.lifting = None;
-                let Some(drag) = drags(index, ctx.theme()) else {
+                if self.lift_from(state, lifting.index, lifting.from, body, ctx) {
+                    return true;
+                }
+                let Some(drag) = self
+                    .props
+                    .drags
+                    .as_ref()
+                    .and_then(|drags| drags(lifting.index, ctx.theme()))
+                else {
                     return false;
                 };
                 ctx.release_pointer();
@@ -395,7 +417,13 @@ impl Collection {
                 ctx.set_handled();
                 true
             }
-            Event::PointerReleased { .. } | Event::PointerCancelled => {
+            Event::PointerReleased { .. } => {
+                if let Some(lifting) = state.lifting.take().filter(|lifting| lifting.deferred) {
+                    self.choose(lifting.index, lifting.modifiers, ctx);
+                }
+                false
+            }
+            Event::PointerCancelled => {
                 state.lifting = None;
                 false
             }
@@ -529,6 +557,7 @@ impl Collection {
         if button != PointerButton::Primary {
             return;
         }
+        let deferred = state.lifting.is_some_and(|lifting| lifting.deferred);
         ctx.set_handled();
         let body = self.body(ctx.room());
         let Some(index) = self
@@ -541,7 +570,9 @@ impl Collection {
             }
             return;
         };
-        self.choose(index, modifiers, ctx);
+        if !deferred {
+            self.choose(index, modifiers, ctx);
+        }
         if ctx.presses() == 2 || self.props.activates_on_press {
             self.activate(index, ctx);
         }
@@ -616,6 +647,14 @@ impl Collection {
         self.report(state, ctx);
         ctx.request_paint();
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Lifting {
+    index: usize,
+    from: Point,
+    modifiers: Modifiers,
+    deferred: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -697,7 +736,8 @@ pub struct CollectionState {
     heading: Heading,
     ordering: Option<u64>,
     reordered: bool,
-    lifting: Option<(usize, Point)>,
+    lifting: Option<Lifting>,
+    reordering: Reordering,
     sweeping: Sweeping,
 }
 
@@ -804,6 +844,60 @@ impl Widget for Collection {
     }
 
     fn build(&self, state: &mut CollectionState) -> Vec<Element> {
+        match self.reorder_view(state) {
+            Some(shown) => shown.build_window(state),
+            None => self.build_window(state),
+        }
+    }
+
+    fn content_length(&self, state: &Self::State) -> Option<f32> {
+        Some(state.spans.content())
+    }
+
+    fn children_offset(&self, state: &CollectionState, _bounds: Rect, _content: Size) -> Point {
+        self.along().point(state.shift, 0.0)
+    }
+
+    fn arranged(&self, state: &mut CollectionState, arranged: Arranged<'_>) -> bool {
+        match self.shown(state) {
+            Some(shown) => shown.arrange(state, arranged),
+            None => self.arrange(state, arranged),
+        }
+    }
+
+    fn paint(&self, state: &mut CollectionState, ctx: &mut PaintCtx<'_>) {
+        self.carry_edges(state, ctx, self.body(ctx.room()));
+        match self.shown(state) {
+            Some(shown) => shown.paint_window(state, ctx),
+            None => self.paint_window(state, ctx),
+        }
+    }
+
+    fn reveal(
+        &self,
+        state: &mut CollectionState,
+        room: Rect,
+        _content: Size,
+        rect: Rect,
+        reveal: Reveal,
+    ) -> bool {
+        let body = self.body(room);
+        let furthest = state.furthest(self.along().room(body));
+        state
+            .viewing
+            .reveal(self.along(), body, rect, furthest, reveal)
+    }
+
+    fn event(&self, state: &mut CollectionState, event: &Event, ctx: &mut EventCtx<'_>) {
+        if self.carried(state, event, self.body(ctx.room()), ctx) || state.reordering.previews() {
+            return;
+        }
+        self.respond(state, event, ctx);
+    }
+}
+
+impl Collection {
+    fn build_window(&self, state: &mut CollectionState) -> Vec<Element> {
         state.reordered = match self.props.ordering {
             Some(ordering) => state
                 .ordering
@@ -863,15 +957,7 @@ impl Widget for Collection {
         elements
     }
 
-    fn content_length(&self, state: &Self::State) -> Option<f32> {
-        Some(state.spans.content())
-    }
-
-    fn children_offset(&self, state: &CollectionState, _bounds: Rect, _content: Size) -> Point {
-        self.along().point(state.shift, 0.0)
-    }
-
-    fn arranged(&self, state: &mut CollectionState, arranged: Arranged<'_>) -> bool {
+    fn arrange(&self, state: &mut CollectionState, arranged: Arranged<'_>) -> bool {
         let along = self.along();
         let body = self.body(arranged.room());
         let breadth = along.across().room(body);
@@ -914,7 +1000,7 @@ impl Widget for Collection {
             || shed
     }
 
-    fn paint(&self, state: &mut CollectionState, ctx: &mut PaintCtx<'_>) {
+    fn paint_window(&self, state: &mut CollectionState, ctx: &mut PaintCtx<'_>) {
         let along = self.along();
         let bounds = ctx.bounds();
         let body = self.body(ctx.room());
@@ -1018,22 +1104,7 @@ impl Widget for Collection {
         }
     }
 
-    fn reveal(
-        &self,
-        state: &mut CollectionState,
-        room: Rect,
-        _content: Size,
-        rect: Rect,
-        reveal: Reveal,
-    ) -> bool {
-        let body = self.body(room);
-        let furthest = state.furthest(self.along().room(body));
-        state
-            .viewing
-            .reveal(self.along(), body, rect, furthest, reveal)
-    }
-
-    fn event(&self, state: &mut CollectionState, event: &Event, ctx: &mut EventCtx<'_>) {
+    fn respond(&self, state: &mut CollectionState, event: &Event, ctx: &mut EventCtx<'_>) {
         let along = self.along();
         let body = self.body(ctx.room());
         state.adopt(self.props.place.as_ref(), self.props.subject);
@@ -1106,9 +1177,7 @@ impl Widget for Collection {
             _ => {}
         }
     }
-}
 
-impl Collection {
     fn holds(&self, state: &CollectionState) -> bool {
         let visible_range = state
             .spans
@@ -1560,6 +1629,19 @@ macro_rules! collection_methods {
             drags: impl Fn(usize, &::rikka_theme::Theme) -> Option<::rikka_ui::DragStart> + 'static,
         ) -> Self {
             self.props.drags = Some(::std::rc::Rc::new(drags));
+            self
+        }
+
+        pub fn reorders(mut self, lift: impl Fn(usize) -> Option<$crate::Lift> + 'static) -> Self {
+            self.props.lifts = Some(::std::rc::Rc::new(lift));
+            self
+        }
+
+        pub fn on_reorder<Marker>(
+            mut self,
+            on_reorder: impl ::rikka_ui::IntoHandler<($crate::Reordered,), (), Marker>,
+        ) -> Self {
+            self.props.on_reorder = ::rikka_ui::Action::new(on_reorder);
             self
         }
 
