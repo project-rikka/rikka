@@ -1,13 +1,12 @@
 use std::ptr;
 
 use ash::vk;
+use rikka_gpu::VideoFormat;
 
 use crate::Codec;
 use crate::device::VideoDevice;
 use crate::error::{Error, Result};
 use crate::profile::Profile;
-
-const PICTURE_FORMATS: [vk::Format; 1] = [vk::Format::G8_B8R8_2PLANE_420_UNORM];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct H264Limits {
@@ -53,6 +52,7 @@ impl Capabilities {
         device: &VideoDevice,
         profile: &Profile,
         codec: Codec,
+        format: VideoFormat,
     ) -> Result<Capabilities> {
         if !device.encode_ops.contains(codec.operation()) {
             return Err(Error::Unsupported(codec.to_string()));
@@ -109,8 +109,9 @@ impl Capabilities {
         if predicted == 0 || video.max_active_reference_pictures == 0 || video.max_dpb_slots < 2 {
             return Err(Error::Unsupported(format!("{codec} predicted pictures")));
         }
-        let picture_format = format(device, profile, vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR)?;
-        let reference_format = format(device, profile, vk::ImageUsageFlags::VIDEO_ENCODE_DPB_KHR)?;
+        let image = |usage| offered(device, profile, format.image(), usage);
+        let picture_format = image(vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR)?;
+        let reference_format = image(vk::ImageUsageFlags::VIDEO_ENCODE_DPB_KHR)?;
         Ok(Capabilities {
             size_alignment: video.min_bitstream_buffer_size_alignment.max(1),
             granularity: video.picture_access_granularity,
@@ -137,9 +138,10 @@ impl Capabilities {
     }
 }
 
-fn format(
+fn offered(
     device: &VideoDevice,
     profile: &Profile,
+    wanted: vk::Format,
     usage: vk::ImageUsageFlags,
 ) -> Result<vk::Format> {
     let mut info = vk::PhysicalDeviceVideoFormatInfoKHR::default().image_usage(usage);
@@ -152,8 +154,10 @@ fn format(
     let mut formats = vec![vk::VideoFormatPropertiesKHR::default(); count as usize];
     unsafe { (query)(device.physical, &info, &mut count, formats.as_mut_ptr()) }.result()?;
     formats.truncate(count as usize);
-    PICTURE_FORMATS
-        .into_iter()
-        .find(|wanted| formats.iter().any(|offered| offered.format == *wanted))
-        .ok_or_else(|| Error::Unsupported(format!("NV12 pictures for {usage:?}")))
+    match formats.iter().any(|offered| offered.format == wanted) {
+        true => Ok(wanted),
+        false => Err(Error::Unsupported(format!(
+            "{wanted:?} pictures for {usage:?}"
+        ))),
+    }
 }

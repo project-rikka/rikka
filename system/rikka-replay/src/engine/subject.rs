@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use replay_ring::PictureId;
-use rikka_capture::{BufferPool, Captured, Constraints, Frames, Screen};
+use rikka_capture::{BufferPool, Captured, Constraints, Frames, Screen, presentation_clock};
 use rikka_video::{Coded, Feed, Picture, PixelLayout};
 
 use crate::clock;
@@ -125,7 +125,7 @@ impl Subject {
         for captured in self.frames.collect(self.pool.as_mut()) {
             match captured {
                 Captured::Ready { index, presented } => {
-                    let at = presented.unwrap_or_else(clock::now);
+                    let at = presented.unwrap_or_else(presentation_clock);
                     self.encode(index, at, false, store);
                 }
                 Captured::Lost => {}
@@ -278,7 +278,7 @@ impl Subject {
         if !pool.is_idle(latest) {
             return;
         }
-        self.encode(latest, clock::now(), true, store);
+        self.encode(latest, presentation_clock(), true, store);
         self.keyframe_fresh = true;
     }
 

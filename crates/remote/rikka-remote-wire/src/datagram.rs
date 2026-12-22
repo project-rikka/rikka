@@ -1,6 +1,6 @@
 use crate::bytes::{Reader, Writer};
 use crate::error::DecodeError;
-use crate::input::Position;
+use crate::input::{Input, InputAck};
 
 pub const VIDEO_HEADER_BYTES: usize = 38;
 pub const AUDIO_HEADER_BYTES: usize = 10;
@@ -11,28 +11,30 @@ const VIDEO: u8 = 0x01;
 const AUDIO: u8 = 0x02;
 const PADDING: u8 = 0x03;
 const POINTER: u8 = 0x04;
-const MOTION: u8 = 0x41;
+const INPUT_ACK: u8 = 0x05;
+const INPUT: u8 = 0x41;
 const FEEDBACK: u8 = 0x42;
 
 const INTRA: u8 = 0b01;
-const REFINEMENT: u8 = 0b10;
+const REPEAT: u8 = 0b10;
 const REDUNDANT: u8 = 0b1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct FrameFlags {
     pub intra: bool,
-    pub refinement: bool,
+    /// The frame codes a picture that was already sent, to improve or repair it.
+    pub repeat: bool,
 }
 
 impl FrameFlags {
     fn bits(self) -> u8 {
-        (if self.intra { INTRA } else { 0 }) | (if self.refinement { REFINEMENT } else { 0 })
+        (if self.intra { INTRA } else { 0 }) | (if self.repeat { REPEAT } else { 0 })
     }
 
     fn from_bits(bits: u8) -> FrameFlags {
         FrameFlags {
             intra: bits & INTRA != 0,
-            refinement: bits & REFINEMENT != 0,
+            repeat: bits & REPEAT != 0,
         }
     }
 }
@@ -114,12 +116,21 @@ pub fn encode_pointer(seq: u32, x: i32, y: i32, out: &mut Vec<u8>) {
     Writer(out).u8(POINTER).u32(seq).i32(x).i32(y);
 }
 
+pub fn encode_input_ack(seq: u32, ack: InputAck, out: &mut Vec<u8>) {
+    Writer(out)
+        .u8(INPUT_ACK)
+        .u32(seq)
+        .u32(ack.input)
+        .u32(ack.next_event);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServerDatagram<'a> {
     Video(VideoShard<'a>),
     Audio(AudioPacket<'a>),
     Padding { seq: u32 },
     Pointer { seq: u32, x: i32, y: i32 },
+    InputAck { seq: u32, ack: InputAck },
 }
 
 impl<'a> ServerDatagram<'a> {
@@ -128,7 +139,9 @@ impl<'a> ServerDatagram<'a> {
         match self {
             ServerDatagram::Video(shard) => shard.seq,
             ServerDatagram::Audio(packet) => packet.seq,
-            ServerDatagram::Padding { seq } | ServerDatagram::Pointer { seq, .. } => *seq,
+            ServerDatagram::Padding { seq }
+            | ServerDatagram::Pointer { seq, .. }
+            | ServerDatagram::InputAck { seq, .. } => *seq,
         }
     }
 
@@ -210,17 +223,18 @@ impl<'a> ServerDatagram<'a> {
                 x: reader.i32()?,
                 y: reader.i32()?,
             },
+            INPUT_ACK => ServerDatagram::InputAck {
+                seq,
+                ack: InputAck {
+                    input: reader.u32()?,
+                    next_event: reader.u32()?,
+                },
+            },
             other => return Err(DecodeError::UnknownType(other)),
         };
         reader.finish()?;
         Ok(datagram)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Motion {
-    pub seq: u16,
-    pub at: Position,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,22 +307,16 @@ impl Feedback {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ClientDatagram {
-    Motion(Motion),
+    Input(Input),
     Feedback(Feedback),
 }
 
 impl ClientDatagram {
     pub fn encode(&self, out: &mut Vec<u8>) {
         match self {
-            ClientDatagram::Motion(motion) => {
-                Writer(out)
-                    .u8(MOTION)
-                    .u16(motion.seq)
-                    .u16(motion.at.x)
-                    .u16(motion.at.y);
-            }
+            ClientDatagram::Input(input) => input.write(Writer(out).u8(INPUT)),
             ClientDatagram::Feedback(feedback) => feedback.encode(out),
         }
     }
@@ -317,13 +325,7 @@ impl ClientDatagram {
         let (kind, body) = bytes.split_first().ok_or(DecodeError::Empty)?;
         let mut reader = Reader::new(*kind, body);
         let datagram = match *kind {
-            MOTION => ClientDatagram::Motion(Motion {
-                seq: reader.u16()?,
-                at: Position {
-                    x: reader.u16()?,
-                    y: reader.u16()?,
-                },
-            }),
+            INPUT => ClientDatagram::Input(Input::read(&mut reader)?),
             FEEDBACK => ClientDatagram::Feedback(read_feedback(&mut reader)?),
             other => return Err(DecodeError::UnknownType(other)),
         };

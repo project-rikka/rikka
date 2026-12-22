@@ -1,4 +1,4 @@
-# Rikka Remote Protocol, version 4
+# Rikka Remote Protocol, version 5
 
 A client shows and drives one desktop session of a Rikka machine. This document is the
 whole wire contract; any client that follows it interoperates with `rikka-remote`.
@@ -12,6 +12,8 @@ whole wire contract; any client that follows it interoperates with `rikka-remote
   first use and pins the SHA-256 digest of the certificate's DER-encoded
   SubjectPublicKeyInfo per host. A changed digest is a refusal the user must confirm.
 - The client sends QUIC PINGs every second; either side closes after 10 s of silence.
+- Both sides ask for few QUIC acknowledgements (ACK Frequency extension: one per 33 packets
+  or 25 ms), since Feedback and InputAck already report what arrived.
 - All integers are little-endian. `str` is a `u16` byte count followed by UTF-8.
   `bytes` is a `u32` byte count followed by the bytes. `bool` is one byte, 0 or 1.
 - Clocks: every `_us` field is microseconds of the sender's monotonic clock, truncated to
@@ -22,9 +24,8 @@ whole wire contract; any client that follows it interoperates with `rikka-remote
 | Stream | Opened by | Content |
 |---|---|---|
 | first bidirectional | client | control messages, both ways |
-| unidirectional, first byte `0x01` | client | input events |
-| unidirectional, first byte `0x02` | client | one file upload |
-| unidirectional, first byte `0x03` | either | the data answering one clipboard request |
+| unidirectional, first byte `0x01` | client | one file upload |
+| unidirectional, first byte `0x02` | either | the data answering one clipboard request |
 
 ### Control messages
 
@@ -46,6 +47,7 @@ Client to server:
 | `0x09` | SignOut | — (the server forgets the token this connection signed in with) |
 | `0x0A` | ClipboardRequest | `ClipboardRequest` |
 | `0x0B` | ClipboardUnavailable | `u32 request` |
+| `0x0C` | Text | `str text` (typed as it is, whatever the keyboard layout) |
 
 Server to client:
 
@@ -69,12 +71,14 @@ Server to client:
 | `0x90` | ClipboardUnavailable | `u32 request` |
 
 `Viewport` is `u32 width`, `u32 height` (physical pixels of the area showing the
-desktop) and `u32 refresh_mhz`. `Decoder` is `u8 codec`, `u8 chroma` (mask: bit 0
-4:2:0, bit 1 4:4:4), `u8 depth` (mask: bit 0 8-bit, bit 1 10-bit), `u8 reserved`,
-`u16 max_width`, `u16 max_height`; decoders are listed in the client's order of
-preference.
+desktop) and `u32 refresh_mhz`. `Decoder` is `u8 codec`, `u8 formats` (mask: bit 0 4:2:0
+8-bit, bit 1 4:2:0 10-bit, bit 2 4:4:4 8-bit, bit 3 4:4:4 10-bit), `u16 max_width`,
+`u16 max_height`; decoders are listed in the client's order of preference.
 
-Codecs: 1 H.264, 2 H.265, 3 AV1. Chroma in Stream: 1 4:2:0, 2 4:4:4.
+Codecs: 1 H.264, 2 H.265, 3 AV1. In Stream, chroma is 1 for 4:2:0 and 2 for 4:4:4, and
+depth is 8 or 10. The server picks among the formats of the decoder it chose and may
+change between them with a new Stream: it gives 4:4:4 up while motion stays coarse at the
+bitrate it has, and returns to it later. All formats carry BT.709 limited-range colour.
 Refusal reasons: 1 wrong password, 2 unknown token, 3 too many attempts (wait
 `retry_after_ms`), 4 sign-in unavailable. End reasons: 1 replaced by another viewer,
 2 the host stopped, 3 signed out, 4 disconnected by the host, 5 unsupported version.
@@ -84,14 +88,14 @@ most recently defined or shown shapes; the server sends a shape again, under a n
 serial, once it has fallen out of its own list of the 32 most recent.
 
 PointerLock tells the server whether the client holds a pointer lock: while it does,
-the client sends Relative motion instead of Motion, and the server presses buttons
-where the desktop's pointer is instead of at the position a Button carries.
+the client's Input carries how far the pointer travelled instead of where it is, and the
+server presses buttons where the desktop's pointer is.
 
 PointerMode says how the desktop takes pointer motion. In absolute mode the client
-sends Motion and positioned buttons. Relative mode means an application on the desktop
+sends positions. Relative mode means an application on the desktop
 holds the pointer (locked, or confined while the cursor is hidden): while its window
-has focus the client holds a pointer lock of its own, shows no cursor, sends Relative
-events and draws no cursor from Pointer datagrams, until the server sends absolute
+has focus the client holds a pointer lock of its own, shows no cursor, sends travel
+and draws no cursor from Pointer datagrams, until the server sends absolute
 mode again. The person can release that lock; a click into the picture takes it again
 and is not forwarded.
 
@@ -124,7 +128,7 @@ keeps data it received for later pastes of the same offer. A receiver about to c
 the connection may first fetch the deferred entries still on its clipboard and keep
 them as its own.
 
-A clipboard data stream starts with `0x03`, then `u32 request`, `u64 size` and exactly
+A clipboard data stream starts with `0x02`, then `u32 request`, `u64 size` and exactly
 `size` bytes, at most 64 MiB. The server sends its clipboard data within the rate it
 sends media at, lowering the video bitrate while data is in flight.
 
@@ -145,19 +149,23 @@ One viewer is live at a time: a new viewer ends the previous one with Ended (1).
 
 ### Input events
 
-The stream starts with `0x01`; each event is `u8 type` and a fixed body:
+Input travels in Input datagrams (below), which carry the pointer and events. An event is
+`u8 type` and a fixed body:
 
 | Type | Event | Body |
 |---|---|---|
 | `0x01` | Key | `u16 code`, `bool pressed` |
-| `0x02` | Button | `u8 button`, `bool pressed`, `u16 x`, `u16 y` |
+| `0x02` | Button | `u8 button`, `bool pressed` |
 | `0x03` | Wheel | `i32 dx`, `i32 dy` in 1/120 of a notch |
 | `0x04` | Scroll | `f32 dx`, `f32 dy` in desktop logical pixels |
-| `0x05` | Relative | `f32 dx`, `f32 dy` in desktop logical pixels |
-| `0x06` | Text | `str text` |
-| `0x07` | ReleaseAll | — |
+| `0x05` | ReleaseAll | — |
 
-Positions `x`, `y` map 0..=65535 onto the shown display. Positive `dy` scrolls the
+A `Pointer` is `u8 kind` and, for kind 1 (at), `u16 x`, `u16 y`, which map 0..=65535 onto
+the shown display; for kind 2 (travelled), `i32 x`, `i32 y`: how far the pointer moved
+since the session began, in 1/256 of a desktop logical pixel, as totals that wrap. Kind 0
+has no body and means that the pointer has not been anywhere yet.
+
+Positive `dy` scrolls the
 content up (towards the end of a document), positive `dx` towards its right.
 Buttons: 0 primary, 1 middle, 2 secondary, 3 back, 4 forward.
 
@@ -194,7 +202,7 @@ and Pause (`E1 1D 45`) is 119, `0x70` (Katakana/Hiragana) 93, `0x73` (Ro) 89,
 
 ### File uploads
 
-A stream starting with `0x02` carries `u32 id`, `str name`, `u64 size` and then exactly
+A stream starting with `0x01` carries `u32 id`, `str name`, `u64 size` and then exactly
 `size` bytes before its end. The server stores the file in the user's Downloads folder
 under a free name and answers FileSaved or FileFailed on the control stream.
 
@@ -210,7 +218,8 @@ feedback.
 | `0x02` | server → client | Audio |
 | `0x03` | server → client | Padding |
 | `0x04` | server → client | Pointer |
-| `0x41` | client → server | Motion |
+| `0x05` | server → client | InputAck |
+| `0x41` | client → server | Input |
 | `0x42` | client → server | Feedback |
 
 ### VideoShard
@@ -222,8 +231,8 @@ feedback.
 | 5 | 2 | `stream` |
 | 7 | 4 | `frame`, increasing by one per frame of the stream |
 | 11 | 4 | `reference`, the frame this one predicts from (equal to `frame` when intra) |
-| 15 | 1 | flags: bit 0 intra, bit 1 refinement of the previous picture |
-| 16 | 4 | `capture_us` |
+| 15 | 1 | flags: bit 0 intra, bit 1 repeat: the picture was sent before |
+| 16 | 4 | `capture_us`, when the desktop's display showed the picture |
 | 20 | 4 | `frame_bytes` |
 | 24 | 4 | `block_offset` |
 | 28 | 2 | `block` |
@@ -245,7 +254,14 @@ is `Σⱼ c(i, j) · dⱼ` over GF(2⁸) with the polynomial x⁸+x⁴+x³+x²+1
 A client decodes a frame only when it is intra, or when its `reference` was decoded.
 Frames it cannot decode are never shown: the client keeps the last good picture until
 the server sends a frame predicting from a frame the client reported good, or an intra
-frame. A refinement frame improves the picture already shown.
+frame. A repeat improves or repairs a picture that was sent before.
+
+Frames leave the server in order, so a frame is lost once a shard of a later one arrived
+and a short grace for reordering passed.
+
+`capture_us` advances evenly even where arrivals do not. A client may hold a frame back
+until its capture time plus the usual transit to even the motion out; a repeat is shown at
+once, and its capture time says nothing about its transit.
 
 A client never asks for an intra frame to repair its own decoding. A frame it received
 but could not decode, or dropped because its decoder had fallen behind, it reports as
@@ -269,15 +285,35 @@ many bytes of Opus packet follow, and the rest is the previous packet again
 pixels, sent while the client holds a pointer lock, for a client that draws the cursor
 itself.
 
-### Motion
+### Input
 
-`u8 type`, `u16 seq`, `u16 x`, `u16 y`: an absolute pointer position (0..=65535 over
-the display). The server drops a motion whose `seq` is not newer than the last one.
+`u8 type`, `u32 input`, `Pointer now`, `u32 first`, `u8 count`, then `count` entries of
+`Pointer` and event. `input` increases by one per Input datagram. The entries are the
+events the server has not acknowledged, oldest first and numbered from `first` upwards
+without gaps; each carries the pointer as it was when the event happened. When not all of
+them fit, the oldest are sent and `now` is the pointer of the last of them.
+
+The server applies each event once, in order, moving the pointer to the entry's place
+first, and then moves it to `now` unless it has seen a newer `input`. A place the client
+already named moves the pointer again only for a Button, since the desktop may have moved
+it in between. A client that takes a pointer lock names its travel from then on, even
+before the pointer moves.
+
+The client sends events at once and gathers mere motion for about 2 ms. While the server
+has not acknowledged its newest `input` and every event, it repeats the datagram, after
+10 ms at first and then ever less often. A lost datagram is thus made good by the next one
+and delays nothing behind it.
+
+### InputAck
+
+`u8 type`, `u32 seq`, `u32 input`, `u32 next_event`: the newest `input` the server saw and
+the number of the first event it has not applied. It is sent at once for an Input that
+carried events and within 20 ms for others.
 
 ### Feedback
 
-The client sends feedback every 25 ms for as long as the session runs, and at once
-when a frame is lost.
+The client sends feedback every 25 ms while anything arrives, and at once when a frame is
+lost. Once nothing arrives it repeats the last state twice and falls silent.
 
 | Size | Field |
 |---|---|
@@ -291,7 +327,7 @@ when a frame is lost.
 | 4 | `good`, the newest frame of `stream` the client decoded (`0xFFFFFFFF` for none) |
 | 1 | `lost` count |
 | 4 × lost | frames of `stream` the client gave up on |
-| 2 | `decoding_us`, the client's recent average time to decode and show one frame, saturating at 65535 (0 while unknown) |
+| 2 | `decoding_us`, the client's recent average time to decode one frame, without any time it holds it back, saturating at 65535 (0 while unknown) |
 
 Consecutive feedbacks cover consecutive ranges. A lost frame is reported in three
 consecutive feedbacks. The server ignores frame reports about any stream other than the

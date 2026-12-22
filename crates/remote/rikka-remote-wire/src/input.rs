@@ -6,9 +6,11 @@ const KEY: u8 = 0x01;
 const BUTTON: u8 = 0x02;
 const WHEEL: u8 = 0x03;
 const SCROLL: u8 = 0x04;
-const RELATIVE: u8 = 0x05;
-const TEXT: u8 = 0x06;
-const RELEASE_ALL: u8 = 0x07;
+const RELEASE_ALL: u8 = 0x05;
+
+const NOWHERE: u8 = 0;
+const AT: u8 = 1;
+const TRAVELLED: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Position {
@@ -16,154 +18,167 @@ pub struct Position {
     pub y: u16,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// How far the pointer moved since the session began, in 1/256 of a desktop logical pixel.
+///
+/// The totals wrap, so only the difference between two of them means anything.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Travel {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl Travel {
+    pub const UNITS_PER_PIXEL: f64 = 256.0;
+
+    /// The way from `earlier` to `self`, in desktop logical pixels.
+    #[must_use]
+    pub fn since(self, earlier: Travel) -> (f64, f64) {
+        let pixels =
+            |now: i32, then: i32| f64::from(now.wrapping_sub(then)) / Self::UNITS_PER_PIXEL;
+        (pixels(self.x, earlier.x), pixels(self.y, earlier.y))
+    }
+}
+
+/// Where the viewer's pointer is: a place on the display, or a distance while it is locked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Pointing {
+    At(Position),
+    Travelled(Travel),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum InputEvent {
-    Key {
-        code: u16,
-        pressed: bool,
-    },
-    Button {
-        button: Button,
-        pressed: bool,
-        at: Position,
-    },
-    Wheel {
-        dx: i32,
-        dy: i32,
-    },
-    Scroll {
-        dx: f32,
-        dy: f32,
-    },
-    Relative {
-        dx: f32,
-        dy: f32,
-    },
-    Text(String),
+    Key { code: u16, pressed: bool },
+    Button { button: Button, pressed: bool },
+    Wheel { dx: i32, dy: i32 },
+    Scroll { dx: f32, dy: f32 },
     ReleaseAll,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Parsed<T> {
-    Complete { value: T, consumed: usize },
-    Incomplete,
+/// An event together with where the pointer was when it happened.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedEvent {
+    pub pointer: Option<Pointing>,
+    pub event: InputEvent,
 }
 
-impl InputEvent {
-    pub fn encode(&self, out: &mut Vec<u8>) {
-        let mut writer = Writer(out);
-        match self {
-            InputEvent::Key { code, pressed } => {
-                writer.u8(KEY).u16(*code).bool(*pressed);
-            }
-            InputEvent::Button {
-                button,
-                pressed,
-                at,
-            } => {
-                writer
-                    .u8(BUTTON)
-                    .u8(button.to_wire())
-                    .bool(*pressed)
-                    .u16(at.x)
-                    .u16(at.y);
-            }
-            InputEvent::Wheel { dx, dy } => {
-                writer.u8(WHEEL).i32(*dx).i32(*dy);
-            }
-            InputEvent::Scroll { dx, dy } => {
-                writer.u8(SCROLL).f32(*dx).f32(*dy);
-            }
-            InputEvent::Relative { dx, dy } => {
-                writer.u8(RELATIVE).f32(*dx).f32(*dy);
-            }
-            InputEvent::Text(text) => {
-                writer.u8(TEXT).str(text);
-            }
-            InputEvent::ReleaseAll => {
-                writer.u8(RELEASE_ALL);
-            }
+/// The viewer's input: the newest pointer and every event the desktop has not acknowledged.
+///
+/// Each datagram repeats what an earlier one may have failed to deliver, so a loss costs no
+/// round trip.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Input {
+    pub seq: u32,
+    pub pointer: Option<Pointing>,
+    pub first: u32,
+    pub events: Vec<PlacedEvent>,
+}
+
+/// What the desktop applied: the newest [`Input`] it saw and the number of the next event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputAck {
+    pub input: u32,
+    pub next_event: u32,
+}
+
+impl Input {
+    pub(crate) fn write(&self, writer: &mut Writer<'_>) {
+        writer.u32(self.seq);
+        write_pointer(self.pointer, writer);
+        let listed = &self.events[..self.events.len().min(usize::from(u8::MAX))];
+        writer.u32(self.first).u8(listed.len() as u8);
+        for placed in listed {
+            write_pointer(placed.pointer, writer);
+            placed.event.write(writer);
         }
     }
 
-    pub fn parse(bytes: &[u8]) -> Result<Parsed<InputEvent>, DecodeError> {
-        let Some((kind, body)) = bytes.split_first() else {
-            return Ok(Parsed::Incomplete);
-        };
-        let mut reader = Reader::new(*kind, body);
-        let event = match *kind {
-            KEY => read_key(&mut reader),
-            BUTTON => read_button(&mut reader),
-            WHEEL => read_wheel(&mut reader),
-            SCROLL => read_floats(&mut reader).map(|(dx, dy)| InputEvent::Scroll { dx, dy }),
-            RELATIVE => read_floats(&mut reader).map(|(dx, dy)| InputEvent::Relative { dx, dy }),
-            TEXT => reader.str().map(|text| InputEvent::Text(text.to_owned())),
-            RELEASE_ALL => Ok(InputEvent::ReleaseAll),
-            other => return Err(DecodeError::UnknownType(other)),
-        };
-        complete(event, 1 + reader.consumed_from(body))
+    pub(crate) fn read(reader: &mut Reader<'_>) -> Result<Input, DecodeError> {
+        let seq = reader.u32()?;
+        let pointer = read_pointer(reader)?;
+        let first = reader.u32()?;
+        let count = reader.u8()?;
+        let events = (0..count)
+            .map(|_| {
+                Ok(PlacedEvent {
+                    pointer: read_pointer(reader)?,
+                    event: InputEvent::read(reader)?,
+                })
+            })
+            .collect::<Result<Vec<_>, DecodeError>>()?;
+        Ok(Input {
+            seq,
+            pointer,
+            first,
+            events,
+        })
     }
 }
 
-fn read_key(reader: &mut Reader<'_>) -> Result<InputEvent, DecodeError> {
-    Ok(InputEvent::Key {
-        code: reader.u16()?,
-        pressed: reader.bool()?,
-    })
+fn write_pointer(pointer: Option<Pointing>, writer: &mut Writer<'_>) {
+    match pointer {
+        None => writer.u8(NOWHERE),
+        Some(Pointing::At(at)) => writer.u8(AT).u16(at.x).u16(at.y),
+        Some(Pointing::Travelled(travel)) => writer.u8(TRAVELLED).i32(travel.x).i32(travel.y),
+    };
 }
 
-fn read_button(reader: &mut Reader<'_>) -> Result<InputEvent, DecodeError> {
-    Ok(InputEvent::Button {
-        button: Button::from_wire(reader.u8()?)?,
-        pressed: reader.bool()?,
-        at: Position {
+fn read_pointer(reader: &mut Reader<'_>) -> Result<Option<Pointing>, DecodeError> {
+    match reader.u8()? {
+        NOWHERE => Ok(None),
+        AT => Ok(Some(Pointing::At(Position {
             x: reader.u16()?,
             y: reader.u16()?,
-        },
-    })
-}
-
-fn read_wheel(reader: &mut Reader<'_>) -> Result<InputEvent, DecodeError> {
-    Ok(InputEvent::Wheel {
-        dx: reader.i32()?,
-        dy: reader.i32()?,
-    })
-}
-
-fn read_floats(reader: &mut Reader<'_>) -> Result<(f32, f32), DecodeError> {
-    Ok((reader.f32()?, reader.f32()?))
-}
-
-fn complete<T>(read: Result<T, DecodeError>, consumed: usize) -> Result<Parsed<T>, DecodeError> {
-    match read {
-        Ok(value) => Ok(Parsed::Complete { value, consumed }),
-        Err(DecodeError::Truncated(_)) => Ok(Parsed::Incomplete),
-        Err(error) => Err(error),
+        }))),
+        TRAVELLED => Ok(Some(Pointing::Travelled(Travel {
+            x: reader.i32()?,
+            y: reader.i32()?,
+        }))),
+        other => Err(DecodeError::InvalidValue {
+            field: "pointer",
+            value: u64::from(other),
+        }),
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileHeader {
-    pub id: u32,
-    pub name: String,
-    pub size: u64,
-}
-
-impl FileHeader {
-    pub fn encode(&self, out: &mut Vec<u8>) {
-        Writer(out).u32(self.id).str(&self.name).u64(self.size);
+impl InputEvent {
+    fn write(self, writer: &mut Writer<'_>) {
+        match self {
+            InputEvent::Key { code, pressed } => writer.u8(KEY).u16(code).bool(pressed),
+            InputEvent::Button { button, pressed } => {
+                writer.u8(BUTTON).u8(button.to_wire()).bool(pressed)
+            }
+            InputEvent::Wheel { dx, dy } => writer.u8(WHEEL).i32(dx).i32(dy),
+            InputEvent::Scroll { dx, dy } => writer.u8(SCROLL).f32(dx).f32(dy),
+            InputEvent::ReleaseAll => writer.u8(RELEASE_ALL),
+        };
     }
 
-    pub fn parse(bytes: &[u8]) -> Result<Parsed<FileHeader>, DecodeError> {
-        let mut reader = Reader::new(0, bytes);
-        let header = (|| {
-            Ok(FileHeader {
-                id: reader.u32()?,
-                name: reader.str()?.to_owned(),
-                size: reader.u64()?,
-            })
-        })();
-        let consumed = reader.consumed_from(bytes);
-        complete(header, consumed)
+    fn read(reader: &mut Reader<'_>) -> Result<InputEvent, DecodeError> {
+        Ok(match reader.u8()? {
+            KEY => InputEvent::Key {
+                code: reader.u16()?,
+                pressed: reader.bool()?,
+            },
+            BUTTON => InputEvent::Button {
+                button: Button::from_wire(reader.u8()?)?,
+                pressed: reader.bool()?,
+            },
+            WHEEL => InputEvent::Wheel {
+                dx: reader.i32()?,
+                dy: reader.i32()?,
+            },
+            SCROLL => InputEvent::Scroll {
+                dx: reader.f32()?,
+                dy: reader.f32()?,
+            },
+            RELEASE_ALL => InputEvent::ReleaseAll,
+            other => {
+                return Err(DecodeError::InvalidValue {
+                    field: "input event",
+                    value: u64::from(other),
+                });
+            }
+        })
     }
 }

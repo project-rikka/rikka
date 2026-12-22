@@ -2,8 +2,8 @@ use crate::bytes::{Reader, Writer};
 use crate::clipboard::{ClipboardMessage, ClipboardTypes};
 use crate::error::DecodeError;
 use crate::types::{
-    Chroma, Codec, CursorShape, Decoder, Display, EndReason, PointerMode, Refusal, Stats, Stream,
-    Viewport,
+    Codec, CursorShape, Decoder, Display, EndReason, PictureFormat, PointerMode, Refusal, Stats,
+    Stream, Viewport,
 };
 
 pub const HEADER_BYTES: usize = 5;
@@ -17,6 +17,7 @@ const KEYFRAME: u8 = 0x05;
 const POINTER_LOCK: u8 = 0x06;
 const PING: u8 = 0x08;
 const SIGN_OUT: u8 = 0x09;
+const TEXT: u8 = 0x0C;
 const CLIENT_CLIPBOARD: ClipboardTypes = ClipboardTypes {
     offer: 0x07,
     request: 0x0A,
@@ -106,6 +107,7 @@ pub enum ClientMessage {
     Clipboard(ClipboardMessage),
     Ping(u64),
     SignOut,
+    Text(String),
 }
 
 impl ClientMessage {
@@ -152,6 +154,9 @@ impl ClientMessage {
                 writer.u64(*id);
             }),
             ClientMessage::SignOut => framed(SIGN_OUT, |_| {}),
+            ClientMessage::Text(text) => framed(TEXT, |writer| {
+                writer.str(text);
+            }),
         }
     }
 
@@ -197,6 +202,7 @@ impl ClientMessage {
             ),
             PING => ClientMessage::Ping(reader.u64()?),
             SIGN_OUT => ClientMessage::SignOut,
+            TEXT => ClientMessage::Text(reader.str()?.to_owned()),
             other => return Err(DecodeError::UnknownType(other)),
         };
         reader.finish()?;
@@ -267,11 +273,9 @@ impl ServerMessage {
                     .u32(display.refresh_mhz);
             }),
             ServerMessage::Stream(stream) => framed(STREAM, |writer| {
+                writer.u16(stream.stream).u8(stream.codec.to_wire());
+                stream.format.write(writer);
                 writer
-                    .u16(stream.stream)
-                    .u8(stream.codec.to_wire())
-                    .u8(stream.chroma.to_wire())
-                    .u8(stream.depth)
                     .u32(stream.width)
                     .u32(stream.height)
                     .u32(stream.frame_rate_mhz)
@@ -345,8 +349,7 @@ impl ServerMessage {
             STREAM => ServerMessage::Stream(Stream {
                 stream: reader.u16()?,
                 codec: Codec::from_wire(reader.u8()?)?,
-                chroma: Chroma::from_wire(reader.u8()?)?,
-                depth: reader.u8()?,
+                format: PictureFormat::read(&mut reader)?,
                 width: reader.u32()?,
                 height: reader.u32()?,
                 frame_rate_mhz: reader.u32()?,

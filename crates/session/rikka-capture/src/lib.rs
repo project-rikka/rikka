@@ -1,5 +1,6 @@
 mod buffer;
 mod capture;
+mod clock;
 mod constraints;
 mod error;
 mod format;
@@ -12,6 +13,7 @@ mod state;
 
 pub use buffer::{CaptureBuffer, Plane};
 pub use capture::{CapturedFrame, Capturer};
+pub use clock::presentation_clock;
 pub use constraints::{Constraints, DmabufFormat, DmabufFormats};
 pub use error::{Error, Result};
 pub use format::PixelFormat;

@@ -5,6 +5,7 @@ use rikka_rate_control::Acknowledgement;
 use rikka_remote_wire::{Arrival, Feedback};
 
 const LOST_REPEATS: u8 = 3;
+const STATE_REPEATS: u8 = 3;
 const MOST_LOST: usize = 32;
 const LONGEST_RANGE: u32 = 1 << 15;
 
@@ -22,6 +23,7 @@ pub struct FeedbackBuilder {
     next_base: Option<u32>,
     highest: Option<u32>,
     lost: Vec<(u16, u32, u8)>,
+    due: u8,
 }
 
 impl FeedbackBuilder {
@@ -33,10 +35,21 @@ impl FeedbackBuilder {
             next_base: None,
             highest: None,
             lost: Vec::new(),
+            due: STATE_REPEATS,
         }
     }
 
+    /// Whether a report would tell the desktop something it may not know yet.
+    ///
+    /// The last state is repeated a few times, since a report can be lost, and then left alone
+    /// until something arrives again.
+    #[must_use]
+    pub fn is_due(&self) -> bool {
+        self.due > 0
+    }
+
     pub fn received(&mut self, seq: u32, at: Instant) {
+        self.due = STATE_REPEATS;
         let base = *self.next_base.get_or_insert(seq);
         if seq < base {
             return;
@@ -54,6 +67,7 @@ impl FeedbackBuilder {
         {
             return;
         }
+        self.due = STATE_REPEATS;
         self.lost.push((stream, frame, LOST_REPEATS));
         if self.lost.len() > MOST_LOST {
             self.lost.remove(0);
@@ -61,6 +75,7 @@ impl FeedbackBuilder {
     }
 
     pub fn build(&mut self, report: FrameReport, budget: usize) -> Vec<Feedback> {
+        self.due = self.due.saturating_sub(1);
         self.lost.retain(|(stream, _, _)| *stream == report.stream);
         let lost: Vec<u32> = self.lost.iter().map(|(_, frame, _)| *frame).collect();
         for (_, _, repeats) in &mut self.lost {

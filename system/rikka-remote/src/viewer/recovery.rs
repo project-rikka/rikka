@@ -5,8 +5,10 @@ use rikka_remote_wire::Feedback;
 
 use crate::media::Recover;
 
-const SHORTEST_STALL: Duration = Duration::from_millis(150);
-const STALL_RTTS: u32 = 3;
+const STALL_SLACK: Duration = Duration::from_millis(45);
+const STALL_RTTS: u32 = 2;
+const REPAIRS_FROM_GOOD: u32 = 2;
+const MOST_BACKOFFS: u32 = 4;
 const REMEMBERED: usize = 1024;
 
 #[derive(Debug, Default)]
@@ -16,7 +18,7 @@ pub(crate) struct Recovery {
     abandoned: VecDeque<u32>,
     good: Option<u32>,
     handled_through: Option<u32>,
-    repaired_from: Option<Option<u32>>,
+    repairs: u32,
 }
 
 impl Recovery {
@@ -60,6 +62,7 @@ impl Recovery {
             && self.good.is_none_or(|known| good > known)
         {
             self.good = Some(good);
+            self.repairs = 0;
             self.unconfirmed.retain(|(sent, _)| *sent > good);
         }
         let fresh = feedback.lost.iter().any(|lost| {
@@ -70,22 +73,27 @@ impl Recovery {
     }
 
     pub(crate) fn stalled(&mut self, now: Instant, rtt: Duration) -> Option<Recover> {
-        let patience = SHORTEST_STALL.max(rtt * STALL_RTTS);
-        let (frame, sent) = *self
-            .unconfirmed
-            .iter()
-            .find(|(frame, _)| self.handled_through.is_none_or(|handled| *frame > handled))?;
+        let patience = self.patience(rtt);
+        let (frame, sent) = self.oldest_unhandled()?;
         (now.saturating_duration_since(sent) > patience
             && self.good.is_none_or(|good| good < frame))
         .then(|| self.recover())
     }
 
     pub(crate) fn next_check(&self, rtt: Duration) -> Option<Instant> {
-        let patience = SHORTEST_STALL.max(rtt * STALL_RTTS);
+        self.oldest_unhandled()
+            .map(|(_, sent)| sent + self.patience(rtt))
+    }
+
+    fn oldest_unhandled(&self) -> Option<(u32, Instant)> {
         self.unconfirmed
             .iter()
             .find(|(frame, _)| self.handled_through.is_none_or(|handled| *frame > handled))
-            .map(|(_, sent)| *sent + patience)
+            .copied()
+    }
+
+    fn patience(&self, rtt: Duration) -> Duration {
+        (rtt * STALL_RTTS + STALL_SLACK) * (1 << self.repairs.min(MOST_BACKOFFS))
     }
 
     fn recover(&mut self) -> Recover {
@@ -94,10 +102,9 @@ impl Recovery {
             .back()
             .map(|(frame, _)| *frame)
             .or(self.handled_through);
-        let repeated = self.repaired_from == Some(self.good);
-        self.repaired_from = Some(self.good);
-        match (repeated, self.good) {
-            (false, Some(good)) => Recover::From(good),
+        self.repairs += 1;
+        match self.good {
+            Some(good) if self.repairs <= REPAIRS_FROM_GOOD => Recover::From(good),
             _ => Recover::Intra,
         }
     }

@@ -10,7 +10,7 @@ back = "デスクトップ一覧"
 connecting = "{host} に接続しています…"
 saved = "{name} をデスクトップに保存しました"
 upload-failed = "ファイルを送れません: {reason}"
-stats = "{codec} {width}×{height} · {megabits} Mbps · {rtt} ms · 損失 {loss}%"
+stats = "{codec} {chroma} {depth}bit · {width}×{height} · {fps} fps · {megabits} Mbps · 往復 {rtt} ms · 符号化 {encoding} ms · 復号 {decoding} ms · 平滑化 {holding} ms · 損失 {loss}%"
 chords = "Ctrl+Alt+Shift と M でマウスを捕捉、F で全画面、S で統計、Q で切断"
 stats-toggle = "統計"
 

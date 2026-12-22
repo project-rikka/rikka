@@ -2,7 +2,6 @@ use std::path::PathBuf;
 
 use rikka_app::prelude::*;
 use rikka_remote_link::Pin;
-use rikka_ui::Feed;
 use rikka_widgets::{column, row};
 use viewer_hosts::{Host, Hosts, Target};
 use zeroize::Zeroizing;
@@ -97,7 +96,6 @@ impl Viewer {
     }
 
     fn start(&mut self, host: Host, token: Option<Vec<u8>>) {
-        let feed = Feed::new();
         let sender = self.sender.clone();
         let target = session::Target {
             address: host.address.clone(),
@@ -113,9 +111,9 @@ impl Viewer {
                 tracing::debug!("a report after the window closed");
             }
         };
-        match Link::start(target, feed.clone(), reports) {
+        match Link::start(target, reports) {
             Ok(link) => {
-                if let Some(previous) = self.live.replace(Live::new(link, feed, host)) {
+                if let Some(previous) = self.live.replace(Live::new(link, host)) {
                     self.retire(previous);
                 }
             }

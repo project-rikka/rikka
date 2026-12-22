@@ -10,7 +10,7 @@ back = "Desktops"
 connecting = "Connecting to {host}…"
 saved = "{name} was saved on the desktop"
 upload-failed = "Cannot send a file: {reason}"
-stats = "{codec} {width}×{height} · {megabits} Mbps · {rtt} ms · {loss}% lost"
+stats = "{codec} {chroma} {depth}-bit · {width}×{height} · {fps} fps · {megabits} Mbps · round trip {rtt} ms · encode {encoding} ms · decode {decoding} ms · smoothing {holding} ms · {loss}% lost"
 chords = "Ctrl+Alt+Shift with M captures the mouse, F switches full screen, S shows statistics, Q disconnects"
 stats-toggle = "Statistics"
 

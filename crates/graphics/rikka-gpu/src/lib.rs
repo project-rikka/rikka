@@ -42,8 +42,9 @@ pub use crate::gpu::{Gpu, GpuBuilder};
 pub use crate::reclaim::Reclaimer;
 pub use crate::texture::{Pixels, Rows, Staged, TexelRect, TextureFormat, TextureId, Uploads};
 pub use crate::video::{
-    ExternalVideoFrame, FrameClaim, LentFrame, QueueLock, VideoDeviceFeatures, VideoDeviceHandles,
-    VideoFrameImage, VideoLease, VideoPlane, VideoQueueFamily,
+    ExternalVideoFrame, FrameClaim, LentFrame, QueueLock, VideoChroma, VideoDepth,
+    VideoDeviceFeatures, VideoDeviceHandles, VideoFormat, VideoFrameImage, VideoLease, VideoPlane,
+    VideoQueueFamily,
 };
 #[cfg(windows)]
 pub use crate::win32::{

@@ -22,7 +22,13 @@ rikka_library(
         "@crates//:socket2",
         "@crates//:thiserror",
         "@crates//:tracing",
-    ],
+    ] + select({
+        "@platforms//os:linux": [
+            "@crates//:libc",
+            "@crates//:tokio",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 rikka_test(

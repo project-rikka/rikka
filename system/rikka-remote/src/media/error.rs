@@ -6,9 +6,6 @@ pub(crate) enum MediaError {
         error: std::io::Error,
     },
 
-    #[error("the picture stopped before it began")]
-    PictureGone,
-
     #[error("cannot capture the screen: {0}")]
     Capture(rikka_capture::Error),
 

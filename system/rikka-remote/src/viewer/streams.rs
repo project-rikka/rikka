@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
 use rikka_remote_link::{LinkError, open_clipboard_stream, read_clipboard_data};
-use rikka_remote_wire::{FileHeader, InputEvent, Parsed, ServerMessage, StreamKind};
+use rikka_remote_wire::{FileHeader, Parsed, ServerMessage, StreamKind};
 use tokio::sync::mpsc;
 
-use crate::media::{InputCommand, InputHandle};
 use crate::notices::Notices;
 use crate::uploads;
 use crate::viewer::bulk::BulkLane;
@@ -15,7 +14,6 @@ const LONGEST_HEADER: usize = 64 * 1024;
 
 #[derive(Clone)]
 pub(crate) struct Receivers {
-    pub(crate) input: InputHandle,
     pub(crate) writer: ControlWriter,
     pub(crate) notices: Notices,
     pub(crate) clipboard: mpsc::UnboundedSender<(u32, Vec<u8>)>,
@@ -41,7 +39,6 @@ async fn serve(mut stream: quinn::RecvStream, receivers: Receivers) {
         return;
     }
     match StreamKind::from_wire(kind[0]) {
-        Ok(StreamKind::Input) => events(stream, receivers.input).await,
         Ok(StreamKind::File) => upload(stream, receivers.writer, &receivers.notices).await,
         Ok(StreamKind::Clipboard) => clipboard_data(stream, receivers.clipboard).await,
         Err(error) => {
@@ -50,35 +47,6 @@ async fn serve(mut stream: quinn::RecvStream, receivers: Receivers) {
                 tracing::debug!("cannot stop the stream: {error}");
             }
         }
-    }
-}
-
-async fn events(mut stream: quinn::RecvStream, input: InputHandle) {
-    let mut buffer = Vec::new();
-    loop {
-        match stream.read_chunk(CHUNK, true).await {
-            Ok(Some(chunk)) => buffer.extend_from_slice(&chunk.bytes),
-            Ok(None) => return,
-            Err(error) => {
-                tracing::debug!("the input stream broke: {error}");
-                return;
-            }
-        }
-        let mut start = 0;
-        loop {
-            match InputEvent::parse(&buffer[start..]) {
-                Ok(Parsed::Complete { value, consumed }) => {
-                    start += consumed;
-                    input.send(InputCommand::Event(value));
-                }
-                Ok(Parsed::Incomplete) => break,
-                Err(error) => {
-                    tracing::warn!("the viewer sent malformed input: {error}");
-                    return;
-                }
-            }
-        }
-        buffer.drain(..start);
     }
 }
 

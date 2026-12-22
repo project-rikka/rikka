@@ -1,9 +1,17 @@
 use std::time::{Duration, Instant};
 
-use remote_quality::{Coded, Kind, Plan, Planner, Refinement};
+use remote_quality::{Coded, Kind, Plan, Planner, Rates, Refinement};
 
 const PIXELS: u32 = 1920 * 1080;
 const FRAME: Duration = Duration::from_nanos(16_666_667);
+const PEAK: f64 = 2.5;
+
+fn rates(bitrate: u64) -> Rates {
+    Rates {
+        average_bps: bitrate,
+        peak_bps: (bitrate as f64 * PEAK) as u64,
+    }
+}
 
 struct Scene {
     intra: f64,
@@ -44,7 +52,7 @@ impl Session {
     fn new(bitrate: u64, scene: Scene) -> Session {
         let now = Instant::now();
         Session {
-            planner: Planner::new(PIXELS, bitrate, now),
+            planner: Planner::new(PIXELS, rates(bitrate), now),
             scene,
             now,
             frame: 0,
@@ -164,9 +172,29 @@ fn an_intra_picture_borrows_a_bounded_burst() {
     let mut session = Session::new(bitrate, Scene::desktop());
     let plan = session.planner.fresh(Kind::Intra, FRAME, session.now);
     let bytes_per_second = bitrate as f64 / 8.0;
-    let deepest = bytes_per_second * (0.1 + 0.15) * 1.3;
+    let deepest = bytes_per_second * PEAK * 0.05;
     assert!(plan.limit as f64 <= deepest, "{plan:?}");
     assert!(plan.limit > 0);
+}
+
+#[test]
+fn a_picture_after_a_rest_leaves_before_the_next_one_is_due() {
+    let bitrate = 40_000_000;
+    let mut session = Session::new(
+        bitrate,
+        Scene {
+            predicted: 3.0,
+            ..Scene::desktop()
+        },
+    );
+    session.fresh(Kind::Intra);
+    session.wait(Duration::from_secs(2));
+    let plan = session.planner.fresh(Kind::Predicted, FRAME, session.now);
+    let leaves_in = plan.limit as f64 * 8.0 / (bitrate as f64 * PEAK);
+    assert!(
+        leaves_in <= FRAME.as_secs_f64() * 1.001,
+        "{plan:?} takes {leaves_in} s to send"
+    );
 }
 
 #[test]

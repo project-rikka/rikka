@@ -1,9 +1,11 @@
 use rikka_remote_wire::{
-    Arrival, AudioPacket, ClientDatagram, DELTA_UNIT_US, DecodeError, Feedback, FrameFlags, Motion,
-    NO_FRAME, Position, ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_padding,
-    encode_pointer,
+    Arrival, AudioPacket, ClientDatagram, DELTA_UNIT_US, DecodeError, Feedback, FrameFlags,
+    InputAck, NO_FRAME, ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_input_ack,
+    encode_padding, encode_pointer,
 };
 use rikka_test_property::{Source, check};
+
+use crate::input::input;
 
 #[test]
 fn video_shards_follow_the_documented_layout() {
@@ -14,7 +16,7 @@ fn video_shards_follow_the_documented_layout() {
         reference: 0x0B0C_0D0E,
         flags: FrameFlags {
             intra: true,
-            refinement: false,
+            repeat: false,
         },
         capture_us: 0x1112_1314,
         frame_bytes: 0x2122_2324,
@@ -115,7 +117,7 @@ fn shard(source: &mut Source) -> Shard {
         stream: source.int(..),
         flags: FrameFlags {
             intra: source.bool(),
-            refinement: source.bool(),
+            repeat: source.bool(),
         },
         block: small(source, 0..=4),
         blocks: small(source, 0..=4),
@@ -160,12 +162,16 @@ enum Other {
         x: i32,
         y: i32,
     },
+    InputAck {
+        seq: u32,
+        ack: InputAck,
+    },
 }
 
 #[test]
-fn audio_padding_and_pointer_datagrams_round_trip() {
+fn audio_padding_pointer_and_input_ack_datagrams_round_trip() {
     check(
-        |source| match source.below(3) {
+        |source| match source.below(4) {
             0 => Other::Audio {
                 seq: source.int(..),
                 timestamp: source.int(..),
@@ -176,10 +182,17 @@ fn audio_padding_and_pointer_datagrams_round_trip() {
                 seq: source.int(..),
                 bytes: source.int(0..=1500),
             },
-            _ => Other::Pointer {
+            2 => Other::Pointer {
                 seq: source.int(..),
                 x: source.int(..),
                 y: source.int(..),
+            },
+            _ => Other::InputAck {
+                seq: source.int(..),
+                ack: InputAck {
+                    input: source.int(..),
+                    next_event: source.int(..),
+                },
             },
         },
         |datagram| {
@@ -211,6 +224,13 @@ fn audio_padding_and_pointer_datagrams_round_trip() {
                         seq: *seq,
                         x: *x,
                         y: *y,
+                    }
+                }
+                Other::InputAck { seq, ack } => {
+                    encode_input_ack(*seq, *ack, &mut bytes);
+                    ServerDatagram::InputAck {
+                        seq: *seq,
+                        ack: *ack,
                     }
                 }
             };
@@ -254,34 +274,19 @@ fn feedback(source: &mut Source) -> Feedback {
 }
 
 #[test]
-fn client_datagrams_round_trip_in_their_announced_size() {
-    check(
-        |source| match source.bool() {
-            true => ClientDatagram::Feedback(feedback(source)),
-            false => ClientDatagram::Motion(Motion {
-                seq: source.int(..),
-                at: Position {
-                    x: source.int(..),
-                    y: source.int(..),
-                },
-            }),
-        },
-        |datagram| {
-            let mut bytes = Vec::new();
-            datagram.encode(&mut bytes);
-            if let ClientDatagram::Feedback(feedback) = &datagram {
-                assert_eq!(
-                    bytes.len(),
-                    Feedback::bytes_for(
-                        usize::from(feedback.count),
-                        feedback.arrivals.len(),
-                        feedback.lost.len()
-                    )
-                );
-            }
-            assert_eq!(ClientDatagram::decode(&bytes), Ok(datagram));
-        },
-    );
+fn feedback_round_trips_in_its_announced_size() {
+    check(feedback, |feedback| {
+        let announced = Feedback::bytes_for(
+            usize::from(feedback.count),
+            feedback.arrivals.len(),
+            feedback.lost.len(),
+        );
+        let datagram = ClientDatagram::Feedback(feedback);
+        let mut bytes = Vec::new();
+        datagram.encode(&mut bytes);
+        assert_eq!(bytes.len(), announced);
+        assert_eq!(ClientDatagram::decode(&bytes), Ok(datagram));
+    });
 }
 
 #[test]
@@ -289,9 +294,10 @@ fn mutated_datagrams_never_panic() {
     check(
         |source| {
             let mut bytes = Vec::new();
-            match source.below(3) {
+            match source.below(4) {
                 0 => shard(source).view().encode(&mut bytes),
                 1 => ClientDatagram::Feedback(feedback(source)).encode(&mut bytes),
+                2 => ClientDatagram::Input(input(source)).encode(&mut bytes),
                 _ => encode_pointer(source.int(..), source.int(..), source.int(..), &mut bytes),
             }
             source.mutate(&bytes)

@@ -305,11 +305,10 @@ impl Screen {
                 false => state.buttons.remove(&bit),
             };
             if changed {
-                self.send(Command::Input(InputEvent::Button {
-                    button,
-                    pressed,
-                    at: self.position(ctx.bounds(), at),
-                }));
+                if !state.hold.locks() {
+                    self.send(Command::Motion(self.position(ctx.bounds(), at)));
+                }
+                self.send(Command::Input(InputEvent::Button { button, pressed }));
             }
         }
         if !pressed && state.buttons.is_empty() && !state.hold.locks() {
@@ -404,10 +403,10 @@ impl Widget for Screen {
             }
             Event::PointerTravelled(delta) if state.hold.locks() => {
                 let scale = self.remote_scale(ctx.bounds());
-                self.send(Command::Input(InputEvent::Relative {
-                    dx: delta.x * scale,
-                    dy: delta.y * scale,
-                }));
+                self.send(Command::Travel {
+                    dx: f64::from(delta.x * scale),
+                    dy: f64::from(delta.y * scale),
+                });
             }
             Event::PointerPressed { .. } if state.hold == Hold::Declined => {
                 self.recapture(state, ctx)

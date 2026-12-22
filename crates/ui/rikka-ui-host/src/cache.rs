@@ -435,6 +435,9 @@ impl ImageCache {
                 feed.attach(uploads.video_device());
             }
             let Some(arrival) = feed.take() else { continue };
+            if let Some(pulse) = feed.pulse() {
+                self.pulsed.push((key.clone(), pulse));
+            }
             let size = (arrival.width, arrival.height);
             let video = matches!(arrival.content, Content::Video(_));
             let fitting = texture

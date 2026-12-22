@@ -22,12 +22,12 @@ struct PlaneSpec {
 fn plane_spec(sw_format: i32) -> Option<PlaneSpec> {
     const MSB10_IN_16: f64 = 65535.0 / ((1023 << 6) as f64);
     match sw_format {
-        avutil::AV_PIX_FMT_NV12 => Some(PlaneSpec {
+        avutil::AV_PIX_FMT_NV12 | avutil::AV_PIX_FMT_NV24 => Some(PlaneSpec {
             formats: &NV12_FORMATS,
             bit_depth: 8,
             storage_scale: 1.0,
         }),
-        avutil::AV_PIX_FMT_P010LE => Some(PlaneSpec {
+        avutil::AV_PIX_FMT_P010LE | avutil::AV_PIX_FMT_P410LE => Some(PlaneSpec {
             formats: &[vk::Format::R16_UNORM, vk::Format::R16G16_UNORM],
             bit_depth: 10,
             storage_scale: MSB10_IN_16,

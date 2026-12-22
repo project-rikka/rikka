@@ -3,6 +3,7 @@ use std::ptr;
 
 use ash::vk;
 use ash::vk::native::*;
+use rikka_gpu::{VideoChroma, VideoDepth};
 
 use crate::syntax::plain::{COLOUR_BT709, NO_SLOT, blank};
 use crate::syntax::{Chain, Layout, PictureChain, Plan, RateChain, RateSettings};
@@ -187,7 +188,7 @@ impl Syntax {
             add: vk::VideoEncodeH265SessionParametersAddInfoKHR::default(),
             create: vk::VideoEncodeH265SessionParametersCreateInfoKHR::default(),
         });
-        parts.tier.general_profile_idc = StdVideoH265ProfileIdc_STD_VIDEO_H265_PROFILE_IDC_MAIN;
+        parts.tier.general_profile_idc = layout.format.h265_profile();
         parts.tier.general_level_idc = self.level;
         parts.tier.flags.set_general_progressive_source_flag(1);
         parts.tier.flags.set_general_frame_only_constraint_flag(1);
@@ -215,7 +216,23 @@ impl Syntax {
             .set_sample_adaptive_offset_enabled_flag(u32::from(sample_adaptive_offset));
         sps.flags.set_strong_intra_smoothing_enabled_flag(1);
         sps.flags.set_vui_parameters_present_flag(1);
-        sps.chroma_format_idc = StdVideoH265ChromaFormatIdc_STD_VIDEO_H265_CHROMA_FORMAT_IDC_420;
+        let (chroma_format, chroma_side) = match layout.format.chroma {
+            VideoChroma::Yuv420 => (
+                StdVideoH265ChromaFormatIdc_STD_VIDEO_H265_CHROMA_FORMAT_IDC_420,
+                2,
+            ),
+            VideoChroma::Yuv444 => (
+                StdVideoH265ChromaFormatIdc_STD_VIDEO_H265_CHROMA_FORMAT_IDC_444,
+                1,
+            ),
+        };
+        let deeper = match layout.format.depth {
+            VideoDepth::Eight => 0,
+            VideoDepth::Ten => 2,
+        };
+        sps.chroma_format_idc = chroma_format;
+        sps.bit_depth_luma_minus8 = deeper;
+        sps.bit_depth_chroma_minus8 = deeper;
         sps.pic_width_in_luma_samples = layout.coded.width;
         sps.pic_height_in_luma_samples = layout.coded.height;
         sps.log2_max_pic_order_cnt_lsb_minus4 = LOG2_MAX_ORDER_LSB - 4;
@@ -227,8 +244,8 @@ impl Syntax {
         let depth = blocks.coding_log2 - blocks.smallest_transform_log2;
         sps.max_transform_hierarchy_depth_inter = depth;
         sps.max_transform_hierarchy_depth_intra = depth;
-        let crop_right = (layout.coded.width - layout.picture.width) / 2;
-        let crop_bottom = (layout.coded.height - layout.picture.height) / 2;
+        let crop_right = (layout.coded.width - layout.picture.width) / chroma_side;
+        let crop_bottom = (layout.coded.height - layout.picture.height) / chroma_side;
         if crop_right > 0 || crop_bottom > 0 {
             sps.flags.set_conformance_window_flag(1);
             sps.conf_win_right_offset = crop_right;
