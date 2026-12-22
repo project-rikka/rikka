@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
@@ -44,20 +43,19 @@ impl<'a> Answered<'a> {
         Answered { ids }
     }
 
-    pub(super) fn settled<'c>(&self, content: &'c [Content]) -> Cow<'c, [Content]> {
-        match content.iter().any(|block| self.is_dangling(block)) {
-            true => Cow::Owned(
-                content
-                    .iter()
-                    .filter(|block| !self.is_dangling(block))
-                    .cloned()
-                    .collect(),
-            ),
-            false => Cow::Borrowed(content),
-        }
+    pub(super) fn leaves_waiting(&self, content: &[Content]) -> bool {
+        content.iter().any(|block| self.is_waiting(block))
     }
 
-    fn is_dangling(&self, block: &Content) -> bool {
+    pub(super) fn settled(&self, content: &[Content]) -> Vec<Content> {
+        content
+            .iter()
+            .filter(|block| !self.is_waiting(block))
+            .cloned()
+            .collect()
+    }
+
+    fn is_waiting(&self, block: &Content) -> bool {
         block.as_hosted().is_some_and(|hosted| {
             matches!(hosted.part(), HostedPart::Call { id, .. } if !self.ids.contains(id.as_str()))
         })

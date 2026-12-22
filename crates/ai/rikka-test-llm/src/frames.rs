@@ -113,6 +113,15 @@ pub(crate) fn streamed(message: &Value) -> Vec<String> {
     frames.into_iter().map(|frame| frame.to_string()).collect()
 }
 
+pub(crate) fn search(id: &str, query: &str) -> Value {
+    json!({
+        "type": "server_tool_use",
+        "id": id,
+        "name": "web_search",
+        "input": { "query": query },
+    })
+}
+
 pub(crate) fn block(content: &Content) -> Value {
     match content {
         Content::Text(text) => json!({ "type": "text", "text": text.as_str() }),

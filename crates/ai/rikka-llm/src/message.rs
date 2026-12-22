@@ -1,4 +1,6 @@
 use crate::content::{Content, IntoContent};
+use crate::hosted::Hosted;
+use crate::hosted_part::HostedPart;
 use crate::role::Role;
 use crate::text::Text;
 use crate::tool_result::ToolResult;
@@ -73,6 +75,21 @@ impl Message {
 
     pub fn tool_calls(&self) -> impl Iterator<Item = &ToolUse> {
         self.content.iter().filter_map(Content::as_tool_use)
+    }
+
+    #[must_use]
+    pub fn awaits_server_tools(&self) -> bool {
+        let parts = || {
+            self.content
+                .iter()
+                .filter_map(Content::as_hosted)
+                .map(Hosted::part)
+        };
+        parts().any(|call| {
+            matches!(call, HostedPart::Call { .. })
+                && !parts()
+                    .any(|part| matches!(part, HostedPart::Result { id, .. } if id == call.id()))
+        })
     }
 
     #[must_use]

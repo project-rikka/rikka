@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use rikka_agent::{
-    Agent, Content, Event, Interjection, Interjections, Message, Role, Tool, Value, json,
+    Agent, Content, Event, Interjection, Interjections, Message, Notice, Notices, Role, ServerTool,
+    Tool, ToolUse, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -76,6 +77,50 @@ async fn interjection_follows_tool_results() {
     );
     assert!(interjections.take().is_empty());
     assert_eq!(script.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn waiting_server_tool_runs_before_anything_is_said() {
+    let script = Scripted::new();
+    script
+        .searches_beside(
+            "Osaka weather",
+            [ToolUse::new(
+                "call_1",
+                "get_weather",
+                json!({ "location": "Tokyo" }),
+            )],
+        )
+        .says("Tokyo is 28C.")
+        .says("Osaka next.");
+
+    let notices = Notices::new();
+    let interjections = Interjections::new();
+    let (noticing, interjecting) = (notices.clone(), interjections.clone());
+    let agent = Agent::new(script.model())
+        .server_tools(ServerTool::ALL)
+        .tool(weather(), move |_: Value| {
+            noticing.post(Notice::new("the build ended"));
+            interjecting.post(Interjection::new(7, vec![Content::text("also Osaka")]));
+            async { Ok::<_, String>("28C".to_owned()) }
+        })
+        .notices(notices)
+        .interjections(interjections)
+        .build()
+        .expect("agent configuration should be valid");
+
+    let outcome = agent
+        .run("weather in Tokyo?")
+        .await
+        .expect("run should finish");
+
+    let messages = outcome.messages();
+    assert_eq!(messages.len(), 7, "{messages:#?}");
+    assert!(matches!(messages[2].content(), [Content::ToolResult(_)]));
+    assert_eq!(messages[3].text(), "Tokyo is 28C.");
+    assert_eq!(messages[4].text(), "the build ended");
+    assert_eq!(messages[5].text(), "also Osaka");
+    assert_eq!(messages[6].text(), "Osaka next.");
 }
 
 #[tokio::test]

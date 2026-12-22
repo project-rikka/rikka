@@ -68,10 +68,7 @@ impl Scripted {
         content: impl IntoContent,
         stop: Stop,
     ) -> &Self {
-        let id = format!(
-            "srvtoolu_{}",
-            self.script.queued.load(Ordering::Relaxed) + 1
-        );
+        let id = self.search_id();
         let found: Vec<Value> = urls
             .iter()
             .map(|url| {
@@ -84,16 +81,28 @@ impl Scripted {
             })
             .collect();
         let mut blocks = vec![
-            json!({
-                "type": "server_tool_use",
-                "id": id,
-                "name": "web_search",
-                "input": { "query": query },
-            }),
+            frames::search(&id, query),
             json!({ "type": "web_search_tool_result", "tool_use_id": id, "content": found }),
         ];
         blocks.extend(content.into_content().iter().map(frames::block));
         self.respond(blocks, &stop)
+    }
+
+    pub fn searches_beside(&self, query: &str, calls: impl IntoIterator<Item = ToolUse>) -> &Self {
+        let mut blocks = vec![frames::search(&self.search_id(), query)];
+        blocks.extend(
+            calls
+                .into_iter()
+                .map(|call| frames::block(&Content::ToolUse(call))),
+        );
+        self.respond(blocks, &Stop::ToolUse)
+    }
+
+    fn search_id(&self) -> String {
+        format!(
+            "srvtoolu_{}",
+            self.script.queued.load(Ordering::Relaxed) + 1
+        )
     }
 
     pub fn answers(&self, content: impl IntoContent, stop: Stop) -> &Self {
