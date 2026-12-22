@@ -1,12 +1,15 @@
 use rikka_types::Color;
-use rikka_ui::text::{Label, TextStyled, text};
-use rikka_ui::{Element, ImageSource, Length, Style, Styled, View, palette};
+use rikka_ui::text::{Label, TextRun};
+use rikka_ui::{
+    Element, ImageSource, Layout, Length, PaintCtx, Quad, Style, Styled, View, Widget, font,
+    motion, palette, text_width,
+};
 
 use crate::blocks::container::container;
 use crate::blocks::flex::column_of;
 use crate::blocks::spacer::spacer;
 use crate::media::fit::ImageFit;
-use crate::media::image::image;
+use crate::media::image::{Image, image};
 
 const EXTENT: f32 = 32.0;
 const TONE: f32 = 0.18;
@@ -75,31 +78,18 @@ impl Avatar {
     fn face(&self) -> Element {
         let side = Length::px(self.extent);
         let radius = self.radius.unwrap_or(self.extent / 2.0);
-        let tint = self.tint.unwrap_or_else(|| palette().accent);
-        let initials = container(
-            text(initials(self.name.as_str()))
-                .text_size(Length::px((self.extent * INITIALS).max(SMALLEST_INITIALS)))
-                .semibold()
-                .color(tint)
-                .no_wrap(),
-        )
-        .center()
-        .background(tint.with_alpha(TONE))
-        .radius(radius)
+        Face {
+            initials: initials(self.name.as_str()),
+            picture: self
+                .picture
+                .clone()
+                .map(|picture| image(picture).fit(ImageFit::Cover).radius(radius)),
+            radius,
+            tint: self.tint.unwrap_or_else(|| palette().accent),
+            style: Style::default(),
+        }
         .size(side, side)
-        .build();
-        let Some(picture) = self.picture.clone() else {
-            return initials;
-        };
-        let picture = image(picture)
-            .fit(ImageFit::Cover)
-            .radius(radius)
-            .size(side, side)
-            .position(0.0, 0.0)
-            .build();
-        container(column_of([initials, picture]))
-            .size(side, side)
-            .build()
+        .build()
     }
 
     fn status_dot(&self, status: Color) -> Element {
@@ -141,6 +131,65 @@ impl std::fmt::Debug for Avatar {
 impl Styled for Avatar {
     fn style_mut(&mut self) -> &mut Style {
         &mut self.style
+    }
+}
+
+#[derive(Widget)]
+struct Face {
+    #[debug]
+    initials: String,
+    picture: Option<Image>,
+    radius: f32,
+    tint: Color,
+    #[style]
+    style: Style,
+}
+
+impl Face {
+    fn draw_initials(&self, ctx: &mut PaintCtx<'_>, tint: Color) {
+        let bounds = ctx.bounds();
+        ctx.draw_quad(
+            Quad::new(bounds)
+                .fill(tint.with_alpha(TONE))
+                .radius(self.radius),
+        );
+        let size = (bounds.height() * INITIALS).max(SMALLEST_INITIALS);
+        let run = TextRun::new(self.initials.as_str(), size)
+            .weight(font::SEMIBOLD)
+            .no_wrap();
+        let width = text_width(&run);
+        ctx.draw_text_line(bounds, bounds.center().x - width / 2.0, width, run, tint);
+    }
+}
+
+impl Widget for Face {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::DEFAULT.with(&self.style)
+    }
+
+    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+        let tint = ctx.animate_curve("tint", self.tint, motion::COLOR);
+        match &self.picture {
+            Some(picture) => {
+                ctx.stand_in(|ctx| self.draw_initials(ctx, tint), |ctx| picture.draw(ctx))
+            }
+            None => self.draw_initials(ctx, tint),
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        let same_picture = match (&self.picture, &other.picture) {
+            (Some(picture), Some(other)) => picture.same(other),
+            (None, None) => true,
+            _ => false,
+        };
+        same_picture
+            && self.initials == other.initials
+            && self.radius == other.radius
+            && self.tint == other.tint
+            && self.style == other.style
     }
 }
 

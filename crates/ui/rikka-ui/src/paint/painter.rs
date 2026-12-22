@@ -85,6 +85,7 @@ pub(crate) struct PaintedPrimitive {
     pub(crate) topmost: bool,
     pub(crate) section: Option<u32>,
     pub(crate) part: Option<u64>,
+    pub(crate) image_ahead: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -303,6 +304,14 @@ impl Primitive {
             | Primitive::Segment { clip, .. } => moved(clip),
         }
     }
+
+    pub(crate) fn opacity(&self) -> f32 {
+        match self {
+            Primitive::Quad { opacity, .. } | Primitive::Shadow { opacity, .. } => *opacity,
+            _ => 1.0,
+        }
+    }
+
     fn fades_by(&mut self, opacity: f32) -> bool {
         match self {
             Primitive::Quad { opacity: alpha, .. } | Primitive::Shadow { opacity: alpha, .. } => {
@@ -816,6 +825,26 @@ impl PaintCtx<'_> {
         self.part = outer;
     }
 
+    /// Draws `stand_in` for the first image `picture` draws, shown only while that image has
+    /// nothing to show. It fades out as the image fades in, so it never shows through a
+    /// translucent picture, and stays when the image cannot be loaded.
+    pub fn stand_in(&mut self, stand_in: impl FnOnce(&mut Self), picture: impl FnOnce(&mut Self)) {
+        let start = self.out.len();
+        stand_in(self);
+        let end = self.out.len();
+        picture(self);
+        let Some(image) = self.out[end..]
+            .iter()
+            .position(|painted| matches!(painted.prim, Primitive::Image { .. }))
+            .map(|at| end + at)
+        else {
+            return;
+        };
+        for (at, painted) in self.out[start..end].iter_mut().enumerate() {
+            painted.image_ahead = Some((image - start - at) as u32);
+        }
+    }
+
     pub fn topmost(&mut self, draw: impl FnOnce(&mut Self)) {
         let clip = self.clip.take();
         let kind = std::mem::replace(&mut self.clip_kind, ClipKind::Local);
@@ -1264,6 +1293,7 @@ impl PaintCtx<'_> {
             topmost: self.topmost,
             section: self.section,
             part: self.part,
+            image_ahead: None,
         });
     }
 }

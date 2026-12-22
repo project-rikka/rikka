@@ -70,6 +70,7 @@ pub(crate) struct PrimSlot {
     pub(crate) topmost: bool,
     pub(crate) section: Option<u32>,
     pub(crate) part: Option<u64>,
+    pub(crate) image_ahead: Option<u32>,
     pub(crate) version: u64,
     pub(crate) reveal: Option<Reveal>,
 }
@@ -86,6 +87,21 @@ impl PrimSlot {
             .clone()
             .unplaced(self.origin, self.clip_origin)
             .with_clip(self.shown_clip)
+    }
+
+    fn revealed(&self) -> f32 {
+        self.reveal.map_or(1.0, |reveal| reveal.presence.progress())
+    }
+
+    fn picture_shown(&self) -> f32 {
+        match self.resolved {
+            Resolved::Source(_) | Resolved::Placeholder(_) => self.revealed(),
+            Resolved::Missing => 0.0,
+        }
+    }
+
+    fn opacity(&self) -> f32 {
+        self.prim.opacity() * self.revealed()
     }
 
     pub(crate) fn repainted(
@@ -118,6 +134,7 @@ impl PrimSlot {
             topmost: self.topmost,
             section: self.section,
             part: self.part,
+            image_ahead: self.image_ahead,
         }
     }
 }
@@ -282,6 +299,7 @@ pub(crate) fn apply_prims(
             }
         }
         new.clear();
+        fade_stand_ins(sink.scene, slots);
         return;
     }
     if new.len() < slots.len() {
@@ -296,6 +314,19 @@ pub(crate) fn apply_prims(
         }
     }
     new.clear();
+    fade_stand_ins(sink.scene, slots);
+}
+
+fn fade_stand_ins(scene: &mut Scene, slots: &[PrimSlot]) {
+    for (at, slot) in slots.iter().enumerate() {
+        let Some(ahead) = slot.image_ahead else {
+            continue;
+        };
+        let covered = slots[at + ahead as usize].picture_shown();
+        scene
+            .edit(slot.node)
+            .opacity(slot.opacity() * (1.0 - covered));
+    }
 }
 
 struct Prepared {
@@ -374,6 +405,7 @@ fn fresh(
         topmost: painted.topmost,
         section: painted.section,
         part: painted.part,
+        image_ahead: painted.image_ahead,
         version,
         reveal: None,
     }
@@ -392,6 +424,10 @@ fn settle(
     slot.topmost = painted.topmost;
     slot.section = painted.section;
     slot.part = painted.part;
+    let stood_in = std::mem::replace(&mut slot.image_ahead, painted.image_ahead).is_some();
+    if stood_in && slot.image_ahead.is_none() {
+        sink.scene.edit(slot.node).opacity(slot.opacity());
+    }
     let Prepared {
         placement,
         resolved,
@@ -965,6 +1001,7 @@ pub(crate) fn refresh_images(sink: &mut Sink<'_>, slots: &mut [PrimSlot], now: I
         }
         slot.resolved = resolved;
     }
+    fade_stand_ins(sink.scene, slots);
     revealing
 }
 
@@ -986,5 +1023,6 @@ pub(crate) fn reveal_images(scene: &mut Scene, slots: &mut [PrimSlot], now: Inst
             false => revealing = true,
         }
     }
+    fade_stand_ins(scene, slots);
     revealing
 }
