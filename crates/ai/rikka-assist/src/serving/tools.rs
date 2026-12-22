@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use rikka_mcp::protocol::{CallToolResult, ErrorObject, Implementation, Tool};
 use rikka_mcp::{ToolCall, Tools};
-use rikka_tool::{Function, Reply};
+use rikka_tool::{Function, Progress, Reply};
 use serde_json::{Map, Value};
 use tokio::sync::watch;
 
 use crate::catalog::{WINDOWS, listed, local, taken_window};
+use crate::guide::GUIDE;
 use crate::serving::Shared;
 
 pub(crate) struct SeatTools {
@@ -38,9 +39,18 @@ impl Tools for SeatTools {
         })
     }
 
-    fn call(&self, name: &str, mut arguments: Map<String, Value>) -> Result<ToolCall, ErrorObject> {
+    fn call(
+        &self,
+        name: &str,
+        mut arguments: Map<String, Value>,
+        progress: Progress,
+    ) -> Result<ToolCall, ErrorObject> {
         let unknown = || ErrorObject::invalid_params(format!("unknown tool: {name}"));
         let tool = local(self.shared.offering(), name).ok_or_else(unknown)?;
+        if tool == GUIDE && !self.shared.offering().handbook().is_empty() {
+            let read = self.shared.offering().handbook().read(&arguments);
+            return Ok(Box::pin(async move { CallToolResult::from_answer(read) }));
+        }
         let window = taken_window(&mut arguments);
 
         let seats = self.shared.seats();
@@ -64,7 +74,11 @@ impl Tools for SeatTools {
 
         Ok(Box::pin(async move {
             let answer = match function {
-                Ok(function) => function.call(Value::Object(arguments)).await,
+                Ok(function) => {
+                    function
+                        .call_reporting(Value::Object(arguments), progress)
+                        .await
+                }
                 Err(reason) => Err(reason),
             };
             CallToolResult::from_answer(answer)

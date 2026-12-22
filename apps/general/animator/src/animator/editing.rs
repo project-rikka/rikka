@@ -84,10 +84,26 @@ impl Animator {
             work(self);
             return;
         }
-        self.undo_groups += 1;
-        self.undo_group = Some(self.undo_groups);
+        let group = self.fresh_undo_group();
+        self.undo_group = Some(group);
         work(self);
         self.undo_group = None;
+    }
+
+    pub(super) fn fresh_undo_group(&mut self) -> u64 {
+        self.undo_groups += 1;
+        self.undo_groups
+    }
+
+    pub(super) fn in_group(&mut self, group: Option<u64>, work: impl FnOnce(&mut Self)) {
+        match group.filter(|_| self.undo_group.is_none()) {
+            Some(group) => {
+                self.undo_group = Some(group);
+                work(self);
+                self.undo_group = None;
+            }
+            None => self.in_undo_group(work),
+        }
     }
 
     pub(crate) fn can_undo(&self) -> bool {

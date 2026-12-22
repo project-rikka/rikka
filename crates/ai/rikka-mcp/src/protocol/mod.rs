@@ -10,6 +10,7 @@ mod message;
 pub mod meta;
 pub mod method;
 mod page;
+mod progress;
 mod prompt;
 mod resource;
 mod revision;
@@ -30,6 +31,7 @@ pub use message::{
     UNSUPPORTED_PROTOCOL_VERSION,
 };
 pub use page::{Listable, Page};
+pub use progress::ProgressParams;
 pub use prompt::{GetPromptParams, GetPromptResult, Prompt, PromptArgument, PromptMessage};
 pub use resource::{ReadResourceParams, ReadResourceResult, Resource, ResourceTemplate};
 pub use revision::Revision;

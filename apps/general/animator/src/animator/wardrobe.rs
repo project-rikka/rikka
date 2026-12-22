@@ -12,14 +12,14 @@ use rustc_hash::FxHashSet;
 
 use crate::animator::Animator;
 
-struct Worn {
+pub(super) struct Worn {
     name: Name,
-    wardrobe: Arc<Wardrobe>,
-    take: Arc<Take>,
+    pub(super) wardrobe: Arc<Wardrobe>,
+    pub(super) take: Arc<Take>,
 }
 
 impl Animator {
-    fn worn(&self, wearer: Subject) -> Option<Worn> {
+    pub(super) fn worn(&self, wearer: Subject) -> Option<Worn> {
         match wearer {
             Subject::Figure(id) => {
                 let figure = self.cast.figure(id)?;
@@ -40,7 +40,7 @@ impl Animator {
         }
     }
 
-    fn dress(&mut self, wearer: Subject, change: impl FnOnce(&mut Outfit)) {
+    pub(super) fn dress(&mut self, wearer: Subject, change: impl FnOnce(&mut Outfit)) {
         match wearer {
             Subject::Figure(_) => self.update::<Take>(wearer, |take| change(&mut take.outfit)),
             _ => self.update::<Prop>(wearer, |prop| {

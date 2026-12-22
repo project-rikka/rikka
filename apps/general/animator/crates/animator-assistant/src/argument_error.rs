@@ -4,7 +4,7 @@ pub enum ArgumentError {
     Refused(String),
     #[error("malformed arguments: {0}")]
     Malformed(#[source] serde_json::Error),
-    #[error("edit {edit}: {source}")]
+    #[error("edit {}: {source}", edit + 1)]
     AtEdit {
         edit: usize,
         #[source]
@@ -53,16 +53,6 @@ pub enum ArgumentError {
     UnknownAxis { joint: String, dof: String },
     #[error("{joint} only turns by {allowed}")]
     FixedAxis { joint: String, allowed: String },
-    #[error("{block} is always there; change its settings instead")]
-    FixedBlock { block: String },
-    #[error("{name} is numbered; name it {block}1{suffix}, {block}2{suffix} and so on")]
-    Unnumbered {
-        name: String,
-        block: String,
-        suffix: String,
-    },
-    #[error("{name} belongs to the whole scene; per figure only {allowed} change")]
-    NotPerFigure { name: String, allowed: String },
     #[error("{subject} keys take {expected}, not {found}")]
     WrongKeyEdit {
         subject: &'static str,

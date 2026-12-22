@@ -7,10 +7,9 @@ use animator_edit::{Change, Key};
 use animator_motion::{GazeMode, Goal, Part, PartKey, Pinned, PoseSample, Tag};
 use animator_solve::{DragScope, DragSession, Handle};
 use rikka_model::glam::{EulerRot, Quat};
-use rikka_tool::Reply;
 use serde_json::json;
 
-use super::{ServeError, ToolResult, round};
+use super::{Outcome, ServeError, round};
 use crate::animator::Animator;
 use crate::animator::posing::differs;
 use crate::animator::subject_motion::SubjectMotion;
@@ -23,7 +22,7 @@ struct TakePlayback {
 }
 
 impl Animator {
-    pub(super) fn pose_keys(&mut self, name: &str, keys: Vec<PoseKey>) -> ToolResult {
+    pub(super) fn pose_keys(&mut self, name: &str, keys: Vec<PoseKey>) -> Outcome {
         let (id, body) = self.human(name)?;
         let faces = self.faces_of(id);
         let limits = self.limits_of(id);
@@ -33,12 +32,13 @@ impl Animator {
                 .iter()
                 .find(|(morph, _)| faces.morph(morph).is_none())
             {
-                let morph_names: Vec<&str> = faces.morphs().iter().map(Morph::name).collect();
                 return Err(ServeError::UnknownMorph {
                     frame: key.frame,
-                    figure: name.to_owned(),
-                    morph: unknown.clone(),
-                    morphs: morph_names.join(", "),
+                    reason: rikka_assist_steps::unknown(
+                        "morph",
+                        unknown,
+                        faces.morphs().iter().map(Morph::name),
+                    ),
                 });
             }
             if let Some((missing, _)) = key
@@ -117,7 +117,7 @@ impl Animator {
             report.push(reported);
         }
         self.refresh();
-        Ok(Reply::json(&json!({ "figure": name, "keys": report })))
+        Ok(json!(report))
     }
 }
 

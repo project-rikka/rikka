@@ -24,11 +24,7 @@ impl VideoEditor {
     pub(super) fn show_frames(&mut self, order: ViewOrder, answer: Answer) {
         skip_view();
         match &order.source {
-            Source::Program => {
-                if let Err((refusal, answer)) = self.show_program(&order, answer) {
-                    reply(answer, Err(refusal));
-                }
-            }
+            Source::Program => self.show_program(&order, answer),
             Source::Media(media) => match self.resolve(media) {
                 Ok(resolved) => self.show_media(&order, resolved, answer),
                 Err(refusal) => reply(answer, Err(refusal)),
@@ -36,19 +32,46 @@ impl VideoEditor {
         }
     }
 
-    fn show_program(&mut self, order: &ViewOrder, answer: Answer) -> Result<(), (String, Answer)> {
+    pub(super) fn show_landed(&mut self, order: &ViewOrder, landed: String, answer: Answer) {
+        let unshown = |landed: &str, reason: &str| {
+            Reply::new(format!(
+                "{landed}\nThe change landed but is not shown: {reason}."
+            ))
+        };
+        match self.program_frames(order) {
+            Ok(draw) => spawn_blocking(
+                move || {
+                    let shown = match draw() {
+                        Ok(shown) => shown.prefaced(&format!("{landed}\n")),
+                        Err(reason) => unshown(&landed, &reason),
+                    };
+                    (Ok(shown), answer)
+                },
+                answered,
+            ),
+            Err(reason) => reply(answer, Ok(unshown(&landed, &reason))),
+        }
+    }
+
+    fn show_program(&mut self, order: &ViewOrder, answer: Answer) {
+        match self.program_frames(order) {
+            Ok(draw) => spawn_blocking(move || (draw(), answer), answered),
+            Err(refusal) => reply(answer, Err(refusal)),
+        }
+    }
+
+    fn program_frames(
+        &self,
+        order: &ViewOrder,
+    ) -> Result<impl FnOnce() -> ServeResult + Send + 'static, String> {
         let project = Arc::clone(self.project());
         if project.is_empty() {
-            return Err(("the timeline is empty".to_owned(), answer));
+            return Err("the timeline is empty".to_owned());
         }
         let clock = self.clock();
-        let shown = match chosen(&order.frames, &clock, Some(&project)) {
-            Ok(shown) => shown,
-            Err(refusal) => return Err((refusal, answer)),
-        };
-        let Some(compute) = rikka_picture::SharedGpu::published_compute() else {
-            return Err(("no GPU is ready to render frames".to_owned(), answer));
-        };
+        let shown = chosen(&order.frames, &clock, Some(&project))?;
+        let compute = rikka_picture::SharedGpu::published_compute()
+            .ok_or("no GPU is ready to render frames")?;
         let imaging = Imaging::shared(&compute);
         let format = project.format();
         let layout = tile_size(
@@ -56,11 +79,7 @@ impl VideoEditor {
             f64::from(format.width) / f64::from(format.height.max(1)),
             order.width,
         );
-        spawn_blocking(
-            move || (rendered(&project, &shown, layout, &imaging, &clock), answer),
-            answered,
-        );
-        Ok(())
+        Ok(move || rendered(&project, &shown, layout, &imaging, &clock))
     }
 
     fn show_media(&mut self, order: &ViewOrder, resolved: Resolved, answer: Answer) {

@@ -1,27 +1,8 @@
 load("//bazel/windows:defs.bzl", "rikka_application")
 
-exports_files(
-    [
-        "prompts/system.md",
-        "prompts/tools/animate.md",
-        "prompts/tools/edit.md",
-        "prompts/tools/effects.md",
-        "prompts/tools/export.md",
-        "prompts/tools/history.md",
-        "prompts/tools/items.md",
-        "prompts/tools/listen.md",
-        "prompts/tools/markers.md",
-        "prompts/tools/media.md",
-        "prompts/tools/new.md",
-        "prompts/tools/open.md",
-        "prompts/tools/project.md",
-        "prompts/tools/save.md",
-        "prompts/tools/settings.md",
-        "prompts/tools/shots.md",
-        "prompts/tools/sound.md",
-        "prompts/tools/transitions.md",
-        "prompts/tools/view.md",
-    ],
+filegroup(
+    name = "prompts",
+    srcs = glob(["prompts/**/*.md"]),
     visibility = ["//apps/general/video-editor:__subpackages__"],
 )
 
@@ -38,6 +19,7 @@ rikka_application(
         "//apps/general/video-editor/crates/video-editor-render",
         "//crates/ai/rikka-assist",
         "//crates/ai/rikka-assist-connect",
+        "//crates/ai/rikka-assist-fonts",
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool",
         "//crates/desktop/rikka-dialog",

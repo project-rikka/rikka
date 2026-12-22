@@ -28,10 +28,11 @@ use crate::options::Options;
 use crate::panel::Panel;
 use crate::recent;
 use crate::session::{Dialog, EffectDialog, Kind, LastEffect, SaveChoices, SaveOptions};
-use crate::tab::{Report, Tab, TabEvent};
+use crate::tab::{HistoryView, Report, Tab, TabEvent};
 use crate::tool::Tool;
 
 pub(crate) use closing::UnsavedPrompt;
+pub(crate) use serving::Answer;
 
 const PICTURE_SWAP_DEADLINE: &str = "paint.picture.swap_deadline";
 
@@ -57,6 +58,7 @@ pub(crate) struct Paint {
     seat: Option<ToolRegistration>,
     #[untracked]
     waiting: Vec<serving::Waiting>,
+    seen: HashMap<u64, HistoryView>,
     creating: Option<NewImage>,
 }
 
@@ -92,6 +94,7 @@ impl Paint {
             last_effect: None,
             seat: None,
             waiting: Vec::new(),
+            seen: HashMap::new(),
             creating: None,
         }
     }
@@ -226,34 +229,41 @@ impl Paint {
     }
 
     pub(crate) fn show_open_dialog(&mut self) {
+        self.choose_pictures(
+            Chooser::open(tr!("paint.open.title").to_string())
+                .accept_label(tr!("paint.open.accept").to_string())
+                .multiple(true),
+            Paint::open_paths,
+        );
+    }
+
+    pub(super) fn choose_pictures(
+        &self,
+        chooser: Chooser,
+        then: impl Fn(&mut Paint, Vec<PathBuf>) + Send + 'static,
+    ) {
         let pictures = readable_mime_types().into_iter().fold(
             Filter::named(tr!("paint.open.pictures").to_string()),
             Filter::mime_type,
         );
-        let chooser = Chooser::open(tr!("paint.open.title").to_string())
-            .parent(window_identifier())
-            .accept_label(tr!("paint.open.accept").to_string())
-            .multiple(true)
-            .filter(pictures);
+        let chooser = chooser.parent(window_identifier()).filter(pictures);
         let chooser = match &self.folder {
             Some(folder) => chooser.current_folder(folder),
             None => chooser,
         };
         spawn_blocking(
             move || chooser.run(),
-            |paint: &mut Paint, active_layer: rikka_dialog::Result<ChooserResponse>| {
-                match active_layer {
-                    Ok(ChooserResponse::Files(paths)) => {
-                        paint.folder = paths
-                            .first()
-                            .and_then(|path| path.parent())
-                            .map(PathBuf::from);
-                        paint.open_paths(paths);
-                    }
-                    Ok(ChooserResponse::Cancelled) => skip_view(),
-                    Err(error) => {
-                        paint.notice = Some(tr!("paint.open.unasked", reason = &error.to_string()));
-                    }
+            move |paint: &mut Paint, chosen: rikka_dialog::Result<ChooserResponse>| match chosen {
+                Ok(ChooserResponse::Files(paths)) => {
+                    paint.folder = paths
+                        .first()
+                        .and_then(|path| path.parent())
+                        .map(PathBuf::from);
+                    then(paint, paths);
+                }
+                Ok(ChooserResponse::Cancelled) => skip_view(),
+                Err(error) => {
+                    paint.notice = Some(tr!("paint.open.unasked", reason = &error.to_string()));
                 }
             },
         );
@@ -481,6 +491,9 @@ impl Paint {
 
     pub(crate) fn begin(&mut self, kind: Kind) {
         self.edit(|tab| tab.begin(kind));
+        if kind == Kind::TransformLayer {
+            self.center_transform();
+        }
     }
 
     pub(crate) fn tune_effect(&mut self, effect: Effect) {

@@ -1,15 +1,14 @@
-use animator_inspector::ClothEditing;
 use std::sync::Arc;
 
 use animator_assistant::PieceRequest;
 use animator_cast::{FigureId, Garment};
 use animator_cloth::{FigurePhysics, Knob, PhysicsMode, kind_id, preset_id};
+use animator_inspector::ClothEditing;
 use rikka_physics_bones::RigSource;
 use rikka_physics_tailor::{AnalyzedPiece, ClothAnalysis, ClothTuning, Quality};
-use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
 
-use super::{ServeError, ToolResult, round};
+use super::{Outcome, ServeError, round};
 use crate::animator::Animator;
 
 impl Animator {
@@ -19,17 +18,17 @@ impl Animator {
         figure: &str,
     ) -> Result<Arc<ClothAnalysis>, ServeError> {
         self.analyze_now(id)
-            .ok_or_else(|| ServeError::FigureRemoved {
+            .ok_or_else(|| ServeError::SubjectRemoved {
                 name: figure.to_owned(),
             })?
             .map_err(ServeError::Cloth)
     }
 
-    pub(super) fn read_cloth(&mut self, figure: &str) -> ToolResult {
+    pub(super) fn read_cloth(&mut self, figure: &str) -> Outcome {
         let id = self.figure_called(figure)?;
         let analysis = self.analyzed_cloth(id, figure)?;
         let Some(cast_figure) = self.cast.figure(id) else {
-            return Err(ServeError::FigureRemoved {
+            return Err(ServeError::SubjectRemoved {
                 name: figure.to_owned(),
             });
         };
@@ -64,8 +63,7 @@ impl Animator {
             RigSource::VrmSprings => "vrm_springs",
             RigSource::Swings => "swings",
         };
-        Ok(Reply::json(&json!({
-            "figure": figure,
+        Ok(json!({
             "physics": cast_figure.physics.mode.id(),
             "bones": {
                 "source": source,
@@ -78,7 +76,7 @@ impl Animator {
             "quality": quality,
             "feel": described(&cloth_settings.tuning()),
             "pieces": pieces,
-        })))
+        }))
     }
 
     pub(super) fn set_cloth(
@@ -88,7 +86,7 @@ impl Animator {
         gravity: Option<f32>,
         whole: &[(Knob, f32)],
         orders: &[PieceRequest],
-    ) -> ToolResult {
+    ) -> Outcome {
         let id = self.figure_called(figure)?;
         let restyles = !whole.is_empty() || !orders.is_empty();
         let chosen = match restyles {
@@ -105,7 +103,7 @@ impl Animator {
         if restyles {
             self.restyle(id, whole, chosen);
         }
-        self.read_cloth(figure)
+        Ok(Json::Null)
     }
 
     fn chosen_pieces(
@@ -178,14 +176,10 @@ fn unknown(figure: &str, piece: &str, pieces: &[AnalyzedPiece]) -> ServeError {
         true => ServeError::NoPieces {
             figure: figure.to_owned(),
         },
-        false => ServeError::UnknownPiece {
-            figure: figure.to_owned(),
-            piece: piece.to_owned(),
-            pieces: pieces
-                .iter()
-                .map(|piece| format!("\"{}\"", piece.name))
-                .collect::<Vec<String>>()
-                .join(", "),
-        },
+        false => ServeError::Refused(rikka_assist_steps::unknown(
+            "piece",
+            piece,
+            pieces.iter().map(|piece| piece.name.as_str()),
+        )),
     }
 }

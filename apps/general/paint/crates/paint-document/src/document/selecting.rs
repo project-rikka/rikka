@@ -34,6 +34,12 @@ impl Document {
         Ok(self.select(&region, SelectionAction::MagicWand))
     }
 
+    /// The area a pixel layer's visible pixels cover.
+    pub fn layer_extent(&mut self, layer: LayerId) -> Result<Option<Area>> {
+        let rgba = self.rgba(Source::Layer(layer))?;
+        Ok(alpha_region(self.width(), &rgba).extent())
+    }
+
     pub(super) fn select_layer(
         &mut self,
         layer: LayerId,

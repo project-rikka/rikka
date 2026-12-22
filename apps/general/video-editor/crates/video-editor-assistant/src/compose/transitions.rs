@@ -32,7 +32,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &TransitionStep) -> Parsed<
             tuning,
             sound,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let asked = EditPoint {
                 clip: id,
                 edge: *edge,
@@ -121,10 +121,11 @@ pub(super) fn apply(working: &mut Working<'_>, step: &TransitionStep) -> Parsed<
                 clock.seconds(transition.length())
             ));
             let shown = working.project.clip_edge(edit_point);
+            working.look(shown);
             working.show(shown);
         }
         TransitionStep::Remove { clip, edge } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let asked = EditPoint {
                 clip: id,
                 edge: *edge,

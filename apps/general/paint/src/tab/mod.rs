@@ -42,7 +42,7 @@ pub(crate) use detached::drain;
 pub(crate) use facts::DocumentInfo;
 use figuring::LiftedFigures;
 pub(crate) use history_view::HistoryView;
-pub(crate) use worker::{Composition, Detail, Reading, Refusal, Report, WorkerView};
+pub(crate) use worker::{Composed, Composition, Detail, Reading, Refusal, Report, WorkerView};
 use worker::{Source, Worker};
 
 static NEXT_TAB: AtomicU64 = AtomicU64::new(0);

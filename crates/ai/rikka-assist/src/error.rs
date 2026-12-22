@@ -28,6 +28,15 @@ pub enum Error {
     #[error("failed to prepare the kit's prompts: {0}")]
     Unprepared(String),
 
+    #[error(
+        "{what} is {length} characters, more than the {most} every MCP client shows; move detail to a guide"
+    )]
+    Overlong {
+        what: String,
+        length: usize,
+        most: usize,
+    },
+
     #[error(transparent)]
     Prompt(#[from] rikka_prompt::Error),
 

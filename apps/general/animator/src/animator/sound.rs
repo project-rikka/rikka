@@ -23,7 +23,7 @@ impl Animator {
         self.add_sound_clip_from(path, length, at, playhead);
     }
 
-    fn add_sound_clip_from(
+    pub(super) fn add_sound_clip_from(
         &mut self,
         path: PathBuf,
         length: f64,

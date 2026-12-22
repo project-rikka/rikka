@@ -10,11 +10,10 @@ fn laid(seconds: u64) -> (Project, Vec<ClipId>) {
     let media = [film("talk", seconds), film("broll", seconds)];
     let composed = composed_with(
         &Project::new(),
-        "edit",
         json!({
             "name": "Rough cut",
             "steps": [{
-                "op": "lay",
+                "op": "clip.lay",
                 "at": 0,
                 "excerpts": [
                     {"media": "/films/talk.mp4", "from": "1s", "to": "3s"},
@@ -47,8 +46,7 @@ fn linked_sound_trims_with_its_picture_unless_alone() {
     let (project, clips) = laid(10);
     let detached = composed(
         &project,
-        "edit",
-        json!({"name": "Split sound", "steps": [{"op": "detach", "clips": [clips[0].number()]}]}),
+        json!({"name": "Split sound", "steps": [{"op": "clip.detach", "clips": [clips[0].number()]}]}),
     )
     .project;
     let sound = detached
@@ -59,16 +57,14 @@ fn linked_sound_trims_with_its_picture_unless_alone() {
 
     let together = composed(
         &detached,
-        "edit",
-        json!({"name": "Shorten", "steps": [{"op": "trim", "clips": [clips[0].number()], "edge": "tail", "by": -10}]}),
+        json!({"name": "Shorten", "steps": [{"op": "clip.trim", "clips": [clips[0].number()], "edge": "tail", "by": -10}]}),
     )
     .project;
     assert_eq!(together.locate(sound).expect("kept").1.end(), 40);
 
     let alone = composed(
         &detached,
-        "edit",
-        json!({"name": "L cut", "steps": [{"op": "trim", "clips": [clips[0].number()], "edge": "tail", "by": -10, "alone": true}]}),
+        json!({"name": "L cut", "steps": [{"op": "clip.trim", "clips": [clips[0].number()], "edge": "tail", "by": -10, "alone": true}]}),
     )
     .project;
     assert_eq!(alone.locate(sound).expect("kept").1.end(), 50);
@@ -80,11 +76,10 @@ fn captions_share_one_layer_in_front() {
     let (project, _) = laid(10);
     let composed = composed(
         &project,
-        "items",
         json!({
             "name": "Captions",
             "steps": [{
-                "op": "captions",
+                "op": "item.captions",
                 "lines": [
                     {"text": "Hello", "from": 0, "to": 30},
                     {"text": "World", "from": 30, "to": 60},
@@ -114,10 +109,9 @@ fn text_lands_where_asked_in_frame_pixels() {
     let (project, _) = laid(10);
     let composed = composed(
         &project,
-        "items",
         json!({
             "name": "Title",
-            "steps": [{"op": "text", "text": "Title", "at": 0, "length": "2s", "position": [960, 900], "opacity": 50}]
+            "steps": [{"op": "item.text", "text": "Title", "at": 0, "length": "2s", "position": [960, 900], "opacity": 50}]
         }),
     );
     let (_, clip) = composed
@@ -136,10 +130,9 @@ fn keys_convert_units_and_land_inside_the_clip() {
     let id = clips[1];
     let composed = composed(
         &project,
-        "animate",
         json!({
             "name": "Push in",
-            "steps": [{"op": "key", "clip": id.number(), "property": "zoom", "keys": [
+            "steps": [{"op": "animate.key", "clip": id.number(), "property": "zoom", "keys": [
                 {"at": 50, "value": 100},
                 {"at": 99, "value": 150, "ease": "ease"},
             ]}]
@@ -152,8 +145,7 @@ fn keys_convert_units_and_land_inside_the_clip() {
 
     let outside = refused(
         &project,
-        "animate",
-        json!({"name": "x", "steps": [{"op": "key", "clip": id.number(), "property": "zoom", "keys": [{"at": 10}]}]}),
+        json!({"name": "x", "steps": [{"op": "animate.key", "clip": id.number(), "property": "zoom", "keys": [{"at": 10}]}]}),
     );
     assert!(outside.contains("lies outside"), "{outside}");
 }
@@ -163,12 +155,11 @@ fn ducking_keys_the_music_under_speech() {
     let media = [film("talk", 10), film("song", 20)];
     let built = composed_with(
         &Project::new(),
-        "edit",
         json!({
             "name": "Lay",
             "steps": [
-                {"op": "lay", "at": 50, "layer": 0, "excerpts": [{"media": "/films/talk.mp4", "from": 0, "to": 50}]},
-                {"op": "lay", "at": 0, "layer": 2, "excerpts": [{"media": "/films/song.mp4", "from": 0, "to": 200, "streams": "sound"}]},
+                {"op": "clip.lay", "at": 50, "layer": 0, "excerpts": [{"media": "/films/talk.mp4", "from": 0, "to": 50}]},
+                {"op": "clip.lay", "at": 0, "layer": 2, "excerpts": [{"media": "/films/song.mp4", "from": 0, "to": 200, "streams": "sound"}]},
             ]
         }),
         &provided(&media),
@@ -181,8 +172,7 @@ fn ducking_keys_the_music_under_speech() {
         .expect("music");
     let ducked = composed(
         &built.project,
-        "sound",
-        json!({"name": "Duck", "steps": [{"op": "duck", "clips": [music.number()], "under_layers": [0], "by": -12, "ramp": 5}]}),
+        json!({"name": "Duck", "steps": [{"op": "sound.duck", "clips": [music.number()], "under_layers": [0], "by": -12, "ramp": 5}]}),
     )
     .project;
     let (_, clip) = ducked.locate(music).expect("kept");
@@ -199,11 +189,10 @@ fn normalising_sets_the_volume_from_the_measured_loudness() {
     let mut given = Provided::default();
     given
         .loudness
-        .insert(ClipRef(clips[0].number()), Some(-20.0));
+        .insert(ClipRef::Id(clips[0].number()), Some(-20.0));
     let composed = composed_with(
         &project,
-        "sound",
-        json!({"name": "Level", "steps": [{"op": "normalize", "clips": [clips[0].number()], "lufs": -14}]}),
+        json!({"name": "Level", "steps": [{"op": "sound.normalize", "clips": [clips[0].number()], "lufs": -14}]}),
         &given,
     );
     let (_, clip) = composed.project.locate(clips[0]).expect("kept");
@@ -217,15 +206,14 @@ fn effects_take_checked_params() {
     let id = clips[0].number();
     let composed = composed(
         &project,
-        "effects",
-        json!({"name": "Blur", "steps": [{"op": "add", "clips": [id], "effect": "gaussian_blur", "params": {"radius": 8}}]}),
+        json!({"name": "Blur", "steps": [{"op": "effect.add", "clips": [id], "effect": "gaussian_blur", "params": {"radius": 8}}]}),
     );
     let (_, clip) = composed.project.locate(clips[0]).expect("kept");
     assert_eq!(clip.effects().len(), 1);
 
     let refusal = order(
-        "effects",
-        json!({"name": "x", "steps": [{"op": "add", "clips": [id], "effect": "gaussian_blur", "params": {"strength": 8}}]}),
+        "edit",
+        json!({"name": "x", "steps": [{"op": "effect.add", "clips": [id], "effect": "gaussian_blur", "params": {"strength": 8}}]}),
     )
     .expect_err("unknown parameters are refused");
     assert!(refusal.contains("step 1"), "{refusal}");
@@ -237,8 +225,7 @@ fn transitions_go_on_the_cut_between_clips() {
     let (project, clips) = laid(10);
     let composed = composed(
         &project,
-        "transitions",
-        json!({"name": "Dissolve", "steps": [{"op": "set", "clip": clips[1].number(), "edge": "head", "kind": "cross_dissolve", "length": 10}]}),
+        json!({"name": "Dissolve", "steps": [{"op": "transition.set", "clips": [clips[1].number()], "edge": "head", "kind": "cross_dissolve", "length": 10}]}),
     );
     let (_, clip) = composed.project.locate(clips[1]).expect("kept");
     let transition = clip
@@ -249,8 +236,7 @@ fn transitions_go_on_the_cut_between_clips() {
 
     let refusal = refused(
         &project,
-        "transitions",
-        json!({"name": "x", "steps": [{"op": "set", "clip": clips[1].number(), "edge": "head", "kind": "cross_dissolve", "direction": "up"}]}),
+        json!({"name": "x", "steps": [{"op": "transition.set", "clips": [clips[1].number()], "edge": "head", "kind": "cross_dissolve", "direction": "up"}]}),
     );
     assert!(refusal.contains("takes no direction"), "{refusal}");
 }
@@ -260,12 +246,68 @@ fn unknown_clips_point_back_to_the_project() {
     let (project, _) = laid(10);
     let refusal = refused(
         &project,
-        "edit",
-        json!({"name": "x", "steps": [{"op": "delete", "clips": ["c999"]}]}),
+        json!({"name": "x", "steps": [{"op": "clip.delete", "clips": ["c999"]}]}),
     );
     assert!(refusal.contains("there is no clip c999"), "{refusal}");
     assert!(matches!(
         project.clips().next().map(|(_, clip)| clip.source()),
         Some(Source::Footage { .. })
     ));
+}
+
+#[test]
+fn one_call_names_clips_and_times_by_them() {
+    let media = [film("talk", 10), film("broll", 10)];
+    let built = composed_with(
+        &Project::new(),
+        json!({
+            "name": "Opening",
+            "steps": [
+                {"op": "clip.lay", "excerpts": [
+                    {"media": "/films/talk.mp4", "to": "2s", "as": "intro"},
+                    {"media": "/films/broll.mp4", "to": "4s", "as": "main"},
+                ]},
+                {"op": "transition.set", "clips": ["main"], "edge": "head", "kind": "cross_dissolve"},
+                {"op": "item.text", "text": "Kyoto", "at": "main.start", "until": "main.end", "as": "title"},
+                {"op": "animate.preset", "clips": ["title"], "way": "in", "kind": "fade"},
+                {"op": "clip.copy", "clips": ["title"], "at": "intro.start", "as": "early"},
+                {"op": "item.set", "clips": ["title", "early"], "color": "#ff0000"},
+                {"op": "timeline.format", "width": 1080, "height": 1920},
+            ]
+        }),
+        &provided(&media),
+    );
+    let mut titles: Vec<(i64, i64)> = built
+        .project
+        .clips()
+        .filter(|(_, clip)| matches!(clip.art_at(clip.start()), Some(Art::Text { .. })))
+        .map(|(_, clip)| (clip.start(), clip.length()))
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, [(0, 100), (50, 100)]);
+    assert_eq!(built.project.format().height, 1920);
+    assert!(built.changed.contains(&50), "{:?}", built.changed);
+
+    let refusal = refused(
+        &built.project,
+        json!({"name": "x", "steps": [{"op": "clip.delete", "clips": ["title"]}]}),
+    );
+    assert!(refusal.contains("no earlier step"), "{refusal}");
+}
+
+#[test]
+fn pasting_gives_a_clip_anothers_look() {
+    let (project, clips) = laid(10);
+    let ids: Vec<u64> = clips.iter().map(|id| id.number()).collect();
+    let built = composed(
+        &project,
+        json!({"name": "Match", "steps": [
+            {"op": "effect.add", "clips": [ids[0]], "effect": "gaussian_blur"},
+            {"op": "item.set", "clips": [ids[0]], "zoom": 150},
+            {"op": "clip.paste", "from": ids[0], "clips": [ids[1]], "attributes": ["effects"]},
+        ]}),
+    );
+    let (_, clip) = built.project.locate(clips[1]).expect("kept");
+    assert_eq!(clip.effects().len(), 1);
+    assert_eq!(clip.placement_at(clip.start()).zoom, 1.0);
 }

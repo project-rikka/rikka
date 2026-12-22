@@ -4,12 +4,13 @@ use std::time::Duration;
 use animator_document::{Collect, Reference, Scene};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
+use rikka_tool::Reply;
 
 use crate::animator::Animator;
 use crate::animator::recovery::{self, Recovery, Stale};
 use crate::animator::relinking::Relinking;
 use crate::animator::scene::Mark;
-use crate::animator::serving::{ReplySender, ServeError};
+use crate::animator::serving::{Answer, ServeError};
 use crate::opening::{self, Staged};
 
 const AUTOSAVING: &str = "animator.autosave";
@@ -39,7 +40,7 @@ pub(crate) struct Opening {
     clean: bool,
     then: Vec<PathBuf>,
     recovered: Option<Stale>,
-    answer: Option<ReplySender>,
+    answer: Option<Answer>,
 }
 
 impl Opening {
@@ -72,7 +73,7 @@ impl Opening {
     fn fail(self, error: ServeError) -> Label {
         let label = Label::from(animator_ui::error_chain(&error));
         if let Some(answer) = self.answer {
-            let _ = answer.send(Err(error));
+            answer.send(Err(error));
         }
         label
     }
@@ -104,7 +105,7 @@ impl UnsavedPrompt {
 pub(super) enum Saving {
     Quiet,
     Prompt,
-    Answer(ReplySender),
+    Answer(Answer),
 }
 
 fn scenes() -> Filter {
@@ -397,7 +398,8 @@ impl Animator {
                         Saving::Quiet => {}
                         Saving::Prompt => animator.saved_then(true),
                         Saving::Answer(answer) => {
-                            let _ = answer.send(Ok(animator.describe_saved(&path)));
+                            let said = format!("Saved to {}.", path.display());
+                            answer.send(Ok(Reply::new(said)));
                         }
                     }
                 }
@@ -408,9 +410,7 @@ impl Animator {
                         reason = animator_ui::error_chain(&error).as_str()
                     );
                     match saving {
-                        Saving::Answer(answer) => {
-                            let _ = answer.send(Err(error));
-                        }
+                        Saving::Answer(answer) => answer.send(Err(error)),
                         saving => animator.unsaved(saving, Some(label)),
                     }
                 }
@@ -425,13 +425,11 @@ impl Animator {
         match saving {
             Saving::Quiet => skip_view(),
             Saving::Prompt => self.saved_then(false),
-            Saving::Answer(answer) => {
-                let _ = answer.send(Err(ServeError::Untitled));
-            }
+            Saving::Answer(answer) => answer.send(Err(ServeError::Untitled)),
         }
     }
 
-    fn new_scene(&mut self) {
+    pub(super) fn new_scene(&mut self) {
         self.motion_export = None;
         self.clear_scene();
         self.adopt_settings(self.fresh_settings());
@@ -468,7 +466,7 @@ impl Animator {
         );
     }
 
-    pub(super) fn open_scene_for_tool(&mut self, path: PathBuf, answer: ReplySender) {
+    pub(super) fn open_scene_for_tool(&mut self, path: PathBuf, answer: Answer) {
         let mut opening = Opening::file(path);
         opening.answer = Some(answer);
         self.read_scene(opening);
@@ -531,7 +529,7 @@ impl Animator {
             stale.discard();
         }
         if let Some(answer) = answer {
-            let _ = answer.send(Ok(self.describe_scene()));
+            self.answer_opened(answer);
         }
         self.load(then);
     }

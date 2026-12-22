@@ -1,4 +1,7 @@
+use serde::Deserialize;
 use serde_json::{Map, Value};
+
+use crate::protocol::message::RequestId;
 
 pub const KEY: &str = "_meta";
 pub const PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
@@ -7,6 +10,7 @@ pub const CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilitie
 pub const SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
 pub const SUBSCRIPTION_ID: &str = "io.modelcontextprotocol/subscriptionId";
 pub const LOG_LEVEL: &str = "io.modelcontextprotocol/logLevel";
+pub const PROGRESS_TOKEN: &str = "progressToken";
 
 #[must_use]
 pub fn of(params: Option<&Value>) -> Option<&Map<String, Value>> {
@@ -16,6 +20,11 @@ pub fn of(params: Option<&Value>) -> Option<&Map<String, Value>> {
 #[must_use]
 pub fn protocol_version(params: Option<&Value>) -> Option<&str> {
     of(params)?.get(PROTOCOL_VERSION)?.as_str()
+}
+
+#[must_use]
+pub fn progress_token(params: Option<&Value>) -> Option<RequestId> {
+    RequestId::deserialize(of(params)?.get(PROGRESS_TOKEN)?).ok()
 }
 
 #[must_use]

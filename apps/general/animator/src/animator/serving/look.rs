@@ -1,7 +1,7 @@
 use animator_assistant::{
-    FigureSlots, GraphEdits, LookKeys, LookQuery, LookReset, MaterialEdits, NodesQuery, SlotInfo,
-    apply_graph_edits, apply_keys, apply_materials, catalog, describe_figure, describe_graph,
-    graph_name, overview, reset_look,
+    FigureSlots, GraphEdits, LookKeys, LookQuery, LookReset, MaterialEdits, NodeNames, NodesQuery,
+    SlotInfo, apply_graph_edits, apply_keys, apply_materials, catalog, describe_figure,
+    describe_graph, graph_name, overview, reset_look,
 };
 use animator_edit::KeyKind;
 use animator_look::{GraphRef, Name, Target};
@@ -10,7 +10,7 @@ use rikka_model::mmd::VmdCurve;
 use rikka_tool::Reply;
 use serde_json::{Value as Json, json};
 
-use super::ToolResult;
+use super::{Outcome, ToolResult};
 use crate::animator::Animator;
 
 fn status_text(status: &Status) -> String {
@@ -101,43 +101,42 @@ impl Animator {
         self.fresh_curves().value(KeyKind::Look)
     }
 
-    pub(super) fn edit_graph(&mut self, edits: &GraphEdits) -> ToolResult {
+    pub(super) fn edit_graph(&mut self, edits: &GraphEdits, names: &mut NodeNames) -> Outcome {
         let named = self.change_look(None, |look, library| {
-            apply_graph_edits(look, library, edits)
+            apply_graph_edits(look, library, edits, names)
         })?;
         let added: serde_json::Map<String, Json> = named
             .into_iter()
             .map(|(name, id)| (name, json!(id.get())))
             .collect();
-        Ok(Reply::json(&json!({
-            "graph": graph_name(&edits.graph),
+        Ok(json!({
             "added": added,
             "problems": self.graph_problems(&edits.graph),
-        })))
+        }))
     }
 
-    pub(super) fn set_materials(&mut self, edits: &MaterialEdits) -> ToolResult {
+    pub(super) fn set_materials(&mut self, edits: &MaterialEdits) -> Outcome {
         let figures = self.figure_slots();
         let frame = self.transport.frame();
         let curve = self.look_curve();
         let added = self.change_look(None, |look, library| {
             apply_materials(look, library, &figures, edits, frame, curve)
         })?;
-        Ok(Reply::json(&json!({ "created": added })))
+        Ok(json!({ "created": added }))
     }
 
-    pub(super) fn key_look(&mut self, keys: &LookKeys) -> ToolResult {
+    pub(super) fn key_look(&mut self, keys: &LookKeys, names: &NodeNames) -> Outcome {
         let figures = self.figure_slots();
         let curve = self.look_curve();
         self.change_look(None, |look, library| {
-            apply_keys(look, library, &figures, keys, curve)
+            apply_keys(look, library, &figures, names, keys, curve)
         })?;
-        Ok(Reply::new("keyed"))
+        Ok(Json::Null)
     }
 
-    pub(super) fn reset_look_graphs(&mut self, reset: LookReset) -> ToolResult {
+    pub(super) fn reset_look_graphs(&mut self, reset: LookReset) -> Outcome {
         self.change_look(None, |look, library| reset_look(look, library, reset))?;
-        Ok(Reply::new("reset"))
+        Ok(Json::Null)
     }
 
     pub(super) fn look_key_value(&self, key: &animator_look::LookKey) -> Json {

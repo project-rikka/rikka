@@ -1,23 +1,23 @@
-use paint_assistant::Change;
+use paint_assistant::{Change, EditOrder};
+use rikka_figure::Lettering;
 
-use super::compose::{Defaults, compose};
+use super::compose::compose;
 use super::{Answer, Paint, PendingReply, reply};
 use crate::tab::Composition;
 
 impl Paint {
-    pub(super) fn change(&mut self, index: usize, name: String, change: Change, answer: Answer) {
-        let active_layer = match self.editable(index) {
+    pub(super) fn change(&mut self, index: usize, order: EditOrder, answer: Answer) {
+        let chosen = match self.editable(index) {
             Ok(tab) => tab.active_layer().map(|layer| layer.id),
             Err(refusal) => return reply(answer, Err(refusal)),
         };
-        let defaults = Defaults {
-            colors: self.colors,
-            options: self.options.clone(),
-        };
-        let lists = matches!(change, Change::Layers(_));
-        let reshapes = matches!(change, Change::Transform(_));
+        let EditOrder { name, steps, view } = order;
+        let lists = steps
+            .iter()
+            .any(|step| matches!(step.change, Change::Layer(_)));
+        let reshapes = steps.iter().any(|step| step.change.reshapes());
         let composition = Composition::new(name.clone(), move |document| {
-            compose(document, change, active_layer, &defaults)
+            compose(document, steps, chosen, &Lettering::default().font)
         });
         let tab = &mut self.tabs[index];
         let id = tab.id();
@@ -28,6 +28,7 @@ impl Paint {
                     generation,
                     name,
                     lists,
+                    view,
                 },
                 answer,
             ),

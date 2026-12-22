@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
-use paint_document::{Edit, Layer, LayerId, LayerKind, Placement};
+use paint_document::{Edit, Layer, LayerId, LayerKind, PlacedImage, Placement};
 use rikka_app::prelude::*;
 
 use super::Tab;
@@ -78,6 +79,41 @@ impl Tab {
     pub(crate) fn arrange(&mut self, order: Layering) {
         if let Some(edit) = self.layering(order) {
             self.order(edit);
+        }
+    }
+
+    pub(crate) fn place_images(&mut self, paths: Vec<PathBuf>) {
+        if !self.edits() {
+            return;
+        }
+        let Some(above) = self
+            .active_layer()
+            .or(self.layers.first())
+            .map(|layer| layer.id)
+        else {
+            return;
+        };
+        let mut edits: Vec<Edit> = paths
+            .into_iter()
+            .rev()
+            .map(|path| Edit::PlaceImage {
+                above,
+                image: PlacedImage::new(
+                    path.clone(),
+                    path.file_stem().unwrap_or_default().to_string_lossy(),
+                ),
+            })
+            .collect();
+        match (edits.pop(), edits.is_empty()) {
+            (Some(only), true) => self.order(only),
+            (Some(last), false) => {
+                edits.push(last);
+                self.order(Edit::Batch {
+                    name: tr!("paint.action.place_image").to_string(),
+                    edits,
+                });
+            }
+            (None, _) => {}
         }
     }
 

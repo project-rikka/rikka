@@ -53,6 +53,7 @@ pub(crate) enum Command {
     SelectLayerPixels,
     NewImage,
     Layer(Layering),
+    PlaceImages,
     Clear,
     Object(Objecting),
 }
@@ -74,7 +75,7 @@ const CONTROL_SHIFT: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
-const BINDINGS: [(Modifiers, Key, Command); 78] = [
+const BINDINGS: [(Modifiers, Key, Command); 80] = [
     (Modifiers::CONTROL, Key::Char('o'), Command::Open),
     (Modifiers::CONTROL, Key::Char('s'), Command::Save),
     (CONTROL_SHIFT, Key::Char('s'), Command::SaveAs),
@@ -266,6 +267,12 @@ const BINDINGS: [(Modifiers, Key, Command); 78] = [
     (Modifiers::NONE, Key::Char('t'), Command::Pick(Tool::Text)),
     (Modifiers::CONTROL, Key::Char('n'), Command::NewImage),
     (CONTROL_SHIFT, Key::Char('n'), Command::Layer(Layering::New)),
+    (CONTROL_SHIFT, Key::Char('o'), Command::PlaceImages),
+    (
+        Modifiers::CONTROL,
+        Key::Char('t'),
+        Command::Begin(Kind::TransformLayer),
+    ),
     (
         CONTROL_SHIFT,
         Key::Char('d'),
@@ -470,6 +477,7 @@ impl Command {
             Command::SelectLayerPixels => paint.select_layer_pixels(),
             Command::NewImage => paint.begin_new_image(),
             Command::Layer(order) => paint.arrange(order),
+            Command::PlaceImages => paint.choose_placed_images(),
             Command::Clear if paint.has_picks() => paint.delete_figures(),
             Command::Clear => paint.erase_selection(),
             Command::Object(objecting) => match objecting {
@@ -512,7 +520,10 @@ impl Command {
             Command::Begin(kind) if kind.develops() => paint.develops(),
             Command::Begin(Kind::Modify(_)) => paint.has_selection(),
             Command::Begin(Kind::LayerProperties) => paint.can_restyle(),
-            Command::Turn(_) | Command::Flip(_) | Command::Begin(_) => paint.edits(),
+            Command::Begin(Kind::TransformLayer) => paint.transforms_layer(),
+            Command::Turn(_) | Command::Flip(_) | Command::Begin(_) | Command::PlaceImages => {
+                paint.edits()
+            }
             Command::Develop(_) => paint.develops(),
             Command::RepeatEffect | Command::ReopenEffect => {
                 paint.develops() && paint.last_effect().is_some()

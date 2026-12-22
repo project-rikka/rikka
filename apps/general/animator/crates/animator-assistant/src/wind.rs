@@ -6,20 +6,8 @@ use serde_json::Value as Json;
 
 use crate::argument_error::ArgumentError;
 use crate::parse::{Parsed, curve, read, unknown, within};
-use crate::request::{ToolRequest, WindEdit, WindKeyRequest};
+use crate::request::{Change, WindEdit, WindKeyRequest};
 use crate::vocabulary::wind_settings;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WindArgs {
-    #[serde(default)]
-    frame: Option<u32>,
-}
-
-pub(crate) fn wind(input: Json) -> Parsed<ToolRequest> {
-    let args: WindArgs = read(input)?;
-    Ok(ToolRequest::Wind { frame: args.frame })
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +29,7 @@ struct WindKeyArgs {
     curve: Option<Json>,
 }
 
-pub(crate) fn set_wind(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn set_wind(input: Json) -> Parsed<Change> {
     let args: SetWindArgs = read(input)?;
     if args.resting.is_empty() && args.keys.is_empty() && args.clear.is_empty() {
         return Err(ArgumentError::Empty {
@@ -65,7 +53,7 @@ pub(crate) fn set_wind(input: Json) -> Parsed<ToolRequest> {
             })
         })
         .collect::<Parsed<Vec<WindKeyRequest>>>()?;
-    Ok(ToolRequest::SetWind(WindEdit {
+    Ok(Change::Wind(WindEdit {
         resting: values(&args.resting)?,
         keys,
         clear: args

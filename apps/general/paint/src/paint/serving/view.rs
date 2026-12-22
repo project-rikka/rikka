@@ -2,6 +2,8 @@ use paint_assistant::{Framing, Grid, Panel, Showing, ViewOrder};
 use paint_document::Document;
 use rikka_image_edit::{Picture, Resampling};
 
+use rikka_tool::Reply;
+
 use super::pixels::{clipped, rgba, source, whole};
 use super::{Answer, Paint, ServeResult, layers, reply};
 use crate::tab::WorkerView;
@@ -24,6 +26,34 @@ impl Paint {
         let read = self.tabs[index].read(move |view| reply(answer, render_view(view, &request)));
         if !read {
             tracing::warn!("view request for document without worker");
+        }
+    }
+
+    pub(super) fn view_landed(
+        &mut self,
+        tab: u64,
+        order: &ViewOrder,
+        landed: &Reply,
+        answer: Answer,
+    ) {
+        let text = landed.text().to_owned();
+        let request = self
+            .tabs
+            .iter()
+            .position(|candidate| candidate.id() == tab)
+            .ok_or_else(|| "the document was closed".to_owned())
+            .and_then(|index| Ok((index, self.view_request(index, order)?)));
+        match request {
+            Ok((index, request)) => {
+                let read = self.tabs[index].read(move |view| {
+                    let shown = render_view(view, &request).unwrap_or_else(unshown);
+                    reply(answer, Ok(shown.prefaced(&format!("{text}\n"))));
+                });
+                if !read {
+                    tracing::warn!("view request for document without worker");
+                }
+            }
+            Err(refusal) => reply(answer, Ok(unshown(refusal).prefaced(&format!("{text}\n")))),
         }
     }
 
@@ -57,6 +87,10 @@ impl Paint {
             compare: order.compare,
         })
     }
+}
+
+fn unshown(reason: String) -> Reply {
+    Reply::new(format!("The change landed but is not shown: {reason}."))
 }
 
 fn render_view(view: WorkerView<'_>, request: &ViewRequest) -> ServeResult {

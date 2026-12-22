@@ -2,22 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "paint-assistant",
-    compile_data = [
-        "//apps/general/paint:prompts/system.md",
-        "//apps/general/paint:prompts/tools/adjust.md",
-        "//apps/general/paint:prompts/tools/document.md",
-        "//apps/general/paint:prompts/tools/draw.md",
-        "//apps/general/paint:prompts/tools/history.md",
-        "//apps/general/paint:prompts/tools/layers.md",
-        "//apps/general/paint:prompts/tools/measure.md",
-        "//apps/general/paint:prompts/tools/new.md",
-        "//apps/general/paint:prompts/tools/objects.md",
-        "//apps/general/paint:prompts/tools/open.md",
-        "//apps/general/paint:prompts/tools/save.md",
-        "//apps/general/paint:prompts/tools/select.md",
-        "//apps/general/paint:prompts/tools/transform.md",
-        "//apps/general/paint:prompts/tools/view.md",
-    ],
+    compile_data = ["//apps/general/paint:prompts"],
     visibility = [
         "//apps/general/paint:__subpackages__",
     ],
@@ -25,6 +10,7 @@ rikka_library(
         "//apps/general/paint/crates/paint-document",
         "//crates/ai/rikka-assist",
         "//crates/ai/rikka-assist-effects",
+        "//crates/ai/rikka-assist-steps",
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool",
         "//crates/foundation/rikka-dirs",
@@ -44,6 +30,8 @@ rikka_test(
     name = "main",
     deps = [
         ":paint-assistant",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-figure",
         "//crates/graphics/rikka-image-edit",
         "@crates//:serde_json",
     ],

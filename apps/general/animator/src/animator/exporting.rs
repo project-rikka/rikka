@@ -1,13 +1,30 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use animator_export::{Export, Job, Report, Reporter, Request, Soundtrack, Target};
+use animator_cast::{Resolution, Subject};
+use animator_export::{Export, ExportError, Job, Report, Reporter, Request, Soundtrack, Target};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 
 use crate::animator::Animator;
+use crate::animator::edit::{Edit, Pair};
 
 impl Animator {
+    pub(crate) fn apply_sizing(&mut self) {
+        if let Some(resolution) = self.output.take_sized() {
+            self.resize_output(resolution);
+        }
+    }
+
+    pub(super) fn resize_output(&mut self, resolution: Resolution) {
+        let pair = Pair::new(self.output.resolution(), resolution);
+        if pair.is_empty() {
+            return;
+        }
+        self.output.resize(resolution);
+        self.record(Subject::Camera, Edit::Output(pair));
+    }
+
     pub(crate) fn can_export(&self) -> bool {
         (!self.cast.figures().is_empty() || !self.cast.sound().is_empty()) && self.job.is_none()
     }
@@ -98,8 +115,14 @@ impl Animator {
         if self.job.is_some() {
             return;
         }
-        self.folder = path.parent().map(PathBuf::from);
         self.output.settle(&export, projection);
+        if let Err(error) = self.start_job(export, path) {
+            self.notice = Some(Label::from(animator_ui::error_chain(&error)));
+        }
+    }
+
+    pub(super) fn start_job(&mut self, export: Export, path: PathBuf) -> Result<(), ExportError> {
+        self.folder = path.parent().map(PathBuf::from);
         let arrangement = self.transport.arrangement();
         let sound = match arrangement.is_empty() {
             true => None,
@@ -117,13 +140,9 @@ impl Animator {
         let reporter: Reporter = Arc::new(move |report: Report| {
             let _ = sender.send(move |animator: &mut Animator| animator.on_export_report(report));
         });
-        match Job::start(request, reporter) {
-            Ok(job) => {
-                self.job = Some(job);
-                self.stage_export();
-            }
-            Err(error) => self.notice = Some(Label::from(animator_ui::error_chain(&error))),
-        }
+        self.job = Some(Job::start(request, reporter)?);
+        self.stage_export();
+        Ok(())
     }
 
     pub(super) fn stage_export(&mut self) {
@@ -148,6 +167,7 @@ impl Animator {
                 None => skip_view(),
             },
         }
+        self.tell_exporter();
     }
 
     pub(crate) fn cancel_export(&mut self) {

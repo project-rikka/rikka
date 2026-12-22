@@ -284,6 +284,10 @@ fn menu_at(paint: &Paint, layer: LayerId, at: Point) -> Element {
             ),
             menu_separator(),
             entry(
+                Command::Begin(Kind::TransformLayer),
+                tr!("paint.command.transform_layer"),
+            ),
+            entry(
                 Command::Begin(Kind::LayerProperties),
                 tr!("paint.command.layer_properties"),
             ),

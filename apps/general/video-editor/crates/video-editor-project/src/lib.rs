@@ -50,7 +50,7 @@ pub use attributes::{Attribute, KeyFit};
 pub use camera::{Camera, CameraField};
 pub use clip::{Clip, ClipId, Source};
 pub use defaults::{lettering, outline_width};
-pub use document::{Change, Document};
+pub use document::{Change, Document, Since, Trail};
 pub use edit::{Action, Applied, Edit, Point, Redraw};
 pub use effect_slot::{EffectSlot, sampled};
 pub use error::{Error, Result};

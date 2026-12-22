@@ -1,15 +1,15 @@
 use std::path::PathBuf;
 
-use paint_document::{Backdrop, Combine, FloodMode, Modify, Shape, StackOrder};
-use rikka_figure::TextAlign;
+use paint_document::{Backdrop, Combine, FloodMode, Modify, PlacedImage, Shape, StackOrder};
+use rikka_figure::{Affine, Form, TextAlign};
 use rikka_image_edit::{
-    Anchor, Flip, GradientInk, GradientShape, Intent, PathMark, Profile, QuarterTurn, Recipe,
-    Resampling, ShapeStyle, Tool as MarkTool,
+    Anchor, BrushStroke, Flip, Gradient, Intent, Mark, Profile, QuarterTurn, Recipe, Resampling,
 };
 use rikka_psd::BlendMode;
 use rikka_types::{Color, Point};
 
 use crate::masking::MaskOrder;
+use crate::object_change::ObjectChange;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Order {
@@ -26,17 +26,39 @@ pub enum Request {
     Save(SaveOrder),
     Open(PathBuf),
     New(NewOrder),
-    Change { name: String, change: Change },
+    Fonts(Option<String>),
+    Close { discard: bool },
+    Edit(EditOrder),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditOrder {
+    pub name: String,
+    pub steps: Vec<Step>,
+    pub view: Option<ViewOrder>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub op: &'static str,
+    pub change: Change,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    Adjust(Vec<AdjustStep>),
-    Draw(DrawOrder),
-    Select(Vec<SelectStep>),
-    Layers(Vec<LayerStep>),
-    Transform(Vec<TransformStep>),
-    Objects(Vec<ObjectStep>),
+    Adjust(AdjustStep),
+    Draw(DrawStep),
+    Select(SelectStep),
+    Layer(LayerStep),
+    Canvas(CanvasStep),
+    Object(ObjectStep),
+}
+
+impl Change {
+    #[must_use]
+    pub fn reshapes(&self) -> bool {
+        matches!(self, Change::Canvas(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,77 +123,22 @@ pub struct AdjustStep {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct DrawOrder {
+pub struct DrawStep {
     pub layer: Option<LayerRef>,
-    pub items: Vec<DrawKind>,
+    pub label: Option<String>,
+    pub drawing: Drawing,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum DrawKind {
-    Mark(MarkOrder),
-    Brush(BrushOrder),
-    Path(PathOrder),
-    Gradient(GradientOrder),
+pub enum Drawing {
+    Object(Form),
     Text(TextOrder),
-    Bucket(FloodOrder),
-    Fill(Option<Color>),
-    Erase(Option<Color>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct MarkOrder {
-    pub tool: MarkTool,
-    pub strokes: Vec<Vec<Point>>,
-    pub color: Option<Color>,
-    pub width: Option<f32>,
-    pub filling: Option<Filling>,
-    pub angle: Option<f32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Filling {
-    Outline,
-    Fill,
-    Both(Option<Color>),
-}
-
-impl Filling {
-    #[must_use]
-    pub fn style(self, fallback: Color) -> ShapeStyle {
-        match self {
-            Filling::Outline => ShapeStyle::Outline,
-            Filling::Fill => ShapeStyle::Fill,
-            Filling::Both(fill) => ShapeStyle::FillAndOutline {
-                fill: fill.unwrap_or(fallback),
-            },
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct BrushOrder {
-    pub erases: bool,
-    pub strokes: Vec<Vec<Point>>,
-    pub size: Option<f32>,
-    pub hardness: Option<f32>,
-    pub opacity: Option<f32>,
-    pub flow: Option<f32>,
-    pub antialias: Option<bool>,
-    pub color: Option<Color>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PathOrder {
-    pub figure: PathMark,
-    pub antialias: Option<bool>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GradientOrder {
-    pub shape: GradientShape,
-    pub from: Point,
-    pub to: Point,
-    pub ink: Option<GradientInk>,
+    Marks(Vec<Mark>),
+    Strokes(Vec<BrushStroke>),
+    Gradient(Gradient),
+    Bucket { flood: FloodOrder, color: Color },
+    Fill(Color),
+    Erase(Color),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -180,17 +147,22 @@ pub enum Placing {
     Inside { rect: [f32; 4], anchor: Anchor },
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextOrder {
-    pub text: String,
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Letters {
+    pub text: Option<String>,
     pub font: Option<String>,
     pub size: Option<f32>,
     pub weight: Option<u16>,
     pub italic: Option<bool>,
     pub align: Option<TextAlign>,
-    pub wrap: Option<u32>,
+    pub wrap: Option<Option<u32>>,
     pub antialias: Option<bool>,
     pub color: Option<Color>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextOrder {
+    pub letters: Letters,
     pub place: Placing,
 }
 
@@ -207,7 +179,6 @@ pub struct FloodOrder {
     pub mode: Option<FloodMode>,
     pub sample: Option<Sample>,
     pub antialias: Option<bool>,
-    pub color: Option<Color>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -242,7 +213,7 @@ pub enum Moving {
     By(i32),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayerLook {
     pub name: Option<String>,
     pub visible: Option<bool>,
@@ -250,11 +221,40 @@ pub struct LayerLook {
     pub blend: Option<BlendMode>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayerTransform {
+    pub scale: (f32, f32),
+    pub degrees: f32,
+    pub offset: Point,
+    pub around: Option<Point>,
+    pub resampling: Resampling,
+}
+
+impl LayerTransform {
+    #[must_use]
+    pub fn map(&self, center: Point) -> Affine {
+        Affine::arranged(
+            self.around.unwrap_or(center),
+            self.scale,
+            self.degrees,
+            self.offset,
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayerStep {
     New {
         name: String,
         above: Option<LayerRef>,
+    },
+    Place {
+        above: Option<LayerRef>,
+        image: PlacedImage,
+    },
+    Transform {
+        layer: Option<LayerRef>,
+        transform: LayerTransform,
     },
     Duplicate {
         layer: Option<LayerRef>,
@@ -282,14 +282,14 @@ pub enum LayerStep {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum TransformStep {
+pub enum CanvasStep {
     Crop(Cropping),
     Resize {
         width: Option<u32>,
         height: Option<u32>,
         resampling: Resampling,
     },
-    CanvasSize {
+    Extend {
         width: Option<u32>,
         height: Option<u32>,
         anchor: Anchor,
@@ -314,31 +314,38 @@ pub enum Cropping {
     Selection,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ObjectRef {
+    Id(u64),
+    Label(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObjectStep {
     Move {
-        objects: Vec<u64>,
+        objects: Vec<ObjectRef>,
         offset: Point,
     },
     Rotate {
-        objects: Vec<u64>,
+        objects: Vec<ObjectRef>,
         degrees: f32,
         around: Option<Point>,
     },
     Set {
-        object: u64,
-        item: DrawKind,
+        object: ObjectRef,
+        change: Box<ObjectChange>,
     },
     Delete {
-        objects: Vec<u64>,
+        objects: Vec<ObjectRef>,
     },
-    Arrange {
-        objects: Vec<u64>,
-        stack: StackOrder,
+    Stack {
+        objects: Vec<ObjectRef>,
+        to: StackOrder,
     },
     Duplicate {
-        objects: Vec<u64>,
+        objects: Vec<ObjectRef>,
         offset: Point,
+        label: Option<String>,
     },
     Rasterize {
         layer: Option<LayerRef>,

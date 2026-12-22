@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use animator_body::Side;
-use animator_cast::{Figure, FigureId, Prop, PropId, PropRole, Subject};
+use animator_cast::{Figure, FigureId, Prop, PropId, PropRole};
 use animator_geometry::{Filter, PosedMesh, RestPose};
 use animator_inspector::{ScreenChange, ScreenEditing, ScreenRow, SurfaceSuggestion};
 use animator_look::screen::{BRIGHTNESS, CAMERA, FIT, IMAGE, LOOP, SOURCE, SPEED, START, VIDEO};
@@ -42,10 +42,10 @@ const PALM_SHARE: f32 = 0.5;
 const PALM_REACH: f32 = 0.05;
 const NEAREST: f32 = 1e-3;
 
-struct ItemScreen {
-    surface: String,
-    key: String,
-    shown: ScreenUse,
+pub(super) struct ItemScreen {
+    pub(super) surface: String,
+    pub(super) key: String,
+    pub(super) shown: ScreenUse,
 }
 
 struct Hand {
@@ -71,14 +71,14 @@ impl Hand {
     }
 }
 
-fn mirror_display() -> Display {
+pub(super) fn mirror_display() -> Display {
     Display {
         source: Source::Mirror,
         fit: Fit::Stretch,
     }
 }
 
-fn camera_display(name: String) -> Display {
+pub(super) fn camera_display(name: String) -> Display {
     Display {
         source: Source::Camera(name),
         fit: Fit::Fill,
@@ -278,7 +278,7 @@ impl Animator {
         });
     }
 
-    fn media_display(&self, media: &Media) -> Display {
+    pub(super) fn media_display(&self, media: &Media) -> Display {
         let source = match media.kind {
             MediaKind::Video { .. } => Source::Video(Footage {
                 path: media.path.clone(),
@@ -369,7 +369,7 @@ impl Animator {
         });
     }
 
-    fn dress_surfaces(&mut self, figure: Name, materials: &[u32], display: &Display) {
+    pub(super) fn dress_surfaces(&mut self, figure: Name, materials: &[u32], display: &Display) {
         let changed = self.change_look(None, |look, library| {
             let (base, graph) = match display.source {
                 Source::Mirror => (MIRROR_MATERIAL, mirror_material(library)?),
@@ -415,7 +415,7 @@ impl Animator {
         }
     }
 
-    fn stop_screen(&mut self, role: PropRole, key: &str) {
+    pub(super) fn stop_screen(&mut self, role: PropRole, key: &str) {
         let Some(name) = self
             .cast
             .prop(role.subject())
@@ -455,7 +455,12 @@ impl Animator {
         }
     }
 
-    fn arrive_builtin(&mut self, builtin: BuiltinModel, name: &str, levels: PropLevels) -> String {
+    pub(super) fn arrive_builtin(
+        &mut self,
+        builtin: BuiltinModel,
+        name: &str,
+        levels: PropLevels,
+    ) -> String {
         let uploads = self.stage.lock().uploads();
         let name = self.cast.unique_item_name(name);
         let animator_cast::LoadedProp { mut prop, prepared } =
@@ -466,7 +471,7 @@ impl Animator {
         name
     }
 
-    fn facing_view(&self, distance: f32) -> PropLevels {
+    pub(super) fn facing_view(&self, distance: f32) -> PropLevels {
         let view = self.stage.lock().view_placement();
         let eye = view.eye();
         let ahead = view.ahead();
@@ -483,14 +488,19 @@ impl Animator {
         }
     }
 
-    fn hand_hold(&self, figure: &Figure, side: Side, centre: Vec3) -> Option<(Holder, Mat4)> {
+    fn hand_hold(
+        &self,
+        figure: &Figure,
+        side: Side,
+        centre: Vec3,
+        frame: u32,
+    ) -> Option<(Holder, Mat4)> {
         let bone = |human: HumanBone| {
             let node = figure.anatomy.node(human)?;
             Some(figure.model.nodes.get(node.index())?.name.clone())
         };
         let hand = Hand::of(side);
         let hand_bone = bone(hand.bone)?;
-        let frame = self.transport.frame();
         let mut locator = self.stage.lock().locator();
         let mut place = |human: HumanBone| {
             let name = bone(human)?;
@@ -538,7 +548,32 @@ impl Animator {
         ))
     }
 
-    fn item_screens(&self, role: PropRole) -> Vec<ItemScreen> {
+    pub(super) fn hand_placement(
+        &self,
+        item: PropId,
+        figure: FigureId,
+        side: Side,
+        frame: u32,
+    ) -> Option<(Holder, [(PropSetting, f32); 6])> {
+        let prop = &self.cast.item(item)?.prop;
+        let levels = prop.motion.levels_at(frame as f32);
+        let centre = prop.model.bounds().center() * levels.scale;
+        let (anchor, local) = self.hand_hold(self.cast.figure(figure)?, side, centre, frame)?;
+        let placed = levels.placed_at(local);
+        Some((
+            anchor,
+            [
+                (PropSetting::X, placed.x),
+                (PropSetting::Y, placed.y),
+                (PropSetting::Z, placed.z),
+                (PropSetting::Pitch, placed.pitch),
+                (PropSetting::Yaw, placed.yaw),
+                (PropSetting::Roll, placed.roll),
+            ],
+        ))
+    }
+
+    pub(super) fn item_screens(&self, role: PropRole) -> Vec<ItemScreen> {
         let Some(track) = self.cast.prop(role.subject()) else {
             return Vec::new();
         };
@@ -579,7 +614,7 @@ impl Animator {
         found
     }
 
-    fn set_screen(
+    pub(super) fn set_screen(
         &mut self,
         key: &str,
         node: &ScreenNode,
@@ -796,40 +831,16 @@ impl ScreenEditing for Animator {
         let PropRole::Item(item) = role else {
             return;
         };
-        let (Some(track), Some(holder)) = (self.cast.item(item), self.cast.figure(figure)) else {
+        let Some(holder) = self.cast.figure(figure) else {
             return;
         };
-        let levels = track.prop.motion.levels;
-        let centre = track.prop.model.bounds().center() * levels.scale;
-        let Some((anchor, local)) = self.hand_hold(holder, side, centre) else {
+        let frame = self.transport.frame();
+        let Some((anchor, settings)) = self.hand_placement(item, figure, side, frame) else {
             self.notice = Some(wording::no_hand(&holder.name));
             return;
         };
-        let keyed = !track.prop.motion.anchors().is_empty();
-        let frame = self.transport.frame();
-        let placed = levels.placed_at(local);
-        let settings = [
-            (PropSetting::X, placed.x),
-            (PropSetting::Y, placed.y),
-            (PropSetting::Z, placed.z),
-            (PropSetting::Pitch, placed.pitch),
-            (PropSetting::Yaw, placed.yaw),
-            (PropSetting::Roll, placed.roll),
-        ];
         self.in_undo_group(|animator| {
-            if keyed {
-                animator.lay(
-                    Subject::Item(item),
-                    vec![animator_edit::Key::Anchor(animator_prop::AnchorKey {
-                        frame,
-                        anchor: Some(anchor.clone()),
-                    })],
-                );
-            } else {
-                animator.update::<Prop>(Subject::Item(item), |prop| {
-                    prop.motion.anchor = Some(anchor.clone());
-                });
-            }
+            animator.anchor_prop(role, Some(anchor), None);
             animator.arrange(role, &settings);
         });
     }

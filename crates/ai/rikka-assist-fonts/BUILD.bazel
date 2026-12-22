@@ -1,0 +1,12 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "rikka-assist-fonts",
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/ai/rikka-assist-steps",
+        "//crates/graphics/rikka-text",
+    ],
+)

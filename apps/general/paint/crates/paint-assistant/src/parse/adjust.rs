@@ -1,92 +1,43 @@
-use serde::Deserialize;
-use serde_json::{Map, Value as Json};
+use rikka_assist_steps::{Fields, Parsed};
+use serde_json::Value as Json;
 
-use super::item::{changed, layer_ref, numbered, sized};
-use super::read;
+use super::common::{layer, path, sized};
+use crate::effects;
 use crate::masking::{MaskOrder, MaskShape};
-use crate::ops::{self, Parsed};
-use crate::order::{AdjustStep, Change, Order};
-use crate::svg;
-use crate::vocabulary::{FILL_RULES, named};
+use crate::order::AdjustStep;
+use crate::vocabulary::FILL_RULES;
 
-const MAX_FEATHER: f32 = 1000.0;
+const MASK: [&str; 6] = ["rect", "ellipse", "path", "fill_rule", "feather", "invert"];
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AdjustArgs {
-    #[serde(default)]
-    document: Option<String>,
-    name: String,
-    steps: Vec<Map<String, Json>>,
-}
-
-pub(crate) fn adjust(input: Json) -> Parsed<Order> {
-    let args: AdjustArgs = read(input)?;
-    let adjusted = numbered(args.steps, "step", adjust_step)?;
-    changed(args.document, args.name, Change::Adjust(adjusted))
-}
-
-fn adjust_step(mut step: Map<String, Json>) -> Parsed<AdjustStep> {
-    let op = match step.remove("op") {
-        Some(Json::String(op)) => op,
-        _ => return Err("each step names its `op`".to_owned()),
-    };
-    let layer = match step.remove("layer") {
-        None | Some(Json::Null) => None,
-        Some(value) => Some(layer_ref(&value)?),
-    };
-    let mask = step.remove("mask").map(mask).transpose()?;
+pub(super) fn step(fields: &mut Fields) -> Parsed<AdjustStep> {
+    let effect = fields.needed_text("effect")?;
+    let params = fields.object("params")?.unwrap_or_default();
     Ok(AdjustStep {
-        recipe: ops::adjustment(&op, step)?,
-        layer,
-        mask,
+        recipe: effects::adjustment(&effect, params)?,
+        layer: layer(fields, "layer")?,
+        mask: fields.read("mask", mask)?,
     })
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MaskArgs {
-    #[serde(default)]
-    rect: Option<[f32; 4]>,
-    #[serde(default)]
-    ellipse: Option<[f32; 4]>,
-    #[serde(default)]
-    path: Option<String>,
-    #[serde(default)]
-    fill_rule: Option<String>,
-    #[serde(default)]
-    feather: f32,
-    #[serde(default)]
-    invert: bool,
-}
-
-fn mask(value: Json) -> Parsed<MaskOrder> {
-    let args: MaskArgs =
-        serde_json::from_value(value).map_err(|error| format!("invalid mask: {error}"))?;
-    let shape = match (args.rect, args.ellipse, args.path) {
-        (Some(area), None, None) => MaskShape::Rectangle(sized(area, "the mask rectangle")?),
-        (None, Some(area), None) => MaskShape::Ellipse(sized(area, "the mask ellipse")?),
-        (None, None, Some(d)) => {
-            let path = svg::path(&d).map_err(|error| format!("the mask path: {error}"))?;
-            let rule = args
-                .fill_rule
-                .as_deref()
-                .map(|rule| named(&FILL_RULES, rule, "fill rule"))
-                .transpose()?
-                .unwrap_or_default();
-            MaskShape::Path(path, rule)
-        }
-        _ => return Err("a mask is exactly one of `rect`, `ellipse` or `path`".to_owned()),
+fn mask(value: &Json) -> Parsed<MaskOrder> {
+    let mut fields = Fields::of(value.clone(), &MASK, "a mask")?;
+    let rule = fields.choice("fill_rule", &FILL_RULES)?.unwrap_or_default();
+    let shapes = [
+        fields.read("rect", sized)?.map(MaskShape::Rectangle),
+        fields.read("ellipse", sized)?.map(MaskShape::Ellipse),
+        fields
+            .read("path", path)?
+            .map(|path| MaskShape::Path(path, rule)),
+    ];
+    let mut shapes = shapes.into_iter().flatten();
+    let (Some(shape), None) = (shapes.next(), shapes.next()) else {
+        return Err("a mask is exactly one of `rect`, `ellipse` or `path`".to_owned());
     };
-    if !(0.0..=MAX_FEATHER).contains(&args.feather) {
-        return Err(format!(
-            "the mask feather is {}; use 0–{MAX_FEATHER} px",
-            args.feather
-        ));
-    }
     Ok(MaskOrder {
         shape,
-        feather: args.feather,
-        invert: args.invert,
+        feather: fields
+            .number_in("feather", 0.0..=1000.0, " px")?
+            .unwrap_or_default(),
+        invert: fields.flag("invert")?.unwrap_or_default(),
     })
 }

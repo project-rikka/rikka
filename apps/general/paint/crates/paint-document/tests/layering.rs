@@ -2,7 +2,8 @@ use rikka_psd::BlendMode;
 use rikka_psd_render::{refresh_composite, render_rgba};
 
 use crate::support::*;
-use paint_document::{Action, Error, Layer, PixelChange};
+use paint_document::{Action, Area, Error, Layer, PixelChange, PlacedImage};
+use rikka_image_edit::Reposition;
 
 fn layer_named(document: &Document, name: &str) -> LayerId {
     fn find(layers: &[Layer], name: &str) -> Option<LayerId> {
@@ -110,4 +111,61 @@ fn opacity_and_blend_match_psd_render() {
     edit(&mut document, Edit::Undo);
     edit(&mut document, Edit::Undo);
     assert_eq!(first_pixel(&document), RED);
+}
+
+#[test]
+fn a_placed_image_becomes_a_layer_that_transforms() {
+    let red = Image::from_rgba8(2, 2, RED.repeat(4))
+        .expect("an image")
+        .write(rikka_image::Png)
+        .to_bytes()
+        .expect("a png");
+    let path = write_fixture("placed.png", &red);
+    let mut document = opened_picture("under.png", 8, &[WHITE; 64]);
+    let pixel = |document: &Document, x: usize, y: usize| {
+        whole_pixels(document)[(y * 8 + x) * 4..][..4].to_vec()
+    };
+
+    let paper = document.layers()[0].id;
+    let placed = document
+        .apply(&Edit::PlaceImage {
+            above: paper,
+            image: PlacedImage::new(path, "Red"),
+        })
+        .expect("a placed image");
+    let layer = placed.layer.expect("the new layer is chosen");
+    assert_eq!(layer_named(&document, "Red"), layer);
+    assert_eq!(document.history().actions().len(), 2);
+    assert_eq!(pixel(&document, 3, 3), RED);
+    assert_eq!(pixel(&document, 5, 5), WHITE);
+    let extent = |document: &mut Document| document.layer_extent(layer).expect("an extent");
+    assert_eq!(extent(&mut document), Some(Area::new(3, 3, 2, 2)));
+
+    let moved = Recipe::new().then(Reposition::new([
+        [1.0, 0.0, 3.0],
+        [0.0, 1.0, -3.0],
+        [0.0, 0.0, 1.0],
+    ]));
+    document
+        .apply(&Edit::Develop {
+            layer,
+            recipe: moved.clone(),
+        })
+        .expect("a moved layer");
+    assert_eq!(extent(&mut document), Some(Area::new(6, 0, 2, 2)));
+    assert_eq!(pixel(&document, 3, 3), WHITE);
+    assert!(matches!(
+        refused(
+            &mut document,
+            Edit::Develop {
+                layer: paper,
+                recipe: moved,
+            }
+        ),
+        Error::BackgroundLocked
+    ));
+
+    document.apply(&Edit::Undo).expect("undo");
+    document.apply(&Edit::Undo).expect("undo");
+    assert_eq!(document.layers().len(), 1);
 }

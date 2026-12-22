@@ -1,5 +1,9 @@
-use animator_assistant::{Given, GraphEdits, GraphOp, NodeRef, Plug, apply_graph_edits};
+use animator_assistant::{
+    Given, GraphEdits, GraphOp, KeySet, KeyTarget, LookKeys, NodeNames, NodeRef, Plug,
+    apply_graph_edits, apply_keys,
+};
 use animator_look::{GraphRef, Look, shared_library};
+use rikka_mmd::VmdCurve;
 use rikka_shader_graph::NodeKind;
 
 fn output(look: &Look) -> NodeRef {
@@ -27,6 +31,7 @@ fn graph_edits_apply_whole_or_not_at_all() {
     let mut look = Look::default();
     let key = NodeRef::Named("key".into());
     let world_output = output(&look);
+    let mut names = NodeNames::default();
     let added = apply_graph_edits(
         &mut look,
         library,
@@ -45,6 +50,7 @@ fn graph_edits_apply_whole_or_not_at_all() {
                 },
             ],
         },
+        &mut names,
     )
     .expect("the light wires in");
     let (_, id) = added[0];
@@ -77,8 +83,42 @@ fn graph_edits_apply_whole_or_not_at_all() {
                 },
             ],
         },
+        &mut names,
     )
     .expect_err("there is no wattage");
-    assert!(refused.to_string().starts_with("edit 1"), "{refused}");
+    assert!(refused.to_string().starts_with("edit 2"), "{refused}");
     assert_eq!(look, before);
+
+    let keys = |node: &str| LookKeys {
+        set: vec![KeySet {
+            target: KeyTarget::Socket {
+                graph: GraphRef::World,
+                node: NodeRef::Named(node.into()),
+                port: "intensity".into(),
+            },
+            frame: 12,
+            value: Some(Given::Numbers(vec![3.0])),
+            curve: None,
+        }],
+        remove: Vec::new(),
+    };
+    apply_keys(
+        &mut look,
+        library,
+        &[],
+        &names,
+        &keys("key"),
+        VmdCurve::LINEAR,
+    )
+    .expect("a node keeps its name through the call");
+    assert_eq!(look.last_frame(), 12);
+    apply_keys(
+        &mut look,
+        library,
+        &[],
+        &names,
+        &keys("rim"),
+        VmdCurve::LINEAR,
+    )
+    .expect_err("no node is called rim");
 }

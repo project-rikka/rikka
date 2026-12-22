@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -9,102 +8,77 @@ use animator_sound::{
     Arrangement, Attenuation, AttenuationChange, ClipEdge, ClipId, ClipMove, DistanceModel, Fade,
     Placement, SoundClip, SoundEdit, SoundKey, SoundSetting, SoundTrack, Source, TrackId,
 };
-use rikka_app::prelude::*;
 use rikka_model::mmd::VmdCurve;
-use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
 
 use super::look::curve_of;
-use super::{ReplySender, ServeError, ToolResult, round};
+use super::{Outcome, ServeError, round};
 use crate::animator::Animator;
 use crate::wording;
 
-type Lengths = BTreeMap<PathBuf, f64>;
+pub(super) type Lengths = BTreeMap<PathBuf, f64>;
 
 impl Animator {
-    pub(super) fn read_sound(&self, frame: Option<u32>) -> Reply {
-        let frame = self.frame_or_now(frame);
+    pub(super) fn read_sound(&self, frame: u32) -> Json {
         let arrangement = self.cast.sound();
         let tracks: Vec<Json> = arrangement
             .tracks()
             .iter()
             .map(|track| describe_track(track, frame))
             .collect();
-        Reply::json(&json!({
+        json!({
             "frame": frame,
             "rendering": arrangement.rendering(),
             "tracks": tracks,
-        }))
+        })
     }
 
-    pub(super) fn set_sound(&mut self, edits: SoundEdits, reply: ReplySender) {
-        let files: Vec<PathBuf> = edits
-            .ops
-            .iter()
-            .filter_map(SoundOp::file)
-            .cloned()
-            .collect();
-        if files.is_empty() {
-            let _ = reply.send(self.apply_sound_edits(&edits, &Lengths::new()));
-            return;
-        }
-        let reply = Cell::new(Some(reply));
-        spawn_blocking(
-            move || {
-                files
-                    .into_iter()
-                    .map(|path| {
-                        let probed = animator_transport::probe(&path).map(|probe| probe.length);
-                        (path, probed)
-                    })
-                    .collect::<Vec<_>>()
-            },
-            move |animator: &mut Animator,
-                  probed: Vec<(PathBuf, animator_transport::Result<f64>)>| {
-                let Some(reply) = reply.take() else {
-                    return;
-                };
-                let mut lengths = Lengths::new();
-                for (path, probed) in probed {
-                    match probed {
-                        Ok(length) => {
-                            lengths.insert(path, length);
-                        }
-                        Err(error) => {
-                            let _ = reply.send(Err(ServeError::UnreadableSound {
-                                file: path.display().to_string(),
-                                reason: error.to_string(),
-                            }));
-                            return;
-                        }
-                    }
-                }
-                animator.in_undo_group(|animator| {
-                    let _ = reply.send(animator.apply_sound_edits(&edits, &lengths));
-                });
-            },
-        );
-    }
-
-    fn apply_sound_edits(&mut self, edits: &SoundEdits, lengths: &Lengths) -> ToolResult {
+    pub(super) fn apply_sound_edits(&mut self, edits: &SoundEdits, lengths: &Lengths) -> Outcome {
         let mut after = (**self.cast.sound()).clone();
         if let Some(rendering) = edits.rendering {
             after.set_rendering(rendering);
         }
         let curve = self.fresh_curves().value(KeyKind::Sound);
         let mut touched = None;
+        let mut reshaped = false;
         for op in &edits.ops {
             touched = apply_op(&mut after, op, lengths, curve)?.or(touched);
+            reshaped |= matches!(
+                op,
+                SoundOp::AddTrack { .. }
+                    | SoundOp::AddClip { .. }
+                    | SoundOp::MoveClip { .. }
+                    | SoundOp::TrimClip { .. }
+                    | SoundOp::SplitClip { .. }
+                    | SoundOp::RemoveClip { .. }
+            );
         }
         let subject = touched
             .or_else(|| after.tracks().first().map(|track| track.id()))
             .map_or(Subject::Camera, Subject::Sound);
         self.commit_sound(subject, after, None);
-        Ok(self.read_sound(None))
+        let track = touched
+            .filter(|_| reshaped)
+            .and_then(|track| self.cast.sound_track(track));
+        Ok(track.map_or(Json::Null, |track| {
+            json!({
+                "track": track.id().number(),
+                "name": track.name(),
+                "clips": track
+                    .clips()
+                    .iter()
+                    .map(|clip| json!({
+                        "id": clip.id().number(),
+                        "start": seconds(clip.start()),
+                        "end": seconds(clip.end()),
+                    }))
+                    .collect::<Vec<Json>>(),
+            })
+        }))
     }
 }
 
-fn describe_track(track: &SoundTrack, frame: u32) -> Json {
+pub(super) fn describe_track(track: &SoundTrack, frame: u32) -> Json {
     let automation = track.automation();
     let levels = automation.levels_at(frame as f32);
     let by_setting = |value: &dyn Fn(SoundSetting) -> Json| -> Map<String, Json> {
@@ -231,9 +205,8 @@ fn length_of(lengths: &Lengths, file: &PathBuf) -> Result<f64, ServeError> {
     lengths
         .get(file)
         .copied()
-        .ok_or_else(|| ServeError::UnreadableSound {
+        .ok_or_else(|| ServeError::Unread {
             file: file.display().to_string(),
-            reason: "it was not probed".to_owned(),
         })
 }
 

@@ -1,33 +1,9 @@
 load("//bazel/windows:defs.bzl", "rikka_application")
 
-exports_files(
-    [
-        "prompts/look.md",
-        "prompts/system.md",
-        "prompts/tools/camera.md",
-        "prompts/tools/cloth.md",
-        "prompts/tools/edit_graph.md",
-        "prompts/tools/export_motion.md",
-        "prompts/tools/figure.md",
-        "prompts/tools/keys.md",
-        "prompts/tools/look.md",
-        "prompts/tools/look_keys.md",
-        "prompts/tools/materials.md",
-        "prompts/tools/nodes.md",
-        "prompts/tools/open_scene.md",
-        "prompts/tools/pose.md",
-        "prompts/tools/render.md",
-        "prompts/tools/reset_look.md",
-        "prompts/tools/save_scene.md",
-        "prompts/tools/scene.md",
-        "prompts/tools/set_cloth.md",
-        "prompts/tools/set_sound.md",
-        "prompts/tools/set_wind.md",
-        "prompts/tools/sound.md",
-        "prompts/tools/timeline.md",
-        "prompts/tools/wind.md",
-    ],
-    visibility = ["//visibility:public"],
+filegroup(
+    name = "prompts",
+    srcs = glob(["prompts/**/*.md"]),
+    visibility = ["//apps/general/animator:__subpackages__"],
 )
 
 rikka_application(
@@ -75,6 +51,7 @@ rikka_application(
         "//apps/general/animator/crates/animator-wind",
         "//crates/ai/rikka-assist",
         "//crates/ai/rikka-assist-connect",
+        "//crates/ai/rikka-assist-steps",
         "//crates/ai/rikka-tool",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",

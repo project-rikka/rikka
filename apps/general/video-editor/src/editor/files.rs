@@ -257,6 +257,7 @@ impl VideoEditor {
                     editor.hold(document);
                     editor.scale.fit(editor.project().end());
                     if let Some(answer) = answer {
+                        editor.note_seen();
                         serving::reply(answer, Ok(editor.opened()));
                     }
                 }

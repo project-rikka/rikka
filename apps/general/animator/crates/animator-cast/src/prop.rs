@@ -225,6 +225,12 @@ impl PartialEq for Prop {
 }
 
 impl Keyed for Prop {
+    fn every_key(&self) -> Vec<Key> {
+        let mut keys = self.motion.every_key();
+        keys.extend(self.take.every_key());
+        keys
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = self.motion.gather_keys(ids);
         keys.extend(self.take.gather_keys(ids));

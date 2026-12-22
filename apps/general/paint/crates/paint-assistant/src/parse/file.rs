@@ -1,11 +1,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use paint_document::FileFormat;
+use rikka_assist_steps::Parsed;
 use serde::Deserialize;
 use serde_json::Value as Json;
 
 use super::read;
-use crate::ops::Parsed;
 use crate::order::{Order, Request, SaveOrder};
 use crate::vocabulary::formats;
 

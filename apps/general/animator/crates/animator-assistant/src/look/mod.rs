@@ -11,8 +11,8 @@ pub use parse::graph_name;
 pub(crate) use parse::{edit_graph, look, look_keys, look_lane, look_reset, materials, nodes};
 pub use request::{
     Assigned, Assignment, Given, GraphEdits, GraphOp, KeyRemoval, KeySet, KeyTarget, LookKeys,
-    LookQuery, LookReset, MaterialEdits, NodeRef, NodesQuery, Plug, SlotPick, SlotRef, SlotValue,
-    StarterKind,
+    LookQuery, LookReset, MaterialEdits, NodeNames, NodeRef, NodesQuery, Plug, SlotPick, SlotRef,
+    SlotValue, StarterKind,
 };
 
 pub(crate) fn world_ports() -> String {

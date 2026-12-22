@@ -4,7 +4,9 @@ use paint_assistant::{NewOrder, SaveOrder};
 use paint_document::{Blank, FileFormat};
 use rikka_app::prelude::*;
 
-use super::{Answer, Paint, PendingReply, reply};
+use rikka_tool::Reply;
+
+use super::{Answer, Paint, PendingReply, ServeResult, reply};
 
 impl Paint {
     pub(super) fn save_for(&mut self, index: usize, order: SaveOrder, answer: Answer) {
@@ -43,6 +45,18 @@ impl Paint {
         let id = tab.id();
         self.tabs[index].save_to(path, choices.saving());
         self.wait(id, PendingReply::Save, answer);
+    }
+
+    pub(super) fn close_for(&mut self, index: usize, discard: bool) -> ServeResult {
+        let tab = self.editable(index)?;
+        let name = self.handle(index);
+        if tab.is_modified() && !discard {
+            return Err(format!(
+                "\"{name}\" has unsaved changes; save it first, or pass `discard` to lose them"
+            ));
+        }
+        drop(self.lift(index));
+        Ok(Reply::new(format!("Closed \"{name}\".")))
     }
 
     pub(super) fn open_for(&mut self, path: PathBuf, answer: Answer) {

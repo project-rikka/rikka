@@ -7,6 +7,7 @@ use super::layer_properties::LayerProperties;
 use super::modify::Modification;
 use super::resize::Resize;
 use super::rotate::Rotate;
+use super::transform_layer::TransformLayer;
 use super::{Context, Session};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,7 @@ pub(crate) enum Kind {
     Develop(rikka_effects::Kind),
     Modify(Modification),
     LayerProperties,
+    TransformLayer,
 }
 
 impl Kind {
@@ -30,6 +32,7 @@ impl Kind {
             Kind::Develop(kind) => kind.name(),
             Kind::Modify(modification) => modification.name(),
             Kind::LayerProperties => tr!("paint.layer_properties.title"),
+            Kind::TransformLayer => tr!("paint.transform_layer.title"),
         }
     }
 
@@ -42,6 +45,7 @@ impl Kind {
             Kind::Develop(kind) => EffectDialog::session(kind, context),
             Kind::Modify(modification) => modification.session(context),
             Kind::LayerProperties => Session::open(LayerProperties::from_context, context),
+            Kind::TransformLayer => Session::open(TransformLayer::from_context, context),
         }
     }
 

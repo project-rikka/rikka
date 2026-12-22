@@ -112,7 +112,7 @@ pub struct MaterialEdits {
 pub enum KeyTarget {
     Socket {
         graph: GraphRef,
-        node: NodeId,
+        node: NodeRef,
         port: String,
     },
     Slot {
@@ -120,6 +120,28 @@ pub enum KeyTarget {
         slot: SlotRef,
         parameter: String,
     },
+}
+
+/// The names earlier edits of one call gave to the nodes they added.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeNames {
+    given: Vec<(GraphRef, String, NodeId)>,
+}
+
+impl NodeNames {
+    pub(crate) fn note(&mut self, graph: &GraphRef, name: &str, node: NodeId) {
+        self.given.push((graph.clone(), name.to_owned(), node));
+    }
+
+    pub(crate) fn within<'a>(
+        &'a self,
+        graph: &'a GraphRef,
+    ) -> impl Iterator<Item = (String, NodeId)> + 'a {
+        self.given
+            .iter()
+            .filter(move |(held, ..)| held == graph)
+            .map(|(_, name, node)| (name.clone(), *node))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

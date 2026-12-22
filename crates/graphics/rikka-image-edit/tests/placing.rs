@@ -1,5 +1,5 @@
 use crate::support::{at, developed, flat};
-use rikka_image_edit::{Place, Recipe};
+use rikka_image_edit::{Place, Recipe, Reposition};
 
 fn moved(x: f32, y: f32) -> [[f32; 3]; 3] {
     [[1.0, 0.0, x], [0.0, 1.0, y], [0.0, 0.0, 1.0]]
@@ -27,4 +27,15 @@ fn rejects_singular_placement() {
         [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
     );
     assert!(white.develop(&Recipe::new().then(flattened)).is_err());
+}
+
+#[test]
+fn repositioning_moves_a_picture_within_its_canvas() {
+    let red = flat(8, 8, [255, 0, 0, 255]);
+    let moved = Reposition::new([[0.5, 0.0, 4.0], [0.0, 0.5, 2.0], [0.0, 0.0, 1.0]]);
+    let placed = developed(&red, Recipe::new().then(moved));
+
+    assert_eq!(at(&placed, 5, 3), [255, 0, 0, 255]);
+    assert_eq!(at(&placed, 1, 1)[3], 0);
+    assert_eq!(at(&placed, 6, 7)[3], 0);
 }

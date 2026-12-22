@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::effect::Effect;
 use crate::error::Error;
+use crate::guide::GUIDE;
 use crate::offering::Offering;
 
 pub(crate) const GIST: &str = "sh.rikka/gist";
@@ -12,8 +13,7 @@ pub(crate) const WINDOW: &str = "window";
 
 pub(crate) const WINDOWS: &str = "Windows";
 
-const WINDOW_SAID: &str =
-    "The window to work, named as the Windows tool lists it; the window used last when omitted.";
+const WINDOW_SAID: &str = "Window name from the Windows tool; the window used last when omitted.";
 
 const WINDOWS_SAID: &str = "Lists this app's open windows by name, the one used last first. Every other tool works that window unless given another `window`.";
 
@@ -37,6 +37,15 @@ pub(crate) fn listed<'a>(
                 offering.effect_of(tool.name()),
             )
         })
+        .chain((!offering.handbook().is_empty()).then(|| {
+            offered(
+                offering,
+                GUIDE,
+                &offering.handbook().description(),
+                offering.handbook().schema(),
+                Some(Effect::ReadOnly),
+            )
+        }))
         .chain(std::iter::once(offered(
             offering,
             WINDOWS,
@@ -58,6 +67,9 @@ pub(crate) fn unwindowed(function: &Function) -> Result<(), Error> {
     };
     if function.name() == WINDOWS {
         return Err(refused("the name is kept for listing windows"));
+    }
+    if function.name() == GUIDE {
+        return Err(refused("the name is kept for the reference"));
     }
     if function.tool().schema()["properties"].get(WINDOW).is_some() {
         return Err(refused("the `window` input is kept for choosing a window"));

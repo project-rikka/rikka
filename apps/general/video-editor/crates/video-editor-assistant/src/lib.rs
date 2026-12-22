@@ -4,6 +4,8 @@ mod offering;
 mod order;
 mod parse;
 mod prompts;
+mod steps;
+mod subtitles;
 mod time;
 mod tool;
 mod tool_host;
@@ -17,11 +19,13 @@ pub use describe::{
 };
 pub use offering::{KIT, functions};
 pub use order::{
-    AnimateStep, Caption, Change, ClipRef, EditStep, EffectStep, ExportOrder, ExportRange, Frames,
-    HistoryOrder, ItemStep, ListenOrder, MarkerStep, MediaRef, NewOrder, OpenOrder, Order,
-    ProjectOrder, SettingsOrder, ShotsOrder, SoundStep, Source, Step, TransitionStep, ViewOrder,
+    AnimateStep, AttributeKind, Caption, Change, ClipRef, EditOrder, EditStep, EffectStep,
+    ExportOrder, ExportRange, Frames, HistoryOrder, ItemStep, ListenOrder, MarkerStep, MediaRef,
+    NewOrder, OpenOrder, Order, ProjectOrder, Shift, ShotsOrder, ShowOrder, SoundStep, Source,
+    Step, SubtitlesOrder, TransitionStep, ViewAfter, ViewOrder,
 };
 pub use parse::{DEFAULT_TILE, LARGEST_TILE, MOST_FRAMES};
+pub use subtitles::{SubtitleFormat, captions, subtitles};
 pub use time::{Clock, Length, Span, Time};
 pub use tool_host::{ToolHost, ToolResponse};
 pub use tools::order;

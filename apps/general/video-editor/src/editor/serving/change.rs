@@ -7,13 +7,15 @@ use rikka_app::prelude::*;
 use rikka_tool::Reply;
 use tokio::sync::oneshot;
 use video_editor_analysis::Analyses;
-use video_editor_assistant::{Change, ClipRef, Needs, Provided, compose, needs};
+use video_editor_assistant::{
+    ClipRef, EditOrder, Frames, Needs, Provided, Source, Time, ViewOrder, compose, needs,
+};
 use video_editor_project::{ClipId, Timecode};
 
 use super::{Answer, reply};
 use crate::editor::VideoEditor;
 
-type Gathered = (Result<Provided, String>, Change, Answer);
+type Gathered = (Result<Provided, String>, EditOrder, Answer);
 
 struct Hearings {
     analyses: Arc<Analyses>,
@@ -21,7 +23,7 @@ struct Hearings {
 }
 
 impl VideoEditor {
-    pub(super) fn change(&mut self, change: Change, answer: Answer) {
+    pub(super) fn change(&mut self, change: EditOrder, answer: Answer) {
         if let Err(refusal) = self.ready() {
             return reply(answer, Err(refusal));
         }
@@ -41,7 +43,7 @@ impl VideoEditor {
             async move { (gather(needs.paths, hearings).await, change, answer) },
             |editor: &mut VideoEditor, (gathered, change, answer): Gathered| match gathered {
                 Ok(provided) => editor.land(&change, &provided, answer),
-                Err(refusal) => reply(answer, Err(format!("Nothing was changed: {refusal}"))),
+                Err(refusal) => reply(answer, Err(format!("Nothing was changed.\n{refusal}"))),
             },
         );
     }
@@ -51,17 +53,20 @@ impl VideoEditor {
         let rate = project.rate();
         let mut heard = Vec::with_capacity(clips.len());
         for clip in clips {
+            let ClipRef::Id(id) = clip else {
+                continue;
+            };
             let (_, found) = project
-                .locate(ClipId::from_number(clip.0))
-                .ok_or_else(|| format!("there is no clip c{}", clip.0))?;
+                .locate(ClipId::from_number(*id))
+                .ok_or_else(|| format!("there is no clip {clip}"))?;
             let media = found
                 .media()
                 .and_then(|media| project.media(media))
-                .ok_or_else(|| format!("c{} is no footage", clip.0))?;
+                .ok_or_else(|| format!("{clip} is no footage"))?;
             let first = found.source_in();
             let past = found.source_at(found.end() - 1) + 1;
             heard.push((
-                *clip,
+                clip.clone(),
                 media.path().to_path_buf(),
                 rate.start_of(first)..rate.start_of(past),
             ));
@@ -72,18 +77,25 @@ impl VideoEditor {
         })
     }
 
-    fn land(&mut self, change: &Change, provided: &Provided, answer: Answer) {
+    fn land(&mut self, change: &EditOrder, provided: &Provided, answer: Answer) {
         if let Err(refusal) = self.ready() {
             return reply(answer, Err(refusal));
         }
+        let answer = self.catching_up(answer);
         let composed = match compose(self.project(), self.transport.frame(), change, provided) {
             Ok(composed) => composed,
-            Err(refusal) => return reply(answer, Err(format!("Nothing was changed: {refusal}"))),
+            Err(refusal) => return reply(answer, Err(format!("Nothing was changed.\n{refusal}"))),
         };
+        let rate = self.project().rate();
+        let frame = self.transport.frame();
         let changed = self.document.commit(composed.project, &change.name);
         if changed {
+            self.note_seen();
             self.adopt_selection(&composed.selected);
             self.changed();
+            if self.project().rate() != rate {
+                self.follow_rate(rate, frame);
+            }
             if let Some(frame) = composed.frame {
                 self.place_playhead(frame);
             }
@@ -102,7 +114,21 @@ impl VideoEditor {
             Timecode::from_frame(project.end(), project.rate()),
             project.end()
         ));
-        reply(answer, Ok(Reply::new(text)));
+        let Some(view) = change.view.as_ref().filter(|_| !project.is_empty()) else {
+            return reply(answer, Ok(Reply::new(text)));
+        };
+        let frames = view.frames.clone().unwrap_or_else(|| {
+            Frames::At(composed.changed.iter().copied().map(Time::Frame).collect())
+        });
+        self.show_landed(
+            &ViewOrder {
+                source: Source::Program,
+                frames,
+                width: view.width,
+            },
+            text,
+            answer,
+        );
     }
 }
 

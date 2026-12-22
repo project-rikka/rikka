@@ -11,7 +11,8 @@ use animator_wardrobe::{ShownKey, Slot};
 use rikka_app::prelude::*;
 use rikka_model::glam::Mat4;
 use rikka_model::mmd::VmdCurve;
-use rikka_model::{MaterialId, NodeId};
+use rikka_model::{MaterialId, Model, NodeId};
+use rikka_renderer::Uploads;
 use rustc_hash::FxHashMap;
 
 use super::Animator;
@@ -24,67 +25,88 @@ pub(crate) struct Garments {
     groups: FxHashMap<PropId, u64>,
 }
 
-struct Taken {
+pub(super) struct Taken {
     prop: Prop,
     prepared: rikka_model_gpu::Prepared,
     frame: Mat4,
     bone: Option<NodeId>,
 }
 
-#[derive(Clone)]
-struct Order {
-    figure: FigureId,
-    materials: Vec<String>,
-    slot: Slot,
-    how: TakeOff,
-    origin: Origin,
-    at: u32,
+#[derive(Clone, Debug)]
+pub(super) struct Order {
+    pub(super) figure: FigureId,
+    pub(super) materials: Vec<String>,
+    pub(super) slot: Slot,
+    pub(super) origin: Origin,
+    pub(super) at: u32,
+}
+
+pub(super) struct Taking {
+    order: Order,
+    model: Arc<Model>,
+    garment: Garment,
+    uploads: Option<Uploads>,
+}
+
+impl Taking {
+    pub(super) fn run(self) -> Result<(Order, Taken), ReadError> {
+        let extraction = extract_named(&self.model, &self.garment.materials)?;
+        let LoadedProp { prop, prepared } = Prop::garment(
+            String::new(),
+            self.garment,
+            Dressed {
+                rest: extraction.model.clone(),
+                shown: extraction.model,
+            },
+            self.uploads.as_ref(),
+        );
+        let taken = Taken {
+            prop,
+            prepared,
+            frame: extraction.frame,
+            bone: extraction.bone,
+        };
+        Ok((self.order, taken))
+    }
+}
+
+pub(super) fn drape_for(how: TakeOff, slot: Slot) -> Drape {
+    match how {
+        TakeOff::HangOn(_) => Drape::Hang(Grip::for_slot(slot)),
+        TakeOff::LayOn(_) | TakeOff::LayOnFloor => Drape::Lay,
+        TakeOff::Drop => Drape::Drop,
+    }
 }
 
 impl Animator {
-    fn begin_take_off(&mut self, order: Order) {
-        let Some(figure) = self.cast.figure(order.figure) else {
-            return;
-        };
-        let Some(file) = figure.cloth.model_file().cloned() else {
-            return;
-        };
-        let model = Arc::clone(&figure.model);
-        let drape = match order.how {
-            TakeOff::HangOn(_) => Drape::Hang(Grip::for_slot(order.slot)),
-            TakeOff::LayOn(_) | TakeOff::LayOnFloor => Drape::Lay,
-            TakeOff::Drop => Drape::Drop,
-        };
-        let garment = Garment {
-            model: file,
-            materials: order.materials.clone(),
-            drape,
-            origin: order.origin,
-            hang: None,
-            shape: None,
-        };
-        let uploads = self.stage.lock().uploads();
-        spawn_blocking(
-            move || -> Result<Taken, ReadError> {
-                let taken = extract_named(&model, &garment.materials)?;
-                let LoadedProp { prop, prepared } = Prop::garment(
-                    String::new(),
-                    garment,
-                    Dressed {
-                        rest: taken.model.clone(),
-                        shown: taken.model,
-                    },
-                    uploads.as_ref(),
-                );
-                Ok(Taken {
-                    prop,
-                    prepared,
-                    frame: taken.frame,
-                    bone: taken.bone,
-                })
+    pub(super) fn taking(&self, order: Order, drape: Drape) -> Option<Taking> {
+        let figure = self.cast.figure(order.figure)?;
+        Some(Taking {
+            model: Arc::clone(&figure.model),
+            garment: Garment {
+                model: figure.cloth.model_file()?.clone(),
+                materials: order.materials.clone(),
+                drape,
+                origin: order.origin,
+                hang: None,
+                shape: None,
             },
-            move |animator: &mut Animator, taken| match taken {
-                Ok(taken) => animator.arrive_garment(order.clone(), taken),
+            uploads: self.stage.lock().uploads(),
+            order,
+        })
+    }
+
+    fn begin_take_off(&mut self, order: Order, how: TakeOff) {
+        let drape = drape_for(how, order.slot);
+        let Some(taking) = self.taking(order, drape) else {
+            return;
+        };
+        spawn_blocking(
+            move || taking.run(),
+            move |animator: &mut Animator, taken: Result<(Order, Taken), ReadError>| match taken {
+                Ok((order, taken)) => {
+                    animator.arrive_garment(order, how, taken, None);
+                }
                 Err(error) => {
                     animator.notice = Some(Label::from(animator_ui::error_chain(&error)));
                 }
@@ -92,10 +114,14 @@ impl Animator {
         );
     }
 
-    fn arrive_garment(&mut self, order: Order, taken: Taken) {
-        let Some(figure) = self.cast.figure(order.figure) else {
-            return;
-        };
+    pub(super) fn arrive_garment(
+        &mut self,
+        order: Order,
+        how: TakeOff,
+        taken: Taken,
+        name: Option<String>,
+    ) -> Option<String> {
+        let figure = self.cast.figure(order.figure)?;
         let figure_name = figure.name.clone();
         let materials: Vec<MaterialId> = figure
             .wardrobe
@@ -107,11 +133,10 @@ impl Animator {
             frame,
             bone,
         } = taken;
-        prop.name = self.cast.unique_item_name(&wording::garment_name(
-            &figure_name,
-            order.slot,
-            order.origin,
-        ));
+        prop.name = self.cast.unique_item_name(
+            &name.unwrap_or_else(|| wording::garment_name(&figure_name, order.slot, order.origin)),
+        );
+        let item = prop.name.clone();
         let taking = order.origin == Origin::TakenOff;
         if taking && order.at > 0 {
             for (frame, value) in [(0, 0.0), (order.at, 1.0)] {
@@ -133,14 +158,13 @@ impl Animator {
                     .collect();
                 animator.lay(Subject::Figure(order.figure), keys);
             }
-            prop.motion.anchor = match order.how {
+            prop.motion.anchor = match how {
                 TakeOff::HangOn(item) | TakeOff::LayOn(item) => animator
                     .cast
                     .item(item)
                     .map(|track| Holder::item(track.prop.name.clone(), None)),
                 TakeOff::LayOnFloor | TakeOff::Drop => None,
             };
-            let item = prop.name.clone();
             animator.replace(Subject::Item(id), Some(SubjectMotion::Prop(Arc::new(prop))));
             animator.copy_slots(&figure_name, &item, &materials);
             group = animator.undo_group;
@@ -148,7 +172,7 @@ impl Animator {
         if let Some(group) = group {
             self.garments.groups.insert(id, group);
         }
-        let start = match order.how {
+        let start = match how {
             TakeOff::HangOn(_) => Start::Hang,
             TakeOff::LayOn(on) => Start::Lay {
                 on: Some(on),
@@ -166,6 +190,7 @@ impl Animator {
         };
         self.stage.lock().settle(SettleOrder { item: id, start });
         self.refresh();
+        Some(item)
     }
 
     fn copy_slots(&mut self, figure: &str, item: &str, materials: &[MaterialId]) {
@@ -214,7 +239,7 @@ impl Animator {
         let local = settled.parent.inverse() * settled.world;
         let garment = garment.settled(settled.shape);
         let group = self.garments.groups.remove(&id);
-        self.in_garment_group(group, |animator| {
+        self.in_group(group, |animator| {
             animator.update::<Prop>(Subject::Item(id), |prop| {
                 *prop = prop.settled(garment, shown);
                 prop.motion.levels = PropLevels {
@@ -223,17 +248,6 @@ impl Animator {
                 };
             });
         });
-    }
-
-    fn in_garment_group(&mut self, group: Option<u64>, work: impl FnOnce(&mut Self)) {
-        match group.filter(|_| self.undo_group.is_none()) {
-            Some(group) => {
-                self.undo_group = Some(group);
-                work(self);
-                self.undo_group = None;
-            }
-            None => self.in_undo_group(work),
-        }
     }
 
     fn regarment(
@@ -305,14 +319,16 @@ impl GarmentEditing for Animator {
         if self.transport.is_playing() {
             self.transport.pause();
         }
-        self.begin_take_off(Order {
-            figure,
-            materials: materials.to_vec(),
-            slot,
+        self.begin_take_off(
+            Order {
+                figure,
+                materials: materials.to_vec(),
+                slot,
+                origin,
+                at: self.transport.frame(),
+            },
             how,
-            origin,
-            at: self.transport.frame(),
-        });
+        );
     }
 
     fn settle_garment(&mut self, item: PropId) {

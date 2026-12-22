@@ -181,6 +181,7 @@ fn operations() -> Vec<Operation> {
         .replacing()
         .mirrored()
         .into(),
+        Reposition::new([[0.8, 0.2, 3.0], [-0.2, 0.8, 4.0], [0.0, 0.0, 1.0]]).into(),
         FractalNoise::new(6.0)
             .detail(3)
             .seed(7)

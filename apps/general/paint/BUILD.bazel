@@ -1,23 +1,9 @@
 load("//bazel/windows:defs.bzl", "rikka_application")
 
-exports_files(
-    [
-        "prompts/system.md",
-        "prompts/tools/adjust.md",
-        "prompts/tools/document.md",
-        "prompts/tools/draw.md",
-        "prompts/tools/history.md",
-        "prompts/tools/layers.md",
-        "prompts/tools/measure.md",
-        "prompts/tools/new.md",
-        "prompts/tools/objects.md",
-        "prompts/tools/open.md",
-        "prompts/tools/save.md",
-        "prompts/tools/select.md",
-        "prompts/tools/transform.md",
-        "prompts/tools/view.md",
-    ],
-    visibility = ["//visibility:public"],
+filegroup(
+    name = "prompts",
+    srcs = glob(["prompts/**/*.md"]),
+    visibility = ["//apps/general/paint:__subpackages__"],
 )
 
 rikka_application(
@@ -28,6 +14,7 @@ rikka_application(
         "//apps/general/paint/crates/paint-document",
         "//crates/ai/rikka-assist",
         "//crates/ai/rikka-assist-connect",
+        "//crates/ai/rikka-assist-fonts",
         "//crates/ai/rikka-tool",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",
@@ -51,7 +38,6 @@ rikka_application(
         "//crates/ui/rikka-figure-editing",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
-        "@crates//:tokio",
         "@crates//:tracing",
     ],
 )

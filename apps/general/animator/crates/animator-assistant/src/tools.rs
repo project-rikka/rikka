@@ -1,453 +1,143 @@
 use std::sync::Arc;
 
-use animator_cloth::PhysicsMode;
-use animator_motion::GazeMode;
-use rikka_assist::{Prepared, Result};
-use rikka_prompt::{Facts, Prompt};
-use rikka_tool::Function;
-use rikka_tool::{Schema, ToolBuilder, Value};
-use serde_json::json;
+use rikka_assist::{Params, Prepared, Result};
+use rikka_assist_steps::kind::{choice, flag, integer, integers, number, text};
+use rikka_assist_steps::{Parsed, schema as steps_schema};
+use rikka_tool::{Function, Schema, Value};
 
-use crate::parse::{self, ACTIONS, EXPORT_FORMATS, FILMS, Parsed};
+use crate::parse::{EXPORT_FORMATS, FILMS};
+use crate::queries::{self, ACTIONS, ASPECTS, PROJECTIONS, ROLES, SHELVES, TARGETS};
 use crate::request::ToolRequest;
+use crate::steps::{STEPS, placement};
 use crate::tool::Tool;
 use crate::tool_error::ToolError;
 use crate::tool_host::ToolHost;
-use crate::{cloth, look, sound, wind};
+use crate::{edit, look};
 
-type RequestParser = Arc<dyn Fn(Value) -> Parsed<ToolRequest> + Send + Sync>;
+type Reading = fn(Value) -> Parsed<ToolRequest>;
 
-struct ParamDocs<'a> {
-    prompt: &'a Prompt,
-    facts: &'a Facts,
-}
-
-impl ParamDocs<'_> {
-    fn description(&self, name: &str) -> Result<String> {
-        Ok(self.prompt.param(name, self.facts)?)
-    }
-
-    fn string(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::string().describe(self.description(name)?))
-    }
-
-    fn integer(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::integer().describe(self.description(name)?))
-    }
-
-    fn number(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::number().describe(self.description(name)?))
-    }
-
-    fn any(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::any().describe(self.description(name)?))
-    }
-
-    fn boolean(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::boolean().describe(self.description(name)?))
-    }
-
-    fn point(&self, name: &str) -> Result<Schema> {
-        Ok(point().describe(self.description(name)?))
-    }
-
-    fn strings(&self, name: &str) -> Result<Schema> {
-        Ok(Schema::array(Schema::string()).describe(self.description(name)?))
-    }
-
-    fn map(&self, name: &str, of: Schema) -> Result<Schema> {
-        Ok(Schema::raw(json!({
-            "type": "object",
-            "additionalProperties": of.into_value(),
-            "description": self.description(name)?,
-        })))
-    }
-
-    fn curve(&self, name: &str) -> Result<Schema> {
-        Ok(
-            Schema::any_of([Schema::string(), Schema::array(Schema::integer())])
-                .describe(self.description(name)?),
-        )
-    }
-
-    fn placement(&self, keyed: bool) -> Result<Schema> {
-        let mut placed = Schema::object();
-        if keyed {
-            placed = placed.param("frame", self.integer("frame")?);
-        }
-        placed = placed
-            .param("target", self.point("target")?)
-            .optional("eye", self.point("eye")?)
-            .optional("yaw", self.number("yaw")?)
-            .optional("elevation", self.number("elevation")?)
-            .optional("distance", self.number("distance")?)
-            .optional("roll", self.number("roll")?)
-            .optional("fov", self.number("fov")?);
-        if keyed {
-            placed = placed.optional("curve", self.curve("curve")?);
-        }
-        Ok(placed)
+fn reading(tool: Tool) -> Reading {
+    match tool {
+        Tool::Scene => queries::scene,
+        Tool::Inspect => queries::inspect,
+        Tool::Look => |input| look::look(input).map_err(|error| error.to_string()),
+        Tool::Nodes => |input| look::nodes(input).map_err(|error| error.to_string()),
+        Tool::Library => queries::library,
+        Tool::Render => queries::render,
+        Tool::Edit => edit::edit,
+        Tool::Timeline => queries::timeline,
+        Tool::History => queries::history,
+        Tool::Import => queries::import,
+        Tool::RemoveFigure => queries::remove_figure,
+        Tool::New => queries::new,
+        Tool::Open => queries::open,
+        Tool::Save => queries::save,
+        Tool::Export => queries::export,
     }
 }
 
-fn point() -> Schema {
-    Schema::array(Schema::number())
+pub fn request(tool: &str, input: Value) -> std::result::Result<ToolRequest, String> {
+    let known = rikka_assist::tool_named("Animator", &Tool::ALL, Tool::stem, tool)?;
+    reading(known)(input)
 }
 
 pub(crate) fn declarations(prepared: &Prepared) -> Result<Vec<rikka_tool::Tool>> {
-    let facts = prepared.facts();
-    let camera = ParamDocs {
-        prompt: prepared.tool(Tool::Camera as usize),
-        facts,
-    };
-    prepared.declarations(&Tool::ALL, |tool, prompt, declared| {
-        schema(tool, declared, &ParamDocs { prompt, facts }, &camera)
-    })
+    prepared.declare(&Tool::ALL, params)
 }
 
 pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
-    let render = prepared.tool(Tool::Render as usize);
-    let most_frames = usize::try_from(render.limit("most_frames")?).unwrap_or(usize::MAX);
-    let widest = u32::try_from(render.limit("widest")?).unwrap_or(u32::MAX);
-    let reading = |tool: Tool| -> RequestParser {
-        match tool {
-            Tool::Scene => Arc::new(parse::scene),
-            Tool::Figure => Arc::new(parse::figure),
-            Tool::Pose => Arc::new(parse::pose),
-            Tool::Look => Arc::new(look::look),
-            Tool::Nodes => Arc::new(look::nodes),
-            Tool::EditGraph => Arc::new(look::edit_graph),
-            Tool::Materials => Arc::new(look::materials),
-            Tool::LookKeys => Arc::new(look::look_keys),
-            Tool::ResetLook => Arc::new(look::look_reset),
-            Tool::Camera => Arc::new(parse::camera),
-            Tool::Keys => Arc::new(parse::keys),
-            Tool::Timeline => Arc::new(parse::timeline),
-            Tool::Render => Arc::new(move |input| parse::render(input, most_frames, widest)),
-            Tool::Cloth => Arc::new(cloth::cloth),
-            Tool::SetCloth => Arc::new(cloth::set_cloth),
-            Tool::Wind => Arc::new(wind::wind),
-            Tool::SetWind => Arc::new(wind::set_wind),
-            Tool::Sound => Arc::new(sound::sound),
-            Tool::SetSound => Arc::new(sound::set_sound),
-            Tool::SaveScene => Arc::new(parse::save_scene),
-            Tool::OpenScene => Arc::new(parse::open_scene),
-            Tool::ExportMotion => Arc::new(parse::export_motion),
-        }
-    };
     Ok(declarations(prepared)?
         .into_iter()
         .zip(Tool::ALL)
         .map(|(declared, tool)| {
-            let parser = reading(tool);
             rikka_assist::function(
                 declared,
-                move |input| parser(input).map_err(ToolError::from),
+                move |input| reading(tool)(input).map_err(ToolError::Arguments),
                 Arc::clone(tool_host),
-                |tool_host, request| tool_host.handle(request),
+                |tool_host, request, progress| tool_host.handle(request, progress),
             )
         })
         .collect())
 }
 
-fn schema(
-    kind: Tool,
-    tool: ToolBuilder,
-    params: &ParamDocs<'_>,
-    placing: &ParamDocs<'_>,
-) -> Result<ToolBuilder> {
-    Ok(match kind {
-        Tool::Scene => tool,
-        Tool::Figure => tool
-            .param("figure", params.string("figure")?)
-            .param("frame", params.integer("frame")?)
-            .optional("frame"),
-        Tool::Pose => {
-            let angles = Schema::raw(json!({
-                "type": "object",
-                "additionalProperties": { "type": "number" },
-            }));
-            let hips = Schema::object()
-                .optional("position", point())
-                .optional("yaw", Schema::number())
-                .optional("pitch", Schema::number())
-                .optional("roll", Schema::number())
-                .describe(params.description("hips")?);
-            let gaze = Schema::object()
-                .optional(
-                    "mode",
-                    Schema::string().enumerate(GazeMode::ALL.map(GazeMode::name)),
-                )
-                .optional("target", point())
-                .optional("weight", Schema::number())
-                .optional("headFollow", Schema::number())
-                .optional(
-                    "eyes",
-                    Schema::raw(json!({
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "array",
-                            "items": { "type": "number" },
-                            "minItems": 2,
-                            "maxItems": 2,
-                        },
-                    })),
-                )
-                .describe(params.description("gaze")?);
-            let key = Schema::object()
-                .param("frame", params.integer("frame")?)
-                .optional("tag", params.string("tag")?)
-                .optional("rest", params.strings("rest")?)
-                .optional("joints", params.map("joints", angles)?)
-                .optional("hips", hips)
-                .optional("hands", params.map("hands", Schema::string())?)
-                .optional("expressions", params.map("expressions", Schema::number())?)
-                .optional("morphs", params.map("morphs", Schema::number())?)
-                .optional("gaze", gaze)
-                .optional("reach", params.map("reach", point())?)
-                .optional("pins", params.map("pins", Schema::boolean())?);
-            tool.param("figure", params.string("figure")?).param(
-                "keys",
-                Schema::array(key).describe(params.description("keys")?),
+fn film() -> Schema {
+    Schema::any_of([choice(FILMS), placement()])
+}
+
+fn view_after() -> Schema {
+    Schema::any_of([
+        flag(),
+        Schema::object()
+            .optional("frames", integers())
+            .optional("camera", film())
+            .optional("width", integer())
+            .closed(),
+    ])
+}
+
+fn files() -> Schema {
+    Schema::array(
+        Schema::object()
+            .param("path", text())
+            .optional("as", choice(ROLES.map(|(name, _)| name)))
+            .optional("onto", text())
+            .optional("member", text())
+            .optional("clip", integer())
+            .closed(),
+    )
+}
+
+fn params(tool: Tool) -> Params {
+    let params = Params::new();
+    match tool {
+        Tool::Scene => params,
+        Tool::Inspect => params
+            .needed("subject", text())
+            .optional(
+                "aspects",
+                Schema::array(choice(ASPECTS.map(|(name, _)| name))),
             )
-        }
-        Tool::Look => tool
-            .param("graph", params.string("graph")?)
-            .param("figure", params.string("figure")?)
-            .optional("graph")
-            .optional("figure"),
-        Tool::Nodes => tool
-            .param(
-                "graph",
-                Schema::string()
-                    .enumerate(["world", "composite", "material"])
-                    .describe(params.description("graph")?),
-            )
-            .param("search", params.string("search")?)
-            .optional("search"),
-        Tool::EditGraph => tool.param("graph", params.string("graph")?).param(
-            "edits",
-            Schema::array(Schema::object().describe(params.description("edit")?))
-                .describe(params.description("edits")?),
-        ),
-        Tool::Materials => {
-            let add = Schema::object()
-                .param("name", params.string("name")?)
-                .optional("preset", params.string("preset")?);
-            let rename = Schema::object()
-                .param("from", params.string("from")?)
-                .param("to", params.string("to")?);
-            let assign = Schema::object()
-                .param("figure", params.string("figure")?)
-                .param("slots", params.any("slots")?)
-                .param("material", params.any("material")?)
-                .optional("unique", params.boolean("unique")?);
-            let value = Schema::object()
-                .param("figure", params.string("figure")?)
-                .param("slot", params.any("slot")?)
-                .param("parameter", params.string("parameter")?)
-                .param("value", params.any("value")?);
-            tool.param(
-                "add",
-                Schema::array(add).describe(params.description("add")?),
-            )
-            .param("remove", params.strings("remove")?)
-            .param(
-                "rename",
-                Schema::array(rename).describe(params.description("rename")?),
-            )
-            .param(
-                "assign",
-                Schema::array(assign).describe(params.description("assign")?),
-            )
-            .param(
-                "values",
-                Schema::array(value).describe(params.description("values")?),
-            )
-            .optional("add")
-            .optional("remove")
-            .optional("rename")
-            .optional("assign")
-            .optional("values")
-        }
-        Tool::LookKeys => {
-            let set = Schema::object()
-                .param("target", params.any("target")?)
-                .param("frame", params.integer("frame")?)
-                .optional("value", params.any("value")?)
-                .optional("curve", params.curve("curve")?);
-            let remove = Schema::object()
-                .param("target", params.any("target")?)
-                .optional("frame", params.integer("frame")?);
-            tool.param(
-                "set",
-                Schema::array(set).describe(params.description("set")?),
-            )
-            .param(
-                "remove",
-                Schema::array(remove).describe(params.description("remove")?),
-            )
-            .optional("set")
-            .optional("remove")
-        }
-        Tool::ResetLook => {
-            let starter = |name: &str| -> Result<Schema> {
-                Ok(Schema::string()
-                    .enumerate(["bare", "cinematic"])
-                    .describe(params.description(name)?))
-            };
-            tool.param("world", starter("world")?)
-                .param("composite", starter("composite")?)
-                .optional("world")
-                .optional("composite")
-        }
-        Tool::Camera => tool.param(
-            "keys",
-            Schema::array(params.placement(true)?).describe(params.description("keys")?),
-        ),
-        Tool::Keys => tool
-            .param("subject", params.string("subject")?)
-            .param(
-                "action",
-                Schema::string()
-                    .enumerate(ACTIONS)
-                    .describe(params.description("action")?),
-            )
-            .param(
-                "lanes",
-                Schema::array(Schema::any()).describe(params.description("lanes")?),
-            )
-            .param("from", params.integer("from")?)
-            .param("to", params.integer("to")?)
-            .param("by", params.integer("by")?)
-            .param("curve", params.curve("curve")?)
-            .param("tag", params.string("tag")?)
-            .optional("lanes")
-            .optional("from")
-            .optional("to")
-            .optional("by")
-            .optional("curve")
-            .optional("tag"),
-        Tool::Timeline => tool
-            .param("frame", params.integer("frame")?)
-            .param("play", params.boolean("play")?)
-            .optional("frame")
-            .optional("play"),
-        Tool::Render => tool
-            .param(
-                "frames",
-                Schema::array(Schema::integer()).describe(params.description("frames")?),
-            )
-            .param(
-                "camera",
-                Schema::any_of([Schema::string().enumerate(FILMS), placing.placement(false)?])
-                    .describe(params.description("camera")?),
-            )
-            .param("width", params.integer("width")?)
-            .optional("frames")
-            .optional("camera")
-            .optional("width"),
-        Tool::Cloth => tool.param("figure", params.string("figure")?),
-        Tool::SetCloth => {
-            let piece = Schema::object()
-                .param("piece", params.string("piece")?)
-                .optional("preset", params.string("preset")?)
-                .optional("enabled", params.boolean("enabled")?)
-                .optional("feel", params.map("feel", Schema::number())?)
-                .optional("reset", params.boolean("reset")?);
-            tool.param("figure", params.string("figure")?)
-                .param(
-                    "physics",
-                    Schema::string()
-                        .enumerate(PhysicsMode::ALL.map(PhysicsMode::id))
-                        .describe(params.description("physics")?),
-                )
-                .param("gravity", params.number("gravity")?)
-                .param("feel", params.map("whole", Schema::number())?)
-                .param(
-                    "pieces",
-                    Schema::array(piece).describe(params.description("pieces")?),
-                )
-                .optional("physics")
-                .optional("gravity")
-                .optional("feel")
-                .optional("pieces")
-        }
-        Tool::Wind => tool
-            .param("frame", params.integer("frame")?)
-            .optional("frame"),
-        Tool::SetWind => {
-            let key = Schema::object()
-                .param("frame", params.integer("frame")?)
-                .param("values", params.map("values", Schema::number())?)
-                .optional("curve", params.curve("curve")?);
-            tool.param("resting", params.map("resting", Schema::number())?)
-                .param(
-                    "keys",
-                    Schema::array(key).describe(params.description("keys")?),
-                )
-                .param("clear", params.strings("clear")?)
-                .optional("resting")
-                .optional("keys")
-                .optional("clear")
-        }
-        Tool::Sound => tool
-            .param("frame", params.integer("frame")?)
-            .optional("frame"),
-        Tool::SetSound => {
-            let edit = Schema::object()
-                .param(
-                    "op",
-                    Schema::string()
-                        .enumerate(sound::OPS)
-                        .describe(params.description("op")?),
-                )
-                .optional("track", params.any("track")?)
-                .optional("clip", params.integer("clip")?)
-                .optional("file", params.string("file")?)
-                .optional("name", params.string("name")?)
-                .optional("at", params.number("at")?)
-                .optional("edge", params.string("edge")?)
-                .optional("length", params.number("length")?)
-                .optional("shape", params.string("shape")?)
-                .optional("gain_db", params.number("gain_db")?)
-                .optional("muted", params.boolean("muted")?)
-                .optional("solo", params.boolean("solo")?)
-                .optional("mode", params.string("mode")?)
-                .optional("source", params.any("source")?)
-                .optional("attenuation", params.any("attenuation")?)
-                .optional("frame", params.integer("frame")?)
-                .optional("values", params.map("values", Schema::number())?)
-                .optional("curve", params.curve("curve")?)
-                .optional("settings", params.strings("settings")?);
-            tool.param(
-                "rendering",
-                Schema::string()
-                    .enumerate(["headphones", "speakers"])
-                    .describe(params.description("rendering")?),
-            )
-            .param(
-                "edits",
-                Schema::array(edit).describe(params.description("edits")?),
-            )
-            .optional("rendering")
-            .optional("edits")
-        }
-        Tool::SaveScene => tool.param("path", params.string("path")?).optional("path"),
-        Tool::OpenScene => tool
-            .param("path", params.string("path")?)
-            .param("discard", params.boolean("discard")?)
-            .optional("discard"),
-        Tool::ExportMotion => tool
-            .param("subject", params.string("subject")?)
-            .param(
-                "format",
-                Schema::string()
-                    .enumerate(EXPORT_FORMATS)
-                    .describe(params.description("format")?),
-            )
-            .param("path", params.string("path")?)
-            .param("meshes", params.boolean("meshes")?)
-            .optional("meshes"),
-    })
+            .optional("frame", integer()),
+        Tool::Look => params.optional("graph", text()).optional("figure", text()),
+        Tool::Nodes => params
+            .needed("graph", choice(["world", "composite", "material"]))
+            .optional("search", text()),
+        Tool::Library => params
+            .optional("shelf", choice(SHELVES.map(|(name, _)| name)))
+            .optional("search", text()),
+        Tool::Render => params
+            .optional("frames", integers())
+            .optional("camera", film())
+            .optional("width", integer()),
+        Tool::Edit => params
+            .needed("name", text())
+            .needed("steps", steps_schema(STEPS))
+            .optional("view", view_after()),
+        Tool::Timeline => params
+            .optional("frame", integer())
+            .optional("play", flag())
+            .optional("subject", text()),
+        Tool::History => params
+            .needed("action", choice(ACTIONS))
+            .optional("steps", integer()),
+        Tool::Import => params.needed("files", files()),
+        Tool::RemoveFigure => params.needed("figure", text()),
+        Tool::New => params.optional("discard", flag()),
+        Tool::Open => params.needed("path", text()).optional("discard", flag()),
+        Tool::Save => params.optional("path", text()),
+        Tool::Export => params
+            .needed("target", choice(TARGETS))
+            .needed("path", text())
+            .optional("from", integer())
+            .optional("to", integer())
+            .optional("fps", number())
+            .optional("quality", integer())
+            .optional("projection", choice(PROJECTIONS))
+            .optional("sound", flag())
+            .optional("frame", integer())
+            .optional("camera", film())
+            .optional("subject", text())
+            .optional("format", choice(EXPORT_FORMATS))
+            .optional("meshes", flag()),
+    }
 }

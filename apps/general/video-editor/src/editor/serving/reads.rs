@@ -8,8 +8,8 @@ use rikka_tool::{Image, Media as Shown, Reply};
 use tokio::sync::oneshot;
 use video_editor_analysis::{Analyses, Hearing, Shots};
 use video_editor_assistant::{
-    Clock, ListenOrder, MediaRef, ProjectOrder, ProjectView, ShotsOrder, Source, describe_clip,
-    describe_hearing, describe_media, describe_project, describe_shots,
+    ClipRef, Clock, ListenOrder, MediaRef, ProjectOrder, ProjectView, ShotsOrder, Source,
+    describe_clip, describe_hearing, describe_media, describe_project, describe_shots,
 };
 use video_editor_project::{ClipId, Media, Rate};
 
@@ -29,10 +29,12 @@ impl VideoEditor {
     pub(super) fn describe(&self, order: &ProjectOrder) -> ServeResult {
         let project = self.project();
         let playhead = self.transport.frame();
-        if let Some(clip) = order.clip {
-            return describe_clip(project, playhead, ClipId::from_number(clip.0))
+        if let Some(clip) = &order.clip {
+            return self
+                .clip_called(clip)
+                .and_then(|id| describe_clip(project, playhead, id))
                 .map(Reply::new)
-                .ok_or_else(|| format!("there is no clip c{}; read the project again", clip.0));
+                .ok_or_else(|| format!("there is no clip {clip}; read the project again"));
         }
         let span = order
             .span
@@ -48,6 +50,16 @@ impl VideoEditor {
             offline: self.offline(),
         };
         Ok(Reply::new(describe_project(&view, span)))
+    }
+
+    pub(super) fn clip_called(&self, clip: &ClipRef) -> Option<ClipId> {
+        match clip {
+            ClipRef::Id(id) => {
+                let id = ClipId::from_number(*id);
+                self.project().locate(id).map(|_| id)
+            }
+            ClipRef::Label(_) => None,
+        }
     }
 
     pub(super) fn resolve(&self, media: &MediaRef) -> Result<Resolved, String> {

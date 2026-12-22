@@ -1,60 +1,53 @@
+use std::ops::RangeInclusive;
+
+use rikka_assist_steps::{Fields, Parsed, color, point};
 use rikka_effects::Kind;
 use serde_json::Value as Json;
-use video_editor_project::{Placing, Streams};
+use video_editor_project::{Placing, Rate, Streams};
 
-use super::fields::{Fields, color, point};
-use super::tables::Ops;
+use super::fields::EditorFields;
 use crate::order::{
-    AnimateStep, BandLook, CameraLook, Caption, Ducking, EditStep, EffectStep, Excerpt,
-    FootageLook, ItemStep, KeyOrder, KeyValue, MarkerLook, MarkerStep, Place, PresetChoice,
-    RegionLook, Retune, ShadowLook, ShapeLook, Shift, SoundStep, Step, Stroke, TextLook, Timing,
-    TransitionStep, TransitionTuning, Way,
+    AnimateStep, BandLook, CameraLook, Caption, Change, ClipRef, Ducking, EditStep, EffectStep,
+    Excerpt, FootageLook, ItemStep, KeyOrder, KeyValue, MarkerLook, MarkerStep, Place,
+    PresetChoice, RegionLook, Retune, ShadowLook, ShapeLook, Shift, SoundStep, Step, Stroke,
+    TextLook, Timing, TransitionStep, TransitionTuning, Way,
 };
-use crate::time::{Length, Parsed, Span, Time};
+use crate::steps::STEPS;
+use crate::subtitles;
+use crate::time::{Length, Span, Time};
 use crate::vocabulary::{
-    ALIGNMENTS, ALIGNS, ANIMATIONS, DIRECTIONS, EASINGS, EDGES, FADE_SHAPES, INTERPOLATIONS, LOOPS,
-    MARKER_COLORS, PLACINGS, SHAPES, STREAMS, TRANSITIONS,
+    ALIGNMENTS, ALIGNS, ANIMATIONS, ATTRIBUTES, DIRECTIONS, EASINGS, EDGES, FADE_SHAPES,
+    INTERPOLATIONS, KEY_FITS, LOOPS, MARKER_COLORS, PLACINGS, SHAPES, STREAMS, TRANSITIONS,
 };
 
+const SIDES: RangeInclusive<u32> = 16..=8192;
 const DEFAULT_DUCK: f32 = -12.0;
 const DEFAULT_LUFS: f32 = -14.0;
 const DEFAULT_RAMP: f64 = 0.3;
 
-pub(crate) type StepParser = fn(&str, &mut Fields) -> Parsed<Step>;
+/// The changes one step asks for.
+pub(super) fn step(fields: &mut Fields) -> Parsed<Step> {
+    let op = STEPS
+        .iter()
+        .map(rikka_assist_steps::Op::name)
+        .find(|op| *op == fields.what())
+        .unwrap_or_default();
+    let (family, kind) = op.split_once('.').unwrap_or((op, ""));
+    let changes = match family {
+        "clip" | "media" => vec![Change::Edit(edit(kind, fields)?)],
+        "timeline" => vec![timeline(kind, fields)?],
+        "item" => items(kind, fields)?,
+        "effect" => vec![Change::Effect(effect(kind, fields)?)],
+        "animate" => animate(kind, fields)?,
+        "transition" => transition(kind, fields)?,
+        "sound" => vec![Change::Sound(sound(kind, fields)?)],
+        _ => vec![Change::Marker(marker(kind, fields)?)],
+    };
+    Ok(Step { op, changes })
+}
 
-pub(crate) fn step(
-    index: usize,
-    value: Json,
-    ops: &'static Ops,
-    parse: StepParser,
-) -> Parsed<Step> {
-    let number = index + 1;
-    let op = value
-        .get("op")
-        .and_then(Json::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            format!(
-                "step {number} needs `op`: {}",
-                rikka_prompt::listed(super::tables::names(ops))
-            )
-        })?;
-    let known = super::tables::known(ops, &op).ok_or_else(|| {
-        format!(
-            "step {number}: \"{op}\" is no op here; use {}",
-            rikka_prompt::listed(super::tables::names(ops))
-        )
-    })?;
-    let mut value = value;
-    if let Json::Object(map) = &mut value {
-        map.remove("op");
-    }
-    let what = format!("`{op}`");
-    let within = |reason: String| format!("step {number} ({op}): {reason}");
-    let mut fields = Fields::of(value, known, &what).map_err(within)?;
-    let step = parse(&op, &mut fields).map_err(within)?;
-    fields.finish().map_err(within)?;
-    Ok(step)
+fn each(clips: Vec<ClipRef>, change: impl Fn(ClipRef) -> Change) -> Vec<Change> {
+    clips.into_iter().map(change).collect()
 }
 
 fn shift(fields: &mut Fields) -> Parsed<Option<Shift>> {
@@ -70,8 +63,8 @@ fn needed_shift(fields: &mut Fields) -> Parsed<Shift> {
     shift(fields)?.ok_or_else(|| "give `by` or `to`".to_owned())
 }
 
-pub(crate) fn edit(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn edit(kind: &str, fields: &mut Fields) -> Parsed<EditStep> {
+    Ok(match kind {
         "lay" => EditStep::Lay {
             excerpts: fields
                 .array("excerpts")?
@@ -86,24 +79,23 @@ pub(crate) fn edit(op: &str, fields: &mut Fields) -> Parsed<Step> {
             at: fields.time("at")?.unwrap_or(Time::End),
             layer: fields.layer("layer")?.unwrap_or(0),
             placing: fields
-                .choice("placing", &PLACINGS)?
+                .pick("placing", &PLACINGS)?
                 .unwrap_or(Placing::Overwrite),
         },
         "move" => EditStep::Move {
             targets: fields.targets()?,
             shift: shift(fields)?,
-            layers: i32::try_from(fields.integer("layers")?.unwrap_or(0))
-                .map_err(|_| "`layers` is far beyond any layer".to_owned())?,
+            layers: layers(fields)?,
         },
         "trim" => EditStep::Trim {
             targets: fields.targets()?,
-            edge: fields.needed_choice("edge", &EDGES)?,
+            edge: fields.needed_pick("edge", &EDGES)?,
             shift: needed_shift(fields)?,
             ripple: fields.flag("ripple")?.unwrap_or(false),
         },
         "roll" => EditStep::Roll {
             targets: fields.targets()?,
-            edge: fields.needed_choice("edge", &EDGES)?,
+            edge: fields.needed_pick("edge", &EDGES)?,
             shift: needed_shift(fields)?,
         },
         "slip" => EditStep::Slip {
@@ -125,43 +117,106 @@ pub(crate) fn edit(op: &str, fields: &mut Fields) -> Parsed<Step> {
             targets: fields.targets()?,
             ripple: fields.flag("ripple")?.unwrap_or(false),
         },
-        "extract" => EditStep::Extract {
-            spans: fields
-                .array("spans")?
-                .ok_or("give `spans`")?
-                .into_iter()
-                .map(span)
-                .collect::<Parsed<Vec<_>>>()?,
-        },
         "speed" => EditStep::Speed {
             targets: fields.targets()?,
             percent: fields.needed_number("percent")?,
         },
         "detach" => EditStep::Detach {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
         },
         "link" => EditStep::Link {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
         },
         "unlink" => EditStep::Unlink {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
         },
-        _ => EditStep::Layer {
-            layer: fields.layer("layer")?.ok_or("give `layer`")?,
+        "copy" => EditStep::Copy {
+            clips: fields.needed_clips()?,
+            at: fields.needed_read("at", Time::parse)?,
+            layers: layers(fields)?,
+            label: fields.name("as")?,
+        },
+        "paste" => EditStep::Paste {
+            from: fields.needed_clip("from")?,
+            clips: fields.needed_clips()?,
+            attributes: fields.read("attributes", |value| {
+                value
+                    .as_array()
+                    .ok_or_else(|| format!("takes a list, not {value}"))?
+                    .iter()
+                    .map(|name| ATTRIBUTES.find(name.as_str().unwrap_or_default()))
+                    .collect()
+            })?,
+            keys: fields.pick("keys", &KEY_FITS)?.unwrap_or_default(),
+        },
+        _ => EditStep::Replace {
+            media: fields.media("media")?,
+            with: fields.media("with")?,
+        },
+    })
+}
+
+fn layers(fields: &mut Fields) -> Parsed<i32> {
+    i32::try_from(fields.integer("layers")?.unwrap_or(0))
+        .map_err(|_| "`layers` is far beyond any layer".to_owned())
+}
+
+fn timeline(kind: &str, fields: &mut Fields) -> Parsed<Change> {
+    let at = fields.time("at")?.unwrap_or(Time::Playhead);
+    Ok(match kind {
+        "extract" => Change::Edit(EditStep::Extract {
+            spans: fields
+                .array("spans")?
+                .unwrap_or_default()
+                .into_iter()
+                .map(span)
+                .collect::<Parsed<Vec<_>>>()?,
+        }),
+        "format" => Change::Edit(EditStep::Format {
+            width: fields.count_in("width", SIDES)?,
+            height: fields.count_in("height", SIDES)?,
+            rate: fields.read("fps", rate)?,
+        }),
+        "layer" => Change::Edit(EditStep::Layer {
+            layer: fields.layer("layer")?.unwrap_or_default(),
             shown: fields.flag("shown")?,
             locked: fields.flag("locked")?,
-        },
-    };
-    Ok(Step::Edit(step))
+        }),
+        "mark_in" => Change::Marker(MarkerStep::MarkIn(at)),
+        "mark_out" => Change::Marker(MarkerStep::MarkOut(at)),
+        _ => Change::Marker(MarkerStep::ClearMarks),
+    })
+}
+
+fn rate(value: &Json) -> Parsed<Rate> {
+    let fps = value.as_f64().unwrap_or_default();
+    Rate::COMMON
+        .into_iter()
+        .find(|rate| (rate.per_second() - fps).abs() < 0.01)
+        .ok_or_else(|| {
+            format!(
+                "{value} is no common rate; use {}",
+                Rate::COMMON
+                    .iter()
+                    .map(|rate| rikka_prompt::number(rate.per_second()))
+                    .collect::<Vec<String>>()
+                    .join(", ")
+            )
+        })
 }
 
 fn excerpt(value: Json) -> Parsed<Excerpt> {
-    let mut fields = Fields::of(value, &["media", "from", "to", "streams"], "an excerpt")?;
+    let mut fields = Fields::of(
+        value,
+        &["media", "from", "to", "streams", "as"],
+        "an excerpt",
+    )?;
     let excerpt = Excerpt {
         media: fields.media("media")?,
         from: fields.time("from")?.unwrap_or(Time::Start),
         to: fields.time("to")?.unwrap_or(Time::End),
-        streams: fields.choice("streams", &STREAMS)?.unwrap_or(Streams::Both),
+        streams: fields.pick("streams", &STREAMS)?.unwrap_or(Streams::Both),
+        label: fields.name("as")?,
     };
     fields.finish()?;
     Ok(excerpt)
@@ -170,8 +225,8 @@ fn excerpt(value: Json) -> Parsed<Excerpt> {
 fn span(value: Json) -> Parsed<Span> {
     let mut fields = Fields::of(value, &["from", "to"], "a span")?;
     let span = Span {
-        from: fields.needed_time("from")?,
-        to: fields.needed_time("to")?,
+        from: fields.needed_read("from", Time::parse)?,
+        to: fields.needed_read("to", Time::parse)?,
     };
     fields.finish()?;
     Ok(span)
@@ -183,6 +238,7 @@ fn timing(fields: &mut Fields) -> Parsed<Timing> {
         until: fields.time("until")?,
         length: fields.length("length")?,
         layer: fields.layer("layer")?,
+        label: fields.name("as")?,
     };
     match (&timing.until, &timing.length) {
         (Some(_), Some(_)) => Err("give `until` or `length`, not both".to_owned()),
@@ -225,7 +281,7 @@ fn stroke(value: Json) -> Parsed<Stroke> {
 fn text_look(fields: &mut Fields) -> Parsed<TextLook> {
     Ok(TextLook {
         text: fields.text("text")?,
-        font: fields.text("font")?,
+        font: fields.name("font")?,
         size: fields.number("size")?,
         weight: fields
             .whole("weight")?
@@ -235,36 +291,30 @@ fn text_look(fields: &mut Fields) -> Parsed<TextLook> {
             .transpose()?,
         italic: fields.flag("italic")?,
         color: fields.color("color")?,
-        align: fields.choice("align", &ALIGNS)?,
-        wrap: match fields.take_raw("wrap") {
-            None => None,
-            Some(Json::Null) => Some(None),
-            Some(Json::Number(width)) => Some(Some(
-                width
-                    .as_u64()
-                    .and_then(|width| u32::try_from(width).ok())
-                    .filter(|width| *width > 0)
-                    .ok_or_else(|| format!("`wrap` takes a width in px or null, not {width}"))?,
-            )),
-            Some(other) => return Err(format!("`wrap` takes a width in px or null, not {other}")),
-        },
+        align: fields.pick("align", &ALIGNS)?,
+        wrap: fields.read("wrap", |value| {
+            value
+                .as_u64()
+                .and_then(|width| u32::try_from(width).ok())
+                .map(|width| (width > 0).then_some(width))
+                .ok_or_else(|| format!("{value} is no width in px, or 0 for none"))
+        })?,
         letter_spacing: fields.number("letter_spacing")?,
         line_spacing: fields.number("line_spacing")?,
         outlines: fields
             .array("outlines")?
             .map(|outlines| outlines.into_iter().map(stroke).collect::<Parsed<Vec<_>>>())
             .transpose()?,
-        shadow: match fields.take_raw("shadow") {
-            None => None,
-            Some(Json::Null) => Some(None),
-            Some(value) => Some(Some(shadow(value)?)),
-        },
-        band: match fields.take_raw("band") {
-            None => None,
-            Some(Json::Null) => Some(None),
-            Some(value) => Some(Some(band(value)?)),
-        },
+        shadow: fields.read("shadow", |value| unless_none(value, shadow))?,
+        band: fields.read("band", |value| unless_none(value, band))?,
     })
+}
+
+fn unless_none<T>(value: &Json, read: fn(Json) -> Parsed<T>) -> Parsed<Option<T>> {
+    match value.as_str() {
+        Some("none") => Ok(None),
+        _ => read(value.clone()).map(Some),
+    }
 }
 
 fn shadow(value: Json) -> Parsed<ShadowLook> {
@@ -292,7 +342,7 @@ fn band(value: Json) -> Parsed<BandLook> {
 fn shape_look(fields: &mut Fields, with_kind: bool) -> Parsed<ShapeLook> {
     Ok(ShapeLook {
         shape: match with_kind {
-            true => fields.choice("shape", &SHAPES)?,
+            true => fields.pick("shape", &SHAPES)?,
             false => None,
         },
         width: fields.number("width")?,
@@ -307,12 +357,7 @@ fn shape_look(fields: &mut Fields, with_kind: bool) -> Parsed<ShapeLook> {
             .map(|points| u32::try_from(points).map_err(|_| "too many points".to_owned()))
             .transpose()?,
         fill: fields.optional_color("fill")?,
-        stroke: match fields.take_raw("stroke") {
-            None => None,
-            Some(Json::Null) => Some(None),
-            Some(Json::String(none)) if none == "none" => Some(None),
-            Some(value) => Some(Some(stroke(value)?)),
-        },
+        stroke: fields.read("stroke", |value| unless_none(value, stroke))?,
     })
 }
 
@@ -362,8 +407,11 @@ fn camera_look(fields: &mut Fields, zoom: bool) -> Parsed<CameraLook> {
     })
 }
 
-pub(crate) fn item(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn items(kind: &str, fields: &mut Fields) -> Parsed<Vec<Change>> {
+    if kind == "set" {
+        return restyled(fields);
+    }
+    let step = match kind {
         "text" => ItemStep::Text {
             timing: timing(fields)?,
             look: text_look(fields)?,
@@ -400,49 +448,61 @@ pub(crate) fn item(op: &str, fields: &mut Fields) -> Parsed<Step> {
             timing: timing(fields)?,
             look: camera_look(fields, true)?,
         },
-        "set" => {
-            let clip = fields.needed_clip("clip")?;
-            let text = text_look(fields)?;
-            let shape = shape_look(fields, true)?;
-            let region = region_look(fields, Some(&shape))?;
-            ItemStep::Set {
-                clip,
-                place: place(fields)?,
-                text,
-                shape,
-                footage: FootageLook {
-                    radius: fields.number("radius")?,
-                    flip_horizontal: fields.flag("flip_horizontal")?,
-                    flip_vertical: fields.flag("flip_vertical")?,
-                },
-                region,
-                camera: camera_look(fields, false)?,
-            }
-        }
         _ => ItemStep::Captions {
-            captions: fields
-                .array("lines")?
-                .ok_or("give `lines`")?
-                .into_iter()
-                .enumerate()
-                .map(|(index, line)| {
-                    caption(line).map_err(|reason| format!("line {}: {reason}", index + 1))
-                })
-                .collect::<Parsed<Vec<_>>>()?,
+            captions: captions(fields)?,
             layer: fields.layer("layer")?,
             look: text_look(fields)?,
             place: place(fields)?,
         },
     };
-    Ok(Step::Item(Box::new(step)))
+    Ok(vec![Change::Item(Box::new(step))])
+}
+
+fn restyled(fields: &mut Fields) -> Parsed<Vec<Change>> {
+    let clips = fields.needed_clips()?;
+    let text = text_look(fields)?;
+    let shape = shape_look(fields, true)?;
+    let region = region_look(fields, Some(&shape))?;
+    let place = place(fields)?;
+    let footage = FootageLook {
+        radius: fields.number("radius")?,
+        flip_horizontal: fields.flag("flip_horizontal")?,
+        flip_vertical: fields.flag("flip_vertical")?,
+    };
+    let camera = camera_look(fields, false)?;
+    Ok(each(clips, |clip| {
+        Change::Item(Box::new(ItemStep::Set {
+            clip,
+            place: place.clone(),
+            text: text.clone(),
+            shape: shape.clone(),
+            footage: footage.clone(),
+            region: region.clone(),
+            camera: camera.clone(),
+        }))
+    }))
+}
+
+fn captions(fields: &mut Fields) -> Parsed<Vec<Caption>> {
+    match (fields.array("lines")?, fields.path("file")?) {
+        (Some(lines), None) => lines
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| {
+                caption(line).map_err(|reason| format!("line {}: {reason}", index + 1))
+            })
+            .collect(),
+        (None, Some(file)) => subtitles::read(&file),
+        _ => Err("give `lines` or a `file`, one of them".to_owned()),
+    }
 }
 
 fn caption(value: Json) -> Parsed<Caption> {
     let mut fields = Fields::of(value, &["text", "from", "to"], "a caption line")?;
     let caption = Caption {
         text: fields.needed_text("text")?,
-        from: fields.needed_time("from")?,
-        to: fields.needed_time("to")?,
+        from: fields.needed_read("from", Time::parse)?,
+        to: fields.needed_read("to", Time::parse)?,
     };
     fields.finish()?;
     Ok(caption)
@@ -456,10 +516,10 @@ fn slot(fields: &mut Fields, name: &str) -> Parsed<usize> {
     }
 }
 
-pub(crate) fn effect(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn effect(kind: &str, fields: &mut Fields) -> Parsed<EffectStep> {
+    Ok(match kind {
         "add" => EffectStep::Add {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
             effect: rikka_assist_effects::named(
                 &fields.needed_text("effect")?,
                 fields.object("params")?.unwrap_or_default(),
@@ -490,40 +550,46 @@ pub(crate) fn effect(op: &str, fields: &mut Fields) -> Parsed<Step> {
             on: fields.flag("on")?.ok_or("give `on`")?,
         },
         _ => EffectStep::Clear {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
         },
-    };
-    Ok(Step::Effect(step))
+    })
 }
 
 fn key(value: Json) -> Parsed<KeyOrder> {
     let mut fields = Fields::of(value, &["at", "value", "ease"], "a key")?;
     let key = KeyOrder {
-        at: fields.needed_time("at")?,
-        value: match fields.take_raw("value") {
-            None | Some(Json::Null) => None,
-            Some(Json::Number(number)) => Some(KeyValue::Number(
-                number
-                    .as_f64()
-                    .filter(|value| value.is_finite())
-                    .ok_or("`value` is no finite number")? as f32,
+        at: fields.needed_read("at", Time::parse)?,
+        value: fields.read("value", |value| match value {
+            Json::Number(number) => Ok(KeyValue::Number(
+                number.as_f64().ok_or("it is no finite number")? as f32,
             )),
-            Some(value @ Json::Array(_)) => Some(KeyValue::Point(point(&value)?)),
-            Some(value @ Json::String(_)) => Some(KeyValue::Color(color(&value)?)),
-            Some(other) => {
-                return Err(format!(
-                    "`value` takes a number, [x, y] or #rrggbb, not {other}"
-                ));
-            }
-        },
-        ease: fields.choice("ease", &INTERPOLATIONS)?,
+            Json::Array(_) => point(value).map(KeyValue::Point),
+            _ => color(value).map(KeyValue::Color),
+        })?,
+        ease: fields.pick("ease", &INTERPOLATIONS)?,
     };
     fields.finish()?;
     Ok(key)
 }
 
-pub(crate) fn animate(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn animate(kind: &str, fields: &mut Fields) -> Parsed<Vec<Change>> {
+    if kind == "preset" {
+        return preset(fields);
+    }
+    if kind == "tween" {
+        let on = fields.flag("on")?;
+        let ease = fields.pick("ease", &EASINGS)?;
+        let reverse = fields.flag("reverse")?.unwrap_or(false);
+        return Ok(each(fields.needed_clips()?, |clip| {
+            Change::Animate(AnimateStep::Tween {
+                clip,
+                on,
+                ease,
+                reverse,
+            })
+        }));
+    }
+    let step = match kind {
         "key" => AnimateStep::Key {
             clip: fields.needed_clip("clip")?,
             property: fields.needed_text("property")?,
@@ -537,92 +603,95 @@ pub(crate) fn animate(op: &str, fields: &mut Fields) -> Parsed<Step> {
                 })
                 .collect::<Parsed<Vec<_>>>()?,
         },
-        "unkey" => AnimateStep::Unkey {
+        _ => AnimateStep::Unkey {
             clip: fields.needed_clip("clip")?,
             property: fields.needed_text("property")?,
             at: fields.time("at")?,
         },
-        "tween" => AnimateStep::Tween {
-            clip: fields.needed_clip("clip")?,
-            on: fields.flag("on")?,
-            ease: fields.choice("ease", &EASINGS)?,
-            reverse: fields.flag("reverse")?.unwrap_or(false),
-        },
-        _ => {
-            let clip = fields.needed_clip("clip")?;
-            let way = match fields.needed_text("way")?.as_str() {
-                "in" => Way::In,
-                "out" => Way::Out,
-                "loop" => Way::Loop,
-                other => return Err(format!("\"{other}\" is no way; use `in`, `out` or `loop`")),
-            };
-            let kind = fields.needed_text("kind")?;
-            let choice = match (way, kind.as_str()) {
-                (_, "none") => PresetChoice::None,
-                (Way::Loop, kind) => PresetChoice::Repeat(LOOPS.find(kind)?),
-                (Way::In | Way::Out, kind) => PresetChoice::Enter(ANIMATIONS.find(kind)?),
-            };
-            AnimateStep::Preset {
-                clip,
-                way,
-                choice,
-                length: fields.length("length")?,
-                ease: fields.choice("ease", &EASINGS)?,
-                strength: percent(fields, "strength")?,
-                direction: fields.choice("direction", &DIRECTIONS)?,
-                letters: match fields.take_raw("letters") {
-                    None => None,
-                    Some(Json::Bool(false) | Json::Null) => Some(None),
-                    Some(Json::Bool(true)) => Some(Some(video_editor_project::Letters::DELAY)),
-                    Some(Json::Number(delay)) => Some(Some(
-                        delay
-                            .as_f64()
-                            .filter(|delay| *delay >= 0.0)
-                            .ok_or("`letters` takes a delay in frames")?
-                            as f32,
-                    )),
-                    Some(other) => {
-                        return Err(format!(
-                            "`letters` takes true, false or a delay in frames, not {other}"
-                        ));
-                    }
-                },
-            }
-        }
     };
-    Ok(Step::Animate(step))
+    Ok(vec![Change::Animate(step)])
 }
 
-pub(crate) fn transition(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
-        "set" => TransitionStep::Set {
-            clip: fields.needed_clip("clip")?,
-            edge: fields.needed_choice("edge", &crate::vocabulary::EDGES)?,
-            kind: fields.needed_choice("kind", &TRANSITIONS)?,
-            length: fields.length("length")?,
-            align: fields.choice("align", &ALIGNMENTS)?,
-            direction: fields.choice("direction", &DIRECTIONS)?,
-            ease: fields.choice("ease", &EASINGS)?,
-            tuning: TransitionTuning {
-                amount: fields.number("amount")?,
-                softness: fields.number("softness")?,
-                blur: fields.number("blur")?,
-                size: fields.number("size")?,
-                shutter: fields.number("shutter")?,
-                tint: fields.color("tint")?,
-            },
-            sound: fields.flag("sound")?,
-        },
-        _ => TransitionStep::Remove {
-            clip: fields.needed_clip("clip")?,
-            edge: fields.needed_choice("edge", &EDGES)?,
-        },
+fn preset(fields: &mut Fields) -> Parsed<Vec<Change>> {
+    let clips = fields.needed_clips()?;
+    let way = match fields.needed_text("way")?.as_str() {
+        "in" => Way::In,
+        "out" => Way::Out,
+        "loop" => Way::Loop,
+        other => return Err(format!("\"{other}\" is no way; use `in`, `out` or `loop`")),
     };
-    Ok(Step::Transition(step))
+    let kind = fields.needed_text("kind")?;
+    let choice = match (way, kind.as_str()) {
+        (_, "none") => PresetChoice::None,
+        (Way::Loop, kind) => PresetChoice::Repeat(LOOPS.find(kind)?),
+        (Way::In | Way::Out, kind) => PresetChoice::Enter(ANIMATIONS.find(kind)?),
+    };
+    let length = fields.length("length")?;
+    let ease = fields.pick("ease", &EASINGS)?;
+    let strength = percent(fields, "strength")?;
+    let direction = fields.pick("direction", &DIRECTIONS)?;
+    let letters = fields.read("letters", |value| match value {
+        Json::Bool(false) => Ok(None),
+        Json::Bool(true) => Ok(Some(video_editor_project::Letters::DELAY)),
+        value => value
+            .as_f64()
+            .filter(|delay| *delay >= 0.0)
+            .map(|delay| Some(delay as f32))
+            .ok_or_else(|| format!("takes true, false or a delay in frames, not {value}")),
+    })?;
+    Ok(each(clips, |clip| {
+        Change::Animate(AnimateStep::Preset {
+            clip,
+            way,
+            choice,
+            length: length.clone(),
+            ease,
+            strength,
+            direction,
+            letters,
+        })
+    }))
 }
 
-pub(crate) fn sound(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn transition(kind: &str, fields: &mut Fields) -> Parsed<Vec<Change>> {
+    let clips = fields.needed_clips()?;
+    let edge = fields.needed_pick("edge", &EDGES)?;
+    if kind == "remove" {
+        return Ok(each(clips, |clip| {
+            Change::Transition(TransitionStep::Remove { clip, edge })
+        }));
+    }
+    let kind = fields.needed_pick("kind", &TRANSITIONS)?;
+    let length = fields.length("length")?;
+    let align = fields.pick("align", &ALIGNMENTS)?;
+    let direction = fields.pick("direction", &DIRECTIONS)?;
+    let ease = fields.pick("ease", &EASINGS)?;
+    let tuning = TransitionTuning {
+        amount: fields.number("amount")?,
+        softness: fields.number("softness")?,
+        blur: fields.number("blur")?,
+        size: fields.number("size")?,
+        shutter: fields.number("shutter")?,
+        tint: fields.color("tint")?,
+    };
+    let sound = fields.flag("sound")?;
+    Ok(each(clips, |clip| {
+        Change::Transition(TransitionStep::Set {
+            clip,
+            edge,
+            kind,
+            length: length.clone(),
+            align,
+            direction,
+            ease,
+            tuning: tuning.clone(),
+            sound,
+        })
+    }))
+}
+
+fn sound(kind: &str, fields: &mut Fields) -> Parsed<SoundStep> {
+    Ok(match kind {
         "level" => SoundStep::Level {
             targets: fields.targets()?,
             volume: percent(fields, "volume")?,
@@ -630,14 +699,14 @@ pub(crate) fn sound(op: &str, fields: &mut Fields) -> Parsed<Step> {
             mute: fields.flag("mute")?,
             fade_in: fields.length("fade_in")?,
             fade_out: fields.length("fade_out")?,
-            shape: fields.choice("shape", &FADE_SHAPES)?,
+            shape: fields.pick("shape", &FADE_SHAPES)?,
         },
         "normalize" => SoundStep::Normalize {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
             lufs: fields.number("lufs")?.unwrap_or(DEFAULT_LUFS),
         },
         _ => SoundStep::Duck {
-            clips: fields.needed_clips("clips")?,
+            clips: fields.needed_clips()?,
             under: match (fields.clips("under")?, fields.array("under_layers")?) {
                 (Some(clips), None) => Ducking::Clips(clips),
                 (None, Some(layers)) => Ducking::Layers(
@@ -658,8 +727,7 @@ pub(crate) fn sound(op: &str, fields: &mut Fields) -> Parsed<Step> {
                 .length("ramp")?
                 .unwrap_or(Length::Seconds(DEFAULT_RAMP)),
         },
-    };
-    Ok(Step::Sound(step))
+    })
 }
 
 fn marker_look(fields: &mut Fields) -> Parsed<MarkerLook> {
@@ -667,12 +735,12 @@ fn marker_look(fields: &mut Fields) -> Parsed<MarkerLook> {
         length: fields.length("length")?,
         name: fields.text("name")?,
         note: fields.text("note")?,
-        color: fields.choice("color", &MARKER_COLORS)?,
+        color: fields.pick("color", &MARKER_COLORS)?,
     })
 }
 
-pub(crate) fn marker(op: &str, fields: &mut Fields) -> Parsed<Step> {
-    let step = match op {
+fn marker(kind: &str, fields: &mut Fields) -> Parsed<MarkerStep> {
+    Ok(match kind {
         "add" => MarkerStep::Add {
             clip: fields.clip("clip")?,
             at: fields.time("at")?.unwrap_or(Time::Playhead),
@@ -688,12 +756,8 @@ pub(crate) fn marker(op: &str, fields: &mut Fields) -> Parsed<Step> {
             clip: fields.clip("clip")?,
             marker: fields.whole("marker")?.ok_or("give `marker`")?,
         },
-        "clear" => MarkerStep::Clear {
+        _ => MarkerStep::Clear {
             clip: fields.clip("clip")?,
         },
-        "mark_in" => MarkerStep::MarkIn(fields.time("at")?.unwrap_or(Time::Playhead)),
-        "mark_out" => MarkerStep::MarkOut(fields.time("at")?.unwrap_or(Time::Playhead)),
-        _ => MarkerStep::ClearMarks,
-    };
-    Ok(Step::Marker(step))
+    })
 }

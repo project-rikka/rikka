@@ -114,7 +114,7 @@ impl Tab {
         let Some(Outcome::Develop(recipe)) = session.dialog().outcome(&context) else {
             return None;
         };
-        Some((session.layer()?, context.masked(&recipe).ok()?))
+        Some((session.layer()?, session.confined(recipe, &context).ok()?))
     }
 
     pub(crate) fn develop(&mut self, recipe: &Recipe) -> Result<(), Label> {
@@ -177,7 +177,7 @@ impl Tab {
         Some(match session.dialog().outcome(&context)? {
             Outcome::Develop(recipe) => Applied::Develop {
                 layer: session.layer()?,
-                recipe: context.masked(&recipe).ok()?,
+                recipe: session.confined(recipe, &context).ok()?,
             },
             Outcome::Edit(edit) => Applied::Edit(edit),
             Outcome::Save { path, saving } => Applied::Save { path, saving },

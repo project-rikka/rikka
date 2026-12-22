@@ -11,7 +11,7 @@ mod retime;
 pub use change::Change;
 pub use channel::Channel;
 pub use clip::Clip;
-pub use history::{History, Position, Undoable};
+pub use history::{History, Position, Recorded, Savepoint, Since, Undoable};
 pub use keyed::Keyed;
 pub use keys::{Key, KeyId, KeyKind};
 pub use mirror::{mirrored, mirrored_bone, mirrored_local, mirrored_name};

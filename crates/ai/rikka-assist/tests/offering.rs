@@ -4,10 +4,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use rikka_assist::{Apps, Effect, Kit, KitTool, Offering, Prepared, ToolRegistration};
+use rikka_assist::{
+    Apps, Effect, Guide, Kit, KitTool, Offering, Params, Prepared, ToolRegistration,
+};
 use rikka_mcp::protocol::{Implementation, Tool as Offered};
 use rikka_mcp::{Client, StreamLink};
-use rikka_tool::{Function, Tool, ToolKit, ToolKitSet, Value, json};
+use rikka_tool::{Function, Schema, Tool, ToolKit, ToolKitSet, Value, json};
 use tokio::process::Command;
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -28,21 +30,21 @@ static TOOLS: [KitTool; 1] = [KitTool {
     effect: Effect::Additive,
 }];
 
+static GUIDES: [Guide; 1] = [Guide {
+    topic: "poses",
+    about: "how poses key",
+    document: "Key contacts first, then `{{pose_tool}}` the breakdowns.",
+}];
+
 static KIT: Kit = Kit::new("Animate")
     .about("Character animation")
     .instructions("Read the scene first.")
     .tools(&TOOLS)
+    .guides(&GUIDES)
     .declarations(declarations);
 
 fn declarations(prepared: &Prepared) -> rikka_assist::Result<Vec<Tool>> {
-    let pose = prepared.tool(0);
-    let facts = prepared.facts();
-    let declared = Tool::new(pose.name())
-        .description(pose.body(facts)?)
-        .string("figure", pose.param("figure", facts)?)
-        .build()
-        .expect("tool should be valid");
-    Ok(vec![declared])
+    prepared.declare(&[()], |()| Params::new().needed("figure", Schema::string()))
 }
 
 fn posing(window: &'static str) -> Function {
@@ -176,8 +178,12 @@ fn app_tools_target_last_used_window() {
         ToolRegistration::register(offering(), "Odd", vec![named("Windows")]).is_err(),
         "the window listing keeps its name"
     );
+    assert!(
+        ToolRegistration::register(offering(), "Odd", vec![named("Guide")]).is_err(),
+        "the reference keeps its name"
+    );
 
-    let kit_entry = until("the app arriving", || kit(&shelf, 3));
+    let kit_entry = until("the app arriving", || kit(&shelf, 4));
     assert_eq!(kit_entry.instructions(), "Read the scene first.");
     assert_eq!(kit_entry.description(), "Character animation");
     let pose = function(&kit_entry, "Animate_Pose");
@@ -325,7 +331,7 @@ fn relay_lists_declarations_and_forwards_calls() {
         client.list_all().await.expect("tools should be listed")
     });
     let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
-    assert_eq!(names, ["Animate_Pose", "Animate_Windows"]);
+    assert_eq!(names, ["Animate_Pose", "Animate_Guide", "Animate_Windows"]);
     let pose = &tools[0];
     assert_eq!(pose.title.as_deref(), Some("Pose"));
     assert!(pose.input_schema["properties"]["window"].is_object());
@@ -345,6 +351,18 @@ fn relay_lists_declarations_and_forwards_calls() {
         pose.meta.as_ref().map(|meta| meta["sh.rikka/gist"].clone()),
         Some(json!(["figure"]))
     );
+
+    let read = |topics: Value| {
+        working
+            .block_on(client.call_tool("Animate_Guide", json!({ "topics": topics })))
+            .expect("the relay should answer without the app")
+            .into_reply()
+    };
+    assert_eq!(
+        read(json!(["poses"])).map(|reply| reply.text().to_owned()),
+        Ok("Key contacts first, then `Animate_Pose` the breakdowns.".to_owned())
+    );
+    assert!(read(json!(["walks"])).is_err_and(|reason| reason.contains("the topics are poses")));
 
     let _dance = ToolRegistration::register(animate(), "Dance", vec![posing("dance")])
         .expect("tools should be offered");

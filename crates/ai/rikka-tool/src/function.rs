@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::handler::{Answer, Handler};
+use crate::progress::Progress;
 use crate::tool::Tool;
 
 #[derive(Clone)]
@@ -45,6 +46,10 @@ impl Function {
 
     pub fn call(&self, input: Value) -> Answer {
         self.handler.call(input)
+    }
+
+    pub fn call_reporting(&self, input: Value, progress: Progress) -> Answer {
+        self.handler.call_reporting(input, progress)
     }
 }
 

@@ -4,6 +4,7 @@ use rikka_mcp::protocol::Implementation;
 
 use crate::effect::Effect;
 use crate::error::{Error, Result};
+use crate::guide::{Chapter, Handbook};
 
 const LONGEST: usize = 24;
 
@@ -15,6 +16,7 @@ pub struct Offering {
     instructions: String,
     gists: BTreeMap<String, Vec<String>>,
     effects: BTreeMap<String, Effect>,
+    handbook: Handbook,
 }
 
 fn is_kit(name: &str) -> bool {
@@ -38,6 +40,7 @@ impl Offering {
             instructions: String::new(),
             gists: BTreeMap::new(),
             effects: BTreeMap::new(),
+            handbook: Handbook::default(),
         })
     }
 
@@ -74,6 +77,15 @@ impl Offering {
     pub fn effect(mut self, tool: impl Into<String>, effect: Effect) -> Offering {
         self.effects.insert(tool.into(), effect);
         self
+    }
+
+    pub(crate) fn guided(mut self, chapters: &[Chapter]) -> Offering {
+        self.handbook = Handbook::new(chapters);
+        self
+    }
+
+    pub(crate) fn handbook(&self) -> &Handbook {
+        &self.handbook
     }
 
     #[must_use]

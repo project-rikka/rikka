@@ -24,6 +24,7 @@ pub enum Action {
     Batch(String),
     New,
     NewLayer,
+    PlaceImage,
     DuplicateLayer,
     DeleteLayer,
     MoveLayer,

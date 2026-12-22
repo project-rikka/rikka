@@ -1,13 +1,17 @@
 use animator_look::{GraphRef, Look, LookValue, Target};
-use rikka_shader_graph::{Graph, GraphKind, Hint, Library, Port, PortDefault, Scope, SocketValue};
+use rikka_shader_graph::{
+    Graph, GraphKind, Hint, Library, NodeKind, Port, PortDefault, Scope, SocketValue,
+};
 use serde_json::{Map, Value as Json, json};
 
 use crate::argument_error::ArgumentError;
 use crate::look::apply::FigureSlots;
-use crate::look::parse::graph_name;
+use crate::look::parse::{graph_name, kind_name};
 use crate::look::request::NodesQuery;
 use crate::parse::Parsed;
 use crate::vocabulary::number;
+
+const MOST_DETAILED: usize = 8;
 
 fn round(value: f32) -> Json {
     number(value).parse().map_or(Json::Null, Json::Number)
@@ -55,11 +59,20 @@ fn look_value(value: &LookValue) -> Json {
     }
 }
 
+fn plain_type(ty: Json) -> Json {
+    match ty {
+        Json::Object(tagged) if tagged.len() == 1 => {
+            tagged.into_iter().next().map_or(Json::Null, |(_, ty)| ty)
+        }
+        ty => ty,
+    }
+}
+
 fn port_doc(port: &Port) -> Json {
     let mut entry = Map::new();
     entry.insert("name".into(), json!(port.name));
     if let Ok(ty) = serde_json::to_value(port.ty) {
-        entry.insert("type".into(), ty);
+        entry.insert("type".into(), plain_type(ty));
     }
     match &port.default {
         PortDefault::Value(constant) => {
@@ -325,7 +338,7 @@ pub fn describe_graph(
                 .collect();
             json!({
                 "id": id.get(),
-                "kind": serde_json::to_value(&node.kind).unwrap_or(Json::Null),
+                "kind": kind_name(&node.kind),
                 "title": node.kind.title(library),
                 "inputs": inputs,
                 "outputs": outputs,
@@ -359,27 +372,58 @@ pub fn catalog(look: &Look, library: &Library, query: &NodesQuery) -> Json {
             &blank
         }
     };
-    let search = query.search.as_deref().map(str::to_lowercase);
-    let entries: Vec<Json> = graph
+    let words: Vec<String> = query
+        .search
+        .iter()
+        .flat_map(|search| search.split_whitespace())
+        .map(str::to_lowercase)
+        .collect();
+    let mut found: Vec<(u32, Json, Json)> = graph
         .catalog(library, &Scope::Main)
         .into_iter()
-        .filter(|entry| entry.kind != rikka_shader_graph::NodeKind::Output)
+        .filter(|entry| entry.kind != NodeKind::Output)
         .filter_map(|entry| {
-            let kind = serde_json::to_value(&entry.kind).ok()?;
-            let Some(search) = &search else {
-                return Some(json!({ "kind": kind, "title": entry.title }));
-            };
-            let haystack = format!("{} {} {}", kind, entry.title, entry.doc).to_lowercase();
-            haystack.contains(search.as_str()).then(|| {
-                json!({
-                    "kind": kind,
-                    "title": entry.title,
-                    "doc": entry.doc,
-                    "inputs": entry.ports.inputs.iter().map(port_doc).collect::<Vec<_>>(),
-                    "outputs": entry.ports.outputs.iter().map(|port| port.name.clone()).collect::<Vec<_>>(),
-                })
-            })
+            let kind = kind_name(&entry.kind);
+            let score = words
+                .iter()
+                .map(|word| relevance(word, &kind, &entry.title, &entry.doc))
+                .try_fold(0, |whole, score| (score > 0).then(|| whole + score))?;
+            let brief = json!({ "kind": kind, "title": entry.title });
+            let full = json!({
+                "kind": kind,
+                "title": entry.title,
+                "doc": entry.doc,
+                "inputs": entry.ports.inputs.iter().map(port_doc).collect::<Vec<_>>(),
+                "outputs": entry.ports.outputs.iter().map(|port| port.name.clone()).collect::<Vec<_>>(),
+            });
+            Some((score, brief, full))
         })
         .collect();
-    json!({ "nodes": entries })
+    if words.is_empty() {
+        let nodes: Vec<Json> = found.into_iter().map(|(_, brief, _)| brief).collect();
+        return json!({ "nodes": nodes });
+    }
+    found.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
+    let more: Vec<Json> = found
+        .iter()
+        .skip(MOST_DETAILED)
+        .map(|(_, brief, _)| brief["kind"].clone())
+        .collect();
+    found.truncate(MOST_DETAILED);
+    let nodes: Vec<Json> = found.into_iter().map(|(_, _, full)| full).collect();
+    json!({ "nodes": nodes, "more": more })
+}
+
+fn relevance(word: &str, kind: &str, title: &str, doc: &str) -> u32 {
+    let title = title.to_lowercase();
+    let named = |text: &str| {
+        text.split(|letter: char| !letter.is_alphanumeric())
+            .any(|part| part == word)
+    };
+    match () {
+        () if named(kind) || named(&title) => 100,
+        () if kind.contains(word) || title.contains(word) => 10,
+        () if named(&doc.to_lowercase()) => 1,
+        () => 0,
+    }
 }

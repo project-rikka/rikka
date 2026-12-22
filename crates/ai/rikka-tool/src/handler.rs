@@ -3,12 +3,18 @@ use std::pin::Pin;
 
 use serde_json::Value;
 
+use crate::progress::Progress;
 use crate::reply::Reply;
 
 pub type Answer = Pin<Box<dyn Future<Output = Result<Reply, String>> + Send>>;
 
 pub trait Handler: Send + Sync + 'static {
     fn call(&self, input: Value) -> Answer;
+
+    /// Answers like [`Handler::call`], telling `progress` how far it has come.
+    fn call_reporting(&self, input: Value, _progress: Progress) -> Answer {
+        self.call(input)
+    }
 }
 
 impl<F, Fut, T, E> Handler for F

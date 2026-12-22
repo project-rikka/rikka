@@ -20,7 +20,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EffectStep) -> Parsed<()> 
             }
         }
         EffectStep::Set { clip, slot, retune } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let clip = working.clip(id);
             let current = slotted(working, id, *slot)?;
             let retuned = match retune {
@@ -59,7 +59,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EffectStep) -> Parsed<()> 
             ));
         }
         EffectStep::Remove { clip, slot } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             slotted(working, id, *slot)?;
             let mut effects = working.clip(id).effects().to_vec();
             effects.remove(*slot);
@@ -67,7 +67,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EffectStep) -> Parsed<()> 
             working.note(format!("removed slot {} of c{}", slot + 1, id.number()));
         }
         EffectStep::Move { clip, slot, to } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             slotted(working, id, *slot)?;
             let mut effects = working.clip(id).effects().to_vec();
             if *to >= effects.len() {
@@ -88,7 +88,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EffectStep) -> Parsed<()> 
             ));
         }
         EffectStep::Enable { clip, slot, on } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             slotted(working, id, *slot)?;
             let mut effects = working.clip(id).effects().to_vec();
             effects[*slot].enabled = *on;

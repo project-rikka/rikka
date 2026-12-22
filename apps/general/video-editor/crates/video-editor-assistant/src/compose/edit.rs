@@ -1,9 +1,10 @@
 use video_editor_project::{
-    Appearance, Clip, ClipId, Edge, Edit, EditPoint, Excerpt, Follow, Redraw, Switch, Treatment,
+    Appearance, Attribute, Clip, ClipId, Edge, Edit, EditPoint, Excerpt, Follow, Format, KeyFit,
+    Redraw, Relink, Switch, Treatment,
 };
 
 use super::Working;
-use crate::order::{EditStep, Shift};
+use crate::order::{AttributeKind, ClipRef, EditStep, Shift};
 use crate::time::{Clock, Parsed, Span};
 
 pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
@@ -46,6 +47,9 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
                 placing: *placing,
             })?;
             let made = applied.selected.unwrap_or_default();
+            for (id, excerpt) in made.iter().zip(excerpts) {
+                working.label(excerpt.label.as_deref(), *id);
+            }
             let named: Vec<String> = made.iter().map(|id| working.named(*id)).collect();
             working.note(format!("laid {}", named.join(", ")));
             working.show(at);
@@ -56,7 +60,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
             layers,
         } => {
             let clips = working.group(targets, Follow::Always)?;
-            let first = working.clip(working.id(targets.clips[0])?).start();
+            let first = working.clip(working.id(&targets.clips[0])?).start();
             let by = match shift {
                 None => 0,
                 Some(shift) => offset(working, shift, first)?,
@@ -141,6 +145,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
                 "split {made} clip(s) at {}",
                 working.clock().stamp(at)
             ));
+            working.look(at);
             working.show(at);
         }
         EditStep::Delete { targets, ripple } => {
@@ -164,6 +169,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
                     false => "",
                 }
             ));
+            working.look(first);
             working.show(first);
         }
         EditStep::Extract { spans } => {
@@ -194,6 +200,11 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
                 removed,
                 clock.seconds(removed)
             ));
+            let mut closed = 0;
+            for range in ranges.iter().rev() {
+                working.look(range.start - closed);
+                closed += range.end - range.start;
+            }
             if let Some(last) = ranges.last() {
                 working.show(last.start);
             }
@@ -264,8 +275,120 @@ pub(super) fn apply(working: &mut Working<'_>, step: &EditStep) -> Parsed<()> {
             }
             working.note(format!("layer {layer} set"));
         }
+        EditStep::Copy {
+            clips,
+            at,
+            layers,
+            label,
+        } => {
+            let ids = working.ids(clips)?;
+            let lowest = ids
+                .iter()
+                .filter_map(|id| working.project.locate(*id))
+                .map(|(layer, _)| layer)
+                .min()
+                .unwrap_or_default();
+            let layer = usize::try_from(lowest as i64 + i64::from(*layers))
+                .map_err(|_| "there is no layer that far down".to_owned())?;
+            let at = at.frame(&working.clock())?;
+            let applied = working.apply(&Edit::Paste {
+                pieces: working.project.pieces(&ids),
+                at,
+                layer,
+            })?;
+            let made = applied.selected.unwrap_or_default();
+            if let Some(first) = made.first() {
+                working.label(label.as_deref(), *first);
+            }
+            moved(working, "copied to", &made);
+        }
+        EditStep::Paste {
+            from,
+            clips,
+            attributes,
+            keys,
+        } => paste(working, from, clips, attributes.as_deref(), *keys)?,
+        EditStep::Replace { media, with } => {
+            let held = working.media(media)?;
+            let id = working
+                .project
+                .all_media()
+                .find(|(_, known)| **known == held)
+                .map(|(id, _)| id)
+                .ok_or("the project does not use that media")?;
+            let to = working.media(with)?;
+            working.apply(&Edit::Relink(vec![Relink {
+                media: id,
+                to: to.clone(),
+            }]))?;
+            working.note(format!("{} now shows {}", held.name(), to.name()));
+        }
+        EditStep::Format {
+            width,
+            height,
+            rate,
+        } => {
+            let from = working.project.format();
+            let to = Format {
+                rate: rate.unwrap_or(from.rate),
+                width: width.unwrap_or(from.width),
+                height: height.unwrap_or(from.height),
+            };
+            working.apply(&Edit::Reformat(to))?;
+            working.note(format!(
+                "the project is {}×{} at {} fps",
+                to.width,
+                to.height,
+                rikka_prompt::number(to.rate.per_second())
+            ));
+        }
     }
     Ok(())
+}
+
+fn paste(
+    working: &mut Working<'_>,
+    from: &ClipRef,
+    clips: &[ClipRef],
+    asked: Option<&[AttributeKind]>,
+    keys: KeyFit,
+) -> Parsed<()> {
+    let source = working.id(from)?;
+    let onto = working.ids(clips)?;
+    let piece = working
+        .project
+        .pieces(&[source])
+        .pop()
+        .ok_or("the clip cannot be copied")?;
+    let attributes: Vec<Attribute> = working
+        .project
+        .pastable(&piece, &onto)
+        .into_iter()
+        .filter(|attribute| asked.is_none_or(|asked| asked.contains(&kind_of(*attribute))))
+        .collect();
+    if attributes.is_empty() {
+        return Err(format!("{from} has none of these attributes that fit"));
+    }
+    working.apply(&Edit::PasteAttributes {
+        from: Box::new(piece),
+        onto: onto.clone(),
+        attributes,
+        keys,
+    })?;
+    moved(working, "pasted onto", &onto);
+    Ok(())
+}
+
+fn kind_of(attribute: Attribute) -> AttributeKind {
+    match attribute {
+        Attribute::Placement => AttributeKind::Placement,
+        Attribute::Picture => AttributeKind::Picture,
+        Attribute::Speed => AttributeKind::Speed,
+        Attribute::AnimationPresets => AttributeKind::AnimationPresets,
+        Attribute::Effect(_) => AttributeKind::Effects,
+        Attribute::Sound => AttributeKind::Sound,
+        Attribute::Camera => AttributeKind::Camera,
+    }
 }
 
 fn offset(working: &Working<'_>, shift: &Shift, from: i64) -> Parsed<i64> {

@@ -8,7 +8,6 @@ use std::sync::{Arc, OnceLock};
 
 use rikka_app::prelude::*;
 use rikka_tool::Reply;
-use tokio::sync::oneshot;
 use video_editor_analysis::Analyses;
 use video_editor_assistant::{Clock, Order};
 
@@ -17,10 +16,10 @@ use crate::assistant;
 pub(super) use export::exported;
 
 pub(crate) type ServeResult = Result<Reply, String>;
-pub(crate) type Answer = oneshot::Sender<ServeResult>;
+pub(crate) type Answer = rikka_assist::Answer<String>;
 
 pub(super) fn reply(answer: Answer, result: ServeResult) {
-    let _ = answer.send(result);
+    answer.send(result);
 }
 
 fn analyses() -> Option<Arc<Analyses>> {
@@ -58,6 +57,7 @@ impl VideoEditor {
     }
 
     pub(crate) fn serve(&mut self, order: Order, answer: Answer) {
+        let answer = self.catching_up(answer);
         match order {
             Order::Project(order) => {
                 skip_view();
@@ -67,14 +67,28 @@ impl VideoEditor {
             Order::Shots(order) => self.find_shots(order, answer),
             Order::Listen(order) => self.listen(order, answer),
             Order::View(order) => self.show_frames(order, answer),
-            Order::Change(change) => self.change(change, answer),
-            Order::Settings(order) => self.reformat_for(order, answer),
+            Order::Edit(order) => self.change(order, answer),
+            Order::Show(order) => reply(answer, self.show_for(&order)),
+            Order::Fonts(search) => {
+                skip_view();
+                reply(
+                    answer,
+                    rikka_assist_fonts::listed(search.as_deref()).map(Reply::new),
+                );
+            }
+            Order::Subtitles(order) => self.write_subtitles(order, answer),
             Order::History(order) => self.travel(order, answer),
             Order::Save(path) => self.save_for(path, answer),
             Order::Open(order) => self.open_for(order, answer),
             Order::New(order) => self.start_over_for(order, answer),
             Order::Export(order) => self.export_for(order, answer),
         }
+    }
+
+    fn catching_up(&mut self, answer: Answer) -> Answer {
+        let answer = answer.telling(self.news());
+        self.note_seen();
+        answer
     }
 
     fn ready(&mut self) -> Result<(), String> {

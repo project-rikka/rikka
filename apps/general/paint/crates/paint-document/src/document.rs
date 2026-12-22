@@ -26,6 +26,7 @@ use crate::format::FileFormat;
 use crate::history::{Action, Focus, History, Limits, Timeline, Travelled};
 use crate::layer::{self, Layer, LayerId};
 use crate::overlay::Overlays;
+use crate::placed_image::PlacedImage;
 use crate::previewing::{self, Previewing};
 use crate::reductions::{self, ReductionKind, Reductions};
 use crate::region::Region;
@@ -298,6 +299,7 @@ impl Document {
                 self.record(made)
             }
             Edit::Develop { layer, recipe } => {
+                edit.check(&self.layers())?;
                 let action = recipe
                     .steps()
                     .last()
@@ -365,6 +367,10 @@ impl Document {
                 self.record_focused(made, Focus::on(*layer))
             }
             Edit::Batch { name, edits } => self.batch(name, edits)?,
+            Edit::PlaceImage { above, image } => {
+                edit.check(&self.layers())?;
+                self.place_image(*above, image)?
+            }
             Edit::NewLayer { .. }
             | Edit::DuplicateLayer { .. }
             | Edit::DeleteLayer { .. }
@@ -444,16 +450,26 @@ impl Document {
         }
     }
 
+    fn place_image(&mut self, above: LayerId, image: &PlacedImage) -> Result<Change> {
+        let picture = Document::open(&image.path, &self.imaging)?.composite()?;
+        let recipe = image.recipe(picture, (self.width(), self.height()));
+        self.gathered(Action::PlaceImage, |document| {
+            let made = document.apply(&Edit::NewLayer {
+                above,
+                name: image.name.clone(),
+            })?;
+            let layer = made.layer.ok_or(Error::UnknownLayer(above))?;
+            document.apply(&Edit::Develop { layer, recipe })?;
+            Ok(())
+        })
+        .map(|((), change)| change)
+    }
+
     fn batch(&mut self, name: &str, edits: &[Edit]) -> Result<Change> {
         if edits.iter().any(Edit::travels) {
             return Err(Error::TravelInBatch);
         }
-        if self.gathering.is_some() {
-            return edits.iter().try_fold(Change::NONE, |change, edit| {
-                Ok(change.and(self.apply(edit)?))
-            });
-        }
-        let ((), change) = self.compose(name, |document| {
+        let ((), change) = self.gathered(Action::Batch(name.to_owned()), |document| {
             edits
                 .iter()
                 .try_for_each(|edit| document.apply(edit).map(|_| ()))
@@ -469,6 +485,22 @@ impl Document {
         if self.gathering.is_some() {
             return Err(Error::NestedBatch.into());
         }
+        self.gathered(Action::Batch(name.to_owned()), steps)
+    }
+
+    fn gathered<T, E: From<Error>>(
+        &mut self,
+        action: Action,
+        steps: impl FnOnce(&mut Document) -> std::result::Result<T, E>,
+    ) -> std::result::Result<(T, Change), E> {
+        if let Some(outer) = &mut self.gathering {
+            let before = std::mem::replace(&mut outer.change, Change::NONE);
+            let made = steps(self);
+            let inner = self.gathering.as_mut().map_or(Change::NONE, |outer| {
+                std::mem::replace(&mut outer.change, before)
+            });
+            return made.map(|made| (made, inner));
+        }
         self.gathering = Some(BatchState::default());
         let composed = steps(self);
         let BatchState {
@@ -479,8 +511,7 @@ impl Document {
         match composed {
             Ok(made) if swaps.is_empty() => Ok((made, Change::NONE)),
             Ok(made) => {
-                self.timeline
-                    .record(Action::Batch(name.to_owned()), swaps, focus, &self.state);
+                self.timeline.record(action, swaps, focus, &self.state);
                 Ok((
                     made,
                     Change {

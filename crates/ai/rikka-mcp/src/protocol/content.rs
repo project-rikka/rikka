@@ -86,15 +86,17 @@ impl ContentBlock {
 
 impl Annotations {
     #[must_use]
-    pub fn for_user() -> Annotations {
+    pub fn for_everyone() -> Annotations {
         Annotations {
-            audience: Some(vec![Role::User]),
+            audience: Some(vec![Role::User, Role::Assistant]),
             ..Annotations::default()
         }
     }
 
     #[must_use]
-    pub fn is_only_for_user(&self) -> bool {
-        self.audience.as_deref() == Some(&[Role::User])
+    pub fn is_for_user(&self) -> bool {
+        self.audience
+            .as_ref()
+            .is_some_and(|audience| audience.contains(&Role::User))
     }
 }

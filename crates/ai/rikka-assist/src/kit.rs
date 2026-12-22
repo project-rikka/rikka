@@ -1,16 +1,20 @@
 use std::sync::OnceLock;
 
 use rikka_prompt::{Facts, Prompt};
-use rikka_tool::{Function, Tool, ToolBuilder};
+use rikka_tool::{Function, Tool};
 
 use crate::catalog::exposed;
 use crate::effect::Effect;
 use crate::error::{Error, Result};
+use crate::guide::{Chapter, GUIDE, Guide};
 use crate::offering::Offering;
+use crate::params::Params;
 use crate::relay::Relay;
 use crate::serving::ToolRegistration;
 
 const RELAY_LOG: &str = "warn";
+
+const MOST_SHOWN: usize = 2048;
 
 type FactsOf = fn(&mut Facts) -> rikka_prompt::Result<()>;
 
@@ -24,11 +28,37 @@ pub struct KitTool {
     pub effect: Effect,
 }
 
+/// The tools of a kit whose prompts lie in `<folder>/tools/<stem>.md`, beside the caller.
+#[macro_export]
+macro_rules! kit_tools {
+    ($folder:literal; $($stem:literal: $effect:ident [$($gist:literal),*];)+) => {
+        [$($crate::KitTool {
+            stem: $stem,
+            effect: $crate::Effect::$effect,
+            document: include_str!(concat!($folder, "/tools/", $stem, ".md")),
+            gist: &[$($gist),*],
+        }),+]
+    };
+}
+
+/// The guides of a kit whose documents lie in `<folder>/guides/<topic>.md`, beside the caller.
+#[macro_export]
+macro_rules! guides {
+    ($folder:literal; $($topic:literal: $about:literal;)+) => {
+        [$($crate::Guide {
+            topic: $topic,
+            about: $about,
+            document: include_str!(concat!($folder, "/guides/", $topic, ".md")),
+        }),+]
+    };
+}
+
 pub struct Kit {
     name: &'static str,
     about: &'static str,
     system: &'static str,
     tools: &'static [KitTool],
+    guides: &'static [Guide],
     facts: FactsOf,
     declarations: DeclarationsOf,
     prepared: OnceLock<std::result::Result<Prepared, String>>,
@@ -39,6 +69,7 @@ pub struct Prepared {
     tools: Vec<Prompt>,
     facts: Facts,
     instructions: String,
+    chapters: Vec<Chapter>,
 }
 
 impl Kit {
@@ -49,6 +80,7 @@ impl Kit {
             about: "",
             system: "",
             tools: &[],
+            guides: &[],
             facts: no_facts,
             declarations: undeclared,
             prepared: OnceLock::new(),
@@ -70,6 +102,13 @@ impl Kit {
     #[must_use]
     pub const fn tools(mut self, tools: &'static [KitTool]) -> Kit {
         self.tools = tools;
+        self
+    }
+
+    /// Reference documents the kit's `Guide` tool answers by topic.
+    #[must_use]
+    pub const fn guides(mut self, guides: &'static [Guide]) -> Kit {
+        self.guides = guides;
         self
     }
 
@@ -102,7 +141,8 @@ impl Kit {
         let offering = Offering::new(self.name)?
             .with_title(title)
             .with_description(self.about)
-            .with_instructions(prepared.instructions.as_str());
+            .with_instructions(prepared.instructions.as_str())
+            .guided(&prepared.chapters);
         Ok(self
             .tools
             .iter()
@@ -139,7 +179,7 @@ impl Kit {
         Relay::new(self.offering(title)?, self.declared()?)?.serve_stdio()
     }
 
-    fn prepare(&self) -> rikka_prompt::Result<Prepared> {
+    fn prepare(&self) -> Result<Prepared> {
         let tools = self
             .tools
             .iter()
@@ -152,12 +192,26 @@ impl Kit {
                 exposed(self.name, prompt.name()),
             );
         }
+        facts.set("guide_tool", exposed(self.name, GUIDE));
         (self.facts)(&mut facts)?;
         let instructions = Prompt::read("system", self.system)?.body(&facts)?;
+        shown_whole("the instructions", &instructions)?;
+        let chapters = self
+            .guides
+            .iter()
+            .map(|guide| {
+                Ok(Chapter {
+                    topic: guide.topic.to_owned(),
+                    about: guide.about.to_owned(),
+                    text: Prompt::read(guide.topic, guide.document)?.body(&facts)?,
+                })
+            })
+            .collect::<rikka_prompt::Result<Vec<Chapter>>>()?;
         Ok(Prepared {
             tools,
             facts,
             instructions,
+            chapters,
         })
     }
 }
@@ -172,27 +226,33 @@ impl std::fmt::Debug for Kit {
 }
 
 impl Prepared {
-    /// Declares `tools` in kit order: each starts from its prompt's name and body,
-    /// `describe` adds its parameters, and the result is checked.
-    pub fn declarations<T: Copy>(
-        &self,
-        tools: &[T],
-        describe: impl Fn(T, &Prompt, ToolBuilder) -> Result<ToolBuilder>,
-    ) -> Result<Vec<Tool>> {
+    /// Declares `tools` in kit order: each takes its name and description from its
+    /// prompt, which also describes every parameter `params` gives it.
+    pub fn declare<T: Copy>(&self, tools: &[T], params: impl Fn(T) -> Params) -> Result<Vec<Tool>> {
         tools
             .iter()
-            .enumerate()
-            .map(|(index, &tool)| {
-                let prompt = self.tool(index);
-                let declared = Tool::new(prompt.name()).description(prompt.body(&self.facts)?);
-                describe(tool, prompt, declared)?
-                    .build()
-                    .map_err(|source| Error::Declaration {
-                        name: prompt.name().to_owned(),
-                        source,
-                    })
-            })
+            .zip(&self.tools)
+            .map(|(&tool, prompt)| self.declared(prompt, params(tool)))
             .collect()
+    }
+
+    fn declared(&self, prompt: &Prompt, params: Params) -> Result<Tool> {
+        let description = prompt.body(&self.facts)?;
+        shown_whole(prompt.name(), &description)?;
+        let mut declared = Tool::new(prompt.name()).description(description);
+        for param in params.into_params() {
+            let schema = param
+                .schema
+                .describe(prompt.param(param.name, &self.facts)?);
+            declared = declared.param(param.name, schema);
+            if !param.needed {
+                declared = declared.optional(param.name);
+            }
+        }
+        declared.build().map_err(|source| Error::Declaration {
+            name: prompt.name().to_owned(),
+            source,
+        })
     }
 
     #[must_use]
@@ -203,6 +263,17 @@ impl Prepared {
     #[must_use]
     pub fn facts(&self) -> &Facts {
         &self.facts
+    }
+}
+
+fn shown_whole(what: &str, text: &str) -> Result<()> {
+    match text.chars().count() {
+        length if length > MOST_SHOWN => Err(Error::Overlong {
+            what: what.to_owned(),
+            length,
+            most: MOST_SHOWN,
+        }),
+        _ => Ok(()),
     }
 }
 

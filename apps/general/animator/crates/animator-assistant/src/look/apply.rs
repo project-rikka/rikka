@@ -7,16 +7,16 @@ use animator_look::{
 use animator_shader::empty_material;
 use rikka_mmd::VmdCurve;
 use rikka_shader_graph::{
-    Constant, Graph, Hint, Library, NodeId, ParameterDecl, Port, PortRef, PortType, Scope,
-    SocketRef, SocketValue, ValueType,
+    Constant, Graph, Hint, Library, NodeId, NodeKind, ParameterDecl, Port, PortRef, PortType,
+    Scope, SocketRef, SocketValue, ValueType,
 };
 use rikka_slang::ParameterKind;
 
 use crate::argument_error::ArgumentError;
 use crate::look::parse::graph_name;
 use crate::look::request::{
-    Assigned, Given, GraphEdits, GraphOp, KeyTarget, LookKeys, LookReset, MaterialEdits, NodeRef,
-    Plug, SlotPick, SlotRef, StarterKind,
+    Assigned, Given, GraphEdits, GraphOp, KeyTarget, LookKeys, LookReset, MaterialEdits, NodeNames,
+    NodeRef, Plug, SlotPick, SlotRef, StarterKind,
 };
 use crate::parse::Parsed;
 
@@ -174,18 +174,20 @@ pub(crate) fn socket_of(port: &Port, given: &Given) -> Parsed<SocketValue> {
     }
 }
 
+const OUTPUT: &str = "output";
+
 fn resolve(node: &NodeRef, named: &[(String, NodeId)]) -> Parsed<NodeId> {
     match node {
         NodeRef::Id(id) => Ok(*id),
         NodeRef::Named(name) => named
             .iter()
+            .rev()
             .find(|(held, _)| held == name)
             .map(|(_, id)| *id)
             .ok_or_else(|| ArgumentError::Unknown {
                 kind: "node name",
                 name: name.clone(),
-                expected: "name a node in an earlier add of the same call, or use its id"
-                    .to_owned(),
+                expected: "use `output`, a name an earlier add gave, or an id".to_owned(),
             }),
     }
 }
@@ -322,6 +324,7 @@ pub fn apply_graph_edits(
     look: &mut Look,
     library: &Library,
     edits: &GraphEdits,
+    names: &mut NodeNames,
 ) -> Parsed<Vec<(String, NodeId)>> {
     let held = look
         .graph(&edits.graph)
@@ -338,7 +341,8 @@ pub fn apply_graph_edits(
             ),
         })?;
     let mut graph = Graph::clone(held);
-    let mut named = Vec::new();
+    let mut named: Vec<(String, NodeId)> = known_nodes(&graph, &edits.graph, names);
+    let standing = named.len();
     for (at, op) in edits.ops.iter().enumerate() {
         apply_op(&mut graph, library, op, &mut named).map_err(at_edit(at))?;
     }
@@ -351,7 +355,22 @@ pub fn apply_graph_edits(
         },
     )
     .map_err(refused)?;
-    Ok(named)
+    let added = named.split_off(standing);
+    for (name, node) in &added {
+        names.note(&edits.graph, name, *node);
+    }
+    Ok(added)
+}
+
+fn known_nodes(graph: &Graph, at: &GraphRef, names: &NodeNames) -> Vec<(String, NodeId)> {
+    let nodes = graph.body().nodes();
+    nodes
+        .iter()
+        .find(|(_, node)| node.kind == NodeKind::Output)
+        .map(|(id, _)| (OUTPUT.to_owned(), *id))
+        .into_iter()
+        .chain(names.within(at).filter(|(_, id)| nodes.contains_key(id)))
+        .collect()
 }
 
 fn figure<'a>(figures: &'a [FigureSlots], handle: &str) -> Parsed<&'a FigureSlots> {
@@ -631,21 +650,28 @@ pub fn apply_materials(
     Ok(added)
 }
 
-fn key_target(look: &Look, figures: &[FigureSlots], target: &KeyTarget) -> Parsed<Target> {
+fn key_target(
+    look: &Look,
+    figures: &[FigureSlots],
+    names: &NodeNames,
+    target: &KeyTarget,
+) -> Parsed<Target> {
     Ok(match target {
-        KeyTarget::Socket { graph, node, port } => {
-            let key = SocketKey::new(
-                graph.clone(),
-                SocketRef::new(Scope::Main, *node, port.clone()),
-            );
-            if look.graph(graph).is_none() {
-                return Err(ArgumentError::Unknown {
-                    kind: "graph",
-                    name: graph_name(graph),
-                    expected: "use world, composite or a listed material".to_owned(),
-                });
-            }
-            Target::Socket(key)
+        KeyTarget::Socket {
+            graph: at,
+            node,
+            port,
+        } => {
+            let graph = look.graph(at).ok_or_else(|| ArgumentError::Unknown {
+                kind: "graph",
+                name: graph_name(at),
+                expected: "use world, composite or a listed material".to_owned(),
+            })?;
+            let node = resolve(node, &known_nodes(graph, at, names))?;
+            Target::Socket(SocketKey::new(
+                at.clone(),
+                SocketRef::new(Scope::Main, node, port.clone()),
+            ))
         }
         KeyTarget::Slot {
             figure: handle,
@@ -668,11 +694,12 @@ pub fn apply_keys(
     look: &mut Look,
     library: &Library,
     figures: &[FigureSlots],
+    names: &NodeNames,
     keys: &LookKeys,
     curve: VmdCurve,
 ) -> Parsed<()> {
     for removal in &keys.remove {
-        let target = key_target(look, figures, &removal.target)?;
+        let target = key_target(look, figures, names, &removal.target)?;
         let edit = match removal.frame {
             Some(frame) => look.keys.removing(&target, frame),
             None => look.keys.dropping(|held| *held == target),
@@ -680,7 +707,7 @@ pub fn apply_keys(
         look.apply(library, LookEdit::Keys(edit)).map_err(refused)?;
     }
     for set in &keys.set {
-        let target = key_target(look, figures, &set.target)?;
+        let target = key_target(look, figures, names, &set.target)?;
         let value = match (&set.value, &target) {
             (Some(given), Target::Socket(key)) => {
                 let graph = look

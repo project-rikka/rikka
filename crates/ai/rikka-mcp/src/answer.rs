@@ -25,7 +25,7 @@ impl CallToolResult {
             reply
                 .displayed_images()
                 .iter()
-                .map(|image| block(image, Some(Annotations::for_user()))),
+                .map(|image| block(image, Some(Annotations::for_everyone()))),
         );
         CallToolResult {
             content,
@@ -96,7 +96,7 @@ impl Said {
             mime_type,
             annotations: Some(annotations),
         } = &block
-            && annotations.is_only_for_user()
+            && annotations.is_for_user()
             && let Some(Part::Picture { media, data }) = pictured(data, mime_type)
         {
             self.displayed.push(Image::inline(media, data));

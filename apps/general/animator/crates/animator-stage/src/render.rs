@@ -636,6 +636,23 @@ impl Render {
             && !SceneSource::emitters(self.liquid_scene.as_ref()).is_empty()
     }
 
+    pub(super) fn aim_liquid(&self, time: f32) {
+        let step = step_of(time);
+        let target = self
+            .liquid
+            .progress()
+            .map_or(step, |progress| progress.target_step.max(step));
+        self.liquid.set_target_step(target);
+    }
+
+    pub(super) fn awaits_liquid(&self, time: f32) -> bool {
+        !SceneSource::emitters(self.liquid_scene.as_ref()).is_empty()
+            && self
+                .liquid
+                .progress()
+                .is_some_and(|progress| progress.awaits(step_of(time)))
+    }
+
     fn pour(&mut self, gpu: &Gpu, time: f32) -> Option<SceneFrame> {
         let compute = gpu.compute().ok()?;
         let scene_source = self.scene_source();

@@ -257,7 +257,8 @@ impl Animator {
                     | Edit::Mode(_)
                     | Edit::Cloth(_)
                     | Edit::Physics(_)
-                    | Edit::Reference(_) => {}
+                    | Edit::Reference(_)
+                    | Edit::Output(_) => {}
                 }
             }
         }

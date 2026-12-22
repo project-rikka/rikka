@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use animator_cast::Resolution;
 use animator_cloth::FigurePhysics;
 use animator_document::ReferenceVideo;
 use animator_edit::{Change, Undoable};
@@ -43,6 +44,7 @@ pub(crate) enum Edit {
     Physics(Pair<FigurePhysics>),
     Sound(Pair<Arc<Arrangement>>),
     Reference(Pair<Option<ReferenceVideo>>),
+    Output(Pair<Resolution>),
 }
 
 impl Edit {
@@ -66,6 +68,7 @@ impl Undoable for Edit {
             Self::Physics(pair) => pair.is_empty(),
             Self::Sound(pair) => pair.is_empty(),
             Self::Reference(pair) => pair.is_empty(),
+            Self::Output(pair) => pair.is_empty(),
         }
     }
 }

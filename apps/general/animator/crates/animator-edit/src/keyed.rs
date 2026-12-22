@@ -12,6 +12,8 @@ use rustc_hash::FxHashSet;
 use crate::keys::{Key, KeyId, Laned};
 
 pub trait Keyed {
+    fn every_key(&self) -> Vec<Key>;
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key>;
 
     fn remove_keys(&mut self, ids: &FxHashSet<KeyId>);
@@ -26,6 +28,10 @@ fn gather<K: Laned>(tracks: &Tracks<K>, ids: &FxHashSet<KeyId>, keys: &mut Vec<K
         .collect();
     found.sort_by(|one, two| (one.id(), one.frame()).cmp(&(two.id(), two.frame())));
     keys.extend(found.into_iter().cloned().map(K::into_key));
+}
+
+fn every<K: Laned>(tracks: &Tracks<K>) -> impl Iterator<Item = Key> + '_ {
+    tracks.all_keys().cloned().map(K::into_key)
 }
 
 fn remove<K: Laned>(tracks: &mut Tracks<K>, ids: &FxHashSet<KeyId>) {
@@ -43,6 +49,10 @@ fn laid<K: Laned>(keys: &[Key]) -> impl Iterator<Item = K> + '_ {
 macro_rules! keyed_tracks {
     ($($motion:ty;)+) => {
         $(impl Keyed for $motion {
+            fn every_key(&self) -> Vec<Key> {
+                every(self.tracks()).collect()
+            }
+
             fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
                 let mut keys = Vec::new();
                 gather(self.tracks(), ids, &mut keys);
@@ -71,6 +81,13 @@ keyed_tracks! {
 }
 
 impl Keyed for CameraMotion {
+    fn every_key(&self) -> Vec<Key> {
+        every(self.tracks())
+            .chain(every(self.follows()))
+            .chain(every(self.cuts()))
+            .collect()
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = Vec::new();
         gather(self.tracks(), ids, &mut keys);
@@ -99,6 +116,10 @@ impl Keyed for CameraMotion {
 }
 
 impl Keyed for PropMotion {
+    fn every_key(&self) -> Vec<Key> {
+        every(self.tracks()).chain(every(self.anchors())).collect()
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = Vec::new();
         gather(self.tracks(), ids, &mut keys);
@@ -122,6 +143,10 @@ impl Keyed for PropMotion {
 }
 
 impl Keyed for SoundTrack {
+    fn every_key(&self) -> Vec<Key> {
+        self.automation().every_key()
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         self.automation().gather_keys(ids)
     }
@@ -136,6 +161,18 @@ impl Keyed for SoundTrack {
 }
 
 impl Keyed for Take {
+    fn every_key(&self) -> Vec<Key> {
+        self.human
+            .iter()
+            .flat_map(|human| every(human.parts()))
+            .chain(every(&self.bones))
+            .chain(every(&self.morphs))
+            .chain(every(&self.switches))
+            .chain(every(&self.outside_parents))
+            .chain(every(&self.outfit.keys))
+            .collect()
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = Vec::new();
         gather(&self.bones, ids, &mut keys);
@@ -187,6 +224,10 @@ impl Keyed for Take {
 }
 
 impl<T: Keyed + Clone> Keyed for Arc<T> {
+    fn every_key(&self) -> Vec<Key> {
+        self.as_ref().every_key()
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         self.as_ref().gather_keys(ids)
     }

@@ -31,6 +31,17 @@ pub struct Progress {
     pub cached: Vec<RangeInclusive<u32>>,
     pub target_step: u32,
     pub working: bool,
+    pub stalled: bool,
+}
+
+impl Progress {
+    /// Whether `step` is still to come: the bake covers it later unless it stands still.
+    #[must_use]
+    pub fn awaits(&self, step: u32) -> bool {
+        !self.stalled
+            && step <= self.target_step
+            && !self.cached.iter().any(|range| range.contains(&step))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +92,7 @@ impl BakeState {
             working: self.busy
                 || (self.compute.is_some() && self.pending.is_some())
                 || (self.layout.is_some() && self.wanted().is_some()),
+            stalled: self.paused || self.halted || self.full,
         }
     }
 

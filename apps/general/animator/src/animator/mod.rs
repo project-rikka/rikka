@@ -63,6 +63,7 @@ pub(crate) use motion_export::{Exported, MotionExporting, Offer, Target};
 pub(crate) use recovery::Stale;
 pub(crate) use reference::OPACITY_STEP as REFERENCE_OPACITY_STEP;
 pub(crate) use relinking::{Busy as RelinkBusy, Relinking};
+pub(crate) use serving::Answer;
 pub(crate) use sound_editing::sound_editing;
 
 use std::collections::VecDeque;
@@ -128,6 +129,7 @@ const SCENES: [&str; 3] = ["model/x.fbx", "model/gltf-binary", "model/gltf+json"
 
 #[derive(Debug, Default)]
 struct Loading {
+    asked: Option<Box<serving::Importing>>,
     queue: VecDeque<Batch>,
     choices: VecDeque<Choosing>,
     members: VecDeque<MemberChoice>,
@@ -139,6 +141,7 @@ struct Loading {
 struct Batch {
     arriving: Arriving,
     placement: Placement,
+    asked: Option<Box<serving::Importing>>,
 }
 
 fn model_filter() -> Filter {
@@ -253,6 +256,8 @@ pub(crate) struct Animator {
     seat: Option<ToolRegistration>,
     undo_groups: u64,
     job: Option<Job>,
+    exporter: Option<serving::Answer>,
+    seen: Option<serving::Seen>,
     pouring: Pouring,
     item_naming: props::ItemNaming,
     preferences: Preferences,
@@ -346,6 +351,8 @@ impl Animator {
             seat: None,
             undo_groups: 0,
             job: None,
+            exporter: None,
+            seen: None,
             pouring: Pouring {
                 settings: preferences.liquid(),
                 computing: true,
@@ -645,6 +652,7 @@ impl Animator {
             return;
         };
         self.loading.busy = true;
+        self.loading.asked = batch.asked;
         let order = LoadRequest {
             arriving: batch.arriving,
             placement: batch.placement,
@@ -679,14 +687,30 @@ impl Animator {
 
     pub(crate) fn on_loaded(&mut self, arrivals: Vec<Arrival>) {
         self.loading.busy = false;
-        for arrival in arrivals {
-            self.accept(arrival);
+        match self.loading.asked.take() {
+            Some(asked) => self.land_import(*asked, arrivals),
+            None => {
+                for arrival in arrivals {
+                    self.accept(arrival);
+                }
+            }
         }
         self.refresh();
         self.next_load();
     }
 
     fn accept(&mut self, arrival: Arrival) {
+        match arrival {
+            Arrival::Choose(choice) => self.choose(*choice),
+            Arrival::Pick(package) => self.pick(package),
+            Arrival::Rejected { file, rejection } => {
+                self.notice = Some(wording::rejection(&file, &rejection));
+            }
+            arrival => self.land(arrival),
+        }
+    }
+
+    fn land(&mut self, arrival: Arrival) {
         match arrival {
             Arrival::Figure {
                 mut figure,
@@ -736,11 +760,7 @@ impl Animator {
             Arrival::Emitter { emitter, replacing } => self.add_loaded_emitter(*emitter, replacing),
             Arrival::Wind(wind) => self.replace(Subject::Wind, Some(SubjectMotion::Wind(wind))),
             Arrival::Placed { file, kind, record } => self.land_placement(&file, kind, *record),
-            Arrival::Choose(choice) => self.choose(*choice),
-            Arrival::Pick(package) => self.pick(package),
-            Arrival::Rejected { file, rejection } => {
-                self.notice = Some(wording::rejection(&file, &rejection));
-            }
+            Arrival::Choose(_) | Arrival::Pick(_) | Arrival::Rejected { .. } => {}
         }
     }
 
@@ -883,54 +903,44 @@ impl Animator {
             });
             return;
         }
-        self.history.forget(subject);
         match subject {
-            Subject::Figure(id) => {
-                self.subject = self.cast.dismiss(id);
-                self.stage.lock().dismiss(id);
-                self.forget_twin(id);
-                self.refresh();
+            Subject::Figure(id) => self.dismiss_figure(id),
+            subject => {
+                self.history.forget(subject);
+                self.put(subject, None);
             }
-            subject => self.put(subject, None),
         }
     }
 
-    pub(crate) fn clear_motion(&mut self) {
-        let id = match self.subject {
-            Some(Subject::Figure(id)) => id,
-            Some(subject) if PropRole::of(subject).is_some() => {
-                self.clear_prop_motion(subject);
-                return;
-            }
-            Some(Subject::Sound(track)) => {
-                self.clear_sound_keys(track);
-                return;
-            }
-            _ => return,
-        };
-        let Some(figure) = self.cast.figure_mut(id) else {
-            return;
-        };
-        let dressing = figure.take.outfit.dressing();
-        figure.take = Arc::default();
-        figure.playback = None;
-        figure.resheet(self.mode);
+    pub(super) fn dismiss_figure(&mut self, id: FigureId) {
         self.history.forget(Subject::Figure(id));
+        let next = self.cast.dismiss(id);
+        if self
+            .subject
+            .is_none_or(|subject| subject == Subject::Figure(id))
         {
-            let mut stage = self.stage.lock();
-            stage.pose(id, None, Some(0));
-            stage.reset_physics();
+            self.subject = next;
         }
-        if !dressing.is_undressed() {
-            self.set_take(
-                id,
-                Arc::new(Take {
-                    outfit: dressing,
-                    ..Take::default()
-                }),
-            );
-        }
+        self.stage.lock().dismiss(id);
+        self.forget_twin(id);
         self.refresh();
+    }
+
+    pub(crate) fn clear_motion(&mut self) {
+        match self.subject {
+            Some(subject @ Subject::Figure(_)) => {
+                self.update::<Take>(subject, |take| {
+                    *take = Take {
+                        outfit: take.outfit.dressing(),
+                        ..Take::default()
+                    };
+                });
+                self.stage.lock().reset_physics();
+            }
+            Some(subject) if PropRole::of(subject).is_some() => self.clear_prop_motion(subject),
+            Some(Subject::Sound(track)) => self.clear_sound_keys(track),
+            _ => {}
+        }
     }
 
     pub(crate) fn play_pause(&mut self) {

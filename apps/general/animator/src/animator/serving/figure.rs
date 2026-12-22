@@ -7,10 +7,9 @@ use animator_cast::FigureId;
 use animator_motion::{GazeMode, Mode, Morphs, Part, PoseSample};
 use animator_solve::{EyeDirection, Handle};
 use rikka_model::glam::{EulerRot, Quat, Vec3};
-use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
 
-use super::{ServeError, ToolResult, round, rounded};
+use super::{Outcome, ServeError, frames_json, round, rounded};
 use crate::animator::Animator;
 
 const NOTICED: f32 = 0.5;
@@ -66,13 +65,12 @@ impl Animator {
             .map_or_else(Arc::default, |figure| Arc::clone(&figure.faces))
     }
 
-    pub(super) fn read_figure(&self, name: &str, frame: Option<u32>) -> ToolResult {
+    pub(super) fn read_figure(&self, name: &str, frame: u32) -> Outcome {
         let (id, body) = self.human(name)?;
-        let frame = self.frame_or_now(frame);
         let pose_sample = self.sampled_at(id, &body, frame);
         let scale = body.scale();
         let take = self.take_of(id);
-        let keys: BTreeMap<&str, Vec<Json>> = take
+        let keys: BTreeMap<&str, Json> = take
             .human
             .as_ref()
             .map(|human| {
@@ -80,13 +78,8 @@ impl Animator {
                     .into_iter()
                     .filter(|part| !human.parts().keys(part).is_empty())
                     .map(|part| {
-                        let keyed = human
-                            .parts()
-                            .keys(&part)
-                            .iter()
-                            .map(|key| json!([key.frame, key.tag.name()]))
-                            .collect();
-                        (part.name(), keyed)
+                        let frames = human.parts().keys(&part).iter();
+                        (part.name(), frames_json(frames.map(|key| key.frame)))
                     })
                     .collect()
             })
@@ -100,8 +93,6 @@ impl Animator {
         let faces = self.faces_of(id);
         let weights = take.morph_weights(frame as f32);
         let mut reply = json!({
-            "figure": name,
-            "frame": frame,
             "height": round(bounds),
             "limits": self.limits_of(id),
             "hips": hips(pose_sample.pose.root_pos * scale, pose_sample.pose.root_rot),
@@ -110,13 +101,13 @@ impl Animator {
             "gaze": gaze(&body, &pose_sample, scale, self.limits_of(id)),
             "pins": pins(&pose_sample, scale),
             "points": self.points(&body, &pose_sample, frame),
-            "keys": keys,
+            "keyed": keys,
         });
         if !take.morphs.is_empty() {
             reply["morphs"] = morphs(&weights);
             reply["morphKeys"] = morph_keys(&take.morphs);
         }
-        Ok(Reply::json(&reply))
+        Ok(reply)
     }
 
     pub(super) fn limits_of(&self, id: FigureId) -> bool {
@@ -176,9 +167,14 @@ fn morphs(weights: &MorphWeights) -> Json {
 }
 
 fn morph_keys(morphs: &Morphs) -> Json {
-    let keyed: BTreeMap<&str, Vec<u32>> = morphs
+    let keyed: BTreeMap<&str, Json> = morphs
         .tracks()
-        .map(|(morph, keys)| (morph.as_str(), keys.iter().map(|key| key.frame).collect()))
+        .map(|(morph, keys)| {
+            (
+                morph.as_str(),
+                frames_json(keys.iter().map(|key| key.frame)),
+            )
+        })
         .collect();
     json!(keyed)
 }
