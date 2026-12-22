@@ -59,10 +59,7 @@ impl Service<Compositor> for DisplayPowerService {
         Manifest::new(CAPABILITY, VERSION)
             .summary("Display power")
             .method(MethodInfo::new(STATE).summary("Whether the displays are awake or asleep"))
-            .method(
-                MethodInfo::new(SLEEP)
-                    .summary("Turn every display off until the person next touches an input"),
-            )
+            .method(MethodInfo::new(SLEEP).summary("Turn off all displays until the next input"))
             .event(
                 EventInfo::new(CHANGED)
                     .summary("The displays woke or went to sleep")

@@ -1,5 +1,5 @@
 {
-  description = "Rikka: a Wayland session with a modern UI";
+  description = "Rikka desktop for NixOS";
 
   nixConfig = {
     extra-substituters = [ "https://rikka.cachix.org" ];

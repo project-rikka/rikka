@@ -7,36 +7,36 @@ title = "リモートデスクトップ"
 cancel = "キャンセル"
 reconnect = "再接続"
 back = "デスクトップ一覧"
-connecting = "{host} に接続しています…"
+connecting = "{host} に接続中…"
 saved = "{name} をデスクトップに保存しました"
-upload-failed = "ファイルを送れません: {reason}"
-stats = "{codec} {chroma} {depth}bit · {width}×{height} · {fps} fps · {megabits} Mbps · 往復 {rtt} ms · 符号化 {encoding} ms · 復号 {decoding} ms · 平滑化 {holding} ms · 損失 {loss}%"
-chords = "Ctrl+Alt+Shift と M でマウスを捕捉、F で全画面、S で統計、Q で切断"
+upload-failed = "ファイルを送信できませんでした: {reason}"
+stats = "{codec} {chroma} {depth} bit · {width}×{height} · {fps} fps · {megabits} Mbps · 往復 {rtt} ms · エンコード {encoding} ms · デコード {decoding} ms · バッファー {holding} ms · 損失 {loss}%"
+chords = "Ctrl+Alt+Shift+M: マウスを捕捉 · F: 全画面表示 · S: 統計 · Q: 切断"
 stats-toggle = "統計"
 
 [remote.hosts]
 heading = "デスクトップ"
 address = "アドレス"
-placeholder = "ホスト名 または ホスト名:ポート"
+placeholder = "ホスト名またはホスト名:ポート"
 connect = "接続"
-empty = "リモート接続を許可した Rikka デスクトップのアドレスを追加してください。"
+empty = "リモートデスクトップを許可した Rikka デスクトップのアドレスを入力してください。"
 forget = "削除"
-fingerprint = "指紋 {fingerprint}"
+fingerprint = "フィンガープリント {fingerprint}"
 new = "未接続"
 
 [remote.sign-in]
 heading = "{host} にサインイン"
 password = "{user} のパスワード"
-remember = "この端末でサインインしたままにする"
+remember = "このデバイスでサインイン状態を保持"
 submit = "サインイン"
 wrong = "パスワードが違います。"
-throttled = "試行回数が多すぎます。{seconds} 秒後にもう一度試してください。"
+throttled = "試行回数が多すぎます。{seconds} 秒後にもう一度お試しください。"
 unavailable = "デスクトップでパスワードを確認できません: {detail}"
 
 [remote.changed]
-heading = "このデスクトップの識別情報が変わりました"
-body = "{host} のデスクトップが以前と違う証明書を提示しています。再インストールしていないなら、通信が傍受されているおそれがあります。"
-seen = "新しい指紋 {fingerprint}"
+heading = "このデスクトップの識別情報が変更されました"
+body = "{host} の証明書が以前と異なります。再インストールしていない場合は、通信が傍受されている可能性があります。"
+seen = "新しいフィンガープリント {fingerprint}"
 trust = "新しい識別情報を信頼する"
 
 [remote.ended]
@@ -44,7 +44,7 @@ replaced = "別のビューアーがこのデスクトップに接続しまし�
 stopped = "デスクトップが共有を停止しました。"
 signed-out = "サインアウトしました。"
 disconnected = "デスクトップがセッションを終了しました。"
-unsupported = "このデスクトップは別のプロトコルバージョンを使っています。"
+unsupported = "このデスクトップのプロトコルバージョンには対応していません。"
 failed = "接続に失敗しました: {reason}"
 
 [remote.toolbar]

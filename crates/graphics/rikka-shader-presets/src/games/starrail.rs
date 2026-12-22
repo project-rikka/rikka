@@ -108,7 +108,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         LIGHTMAP,
-        "Splits the Star Rail lightmap: spec = R (specular intensity and rim width mask), bias = G (shadow threshold, 0.5 neutral, below 0.05 always shadow, above 0.95 always lit), threshold = B (painted highlight shape, including the hair's angel ring), id = floor(8 × A) (material ID 0…7; 0 when single is on, for hair). Without a lightmap the texel is (0, 0.5, 0, 0). occlusion = vertex colour R when vertex_controls is on, else 1.",
+        "Splits the Star Rail lightmap: spec = R (specular intensity and rim width mask), bias = G (shadow threshold, 0.5 neutral, below 0.05 always shadow, above 0.95 always lit), threshold = B (painted highlight shape, including the hair's angel ring), id = floor(8 × A) (material ID 0…7; 0 when single is on, for hair). Without a lightmap the texel is (0, 0.5, 0, 0). occlusion = vertex color R when vertex_controls is on, else 1.",
         &[
             ("texture", ValueType::Texture, None),
             ("uv", ValueType::Float2, None),
@@ -205,7 +205,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         RAMP_SHADE,
-        "Star Rail diffuse for the light being added: s = min(1, 2 × HL(N·L) × bias × occlusion) remapped to 0.25…1, pushed to 0.2 in cast shadow, 0 where the bias is below 0.05 and 1 above 0.95; the warm and cool ramps at u = s blend by warmth and multiply albedo on both sides (the lit colour is the ramp's right end).",
+        "Star Rail diffuse for the light being added: s = min(1, 2 × HL(N·L) × bias × occlusion) remapped to 0.25…1, pushed to 0.2 in cast shadow, 0 where the bias is below 0.05 and 1 above 0.95; the warm and cool ramps at u = s blend by warmth and multiply albedo on both sides (the lit color is the ramp's right end).",
         &[
             ("normal", ValueType::Float3, None),
             ("albedo", ValueType::Float3, white),
@@ -298,7 +298,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         SPECULAR_GROUP,
-        "Star Rail specular: smoothstep(1.03 - threshold ± roughness) of max(N·H, 0.01)^shininess × spec (lightmap R) × intensity, coloured by color × albedo and hidden in cast shadow; no metal or Fresnel term.",
+        "Star Rail specular: smoothstep(1.03 - threshold ± roughness) of max(N·H, 0.01)^shininess × spec (lightmap R) × intensity, colored by color × albedo and hidden in cast shadow; no metal or Fresnel term.",
         &[
             ("normal", ValueType::Float3, None),
             ("albedo", ValueType::Float3, white),
@@ -343,7 +343,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         DEPTH_RIM,
-        "Star Rail's horizontal depth rim: where the scene depth width × spec pixels sideways (outward from the silhouette, scaled by focal length and 1/√depth) lies 0.12…0.18 head-scaled metres behind, times (1 - N·V)^softness, color, and lerp(dark, 1, saturate(N·L × shadow)); spec (lightmap R) of 0 removes it.",
+        "Star Rail's horizontal depth rim: where the scene depth width × spec pixels sideways (outward from the silhouette, scaled by focal length and 1/√depth) lies 0.12…0.18 head-scaled meters behind, times (1 - N·V)^softness, color, and lerp(dark, 1, saturate(N·L × shadow)); spec (lightmap R) of 0 removes it.",
         &[
             ("normal", ValueType::Float3, None),
             ("spec", ValueType::Float, scalar(1.0)),
@@ -467,7 +467,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         FACE_SHADE,
-        "Star Rail face shade for the light being added: shade (face shadow colour) where the SDF face shadow leaves the face unlit, eye_shade over the eye-shadow region (eye_mask, lit from HL(F·L) 0.3…0.5), the eyes themselves lit by eyes_lit, and the front hair's screen-space shadow tinted by hair_shade; all fade with the cast shadow.",
+        "Star Rail face shade for the light being added: shade (face shadow color) where the SDF face shadow leaves the face unlit, eye_shade over the eye-shadow region (eye_mask, lit from HL(F·L) 0.3…0.5), the eyes themselves lit by eyes_lit, and the front hair's screen-space shadow tinted by hair_shade; all fade with the cast shadow.",
         &[
             ("lit", ValueType::Float, scalar(1.0)),
             ("facing", ValueType::Float, scalar(1.0)),
@@ -524,7 +524,7 @@ fn values_group(b: &mut Builder<'_>) {
     group(
         b,
         VALUES,
-        "Per-material values from Star Rail's 8×8 material values table (column = material ID; rows: 0 specular colour, 1 shininess / roughness / intensity, 2 outline colour, 3 rim colour, 4 rim type / softness / dark, 5 rim shadow colour, 6 rim shadow width / feather / bloom intensity, 7 bloom colour) when one is bound, the specular row scaled by 10 / 2 / 2 as HoyoToon reads it; else the inputs.",
+        "Per-material values from Star Rail's 8×8 material values table (column = material ID; rows: 0 specular color, 1 shininess / roughness / intensity, 2 outline color, 3 rim color, 4 rim type / softness / dark, 5 rim shadow color, 6 rim shadow width / feather / bloom intensity, 7 bloom color) when one is bound, the specular row scaled by 10 / 2 / 2 as HoyoToon reads it; else the inputs.",
         &[
             ("table", ValueType::Texture, None),
             ("id", ValueType::Float, scalar(0.0)),
@@ -611,7 +611,7 @@ fn values(b: &mut Builder<'_>, imports: &Imports, id: &Wire, uses_rim_shadow: bo
         "specular_color",
         [1.0, 1.0, 1.0],
         SPECULAR,
-        "Specular colour",
+        "Specular color",
     ));
     let shininess = b.parameter(float(
         "specular_shininess",
@@ -634,7 +634,7 @@ fn values(b: &mut Builder<'_>, imports: &Imports, id: &Wire, uses_rim_shadow: bo
         SPECULAR,
         "Specular intensity",
     ));
-    let rim_color = b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim colour"));
+    let rim_color = b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim color"));
     let rim_softness = b.parameter(float(
         "rim_softness",
         0.1,
@@ -650,7 +650,7 @@ fn values(b: &mut Builder<'_>, imports: &Imports, id: &Wire, uses_rim_shadow: bo
         BLOOM,
         "Bloom strength",
     ));
-    let bloom_color = b.parameter(color("bloom_color", [1.0, 1.0, 1.0], BLOOM, "Bloom colour"));
+    let bloom_color = b.parameter(color("bloom_color", [1.0, 1.0, 1.0], BLOOM, "Bloom color"));
     let mut inputs: Vec<(&str, Arg)> = vec![
         ("table", table.into()),
         ("id", id.into()),
@@ -673,7 +673,7 @@ fn values(b: &mut Builder<'_>, imports: &Imports, id: &Wire, uses_rim_shadow: bo
                     "rim_shadow_color",
                     [0.75, 0.72, 0.85],
                     RIM_SHADOW,
-                    "Rim shadow colour",
+                    "Rim shadow color",
                 ))
                 .into(),
             ),
@@ -802,7 +802,7 @@ fn build(library: &Library, part: Part) -> Result<Graph, Error> {
                 "cool_shade_color",
                 [0.64, 0.66, 0.84],
                 SHADE,
-                "Cool shade colour",
+                "Cool shade color",
             ));
             let rows = match part {
                 Part::Hair => 2.0,
@@ -1014,7 +1014,7 @@ fn stockings(b: &mut Builder<'_>, albedo: &Wire, uv: &Wire) -> Wire {
         "stocking_color",
         [1.0, 1.0, 1.0],
         STOCKINGS_GROUP,
-        "Fabric colour",
+        "Fabric color",
     ));
     let skin = b.parameter(color(
         "stocking_skin_color",
@@ -1026,7 +1026,7 @@ fn stockings(b: &mut Builder<'_>, albedo: &Wire, uv: &Wire) -> Wire {
         "stocking_dark_color",
         [0.5, 0.45, 0.45],
         STOCKINGS_GROUP,
-        "Fabric edge colour",
+        "Fabric edge color",
     ));
     let denier = b.parameter(unit(
         "stocking_denier",
@@ -1099,7 +1099,7 @@ fn face_albedo(b: &mut Builder<'_>, albedo: &Wire, uv: &Wire) -> Wire {
         "nose_line_color",
         [0.75, 0.5, 0.48],
         FACE,
-        "Nose line colour",
+        "Nose line color",
     ));
     let darkened = b.multiply(albedo, nose_color);
     let albedo = b.lerp(albedo, darkened, nose);
@@ -1115,19 +1115,19 @@ fn face_albedo(b: &mut Builder<'_>, albedo: &Wire, uv: &Wire) -> Wire {
         "blush_color",
         [1.0, 0.72, 0.72],
         EXPRESSIONS,
-        "Blush colour",
+        "Blush color",
     ));
     let shy = b.parameter(color(
         "shy_color",
         [1.0, 0.8, 0.8],
         EXPRESSIONS,
-        "Shyness colour",
+        "Shyness color",
     ));
     let shadow = b.parameter(color(
         "expression_shadow_color",
         [0.7, 0.68, 0.8],
         EXPRESSIONS,
-        "Expression shadow colour",
+        "Expression shadow color",
     ));
     let strengths = ["blush", "shy", "expression_shadow"].map(|name| {
         b.parameter(unit(
@@ -1204,14 +1204,14 @@ fn face_shade(b: &mut Builder<'_>, imports: &Imports, albedo: &Wire, uv: &Wire) 
         "eye_shadow_color",
         [0.85, 0.72, 0.75],
         FACE,
-        "Eye shadow colour",
+        "Eye shadow color",
     ));
     let eyes_lit = b.parameter(unit("eyes_lit", 0.0, FACE, "Eyes always lit"));
     let hair_shade = b.parameter(color(
         "hair_shadow_color",
         [0.82, 0.66, 0.68],
         FACE,
-        "Hair shadow colour",
+        "Hair shadow color",
     ));
     let hair_distance = b.parameter(float(
         "hair_shadow_distance",

@@ -43,9 +43,9 @@ threads = "线程"
 command = "命令行"
 
 [tasks.section]
-apps = "应用 ({count})"
-background = "后台进程 ({count})"
-system = "系统进程 ({count})"
+apps = "应用（{count}）"
+background = "后台进程（{count}）"
+system = "系统进程（{count}）"
 
 [tasks.state]
 running = "正在运行"
@@ -58,7 +58,7 @@ idle = "空闲"
 [tasks.resource]
 cpu = "CPU"
 memory = "内存"
-disk = "磁盘 {index} ({name})"
+disk = "磁盘 {index}（{name}）"
 gpu = "GPU {index}"
 
 [tasks.graph]
@@ -72,8 +72,8 @@ memory = "{used}/{total} ({usage})"
 network = "发送 {send}  接收 {receive}"
 
 [tasks.cpu]
-graph = "60 秒内的利用率 (%)"
-cores-graph = "每个逻辑处理器的利用率 (%)"
+graph = "60 秒内的利用率（%）"
+cores-graph = "每个逻辑处理器的利用率（%）"
 overall = "总体"
 logical = "逻辑处理器"
 usage = "利用率"
@@ -105,7 +105,7 @@ total = "已安装内存："
 swap = "交换空间："
 
 [tasks.disk]
-graph = "活动时间 (%)"
+graph = "活动时间（%）"
 transfer = "磁盘传输速率"
 active = "活动时间"
 response = "平均响应时间"
@@ -139,7 +139,7 @@ loopback = "环回"
 virtual = "虚拟适配器"
 
 [tasks.gpu]
-graph = "GPU 利用率 (%)"
+graph = "GPU 利用率（%）"
 dedicated-graph = "专用 GPU 内存"
 usage = "利用率"
 dedicated = "专用 GPU 内存"

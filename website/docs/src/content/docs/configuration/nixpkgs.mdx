@@ -1,21 +1,19 @@
 ---
 title: Choosing nixpkgs
-description: How Rikka's prebuilt packages relate to your system's nixpkgs, and which revision to follow.
+description: How Rikka works with your nixpkgs revision.
 ---
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
 
-Rikka's packages are prebuilt and linked against the nixpkgs revision pinned by
-`github:project-rikka/rikka`. They always use those libraries, whichever nixpkgs
-your system uses. That includes Mesa: on AMD, Intel and other Mesa-driven GPUs,
-Rikka draws with its own copy, and only NVIDIA's proprietary driver comes from your
-system.
+Rikka's prebuilt packages use the libraries of the nixpkgs revision pinned by
+`github:project-rikka/rikka`, regardless of the nixpkgs your system uses. This
+includes Mesa for AMD, Intel and other GPUs that use Mesa drivers. Only NVIDIA's
+proprietary driver comes from your system.
 
 <Tabs>
   <TabItem label="NixOS unstable">
-    Follow Rikka's nixpkgs. Your system then uses the exact libraries Rikka was
-    built against, so both share one Mesa and update together, without unnecessary
-    rebuilds.
+    Follow Rikka's nixpkgs. Your system and Rikka then share the same libraries,
+    including Mesa, and are updated together.
 
     ```nix title="flake.nix" {3}
     inputs = {
@@ -26,8 +24,8 @@ system.
 
   </TabItem>
   <TabItem label="A stable release">
-    Keep your own nixpkgs. Rikka keeps its own libraries and Mesa, while the rest
-    of your system gets graphics drivers from your release.
+    Keep your own nixpkgs. Rikka uses its own libraries and Mesa. The rest of your
+    system uses the graphics drivers from your release.
 
     ```nix title="flake.nix" {2}
     inputs = {
@@ -39,7 +37,7 @@ system.
   </TabItem>
 </Tabs>
 
-:::danger[Never make Rikka follow your nixpkgs]
-Do not set `rikka.inputs.nixpkgs.follows = "nixpkgs";`. It relinks Rikka's
-prebuilt binaries against different libraries, which can break them.
+:::danger[Do not make Rikka follow your nixpkgs]
+Do not set `rikka.inputs.nixpkgs.follows = "nixpkgs";`. It links Rikka's prebuilt
+binaries to different libraries, which can break them.
 :::

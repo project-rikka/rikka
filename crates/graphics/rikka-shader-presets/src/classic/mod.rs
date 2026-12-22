@@ -23,14 +23,14 @@ pub(crate) fn presets() -> Vec<Preset> {
         Preset {
             key: "mmd",
             title: "MMD",
-            summary: "MikuMikuDance 9.32 shading: material colour with ambient, toon ramp, sphere map, Blinn-Phong specular, self shadow and screen-width edges.",
+            summary: "MikuMikuDance 9.32 shading: material color with ambient, toon ramp, sphere map, Blinn-Phong specular, self shadow and screen-width edges.",
             family: Family::Classic,
             build: mmd,
         },
         Preset {
             key: "mtoon",
             title: "MToon",
-            summary: "VRM MToon 1.0: shade colour and texture, shading shift and toony, GI equalization, parametric and matcap rim, emission, outlines in world or screen width, uv animation.",
+            summary: "VRM MToon 1.0: shade color and texture, shading shift and toony, GI equalization, parametric and matcap rim, emission, outlines in world or screen width, uv animation.",
             family: Family::Classic,
             build: mtoon,
         },

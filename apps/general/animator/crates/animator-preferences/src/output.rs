@@ -165,7 +165,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 RateMode::ALL.map(RateMode::name),
                 encoding.rate.name(),
             )
-            .summary("Whether exports hold a quality or a bitrate"),
+            .summary("Rate control of exported videos: constant quality or bitrate"),
         )
         .key(
             Key::int(QUALITY, i64::from(encoding.quality))
@@ -177,9 +177,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 .range(i64::from(*BITRATES.start())..=i64::from(*BITRATES.end()))
                 .summary("Video bitrate of exported videos in Mbit/s"),
         )
-        .key(
-            Key::bool(SOUND, encoding.sound).summary("Whether exported videos carry the sound mix"),
-        )
+        .key(Key::bool(SOUND, encoding.sound).summary("Whether exported videos include sound"))
         .key(
             Key::int(SOUND_BITRATE, i64::from(encoding.sound_bitrate))
                 .choices(SOUND_BITRATES.map(i64::from))
@@ -187,7 +185,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
         )
         .key(
             choice(TARGET, &TARGETS, name_of(&TARGETS, encoding.target))
-                .summary("Whether exports write a video or only the sound mix"),
+                .summary("Export target: video or sound only"),
         )
         .key(
             named_choice(
@@ -221,7 +219,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
         .key(
             Key::int(EYE_DISTANCE, i64::from(projection.eye_distance_mm))
                 .range(i64::from(*EYE_DISTANCES.start())..=i64::from(*EYE_DISTANCES.end()))
-                .summary("Distance between the eyes of stereoscopic VR videos in millimetres"),
+                .summary("Eye distance of stereoscopic VR videos, in millimeters"),
         )
 }
 

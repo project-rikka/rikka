@@ -1,18 +1,17 @@
 ---
 title: 选择 nixpkgs
-description: Rikka 的预构建软件包与系统 nixpkgs 的关系，以及应跟随哪个版本。
+description: Rikka 与系统 nixpkgs 的关系。
 ---
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
 
-Rikka 的软件包是预构建的，链接的是 `github:project-rikka/rikka` 所锁定的 nixpkgs 版本。
-无论你的系统使用哪个 nixpkgs，Rikka 始终使用这套库，Mesa 也不例外：在 AMD、Intel 等由
-Mesa 驱动的显卡上，Rikka 用自带的 Mesa 绘制，只有 NVIDIA 专有驱动来自你的系统。
+无论你的系统使用哪个 nixpkgs，Rikka 的预构建软件包都使用 `github:project-rikka/rikka`
+所锁定的 nixpkgs 版本中的库。对于 AMD、Intel 等使用 Mesa 驱动的显卡，Mesa 也包含在内。
+只有 NVIDIA 专有驱动来自你的系统。
 
 <Tabs>
   <TabItem label="NixOS unstable">
-    跟随 Rikka 的 nixpkgs。这样你的系统就会使用与 Rikka 构建时完全相同的库，两者共用同一份
-    Mesa 并同步更新，避免不必要的重新构建。
+    跟随 Rikka 的 nixpkgs。系统与 Rikka 会共用包括 Mesa 在内的库，并一起更新。
 
     ```nix title="flake.nix" {3}
     inputs = {
@@ -23,8 +22,7 @@ Mesa 驱动的显卡上，Rikka 用自带的 Mesa 绘制，只有 NVIDIA 专有�
 
   </TabItem>
   <TabItem label="稳定版">
-    保留你自己的 nixpkgs。Rikka 会继续使用自带的库和 Mesa，系统的其余部分则使用你所选
-    版本中的显卡驱动。
+    保留你自己的 nixpkgs。Rikka 使用自带的库和 Mesa，系统的其余部分使用该版本中的显卡驱动。
 
     ```nix title="flake.nix" {2}
     inputs = {
@@ -36,7 +34,7 @@ Mesa 驱动的显卡上，Rikka 用自带的 Mesa 绘制，只有 NVIDIA 专有�
   </TabItem>
 </Tabs>
 
-:::danger[切勿让 Rikka 跟随你的 nixpkgs]
-不要设置 `rikka.inputs.nixpkgs.follows = "nixpkgs";`。这会让 Rikka 的预构建程序重新链接到
-另一套库，可能导致其无法运行。
+:::danger[不要让 Rikka 跟随你的 nixpkgs]
+请勿设置 `rikka.inputs.nixpkgs.follows = "nixpkgs";`。这会将 Rikka 的预构建程序链接到
+其他库，可能导致其无法运行。
 :::

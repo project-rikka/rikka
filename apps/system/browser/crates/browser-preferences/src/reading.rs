@@ -87,5 +87,5 @@ pub(super) fn keys(schema: Schema) -> Schema {
         )
         .key(Key::choice::<Width>(WIDTH).summary("Reader line width"))
         .key(Key::choice::<Spacing>(SPACING).summary("Reader line spacing"))
-        .key(Key::choice::<ReaderTheme>(THEME).summary("Reader colours"))
+        .key(Key::choice::<ReaderTheme>(THEME).summary("Reader colors"))
 }

@@ -132,7 +132,7 @@ fn cel(builder: &mut Builder<'_>, look: &Look) -> Cel {
             terminator: b.parameter(
                 kit::color("terminator_color", look.terminator)
                     .with_group(group)
-                    .with_label("Terminator colour"),
+                    .with_label("Terminator color"),
             ),
             width: b.parameter(
                 kit::amount("terminator_width", 0.12, 0.0, 0.5)
@@ -223,7 +223,7 @@ fn rim(builder: &mut Builder<'_>, normal: &Wire, mask: Option<&Wire>) -> Wire {
         let color = b.parameter(
             kit::color("rim_color", [1.0, 0.98, 0.95])
                 .with_group("rim")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let strength = b.parameter(
             kit::amount("rim_strength", 0.6, 0.0, 4.0)
@@ -335,7 +335,7 @@ fn endfield_body(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(
             kit::color("fuzz_color", [1.0, 1.0, 1.0])
                 .with_group("material")
-                .with_label("Sheen colour"),
+                .with_label("Sheen color"),
         );
         b.set(gloss.node(), "fuzz_weight", weight)
             .set(gloss.node(), "fuzz_color", color);
@@ -368,7 +368,7 @@ fn endfield_skin(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(
             kit::color("rim_shadow_color", [0.62, 0.42, 0.42])
                 .with_group("cel")
-                .with_label("Rim shadow colour"),
+                .with_label("Rim shadow color"),
         );
         let strength = b.parameter(
             kit::amount("rim_shadow_strength", 1.0, 0.0, 4.0)
@@ -538,7 +538,7 @@ fn endfield_hair(library: &Library) -> Result<Graph, Error> {
         let tint = b.parameter(
             kit::color("band_color", [1.0, 0.95, 0.9])
                 .with_group("strand")
-                .with_label("Band colour"),
+                .with_label("Band color"),
         );
         let strength = b.parameter(
             kit::amount("band_strength", 0.8, 0.0, 4.0)

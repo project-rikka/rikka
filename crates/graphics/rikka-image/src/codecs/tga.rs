@@ -155,7 +155,7 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
         let entry = index
             .checked_sub(header.map_first)
             .and_then(|index| map.get(index * channels..(index + 1) * channels))
-            .ok_or_else(|| damaged(Format::Tga, "colour index outside the map"))?;
+            .ok_or_else(|| damaged(Format::Tga, "color index outside the map"))?;
         target.copy_from_slice(entry);
         Ok(())
     };

@@ -32,7 +32,7 @@ pub(super) fn presets() -> Vec<Preset> {
         Preset {
             key: "genshin_body",
             title: "Genshin Impact body",
-            summary: "Lightmap-driven cel shading for cloth, skin and hair: the ramp colours only the shadow side, day and night ramp rows per material ID, painted stepped specular with metal matcap, a horizontal depth rim and outlines coloured per material ID.",
+            summary: "Lightmap-driven cel shading for cloth, skin and hair: the ramp colors only the shadow side, day and night ramp rows per material ID, painted stepped specular with metal matcap, a horizontal depth rim and outlines colored per material ID.",
             family: Family::Game,
             build: body,
         },
@@ -71,11 +71,11 @@ fn settings(b: &mut Builder<'_>) -> Settings {
             "night_shade_color",
             [0.62, 0.62, 0.8],
             SHADE,
-            "Night shade colour",
+            "Night shade color",
         )),
         ambient: ambient_strength(b),
         vertex_controls: vertex_controls(b),
-        rim_color: b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim colour")),
+        rim_color: b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim color")),
         rim_strength: b.parameter(float("rim_strength", 0.15, (0.0, 1.0), RIM, "Rim strength")),
         rim_width: b.parameter(float("rim_width", 1.0, (0.0, 4.0), RIM, "Rim width")),
     }
@@ -88,7 +88,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         LIGHTMAP,
-        "Splits the lightmap (ILM): spec = R (specular intensity, above 0.9 metal), bias = G (shadow threshold bias, 0.5 neutral, above 0.95 always lit, below 0.05 always shadow), threshold = B (painted highlight shape), id = A binned into material IDs 0…4 (ramp rows). Without a lightmap the texel is (0, 0.5, 0, 0): no specular, no bias, ID 0. With vertex_controls on, occlusion = vertex colour R and ramp_width = max(0.01, 2 × vertex colour G); else both are 1.",
+        "Splits the lightmap (ILM): spec = R (specular intensity, above 0.9 metal), bias = G (shadow threshold bias, 0.5 neutral, above 0.95 always lit, below 0.05 always shadow), threshold = B (painted highlight shape), id = A binned into material IDs 0…4 (ramp rows). Without a lightmap the texel is (0, 0.5, 0, 0): no specular, no bias, ID 0. With vertex_controls on, occlusion = vertex color R and ramp_width = max(0.01, 2 × vertex color G); else both are 1.",
         &[
             ("texture", ValueType::Texture, None),
             ("uv", ValueType::Float2, None),
@@ -135,7 +135,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         RAMP_COLOR,
-        "The shadow colour at ramp position u for material row id: the ramp atlas row id (day half) blended towards row id + 5 (night half) as day falls; without a ramp texture, shade (day) or night_shade (night), lightening a third of the way to white over the last tenth of u towards the terminator.",
+        "The shadow color at ramp position u for material row id: the ramp atlas row id (day half) blended towards row id + 5 (night half) as day falls; without a ramp texture, shade (day) or night_shade (night), lightening a third of the way to white over the last tenth of u towards the terminator.",
         &[
             ("ramp", ValueType::Texture, None),
             ("u", ValueType::Float, scalar(0.0)),
@@ -181,7 +181,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         RAMP_SHADE,
-        "Genshin diffuse for the light being added: area = (HL(N·L) + (2x|x| + 0.5) × occlusion) / 2 with x = bias - 0.5 (forced to 1 above 0.95 and 0 below 0.05), in_shadow below light_area; u = 1 - (light_area - area) / (light_area × ramp_width) runs from 1 at the terminator to 0 deep in shadow, times the cast shadow (ignored where bias > 0.8); the ramp colour multiplies albedo only on the shadow side and in cast shadow (lit = 0 there).",
+        "Genshin diffuse for the light being added: area = (HL(N·L) + (2x|x| + 0.5) × occlusion) / 2 with x = bias - 0.5 (forced to 1 above 0.95 and 0 below 0.05), in_shadow below light_area; u = 1 - (light_area - area) / (light_area × ramp_width) runs from 1 at the terminator to 0 deep in shadow, times the cast shadow (ignored where bias > 0.8); the ramp color multiplies albedo only on the shadow side and in cast shadow (lit = 0 there).",
         &[
             ("normal", ValueType::Float3, None),
             ("albedo", ValueType::Float3, white),
@@ -406,7 +406,7 @@ fn specular_groups(b: &mut Builder<'_>) {
     group(
         b,
         METAL,
-        "Genshin metal: the grey metal matcap (view-space normal, red channel) × brightness picks between dark and light, times albedo, plus half the highlight saturate(max(N·H, 0.001)^shininess × scale) × spec; in shadow the highlight drops to a fifth and the colour takes a cool tint.",
+        "Genshin metal: the gray metal matcap (view-space normal, red channel) × brightness picks between dark and light, times albedo, plus half the highlight saturate(max(N·H, 0.001)^shininess × scale) × spec; in shadow the highlight drops to a fifth and the color takes a cool tint.",
         &[
             ("normal", ValueType::Float3, None),
             ("albedo", ValueType::Float3, white),
@@ -495,7 +495,7 @@ fn highlights(b: &mut Builder<'_>) -> Highlights {
             "specular_color",
             [1.0, 1.0, 1.0],
             SPECULAR,
-            "Specular colour",
+            "Specular color",
         )),
         shininess: b.parameter(float(
             "specular_shininess",
@@ -541,13 +541,13 @@ fn metal(b: &mut Builder<'_>) -> Metal {
             "metal_dark_color",
             [0.51, 0.36, 0.37],
             METAL_GROUP,
-            "Metal dark colour",
+            "Metal dark color",
         )),
         light: b.parameter(color(
             "metal_light_color",
             [1.0, 1.0, 1.0],
             METAL_GROUP,
-            "Metal light colour",
+            "Metal light color",
         )),
         brightness: b.parameter(float(
             "metal_brightness",
@@ -716,7 +716,7 @@ fn body(library: &Library) -> Result<Graph, Error> {
                     &format!("outline_color_{index}"),
                     DEFAULTS.outline,
                     OUTLINE,
-                    &format!("Outline colour, material {index}"),
+                    &format!("Outline color, material {index}"),
                 ))
             })
             .collect();
@@ -859,7 +859,7 @@ fn face(library: &Library) -> Result<Graph, Error> {
 
     let (surface, albedo) = b.frame("Surface, blush and nose line", |b| {
         let surface = base(b, &imports);
-        let blush = b.parameter(color("blush_color", [1.0, 0.62, 0.6], FACE, "Blush colour"));
+        let blush = b.parameter(color("blush_color", [1.0, 0.62, 0.6], FACE, "Blush color"));
         let blush_strength = b.parameter(unit("blush_strength", 0.0, FACE, "Blush strength"));
         let blush_mask = b.multiply(surface.alpha.clone(), blush_strength);
         let blush_mask = b.multiply(blush_mask, use_alpha.clone());
@@ -887,7 +887,7 @@ fn face(library: &Library) -> Result<Graph, Error> {
             "nose_line_color",
             [0.66, 0.42, 0.4],
             FACE,
-            "Nose line colour",
+            "Nose line color",
         ));
         let darkened = b.multiply(blushed.clone(), nose_color);
         let albedo = b.lerp(blushed, darkened, nose);

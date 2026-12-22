@@ -126,7 +126,7 @@ fn mark(mut item: Item) -> Parsed<MarkOrder> {
         }
     };
     if inside.is_some() && !matches!(filling, Some(Filling::Both(_))) {
-        return Err("`fill` colours the inside when `filling` is \"both\"".to_owned());
+        return Err("`fill` colors the inside when `filling` is \"both\"".to_owned());
     }
     Ok(MarkOrder {
         tool,
@@ -185,12 +185,12 @@ fn path(mut item: Item) -> Parsed<PathOrder> {
             figure = figure.stroked(stroke, style);
         }
         None if width.is_some() => {
-            return Err("`width` is the outline's; give `stroke` its colour".to_owned());
+            return Err("`width` is the outline's; give `stroke` its color".to_owned());
         }
         None => {}
     }
     if fill.is_none() && stroke.is_none() {
-        return Err("a path needs `fill`, `stroke` or both, as colours".to_owned());
+        return Err("a path needs `fill`, `stroke` or both, as colors".to_owned());
     }
     Ok(PathOrder {
         figure,

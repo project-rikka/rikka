@@ -35,24 +35,24 @@ const live = liveRelease();
         Download RikkaOS
       </a>
       <p class="note">
-        The v{live.version} USB image for x86_64 PCs that start with UEFI, with
-        its <a href={live.checksum.url}>SHA-256 checksum</a>.
-        <a href={project.newSystem}>How to install</a>. Already on NixOS?
-        <a href={project.existingNixos}>Add Rikka to your configuration</a>.
+        v{live.version} USB image for x86_64 PCs with UEFI.
+        <a href={project.newSystem}>Installation guide</a> ·
+        <a href={live.checksum.url}>SHA-256 checksum</a> ·
+        <a href={project.existingNixos}>Add Rikka to an existing NixOS</a>
       </p>
     </div>
     <div class="actions">
       <a class="button" href={project.docs}>
         <DocsIcon size={16} />
-        Read the docs
+        Documentation
       </a>
       <a class="button" href={project.repository}>
         <GitHubIcon size={16} />
-        View on GitHub
+        GitHub
       </a>
       <a class="button" href={project.discord}>
         <DiscordIcon size={16} />
-        Join Discord
+        Discord
       </a>
     </div>
   </div>

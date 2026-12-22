@@ -79,7 +79,7 @@ impl KeyringService {
 impl Service<Host> for KeyringService {
     fn manifest(&self) -> Manifest {
         Manifest::new(CAPABILITY, Version::new(1, 0))
-            .summary("Keyring prompts waiting for the person")
+            .summary("Pending keyring prompts")
             .method(MethodInfo::new(PENDING).summary("Returns whether a prompt is waiting"))
             .method(MethodInfo::new(REPORT).summary("Keyring watcher status"))
             .event(

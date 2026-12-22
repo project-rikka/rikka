@@ -28,9 +28,9 @@ pub const MAX_BITRATES: RangeInclusive<i64> = 5..=300;
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("Remote desktop: this session in the Rikka Remote viewer, over QUIC")
+        .summary("Remote desktop")
         .key(Key::bool(ENABLED, ENABLED_DEFAULT).summary(
-            "Whether this session can be reached by a remote viewer; signing in takes the account password",
+            "Whether to allow remote viewers, which sign in with the account password",
         ))
         .key(
             Key::int(PORT, PORT_DEFAULT)
@@ -38,19 +38,19 @@ pub fn schema() -> Schema {
                 .range(PORTS),
         )
         .key(Key::bool(NETWORK, NETWORK_DEFAULT).summary(
-            "Whether viewers anywhere on the network may connect; this computer and the tailnet are governed separately",
+            "Whether viewers on the network can connect; this computer and the tailnet are controlled separately",
         ))
         .key(Key::bool(TAILSCALE, TAILSCALE_DEFAULT).summary(
-            "Whether viewers on the tailnet may connect",
+            "Whether viewers on the tailnet can connect",
         ))
         .key(
             Key::int(MAX_BITRATE, MAX_BITRATE_DEFAULT)
-                .summary("Megabits a second the picture may take at most; less is used when the link is slower")
+                .summary("Maximum video bitrate, in Mbit/s; lower on slow connections")
                 .range(MAX_BITRATES),
         )
-        .key(Key::bool(SOUND, SOUND_DEFAULT).summary("Whether the desktop's sound is sent too"))
+        .key(Key::bool(SOUND, SOUND_DEFAULT).summary("Whether to send desktop audio"))
         .key(
             Key::string(DISPLAY, FIRST_DISPLAY)
-                .summary("The display that is shown, by connector name; empty for the first one"),
+                .summary("Display to share, by connector name; empty for the first display"),
         )
 }

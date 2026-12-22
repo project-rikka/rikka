@@ -4,7 +4,7 @@ name = "日本語"
 
 [animator.tip]
 clear_keys = "キーをすべて削除"
-add_key = "キーを打つ"
+add_key = "キーを設定"
 
 [animator.part]
 root = "位置"
@@ -59,11 +59,11 @@ left_right = "左右"
 forward_back = "前後"
 
 [animator.wind.setting]
-yaw = "向き (°)"
-pitch = "上下 (°)"
-speed = "風速 (m/s)"
+yaw = "向き（°）"
+pitch = "上下（°）"
+speed = "風速（m/s）"
 turbulence = "乱れ"
-gust = "突風 (Hz)"
+gust = "突風（Hz）"
 
 [animator.prop]
 anchor = "取り付け先"
@@ -92,33 +92,33 @@ body = "体"
 other = "その他"
 
 [animator.sound.setting]
-volume = "音量 (dB)"
+volume = "音量（dB）"
 pan = "パン"
-distance = "距離 (m)"
-x = "位置 X (m)"
-y = "位置 Y (m)"
-z = "位置 Z (m)"
+distance = "距離（m）"
+x = "位置 X（m）"
+y = "位置 Y（m）"
+z = "位置 Z（m）"
 
 [animator.prop.setting]
-x = "位置 X (m)"
-y = "位置 Y (m)"
-z = "位置 Z (m)"
-pitch = "回転 X (°)"
-yaw = "回転 Y (°)"
-roll = "回転 Z (°)"
+x = "位置 X（m）"
+y = "位置 Y（m）"
+z = "位置 Z（m）"
+pitch = "回転 X（°）"
+yaw = "回転 Y（°）"
+roll = "回転 Z（°）"
 scale = "拡大率"
 visible = "表示"
-fov = "視野角 (°)"
+fov = "視野角（°）"
 
 [animator.liquid.setting]
-rate = "流量 (L/s)"
-volume = "量 (L)"
+rate = "流量（L/s）"
+volume = "量（L）"
 launch = "出る位置"
 target = "落ちる位置"
-speed = "速さ (m/s)"
-arc = "弧の高さ (m)"
-width = "太さ (m)"
-spread = "広がり (°)"
+speed = "速さ（m/s）"
+arc = "弧の高さ（m）"
+width = "太さ（m）"
+spread = "広がり（°）"
 
 [animator.screen.source]
 off = "オフ"
@@ -134,7 +134,7 @@ stretch = "引き伸ばす"
 
 [animator.screen.pick]
 camera = "カメラ"
-no_cameras = "カメラアイテムがまだありません"
+no_cameras = "カメラアイテムはありません"
 video = "動画…"
 image = "画像…"
 mirror = "鏡"

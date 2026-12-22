@@ -29,14 +29,14 @@ pub(crate) fn variant(settings: Option<&UISettings>) -> Variant {
     if let Some(settings) = settings {
         match settings.GetColorValue(UIColorType::Foreground) {
             Ok(foreground) => return variant_under(foreground),
-            Err(error) => tracing::warn!("failed to read the system foreground colour: {error}"),
+            Err(error) => tracing::warn!("failed to read the system foreground color: {error}"),
         }
     }
     match APPS_USE_LIGHT_THEME.dword() {
         Ok(Some(0)) => Variant::Dark,
         Ok(Some(_) | None) => Variant::Light,
         Err(error) => {
-            tracing::warn!("failed to read the system colour mode: {error}");
+            tracing::warn!("failed to read the system color mode: {error}");
             Variant::Light
         }
     }
@@ -55,7 +55,7 @@ pub(crate) fn accent(settings: Option<&UISettings>) -> AccentPalette {
     if let Some(settings) = settings {
         match system_palette(settings) {
             Ok(palette) => return palette,
-            Err(error) => tracing::warn!("failed to read the system accent colours: {error}"),
+            Err(error) => tracing::warn!("failed to read the system accent colors: {error}"),
         }
     }
     match ACCENT_PALETTE.binary() {
@@ -69,9 +69,9 @@ pub(crate) fn accent(settings: Option<&UISettings>) -> AccentPalette {
     match DWM_ACCENT_COLOR.dword() {
         Ok(Some(value)) => return AccentPalette::from_accent(from_colorref(value)),
         Ok(None) => {}
-        Err(error) => tracing::warn!("failed to read the window accent colour: {error}"),
+        Err(error) => tracing::warn!("failed to read the window accent color: {error}"),
     }
-    tracing::warn!("system reports no accent colour, using the windows default");
+    tracing::warn!("system reports no accent color, using the windows default");
     AccentPalette::WINDOWS_DEFAULT
 }
 

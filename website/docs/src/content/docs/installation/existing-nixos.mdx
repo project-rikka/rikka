@@ -1,6 +1,6 @@
 ---
 title: Add Rikka to an existing NixOS
-description: Add Rikka to the flake of a NixOS system that is already installed.
+description: Add Rikka to the flake of an installed NixOS system.
 ---
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
@@ -10,11 +10,11 @@ Rikka needs four things in your configuration:
 1. The flake input `rikka`.
 2. The NixOS module `rikka.nixosModules.default`.
 3. A `rikka/` directory imported by your configuration. Rikka's Settings and
-   Packages apps write your choices into this directory.
+   Packages apps save your changes in this directory.
 4. `rikka.enable = true;`
 
-The steps below assume your flake lives in `/etc/nixos`. If it is elsewhere, also
-read [Configurations outside /etc/nixos](/configuration/location/).
+These steps assume that your flake is in `/etc/nixos`. If it is elsewhere, also see
+[Configurations outside /etc/nixos](/configuration/location/).
 
 ## 1. Use a flake
 
@@ -33,18 +33,18 @@ Until the rebuild in step 5 enables flakes, add
 `--extra-experimental-features 'nix-command flakes'` to every `nix` command.
 :::
 
-This creates `flake.nix` and `rikka/` next to your `configuration.nix`, which also
-covers steps 2 and 3, so continue with [step 4](#4-enable-rikka-and-choose-how-it-starts).
+This creates `flake.nix` and `rikka/` next to your `configuration.nix`. Steps 2 and 3
+are now complete. Continue with [step 4](#4-enable-rikka-and-choose-how-it-starts).
 
 The generated `flake.nix`:
 
 - Builds `./configuration.nix` with Rikka and names the system after
   `networking.hostName`.
-- Expects `hardware-configuration.nix` to set `nixpkgs.hostPlatform`, which
-  `nixos-generate-config` adds. If yours lacks it, add
+- Requires `nixpkgs.hostPlatform` in `hardware-configuration.nix`.
+  `nixos-generate-config` normally adds it. If it is missing, add
   `nixpkgs.hostPlatform = "x86_64-linux";`.
-- Follows the nixpkgs revision Rikka was built against, which is NixOS unstable. To
-  stay on a stable release, see [Choosing nixpkgs](/configuration/nixpkgs/).
+- Follows Rikka's nixpkgs revision, which is NixOS unstable. To use a stable release,
+  see [Choosing nixpkgs](/configuration/nixpkgs/).
 
 Flakes cannot read channels from `NIX_PATH`, so replace imports such as
 `<nixpkgs/…>` or `<home-manager/…>` with flake inputs.
@@ -59,8 +59,8 @@ inputs = {
 ```
 
 :::caution
-Do not set `rikka.inputs.nixpkgs.follows`. See
-[Choosing nixpkgs](/configuration/nixpkgs/) for why.
+Do not set `rikka.inputs.nixpkgs.follows`. It can break Rikka's prebuilt binaries. See
+[Choosing nixpkgs](/configuration/nixpkgs/).
 :::
 
 ## 3. Add the module and the rikka directory
@@ -99,36 +99,35 @@ Then choose how Rikka starts:
 
 <Tabs>
   <TabItem label="With a display manager">
-    Keep GDM, SDDM, greetd or whichever display manager you use, and select the
-    **Rikka** session on its login screen.
+    Keep your display manager, such as GDM, SDDM or greetd, and select the **Rikka**
+    session on the login screen.
   </TabItem>
   <TabItem label="Without a display manager">
-    Start Rikka on tty1 as one user at boot, without a login screen. Rikka has its
-    own lock screen.
+    Start Rikka on tty1 at boot as the specified user, without a login screen. Rikka
+    has its own lock screen.
 
     ```nix title="configuration.nix"
     rikka.autologin.user = "alice";
     ```
 
-    Disable any other display manager first, since they conflict. NixOS enables
-    LightDM with `services.xserver.enable` when no other display manager is set, and
-    `rikka.autologin.user` turns that default off for you.
+    Disable any other display manager first. You do not need to disable LightDM if it
+    was only enabled by default through `services.xserver.enable`.
 
   </TabItem>
 </Tabs>
 
 ## 5. Rebuild
 
-If `/etc/nixos` is a Git repository, stage the new files first, because flakes
-ignore untracked files:
+If `/etc/nixos` is a Git repository, stage the new files first. Flakes ignore untracked
+files.
 
 ```sh
 cd /etc/nixos
 sudo git add flake.nix flake.lock rikka
 ```
 
-Rikka's packages exist only in its binary cache, so the first rebuild names the
-cache on the command line. Rebuild, then reboot:
+Rikka's packages are only available from its binary cache. For the first rebuild,
+specify the cache on the command line. Then reboot.
 
 ```sh
 sudo nixos-rebuild switch --flake /etc/nixos \
@@ -136,7 +135,6 @@ sudo nixos-rebuild switch --flake /etc/nixos \
   --option extra-trusted-public-keys rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
 ```
 
-The Rikka module adds the cache to `nix.settings.substituters` and
-`nix.settings.trusted-public-keys`, so later rebuilds need no options. The first
-build downloads Rikka's packages and the nixpkgs revision they were built against,
-so it takes a while.
+The first build downloads Rikka's packages and nixpkgs, which may take a while. The
+Rikka module adds the cache to `nix.settings.substituters` and
+`nix.settings.trusted-public-keys`, so later rebuilds do not need these options.

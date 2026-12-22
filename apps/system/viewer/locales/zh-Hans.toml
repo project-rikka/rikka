@@ -36,7 +36,7 @@ nameless = "未指定模型"
 choose = "选择模型…"
 chooser = "选择要应用此动作的模型"
 accept = "打开"
-unmoved = "此动作不影响此模型。"
+unmoved = "此动作对此模型没有效果。"
 unsupported_version = "不支持 {format} 版本 {version}。"
 required_extensions = "此文件需要查看器不支持的扩展：{extensions}"
 

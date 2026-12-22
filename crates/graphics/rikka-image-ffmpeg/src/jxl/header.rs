@@ -298,6 +298,6 @@ fn is_gray(bits: &mut Bits<'_>) -> Result<bool> {
     match bits.enumerated()? {
         GRAY_SPACE => Ok(true),
         space if space < COLOUR_SPACES => Ok(false),
-        _ => Err(Error::malformed(FORMAT, "colour encoding")),
+        _ => Err(Error::malformed(FORMAT, "color encoding")),
     }
 }

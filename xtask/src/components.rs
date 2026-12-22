@@ -243,7 +243,7 @@ const BASE: Component = Component {
     id: Component::BASE,
     about: About::Text {
         name: "Rikka desktop",
-        summary: "The compositor, shell, keyring, screen sharing and system services",
+        summary: "Compositor, shell, keyring, screen sharing and system services",
     },
     offer: Offer::Required,
     windows: None,
@@ -469,7 +469,7 @@ const INSTALLER: Component = Component {
     id: "installer",
     about: About::Text {
         name: "RikkaOS installer",
-        summary: "Installs RikkaOS from its live medium",
+        summary: "Installs RikkaOS",
     },
     offer: Offer::Live,
     windows: None,
@@ -488,7 +488,7 @@ const REMOTE: Component = Component {
     id: "remote",
     about: About::Text {
         name: "Remote desktop server",
-        summary: "Serves this session to Rikka Remote Viewer over QUIC",
+        summary: "Shares this session with Rikka Remote Viewer",
     },
     offer: Offer::Offered,
     windows: None,
@@ -508,7 +508,7 @@ const REPLAY: Component = Component {
     id: "replay",
     about: About::Text {
         name: "Instant replay",
-        summary: "Keeps the last minutes of the screen in memory to save as a clip",
+        summary: "Keeps the last few minutes of the screen in memory to save as a clip",
     },
     offer: Offer::Offered,
     windows: None,

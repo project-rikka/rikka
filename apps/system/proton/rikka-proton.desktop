@@ -2,12 +2,12 @@
 Type=Application
 Version=1.5
 Name=Proton
-GenericName=Proton account
+GenericName=Proton Account
 GenericName[ja]=Proton アカウント
-GenericName[zh_CN]=Proton 账户
-Comment=Mail, Drive, Pass and Authenticator of a Proton account
-Comment[ja]=Proton アカウントのメール、Drive、Pass、Authenticator
-Comment[zh_CN]=Proton 账户的邮件、云盘、密码与验证器
+GenericName[zh_CN]=Proton 账号
+Comment=Use Proton Mail, Drive, Pass and Authenticator
+Comment[ja]=Proton の Mail、Drive、Pass、Authenticator を使用します
+Comment[zh_CN]=使用 Proton 的邮件、云盘、密码和验证器
 Exec=rikka-proton
 Icon=proton
 Terminal=false

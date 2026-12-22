@@ -80,7 +80,7 @@ impl Colors {
         }
         if Mapping::new(&color.description, color.intent, &BlendSpace::Sdr).is_none() {
             return Err(Error::Invalid(
-                "image colour has degenerate primaries".to_owned(),
+                "image color has degenerate primaries".to_owned(),
             ));
         }
         let registered = Some(Registered { color, holders: 1 });

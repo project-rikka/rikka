@@ -3,6 +3,6 @@ locale = "en"
 name = "English"
 
 [figure.align]
-left = "Align Left"
+left = "Align left"
 center = "Center"
-right = "Align Right"
+right = "Align right"

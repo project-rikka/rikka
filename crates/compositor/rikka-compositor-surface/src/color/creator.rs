@@ -177,9 +177,7 @@ impl Creator {
         };
         let mastering_primaries = self.mastering_primaries.unwrap_or(primaries);
         if !primaries.is_valid() || !mastering_primaries.is_valid() {
-            return Ok(Finished::Unsupported(
-                "primaries do not span a colour space",
-            ));
+            return Ok(Finished::Unsupported("primaries do not span a color space"));
         }
         Ok(Finished::Described(Box::new(Parametric {
             transfer,

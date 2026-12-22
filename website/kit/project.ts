@@ -6,8 +6,7 @@ export const sites = {
 
 export const project = {
   name: "Rikka",
-  description:
-    "Wayland compositor and desktop on NixOS, built for clean UI and usability.",
+  description: "A Wayland desktop for NixOS with its own compositor.",
   repository: "https://github.com/project-rikka/rikka",
   discord: "https://discord.gg/m39vzmyg5J",
   docs: `${sites.docs}/`,

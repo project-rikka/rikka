@@ -43,7 +43,7 @@ pub(super) struct Exporting {
 pub(crate) fn start(exporting: Exporting) {
     detached(THREAD, move || {
         if let Err(error) = save(&exporting) {
-            tracing::warn!(%error, "failed to export colours");
+            tracing::warn!(%error, "failed to export colors");
             Announcement::new(&exporting.words.app_name, &exporting.words.failed)
                 .body(error.to_string())
                 .urgent()

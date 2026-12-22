@@ -15,7 +15,7 @@ start = "新窗格"
 [social.pane]
 back = "返回"
 save = "保存"
-unsave = "从已保存中移除"
+unsave = "取消保存"
 share = "分享"
 split-right = "向右拆分"
 split-down = "向下拆分"
@@ -24,7 +24,7 @@ pop-out = "在新窗口中打开"
 dock = "放回主窗口"
 
 [social.rail]
-open-beside = "在旁边打开"
+open-beside = "并排打开"
 sign-out = "退出登录"
 sign-in = "登录"
 add-guest = "不登录直接使用"
@@ -43,19 +43,19 @@ service = "翻译服务"
 automatic = "自动翻译"
 
 [social.start]
-title = "在这里打开内容"
+title = "选择要打开的内容"
 add = "添加账号"
 add-guest = "不登录直接使用"
 
 [social.inbox]
-empty = "还没有对话。"
+empty = "没有对话。"
 pick = "选择一个对话。"
 
 [social.alerts]
 empty = "没有新内容。"
 
 [social.saved]
-empty = "还没有保存任何内容。"
+empty = "没有已保存的内容。"
 
 [social.finder]
 placeholder = "搜索全部"

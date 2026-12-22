@@ -15,7 +15,7 @@ start = "New pane"
 [social.pane]
 back = "Back"
 save = "Save"
-unsave = "Remove from Saved"
+unsave = "Remove from saved"
 share = "Share"
 split-right = "Split right"
 split-down = "Split down"
@@ -24,7 +24,7 @@ pop-out = "Open in new window"
 dock = "Return to main window"
 
 [social.rail]
-open-beside = "Open beside"
+open-beside = "Open side by side"
 sign-out = "Sign out"
 sign-in = "Sign in"
 add-guest = "Use without signing in"
@@ -43,29 +43,29 @@ service = "Service"
 automatic = "Translate automatically"
 
 [social.start]
-title = "Open something here"
+title = "Choose what to open"
 add = "Add account"
 add-guest = "Use without signing in"
 
 [social.inbox]
-empty = "No conversations yet."
-pick = "Pick a conversation."
+empty = "No conversations."
+pick = "Select a conversation."
 
 [social.alerts]
-empty = "Nothing new."
+empty = "No new activity."
 
 [social.saved]
-empty = "Nothing saved yet."
+empty = "No saved items."
 
 [social.finder]
-placeholder = "Search everything"
+placeholder = "Search all"
 nothing = "Nothing matches."
 
 [social.share]
 title = "Share"
 copy = "Copy link"
 search = "Find a chat or channel"
-nothing = "No place to share to."
+nothing = "Nowhere to share."
 
 [social.time]
 now = "now"

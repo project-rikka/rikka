@@ -1,13 +1,13 @@
 ---
 title: Configurations outside /etc/nixos
-description: Point Rikka at a flake elsewhere, manage several machines, or turn configuration editing off.
+description: Use a flake in another location, manage several machines, or turn off configuration editing.
 ---
 
 Rikka's Settings and Packages apps edit the modules in your `rikka/` directory and
-rebuild your flake as root. By default they expect the flake in `/etc/nixos` and the
-modules in `/etc/nixos/rikka`.
+rebuild your flake as root. By default, the flake is in `/etc/nixos` and the modules
+are in `/etc/nixos/rikka`.
 
-## Point Rikka at your flake
+## Set the flake location
 
 ```nix title="configuration.nix"
 rikka.configuration = {
@@ -16,30 +16,29 @@ rikka.configuration = {
 };
 ```
 
-`modules` defaults to `<flake>/rikka` and must live inside the flake. Files Rikka
-writes keep the directory's owner, so a configuration in your home directory stays
-yours.
+`modules` defaults to `<flake>/rikka` and must be inside the flake. Files written by
+Rikka have the same owner as the directory.
 
 ## Several machines in one flake
 
-Give each machine its own modules directory and import it from that machine's
-configuration. Create the modules inside each directory with:
+Create a modules directory for each machine and import it in that machine's
+configuration. In each directory, run:
 
 ```sh
 nix flake init -t github:project-rikka/rikka#modules
 ```
 
-Rikka rebuilds the configuration named after the machine's hostname, just like
-`nixos-rebuild`. A flake with a single configuration is used whatever its name.
+Like `nixos-rebuild`, Rikka rebuilds the configuration that matches the machine's
+hostname. If the flake has only one configuration, Rikka uses it regardless of its
+name.
 
-## Turn configuration editing off
+## Turn off configuration editing
 
-To use Rikka without it editing your configuration:
+To prevent Rikka from editing your configuration:
 
 ```nix title="configuration.nix"
 rikka.configuration.flake = null;
 ```
 
-The system pages in Settings and the Packages app then show that Rikka does not
-manage your configuration, and change no files. You need no `rikka/` directory in
-that case.
+The system pages in Settings and the Packages app then cannot change your system. You
+do not need the `rikka/` directory.

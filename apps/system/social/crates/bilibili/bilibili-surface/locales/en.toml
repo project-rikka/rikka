@@ -24,7 +24,7 @@ downloads = "Downloads"
 
 [bilibili.notice]
 sign-in = "Sign in to bilibili to do this"
-risk = "bilibili asked to verify this device. Try again later or open bilibili in a browser."
+risk = "bilibili needs to verify this device. Try again later or open bilibili in a browser."
 copied = "Link copied"
 
 [bilibili.accounts]
@@ -37,7 +37,7 @@ browse-as-guest = "Browse as a guest"
 expired = "{name} was signed out. Sign in again."
 welcome = "Signed in as {name}"
 level = "Level {level}"
-profile = "My space"
+profile = "My profile"
 
 [bilibili.preferences]
 history = "Record watch history"
@@ -45,14 +45,14 @@ folder = "Download folder"
 
 [bilibili.signing]
 title = "Sign in to bilibili"
-scan = "Scan the code with the bilibili app on your phone, then confirm on the phone."
+scan = "Scan the code with the bilibili app, then confirm on your phone."
 scanned = "Scanned. Confirm on your phone."
 expired = "The code expired"
 refresh = "New code"
 browser = "Sign in with a password or SMS"
 use-code = "Use a QR code"
 verifying = "Signing in…"
-page-closed = "The sign-in page closed. Try again."
+page-closed = "The sign-in page was closed. Try again."
 
 [bilibili.home]
 recommended = "For you"
@@ -78,7 +78,7 @@ entertainment = "Entertainment"
 film = "Film & TV"
 
 [bilibili.feed]
-empty = "Nothing here yet"
+empty = "Nothing here"
 
 [bilibili.search]
 placeholder = "Search bilibili or paste a link"
@@ -101,8 +101,8 @@ like = "Like"
 coin = "Give coins"
 favorite = "Add to favorites"
 triple = "Triple"
-triple-hint = "Like, give two coins and favorite at once"
-tripled = "Liked, coined and favorited"
+triple-hint = "Like, give two coins and add to favorites"
+tripled = "Liked, gave coins and added to favorites"
 later = "Watch later"
 later-added = "Added to Watch later"
 later-removed = "Removed from Watch later"
@@ -118,7 +118,7 @@ coin-one = "1 coin"
 coin-two = "2 coins"
 coin-like = "Like it too"
 coin-give = "Give"
-coins-full = "You already gave this video two coins"
+coins-full = "You’ve already given this video two coins"
 favorite-title = "Add to favorites"
 filed = "Favorites updated"
 
@@ -145,8 +145,8 @@ codec-newest = "Newest (AV1)"
 subtitles = "Subtitles"
 subtitles-off = "Off"
 automatic = "{name} (auto)"
-no-stream = "This video has no stream that can play here"
-failed = "The video could not play"
+no-stream = "This video has no playable stream"
+failed = "Couldn’t play the video"
 
 [bilibili.danmaku]
 settings = "Danmaku settings"
@@ -188,7 +188,7 @@ none = "No comments yet"
 closed = "Comments are turned off"
 
 [bilibili.user]
-title = "Space"
+title = "Profile"
 follow = "Follow"
 following = "Following"
 fans = "{count} followers"
@@ -201,7 +201,7 @@ message = "Send a message"
 newest = "Newest"
 popular = "Most viewed"
 dynamics = "Posts"
-nothing = "No videos yet"
+nothing = "No videos"
 
 [bilibili.dynamics]
 title = "Post"
@@ -212,8 +212,8 @@ forward = "Repost"
 comments = "Comments"
 like = "Like"
 pinned = "Pinned"
-empty = "Posts from people you follow show up here"
-unsupported = "This post type cannot be shown here"
+empty = "Posts from people you follow appear here"
+unsupported = "This type of post isn’t supported"
 
 [bilibili.live]
 badge = "LIVE"
@@ -221,8 +221,8 @@ recommended = "Recommended"
 following = "Following"
 empty = "No one is live"
 offline = "Offline"
-started = "The stream started"
-ended = "The stream ended"
+started = "The stream has started"
+ended = "The stream has ended"
 gift = "{name} sent {gift} ×{count}"
 
 [bilibili.messages]
@@ -232,24 +232,24 @@ send = "Send"
 older = "Earlier messages"
 picture = "[Picture]"
 withdrawn = "Message withdrawn"
-unsupported = "This message cannot be shown here"
+unsupported = "This message type isn’t supported"
 
 [bilibili.notices]
 replies = "Replies"
 mentions = "Mentions"
 likes = "Likes"
 empty = "No notifications"
-replied = "{name} replied"
+replied = "{name} replied to you"
 mentioned = "{name} mentioned you"
-liked = "{name} liked"
-liked-many = "{name} and {count} others liked"
+liked = "Liked by {name}"
+liked-many = "Liked by {name} and {count} others"
 
 [bilibili.history]
-empty = "Videos you watch show up here"
+empty = "Videos you watch appear here"
 watched = "Watched {when}"
 
 [bilibili.later]
-empty = "Nothing saved for later"
+empty = "No videos to watch later"
 
 [bilibili.favorites]
 count = "{count}"
@@ -257,5 +257,5 @@ empty = "This folder is empty"
 none = "No favorite folders"
 
 [bilibili.downloads]
-empty = "Downloaded videos show up here"
+empty = "Downloaded videos appear here"
 started = "Downloading “{title}”"

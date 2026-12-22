@@ -8,12 +8,12 @@ pub(crate) struct RemoteService;
 impl Service<Controller> for RemoteService {
     fn manifest(&self) -> Manifest {
         Manifest::new(CAPABILITY, VERSION)
-            .summary("Remote desktop: this session in the Rikka Remote viewer over QUIC")
-            .method(MethodInfo::new(STATUS).summary("Where it listens and who is viewing"))
+            .summary("Remote desktop")
+            .method(MethodInfo::new(STATUS).summary("Listening addresses and the connected viewer"))
             .method(MethodInfo::new(DISCONNECT).summary("End the current viewer's connection"))
             .event(
                 EventInfo::new(CHANGED)
-                    .summary("Listening or viewer changed")
+                    .summary("Listening addresses or the viewer changed")
                     .latest(),
             )
     }

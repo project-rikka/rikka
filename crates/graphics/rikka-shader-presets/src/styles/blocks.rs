@@ -29,7 +29,7 @@ fn function(inputs: Vec<FunctionPort>, outputs: Vec<FunctionPort>, doc: &str) ->
 }
 
 pub(super) fn define_cel_band(builder: &mut Builder<'_>) {
-    let doc = "Two tones from a light response. value is the response (half Lambert times occlusion and cast shadow, plus any jitter); band is 1 above edge and 0 below, eased over a window softness wide. tone is white on the lit band and shade in shadow, pulled towards terminator within terminator_width of the edge by terminator_strength, so the shadow edge carries a coloured fringe.";
+    let doc = "Two tones from a light response. value is the response (half Lambert times occlusion and cast shadow, plus any jitter); band is 1 above edge and 0 below, eased over a window softness wide. tone is white on the lit band and shade in shadow, pulled towards terminator within terminator_width of the edge by terminator_strength, so the shadow edge carries a colored fringe.";
     builder.function_once(
         CEL_BAND,
         function(

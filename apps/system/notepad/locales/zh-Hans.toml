@@ -4,7 +4,7 @@ name = "简体中文"
 
 [notepad]
 title = "记事本"
-window-title = "{name} – 记事本"
+window-title = "{name} — 记事本"
 untitled = "无标题"
 unreadable = "无法读取此文件：{reason}"
 denied = "你没有打开此文件的权限。"
@@ -83,12 +83,12 @@ zoom = "{percent}%"
 line-ending = "换行符"
 encoding = "编码"
 saving = "正在保存…"
-truncated = "只读：仅显示前 32 MiB"
+truncated = "只读（仅显示前 32 MiB）"
 
 [notepad.line-ending]
 lf = "Unix (LF)"
 crlf = "Windows (CRLF)"
-cr = "经典 Mac (CR)"
+cr = "经典 Mac（CR）"
 
 [notepad.encoding]
 save-with = "使用编码保存"
@@ -117,7 +117,7 @@ save-failed = "无法保存：{reason}"
 save-denied = "你没有保存此文件的权限。"
 save-as-admin = "以管理员身份保存"
 unencodable-character = "“{character}”无法以 {encoding} 保存。"
-unencodable-encoding = "无法以 {encoding} 保存。"
+unencodable-encoding = "无法以 {encoding} 保存此文本。"
 
 [ui.find]
 pattern = "查找"

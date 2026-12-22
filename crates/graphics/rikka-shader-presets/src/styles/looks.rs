@@ -27,7 +27,7 @@ pub(super) fn presets() -> Vec<Preset> {
         stylized(
             "halftone",
             "Halftone",
-            "Comic print: flat colour in the light and screen-space ink dots in the shadow, the dots growing as the shadow deepens.",
+            "Comic print: flat color in the light and screen-space ink dots in the shadow, the dots growing as the shadow deepens.",
             halftone,
         ),
         stylized(
@@ -45,7 +45,7 @@ pub(super) fn presets() -> Vec<Preset> {
         stylized(
             "flat",
             "Flat",
-            "Unlit flat colour with an outline, for 2D-like looks.",
+            "Unlit flat color with an outline, for 2D-like looks.",
             flat,
         ),
         stylized(
@@ -551,7 +551,7 @@ fn flat(library: &Library) -> Result<Graph, Error> {
     let mut b = Builder::new(GraphKind::Material, library);
     let albedo = super::albedo(&mut b, [1.0, 1.0, 1.0, 1.0]);
     let glow = super::emitted(&mut b);
-    let surface = b.frame("Unlit colour", |b| {
+    let surface = b.frame("Unlit color", |b| {
         let colour = b.add(&albedo.rgb, glow);
         kit::emission(b, colour)
     });
@@ -573,7 +573,7 @@ fn sketch(library: &Library) -> Result<Graph, Error> {
         let crease = b.parameter(
             kit::amount("crease_strength", 0.02, 0.0, 0.2)
                 .with_group("pencil")
-                .with_label("Crease strength (metres)"),
+                .with_label("Crease strength (meters)"),
         );
         let view = kit::view(b);
         let rim = kit::value(
@@ -679,7 +679,7 @@ fn glow(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(
             kit::color("glow_color", [0.2, 0.8, 1.0])
                 .with_group("glow")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let strength = b.parameter(
             kit::amount("glow_strength", 4.0, 0.0, 32.0)

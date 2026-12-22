@@ -66,7 +66,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.bands",
             "Multi band",
-            "Three tones from one value: lit above high, shallow between low and high, deep below low, each edge feathered over smoothness; upper_edge and lower_edge peak at 1 on each boundary (for coloured terminator fringes); color sums the band colours by weight.",
+            "Three tones from one value: lit above high, shallow between low and high, deep below low, each edge feathered over smoothness; upper_edge and lower_edge peak at 1 on each boundary (for colored terminator fringes); color sums the band colors by weight.",
         )
         .packed(
             &[
@@ -92,7 +92,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.ramp",
             "Ramp atlas",
-            "Reads one row of a ramp atlas at u + u_bias (mip 0, u clamped inside the texture): row index × group + row_in_group + offset, of rows equal rows counted from the top (or bottom), sampled at the row's centre; blend > 0 mixes in the row second_offset further on (day/night, warm/cool).",
+            "Reads one row of a ramp atlas at u + u_bias (mip 0, u clamped inside the texture): row index × group + row_in_group + offset, of rows equal rows counted from the top (or bottom), sampled at the row's center; blend > 0 mixes in the row second_offset further on (day/night, warm/cool).",
         )
         .packed(
             &[
@@ -143,7 +143,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.per_id",
             "Per-ID table",
-            "Picks v0…v7 by the rounded index (above 7 picks v7); the entries take any width, so one node holds a colour or value per material ID.",
+            "Picks v0…v7 by the rounded index (above 7 picks v7); the entries take any width, so one node holds a color or value per material ID.",
         )
         .value(
             &[
@@ -163,7 +163,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.param_lut",
             "Parameter table",
-            "One texel of a per-material parameter texture (Star Rail's 8×8 LUT: column = material ID, row = parameter), read at the texel centre from the top, mip 0.",
+            "One texel of a per-material parameter texture (Star Rail's 8×8 LUT: column = material ID, row = parameter), read at the texel center from the top, mip 0.",
         )
         .value(
             &[
@@ -178,8 +178,8 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         ),
         Function::new(
             "npr.shade_mix",
-            "Shadow colour mix",
-            "Colours the shadow side: shadow_side albedo × lerp(shade, 1, lit) (Genshin, lit side pure albedo), full_ramp albedo × shade (Star Rail, the ramp carries both sides), shade_color lerp(shade, albedo, lit) (MToon shade colour).",
+            "Shadow color mix",
+            "Colors the shadow side: shadow_side albedo × lerp(shade, 1, lit) (Genshin, lit side pure albedo), full_ramp albedo × shade (Star Rail, the ramp carries both sides), shade_color lerp(shade, albedo, lit) (MToon shade color).",
         )
         .value(
             &[
@@ -194,7 +194,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.skin_levels",
             "Skin level adjust",
-            "Star Rail's character levels: below shadow_area 0.9 the shadow branch saturate((ramp - middle)/(middle - low)·0.5 + 0.5) × shadow colour, else the light branch saturate((ramp - middle)/(high - middle)·0.5 + 0.5) × light colour, with skin colours where skin is on.",
+            "Star Rail's character levels: below shadow_area 0.9 the shadow branch saturate((ramp - middle)/(middle - low)·0.5 + 0.5) × shadow color, else the light branch saturate((ramp - middle)/(high - middle)·0.5 + 0.5) × light color, with skin colors where skin is on.",
         )
         .value(
             &[
@@ -252,7 +252,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.expression",
             "Expression masks",
-            "Tints color by each mask channel in turn: c = lerp(c, c × channel colour, mask × strength) for red, green and blue (blush, shyness, expression shadow).",
+            "Tints color by each mask channel in turn: c = lerp(c, c × channel color, mask × strength) for red, green and blue (blush, shyness, expression shadow).",
         )
         .gated("strength", Bypass::Input("color"))
         .value(
@@ -270,7 +270,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.sdf_line",
             "SDF inner line",
-            "Genshin's distance-aware inner lines: threshold = min(distance_scale × distance + thickness, largest, 0.99), line = step (smoothstep ± smoothness beyond far metres) of sdf against it, albedo darkened towards color × albedo by line × strength.",
+            "Genshin's distance-aware inner lines: threshold = min(distance_scale × distance + thickness, largest, 0.99), line = step (smoothstep ± smoothness beyond far meters) of sdf against it, albedo darkened towards color × albedo by line × strength.",
         )
         .packed(
             &[
@@ -330,7 +330,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "vector.uv_transform",
             "UV transform",
-            "uv turned about the centre by spin × time × mask radians and moved by scroll × time × mask (MToon uv animation), then scaled, rotated by rotation and offset as KHR_texture_transform does.",
+            "uv turned about the center by spin × time × mask radians and moved by scroll × time × mask (MToon uv animation), then scaled, rotated by rotation and offset as KHR_texture_transform does.",
         )
         .category(Category::Uv)
         .value(
@@ -370,7 +370,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.wet_glint",
             "Wet glint",
-            "A crisp highlight of the light on a water film: film × the film's lit side × a narrow glint around N·H on film_normal; multiply by the light's colour and shadow.",
+            "A crisp highlight of the light on a water film: film × the film's lit side × a narrow glint around N·H on film_normal; multiply by the light's color and shadow.",
         )
         .value(
             &[

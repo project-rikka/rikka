@@ -6,7 +6,7 @@ pub enum Error {
     #[error(transparent)]
     Picture(#[from] rikka_image::Error),
 
-    #[error("invalid colour profile: {0}")]
+    #[error("invalid color profile: {0}")]
     Profile(String),
 
     #[error("{width}×{height} picture exceeds device limits")]

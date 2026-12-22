@@ -97,7 +97,7 @@ pub(crate) static ANIMATIONS: LazyLock<Names<AnimationPresetKind>> =
 pub(crate) static LOOPS: LazyLock<Names<LoopKind>> =
     LazyLock::new(|| Names::of("loop", &LoopKind::ALL));
 pub(crate) static MARKER_COLORS: LazyLock<Names<MarkerColor>> =
-    LazyLock::new(|| Names::of("marker colour", &MarkerColor::ALL));
+    LazyLock::new(|| Names::of("marker color", &MarkerColor::ALL));
 pub(crate) static FADE_SHAPES: LazyLock<Names<FadeShape>> =
     LazyLock::new(|| Names::of("fade shape", &FadeShape::ALL));
 pub(crate) static SHAPES: LazyLock<Names<ShapeKind>> =

@@ -291,7 +291,7 @@ pub(super) fn openpbr(builder: &mut Builder<'_>, lobes: Lobes, tuning: &Tuning) 
             tuning,
             kit::color("specular_color", [1.0, 1.0, 1.0])
                 .with_group("specular")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let ior = declare(
             b,
@@ -347,7 +347,7 @@ pub(super) fn openpbr(builder: &mut Builder<'_>, lobes: Lobes, tuning: &Tuning) 
                 tuning,
                 kit::color("transmission_color", [1.0, 1.0, 1.0])
                     .with_group("transmission")
-                    .with_label("Colour"),
+                    .with_label("Color"),
             );
             let depth = declare(
                 b,
@@ -423,7 +423,7 @@ pub(super) fn openpbr(builder: &mut Builder<'_>, lobes: Lobes, tuning: &Tuning) 
                 tuning,
                 kit::color("subsurface_color", [0.8, 0.8, 0.8])
                     .with_group("subsurface")
-                    .with_label("Colour"),
+                    .with_label("Color"),
             );
             let radius = declare(
                 b,
@@ -464,7 +464,7 @@ pub(super) fn openpbr(builder: &mut Builder<'_>, lobes: Lobes, tuning: &Tuning) 
                 ),
                 (
                     "coat_color",
-                    kit::color("coat_color", [1.0, 1.0, 1.0]).with_label("Colour"),
+                    kit::color("coat_color", [1.0, 1.0, 1.0]).with_label("Color"),
                 ),
                 (
                     "coat_roughness",
@@ -498,7 +498,7 @@ pub(super) fn openpbr(builder: &mut Builder<'_>, lobes: Lobes, tuning: &Tuning) 
                 ),
                 (
                     "fuzz_color",
-                    kit::color("fuzz_color", [1.0, 1.0, 1.0]).with_label("Colour"),
+                    kit::color("fuzz_color", [1.0, 1.0, 1.0]).with_label("Color"),
                 ),
                 (
                     "fuzz_roughness",
@@ -716,7 +716,7 @@ fn pbr_skin(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(group(
             kit::color("fuzz_color", [1.0, 1.0, 1.0]),
             "fuzz",
-            "Colour",
+            "Color",
         ));
         let roughness = b.parameter(group(kit::unit("fuzz_roughness", 0.6), "fuzz", "Roughness"));
         b.set(skin, "fuzz_weight", weight)
@@ -956,7 +956,7 @@ fn iris_function(builder: &mut Builder<'_>) {
             space("cornea"),
         ],
     )
-    .with_doc("Where the view ray, bent by the cornea, meets an iris sunk depth behind the eye's surface. uv, center and radius place the iris disc in uv space (softness feathers its edge); cornea is the normal-mapped eye surface, bulged by bulge over the iris; ior is the cornea's index. Outputs: iris_uv to read the iris texture at, radial the distance from the iris centre in iris radii (1 at the limbus), mask 1 over the iris, forward the direction the iris faces, cornea the bulged cornea normal.");
+    .with_doc("Where the view ray, bent by the cornea, meets an iris sunk depth behind the eye's surface. uv, center and radius place the iris disc in uv space (softness feathers its edge); cornea is the normal-mapped eye surface, bulged by bulge over the iris; ior is the cornea's index. Outputs: iris_uv to read the iris texture at, radial the distance from the iris center in iris radii (1 at the limbus), mask 1 over the iris, forward the direction the iris faces, cornea the bulged cornea normal.");
     builder.function(IRIS, function, |b| {
         let at = b.function_input("uv");
         let center = b.function_input("center");
@@ -1036,7 +1036,7 @@ fn pbr_eye(library: &Library) -> Result<Graph, Error> {
     let eye = builder.node(NodeKind::Extern("bsdf.eye".to_owned()));
     let (sclera, alpha) = builder.frame("Sclera", |b| {
         let color =
-            b.parameter(super::base_color([0.9, 0.88, 0.86, 1.0]).with_label("Sclera colour"));
+            b.parameter(super::base_color([0.9, 0.88, 0.86, 1.0]).with_label("Sclera color"));
         let texture = b.parameter(super::base_texture().with_label("Sclera texture"));
         let scatter = b.parameter(group(kit::unit("sclera_scatter", 0.5), "base", "Scatter"));
         let texel = kit::rgba(b, &texture);
@@ -1066,11 +1066,7 @@ fn pbr_eye(library: &Library) -> Result<Graph, Error> {
     });
     builder.frame("Iris", |b| {
         let color = b.parameter(kit::presets(
-            group(
-                kit::color("iris_color", [0.25, 0.4, 0.55]),
-                "iris",
-                "Colour",
-            ),
+            group(kit::color("iris_color", [0.25, 0.4, 0.55]), "iris", "Color"),
             &[
                 ("brown", Literal::Vec3([0.35, 0.2, 0.1])),
                 ("green", Literal::Vec3([0.25, 0.42, 0.22])),
@@ -1086,7 +1082,7 @@ fn pbr_eye(library: &Library) -> Result<Graph, Error> {
         let center = b.parameter(group(
             kit::vector2("iris_center", [0.5, 0.5]),
             "iris",
-            "Centre",
+            "Center",
         ));
         let radius = b.parameter(group(
             kit::vector2("iris_radius", [0.15, 0.15]),

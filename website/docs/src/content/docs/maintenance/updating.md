@@ -1,12 +1,12 @@
 ---
 title: Updating
-description: Update Rikka and the rest of your system, from the Packages app or a terminal.
+description: Update Rikka and the rest of your system.
 ---
 
 ## From the Packages app
 
-The Packages app updates your whole flake, as `nix flake update` does, and
-rebuilds. Progress and logs appear in a notification and in the Updates app.
+The Packages app updates your entire flake and rebuilds the system. You can follow the
+progress and logs in the notification or the System Updates app.
 
 ## From a terminal
 

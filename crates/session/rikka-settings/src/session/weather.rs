@@ -48,38 +48,37 @@ pub const DISTANCE_UNITS: [&str; 3] = [AUTOMATIC, KILOMETRES, MILES];
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("Where the desktop forecasts the weather for, and in which units")
+        .summary("Weather locations and units")
         .key(Key::table(PLACE, Values::new()).summary(
-            "The place forecasts are for: name, region, country, country_code, latitude and \
-             longitude. Empty until one is chosen, and nothing is located automatically",
+            "Current location: name, region, country, country_code, latitude and longitude; empty until one is chosen",
         ))
         .key(
             Key::list(PLACES, [])
-                .summary("Saved places to switch between, each a table like the chosen place"),
+                .summary("Saved locations, each a table like `place`"),
         )
         .key(
             Key::string(TEMPERATURE_UNIT, AUTOMATIC)
-                .summary("How temperatures are given; automatic follows the measurement locale")
+                .summary("Temperature unit; automatic follows the measurement locale")
                 .choices(TEMPERATURE_UNITS),
         )
         .key(
             Key::string(SPEED_UNIT, AUTOMATIC)
-                .summary("How wind speeds are given")
+                .summary("Wind speed unit")
                 .choices(SPEED_UNITS),
         )
         .key(
             Key::string(PRECIPITATION_UNIT, AUTOMATIC)
-                .summary("How rain and snow are measured")
+                .summary("Precipitation unit")
                 .choices(PRECIPITATION_UNITS),
         )
         .key(
             Key::string(PRESSURE_UNIT, AUTOMATIC)
-                .summary("How air pressure is given")
+                .summary("Air pressure unit")
                 .choices(PRESSURE_UNITS),
         )
         .key(
             Key::string(DISTANCE_UNIT, AUTOMATIC)
-                .summary("How visibility is given")
+                .summary("Visibility unit")
                 .choices(DISTANCE_UNITS),
         )
 }

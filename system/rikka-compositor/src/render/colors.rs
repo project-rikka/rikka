@@ -34,7 +34,7 @@ impl SurfaceColors {
         let id = match renderer.colors().acquire(image) {
             Ok(id) => id,
             Err(error) => {
-                tracing::warn!("cannot convert surface colours: {error}");
+                tracing::warn!("cannot convert surface colors: {error}");
                 ColorId::SRGB
             }
         };

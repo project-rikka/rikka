@@ -11,8 +11,5 @@ export interface CardText {
 export const RIKKA_CARD: CardText = {
   title: project.name,
   titleSize: 128,
-  tagline: [
-    "Wayland compositor and desktop on NixOS,",
-    "built for clean UI and usability.",
-  ],
+  tagline: ["A Wayland desktop for NixOS", "with its own compositor."],
 };

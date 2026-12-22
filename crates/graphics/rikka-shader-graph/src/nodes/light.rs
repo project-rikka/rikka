@@ -9,7 +9,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "light.sample",
             "Light sample",
-            "The light being added: direction towards it (an area light's representative direction), radiance colour, falloff, irradiance = falloff × clipped cosine at normal (exact for area lights), leading (1 for the key light), area (1 for area lights), angular_radius as the sine of its half-angle and distance in metres (0 for directional lights).",
+            "The light being added: direction towards it (an area light's representative direction), radiance color, falloff, irradiance = falloff × clipped cosine at normal (exact for area lights), leading (1 for the key light), area (1 for area lights), angular_radius as the sine of its half-angle and distance in meters (0 for directional lights).",
         )
         .category(Category::Lighting)
         .packed(
@@ -30,7 +30,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "light.shadow",
             "Light shadow",
-            "The light's shadow: visibility = map × screen, transmittance tinted by coloured casters, tint their normalized colour, filter the colour coloured casters let through on its own (1 without them), map the filtered shadow map or traced shadow, screen the screen-space shadow, hard one unfiltered tap, blocker the receiver-blocker distance in metres (-1 unmeasured), penumbra width, and faded = visibility fading out for blockers nearer than near metres.",
+            "The light's shadow: visibility = map × screen, transmittance tinted by colored casters, tint their normalized color, filter the color colored casters let through on its own (1 without them), map the filtered shadow map or traced shadow, screen the screen-space shadow, hard one unfiltered tap, blocker the receiver-blocker distance in meters (-1 unmeasured), penumbra width, and faded = visibility fading out for blockers nearer than near meters.",
         )
         .category(Category::Lighting)
         .packed(
@@ -71,14 +71,14 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.light_scale",
             "Cel light scale",
-            "1/π in a looked frame, where lights carry physical irradiance, and 1 otherwise: multiplied into a cel term so a unit light shows the painted colour in plain frames and Lambert-equivalent brightness under a look.",
+            "1/π in a looked frame, where lights carry physical irradiance, and 1 otherwise: multiplied into a cel term so a unit light shows the painted color in plain frames and Lambert-equivalent brightness under a look.",
         )
         .category(Category::Lighting)
         .value(&[], number("value"), "rikka_npr_light_scale($context)"),
         Function::new(
             "light.indirect",
             "Indirect light",
-            "Light from the surroundings at normal: diffuse along the bent normal with multi-bounce occlusion coloured by albedo (or the traced bounce), sky the unoccluded sky irradiance, reflection the sky along the dominant direction times specular occlusion, occlusion and screen_shadow the screen terms, bent_normal.",
+            "Light from the surroundings at normal: diffuse along the bent normal with multi-bounce occlusion colored by albedo (or the traced bounce), sky the unoccluded sky irradiance, reflection the sky along the dominant direction times specular occlusion, occlusion and screen_shadow the screen terms, bent_normal.",
         )
         .category(Category::Lighting)
         .packed(

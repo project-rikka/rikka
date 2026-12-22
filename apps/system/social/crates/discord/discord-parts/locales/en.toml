@@ -5,7 +5,7 @@ name = "English"
 [discord.status]
 online = "Online"
 idle = "Idle"
-busy = "Do Not Disturb"
+busy = "Do not disturb"
 invisible = "Invisible"
 offline = "Offline"
 
@@ -18,12 +18,12 @@ unknown-role = "deleted-role"
 unknown-channel = "unknown"
 
 [discord.menu]
-invite = "Invite People"
-app-directory = "App Directory"
-leave = "Leave Server"
+invite = "Invite people"
+app-directory = "App directory"
+leave = "Leave server"
 
 [discord.moderation]
 timeout = "Timeout"
 kick = "Kick"
 ban = "Ban"
-transfer = "Transfer Ownership"
+transfer = "Transfer ownership"

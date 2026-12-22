@@ -9,10 +9,10 @@ found = "{count} 件"
 channel = "nixpkgs {name}"
 
 [packages.index]
-locating = "このシステム向けのパッケージ索引を探しています…"
-downloading = "パッケージ索引をダウンロードしています… {received} / {total}"
-receiving = "パッケージ索引をダウンロードしています… {received}"
-indexing = "パッケージ一覧を準備しています…"
+locating = "パッケージ索引を検索中…"
+downloading = "パッケージ索引をダウンロード中… {received} / {total}"
+receiving = "パッケージ索引をダウンロード中… {received}"
+indexing = "パッケージ一覧を準備中…"
 
 [packages.section]
 search = "検索"
@@ -21,11 +21,11 @@ generations = "世代"
 apps = "Rikka のアプリ"
 
 [packages.empty]
-catalog = "パッケージ索引にパッケージがありません。"
+catalog = "パッケージ索引が空です。"
 search = "「{query}」に一致するパッケージはありません。"
 installed = "インストール済みのパッケージはありません。"
 generations = "システム世代がありません。"
-apps = "このシステムには Rikka のアプリの一覧がありません。Rikka を配布版からインストールすると表示されます。"
+apps = "このシステムでは Rikka のアプリを利用できません。配布版の Rikka をインストールすると利用できます。"
 
 [packages.state]
 installed = "インストール済み"
@@ -51,8 +51,8 @@ and-more = "{listed}  ほか {count} 件"
 settings = "必要な設定"
 
 [packages.needs]
-group = "{name} グループに参加する"
-unfree = "非自由ソフトウェアを許可"
+group = "{name} グループに参加"
+unfree = "非自由パッケージを許可"
 
 [packages.work]
 authorising = "認証を待っています…"
@@ -60,10 +60,10 @@ running = "適用中…"
 not-started = "開始できませんでした: {reason}"
 
 [packages.generation]
-current = "実行中"
+current = "使用中"
 
 [packages.detail]
-unknown = "nixpkgs にありません。次のビルドは失敗します。"
+unknown = "nixpkgs にないため、次のビルドは失敗します。"
 name = "名前"
 licences = "ライセンス"
 main-program = "コマンド"
@@ -73,7 +73,7 @@ definition = "定義場所"
 about = "詳細"
 maintainers = "メンテナー"
 team = "チーム"
-unfree = "非フリー"
+unfree = "非自由"
 
 [packages.apps]
 required = "常にインストール"

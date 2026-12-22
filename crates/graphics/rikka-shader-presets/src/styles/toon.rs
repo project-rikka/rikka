@@ -9,7 +9,7 @@ pub(super) fn presets() -> Vec<Preset> {
     vec![Preset {
         key: "toon_basic",
         title: "Toon",
-        summary: "UTS and lilToon-style three tones: base, first and second shade with steps and feathers and shade maps, a masked high colour, a light-side rim, matcap, angel ring for hair, emission and an outline with a width map.",
+        summary: "UTS and lilToon-style three tones: base, first and second shade with steps and feathers and shade maps, a masked high color, a light-side rim, matcap, angel ring for hair, emission and an outline with a width map.",
         family: Family::Stylized,
         build: toon_basic,
     }]
@@ -69,7 +69,7 @@ fn toon_basic(library: &Library) -> Result<Graph, Error> {
         )
     });
 
-    let (first, second) = b.frame("Shade colours", |b| {
+    let (first, second) = b.frame("Shade colors", |b| {
         let first_color =
             b.parameter(super::shade_color([0.82, 0.74, 0.8]).with_label("First shade"));
         let first_texture = b.parameter(
@@ -145,11 +145,11 @@ fn toon_basic(library: &Library) -> Result<Graph, Error> {
     });
     let (diffuse, lit_side) = diffuse;
 
-    let high = b.frame("High colour (per light)", |b| {
+    let high = b.frame("High color (per light)", |b| {
         let color = b.parameter(
             kit::color("high_color", [1.0, 1.0, 1.0])
                 .with_group("high_color")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let size = b.parameter(
             kit::unit("high_color_size", 0.08)
@@ -199,7 +199,7 @@ fn toon_basic(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(
             kit::color("rim_color", [1.0, 1.0, 1.0])
                 .with_group("rim")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let power = b.parameter(
             kit::amount("rim_power", 3.0, 0.5, 16.0)
@@ -248,7 +248,7 @@ fn toon_basic(library: &Library) -> Result<Graph, Error> {
         let color = b.parameter(
             kit::color("ring_color", [1.0, 0.97, 0.92])
                 .with_group("angel_ring")
-                .with_label("Colour"),
+                .with_label("Color"),
         );
         let strength = b.parameter(
             kit::amount("ring_strength", 0.0, 0.0, 4.0)

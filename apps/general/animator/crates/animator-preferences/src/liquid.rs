@@ -73,22 +73,22 @@ pub(super) fn keys(schema: Schema) -> Schema {
         .key(
             Key::float(PARTICLE_SIZE, f64::from(fallback.particle_size))
                 .range(f64::from(*sizes.start())..=f64::from(*sizes.end()))
-                .summary("Diameter of one liquid particle in metres"),
+                .summary("Diameter of a liquid particle, in meters"),
         )
         .key(
             Key::int(CAPACITY, i64::from(fallback.capacity))
                 .range(i64::from(*capacities.start())..=i64::from(*capacities.end()))
-                .summary("Most liquid particles one scene holds"),
+                .summary("Maximum number of liquid particles in a scene"),
         )
         .key(
             Key::float(GRAVITY, f64::from(Gravity::EARTH))
                 .range(0.0..=STRONGEST_PULL)
-                .summary("Downward pull on liquids in m/s²"),
+                .summary("Gravity applied to liquids, in m/s²"),
         )
         .key(Key::bool(WETNESS, true).summary("Whether liquids leave figures wet"))
         .key(
             Key::float(DRYING, f64::from(FluidSettings::DRYING))
                 .range(f64::from(*drying.start())..=f64::from(*drying.end()))
-                .summary("Seconds a wet figure takes to dry"),
+                .summary("Drying time of wet figures, in seconds"),
         )
 }

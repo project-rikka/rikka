@@ -28,12 +28,12 @@ fanbox = "连接 FANBOX"
 
 [pixiv.signing]
 title = "登录 pixiv"
-lead = "在 pixiv 自己的页面登录。Rikka 只把登录令牌保存在密钥环中。"
+lead = "在 pixiv 网站上登录。只有登录令牌会保存到密钥环中。"
 start = "使用 pixiv 登录"
-verifying = "正在确认账号…"
+verifying = "正在验证账号…"
 page-closed = "登录页面意外关闭。"
 fanbox-title = "连接 FANBOX"
-fanbox-lead = "用同一个 pixiv 账号继续，即可同时使用 FANBOX。"
+fanbox-lead = "可使用同一个 pixiv 账号登录 FANBOX。"
 skip = "跳过"
 
 [pixiv.home]
@@ -41,7 +41,7 @@ ranking = "今日排行"
 picked = "为你推荐"
 
 [pixiv.feed]
-empty = "这里还没有内容"
+empty = "暂无内容"
 following-empty = "你关注的用户的作品会显示在这里"
 bookmarks-empty = "你收藏的作品会显示在这里"
 
@@ -177,7 +177,7 @@ gif = "保存为 GIF"
 text = "保存为文本"
 started = "正在保存…"
 done = "已将 {count} 个文件保存到 {folder}"
-nothing = "没有保存任何内容"
+nothing = "没有可保存的内容"
 novel = "已保存到 {path}"
 
 [pixiv.share]

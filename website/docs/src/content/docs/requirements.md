@@ -19,17 +19,17 @@ NVIDIA cards need the open kernel modules. See
 [Graphics drivers](/hardware/graphics/).
 
 :::caution[Virtual machines]
-Most virtual machines cannot run the desktop, because their virtual GPUs lack the
-features the compositor requires.
+Most virtual machines cannot run Rikka because their virtual GPUs lack required
+features.
 :::
 
 ## NixOS
 
 NixOS unstable (recommended) or the latest stable release. See
-[Choosing nixpkgs](/configuration/nixpkgs/) for how each works with Rikka.
+[Choosing nixpkgs](/configuration/nixpkgs/).
 
 ## A flake-based configuration
 
-Rikka is installed through flakes. If your system still uses channels, the guide to
-[adding Rikka to an existing NixOS](/installation/existing-nixos/#1-use-a-flake)
-converts it for you.
+Rikka requires flakes. If your system uses channels, see
+[Add Rikka to an existing NixOS](/installation/existing-nixos/#1-use-a-flake) to
+switch to a flake.

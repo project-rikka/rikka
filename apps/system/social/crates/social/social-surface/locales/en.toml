@@ -10,7 +10,7 @@ show-translation = "Show translation"
 translating = "Translating…"
 translated-from = "Translated from {language} by {service}"
 translated = "Translated by {service}"
-failed = "Couldn't translate: {reason}"
+failed = "Couldn’t translate: {reason}"
 retry = "Retry"
 
 [social.time]
@@ -23,7 +23,7 @@ date = "{month}/{day}/{year}"
 [social.downloads]
 open-folder = "Open folder"
 preparing = "Preparing…"
-cancelled = "Cancelled"
+cancelled = "Canceled"
 cancel = "Cancel"
 play = "Play"
 remove = "Remove"

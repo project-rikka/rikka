@@ -16,7 +16,7 @@ pub(crate) fn info(op: Op) -> OpInfo {
         Op::WhiteNoise => OpInfo::new(
             "White noise",
             Category::Noise,
-            "A random value and colour in 0…1 for every distinct position and seed, without smoothing.",
+            "A random value and color in 0…1 for every distinct position and seed, without smoothing.",
             &[POSITION, PortSpec::number("seed", 0.0)],
             &[
                 out("value", PortType::Value(ValueType::Float)),

@@ -9,7 +9,8 @@ pub const ENABLED_DEFAULT: bool = true;
 
 #[must_use]
 pub fn schema() -> Schema {
-    Schema::new(DOMAIN)
-        .summary("Window animations")
-        .key(Key::bool(ENABLED, ENABLED_DEFAULT).summary("Animate window open, close and resize"))
+    Schema::new(DOMAIN).summary("Window animations").key(
+        Key::bool(ENABLED, ENABLED_DEFAULT)
+            .summary("Animate windows when they open, close or resize"),
+    )
 }

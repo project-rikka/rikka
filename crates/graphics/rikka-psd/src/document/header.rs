@@ -183,7 +183,7 @@ impl FileHeader {
             value: i64::from(bits),
         })?;
         let color_mode = ColorMode::from_code(mode).ok_or(Error::Invalid {
-            what: "colour mode",
+            what: "color mode",
             value: i64::from(mode),
         })?;
         if !(1..=56).contains(&channels) {

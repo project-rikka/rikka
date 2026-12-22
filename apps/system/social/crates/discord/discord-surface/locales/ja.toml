@@ -3,7 +3,7 @@ locale = "ja"
 name = "日本語"
 
 [discord.connecting]
-to = "{name} に接続しています…"
+to = "{name} に接続中…"
 retry = "再試行"
 other = "別のアカウントを使う"
 

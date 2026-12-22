@@ -25,9 +25,9 @@ sign-out = "退出 @{name}"
 [fanbox.signing]
 title = "登录 FANBOX"
 pixiv = "使用 pixiv 账号登录"
-lead = "FANBOX 使用 pixiv 账号。登录一次即可同时使用 pixiv 和 FANBOX。"
+lead = "FANBOX 使用 pixiv 账号登录。登录一次即可使用 pixiv 和 FANBOX。"
 start = "使用 pixiv 登录"
-verifying = "正在确认账号…"
+verifying = "正在验证账号…"
 page-closed = "登录页面意外关闭。"
 
 [fanbox.connect]
@@ -64,13 +64,13 @@ plans = "方案"
 [fanbox.creators]
 plans = "赞助中的方案"
 following = "关注的创作者"
-none = "还没有关注创作者"
-no-plans = "还没有赞助方案"
+none = "没有关注的创作者"
+no-plans = "没有赞助中的方案"
 
 [fanbox.plan]
 fee = "每月 ¥{fee}"
 manage = "打开"
-browser = "在浏览器中的 FANBOX 付款"
+browser = "在浏览器中通过 FANBOX 付款"
 none = "这位创作者没有方案"
 
 [fanbox.discover]

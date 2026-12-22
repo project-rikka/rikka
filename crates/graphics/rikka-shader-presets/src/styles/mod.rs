@@ -26,7 +26,7 @@ pub(crate) fn presets() -> Vec<Preset> {
 pub(super) fn base_color(value: [f32; 4]) -> ParameterDecl {
     kit::color_alpha(import::BASE_COLOR, value)
         .with_group("base")
-        .with_label("Colour")
+        .with_label("Color")
         .with_role(Role::Albedo)
 }
 
@@ -40,13 +40,13 @@ pub(super) fn base_texture() -> ParameterDecl {
 pub(super) fn shade_color(value: [f32; 3]) -> ParameterDecl {
     kit::color(import::SHADE_COLOR, value)
         .with_group("shade")
-        .with_label("Shade colour")
+        .with_label("Shade color")
 }
 
 pub(super) fn emission_color() -> ParameterDecl {
     kit::color(import::EMISSION_COLOR, [0.0, 0.0, 0.0])
         .with_group("emission")
-        .with_label("Colour")
+        .with_label("Color")
         .with_role(Role::Emission)
 }
 
@@ -78,7 +78,7 @@ pub(super) fn outline_width(metres: f32) -> ParameterDecl {
 pub(super) fn outline_color(value: [f32; 3]) -> ParameterDecl {
     kit::color(import::OUTLINE_COLOR, value)
         .with_group("outline")
-        .with_label("Colour")
+        .with_label("Color")
 }
 
 pub(super) struct Albedo {
@@ -87,7 +87,7 @@ pub(super) struct Albedo {
 }
 
 pub(super) fn albedo(builder: &mut Builder<'_>, value: [f32; 4]) -> Albedo {
-    builder.frame("Base colour", |builder| {
+    builder.frame("Base color", |builder| {
         let color = builder.parameter(base_color(value));
         let texture = builder.parameter(base_texture());
         let texel = kit::rgba(builder, &texture);

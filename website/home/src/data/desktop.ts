@@ -52,7 +52,7 @@ export const looks: readonly ShowcaseItem[] = [
 export const features: readonly Feature[] = [
   {
     title: "Launcher",
-    summary: "Launch apps, run commands, do quick maths and search the web.",
+    summary: "Launch apps, run commands, calculate and search the web.",
     shot: shot("launcher"),
     alt: "The launcher listing Files, ADE, Task Manager, Packages and Proton.",
     framing: "screen",
@@ -60,7 +60,7 @@ export const features: readonly Feature[] = [
   },
   {
     title: "Clipboard history",
-    summary: "Search and pin past copies. Kept in memory only.",
+    summary: "Search and pin copied items. Stored only in memory.",
     shot: shot("clipboard"),
     alt: "The clipboard history listing three copied screenshots.",
     framing: "popup",
@@ -69,7 +69,7 @@ export const features: readonly Feature[] = [
   {
     title: "Overview",
     summary:
-      "All workspaces and windows at a glance. Also opens with a three-finger swipe.",
+      "See all workspaces and windows. Open it with a shortcut or a three-finger swipe.",
     shot: shot("overview"),
     alt: "The overview with workspace thumbnails above the current workspace.",
     framing: "screen",
@@ -78,7 +78,7 @@ export const features: readonly Feature[] = [
   {
     title: "Desktop widgets",
     summary:
-      "Calendar, weather, media and system widgets, laid out per wallpaper.",
+      "Calendar, weather, media and system widgets, with a separate layout for each wallpaper.",
     shot: shot("widgets"),
     alt: "The widget editor with a wallpaper gallery and a widget list.",
     framing: "screen",
@@ -86,7 +86,7 @@ export const features: readonly Feature[] = [
   },
   {
     title: "Emoji",
-    summary: "Search in your language and type straight into the focused app.",
+    summary: "Search in your language and insert into the focused app.",
     shot: shot("emoji"),
     alt: "The emoji picker.",
     framing: "popup",
@@ -95,17 +95,17 @@ export const features: readonly Feature[] = [
   {
     title: "Floating and tiling",
     summary:
-      "Float and snap windows, or let them tile, with an optional scrolling layout.",
+      "Use floating windows with snapping, automatic tiling or scrolling columns.",
     shot: shot("windows"),
     alt: "Files and Task Manager snapped side by side.",
     framing: "screen",
     span: "wide",
   },
   {
-    title: "Colour picker",
-    summary: "Pick any pixel on screen and copy it in your format.",
+    title: "Color picker",
+    summary: "Pick a color anywhere on screen and copy it in any format.",
     shot: shot("color-picker"),
-    alt: "The colour picker's loupe above the picked value, edf4ff.",
+    alt: "The color picker's loupe above the picked value, edf4ff.",
     framing: "popup",
     span: "narrow",
   },

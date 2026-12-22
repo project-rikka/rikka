@@ -436,7 +436,7 @@ fn spring_bone(
         let center = group
             .center
             .filter(|center| *center >= 0)
-            .and_then(|center| resolved.node(center as u32, "spring bone centre", ctx));
+            .and_then(|center| resolved.node(center as u32, "spring bone center", ctx));
 
         for root in &group.bones {
             let Some(root) = resolved.node(*root, "spring bone chain", ctx) else {

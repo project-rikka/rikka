@@ -93,7 +93,7 @@ impl<'de, K: ColorKey> Visitor<'de> for Table<K> {
     type Value = Overrides<K>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a table of colours")
+        formatter.write_str("a table of colors")
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {

@@ -88,7 +88,7 @@ fn shadow_color(store: &Store) -> Color {
         .get::<String>(appearance::SHADOW_COLOR)
         .unwrap_or_default();
     Color::parse_hex(&setting).unwrap_or_else(|| {
-        tracing::warn!("`{setting}` is not a shadow colour, casting black");
+        tracing::warn!("`{setting}` is not a shadow color, casting black");
         Color::BLACK
     })
 }

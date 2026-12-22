@@ -4,24 +4,24 @@ name = "English"
 
 [animator.shader]
 imported = "Imported"
-all_slots = "Choose All Slots"
-slots_by_class = "Choose by Class"
+all_slots = "Choose all slots"
+slots_by_class = "Choose by class"
 assign = "Assign"
-show_on_surface = "Show on Surface"
-make_unique = "Make Unique"
-reset_slots = "Reset to Imported"
+show_on_surface = "Show on surface"
+make_unique = "Make unique"
+reset_slots = "Reset to imported"
 assigned_material = "{name} ({count})"
 slot_values = "{slot} values"
-no_materials = "No material graphs yet"
+no_materials = "No material graphs"
 back_to_effects = "All effects"
 details = "Advanced"
-new_material = "New Material"
+new_material = "New material"
 empty_material = "Empty"
 duplicate_material = "Duplicate"
 remove_material = "Remove"
 materials = "Material graphs"
 used_by = "{count} slots"
-no_stack = "No look yet"
+no_stack = "No look"
 start_stack = "Start with shading"
 stack_users = "Used by {count} slots"
 use_for_figure = "Use for all of {figure}"
@@ -29,7 +29,7 @@ add_effect = "Add effect"
 add_layer = "Add layer"
 add_point_light = "Point light"
 add_spot_light = "Spot light"
-find_effect = "Find an effect"
+find_effect = "Search effects"
 all_families = "All"
 rename = "Rename"
 remove = "Remove"
@@ -43,40 +43,40 @@ copy = "Copy"
 cut = "Cut"
 paste = "Paste"
 delete = "Delete"
-frame_nodes = "Frame Selected"
-add_comment = "Add Comment"
-make_group = "Make Group"
+frame_nodes = "Frame selected"
+add_comment = "Add comment"
+make_group = "Make group"
 ungroup = "Ungroup"
-enter_group = "Edit Group"
+enter_group = "Edit group"
 frame = "Frame text"
 frame_default = "Frame"
 comment_default = "Comment"
 group_default = "Group"
 groups = "Groups"
 called_group = "Group"
-add_group = "Add Group"
-rename_group = "Rename Group"
-remove_group = "Remove Group"
-no_groups = "No groups yet"
-add_input = "Add Input"
-add_output = "Add Output"
-remove_port = "Remove Port"
+add_group = "Add group"
+rename_group = "Rename group"
+remove_group = "Remove group"
+no_groups = "No groups"
+add_input = "Add input"
+add_output = "Add output"
+remove_port = "Remove port"
 undo = "Undo"
 redo = "Redo"
-arrange = "Arrange Nodes"
+arrange = "Arrange nodes"
 many_selected = "{count} nodes selected"
 inputs = "Inputs"
-key = "Key at this frame"
-reset = "Use the default"
+key = "Set key at this frame"
+reset = "Reset to default"
 disconnect = "Disconnect"
 from_context = "From {input}"
-needs_link = "Needs a link"
-link_only = "Link a node"
+needs_link = "Connection required"
+link_only = "Connect a node"
 choose = "Choose…"
 clear_file = "Clear"
 no_file = "No file"
 value = "Value"
-colour = "Colour"
+colour = "Color"
 mask = "Mask"
 texture_kind = "Texture kind"
 noise = "Noise"
@@ -86,17 +86,17 @@ blend = "Blend mode"
 layer = "Render layer"
 input = "Input"
 operation = "Operation"
-stops = "Colour stops"
-add_stop = "Add Stop"
+stops = "Color stops"
+add_stop = "Add stop"
 points = "Curve points"
-add_point = "Add Point"
+add_point = "Add point"
 interpolation_linear = "Linear"
 interpolation_smooth = "Smooth"
 interpolation_constant = "Constant"
 parameters = "Parameters"
-add_parameter = "Add Parameter"
-remove_parameter = "Remove Parameter"
-no_parameters = "No parameters yet"
+add_parameter = "Add parameter"
+remove_parameter = "Remove parameter"
+no_parameters = "No parameters"
 kind = "Kind"
 default = "Default"
 range = "Range"
@@ -105,7 +105,7 @@ label = "Label"
 options = "Choices (a|b|c)"
 role = "Role"
 role_none = "None"
-summary = "{nodes} nodes, {links} links"
+summary = "{nodes} nodes, {links} connections"
 passes = "{count} passes"
 
 [animator.shader.tab]
@@ -134,7 +134,7 @@ vector = "Vector"
 uv = "UV"
 noise = "Noise"
 surface = "Surface"
-color = "Colour"
+color = "Color"
 ramp = "Ramps and curves"
 texture = "Texture"
 lighting = "Lighting"
@@ -155,7 +155,7 @@ function = "Groups"
 output = "Outputs"
 
 [animator.shader.texture_kinds]
-colour = "Colour"
+colour = "Color"
 data = "Data"
 normal = "Normal map"
 ramp = "Ramp"
@@ -165,8 +165,8 @@ float = "Number"
 vec2 = "Vector 2"
 vec3 = "Vector 3"
 vec4 = "Vector 4"
-color = "Colour"
-color_alpha = "Colour with alpha"
+color = "Color"
+color_alpha = "Color with alpha"
 int = "Whole number"
 uint = "Unsigned number"
 bool = "Switch"
@@ -205,8 +205,8 @@ stocking = "Stockings"
 other = "Other"
 
 [animator.shader.section]
-scene = "Light and colour"
-display = "Final picture"
+scene = "Light and color"
+display = "Final output"
 layers = "Layers"
 
 [animator.shader.card]
@@ -226,15 +226,15 @@ parameter = { doc = "A value set per material." }
 swizzle = { title = "Swizzle {mask}", doc = "Picks and reorders components." }
 function_input = { title = "Input {name}" }
 function_output = { title = "Output {name}" }
-color_ramp = { title = "Colour ramp", doc = "Turns a value into colours." }
+color_ramp = { title = "Color ramp", doc = "Maps a value to colors." }
 curve = { title = "Curve", doc = "Reshapes a value with a curve." }
 lighting = { title = "Custom lighting" }
 emission = { title = "Emission", doc = "Light the surface gives off." }
 transparent = { title = "Transparent", doc = "Shows what is behind." }
 mix_shader = { title = "Mix shader" }
 add_shader = { title = "Add shader" }
-shader_to_rgb = { title = "Shader to colour", doc = "A lit shader as a colour." }
-sample = { title = "Sample image", doc = "Reads an image at a uv." }
+shader_to_rgb = { title = "Shader to color", doc = "A lit shader as a color." }
+sample = { title = "Sample image", doc = "Reads an image at the given UV." }
 output = { title = "Output" }
 
 [animator.node.constant]
@@ -243,7 +243,7 @@ vector = { title = "Vector {width}" }
 
 [animator.node.blend]
 title = "Blend: {mode}"
-doc = "Blends two colours like a layer mode."
+doc = "Blends two colors with a blend mode."
 
 [animator.node.blend.mode]
 normal = "Normal"
@@ -263,12 +263,12 @@ linear_light = "Linear light"
 exclusion = "Exclusion"
 hue = "Hue"
 saturation = "Saturation"
-color = "Colour"
+color = "Color"
 value = "Value"
 
 [animator.node.input]
 position_world = { title = "Position (world)" }
-position_object = { title = "Position (object)", doc = "The point in the mesh's own space." }
+position_object = { title = "Position (object)", doc = "The point in the mesh’s own space." }
 position_view = { title = "Position (view)", doc = "The point relative to the camera." }
 normal_world = { title = "Normal (world)" }
 normal_view = { title = "Normal (view)" }
@@ -278,30 +278,30 @@ view_direction_world = { title = "View direction (world)", doc = "The direction 
 view_direction_view = { title = "View direction (view)", doc = "The direction to the camera." }
 view_direction_tangent = { title = "View direction (tangent)", doc = "The direction to the camera." }
 uv = { title = "UV", doc = "The texture coordinate." }
-vertex_color = { title = "Vertex colour" }
+vertex_color = { title = "Vertex color" }
 time = { title = "Time", doc = "Time in seconds." }
 screen_position = { title = "Screen position" }
 view_depth = { title = "View depth", doc = "Distance from the camera." }
 vertex_index = { title = "Vertex index" }
 front_facing = { title = "Front facing", doc = "1 on the front, 0 on the back." }
-smoothed_normal = { title = "Smoothed normal", doc = "A normal for clean outlines." }
+smoothed_normal = { title = "Smoothed normal", doc = "A normal for smooth outlines." }
 light_direction = { title = "Light direction", doc = "The direction to the light." }
-light_color = { title = "Light colour" }
-light_attenuation = { title = "Light attenuation", doc = "The light's falloff." }
+light_color = { title = "Light color" }
+light_attenuation = { title = "Light attenuation", doc = "The light’s falloff." }
 shadow = { title = "Shadow", doc = "0 in full shadow." }
 ambient = { title = "Ambient" }
 ambient_occlusion = { title = "Ambient occlusion", doc = "0 where occluded." }
 size = { title = "Size", doc = "The image size in pixels." }
 
 [animator.node.texture_map]
-colour = { title = "Colour texture" }
+colour = { title = "Color texture" }
 data = { title = "Data texture", doc = "A mask or roughness image." }
 normal = { title = "Normal texture" }
 ramp = { title = "Ramp texture", doc = "A gradient strip image." }
 
 [animator.node.fbm]
-value = { title = "Value fbm", doc = "Layered value noise." }
-gradient = { title = "Gradient fbm", doc = "Layered gradient noise." }
+value = { title = "Value fBm", doc = "Layered value noise." }
+gradient = { title = "Gradient fBm", doc = "Layered gradient noise." }
 
 [animator.node.layer]
 image = { title = "Scene image" }
@@ -318,29 +318,29 @@ add = { title = "Add", doc = "a + b" }
 subtract = { title = "Subtract", doc = "a − b" }
 multiply = { title = "Multiply", doc = "a × b" }
 divide = { title = "Divide", doc = "a ÷ b" }
-power = { title = "Power", doc = "base to the power of exponent." }
+power = { title = "Power", doc = "base raised to exponent." }
 minimum = { title = "Minimum" }
 maximum = { title = "Maximum" }
 modulo = { title = "Modulo", doc = "The remainder of a ÷ b." }
-clamp = { title = "Clamp", doc = "Keeps value within low…high." }
+clamp = { title = "Clamp", doc = "Limits value to low…high." }
 saturate = { title = "Saturate" }
 negate = { title = "Negate", doc = "Flips the sign." }
-absolute = { title = "Absolute", doc = "Drops the sign." }
+absolute = { title = "Absolute", doc = "Removes the sign." }
 floor = { title = "Floor", doc = "Rounds down." }
 ceil = { title = "Ceil", doc = "Rounds up." }
 fraction = { title = "Fraction", doc = "The part after the point." }
 round = { title = "Round", doc = "Rounds to the nearest whole number." }
 sign = { title = "Sign", doc = "−1, 0 or 1." }
 square_root = { title = "Square root", doc = "√value" }
-exponential = { title = "Exponential", doc = "e to the power of value." }
+exponential = { title = "Exponential", doc = "e raised to value." }
 logarithm = { title = "Logarithm", doc = "The natural logarithm." }
 one_minus = { title = "One minus", doc = "1 − value" }
 reciprocal = { title = "Reciprocal", doc = "1 ÷ value" }
 step = { title = "Step", doc = "1 from edge up, else 0." }
-lerp = { title = "Lerp", doc = "Blends a to b by t." }
+lerp = { title = "Lerp", doc = "Interpolates from a to b by t." }
 smoothstep = { title = "Smoothstep", doc = "A smooth 0…1 ramp between two edges." }
-inverse_lerp = { title = "Inverse lerp", doc = "Where value lies between a and b." }
-remap = { title = "Remap", doc = "Moves value to another range." }
+inverse_lerp = { title = "Inverse lerp", doc = "The position of value between a and b." }
+remap = { title = "Remap", doc = "Maps value to another range." }
 sine = { title = "Sine", doc = "sin, in radians." }
 cosine = { title = "Cosine", doc = "cos, in radians." }
 tangent = { title = "Tangent", doc = "tan, in radians." }
@@ -354,29 +354,29 @@ dot = { title = "Dot" }
 cross = { title = "Cross" }
 length = { title = "Length" }
 distance = { title = "Distance" }
-normalize = { title = "Normalize", doc = "Makes a vector length 1." }
-reflect = { title = "Reflect", doc = "Mirrors a direction off the surface." }
-refract = { title = "Refract", doc = "Bends a direction through the surface." }
-combine = { title = "Combine", doc = "Builds a vector from parts." }
-tiling = { title = "Tiling and offset", doc = "Repeats and shifts uv." }
-rotate = { title = "Rotate", doc = "Turns uv about a centre." }
-polar = { title = "Polar", doc = "uv as radius and angle." }
-parallax = { title = "Parallax", doc = "Shifts uv for fake depth." }
+normalize = { title = "Normalize", doc = "Scales a vector to length 1." }
+reflect = { title = "Reflect", doc = "Reflects a direction off a surface." }
+refract = { title = "Refract", doc = "Refracts a direction through a surface." }
+combine = { title = "Combine", doc = "Builds a vector from components." }
+tiling = { title = "Tiling and offset", doc = "Repeats and offsets UV." }
+rotate = { title = "Rotate", doc = "Rotates UV around a center." }
+polar = { title = "Polar", doc = "Converts UV to radius and angle." }
+parallax = { title = "Parallax", doc = "Offsets UV to simulate depth." }
 value_noise = { title = "Value noise", doc = "Smooth random values." }
-gradient_noise = { title = "Gradient noise", doc = "Smooth Perlin-style noise." }
+gradient_noise = { title = "Gradient noise", doc = "Smooth Perlin noise." }
 voronoi = { title = "Voronoi", doc = "A cell pattern." }
 fresnel = { title = "Fresnel", doc = "Brighter at grazing angles." }
 normal_map = { title = "Normal map" }
 rgb_to_hsv = { title = "RGB to HSV" }
 hsv_to_rgb = { title = "HSV to RGB" }
-luminance = { title = "Luminance", doc = "A colour's brightness." }
+luminance = { title = "Luminance", doc = "A color’s brightness." }
 saturation = { title = "Saturation" }
 sky_irradiance = { title = "Sky irradiance", doc = "Soft light from the sky." }
-sky_reflection = { title = "Sky reflection", doc = "The sky reflected in a direction." }
+sky_reflection = { title = "Sky reflection", doc = "The sky reflected in the given direction." }
 indirect_diffuse = { title = "Indirect diffuse", doc = "Light bounced from the scene." }
 map_range = { title = "Map range" }
-compare = { title = "Compare", doc = "1 if the comparison holds." }
-switch = { title = "Switch", doc = "Picks a or b by condition." }
+compare = { title = "Compare", doc = "1 if the comparison is true." }
+switch = { title = "Switch", doc = "Outputs a or b depending on the condition." }
 component_min = { title = "Smallest component" }
 component_max = { title = "Largest component" }
 white_noise = { title = "White noise", doc = "Random values per position." }
@@ -384,17 +384,17 @@ checker = { title = "Checker texture" }
 brick = { title = "Brick texture" }
 wave = { title = "Wave texture", doc = "Bands or rings." }
 gradient = { title = "Gradient texture" }
-mapping = { title = "Mapping", doc = "Moves, turns and scales a vector." }
+mapping = { title = "Mapping", doc = "Moves, rotates and scales a vector." }
 vector_rotate = { title = "Vector rotate" }
 hue_saturation = { title = "Hue saturation value" }
 brightness_contrast = { title = "Brightness contrast" }
 gamma = { title = "Gamma" }
 invert = { title = "Invert" }
-blackbody = { title = "Blackbody", doc = "The colour of a temperature." }
-wavelength = { title = "Wavelength", doc = "The colour of a light wavelength." }
+blackbody = { title = "Blackbody", doc = "The color at a given temperature." }
+wavelength = { title = "Wavelength", doc = "The color of a light wavelength." }
 
 [animator.node.bsdf]
-principled = { title = "Principled BSDF", doc = "An all-round realistic surface." }
+principled = { title = "Principled BSDF", doc = "A general-purpose realistic surface." }
 standard = { title = "Standard BSDF", doc = "A simple realistic surface." }
 hair = { title = "Hair BSDF", doc = "Shiny hair strands." }
 eye = { title = "Eye BSDF", doc = "An eyeball with a cornea." }
@@ -406,18 +406,18 @@ toon = { title = "Toon BSDF", doc = "Hard-edged toon light." }
 skin = { title = "Skin BSDF", doc = "Realistic skin." }
 
 [animator.node.color]
-luminance_add = { title = "Luminance-preserving add", doc = "Adds light without blowing out." }
+luminance_add = { title = "Luminance-preserving add", doc = "Adds light without clipping." }
 saturated_shade = { title = "Saturation-preserving shade", doc = "Keeps shadows vivid." }
 tone_curve = { title = "Tone curve", doc = "A film-like tone curve." }
 
 [animator.node.light]
-sample = { title = "Light sample", doc = "The light being added." }
+sample = { title = "Light sample", doc = "The light being evaluated." }
 shadow = { title = "Light shadow" }
 indirect = { title = "Indirect light", doc = "Light from the surroundings." }
 environment = { title = "Environment tint", doc = "Game-style ambient light." }
 
 [animator.node.npr]
-head = { title = "Head frame", doc = "The head's position and axes." }
+head = { title = "Head frame", doc = "The head’s position and axes." }
 face_sample = { title = "Face SDF sample", doc = "Reads a face shadow map." }
 face_sdf = { title = "SDF face shadow", doc = "Face shadow from an SDF map." }
 face_procedural = { title = "Procedural face shadow", doc = "Face shadow without a map." }
@@ -425,14 +425,14 @@ nose_line = { title = "Nose line", doc = "A nose line seen from the front." }
 face_highlight = { title = "Face highlight", doc = "Cheek and nose highlight." }
 eye_through_hair = { title = "Eye-through-hair alpha", doc = "Shows eyes through bangs." }
 see_through = { title = "See-through mask", doc = "Face parts behind hair." }
-skin_reject = { title = "See-through skin rejection", doc = "Keeps skin behind bangs." }
+skin_reject = { title = "See-through skin rejection", doc = "Keeps skin hidden behind bangs." }
 hair_shadow = { title = "Screen-space hair shadow", doc = "Hair shadow on the face." }
 eye_parallax = { title = "Eye parallax", doc = "Gives the iris depth." }
 cast_gate = { title = "Cast-shadow gate", doc = "Blends in cast shadows." }
 light_scale = { title = "Cel light scale", doc = "Keeps cel brightness even." }
 head_light = { title = "Head-plane light", doc = "The light around the head." }
 outline_width = { title = "Outline width" }
-outline_direction = { title = "Outline direction", doc = "Which way outlines grow." }
+outline_direction = { title = "Outline direction", doc = "The direction outlines expand in." }
 outline_depth = { title = "Outline depth push", doc = "Pushes outlines back." }
 outline_fade = { title = "Outline profile fade", doc = "Lines shown only in profile." }
 flatten = { title = "Perspective flatten" }
@@ -441,7 +441,7 @@ fresnel_rim = { title = "Fresnel rim", doc = "Rim light at the edges." }
 split_rim = { title = "Front and back rim", doc = "Rim split by light side." }
 light_side = { title = "Light-side mask", doc = "Keeps a rim on the lit side." }
 rim_shadow = { title = "Rim shadow", doc = "Darkens the edges." }
-rim_combine = { title = "Rim combine", doc = "Puts a rim onto a colour." }
+rim_combine = { title = "Rim combine", doc = "Puts a rim onto a color." }
 screen = { title = "Screen position" }
 scene_depth = { title = "Scene depth", doc = "The depth of the scene nearby." }
 wrap = { title = "Wrapped light", doc = "Softly wrapped light." }
@@ -453,15 +453,15 @@ vertical_ramp = { title = "MMD toon ramp", doc = "Reads an MMD toon texture." }
 material_id = { title = "Material ID", doc = "A material number from a mask." }
 per_id = { title = "Per-ID table", doc = "A value per material ID." }
 param_lut = { title = "Parameter table", doc = "Reads a parameter texture." }
-shade_mix = { title = "Shadow colour mix", doc = "Colours the shadow side." }
+shade_mix = { title = "Shadow color mix", doc = "Colors the shadow side." }
 skin_levels = { title = "Skin level adjust", doc = "Skin tone levels." }
 brush = { title = "Brush threshold jitter", doc = "Brush-stroke cel edges." }
-emission = { title = "Emission and bloom weight", doc = "Glow and bloom boost." }
+emission = { title = "Emission and bloom weight", doc = "Boosts emission and bloom." }
 expression = { title = "Expression masks", doc = "Blush and expression tints." }
 sdf_line = { title = "SDF inner line", doc = "Inner lines from an SDF." }
 channel = { title = "Channel pick" }
 scatter_bands = { title = "Skin scatter bands", doc = "Warm bands at the shadow edge." }
-wet = { title = "Wet surface", doc = "Darkens and adds a water film." }
+wet = { title = "Wet surface", doc = "Darkens the surface and adds a water film." }
 wet_glint = { title = "Wet glint", doc = "A highlight on a water film." }
 wet_film = { title = "Wet film reflection", doc = "Reflection on a water film." }
 stepped_specular = { title = "Stepped specular", doc = "A painted highlight." }
@@ -469,7 +469,7 @@ toon_ggx = { title = "Toon GGX", doc = "A sharp toon highlight." }
 matcap_uv = { title = "Matcap uv" }
 matcap = { title = "Matcap", doc = "Blends in a matcap." }
 metal = { title = "Metal matcap", doc = "Toon metal." }
-packed_matcap = { title = "Packed matcap", doc = "Four matcaps in one." }
+packed_matcap = { title = "Packed matcap", doc = "Four matcaps in one image." }
 kajiya_kay = { title = "Kajiya-Kay", doc = "Hair highlights." }
 strand_band = { title = "Strand band", doc = "A hair highlight band." }
 sphere_band = { title = "Head-sphere band", doc = "A hair highlight band." }
@@ -478,11 +478,11 @@ ring_uv = { title = "Angel ring uv" }
 stocking = { title = "Stocking", doc = "Sheer stockings over skin." }
 
 [animator.node.vector]
-bump = { title = "Bump", doc = "Bumps the normal by height." }
+bump = { title = "Bump", doc = "Perturbs the normal by height." }
 from_tangent = { title = "Tangent to world" }
 to_tangent = { title = "World to tangent" }
 curvature = { title = "Curvature", doc = "Ridges and creases." }
-uv_transform = { title = "UV transform", doc = "Moves, turns and scales uv." }
+uv_transform = { title = "UV transform", doc = "Moves, rotates and scales UV." }
 view_transform = { title = "View transform", doc = "Between world and view space." }
 
 [animator.node.screen]

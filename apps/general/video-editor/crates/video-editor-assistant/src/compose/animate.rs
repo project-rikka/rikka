@@ -80,7 +80,7 @@ fn value(working: &Working<'_>, unit: Unit, value: &KeyValue) -> Parsed<Value> {
         (Unit::Color, KeyValue::Color(color)) => Ok(Value::Color(*color)),
         (Unit::Frame | Unit::Local, _) => Err("this property takes an [x, y] point".to_owned()),
         (Unit::Percent | Unit::Plain, _) => Err("this property takes a number".to_owned()),
-        (Unit::Color, _) => Err("this property takes a #rrggbb colour".to_owned()),
+        (Unit::Color, _) => Err("this property takes a #rrggbb color".to_owned()),
     }
 }
 

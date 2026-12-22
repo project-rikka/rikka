@@ -176,7 +176,7 @@ impl Display {
         let hdr = self.hdr_capable.then(|| {
             [
                 Key::bool(identity.key(HDR), auto.hdr)
-                    .summary("High dynamic range and wide colour output"),
+                    .summary("High dynamic range and wide color output"),
                 Key::float(identity.key(SDR_BRIGHTNESS), auto.sdr_brightness)
                     .summary("Brightness of standard content in HDR (cd/m²)")
                     .range(SDR_BRIGHTNESS_RANGE),

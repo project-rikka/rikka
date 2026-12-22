@@ -14,7 +14,7 @@ pub fn schema() -> Schema {
         .summary("The desktop's display language")
         .key(
             Key::string(LANGUAGE, UNSET)
-                .summary("A BCP 47 language tag, or nothing to follow the system's own language"),
+                .summary("BCP 47 language tag; empty to follow the system language"),
         )
 }
 

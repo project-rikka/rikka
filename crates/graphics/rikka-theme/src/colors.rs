@@ -167,7 +167,7 @@ impl<'de> Deserialize<'de> for ThemeColors {
         let mut declared = Overrides::<Role>::deserialize(deserializer)?;
         let mut required = |role: Role| {
             declared.take(role).ok_or_else(|| {
-                serde::de::Error::custom(format_args!("missing colour `{}`", role.slug()))
+                serde::de::Error::custom(format_args!("missing color `{}`", role.slug()))
             })
         };
         let base = required(Role::Base)?;

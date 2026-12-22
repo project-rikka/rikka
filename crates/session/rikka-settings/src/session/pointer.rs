@@ -78,24 +78,24 @@ pub const CURSOR_SIZE_DEFAULT: i64 = 24;
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("How the session's pointers behave, and what its cursor looks like")
+        .summary("Mouse, touchpad and cursor")
         .key(
             Key::bool(MOUSE_ENABLED, ENABLED_DEFAULT)
-                .summary("Whether a mouse or trackball is used at all"),
+                .summary("Whether mice and trackballs are enabled"),
         )
         .key(
             Key::float(MOUSE_SPEED, SPEED_DEFAULT)
-                .summary("How far the pointer travels for a given movement, from -1 to 1")
+                .summary("Pointer speed, from -1 to 1")
                 .range(SPEEDS),
         )
         .key(
             Key::string(MOUSE_ACCELERATION, ACCELERATION_DEFAULT)
-                .summary("Whether pointer travel depends on how fast the mouse is moved")
+                .summary("Whether the pointer accelerates with mouse speed")
                 .choices(ACCELERATIONS),
         )
         .key(
             Key::bool(MOUSE_NATURAL_SCROLL, MOUSE_NATURAL_SCROLL_DEFAULT)
-                .summary("Whether the page follows the wheel rather than the scrollbar"),
+                .summary("Whether the mouse wheel uses natural scrolling"),
         )
         .key(
             Key::bool(MOUSE_LEFT_HANDED, LEFT_HANDED_DEFAULT)
@@ -103,103 +103,108 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::bool(MOUSE_MIDDLE_EMULATION, MIDDLE_EMULATION_DEFAULT)
-                .summary("Whether pressing both buttons at once is a middle click"),
+                .summary("Whether pressing both buttons emulates a middle click"),
         )
         .key(
             Key::string(MOUSE_SCROLL_METHOD, MOUSE_SCROLL_DEFAULT)
-                .summary("Whether the wheel scrolls, or moving the mouse with a button held does")
+                .summary(
+                    "Mouse scroll method: the wheel, or moving the mouse while holding a button",
+                )
                 .choices(MOUSE_SCROLLS),
         )
         .key(
             Key::int(MOUSE_SCROLL_BUTTON, SCROLL_BUTTON_DEFAULT)
-                .summary("The evdev button held to scroll by moving the mouse")
+                .summary("evdev button to hold for button scrolling")
                 .choices(SCROLL_BUTTONS),
         )
         .key(
             Key::bool(MOUSE_SCROLL_BUTTON_LOCK, SCROLL_BUTTON_LOCK_DEFAULT)
-                .summary("Whether the scroll button latches instead of being held down"),
+                .summary("Whether the scroll button toggles instead of being held"),
         )
         .key(
             Key::float(MOUSE_SCROLL_FACTOR, SCROLL_FACTOR_DEFAULT)
-                .summary("What one notch of the wheel is multiplied by")
+                .summary("Mouse scroll speed multiplier")
                 .range(SCROLL_FACTORS),
         )
         .key(
             Key::int(MOUSE_ROTATION, ROTATION_DEFAULT)
-                .summary("How far the device is turned from upright, in degrees")
+                .summary("Rotation of the device, in degrees")
                 .range(ROTATIONS),
         )
         .key(
             Key::string(TOUCHPAD_USED, TOUCHPAD_USED_DEFAULT)
-                .summary("When the touchpad is used: always, never, or only with no mouse plugged in")
+                .summary("When the touchpad is enabled: always, never, or only without a mouse")
                 .choices(TOUCHPAD_USES),
         )
         .key(
             Key::float(TOUCHPAD_SPEED, SPEED_DEFAULT)
-                .summary("How far the pointer travels for a given movement, from -1 to 1")
+                .summary("Pointer speed, from -1 to 1")
                 .range(SPEEDS),
         )
         .key(
             Key::string(TOUCHPAD_ACCELERATION, ACCELERATION_DEFAULT)
-                .summary("Whether pointer travel depends on how fast the finger moves")
+                .summary("Whether the pointer accelerates with finger speed")
                 .choices(ACCELERATIONS),
         )
         .key(
             Key::bool(TOUCHPAD_NATURAL_SCROLL, TOUCHPAD_NATURAL_SCROLL_DEFAULT)
-                .summary("Whether the page follows the fingers rather than the scrollbar"),
+                .summary("Whether the touchpad uses natural scrolling"),
         )
         .key(
             Key::bool(TOUCHPAD_LEFT_HANDED, LEFT_HANDED_DEFAULT)
                 .summary("Whether the left and right buttons are swapped"),
         )
-        .key(Key::bool(TOUCHPAD_TAP, TAP_DEFAULT).summary("Whether a tap is a click"))
+        .key(Key::bool(TOUCHPAD_TAP, TAP_DEFAULT).summary("Whether tapping clicks"))
         .key(
             Key::bool(TOUCHPAD_TAP_DRAG, TAP_DRAG_DEFAULT)
-                .summary("Whether a tap followed by a drag moves what was tapped"),
+                .summary("Whether tapping and dragging moves items"),
         )
         .key(
             Key::bool(TOUCHPAD_TAP_DRAG_LOCK, TAP_DRAG_LOCK_DEFAULT)
-                .summary("Whether a drag survives lifting the finger for a moment"),
+                .summary("Whether a drag continues after briefly lifting the finger"),
         )
         .key(
             Key::string(TOUCHPAD_TAP_BUTTONS, TAP_BUTTONS_DEFAULT)
-                .summary("Which button a two- or three-finger tap is")
+                .summary("Buttons for two- and three-finger taps")
                 .choices(TAP_BUTTONS),
         )
         .key(
             Key::string(TOUCHPAD_CLICK_METHOD, CLICK_METHOD_DEFAULT)
-                .summary("Whether where the pad is pressed decides the button, or how many fingers are down")
+                .summary("Click method: button areas or finger count")
                 .choices(CLICK_METHODS),
         )
         .key(
             Key::string(TOUCHPAD_SCROLL_METHOD, TOUCHPAD_SCROLL_DEFAULT)
-                .summary("What scrolls: two fingers, the edge of the pad, or nothing")
+                .summary("Touchpad scroll method: two fingers, edge or none")
                 .choices(TOUCHPAD_SCROLLS),
         )
         .key(
             Key::bool(TOUCHPAD_DISABLE_WHILE_TYPING, DISABLE_WHILE_TYPING_DEFAULT)
-                .summary("Whether the touchpad is ignored while the keyboard is in use"),
+                .summary("Whether to disable the touchpad while typing"),
         )
         .key(
-            Key::bool(TOUCHPAD_DISABLE_WHILE_POINTING, DISABLE_WHILE_POINTING_DEFAULT)
-                .summary("Whether the touchpad is ignored while the trackpoint is in use"),
+            Key::bool(
+                TOUCHPAD_DISABLE_WHILE_POINTING,
+                DISABLE_WHILE_POINTING_DEFAULT,
+            )
+            .summary("Whether to disable the touchpad while using the trackpoint"),
         )
         .key(
             Key::bool(TOUCHPAD_MIDDLE_EMULATION, MIDDLE_EMULATION_DEFAULT)
-                .summary("Whether pressing both buttons at once is a middle click"),
+                .summary("Whether pressing both buttons emulates a middle click"),
         )
         .key(
             Key::float(TOUCHPAD_SCROLL_FACTOR, SCROLL_FACTOR_DEFAULT)
-                .summary("What a finger's worth of scrolling is multiplied by")
+                .summary("Touchpad scroll speed multiplier")
                 .range(SCROLL_FACTORS),
         )
         .key(
             Key::string(CURSOR_THEME, INHERITED)
-                .summary("The XCursor theme to draw the pointer from; empty follows the machine"),
+                .summary("XCursor theme; empty for the system default"),
         )
         .key(
             Key::int(CURSOR_SIZE, CURSOR_SIZE_DEFAULT)
-                .summary("How large the pointer is drawn, in logical pixels")
+                .summary("Cursor size, in logical pixels")
                 .range(CURSOR_SIZES),
         )
 }

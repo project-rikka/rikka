@@ -155,7 +155,7 @@ impl Input {
                 }
             ),
             Self::Uv => "uv".to_owned(),
-            Self::VertexColor => "vertex colour".to_owned(),
+            Self::VertexColor => "vertex color".to_owned(),
             Self::Time => "time".to_owned(),
             Self::ScreenPosition => "screen position".to_owned(),
             Self::ViewDepth => "view depth".to_owned(),
@@ -163,7 +163,7 @@ impl Input {
             Self::FrontFacing => "front facing".to_owned(),
             Self::SmoothedNormal => "smoothed normal".to_owned(),
             Self::LightDirection => "light direction".to_owned(),
-            Self::LightColor => "light colour".to_owned(),
+            Self::LightColor => "light color".to_owned(),
             Self::LightAttenuation => "light attenuation".to_owned(),
             Self::Shadow => "shadow".to_owned(),
             Self::Ambient => "ambient".to_owned(),
@@ -183,7 +183,7 @@ impl Input {
             Self::Tangent(_) => "The surface tangent along the uv's u direction.",
             Self::ViewDirection(_) => "The unit direction from the shaded point to the camera.",
             Self::Uv => "The texture coordinate; in composites the pixel's place on screen, 0…1.",
-            Self::VertexColor => "The mesh's vertex colour.",
+            Self::VertexColor => "The mesh's vertex color.",
             Self::Time => "The frame time in seconds.",
             Self::ScreenPosition => "The pixel's position on screen, in pixels.",
             Self::ViewDepth => "The distance in front of the camera.",
@@ -193,10 +193,10 @@ impl Input {
                 "The normal averaged over coinciding vertices, for unbroken outlines (outline only)."
             }
             Self::LightDirection => "The unit direction towards the light being added.",
-            Self::LightColor => "The light's colour times its intensity.",
+            Self::LightColor => "The light's color times its intensity.",
             Self::LightAttenuation => "The falloff of the light with distance and cone.",
             Self::Shadow => "How much of the light reaches the point, 0 in full shadow.",
-            Self::Ambient => "The frame's flat ambient colour.",
+            Self::Ambient => "The frame's flat ambient color.",
             Self::AmbientOcclusion => "The ambient occlusion, 0 where occluded.",
             Self::Size => "The image size in pixels.",
         }

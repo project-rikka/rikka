@@ -113,16 +113,15 @@ impl Service<Host> for WallpaperService {
             .method(MethodInfo::new(LIST).summary("Lists the wallpaper library"))
             .method(MethodInfo::new(REFRESH).summary("Rescans the library and emits `listed`"))
             .method(MethodInfo::new(SHOW).summary(
-                "Crosses every wallpaper surface to the wallpaper named, or to the theme wallpaper. \
-                 The session's own choice is `rikka.appearance/wallpaper`",
+                "Shows the named wallpaper, or the theme wallpaper, on all displays. The saved choice is `rikka.appearance/wallpaper`",
             ))
             .method(
                 MethodInfo::new(SHOWING)
-                    .summary("Returns the current wallpaper id, or nothing for the theme wallpaper"),
+                    .summary("Returns the current wallpaper ID; none for the theme wallpaper"),
             )
             .method(
                 MethodInfo::new(RESERVE)
-                    .summary("How much of each edge of every output the backdrop leaves alone"),
+                    .summary("Sets the reserved strip on each edge of every output"),
             )
             .method(MethodInfo::new(RESERVED).summary("Returns the reserved strip on each edge"))
             .event(

@@ -154,7 +154,7 @@ title = "老电影"
 title = "描线"
 [animator.effect.composite.panini]
 title = "广角校正"
-summary = "让广角更自然。"
+summary = "减少广角畸变。"
 [animator.effect.composite.paper]
 title = "纸张"
 [animator.effect.composite.pixelate]
@@ -175,7 +175,7 @@ title = "锐化"
 title = "铅笔素描"
 [animator.effect.composite.soft_focus]
 title = "柔焦"
-summary = "梦幻柔光。"
+summary = "覆盖画面的柔光。"
 [animator.effect.composite.speed_lines]
 title = "集中线"
 [animator.effect.composite.split_toning]
@@ -192,7 +192,7 @@ summary = "把场景光转换为屏幕颜色。"
 title = "残影"
 [animator.effect.composite.unsharp_mask]
 title = "USM 锐化"
-summary = "经典锐化。"
+summary = "锐化边缘。"
 [animator.effect.composite.vignette]
 title = "暗角"
 summary = "压暗四角。"
@@ -205,14 +205,14 @@ summary = "更暖或更冷。"
 [animator.effect.world.backdrop]
 title = "纯色背景"
 [animator.effect.world.camera]
-title = "相机"
-summary = "自动对焦等相机设置。"
+title = "摄像机"
+summary = "自动对焦等摄像机设置。"
 [animator.effect.world.characters]
 title = "角色通道"
 summary = "面部和头发的明暗。"
 [animator.effect.world.denoise]
 title = "降噪"
-summary = "平滑光线追踪的光。"
+summary = "减少光线追踪噪点。"
 [animator.effect.world.emitter]
 title = "自定义粒子"
 [animator.effect.world.emitter.confetti]
@@ -258,7 +258,7 @@ title = "全景图"
 summary = "照亮场景的 HDR 图像。"
 [animator.effect.world.particles]
 title = "飘浮粒子"
-summary = "相机周围的粒子。"
+summary = "摄像机周围的粒子。"
 [animator.effect.world.reflections]
 title = "反射"
 [animator.effect.world.rig]
@@ -275,7 +275,7 @@ title = "天空"
 summary = "随时间变化的天空。"
 [animator.effect.world.stage_light]
 title = "主光"
-summary = "跟随相机的主光源。"
+summary = "跟随摄像机的主光源。"
 
 [animator.effect.material.shading]
 title = "明暗"
@@ -731,7 +731,7 @@ blend = "混合"
 bottom = "下"
 bounce = "弹起"
 box = "方盒"
-camera = "相机"
+camera = "摄像机"
 candela = "坎德拉"
 centred = "居中"
 clamp = "截断"
@@ -792,7 +792,7 @@ overlay = "叠加"
 per_particle = "每个粒子"
 petal = "花瓣"
 petals = "花瓣"
-physical = "物理相机"
+physical = "物理摄像机"
 placed = "定点"
 plain = "纯色"
 point = "点"

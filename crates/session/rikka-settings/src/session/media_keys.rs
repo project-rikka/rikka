@@ -18,15 +18,15 @@ pub const STEP: RangeInclusive<i64> = 1..=25;
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("How far the volume and brightness keys move each press")
+        .summary("Volume and brightness key increments")
         .key(
             Key::int(VOLUME_STEP, VOLUME_STEP_DEFAULT)
-                .summary("Percent the volume keys raise or lower the sound output per press")
+                .summary("Volume change per key press, in percent")
                 .range(STEP),
         )
         .key(
             Key::int(BRIGHTNESS_STEP, BRIGHTNESS_STEP_DEFAULT)
-                .summary("Percent the brightness keys raise or lower the display per press")
+                .summary("Brightness change per key press, in percent")
                 .range(STEP),
         )
 }

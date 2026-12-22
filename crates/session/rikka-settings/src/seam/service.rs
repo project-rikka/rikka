@@ -225,21 +225,20 @@ fn refused(error: Error) -> SeamError {
 impl<H> Service<H> for SettingsService {
     fn manifest(&self) -> Manifest {
         Manifest::new(CAPABILITY, VERSION)
-            .summary("Every setting the desktop and its applications keep")
-            .method(MethodInfo::new(protocol::DOMAINS).summary("Every domain that is declared"))
+            .summary("Desktop and application settings")
+            .method(MethodInfo::new(protocol::DOMAINS).summary("Lists the domains"))
+            .method(MethodInfo::new(protocol::DESCRIBE).summary("Returns the schema of `domain`"))
             .method(
-                MethodInfo::new(protocol::DESCRIBE)
-                    .summary("The schema of `domain`: its settings, their types and their bounds"),
+                MethodInfo::new(protocol::DECLARE).summary("Adds a domain or replaces its schema"),
             )
             .method(
-                MethodInfo::new(protocol::DECLARE)
-                    .summary("Adds a domain, or replaces the schema of one already there"),
+                MethodInfo::new(protocol::READ)
+                    .summary("Returns the resolved settings of `domain`"),
             )
-            .method(MethodInfo::new(protocol::READ).summary("Every setting in `domain`, resolved"))
-            .method(MethodInfo::new(protocol::GET).summary("What `domain`'s `key` currently is"))
+            .method(MethodInfo::new(protocol::GET).summary("Returns the value of `domain`'s `key`"))
             .method(
                 MethodInfo::new(protocol::USER_VALUES)
-                    .summary("The user's own values in `domain`, as the writer holds them"),
+                    .summary("Returns the user's values in `domain`"),
             )
             .method(MethodInfo::new(protocol::SET).summary("Writes `domain`'s `key` to `value`"))
             .method(
@@ -248,19 +247,19 @@ impl<H> Service<H> for SettingsService {
             )
             .method(
                 MethodInfo::new(protocol::SOURCE)
-                    .summary("Which layer answered for `domain`'s `key`"),
+                    .summary("Returns the layer that provides `domain`'s `key`"),
             )
             .method(
                 MethodInfo::new(protocol::SOURCES)
-                    .summary("Which layer answered for each of `domain`'s settings"),
+                    .summary("Returns the layer that provides each setting of `domain`"),
             )
-            .method(MethodInfo::new(protocol::RELOAD).summary(
-                "Reads every domain's files afresh after the system configuration changed",
-            ))
+            .method(
+                MethodInfo::new(protocol::RELOAD)
+                    .summary("Reloads all domains after the system configuration changes"),
+            )
             .event(
-                EventInfo::new(protocol::CHANGED).summary(
-                    "A write changed `domain`, with every changed key and the user's values",
-                ),
+                EventInfo::new(protocol::CHANGED)
+                    .summary("`domain` changed; carries the changed keys and the user's values"),
             )
     }
 

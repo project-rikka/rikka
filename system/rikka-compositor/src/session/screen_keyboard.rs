@@ -56,9 +56,9 @@ impl Service<Compositor> for ScreenKeyboardService {
     fn manifest(&self) -> Manifest {
         Manifest::new(CAPABILITY, VERSION)
             .summary("When the on-screen keyboard is wanted")
-            .method(MethodInfo::new(WANTED).summary(
-                "Whether a text field waits for typing while the machine is in tablet mode",
-            ))
+            .method(
+                MethodInfo::new(WANTED).summary("Whether a text field is focused in tablet mode"),
+            )
             .event(
                 EventInfo::new(CHANGED)
                     .summary("The on-screen keyboard became wanted or unwanted")

@@ -205,40 +205,35 @@ impl Config {
             .summary("Terminal")
             .key(
                 Key::string(FONT_FAMILY, Self::DEFAULT_FONT_FAMILY)
-                    .summary("The fixed-pitch family the grid is drawn in"),
+                    .summary("Monospace font family"),
             )
             .key(
                 Key::int(FONT_SIZE, DEFAULT_SIZE)
                     .range(Self::FONT_SIZES)
-                    .summary("How big the text is, in logical pixels"),
+                    .summary("Font size, in logical pixels"),
             )
             .key(
                 Key::int(SCROLLBACK, DEFAULT_SCROLLBACK)
                     .range(0..=1_000_000)
-                    .summary("How many lines that have scrolled off the top are kept"),
+                    .summary("Number of scrollback lines"),
             )
             .key(
-                Key::bool(CLIPBOARD_READ, false)
-                    .summary("Whether a program may read what the selections hold"),
+                Key::bool(CLIPBOARD_READ, false).summary("Whether programs can read the clipboard"),
             )
             .key(
                 Key::bool(CLIPBOARD_WRITE, ALLOWED)
-                    .summary("Whether a program may put anything on the selections"),
+                    .summary("Whether programs can write to the clipboard"),
             )
             .key(
                 Key::int(CLIPBOARD_LIMIT, DEFAULT_LIMIT)
                     .range(LIMIT_RANGE)
-                    .summary(
-                        "How much one clipboard sequence may carry, in mebibytes; 0 is any amount",
-                    ),
+                    .summary("Maximum size of a clipboard sequence, in MiB; 0 for no limit"),
             )
-            .key(Key::choice::<TabBar>(TAB_BAR).summary(
-                "When each pane shows its tabs: always, only while it holds several, or never",
-            ))
             .key(
-                Key::bool(TITLE_BAR, SHOWN)
-                    .summary("Whether windows draw a title bar; without one, only the grid shows"),
+                Key::choice::<TabBar>(TAB_BAR)
+                    .summary("When to show the tab bar: always, with multiple tabs, or never"),
             )
+            .key(Key::bool(TITLE_BAR, SHOWN).summary("Whether to show the title bar"))
     }
 }
 

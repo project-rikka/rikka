@@ -202,10 +202,9 @@ fn profile(profile_name: &str) -> Parsed<Profile> {
     let bytes =
         rikka_fs::read_at_most(path, MAX_ICC_BYTES).map_err(|error| match error.kind() {
             ErrorKind::FileTooLarge => {
-                format!("{profile_name} is too large for a colour profile")
+                format!("{profile_name} is too large for a color profile")
             }
             _ => format!("{profile_name} cannot be read: {error}"),
         })?;
-    Profile::from_icc(bytes)
-        .map_err(|error| format!("{profile_name} is no colour profile: {error}"))
+    Profile::from_icc(bytes).map_err(|error| format!("{profile_name} is no color profile: {error}"))
 }

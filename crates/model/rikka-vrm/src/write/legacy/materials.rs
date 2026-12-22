@@ -298,7 +298,7 @@ fn warn_losses(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) {
         (
             material.textures.matcap.is_some()
                 && !toon.matcap_color.abs_diff_eq(Vec3::ONE, DEVIATION),
-            "matcap colour",
+            "matcap color",
         ),
         (material.uv_transform.rotation != 0.0, "texture rotation"),
         (

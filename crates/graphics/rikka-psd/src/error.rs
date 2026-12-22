@@ -24,13 +24,13 @@ pub enum Error {
     CorruptChannel,
     #[error("section too large for its length field")]
     Oversized,
-    #[error("unsupported colour mode {0}")]
+    #[error("unsupported color mode {0}")]
     ColorMode(&'static str),
     #[error("channel planes do not match the document: {0}")]
     Planes(&'static str),
     #[error("text cannot be encoded: {0}")]
     Text(&'static str),
-    #[error("colour management failed: {0}")]
+    #[error("color management failed: {0}")]
     ColorManagement(String),
     #[error("the layer tree has no place at that path")]
     NoPlace,

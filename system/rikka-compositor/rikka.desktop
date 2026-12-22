@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Rikka
-Comment=A Wayland session with a modern UI
-Comment[ja]=モダンな UI の Wayland セッション
+Comment=Rikka desktop session
+Comment[ja]=Rikka デスクトップセッション
 Exec=rikka-compositor
 TryExec=rikka-compositor
 # What the display manager puts in XDG_CURRENT_DESKTOP for this session, and

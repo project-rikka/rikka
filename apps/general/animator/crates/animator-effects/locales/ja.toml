@@ -23,13 +23,13 @@ print = "絵と印刷"
 
 [animator.effect.composite.adjust]
 title = "色調補正"
-summary = "明るさ・コントラスト・彩度・色相。"
+summary = "明るさ、コントラスト、彩度、色相を調整。"
 [animator.effect.composite.anamorphic]
 title = "アナモルフィック"
-summary = "横長のシネマ風フレア。"
+summary = "横に伸びる映画風のフレア。"
 [animator.effect.composite.bilateral]
-title = "なめらか"
-summary = "輪郭を残してなめらかに。"
+title = "滑らか"
+summary = "輪郭を残して滑らかに。"
 [animator.effect.composite.bleach_bypass]
 title = "ブリーチバイパス"
 summary = "強いコントラストと沈んだ色。"
@@ -37,19 +37,19 @@ summary = "強いコントラストと沈んだ色。"
 title = "玉ボケ"
 [animator.effect.composite.cdl]
 title = "カラーデシジョン"
-summary = "スロープ・オフセット・パワーで色調整。"
+summary = "スロープ、オフセット、パワーで色を調整。"
 [animator.effect.composite.cel_shade]
 title = "セル調"
 summary = "セルアニメ風の平らな階調。"
 [animator.effect.composite.channel_mixer]
 title = "チャンネルミキサー"
-summary = "赤・緑・青を混ぜ直します。"
+summary = "赤、緑、青の配分を調整。"
 [animator.effect.composite.chromatic_aberration]
 title = "色収差"
 summary = "画面端の色ずれ。"
 [animator.effect.composite.color_key]
 title = "カラーキー"
-summary = "一色を残す・置換・削除。"
+summary = "1 色を残す、置換、削除。"
 [animator.effect.composite.color_lookup]
 title = "LUT"
 [animator.effect.composite.crt]
@@ -57,30 +57,30 @@ title = "ブラウン管"
 summary = "古いテレビ風。"
 [animator.effect.composite.datamosh]
 title = "データモッシュ"
-summary = "壊れた動画風の崩れ。"
+summary = "壊れた動画のような乱れ。"
 [animator.effect.composite.depth_of_field]
 title = "被写界深度"
-summary = "ピントの外をぼかします。"
+summary = "ピントが合っていない部分をぼかす。"
 [animator.effect.composite.dilate_erode]
 title = "膨張・収縮"
-summary = "明るい部分を広げる・削る。"
+summary = "明るい部分を拡大、縮小。"
 [animator.effect.composite.directional_blur]
 title = "方向ぼかし"
 [animator.effect.composite.edge_detect]
 title = "輪郭抽出"
 [animator.effect.composite.emission_bloom]
 title = "発光ブルーム"
-summary = "発光部分だけを輝かせます。"
+summary = "発光部分だけを輝かせる。"
 [animator.effect.composite.exposure]
 title = "露出"
 [animator.effect.composite.film_grain]
 title = "フィルム粒子"
 [animator.effect.composite.fog_glow]
 title = "ソフトヘイズ"
-summary = "光のまわりのもや。"
+summary = "光の周りに広がるもや。"
 [animator.effect.composite.frame_blend]
 title = "フレームブレンド"
-summary = "前のフレームと重ねます。"
+summary = "前のフレームを重ねる。"
 [animator.effect.composite.gate_weave]
 title = "映写ゆれ"
 summary = "映写機のゆらぎとちらつき。"
@@ -94,15 +94,15 @@ title = "光芒"
 summary = "空から差す光の筋。"
 [animator.effect.composite.grade]
 title = "カラーグレーディング"
-summary = "コントラスト・彩度・色味。"
+summary = "コントラスト、彩度、色味を調整。"
 [animator.effect.composite.gradient_map]
 title = "グラデーションマップ"
-summary = "階調を三色で塗り替え。"
+summary = "階調を 3 色に置き換え。"
 [animator.effect.composite.gradient_overlay]
 title = "グラデーション重ね"
 [animator.effect.composite.halation]
 title = "ハレーション"
-summary = "ハイライトのまわりの赤い光輪。"
+summary = "ハイライトの周りの赤い光。"
 [animator.effect.composite.halftone]
 title = "網点印刷"
 [animator.effect.composite.heat_distortion]
@@ -122,13 +122,13 @@ title = "フィギュアのオーラ"
 title = "フィギュアの色味"
 [animator.effect.composite.lens]
 title = "レンズ仕上げ"
-summary = "色収差・周辺減光・粒子・シャープ。"
+summary = "色収差、周辺減光、粒子、シャープ。"
 [animator.effect.composite.lens_dirt]
 title = "レンズの汚れ"
-summary = "光で浮かぶレンズの汚れ。"
+summary = "明るい光で浮かび上がるレンズの汚れ。"
 [animator.effect.composite.lens_distortion]
 title = "レンズのゆがみ"
-summary = "たる型・糸巻き型のゆがみ。"
+summary = "たる型、糸巻き型のゆがみ。"
 [animator.effect.composite.lens_flare]
 title = "レンズフレア"
 [animator.effect.composite.frame_overlay]
@@ -138,7 +138,7 @@ title = "レターボックス"
 summary = "映画風の黒帯。"
 [animator.effect.composite.light_leak]
 title = "光漏れ"
-summary = "端からにじむ暖かい光。"
+summary = "画面の端から差し込む暖かい光。"
 [animator.effect.composite.median]
 title = "ノイズ除去"
 [animator.effect.composite.monochrome]
@@ -154,19 +154,19 @@ title = "古いフィルム"
 title = "主線"
 [animator.effect.composite.panini]
 title = "広角補正"
-summary = "広角を自然に見せます。"
+summary = "広角のゆがみを補正。"
 [animator.effect.composite.paper]
 title = "紙"
 [animator.effect.composite.pixelate]
 title = "モザイク"
 [animator.effect.composite.posterize]
 title = "ポスタリゼーション"
-summary = "色の段階を減らします。"
+summary = "色の段階を減らす。"
 [animator.effect.composite.radial_blur]
 title = "ズーム・回転ぼかし"
 [animator.effect.composite.rgb_split]
-title = "RGBずらし"
-summary = "赤と青をずらします。"
+title = "RGB ずらし"
+summary = "赤と青をずらす。"
 [animator.effect.composite.screentone]
 title = "スクリーントーン"
 [animator.effect.composite.sharpen]
@@ -175,12 +175,12 @@ title = "シャープ"
 title = "鉛筆スケッチ"
 [animator.effect.composite.soft_focus]
 title = "ソフトフォーカス"
-summary = "夢のような柔らかい光。"
+summary = "画面全体に広がる柔らかい光。"
 [animator.effect.composite.speed_lines]
 title = "集中線"
 [animator.effect.composite.split_toning]
 title = "スプリットトーン"
-summary = "影と明部に別の色。"
+summary = "暗部と明部に別々の色を付ける。"
 [animator.effect.composite.streaks]
 title = "光条"
 [animator.effect.composite.tilt_shift]
@@ -192,7 +192,7 @@ summary = "シーンの光を画面の色に変換。"
 title = "残像"
 [animator.effect.composite.unsharp_mask]
 title = "アンシャープマスク"
-summary = "定番のシャープ。"
+summary = "輪郭を強調。"
 [animator.effect.composite.vignette]
 title = "周辺減光"
 summary = "四隅を暗く。"
@@ -200,7 +200,7 @@ summary = "四隅を暗く。"
 title = "水彩"
 [animator.effect.composite.white_balance]
 title = "ホワイトバランス"
-summary = "暖かく・冷たく。"
+summary = "色味を暖かく、または冷たく。"
 
 [animator.effect.world.backdrop]
 title = "単色の背景"
@@ -212,7 +212,7 @@ title = "キャラクター用パス"
 summary = "顔と髪の陰影。"
 [animator.effect.world.denoise]
 title = "ノイズ除去"
-summary = "レイトレースの光をなめらかに。"
+summary = "レイトレーシングのノイズを軽減。"
 [animator.effect.world.emitter]
 title = "カスタムパーティクル"
 [animator.effect.world.emitter.confetti]
@@ -244,7 +244,7 @@ summary = "遠くのもや。"
 title = "照り返し"
 [animator.effect.world.light]
 title = "ライト"
-summary = "太陽・電球・スポット・面光源。"
+summary = "太陽、電球、スポットライト、面光源。"
 [animator.effect.world.lines]
 title = "線画"
 [animator.effect.world.occlusion]
@@ -252,18 +252,18 @@ title = "アンビエントオクルージョン"
 summary = "くぼみや隅を暗く。"
 [animator.effect.world.override]
 title = "マテリアルの上書き"
-summary = "フィギュアのマテリアル値を上書き。"
+summary = "フィギュアのマテリアルの値を上書き。"
 [animator.effect.world.panorama]
 title = "パノラマ"
 summary = "シーンを照らす HDR 画像。"
 [animator.effect.world.particles]
 title = "ただよう粒"
-summary = "カメラのまわりの粒子。"
+summary = "カメラの周りの粒子。"
 [animator.effect.world.reflections]
 title = "映り込み"
 [animator.effect.world.rig]
 title = "フィギュア専用ライト"
-summary = "フィギュアについていくライト。"
+summary = "フィギュアに追従するライト。"
 [animator.effect.world.sampling]
 title = "アンチエイリアス"
 summary = "アンチエイリアスと解像度。"
@@ -272,33 +272,33 @@ title = "影"
 summary = "影の品質と距離。"
 [animator.effect.world.sky]
 title = "空"
-summary = "時刻で変わる空。"
+summary = "時刻に応じて変化する空。"
 [animator.effect.world.stage_light]
 title = "メインライト"
-summary = "カメラについていく主光源。"
+summary = "カメラに追従する主光源。"
 
 [animator.effect.material.shading]
 title = "陰影"
 summary = "光と影の付き方。"
 [animator.effect.material.color]
 title = "色調補正"
-summary = "色相・彩度・明るさ。"
+summary = "色相、彩度、明るさを調整。"
 [animator.effect.material.dissolve]
 title = "溶解"
-summary = "光る縁で消えていきます。"
+summary = "縁を光らせながら溶解。"
 [animator.effect.material.glow]
 title = "発光"
 [animator.effect.material.gradient]
 title = "高さグラデーション"
-summary = "足元から頭への二色グラデーション。"
+summary = "足元から頭への 2 色グラデーション。"
 [animator.effect.material.grime]
 title = "汚れ"
 [animator.effect.material.halftone]
 title = "網点"
-summary = "影に網点。"
+summary = "影に網点を描画。"
 [animator.effect.material.hatching]
 title = "ハッチング"
-summary = "影にペンの線。"
+summary = "影にペンの線を描画。"
 [animator.effect.material.highlight]
 title = "ハイライト"
 summary = "くっきりしたハイライト。"
@@ -307,21 +307,21 @@ title = "ホログラム"
 summary = "光るホログラムの線。"
 [animator.effect.material.iridescence]
 title = "玉虫色"
-summary = "角度で変わる虹色。"
+summary = "見る角度で変わる虹色。"
 [animator.effect.material.matcap]
 title = "マットキャップ"
-summary = "金属やサテンのつや。"
+summary = "金属やサテンのような光沢。"
 [animator.effect.material.outline]
 title = "輪郭線"
 [animator.effect.material.posterize]
 title = "ポスタリゼーション"
-summary = "陰影をくっきり段階に。"
+summary = "陰影をはっきりした段階に分割。"
 [animator.effect.material.rim_light]
 title = "リムライト"
-summary = "ふちが明るく光ります。"
+summary = "輪郭を明るく縁取る。"
 [animator.effect.material.screen_rim]
 title = "アニメ風リム"
-summary = "光の側に一定幅のふち光。"
+summary = "光が当たる側を均一に縁取る。"
 [animator.effect.material.wet]
 title = "濡れ"
 
@@ -347,7 +347,7 @@ background = "背景"
 balance = "バランス"
 band = "くっきりの帯"
 band_edge = "影の位置"
-band_softness = "影のやわらかさ"
+band_softness = "影の柔らかさ"
 bands = "縞の数"
 black = "黒レベル"
 blade_rotation = "絞り羽根の回転"
@@ -376,9 +376,9 @@ chromatic_aberration = "色収差"
 cloud_drift = "雲の流れ"
 clouds = "雲"
 color = "色"
-color_death = "消える前の色"
-color_early = "はじめの色"
-color_late = "あとの色"
+color_death = "消滅時の色"
+color_early = "初期の色"
+color_late = "後期の色"
 coloring = "色の付け方"
 columns = "列"
 compensation = "補正"
@@ -407,7 +407,7 @@ domain_min = "範囲の下限"
 drag = "空気抵抗"
 drag_variance = "空気抵抗のばらつき"
 drift = "ゆらぎ"
-early = "はじめ"
+early = "初期"
 edge = "縁の幅"
 edge_color = "縁の色"
 edge_glow = "縁の光"
@@ -417,9 +417,9 @@ edges_strength = "輪郭の強さ"
 edges_threshold = "輪郭のしきい値"
 elevation = "高さ"
 emission = "発生"
-emission_end = "発生の終わり"
+emission_end = "発生の終了"
 enabled = "オン"
-end = "終わり"
+end = "終了"
 extent = "広さ"
 face = "顔"
 facing = "向き"
@@ -474,9 +474,9 @@ haze = "かすみ"
 heading = "方角"
 height = "高さ"
 high = "上限"
-high_percentile = "上側パーセンタイル"
+high_percentile = "上位パーセンタイル"
 highlight_edge = "ハイライトの位置"
-highlight_softness = "ハイライトのやわらかさ"
+highlight_softness = "ハイライトの柔らかさ"
 highlight_tint = "明部の色味"
 highlights = "明部"
 highlights_boost = "明部の強調"
@@ -498,13 +498,13 @@ ink = "インク"
 inks = "インク"
 inner = "内側"
 intensity = "強さ"
-iso = "ISO感度"
+iso = "ISO 感度"
 jitter = "ゆらぎ"
 kernel = "カーネル"
 key = "抜く色"
 kind = "種類"
 knee = "ニー"
-late = "あと"
+late = "後期"
 latitude = "緯度"
 layers = "レイヤー"
 leak_tint = "光漏れの色"
@@ -516,7 +516,7 @@ levels_dark = "暗部"
 levels_dark_tone = "暗部のトーン"
 levels_light = "明部"
 levels_light_tone = "明部のトーン"
-levels_softness = "段階のやわらかさ"
+levels_softness = "段階の柔らかさ"
 lifetime = "寿命"
 lifetime_variance = "寿命のばらつき"
 lift = "持ち上げ"
@@ -525,7 +525,7 @@ lines = "線の数"
 lit = "照らされた部分"
 look = "ルック"
 low = "下限"
-low_percentile = "下側パーセンタイル"
+low_percentile = "下位パーセンタイル"
 luminance_aqua = "水色の明るさ"
 luminance_blue = "青の明るさ"
 luminance_green = "緑の明るさ"
@@ -573,15 +573,15 @@ persistence = "残り具合"
 pitch = "ピッチ"
 position = "位置"
 power = "パワー"
-presence = "あり"
+presence = "有無"
 preserve_hue = "色相を保つ"
 preserve_luminance = "明るさを保つ"
 procedural_density = "汚れの量"
 procedural_scale = "汚れの大きさ"
 procedural_seed = "汚れのシード"
 procedural_smudge = "にじみ"
-pulse_depth = "脈打ちの深さ"
-pulse_speed = "1秒あたりの脈打ち"
+pulse_depth = "脈動の深さ"
+pulse_speed = "1 秒あたりの脈動"
 radius = "半径"
 ramp_strength = "ランプの割合"
 random_start = "ランダムな開始"
@@ -640,8 +640,8 @@ size = "大きさ"
 size_end = "終わりの大きさ"
 size_variance = "大きさのばらつき"
 slope = "スロープ"
-smoothing = "なめらかさ"
-softness = "やわらかさ"
+smoothing = "滑らかさ"
+softness = "柔らかさ"
 source_size = "光源の大きさ"
 space = "色空間"
 spacing = "間隔"
@@ -691,11 +691,11 @@ toe_power = "トウの強さ"
 tolerance = "許容範囲"
 tone = "カーブ"
 top = "上"
-translucency = "透け感"
+translucency = "透過感"
 turbulence = "乱れ"
 turbulence_flow = "乱れの流れ"
 turbulence_frequency = "乱れの細かさ"
-turns = "フィギュアと一緒に回る"
+turns = "フィギュアと一緒に回転"
 twinkle = "またたき"
 twinkle_rate = "またたきの速さ"
 two_sided = "両面"

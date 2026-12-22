@@ -63,8 +63,7 @@ let
       description = ''
         ${key.summary or "The `${key.name}` setting of `${entry.domain}`."}
 
-        `null` leaves it to Rikka, which uses `${builtins.toJSON key.default}` unless the
-        person chooses otherwise.
+        If `null`, Rikka uses `${builtins.toJSON key.default}` unless the user changes it.
       '';
     };
 
@@ -103,7 +102,7 @@ let
             if entry ? instances then types.str else types.enum (map (key: key.name) (preferences entry))
           );
           default = [ ];
-          description = "Settings of `${entry.domain}` that are kept at their declared value.";
+          description = "Settings of `${entry.domain}` that are locked to their declared value.";
         })
       ) declarable
     );
@@ -121,10 +120,10 @@ let
         }
       '';
       description = ''
-        Rikka settings declared for ${whom}, by domain. They take the place of Rikka's own
-        defaults: Settings and the applications still change them, and resetting a setting
-        brings back the value declared here. Displays are named as the `rikka.displays` domain
-        names them, and their settings are nested under that name.
+        Rikka settings for ${whom}, by domain. These values replace Rikka's defaults. They can
+        still be changed in Settings and the apps, and resetting a setting restores the value
+        declared here. Display settings are nested under the display name used by the
+        `rikka.displays` domain.
       '';
     };
 
@@ -137,9 +136,9 @@ let
         }
       '';
       description = ''
-        Settings, by domain, that stay at the value declared for ${whom} in the `settings`
-        beside this option: Settings and the applications show them locked and cannot change
-        them. Settings of displays are named `<display>-<setting>`.
+        Settings, by domain, that are locked to the value declared for ${whom} in `settings`.
+        They are shown as locked in Settings and the apps and cannot be changed. Display
+        settings are named `<display>-<setting>`.
       '';
     };
   };
@@ -188,7 +187,7 @@ let
     ) scope.settings;
 in
 {
-  options.rikka = scopeOptions "every user" // {
+  options.rikka = scopeOptions "all users" // {
     users = mkOption {
       type = types.attrsOf (types.submodule { options = scopeOptions "this user"; });
       default = { };
@@ -198,8 +197,9 @@ in
         }
       '';
       description = ''
-        Rikka settings declared for one user, by user name, over those declared for every user.
-        Rikka's Settings saves what the person chose here, in the `settings` module.
+        Rikka settings for individual users, by user name. These take precedence over the
+        settings for all users. Rikka's Settings app saves changes here, in the `settings`
+        module.
       '';
     };
   };
@@ -216,7 +216,7 @@ in
           [
             {
               assertion = config.users.mutableUsers || lib.hasAttr name config.users.users;
-              message = "rikka.users.${name} declares settings for ${name}, who is not in users.users, and users.mutableUsers is off.";
+              message = "rikka.users.${name} declares settings for ${name}, which is not in users.users while users.mutableUsers is off.";
             }
           ]
           ++ map (setting: {

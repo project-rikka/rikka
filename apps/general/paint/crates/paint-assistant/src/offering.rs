@@ -9,7 +9,7 @@ use crate::tool_host::ToolHost;
 use crate::tools;
 
 pub static KIT: Kit = Kit::new("Paint")
-    .about("Edits the open pictures: view and measure, adjust tone and colour, apply effects, paint, draw paths and text, select, arrange layers, transform, undo and save.")
+    .about("Edits the open pictures: view and measure, adjust tone and color, apply effects, paint, draw paths and text, select, arrange layers, transform, undo and save.")
     .instructions(SYSTEM)
     .tools(&TOOLS)
     .facts(facts)

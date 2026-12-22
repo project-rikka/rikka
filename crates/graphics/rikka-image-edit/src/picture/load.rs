@@ -32,7 +32,7 @@ impl Imaging {
             match Profile::from_icc(Arc::<[u8]>::from(bytes)) {
                 Ok(profile) => Some(profile),
                 Err(error) => {
-                    tracing::warn!("ignoring invalid colour profile: {error}");
+                    tracing::warn!("ignoring invalid color profile: {error}");
                     None
                 }
             }

@@ -9,7 +9,7 @@ dismiss = "閉じる"
 retry = "再試行"
 refresh = "更新"
 copied = "リンクをコピーしました"
-connecting = "{name} を FANBOX に接続しています…"
+connecting = "{name} を FANBOX に接続中…"
 
 [fanbox.nav]
 home = "ホーム"
@@ -20,34 +20,34 @@ notifications = "通知"
 
 [fanbox.accounts]
 add = "pixiv アカウントを追加"
-sign-out = "@{name} からログアウト"
+sign-out = "@{name} からサインアウト"
 
 [fanbox.signing]
-title = "FANBOX にログイン"
-pixiv = "pixiv アカウントでログイン"
-lead = "FANBOX は pixiv アカウントで使えます。一度ログインすれば pixiv と FANBOX の両方が使えるようになります。"
-start = "pixiv でログイン"
-verifying = "アカウントを確認しています…"
-page-closed = "ログインページが予期せず閉じました。"
+title = "FANBOX にサインイン"
+pixiv = "pixiv アカウントでサインイン"
+lead = "FANBOX には pixiv アカウントでサインインします。一度のサインインで pixiv と FANBOX の両方を利用できます。"
+start = "pixiv でサインイン"
+verifying = "アカウントを確認中…"
+page-closed = "サインインページが予期せず閉じました。"
 
 [fanbox.connect]
 title = "FANBOX に接続"
-lead = "{name} の pixiv アカウントで FANBOX にログインします。"
-start = "接続する"
-check = "もう一度確認"
+lead = "{name} の pixiv アカウントで FANBOX にサインインします。"
+start = "接続"
+check = "再確認"
 
 [fanbox.feed]
-empty = "まだ投稿はありません"
+empty = "投稿はありません"
 
 [fanbox.post]
 title = "投稿"
 free = "全体公開"
 fee = "¥{fee}〜"
 locked = "支援者限定"
-locked-title = "¥{fee} 以上の支援者限定"
-locked-lead = "FANBOX でこのクリエイターを支援すると全文を見られます。"
+locked-title = "月額 ¥{fee} 以上の支援者限定"
+locked-lead = "FANBOX でこのクリエイターを支援すると、全文を閲覧できます。"
 see-plans = "プランを見る"
-support = "FANBOX で支援する"
+support = "FANBOX で支援"
 reveal = "センシティブな内容です。クリックで表示"
 like = "いいね"
 newer = "新しい投稿"
@@ -55,7 +55,7 @@ older = "古い投稿"
 
 [fanbox.creator]
 title = "クリエイター"
-follow = "フォローする"
+follow = "フォロー"
 following = "フォロー中"
 supporting = "支援中"
 posts = "投稿"
@@ -64,33 +64,33 @@ plans = "プラン"
 [fanbox.creators]
 plans = "支援中のプラン"
 following = "フォロー中のクリエイター"
-none = "まだクリエイターをフォローしていません"
-no-plans = "まだプランを支援していません"
+none = "フォロー中のクリエイターはいません"
+no-plans = "支援中のプランはありません"
 
 [fanbox.plan]
 fee = "月額 ¥{fee}"
 manage = "開く"
-browser = "支払いはブラウザの FANBOX で行います"
+browser = "支払いはブラウザーで FANBOX から行います"
 none = "このクリエイターにはプランがありません"
 
 [fanbox.discover]
 placeholder = "クリエイターを検索"
 recommended = "おすすめのクリエイター"
 results = "「{query}」に一致するクリエイター"
-nothing = "クリエイターが見つかりません"
+nothing = "一致するクリエイターはいません"
 
 [fanbox.find]
 search = "FANBOX で「{query}」を検索"
 
 [fanbox.comments]
 title = "コメント（{count}）"
-placeholder = "コメントする"
+placeholder = "コメントを追加"
 send = "送信"
 reply = "返信"
 replying = "{name} さんに返信"
 delete = "削除"
-more = "さらにコメントを見る"
-none = "まだコメントはありません"
+more = "コメントをさらに表示"
+none = "コメントはまだありません"
 
 [fanbox.notifications]
 empty = "通知はありません"
@@ -98,13 +98,13 @@ empty = "通知はありません"
 [fanbox.save]
 all = "すべて保存（{count}）"
 file = "ファイルを保存"
-started = "保存しています…"
+started = "保存中…"
 done = "{count} 個のファイルを {folder} に保存しました"
 
 [fanbox.share]
 title = "共有"
 copy = "リンクをコピー"
-browser = "ブラウザで開く"
+browser = "ブラウザーで開く"
 
 [fanbox.viewer]
-open = "原寸で見る"
+open = "原寸で表示"

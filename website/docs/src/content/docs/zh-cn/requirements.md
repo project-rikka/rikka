@@ -18,15 +18,15 @@ x86_64 架构的计算机。
 NVIDIA 显卡需要使用开源内核模块，请参阅[显卡驱动](/zh-cn/hardware/graphics/)。
 
 :::caution[虚拟机]
-大多数虚拟机的虚拟显卡缺少合成器所需的功能，因此无法运行桌面。
+大多数虚拟机的虚拟显卡缺少所需的功能，因此无法运行 Rikka。
 :::
 
 ## NixOS
 
-NixOS unstable（推荐）或最新的稳定版。两者与 Rikka 的配合方式见[选择 nixpkgs](/zh-cn/configuration/nixpkgs/)。
+NixOS unstable（推荐）或最新的稳定版。请参阅[选择 nixpkgs](/zh-cn/configuration/nixpkgs/)。
 
 ## 基于 flake 的配置
 
-Rikka 通过 flake 安装。如果你的系统仍在使用 channel，
+Rikka 需要使用 flake。如果你的系统仍在使用 channel，请按照
 [在现有 NixOS 上添加 Rikka](/zh-cn/installation/existing-nixos/#1-使用-flake)
-中的步骤会帮你迁移到 flake。
+中的步骤迁移到 flake。

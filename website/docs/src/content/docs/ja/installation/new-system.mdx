@@ -1,64 +1,59 @@
 ---
 title: RikkaOS をインストール
-description: RikkaOS のイメージを USB メモリに書き込み、そこから起動して Rikka のインストーラーでインストールします。
+description: USB メモリから RikkaOS をインストールします。
 ---
 
 import { Steps } from "@astrojs/starlight/components";
 import LiveFile from "../../../../components/LiveFile.astro";
 
-RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージからインストールします。
-インストーラーは、ディスクのパーティション分割、`/etc/nixos` の生成、インストールを
-まとめて行います。すでに NixOS がインストールされているマシンでは、代わりに
-[既存の NixOS に Rikka を追加](/ja/installation/existing-nixos/)します。
+RikkaOS は Rikka を組み込んだ NixOS です。インストーラーが、パーティションの分割、
+`/etc/nixos` の作成、システムのインストールを行います。すでに NixOS を使用している場合は、
+[既存の NixOS に Rikka を追加](/ja/installation/existing-nixos/)してください。
 
 <Steps>
 
 1. 最新のイメージ <LiveFile file="image" /> とチェックサム
 
    <LiveFile file="checksum" />
-   を同じフォルダーにダウンロードし、イメージを確認します。
+   を同じフォルダーにダウンロードし、イメージを検証します。
 
    ```sh
    sha256sum --check rikkaos-*-x86_64.iso.sha256
    ```
 
 2. 4 GB 以上の USB メモリにイメージを書き込みます。USB メモリの内容はすべて
-   消去されます。Linux では `/dev/sdX` を USB メモリ（`lsblk` で確認）に置き換えます。
+   消去されます。Linux では、`/dev/sdX` を `lsblk` で確認したデバイスに置き換えて実行します。
 
    ```sh
    sudo dd if=rikkaos-<バージョン>-x86_64.iso of=/dev/sdX bs=4M conv=fsync status=progress
    ```
 
-   Windows や macOS では [Fedora Media Writer](https://fedoraproject.org/workstation/download)
-   か、[Rufus](https://rufus.ie/)（ISO モード・DD モードのどちらでも可）を使います。
+   Windows や macOS では、[Fedora Media Writer](https://fedoraproject.org/workstation/download)
+   または [Rufus](https://rufus.ie/)（ISO モードと DD モードの両方に対応）を使用します。
 
-3. コンピューターを UEFI モードで USB メモリから起動します。ファームウェアの起動メニューは、
-   たいてい F12、F11、F8、Esc のどれかで開きます。**RikkaOS Installer** を選びます。
+3. USB メモリから UEFI モードで起動します。起動メニューは、通常 F12、F11、F8、Esc の
+   いずれかのキーで開きます。**RikkaOS Installer** を選択します。
 
-4. インストーラーの案内に従います。言語、ネットワーク、キーボードとタイムゾーン、
-   インストール先（ディスクを消去、Windows の横の空き領域を使う、手動で分割）、
-   アカウント、アプリ、ドライバを順に選びます。**インストール** を確定するまで、
-   どのディスクにも何も書き込まれません。
+4. インストーラーの手順に従います。インストール先は、ディスク全体、Windows と並べた空き領域、
+   手動で作成したパーティションから選べます。**インストール** を確定するまで、ディスクには
+   何も書き込まれません。
 
-5. 完了したら USB メモリを抜いて再起動します。
+5. インストールが完了したら、USB メモリを抜いて再起動します。
 
 </Steps>
 
-インストールにはインターネット接続が必要です。選んだアプリなど USB メモリに
-ないものは、インストール中にダウンロードします。
+選択したアプリなど、USB メモリに含まれないファイルをダウンロードするため、インターネット接続が
+必要です。
 
 :::note
-USB メモリは UEFI で起動するコンピューターでのみ起動します。グラフィックスが Vulkan 1.3 に
-対応していない、仮想マシンであるなどの理由で Rikka のデスクトップを動かせない場合は、
-インストーラーの代わりにテキスト画面で理由を表示します。
-[動作要件](/ja/requirements/)も確認してください。
+GPU が Vulkan 1.3 に対応していないなど、Rikka を実行できない場合は、テキスト画面に理由が
+表示されます。[動作要件](/ja/requirements/)を確認してください。
 :::
 
 ## インストールせずに試す
 
-リポジトリのチェックアウトから、USB メモリと同じ見た目のインストーラーを、
-何も書き込まない架空のマシンで動かせます。次のコマンドは、プロジェクトのビルドサーバーではなく
-このコンピューターでビルドします。
+リポジトリのチェックアウトから、仮想のマシンを対象にインストーラーを実行できます。ディスクには
+何も書き込まれません。次のコマンドは、使用中のコンピューターでビルドして実行します。
 
 ```sh
 echo 'common --config=local' >> user.bazelrc

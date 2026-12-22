@@ -3,27 +3,27 @@ locale = "ja"
 name = "日本語"
 
 [terminal]
-title = "端末"
+title = "ターミナル"
 
 [terminal.tab]
-untitled = "端末"
+untitled = "ターミナル"
 
 [terminal.settings]
-title = "端末の設定"
+title = "ターミナルの設定"
 appearance = "外観"
 font = "フォント"
 font-default = "システムの等幅フォント"
-font-size = "文字の大きさ"
+font-size = "フォントサイズ"
 tabs = "タブ"
 title-bar = "タイトルバー"
 
 [terminal.settings.tab-bar]
 always = "常に表示"
-with-several = "複数のとき"
+with-several = "複数のタブがあるとき"
 never = "表示しない"
 
 [ui.find]
 pattern = "検索"
 replacement = "置換"
 nothing = "一致なし"
-broken = "パターンが不正です"
+broken = "パターンが無効です"

@@ -7,12 +7,12 @@ imported = "インポート"
 all_slots = "すべてのスロットを選択"
 slots_by_class = "種類で選択"
 assign = "割り当て"
-show_on_surface = "この面に映す"
-make_unique = "単独のマテリアルにする"
+show_on_surface = "この面に表示"
+make_unique = "固有のマテリアルにする"
 reset_slots = "インポート時に戻す"
 assigned_material = "{name}（{count}）"
 slot_values = "{slot} の値"
-no_materials = "マテリアルグラフはまだありません"
+no_materials = "マテリアルグラフはありません"
 back_to_effects = "エフェクト一覧"
 details = "詳細設定"
 new_material = "新規マテリアル"
@@ -21,15 +21,15 @@ duplicate_material = "複製"
 remove_material = "削除"
 materials = "マテリアルグラフ"
 used_by = "{count} スロット"
-no_stack = "まだ見た目がありません"
-start_stack = "陰影から始める"
+no_stack = "ルックはありません"
+start_stack = "シェーディングから始める"
 stack_users = "{count} スロットで使用中"
 use_for_figure = "{figure} 全体に使う"
-add_effect = "効果を追加"
+add_effect = "エフェクトを追加"
 add_layer = "レイヤーを追加"
 add_point_light = "ポイントライト"
 add_spot_light = "スポットライト"
-find_effect = "効果を探す"
+find_effect = "エフェクトを検索"
 all_families = "すべて"
 rename = "名前を変更"
 remove = "削除"
@@ -43,7 +43,7 @@ copy = "コピー"
 cut = "切り取り"
 paste = "貼り付け"
 delete = "削除"
-frame_nodes = "選択をフレームで囲む"
+frame_nodes = "選択範囲をフレームで囲む"
 add_comment = "コメントを追加"
 make_group = "グループ化"
 ungroup = "グループ解除"
@@ -57,7 +57,7 @@ called_group = "グループ"
 add_group = "グループを追加"
 rename_group = "グループ名を変更"
 remove_group = "グループを削除"
-no_groups = "グループはまだありません"
+no_groups = "グループはありません"
 add_input = "入力を追加"
 add_output = "出力を追加"
 remove_port = "ポートを削除"
@@ -66,14 +66,14 @@ redo = "やり直す"
 arrange = "ノードを整列"
 many_selected = "{count} 個のノードを選択中"
 inputs = "入力"
-key = "このフレームにキー"
+key = "このフレームにキーを設定"
 reset = "既定値に戻す"
 disconnect = "接続を解除"
 from_context = "{input} から"
 needs_link = "接続が必要です"
 link_only = "ノードを接続"
 choose = "選択…"
-clear_file = "クリア"
+clear_file = "消去"
 no_file = "ファイルなし"
 value = "値"
 colour = "色"
@@ -81,8 +81,8 @@ mask = "マスク"
 texture_kind = "テクスチャの種類"
 noise = "ノイズ"
 noise_value = "バリュー"
-noise_gradient = "グラディエント"
-blend = "ブレンドモード"
+noise_gradient = "グラデーション"
+blend = "描画モード"
 layer = "レンダーレイヤー"
 input = "入力"
 operation = "演算"
@@ -91,21 +91,21 @@ add_stop = "ストップを追加"
 points = "カーブのポイント"
 add_point = "ポイントを追加"
 interpolation_linear = "リニア"
-interpolation_smooth = "スムーズ"
+interpolation_smooth = "滑らか"
 interpolation_constant = "一定"
 parameters = "パラメーター"
 add_parameter = "パラメーターを追加"
 remove_parameter = "パラメーターを削除"
-no_parameters = "パラメーターはまだありません"
+no_parameters = "パラメーターはありません"
 kind = "種類"
 default = "既定値"
 range = "範囲"
 group_name = "グループ"
 label = "ラベル"
-options = "選択肢 (a|b|c)"
+options = "選択肢（a|b|c）"
 role = "役割"
 role_none = "なし"
-summary = "ノード {nodes} 個、リンク {links} 本"
+summary = "ノード {nodes} 個、接続 {links} 個"
 passes = "{count} パス"
 
 [animator.shader.tab]
@@ -206,7 +206,7 @@ other = "その他"
 
 [animator.shader.section]
 scene = "光と色"
-display = "画面の仕上げ"
+display = "最終出力"
 layers = "レイヤー"
 
 [animator.shader.card]
@@ -214,7 +214,7 @@ menu = "その他"
 move_up = "上へ移動"
 move_down = "下へ移動"
 duplicate = "複製"
-reset = "設定を戻す"
+reset = "設定をリセット"
 show_nodes = "ノードで表示"
 remove = "削除"
 more = "詳細な設定"
@@ -226,15 +226,15 @@ parameter = { doc = "マテリアルごとに設定する値。" }
 swizzle = { title = "スウィズル {mask}", doc = "成分を選んで並べ替えます。" }
 function_input = { title = "入力 {name}" }
 function_output = { title = "出力 {name}" }
-color_ramp = { title = "カラーランプ", doc = "値を色に変えます。" }
+color_ramp = { title = "カラーランプ", doc = "値を色に変換します。" }
 curve = { title = "カーブ", doc = "値をカーブで変形します。" }
 lighting = { title = "カスタムライティング" }
-emission = { title = "放射", doc = "表面が自ら出す光。" }
-transparent = { title = "透明", doc = "後ろを透かします。" }
+emission = { title = "発光", doc = "表面が自ら発する光。" }
+transparent = { title = "透明", doc = "背後を透かして表示します。" }
 mix_shader = { title = "シェーダーミックス" }
 add_shader = { title = "シェーダー加算" }
 shader_to_rgb = { title = "シェーダーを色に", doc = "照らされた結果を色として使います。" }
-sample = { title = "画像サンプル", doc = "画像を任意の uv で読みます。" }
+sample = { title = "画像サンプル", doc = "指定した UV で画像を読み取ります。" }
 output = { title = "出力" }
 
 [animator.node.constant]
@@ -242,8 +242,8 @@ number = { title = "数値" }
 vector = { title = "ベクトル {width}" }
 
 [animator.node.blend]
-title = "ブレンド：{mode}"
-doc = "二つの色をレイヤーモードで合成します。"
+title = "ブレンド: {mode}"
+doc = "2 つの色を描画モードで合成します。"
 
 [animator.node.blend.mode]
 normal = "通常"
@@ -284,7 +284,7 @@ screen_position = { title = "画面位置" }
 view_depth = { title = "視線の深さ", doc = "カメラからの距離。" }
 vertex_index = { title = "頂点番号" }
 front_facing = { title = "表面判定", doc = "表で 1、裏で 0。" }
-smoothed_normal = { title = "平滑化法線", doc = "きれいな輪郭線用の法線。" }
+smoothed_normal = { title = "平滑化法線", doc = "滑らかな輪郭線のための法線。" }
 light_direction = { title = "光の方向", doc = "光への向き。" }
 light_color = { title = "光の色" }
 light_attenuation = { title = "光の減衰", doc = "光の弱まり方。" }
@@ -300,15 +300,15 @@ normal = { title = "法線テクスチャ" }
 ramp = { title = "ランプテクスチャ", doc = "グラデーションの帯画像。" }
 
 [animator.node.fbm]
-value = { title = "バリュー fBm", doc = "重ねたバリューノイズ。" }
-gradient = { title = "グラデーション fBm", doc = "重ねたグラデーションノイズ。" }
+value = { title = "バリュー fBm", doc = "重ね合わせたバリューノイズ。" }
+gradient = { title = "グラデーション fBm", doc = "重ね合わせたグラデーションノイズ。" }
 
 [animator.node.layer]
 image = { title = "シーン画像" }
 depth = { title = "シーンの深度レイヤー" }
 normals = { title = "シーンの法線" }
 velocity = { title = "シーンの動き", doc = "ピクセルごとの画面上の動き。" }
-layers = { title = "オブジェクトレイヤー", doc = "各ピクセルに映る物の種類。" }
+layers = { title = "オブジェクトレイヤー", doc = "各ピクセルに表示されるオブジェクト。" }
 emission = { title = "シーンの発光" }
 occlusion = { title = "シーンの遮蔽", doc = "アンビエントオクルージョン。" }
 previous = { title = "前のフレーム" }
@@ -322,10 +322,10 @@ power = { title = "累乗", doc = "base の exponent 乗。" }
 minimum = { title = "最小" }
 maximum = { title = "最大" }
 modulo = { title = "剰余", doc = "a ÷ b の余り。" }
-clamp = { title = "範囲制限", doc = "low…high に収めます。" }
+clamp = { title = "範囲制限", doc = "値を low〜high に制限します。" }
 saturate = { title = "0…1 に制限" }
 negate = { title = "符号反転", doc = "符号を反転します。" }
-absolute = { title = "絶対値", doc = "符号を取ります。" }
+absolute = { title = "絶対値", doc = "符号を取り除きます。" }
 floor = { title = "切り捨て", doc = "小数を切り捨てます。" }
 ceil = { title = "切り上げ", doc = "小数を切り上げます。" }
 fraction = { title = "小数部", doc = "小数点以下の部分。" }
@@ -337,10 +337,10 @@ logarithm = { title = "対数", doc = "自然対数。" }
 one_minus = { title = "1 から引く", doc = "1 − value" }
 reciprocal = { title = "逆数", doc = "1 ÷ value" }
 step = { title = "ステップ", doc = "edge 以上で 1、未満で 0。" }
-lerp = { title = "線形補間", doc = "a から b へ t で混ぜます。" }
-smoothstep = { title = "スムーズステップ", doc = "二つの境界の間をなめらかに 0…1。" }
-inverse_lerp = { title = "逆線形補間", doc = "a と b の間のどこにあるか。" }
-remap = { title = "リマップ", doc = "値を別の範囲に移します。" }
+lerp = { title = "線形補間", doc = "t に応じて a から b へ補間します。" }
+smoothstep = { title = "スムーズステップ", doc = "2 つの境界の間を滑らかに 0〜1 で補間します。" }
+inverse_lerp = { title = "逆線形補間", doc = "a から b の間での値の位置。" }
+remap = { title = "リマップ", doc = "値を別の範囲に変換します。" }
 sine = { title = "サイン", doc = "sin（ラジアン）。" }
 cosine = { title = "コサイン", doc = "cos（ラジアン）。" }
 tangent = { title = "タンジェント", doc = "tan（ラジアン）。" }
@@ -354,29 +354,29 @@ dot = { title = "内積" }
 cross = { title = "外積" }
 length = { title = "長さ" }
 distance = { title = "距離" }
-normalize = { title = "正規化", doc = "長さを 1 にします。" }
-reflect = { title = "反射", doc = "向きを面で跳ね返します。" }
-refract = { title = "屈折", doc = "向きを面で曲げます。" }
+normalize = { title = "正規化", doc = "ベクトルの長さを 1 にします。" }
+reflect = { title = "反射", doc = "方向を面で反射させます。" }
+refract = { title = "屈折", doc = "方向を面で屈折させます。" }
 combine = { title = "合成", doc = "成分からベクトルを作ります。" }
-tiling = { title = "タイリングとオフセット", doc = "uv を繰り返し、ずらします。" }
-rotate = { title = "回転", doc = "uv を中心で回します。" }
-polar = { title = "極座標", doc = "uv を半径と角度に。" }
-parallax = { title = "視差", doc = "uv をずらして奥行きを出します。" }
-value_noise = { title = "バリューノイズ", doc = "なめらかなランダム値。" }
-gradient_noise = { title = "グラデーションノイズ", doc = "パーリン風のなめらかなノイズ。" }
+tiling = { title = "タイリングとオフセット", doc = "UV を繰り返し、位置をずらします。" }
+rotate = { title = "回転", doc = "UV を中心点の周りで回転します。" }
+polar = { title = "極座標", doc = "UV を半径と角度に変換します。" }
+parallax = { title = "視差", doc = "UV をずらして奥行きを表現します。" }
+value_noise = { title = "バリューノイズ", doc = "滑らかなランダム値。" }
+gradient_noise = { title = "グラデーションノイズ", doc = "滑らかなパーリンノイズ。" }
 voronoi = { title = "ボロノイ", doc = "セル模様。" }
-fresnel = { title = "フレネル", doc = "斜めから見るほど明るく。" }
-normal_map = { title = "ノーマルマップ" }
+fresnel = { title = "フレネル", doc = "斜めから見るほど明るくなります。" }
+normal_map = { title = "法線マップ" }
 rgb_to_hsv = { title = "RGB から HSV" }
 hsv_to_rgb = { title = "HSV から RGB" }
 luminance = { title = "輝度", doc = "色の明るさ。" }
 saturation = { title = "彩度" }
-sky_irradiance = { title = "空の放射照度", doc = "空からのやわらかい光。" }
-sky_reflection = { title = "空の反射", doc = "ある向きに映る空。" }
+sky_irradiance = { title = "空の放射照度", doc = "空からの柔らかい光。" }
+sky_reflection = { title = "空の反射", doc = "指定した方向に映る空。" }
 indirect_diffuse = { title = "間接拡散光", doc = "シーンから跳ね返った光。" }
 map_range = { title = "範囲変換" }
-compare = { title = "比較", doc = "比較が成り立てば 1。" }
-switch = { title = "切り替え", doc = "条件で a か b を選びます。" }
+compare = { title = "比較", doc = "条件を満たすと 1。" }
+switch = { title = "切り替え", doc = "条件に応じて a または b を出力します。" }
 component_min = { title = "最小成分" }
 component_max = { title = "最大成分" }
 white_noise = { title = "ホワイトノイズ", doc = "位置ごとのランダム値。" }
@@ -384,7 +384,7 @@ checker = { title = "チェッカーテクスチャ" }
 brick = { title = "レンガテクスチャ" }
 wave = { title = "波テクスチャ", doc = "帯や輪の模様。" }
 gradient = { title = "グラデーションテクスチャ" }
-mapping = { title = "マッピング", doc = "ベクトルを移動・回転・拡大縮小。" }
+mapping = { title = "マッピング", doc = "ベクトルを移動、回転、拡大縮小します。" }
 vector_rotate = { title = "ベクトル回転" }
 hue_saturation = { title = "色相・彩度・明度" }
 brightness_contrast = { title = "明るさ・コントラスト" }
@@ -394,7 +394,7 @@ blackbody = { title = "黒体", doc = "温度に応じた色。" }
 wavelength = { title = "波長", doc = "光の波長に応じた色。" }
 
 [animator.node.bsdf]
-principled = { title = "プリンシプル BSDF", doc = "万能なリアル質感。" }
+principled = { title = "プリンシプル BSDF", doc = "汎用的なリアル質感。" }
 standard = { title = "スタンダード BSDF", doc = "シンプルなリアル質感。" }
 hair = { title = "髪 BSDF", doc = "つやのある髪の毛。" }
 eye = { title = "目 BSDF", doc = "角膜のある眼球。" }
@@ -406,14 +406,14 @@ toon = { title = "トゥーン BSDF", doc = "境目のくっきりした光。" 
 skin = { title = "肌 BSDF", doc = "リアルな肌。" }
 
 [animator.node.color]
-luminance_add = { title = "輝度を保つ加算", doc = "白飛びせずに光を足します。" }
+luminance_add = { title = "輝度を保つ加算", doc = "白飛びを抑えて光を加算します。" }
 saturated_shade = { title = "彩度を保つ影", doc = "影の色を鮮やかに保ちます。" }
 tone_curve = { title = "トーンカーブ", doc = "フィルム風のトーンカーブ。" }
 
 [animator.node.light]
-sample = { title = "光のサンプル", doc = "加えている光の情報。" }
+sample = { title = "光のサンプル", doc = "計算中の光の情報。" }
 shadow = { title = "光の影" }
-indirect = { title = "間接光", doc = "まわりからの光。" }
+indirect = { title = "間接光", doc = "周りからの光。" }
 environment = { title = "環境光の色味", doc = "ゲーム風の環境光。" }
 
 [animator.node.npr]
@@ -421,34 +421,34 @@ head = { title = "頭の座標系", doc = "頭の位置と向き。" }
 face_sample = { title = "顔 SDF サンプル", doc = "顔の影マップを読みます。" }
 face_sdf = { title = "SDF 顔影", doc = "SDF マップによる顔の影。" }
 face_procedural = { title = "自動の顔影", doc = "マップなしの顔の影。" }
-nose_line = { title = "鼻の線", doc = "正面近くで出る鼻の線。" }
+nose_line = { title = "鼻の線", doc = "正面から見たときの鼻の線。" }
 face_highlight = { title = "顔のハイライト", doc = "頬と鼻のハイライト。" }
-eye_through_hair = { title = "髪越しの目", doc = "前髪越しに目を見せます。" }
+eye_through_hair = { title = "髪越しの目", doc = "前髪越しに目を表示します。" }
 see_through = { title = "透過マスク", doc = "髪の後ろにある顔のパーツ。" }
-skin_reject = { title = "透過時の肌除外", doc = "肌を前髪の後ろに残します。" }
+skin_reject = { title = "透過時の肌除外", doc = "肌を前髪の後ろに隠します。" }
 hair_shadow = { title = "画面空間の髪影", doc = "顔に落ちる髪の影。" }
-eye_parallax = { title = "目の視差", doc = "瞳に奥行きを出します。" }
+eye_parallax = { title = "目の視差", doc = "瞳に奥行きを付けます。" }
 cast_gate = { title = "落ち影の適用", doc = "落ち影を混ぜます。" }
-light_scale = { title = "セル光スケール", doc = "セルの明るさをそろえます。" }
-head_light = { title = "頭基準の光", doc = "頭まわりの光の向き。" }
+light_scale = { title = "セル光スケール", doc = "セルの明るさを均一にします。" }
+head_light = { title = "頭基準の光", doc = "頭周りの光の向き。" }
 outline_width = { title = "輪郭線の太さ" }
 outline_direction = { title = "輪郭線の向き", doc = "輪郭線が広がる向き。" }
-outline_depth = { title = "輪郭線の奥行き", doc = "輪郭線を奥へ押します。" }
-outline_fade = { title = "横顔の輪郭線", doc = "横顔でだけ線を出します。" }
+outline_depth = { title = "輪郭線の奥行き", doc = "輪郭線を奥へずらします。" }
+outline_fade = { title = "横顔の輪郭線", doc = "横顔のときだけ線を表示します。" }
 flatten = { title = "パース平坦化" }
 depth_rim = { title = "深度リム", doc = "深度の段差によるリムライト。" }
 fresnel_rim = { title = "フレネルリム", doc = "ふちのリムライト。" }
 split_rim = { title = "前後のリム", doc = "光の側で分けたリム。" }
-light_side = { title = "光側マスク", doc = "リムを光の側に限ります。" }
+light_side = { title = "光側マスク", doc = "リムを光が当たる側に限定します。" }
 rim_shadow = { title = "リムシャドウ", doc = "ふちを暗くします。" }
 rim_combine = { title = "リム合成", doc = "リムを色に重ねます。" }
 screen = { title = "画面位置" }
 scene_depth = { title = "シーンの深度", doc = "近くのシーンの深さ。" }
-wrap = { title = "ラップライト", doc = "回り込むやわらかい光。" }
+wrap = { title = "ラップライト", doc = "回り込む柔らかい光。" }
 threshold = { title = "しきい値バイアス", doc = "セルの境目をずらします。" }
 toon_step = { title = "トゥーンステップ", doc = "セル影の境目。" }
 bands = { title = "多段階", doc = "三段階のセル影。" }
-ramp = { title = "ランプアトラス", doc = "ランプアトラスの一行を読みます。" }
+ramp = { title = "ランプアトラス", doc = "ランプアトラスの 1 行を読み取ります。" }
 vertical_ramp = { title = "MMD トゥーン", doc = "MMD のトゥーンテクスチャを読みます。" }
 material_id = { title = "マテリアル ID", doc = "マスクからマテリアル番号。" }
 per_id = { title = "ID 別テーブル", doc = "マテリアル ID ごとの値。" }
@@ -461,7 +461,7 @@ expression = { title = "表情マスク", doc = "頬染めなどの色味。" }
 sdf_line = { title = "SDF 内側線", doc = "SDF による内側の線。" }
 channel = { title = "チャンネル選択" }
 scatter_bands = { title = "肌の散乱帯", doc = "影の境目のあたたかい帯。" }
-wet = { title = "濡れた表面", doc = "暗くして水の膜を足します。" }
+wet = { title = "濡れた表面", doc = "表面を暗くし、水の膜を加えます。" }
 wet_glint = { title = "濡れのきらめき", doc = "水の膜のハイライト。" }
 wet_film = { title = "濡れの反射", doc = "水の膜に映る反射。" }
 stepped_specular = { title = "段階スペキュラー", doc = "描き込んだハイライト。" }
@@ -469,7 +469,7 @@ toon_ggx = { title = "トゥーン GGX", doc = "くっきりしたハイライ�
 matcap_uv = { title = "マットキャップ uv" }
 matcap = { title = "マットキャップ", doc = "マットキャップを重ねます。" }
 metal = { title = "金属マットキャップ", doc = "トゥーンの金属。" }
-packed_matcap = { title = "パックドマットキャップ", doc = "四つ入りのマットキャップ。" }
+packed_matcap = { title = "パックドマットキャップ", doc = "4 つのマットキャップを 1 枚にまとめた画像。" }
 kajiya_kay = { title = "Kajiya-Kay", doc = "髪のハイライト。" }
 strand_band = { title = "毛束の帯", doc = "髪のハイライトの帯。" }
 sphere_band = { title = "頭球の帯", doc = "髪のハイライトの帯。" }
@@ -482,11 +482,11 @@ bump = { title = "バンプ", doc = "高さで法線に凹凸を付けます。"
 from_tangent = { title = "接空間からワールドへ" }
 to_tangent = { title = "ワールドから接空間へ" }
 curvature = { title = "曲率", doc = "出っ張りとくぼみ。" }
-uv_transform = { title = "UV 変換", doc = "uv を移動・回転・拡大縮小。" }
+uv_transform = { title = "UV 変換", doc = "UV を移動、回転、拡大縮小します。" }
 view_transform = { title = "ビュー変換", doc = "ワールドとビュー空間の変換。" }
 
 [animator.node.screen]
-display = { title = "スクリーン", doc = "カメラ・動画・画像・鏡を映します。" }
+display = { title = "スクリーン", doc = "カメラ、動画、画像、鏡を表示します。" }
 
 [animator.node.texture]
 bound = { title = "テクスチャ有無", doc = "テクスチャがあれば 1。" }

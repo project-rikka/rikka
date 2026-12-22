@@ -11,7 +11,7 @@ other = "Use another account"
 back = "Back"
 
 [discord.admin]
-title = "Server Settings"
+title = "Server settings"
 
 [discord.channel-admin]
-title = "Channel Settings"
+title = "Channel settings"

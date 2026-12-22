@@ -13,13 +13,13 @@ pub struct Relink {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Mismatch {
-    #[error("it has no picture")]
+    #[error("no video")]
     MissingPicture,
-    #[error("it has a picture the original lacks")]
+    #[error("contains video the original doesn't have")]
     UnexpectedPicture,
-    #[error("it has no sound")]
+    #[error("no sound")]
     MissingSound,
-    #[error("it lasts {frames} frames but {needed} are used")]
+    #[error("only {frames} frames long, but {needed} are needed")]
     TooShort { needed: i64, frames: i64 },
 }
 

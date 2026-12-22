@@ -1,16 +1,16 @@
 ---
-title: グラフィックドライバ
-description: Intel、AMD、NVIDIA の GPU を Rikka 向けに設定します。
+title: グラフィックスドライバー
+description: Intel、AMD、NVIDIA の GPU の設定。
 ---
 
 ## Intel と AMD
 
-NixOS の既定設定のまま動作します。Rikka が `hardware.graphics.enable` を自動で有効にし、
-自前の Mesa で描画します。[nixpkgs の選び方](/ja/configuration/nixpkgs/)を参照します。
+設定は不要です。`hardware.graphics.enable` は自動で有効になり、Mesa は Rikka のものが使用
+されます。詳しくは、[nixpkgs の選び方](/ja/configuration/nixpkgs/)を参照してください。
 
 ## NVIDIA
 
-オープンカーネルモジュールとモードセッティングを使います。
+オープンカーネルモジュールとモードセッティングを有効にします。
 
 ```nix title="configuration.nix"
 services.xserver.videoDrivers = [ "nvidia" ];
@@ -22,4 +22,4 @@ hardware.nvidia = {
 nixpkgs.config.allowUnfree = true;
 ```
 
-Turing 世代（GTX 16xx / RTX 20xx）以降の NVIDIA カードに対応しています。
+Turing 世代（GTX 16xx / RTX 20xx）以降の GPU に対応しています。

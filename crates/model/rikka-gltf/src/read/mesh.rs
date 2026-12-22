@@ -362,7 +362,7 @@ fn read_colors(accessors: &Accessors<'_>, index: Index) -> Result<Vec<[u8; 4]>> 
         Shape::Vec3 | Shape::Vec4 => shape.components(),
         other => {
             return Err(Error::Damaged(format!(
-                "accessor {index}: {other:?} is not a vertex colour type"
+                "accessor {index}: {other:?} is not a vertex color type"
             )));
         }
     };

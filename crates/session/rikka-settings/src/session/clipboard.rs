@@ -19,12 +19,11 @@ pub fn schema() -> Schema {
         .summary("Clipboard history")
         .key(
             Key::int(HISTORY, HISTORY_DEFAULT)
-                .summary("How many clippings are kept; pinned ones are kept beyond it")
+                .summary("Number of items to keep, not counting pinned items")
                 .range(HISTORIES),
         )
         .key(
-            Key::bool(PASTE, PASTE_DEFAULT).summary(
-                "Whether choosing a clipping pastes it into the window that had the keyboard",
-            ),
+            Key::bool(PASTE, PASTE_DEFAULT)
+                .summary("Whether choosing an item pastes it into the focused window"),
         )
 }

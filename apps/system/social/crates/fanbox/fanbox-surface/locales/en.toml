@@ -25,27 +25,27 @@ sign-out = "Sign out of @{name}"
 [fanbox.signing]
 title = "Sign in to FANBOX"
 pixiv = "Sign in with your pixiv account"
-lead = "FANBOX uses your pixiv account. Sign in once and both pixiv and FANBOX are ready."
+lead = "FANBOX uses your pixiv account. Sign in once to use both pixiv and FANBOX."
 start = "Sign in with pixiv"
 verifying = "Checking your account…"
 page-closed = "The sign-in page closed unexpectedly."
 
 [fanbox.connect]
 title = "Connect FANBOX"
-lead = "Sign in to FANBOX with {name}'s pixiv account."
+lead = "Sign in to FANBOX with {name}’s pixiv account."
 start = "Connect"
 check = "Check again"
 
 [fanbox.feed]
-empty = "No posts yet"
+empty = "No posts"
 
 [fanbox.post]
 title = "Post"
 free = "Free"
 fee = "¥{fee}+"
 locked = "Supporters only"
-locked-title = "For supporters of ¥{fee} or more"
-locked-lead = "Support this creator on FANBOX to see the whole post."
+locked-title = "For supporters at ¥{fee} or more"
+locked-lead = "Support this creator on FANBOX to view the full post."
 see-plans = "See plans"
 support = "Support on FANBOX"
 reveal = "Sensitive content. Click to show"
@@ -64,13 +64,13 @@ plans = "Plans"
 [fanbox.creators]
 plans = "Plans you support"
 following = "Creators you follow"
-none = "You follow no creators yet"
-no-plans = "You support no plans yet"
+none = "You don’t follow any creators"
+no-plans = "You don’t support any plans"
 
 [fanbox.plan]
 fee = "¥{fee} a month"
 manage = "Open"
-browser = "Payments happen on FANBOX in your browser"
+browser = "You’ll pay on FANBOX in your browser"
 none = "This creator has no plans"
 
 [fanbox.discover]
@@ -97,7 +97,7 @@ empty = "No notifications"
 
 [fanbox.save]
 all = "Save all ({count})"
-file = "Save the file"
+file = "Save file"
 started = "Saving…"
 done = "Saved {count, plural, one {# file} other {# files}} to {folder}"
 

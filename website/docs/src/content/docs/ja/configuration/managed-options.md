@@ -1,13 +1,13 @@
 ---
 title: Rikka が書き込むオプション
-description: Rikka の「設定」アプリと「パッケージ」アプリが代わりに書き込む NixOS のオプション。
+description: 「設定」アプリと「パッケージ」アプリが管理する NixOS のオプション。
 ---
 
 「設定」アプリと「パッケージ」アプリは、次のオプションを `rikka/` 内のモジュールに書き込みます。
 
 :::caution
-Rikka で変更する前に、自分の設定にある同じオプションの定義を削除します。2 つの定義は
-同じ優先度のため、NixOS が競合として報告します。
+Rikka で変更する前に、自分の設定から同じオプションの定義を削除してください。定義の優先度が
+同じため、競合エラーになります。
 :::
 
 | Rikka での場所         | オプション                                                                                                                                                                                                  |
@@ -20,4 +20,4 @@ Rikka で変更する前に、自分の設定にある同じオプションの�
 | リモートデスクトップ   | `security.pam.services.rikka-remote`、ファイアウォールの UDP ポート                                                                                                                                         |
 | パッケージ             | `environment.systemPackages`、インストールした `programs.*` と `services.*`、`rikka.apps.*`                                                                                                                 |
 
-`environment.systemPackages` のようなリストは自分の定義とマージされるため、競合しません。
+`environment.systemPackages` などのリストは、自分の定義と結合されるため競合しません。

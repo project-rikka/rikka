@@ -70,7 +70,7 @@ pub fn template() -> Schema {
         ))
         .key(
             Key::bool(HDR, false)
-                .summary("High dynamic range and wide colour output, on displays capable of it"),
+                .summary("High dynamic range and wide color output, on supported displays"),
         )
         .key(
             Key::float(SDR_BRIGHTNESS, SDR_BRIGHTNESS_DEFAULT)

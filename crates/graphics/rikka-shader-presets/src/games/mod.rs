@@ -60,7 +60,7 @@ pub(super) fn imports(b: &mut Builder<'_>, defaults: &Defaults) -> Imports {
             )
             .with_default(Literal::Vec4([1.0, 1.0, 1.0, 1.0]))
             .with_group(BASE)
-            .with_label("Base colour")
+            .with_label("Base color")
             .with_role(Role::Albedo),
         ),
         base_texture: b.parameter(
@@ -76,7 +76,7 @@ pub(super) fn imports(b: &mut Builder<'_>, defaults: &Defaults) -> Imports {
             import::SHADE_COLOR,
             defaults.shade,
             SHADE,
-            "Shade colour",
+            "Shade color",
         )),
         emission_color: b.parameter(
             ParameterDecl::new(
@@ -89,7 +89,7 @@ pub(super) fn imports(b: &mut Builder<'_>, defaults: &Defaults) -> Imports {
             .with_default(Literal::Vec3([0.0, 0.0, 0.0]))
             .with_soft_range(0.0, 16.0)
             .with_group(EMISSION)
-            .with_label("Emission colour")
+            .with_label("Emission color")
             .with_role(Role::Emission),
         ),
         emission_texture: b.parameter(
@@ -125,7 +125,7 @@ pub(super) fn imports(b: &mut Builder<'_>, defaults: &Defaults) -> Imports {
             import::OUTLINE_COLOR,
             defaults.outline,
             OUTLINE,
-            "Outline colour",
+            "Outline color",
         )),
     }
 }
@@ -324,7 +324,7 @@ pub(super) fn common(b: &mut Builder<'_>) {
     group(
         b,
         BASE_COLOR,
-        "The surface colour: colour (linear RGBA tint) × texture (colour map; unbound samples white) at the mesh uv; albedo is its rgb, alpha its alpha.",
+        "The surface color: color (linear RGBA tint) × texture (color map; unbound samples white) at the mesh uv; albedo is its rgb, alpha its alpha.",
         &[
             ("color", ValueType::Float4, rgba),
             ("texture", ValueType::Texture, None),
@@ -516,7 +516,7 @@ pub(super) fn vertex_controls(b: &mut Builder<'_>) -> Wire {
         "vertex_controls",
         false,
         BASE,
-        "Vertex colours hold game control data",
+        "Vertex colors hold game control data",
     ))
 }
 

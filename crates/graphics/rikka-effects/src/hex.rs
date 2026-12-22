@@ -9,5 +9,5 @@ pub(crate) fn serialize<S: Serializer>(color: &Color, serializer: S) -> Result<S
 pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Color, D::Error> {
     let text = String::deserialize(deserializer)?;
     Color::parse_hex(&text)
-        .ok_or_else(|| D::Error::custom(format!("{text} is not a #rrggbb colour")))
+        .ok_or_else(|| D::Error::custom(format!("{text} is not a #rrggbb color")))
 }

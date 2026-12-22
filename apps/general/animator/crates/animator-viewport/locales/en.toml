@@ -7,26 +7,26 @@ global = "Global"
 local = "Local"
 turn = "Rotate {axis}"
 slide = "Move {axis}"
-space = "Global or Local Axes"
+space = "Global or local axes"
 
 [animator.hold]
 grasp = "{hand} grab"
 
 [animator.cameras]
-cut_hint = "The cut shows this camera item: choose it to move it"
+cut_hint = "This camera item is on screen. Select it to move it"
 
 [animator.marker]
 eyes = "Eyes"
 mouth = "Mouth"
 
 [animator.dial]
-view = "Turn in view"
-free = "Turn freely"
+view = "Rotate in view"
+free = "Rotate freely"
 turned = "{axis} {angle}"
 
 [animator.surface]
-screen = "Click the surface to use as the screen"
-lens = "Click where the camera lens sits"
-hang_point = "Click where the garment hangs"
+screen = "Click the surface to use as a screen"
+lens = "Click the position of the camera lens"
+hang_point = "Click where to hang the garment"
 lay = "Click where to lay the garment"
 cancel = "Esc to cancel"

@@ -62,7 +62,7 @@ impl Config {
             )
             .key(
                 Key::list(FOLDED, [])
-                    .summary("Projects whose threads are folded away in the sidebar")
+                    .summary("Projects collapsed in the sidebar")
                     .role(Role::State),
             )
             .key(
@@ -72,12 +72,12 @@ impl Config {
             )
             .key(
                 Key::list(TRUSTED, [])
-                    .summary("Folders whose own programs and instructions ADE may run")
+                    .summary("Folders trusted to run their own programs and instructions")
                     .role(Role::State),
             )
             .key(
                 Key::string(LAST, "")
-                    .summary("The project shown when ADE last opened a window")
+                    .summary("Project shown when ADE last opened a window")
                     .role(Role::State),
             )
     }

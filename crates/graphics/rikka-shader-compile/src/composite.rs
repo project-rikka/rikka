@@ -64,7 +64,7 @@ fn natives() -> Vec<NodeSpec> {
             "filter.exposure",
             "Exposure",
             Category::Lens,
-            "Exposes the image by metering it to middle grey, by a fixed amount in stops, or like a camera from aperture, shutter and ISO.",
+            "Exposes the image by metering it to middle gray, by a fixed amount in stops, or like a camera from aperture, shutter and ISO.",
             vec![
                 PortSpec::options("metering", METERINGS, 0),
                 soft("compensation", exposure.compensation, -6.0, 6.0),
@@ -129,7 +129,7 @@ fn natives() -> Vec<NodeSpec> {
             "filter.grade",
             "Grade",
             Category::Color,
-            "Grades scene-referred colour: contrast, saturation, white balance, lift, gamma, gain and split tints.",
+            "Grades scene-referred color: contrast, saturation, white balance, lift, gamma, gain and split tints.",
             vec![
                 soft("contrast", grade.contrast, 0.5, 2.0),
                 soft("saturation", grade.saturation, 0.0, 2.0),
@@ -149,7 +149,7 @@ fn natives() -> Vec<NodeSpec> {
             "filter.tonemap",
             "Tone map",
             Category::Color,
-            "Maps scene light onto the display with a tone curve, optionally keeping hues; what follows it works in display colour.",
+            "Maps scene light onto the display with a tone curve, optionally keeping hues; what follows it works in display color.",
             vec![
                 PortSpec::options("tone", TONES, 0),
                 PortSpec::options("look", AGX_LOOKS, 1),

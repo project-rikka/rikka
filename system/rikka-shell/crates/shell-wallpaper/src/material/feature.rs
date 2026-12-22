@@ -77,7 +77,7 @@ impl SeedRequest {
             });
         if let Err(error) = spawned {
             self.pending.lock().reading = false;
-            tracing::warn!("cannot extract wallpaper colour: {error}");
+            tracing::warn!("cannot extract wallpaper color: {error}");
         }
     }
 }
@@ -96,7 +96,7 @@ fn write(seam: &SeamClient, wallpaper: Option<PathBuf>) {
     match rikka_theme_seed::seed(&path) {
         Ok(source) => {
             tracing::info!(
-                "theme source colour of {} is {}",
+                "theme source color of {} is {}",
                 path.display(),
                 source.to_hex()
             );

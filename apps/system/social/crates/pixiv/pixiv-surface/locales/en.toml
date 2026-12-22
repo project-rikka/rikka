@@ -28,20 +28,20 @@ fanbox = "Connect FANBOX"
 
 [pixiv.signing]
 title = "Sign in to pixiv"
-lead = "Sign in on pixiv's own page. Rikka keeps only the sign-in token in your keyring."
+lead = "Sign in on the pixiv website. Only the sign-in token is saved, in your keyring."
 start = "Sign in with pixiv"
 verifying = "Checking your account…"
 page-closed = "The sign-in page closed unexpectedly."
 fanbox-title = "Connect FANBOX"
-fanbox-lead = "Continue with the same pixiv account to use FANBOX too."
+fanbox-lead = "Use the same pixiv account to sign in to FANBOX."
 skip = "Skip"
 
 [pixiv.home]
-ranking = "Today's ranking"
+ranking = "Today’s ranking"
 picked = "Picked for you"
 
 [pixiv.feed]
-empty = "Nothing here yet"
+empty = "Nothing here"
 following-empty = "Works from people you follow appear here"
 bookmarks-empty = "Works you bookmark appear here"
 
@@ -177,7 +177,7 @@ gif = "Save as GIF"
 text = "Save as text"
 started = "Saving…"
 done = "Saved {count, plural, one {# file} other {# files}} to {folder}"
-nothing = "Nothing was saved"
+nothing = "Nothing to save"
 novel = "Saved to {path}"
 
 [pixiv.share]

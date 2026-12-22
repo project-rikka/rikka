@@ -28,7 +28,7 @@ impl Profile {
         );
         if !usable {
             return Err(Error::Profile(format!(
-                "unsupported {:?} profile colour space",
+                "unsupported {:?} profile color space",
                 parsed.color_space
             )));
         }
