@@ -15,6 +15,7 @@ const MOMENTUM_REACH: f32 = 0.25;
 pub(crate) struct Change<'a> {
     pub(crate) bands: usize,
     pub(crate) name: &'a dyn Fn(usize) -> u64,
+    pub(crate) held: Option<u64>,
     pub(crate) focused: Option<usize>,
     pub(crate) follow: bool,
     pub(crate) gravity: Gravity,
@@ -88,6 +89,7 @@ pub(crate) struct Shuffle {
     edges: Option<(u64, u64)>,
     offset: f32,
     anchor: Anchor,
+    held: Option<u64>,
     generation: u64,
     since: Option<Instant>,
 }
@@ -97,6 +99,7 @@ pub(crate) struct Stage<'a> {
     pub(crate) offset: f32,
     pub(crate) room: f32,
     pub(crate) window: Range<usize>,
+    pub(crate) hole: Option<u64>,
 }
 
 impl Stage<'_> {
@@ -122,6 +125,7 @@ fn matched(
     before: usize,
     after: usize,
     name: &dyn Fn(usize) -> u64,
+    held: Option<u64>,
 ) -> Vec<Pair> {
     let mut seats: FxHashMap<u64, usize> = FxHashMap::default();
     let (rows, ghosts): (Vec<usize>, Vec<usize>) =
@@ -143,7 +147,12 @@ fn matched(
         }
     }
     pairs.sort_unstable_by_key(|pair| pair.was);
-    steady(&mut pairs);
+    let held = held.and_then(|held| {
+        pairs
+            .iter()
+            .position(|pair| drawn[pair.was].ghost.name == held)
+    });
+    steady(&mut pairs, held);
     pairs
 }
 
@@ -161,10 +170,13 @@ fn searched(drawn: &[Drawn], reach: usize, before: usize, after: usize) -> Vec<R
     ranges
 }
 
-fn steady(pairs: &mut [Pair]) {
+fn steady(pairs: &mut [Pair], held: Option<usize>) {
     let mut tails: Vec<usize> = Vec::new();
     let mut before: Vec<Option<usize>> = vec![None; pairs.len()];
     for (at, pair) in pairs.iter().enumerate() {
+        if held == Some(at) {
+            continue;
+        }
         let rank = tails.partition_point(|tail| pairs[*tail].now < pair.now);
         before[at] = rank.checked_sub(1).map(|rank| tails[rank]);
         match tails.get_mut(rank) {
@@ -177,6 +189,14 @@ fn steady(pairs: &mut [Pair]) {
         pairs[at].steady = true;
         walk = before[at];
     }
+    if let Some(at) = held {
+        let held = pairs[at];
+        let keeps_order = pairs
+            .iter()
+            .filter(|pair| pair.steady)
+            .all(|pair| (pair.was < held.was) == (pair.now < held.now));
+        pairs[at].steady = keeps_order;
+    }
 }
 
 impl CollectionState {
@@ -188,8 +208,15 @@ impl CollectionState {
             return None;
         }
         let since = ride.as_ref().and_then(Ride::clock);
-        let (drawn, end) = self.picture(ride);
-        let pairs = matched(&drawn, window.len(), count, change.bands, change.name);
+        let (drawn, end) = self.picture(ride, change.held);
+        let pairs = matched(
+            &drawn,
+            window.len(),
+            count,
+            change.bands,
+            change.name,
+            change.held,
+        );
 
         let moved = |pair: &Pair| {
             let was = drawn[pair.was].resting?.band;
@@ -224,6 +251,7 @@ impl CollectionState {
             edges: self.edges,
             offset: self.viewing.scroll.rendered(),
             anchor: Anchor::Loose,
+            held: change.held,
             generation: self.generation,
             since,
         };
@@ -233,7 +261,7 @@ impl CollectionState {
         Some(shuffle)
     }
 
-    fn picture(&self, ride: Option<Ride>) -> (Vec<Drawn>, Moving) {
+    fn picture(&self, ride: Option<Ride>, held: Option<u64>) -> (Vec<Drawn>, Moving) {
         let offset = self.viewing.scroll.rendered();
         let mut drawn: Vec<Drawn> = Vec::with_capacity(self.names.len());
         let mut riding: FxHashMap<u64, (DriftState, f32)> = FxHashMap::default();
@@ -256,6 +284,9 @@ impl CollectionState {
                     riding.insert(row.id, (row.state, row.velocity));
                     continue;
                 };
+                if held == Some(ghost.name) {
+                    continue;
+                }
                 let top = row.top - offset;
                 drawn.push(Drawn {
                     ghost: Ghost {
@@ -700,6 +731,7 @@ impl<'a, 'b> Plan<'a, 'b> {
                 self.legs,
                 self.ghosts,
                 end,
+                self.stage.hole,
                 self.stage.offset,
                 self.shuffle.since,
             )
@@ -768,6 +800,9 @@ impl<'a, 'b> Plan<'a, 'b> {
             for (step, was) in gap.leaving.iter().enumerate() {
                 let row = &self.shuffle.drawn[*was];
                 let Ghost { name, index, .. } = row.ghost;
+                if self.shuffle.held == Some(name) {
+                    continue;
+                }
                 let id = match row.resting {
                     None if row.ghost.id != name => row.ghost.id,
                     _ => hash_of((LEFT, name, index, self.shuffle.generation)),

@@ -546,6 +546,11 @@ impl Collection {
             .map(|shown| Rc::clone(&shown.list))
     }
 
+    pub(super) fn hole(&self) -> Option<u64> {
+        let named = self.props.named.as_ref()?;
+        self.props.hole.map(|hole| named(hole))
+    }
+
     fn order_for(&self, carried: &Carried) -> Option<Order> {
         if carried.over.is_none() && carried.landed.is_none() {
             return None;
@@ -610,6 +615,7 @@ impl Collection {
         props.selected = displayed(self.props.selected);
         props.focus = displayed(self.props.focus);
         props.aimed = order.onto;
+        props.hole = Some(order.hole);
         props.reveal = None;
         props.lifts = None;
         props.drags = None;

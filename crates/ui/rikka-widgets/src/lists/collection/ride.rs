@@ -79,9 +79,17 @@ impl Riders {
         self.0.pressed.take()
     }
 
-    pub(crate) fn ride(&self, ride: &mut Ride, now: Instant, spans: &Spans, offset: f32) -> bool {
+    pub(crate) fn ride(
+        &self,
+        ride: &mut Ride,
+        now: Instant,
+        spans: &Spans,
+        offset: f32,
+        hole: Option<u64>,
+    ) -> bool {
         let mut shown = self.0.shown.borrow_mut();
         shown.clear();
+        ride.hole = hole;
         ride.frame(now, spans, offset, &mut shown)
     }
 }
@@ -252,6 +260,7 @@ pub(crate) struct Ride {
     legs: FxHashMap<u64, Leg>,
     sequence: Vec<u64>,
     end: Leg,
+    hole: Option<u64>,
     pub(crate) ghosts: Vec<Ghost>,
 }
 
@@ -260,6 +269,7 @@ impl Ride {
         legs: FxHashMap<u64, Leg>,
         ghosts: Vec<Ghost>,
         end: Leg,
+        hole: Option<u64>,
         offset: f32,
         started: Option<Instant>,
     ) -> Ride {
@@ -270,6 +280,7 @@ impl Ride {
             legs,
             sequence: Vec::new(),
             end,
+            hole,
             ghosts,
         };
         ride.arrange();
@@ -433,12 +444,23 @@ impl Ride {
         let mut covered_from = self.moving(&self.end, elapsed, offset, spans).top;
         self.sequence.iter().rev().map(move |id| {
             let leg = &self.legs[id];
+            let top = leg.top(spans);
+            if self.hole == Some(*id) {
+                return Shown {
+                    id: *id,
+                    order: leg.order,
+                    top,
+                    extent: leg.extent(spans),
+                    state: DriftState::AT_REST,
+                    velocity: 0.0,
+                    rests: true,
+                };
+            }
             let Pose {
                 drift,
                 velocity,
                 rests,
             } = self.pose(leg, elapsed, offset);
-            let top = leg.top(spans);
             let until = covered_from - top;
             covered_from = covered_from.min(top + drift);
             Shown {
