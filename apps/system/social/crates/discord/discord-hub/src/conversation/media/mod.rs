@@ -3,29 +3,29 @@ pub mod pictures;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use discord_core::{Attachment, AttachmentKind};
 use futures_channel::mpsc;
 use rikka_app::prelude::*;
-use rikka_audio::{PlayParams, PlaybackEvent, Track};
+use rikka_audio::{PlayParams, PlaybackEvent, Track as Sound};
 use rikka_dialog::{Chooser, ChooserResponse};
 use rikka_dirs::UserDirs;
 use rikka_format::{numbered_names, safe_file_name};
 use rikka_movie::{Movie, MovieEvent};
 use rikka_net::DiskCache;
+use social_kit::ViewId;
+use social_playback::{Art, Clip, Contender, Order, Track};
+use social_surface::Opener;
 
 use crate::chat::Chat;
+use crate::surface::SERVICE;
 
 pub use pictures::frames;
 
 const LISTENING: &str = "discord-media-playback";
 const UNNAMED: &str = "download";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Playing {
-    pub id: String,
-    pub video: bool,
-}
+const ART: u32 = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
@@ -43,10 +43,14 @@ enum Heard {
 #[derive(State)]
 pub struct Media {
     #[untracked]
+    opener: Opener,
+    #[untracked]
     movie: Option<Movie>,
     #[untracked]
-    pub sound: Option<Track>,
-    pub playing: Tracked<Option<Playing>>,
+    sound: Option<Sound>,
+    #[untracked]
+    resumed: Instant,
+    playing: Tracked<Option<Attachment>>,
     pub paused: Tracked<bool>,
     pub fetching: Tracked<Option<String>>,
     pub revealed: Tracked<HashSet<String>>,
@@ -55,10 +59,12 @@ pub struct Media {
 }
 
 impl Media {
-    pub(crate) fn new() -> Media {
+    pub(crate) fn new(opener: Opener) -> Media {
         Media {
+            opener,
             movie: None,
             sound: None,
+            resumed: Instant::now(),
             playing: Tracked::new(None),
             paused: Tracked::new(false),
             fetching: Tracked::new(None),
@@ -68,8 +74,87 @@ impl Media {
         }
     }
 
-    pub fn playing(&self) -> Option<&Playing> {
-        self.playing.as_ref()
+    fn announce(&self) {
+        self.opener.playback_changed(SERVICE.slug);
+    }
+
+    pub(crate) fn contender(&self, view: ViewId) -> Option<Contender<ViewId>> {
+        self.playing.is_some().then(|| Contender {
+            view,
+            playing: !*self.paused,
+            resumed: self.resumed,
+        })
+    }
+
+    pub(crate) fn clip(&self) -> Option<Clip> {
+        let attachment = self.playing.as_ref()?;
+        let (position, duration) = self.timing();
+        let known = match attachment.kind {
+            AttachmentKind::Audio { millis } => millis.map(Duration::from_millis),
+            _ => None,
+        };
+        Some(Clip {
+            track: Track {
+                id: format!("{}:{}", SERVICE.slug, attachment.id),
+                title: attachment.name.clone(),
+                length: duration.or(known),
+                art: attachment
+                    .preview
+                    .as_ref()
+                    .filter(|_| !attachment.spoiler)
+                    .map(|preview| Art::Web(preview.url_for_size(ART))),
+                url: Some(attachment.url.clone()),
+                ..Track::default()
+            },
+            playing: !*self.paused,
+            ready: true,
+            position,
+            volume: match (&self.movie, &self.sound) {
+                (Some(movie), _) => movie.volume(),
+                (None, Some(sound)) => sound.volume(),
+                (None, None) => 1.0,
+            },
+            next: false,
+            previous: false,
+        })
+    }
+
+    pub(crate) fn steer(&mut self, order: Order) {
+        match order {
+            Order::Toggle => self.toggle_pause(),
+            Order::Stop => {
+                if !*self.paused {
+                    self.toggle_pause();
+                }
+                self.seek(Duration::ZERO);
+            }
+            Order::SeekTo(at) => self.seek(at),
+            Order::SetVolume(volume) => {
+                if let Some(movie) = &self.movie {
+                    movie.set_volume(volume);
+                }
+                if let Some(sound) = &self.sound {
+                    sound.set_volume(volume);
+                }
+            }
+            Order::Next | Order::Previous => {}
+        }
+    }
+
+    fn seek(&mut self, at: Duration) {
+        if let Some(movie) = &self.movie {
+            movie.seek(at);
+        }
+        if let Some(sound) = &self.sound {
+            sound.seek(at);
+        }
+        self.clock.changed();
+    }
+
+    pub fn is_playing(&self, attachment: &str) -> bool {
+        self.playing
+            .as_ref()
+            .is_some_and(|playing| playing.id == attachment)
     }
 
     pub fn is_paused(&self) -> bool {
@@ -86,9 +171,14 @@ impl Media {
 
     pub fn progress(&self) -> (Duration, Option<Duration>) {
         self.clock.read();
-        match &self.sound {
-            Some(sound) => (sound.position(), sound.duration()),
-            None => (Duration::ZERO, None),
+        self.timing()
+    }
+
+    fn timing(&self) -> (Duration, Option<Duration>) {
+        match (&self.movie, &self.sound) {
+            (Some(movie), _) => (movie.position(), movie.duration()),
+            (None, Some(sound)) => (sound.position(), sound.duration()),
+            (None, None) => (Duration::ZERO, None),
         }
     }
 
@@ -131,7 +221,11 @@ impl Media {
                 false => sound.play(),
             }
         }
+        if !paused {
+            self.resumed = Instant::now();
+        }
         self.paused.set(paused);
+        self.announce();
     }
 
     pub fn stop(&mut self) {
@@ -144,6 +238,7 @@ impl Media {
         if self.playing.is_some() {
             self.playing.set(None);
             cancel(LISTENING);
+            self.announce();
         }
         self.paused.set(false);
         self.fetching.set(None);
@@ -157,11 +252,15 @@ impl Media {
         match heard {
             Heard::Over => self.stop(),
             Heard::Changed if failed => self.stop(),
-            Heard::Changed | Heard::Moved => self.clock.changed(),
+            Heard::Changed => {
+                self.clock.changed();
+                self.announce();
+            }
+            Heard::Moved => self.clock.changed(),
         }
     }
 
-    pub fn start(&mut self, playing: Playing, path: &Path) {
+    fn start(&mut self, attachment: Attachment, path: &Path) {
         self.stop();
         let (told, heard) = mpsc::unbounded();
         let tell = move |heard: Heard| {
@@ -169,7 +268,7 @@ impl Media {
                 tracing::debug!("the conversation stopped listening to its media");
             }
         };
-        if playing.video {
+        if matches!(attachment.kind, AttachmentKind::Video { .. }) {
             let movie = Movie::open(path);
             movie.on_change(move |event| match event {
                 MovieEvent::Changed => tell(Heard::Changed),
@@ -179,7 +278,7 @@ impl Media {
             movie.play();
             self.movie = Some(movie);
         } else {
-            match Track::stream(path, PlayParams::new()) {
+            match Sound::stream(path, PlayParams::new()) {
                 Ok(mut sound) => {
                     sound.on_change(move |event| match event {
                         PlaybackEvent::Progressed => tell(Heard::Moved),
@@ -198,7 +297,9 @@ impl Media {
                 }
             }
         }
-        self.playing.set(Some(playing));
+        self.playing.set(Some(attachment));
+        self.resumed = Instant::now();
+        self.announce();
         stream_keyed(LISTENING, heard, |media: &mut Media, heard: Heard| {
             media.heard(heard);
         });
@@ -274,17 +375,13 @@ async fn fetch_to(url: String, path: PathBuf) -> Result<PathBuf, String> {
 }
 
 impl Chat {
-    pub fn play(&mut self, id: &str, url: &str, name: &str, video: bool) {
+    pub fn play(&mut self, attachment: &Attachment) {
         let media = &mut self.conversation_mut().media;
-        if media.playing().is_some_and(|playing| playing.id == id) {
+        if media.is_playing(&attachment.id) {
             media.toggle_pause();
             return;
         }
-        let playing = Playing {
-            id: id.to_owned(),
-            video,
-        };
-        let Some(path) = cached(url, name) else {
+        let Some(path) = cached(&attachment.url, &attachment.name) else {
             media.notice.set(Some(Notice {
                 caption: tr!("discord.conversation.no-cache").to_string(),
                 folder: None,
@@ -292,21 +389,22 @@ impl Chat {
             return;
         };
         if path.exists() {
-            media.start(playing, &path);
+            media.start(attachment.clone(), &path);
             return;
         }
         media.stop();
-        media.fetching.set(Some(id.to_owned()));
+        media.fetching.set(Some(attachment.id.clone()));
+        let attachment = attachment.clone();
         spawn_keyed(
             "discord-media-fetch",
-            fetch_to(url.to_owned(), path),
+            fetch_to(attachment.url.clone(), path),
             move |media: &mut Media, fetched: Result<PathBuf, String>| {
-                if media.fetching() != Some(playing.id.as_str()) {
+                if media.fetching() != Some(attachment.id.as_str()) {
                     return;
                 }
                 media.fetching.set(None);
                 match fetched {
-                    Ok(path) => media.start(playing.clone(), &path),
+                    Ok(path) => media.start(attachment.clone(), &path),
                     Err(caption) => media.notice.set(Some(Notice {
                         caption,
                         folder: None,

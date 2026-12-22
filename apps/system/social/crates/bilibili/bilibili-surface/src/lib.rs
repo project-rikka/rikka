@@ -10,6 +10,7 @@ mod feeds;
 mod hub;
 mod keys;
 mod nav;
+mod now_playing;
 mod pages;
 mod pictures;
 mod playback;

@@ -12,6 +12,7 @@ rikka_library(
         "//apps/system/social/crates/bilibili/bilibili-danmaku",
         "//apps/system/social/crates/social/social-download",
         "//apps/system/social/crates/social/social-kit",
+        "//apps/system/social/crates/social/social-playback",
         "//apps/system/social/crates/social/social-surface",
         "//apps/system/social/crates/social/social-translate",
         "//crates/desktop/rikka-dialog",

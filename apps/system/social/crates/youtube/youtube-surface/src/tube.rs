@@ -29,6 +29,7 @@ use crate::search::Search;
 use crate::shorts::Shorts;
 
 const PER_CHANNEL: usize = 3;
+const RECENTLY_WATCHED: usize = 50;
 const SAVE_PAUSE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug)]
@@ -45,6 +46,7 @@ pub(crate) enum Details {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
+    Changed,
     Ended,
 }
 
@@ -187,7 +189,14 @@ impl Tube {
     pub(crate) fn start(&mut self) {
         if let Some(hearing) = self.hearing.take() {
             stream(hearing, |tube: &mut Tube, heard: Heard| match heard {
-                Heard::Ended => tube.ended(),
+                Heard::Changed => {
+                    skip_view();
+                    tube.announce();
+                }
+                Heard::Ended => {
+                    tube.announce();
+                    tube.ended();
+                }
             });
         }
         self.resume_account();
@@ -235,17 +244,19 @@ impl Tube {
         };
         self.ratings.clear();
         self.subscribed.clear();
-        self.details.clear();
+        self.forget_details();
         self.start_bell();
         self.each_view(Tube::reopen);
+        self.announce();
     }
 
     pub(crate) fn signed_out(&mut self) {
         self.youtube = guest();
         self.session = Session::Guest;
         self.stop_bell();
-        self.details.clear();
+        self.forget_details();
         self.each_view(Tube::reopen);
+        self.announce();
     }
 
     fn reopen(&mut self) {
@@ -509,43 +520,46 @@ impl Tube {
     fn details_landed(&mut self, video: &VideoId, watch: youtube_api::Result<Watch>) {
         match watch {
             Ok(watch) => {
-                if let Some(player) = self
-                    .player
-                    .as_mut()
-                    .filter(|player| &player.video.id == video)
-                {
+                if let Some(player) = self.player_of(video) {
                     player.adopt(&watch);
                 }
-                let key = FeedKey::Related(video.clone());
-                if self
-                    .here()
-                    .feeds
-                    .get(&key)
-                    .is_none_or(|listing| listing.entries.is_empty())
-                {
-                    self.here_mut()
-                        .feeds
-                        .landed(&key, Head::Plain, watch.related.clone());
-                }
-                if let Some(discussion) = self
-                    .here_mut()
-                    .discussion
-                    .as_mut()
-                    .filter(|discussion| &discussion.video == video)
-                    && discussion.needs_start()
-                    && let Some(start) = watch.comments.clone()
-                {
-                    discussion.begin(watch.comment_count.clone());
-                    self.load_comments(video.clone(), start, None);
+                if scope_key::<ViewId>().is_some() {
+                    self.fill_watch_page(video, &watch);
                 }
                 self.details
                     .insert(video.clone(), Details::Ready(Arc::new(watch)));
+                self.announce();
             }
             Err(error) => {
                 tracing::warn!("failed to load details of {video}: {error}");
                 self.details
                     .insert(video.clone(), Details::Failed(error.to_string()));
             }
+        }
+    }
+
+    fn fill_watch_page(&mut self, video: &VideoId, watch: &Watch) {
+        let key = FeedKey::Related(video.clone());
+        if self
+            .here()
+            .feeds
+            .get(&key)
+            .is_none_or(|listing| listing.entries.is_empty())
+        {
+            self.here_mut()
+                .feeds
+                .landed(&key, Head::Plain, watch.related.clone());
+        }
+        if let Some(discussion) = self
+            .here_mut()
+            .discussion
+            .as_mut()
+            .filter(|discussion| &discussion.video == video)
+            && discussion.needs_start()
+            && let Some(start) = watch.comments.clone()
+        {
+            discussion.begin(watch.comment_count.clone());
+            self.load_comments(video.clone(), start, None);
         }
     }
 
@@ -579,6 +593,7 @@ impl Tube {
         }
         self.player = Some(player);
         unscoped(Player::start_ticking);
+        self.announce();
     }
 
     pub(crate) fn stop_player(&mut self) {
@@ -589,6 +604,7 @@ impl Tube {
         unscoped(Player::stop_ticking);
         self.settle_fullscreen();
         self.save_library();
+        self.announce();
     }
 
     fn remember_position(&mut self) {
@@ -598,6 +614,14 @@ impl Tube {
         if !self.preferences.history() || player.video.is_short() {
             return;
         }
+        let video = self.described(player);
+        if video.title.is_empty() {
+            return;
+        }
+        self.library.watched(&video, player.position());
+    }
+
+    pub(crate) fn described(&self, player: &Player) -> Video {
         let mut video = player.video.clone();
         if let Some(watch) = self.watch_of(&video.id) {
             if video.title.is_empty() {
@@ -610,10 +634,7 @@ impl Tube {
         if video.length.is_none() {
             video.length = player.duration();
         }
-        if video.title.is_empty() {
-            return;
-        }
-        self.library.watched(&video, player.position());
+        video
     }
 
     pub(crate) fn save_library(&mut self) {
@@ -710,15 +731,8 @@ impl Tube {
         if !self.preferences.autoplay() {
             return;
         }
-        let Some(next) = self.up_next() else {
-            return;
-        };
-        match self.watching_view() {
-            Some(view) => act_keyed(view, Tube::view_mut, move |tube: &mut Tube| {
-                let queue = tube.queue_id();
-                tube.watch(&next, queue);
-            }),
-            None => self.start_player(next),
+        if let Some(next) = self.up_next().cloned() {
+            self.continue_with(next);
         }
     }
 
@@ -729,34 +743,29 @@ impl Tube {
         }
     }
 
-    pub(crate) fn up_next(&self) -> Option<Video> {
+    pub(crate) fn up_next(&self) -> Option<&Video> {
         let player = self.player.as_ref()?;
         let watch = self.watch_of(&player.video.id)?;
-        if let Some(queue) = &watch.queue {
-            let at = queue
-                .videos
-                .iter()
-                .position(|video| video.id == player.video.id)
-                .or(queue.current)?;
-            return queue.videos.get(at + 1).cloned();
+        if watch.queue.is_some() {
+            let (queue, at) = self.queue_place()?;
+            return queue.videos.get(at + 1);
         }
-        let seen: HashSet<&VideoId> = self
-            .library
-            .history()
-            .iter()
-            .take(50)
-            .map(|watched| &watched.video.id)
-            .collect();
-        let related: Vec<&Video> = watch
-            .related
-            .videos()
-            .filter(|video| !video.is_short() && video.form != Form::Live)
-            .collect();
-        related
-            .iter()
-            .find(|video| !seen.contains(&video.id))
-            .or(related.first())
-            .map(|video| (*video).clone())
+        let related = || {
+            watch
+                .related
+                .videos()
+                .filter(|video| !video.is_short() && video.form != Form::Live)
+        };
+        let seen = |video: &Video| {
+            self.library
+                .history()
+                .iter()
+                .take(RECENTLY_WATCHED)
+                .any(|watched| watched.video.id == video.id)
+        };
+        related()
+            .find(|video| !seen(video))
+            .or_else(|| related().next())
     }
 
     pub(crate) fn rating_of(&self, video: &VideoId) -> Rating {

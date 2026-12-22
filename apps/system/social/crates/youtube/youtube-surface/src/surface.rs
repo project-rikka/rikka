@@ -5,6 +5,7 @@ use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
 use social_kit::{
     Address, Alert, Connection, Found, Opening, Presence, Saved, Service, Unread, ViewId,
 };
+use social_playback::{NowPlaying, Order};
 use social_surface::{Keeping, Room, Searching, Surface};
 use youtube_api::{PlaylistId, Target, Video, WATCH_LATER};
 
@@ -155,6 +156,14 @@ impl Surface for Tube {
             self.fullscreen = None;
         }
         self.views.remove(&view);
+        if self
+            .player
+            .as_ref()
+            .is_some_and(|player| player.video.is_short())
+            && self.shorts_view().is_none()
+        {
+            self.stop_player();
+        }
         self.prune();
     }
 
@@ -330,6 +339,14 @@ impl Surface for Tube {
 
     fn now(&self) -> Option<Element> {
         mini_player(self)
+    }
+
+    fn now_playing(&self) -> NowPlaying {
+        Tube::now_playing(self)
+    }
+
+    fn steer(&mut self, order: Order) {
+        Tube::steer(self, order);
     }
 
     fn forget(&mut self, _account: &str) {

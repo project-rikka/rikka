@@ -23,11 +23,25 @@ const HIDE_AFTER: Duration = Duration::from_secs(3);
 const WHITE: u32 = 0x00FF_FFFF;
 pub(crate) const MOST_DANMAKU: usize = 100;
 
+fn failed(error: &bilibili_api::Error) -> Status {
+    Status::Failed(match error {
+        bilibili_api::Error::Risk(_) => tr!("bilibili.notice.risk").to_string(),
+        error => error.to_string(),
+    })
+}
+
 impl Bili {
     pub(crate) fn start_playback(&mut self) {
         if let Some(hearing) = self.hearing.take() {
             stream(hearing, |bili: &mut Bili, heard: Heard| match heard {
-                Heard::Ended => bili.ended(),
+                Heard::Changed => {
+                    skip_view();
+                    bili.announce();
+                }
+                Heard::Ended => {
+                    bili.announce();
+                    bili.ended();
+                }
             });
         }
     }
@@ -83,25 +97,43 @@ impl Bili {
         title.clone_from(&detail.video.title);
         cover.clone_from(&detail.video.cover);
         owner.clone_from(&detail.video.owner);
-        if cid.is_some() {
-            return;
+        let resolves = cid.is_none();
+        if resolves {
+            *cid = detail
+                .parts
+                .iter()
+                .find(|known| known.page == *part)
+                .map(|known| known.cid)
+                .or(detail.video.cid);
         }
-        *cid = detail
-            .parts
-            .iter()
-            .find(|known| known.page == *part)
-            .map(|known| known.cid)
-            .or(detail.video.cid);
+        if cid.is_none() {
+            player.status = Status::Failed(tr!("bilibili.player.no-stream").to_string());
+        }
         player.changed();
-        self.playing.changed();
-        self.resolve();
+        self.playback_changed();
+        if resolves {
+            self.resolve();
+        }
+    }
+
+    pub(crate) fn detail_failed(&mut self, bvid: &Bvid, error: &bilibili_api::Error) {
+        let Some(player) = self
+            .player
+            .as_mut()
+            .filter(|player| player.is_video(bvid) && player.cid().is_none())
+        else {
+            return;
+        };
+        player.status = failed(error);
+        player.changed();
+        self.playback_changed();
     }
 
     fn start_player(&mut self, subject: Subject) {
         self.stop_player();
         let client = self.client();
         self.player = Some(Player::new(subject, client, &self.preferences));
-        self.playing.changed();
+        self.playback_changed();
         unscoped(|| every_keyed(TICKING, TICK, |bili: &mut Bili| bili.tick()));
     }
 
@@ -115,7 +147,7 @@ impl Bili {
             cancel(LIVE_FEED);
             cancel(RESOLVE);
         });
-        self.playing.changed();
+        self.playback_changed();
         self.settle_fullscreen();
     }
 
@@ -183,14 +215,11 @@ impl Bili {
             Ok(info) => player.mount_video(info, &self.preferences, &heard),
             Err(error) => {
                 tracing::warn!("failed to resolve {bvid}: {error}");
-                player.status = Status::Failed(match error {
-                    bilibili_api::Error::Risk(_) => tr!("bilibili.notice.risk").to_string(),
-                    error => error.to_string(),
-                });
+                player.status = failed(&error);
                 player.changed();
             }
         }
-        self.playing.changed();
+        self.playback_changed();
     }
 
     fn player_info_landed(&mut self, bvid: &Bvid, info: PlayerInfo) {
@@ -275,48 +304,9 @@ impl Bili {
             return;
         };
         self.report_progress(player);
-        if !self.preferences.choices.autoplay {
-            return;
+        if self.preferences.choices.autoplay {
+            self.continue_with(self.up_next());
         }
-        let Some(next) = self.up_next() else {
-            return;
-        };
-        match self.watching_view() {
-            Some(view) => act_keyed(view, Bili::view_mut, move |bili: &mut Bili| {
-                bili.go(next.clone())
-            }),
-            None => skip_view(),
-        }
-    }
-
-    pub(crate) fn up_next(&self) -> Option<Route> {
-        let player = self.player.as_ref()?;
-        let Subject::Video { bvid, part, .. } = &player.subject else {
-            return None;
-        };
-        let view = self.watching_view().and_then(|id| self.views.get(&id))?;
-        let detail = view.feeds.videos.ready(bvid)?;
-        if detail.parts.iter().any(|known| known.page == part + 1) {
-            return Some(Route::Video {
-                bvid: bvid.clone(),
-                part: Some(part + 1),
-            });
-        }
-        let next = detail
-            .collection
-            .as_ref()
-            .and_then(|collection| {
-                let at = collection
-                    .videos
-                    .iter()
-                    .position(|video| &video.bvid == bvid)?;
-                collection.videos.get(at + 1).cloned()
-            })
-            .or_else(|| detail.related.first().cloned())?;
-        Some(Route::Video {
-            bvid: next.bvid,
-            part: None,
-        })
     }
 
     pub(crate) fn watching_view(&self) -> Option<ViewId> {
@@ -378,18 +368,21 @@ impl Bili {
                     bili.live_resolved(room, play)
                 },
             );
-            stream_keyed(
-                LIVE_FEED,
-                feed,
-                move |bili: &mut Bili, event: LiveEvent| match bili
+            stream_keyed(LIVE_FEED, feed, move |bili: &mut Bili, event: LiveEvent| {
+                let Some(player) = bili
                     .player
                     .as_mut()
                     .filter(|player| player.subject.room() == Some(room))
-                {
-                    Some(player) => player.hear_live(event, me),
-                    None => skip_view(),
-                },
-            );
+                else {
+                    skip_view();
+                    return;
+                };
+                let announced = matches!(event, LiveEvent::Ended | LiveEvent::Retitled(_));
+                player.hear_live(event, me);
+                if announced {
+                    bili.announce();
+                }
+            });
         });
         if signed_in {
             let client = self.client();
@@ -421,7 +414,7 @@ impl Bili {
             cover.clone_from(&info.cover);
             anchor.clone_from(&info.anchor);
             player.changed();
-            self.playing.changed();
+            self.playback_changed();
         }
     }
 
@@ -441,7 +434,7 @@ impl Bili {
                 player.changed();
             }
         }
-        self.playing.changed();
+        self.playback_changed();
     }
 
     pub(crate) fn seek_video(&mut self, bvid: &Bvid, at: Duration) {
@@ -451,12 +444,13 @@ impl Bili {
     }
 
     pub(crate) fn play_pause(&mut self) {
-        if self
+        if let Some(at) = self
             .player
             .as_ref()
-            .is_some_and(|player| !player.is_playing() && player.is_stale())
+            .filter(|player| !player.is_playing() && player.is_stale())
+            .map(Player::position)
         {
-            self.renew_streams();
+            self.renew_streams(at);
             return;
         }
         if let Some(player) = self.player.as_mut() {
@@ -469,11 +463,11 @@ impl Bili {
         self.wake_controls();
     }
 
-    fn renew_streams(&mut self) {
+    fn renew_streams(&mut self, at: Duration) {
         let Some(player) = self.player.as_mut() else {
             return;
         };
-        player.pending = Some(player.position());
+        player.pending = Some(at);
         player.finish();
         player.status = Status::Resolving;
         player.changed();
@@ -482,10 +476,7 @@ impl Bili {
 
     pub(crate) fn seek_to(&mut self, at: Duration) {
         if self.player.as_ref().is_some_and(Player::is_stale) {
-            if let Some(player) = self.player.as_mut() {
-                player.pending = Some(at);
-            }
-            self.renew_streams();
+            self.renew_streams(at);
         } else if let Some(player) = self.player.as_mut() {
             player.seek(at);
         }
@@ -557,8 +548,13 @@ impl Bili {
     }
 
     fn remount_player(&mut self) {
-        if self.player.as_ref().is_some_and(Player::is_stale) {
-            self.renew_streams();
+        if let Some(at) = self
+            .player
+            .as_ref()
+            .filter(|player| player.is_stale())
+            .map(Player::position)
+        {
+            self.renew_streams(at);
             return;
         }
         let heard = self.heard.clone();
@@ -746,14 +742,7 @@ impl Bili {
         let Some(player) = &self.player else {
             return;
         };
-        let address = match &player.subject {
-            Subject::Video { bvid, part, .. } => bilibili_api::Address::Video {
-                bvid: bvid.clone(),
-                part: Some(*part),
-                at: None,
-            },
-            Subject::Live { room, .. } => bilibili_api::Address::Room(*room),
-        };
+        let address = player.subject.address();
         self.opener.open(
             crate::surface::SERVICE.slug,
             social_kit::Opening::Address(social_kit::Address::new(None, address.url())),
