@@ -1,6 +1,6 @@
 use animator_body::Side;
 
-use crate::hold::{Hold, Holder, MAX_EASE};
+use crate::hold::{Grip, Hold, Holder, MAX_EASE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HoldId(u32);
@@ -73,7 +73,7 @@ impl Holds {
     #[must_use]
     pub fn closing(&self, side: Side, frame: f32) -> f32 {
         self.iter()
-            .filter(|hold| hold.hand() == Some(side))
+            .filter(|hold| hold.hand() == Some(side) && hold.grip == Grip::Grasp)
             .map(|hold| hold.strength(frame))
             .fold(0.0, f32::max)
     }
@@ -180,6 +180,20 @@ impl Holds {
             && reach > 0.0
         {
             hold.target.reach = reach;
+        }
+    }
+
+    pub fn set_grip(&mut self, id: HoldId, grip: Grip) {
+        if let Some(hold) = self.get_mut(id)
+            && hold.hand().is_some()
+        {
+            hold.grip = grip;
+        }
+    }
+
+    pub fn set_loosens(&mut self, id: HoldId, loosens: bool) {
+        if let Some(hold) = self.get_mut(id) {
+            hold.loosens = loosens;
         }
     }
 

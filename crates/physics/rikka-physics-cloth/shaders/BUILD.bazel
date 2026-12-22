@@ -9,5 +9,6 @@ rikka_shaders(
         "//crates:__subpackages__",
         "//xtask:__subpackages__",
     ],
+    precise_floating_point = True,
     vulkan_memory_model = True,
 )

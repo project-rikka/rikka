@@ -2,7 +2,7 @@ use rikka_gpu::Compute;
 use rikka_gpu::{Batch, Ticket};
 use rikka_model_core::Instance;
 use rikka_physics_fluid::{BodyId, Fluid, Inputs};
-use rikka_physics_tailor::{Grab, Wind};
+use rikka_physics_tailor::{Handling, Wind};
 
 use crate::cloth_scene::ClothScene;
 use crate::error::Result;
@@ -15,7 +15,7 @@ pub(crate) struct StepInputs<'a> {
     pub(crate) time: f64,
     pub(crate) wind: Wind,
     pub(crate) figures: &'a [Instance],
-    pub(crate) grabs: Vec<(usize, Grab)>,
+    pub(crate) handling: Vec<(usize, Handling)>,
 }
 
 pub(crate) struct Solvers {
@@ -79,7 +79,7 @@ impl Solvers {
         let mut inputs = self.cloth_scene.figures.inputs(
             step_inputs.wind,
             |index| step_inputs.figures.get(index),
-            &step_inputs.grabs,
+            &step_inputs.handling,
         );
         for (index, figure) in self.cloth_scene.figures.iter() {
             let Some(body) = body_of(&self.bodies, index) else {

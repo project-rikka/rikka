@@ -17,6 +17,13 @@ rikka_physics_gpu::kernels! {
         probe => PROBE_COMP,
         absorb => ABSORB_COMP,
         hash => HASH_COMP,
+        guard_gather => GUARD_GATHER_COMP,
+        guard_grid => GUARD_GRID_COMP,
+        guard_pairs => GUARD_PAIRS_COMP,
+        guard_size => GUARD_SIZE_COMP,
+        guard_judge => GUARD_JUDGE_COMP,
+        guard_advance => GUARD_ADVANCE_COMP,
+        guard_scatter => GUARD_SCATTER_COMP,
     }
 }
 

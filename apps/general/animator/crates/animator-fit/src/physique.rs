@@ -19,9 +19,9 @@ pub(crate) const SLICE: f32 = 0.015;
 pub(crate) const SAMPLE: f32 = 0.006;
 const RIGID_SHARE: f32 = 0.5;
 const SHOULDER_SHARE: f32 = 0.4;
-const GAP: f32 = 0.003;
+const GAP: f32 = 0.006;
 const FLESH_GIVE: f32 = 0.045;
-const SPARED_WITHIN: f32 = 2.0;
+const SPARED_WITHIN: f32 = 1.0;
 
 const SEGMENT_MARGIN: f32 = 0.02;
 const PELVIS_DEPTH: f32 = 0.6;

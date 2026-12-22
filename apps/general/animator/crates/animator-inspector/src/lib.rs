@@ -14,7 +14,7 @@ mod wording;
 
 pub use card::{Card, FaceTab};
 pub use cards::{CORNER as CARDS_CORNER, cards};
-pub use controls::{Controls, Dial, HoldDial, Pane};
+pub use controls::{Controls, Dial, HoldChange, HoldDial, Pane};
 pub use garment_editing::{GarmentEditing, TakeOff};
 pub use inspector::{inspector, outside_parents};
 pub use listed::Listed;

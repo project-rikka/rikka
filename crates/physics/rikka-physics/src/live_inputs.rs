@@ -1,5 +1,5 @@
 use rikka_model_core::Instance;
-use rikka_physics_tailor::{Grab, Wind};
+use rikka_physics_tailor::{Handling, Wind};
 
 use crate::ticker::Tick;
 
@@ -12,7 +12,7 @@ pub trait LivePose {
 pub struct LiveInputs<'a> {
     pub(crate) wind: Wind,
     pub(crate) figures: Vec<(usize, &'a Instance)>,
-    pub(crate) grabs: Vec<(usize, Grab)>,
+    pub(crate) handling: Vec<(usize, Handling)>,
 }
 
 impl Default for LiveInputs<'_> {
@@ -20,7 +20,7 @@ impl Default for LiveInputs<'_> {
         Self {
             wind: Wind::CALM,
             figures: Vec::new(),
-            grabs: Vec::new(),
+            handling: Vec::new(),
         }
     }
 }
@@ -45,8 +45,8 @@ impl<'a> LiveInputs<'a> {
         self
     }
 
-    pub fn grabs(mut self, grabs: impl IntoIterator<Item = (usize, Grab)>) -> Self {
-        self.grabs.extend(grabs);
+    pub fn handling(mut self, handling: impl IntoIterator<Item = (usize, Handling)>) -> Self {
+        self.handling.extend(handling);
         self
     }
 }

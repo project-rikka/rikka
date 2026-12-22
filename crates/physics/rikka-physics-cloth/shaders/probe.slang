@@ -138,7 +138,7 @@ void keep_solid(float key, uint id) {
 }
 
 void cloth_corners(uint figure, uint triangle, out float3 a, out float3 b, out float3 c, out uint4 corners) {
-    ReadVec4s start = job.figures[figure].epoch_start;
+    ReadVec4s start = job.figures[figure].step_start;
     corners = job.figures[figure].triangles[triangle];
     a = start[corners.x].xyz;
     b = start[corners.y].xyz;
@@ -225,13 +225,13 @@ struct Query {
 };
 
 float3 swept_end(uint particle, float3 start_pos) {
-    return start_pos + clamp_length(job.epoch_motion[particle].xyz * job.step.w, MAX_SWEEP_STEP);
+    return start_pos + clamp_length(job.step_motion[particle].xyz * job.step.w, MAX_SWEEP_STEP);
 }
 
 float layer_cloth_eval(float3 x, float3 x_end, uint4 corners, out float key) {
-    float3 a0 = job.epoch_start[corners.x].xyz;
-    float3 b0 = job.epoch_start[corners.y].xyz;
-    float3 c0 = job.epoch_start[corners.z].xyz;
+    float3 a0 = job.step_start[corners.x].xyz;
+    float3 b0 = job.step_start[corners.y].xyz;
+    float3 c0 = job.step_start[corners.z].xyz;
     float3 a1 = swept_end(corners.x, a0);
     float3 b1 = swept_end(corners.y, b0);
     float3 c1 = swept_end(corners.z, c0);
@@ -525,7 +525,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID) {
     bool body_lane = lane < BODY_CANDIDATES;
     if (present) {
         trait = job.traits[i];
-        searching = trait.a.x != 0.0;
+        searching = !sewn_on(trait.a.x, trait.f.w, job.pieces[trait.d.x].grab.y, job.velocities[i]);
         if (lane < CLOTH_CANDIDATES) {
             set_previous(slot, lane, job.contacts[base + CLOTH_WORD + lane]);
         }
@@ -536,7 +536,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID) {
     }
     group_barrier();
     if (searching) {
-        x = job.epoch_start[i].xyz;
+        x = job.step_start[i].xyz;
         piece = job.pieces[trait.d.x];
         radius = trait.b.w;
         float thick = trait.b.z;
@@ -638,7 +638,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID) {
                     uint4 near = job.triangles[job.incident[at]];
                     uint others[3] = { near.x, near.y, near.z };
                     for (uint m = 0u; m < 3u; ++m) {
-                        if (others[m] != i && segment_crosses(x, job.epoch_start[others[m]].xyz, a, b, c)) {
+                        if (others[m] != i && segment_crosses(x, job.step_start[others[m]].xyz, a, b, c)) {
                             tangled = true;
                         }
                     }

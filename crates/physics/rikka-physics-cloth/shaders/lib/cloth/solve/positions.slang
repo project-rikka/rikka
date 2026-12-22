@@ -5,6 +5,7 @@ public interface IPositions {
     static void place(uint i, float3 p);
     static void load();
     static void store(uint i, float3 x);
+    static void exchange();
 }
 
 public struct CachedPositions<let N : int> : IPositions {
@@ -27,6 +28,10 @@ public struct CachedPositions<let N : int> : IPositions {
     static void store(uint i, float3 x) {
         job.positions[i] = float4(x, 0.0);
     }
+
+    static void exchange() {
+        group_barrier();
+    }
 }
 
 public struct GlobalPositions : IPositions {
@@ -41,6 +46,10 @@ public struct GlobalPositions : IPositions {
     static void load() {}
 
     static void store(uint i, float3 x) {}
+
+    static void exchange() {
+        sync();
+    }
 }
 
 public extern struct Positions : IPositions;

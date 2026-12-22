@@ -83,6 +83,7 @@ impl Chain {
     }
 
     pub(crate) fn movable(&self, piece: &Piece, particle: u32) -> bool {
-        !piece.particles[particle as usize].pinned && !self.follows(particle)
+        let sewn = piece.kind == PieceKind::Sheet;
+        (sewn || !piece.particles[particle as usize].pinned) && !self.follows(particle)
     }
 }

@@ -3,11 +3,13 @@ use rikka_gpu::Batch;
 use rikka_physics_gpu::Pass;
 
 use crate::cloth::Cloth;
-use crate::figure::{Figure, FigureId, FrameLayout, VEC4};
+use crate::figure::{BOUNDARIES, Figure, FigureId, FrameLayout, VEC4};
 use crate::gpu::Variant;
+use crate::grid::CELLS;
+use crate::guard::Guarded;
 use crate::launch::{NARROW_WIDTH, PROBE_LANES, WIDTH};
-use crate::layout::{FigureRecord, JobRecord, NONE};
-use crate::step::jobs::{Context, table_offset};
+use crate::layout::{FigureRecord, JobRecord};
+use crate::step::jobs::Context;
 use crate::step::{JOB_BYTES, StepPlan, TABLE_BYTES};
 
 pub(crate) struct Environment {
@@ -16,16 +18,22 @@ pub(crate) struct Environment {
     pub(crate) turbulence: f32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Substep {
+    pub(crate) index: u32,
+    pub(crate) count: u32,
+}
+
 struct Solve {
-    key: (u32, u8, Variant),
+    variant: Variant,
     figure: FigureId,
     job: JobRecord,
 }
 
-struct Epoch {
+struct Launches {
     table: u64,
-    probes: u32,
-    first: u32,
+    jobs: u64,
+    first_solve: u32,
     solves: Vec<Solve>,
 }
 
@@ -44,7 +52,11 @@ impl Cloth {
         if let Some(tracer) = &self.tracer {
             tracer.begin_round();
         }
-        let epochs = self.settings.effort.epochs;
+        let substeps = round
+            .iter()
+            .map(|step_plan| step_plan.substeps)
+            .max()
+            .unwrap_or(1);
         let figures: Vec<&Figure> = round
             .iter()
             .map(|step_plan| &self.figures[&step_plan.figure])
@@ -52,133 +64,116 @@ impl Cloth {
         for (step_plan, figure) in round.iter().zip(&figures) {
             batch.write(&figure.frame, 0, &framed(figure.frame_layout, step_plan));
         }
-        let table_base = cursors.1;
-        let table = self.tables.address() + table_base;
-        let records: Vec<FigureRecord> = (0..epochs)
-            .flat_map(|epoch| {
-                figures
-                    .iter()
-                    .map(move |figure| self.table_record(figure, epoch))
-            })
+        let table = cursors.1;
+        let records: Vec<FigureRecord> = figures
+            .iter()
+            .map(|figure| self.table_record(figure))
             .collect();
-        batch.write(&self.tables, table_base, bytemuck::cast_slice(&records));
+        batch.write(&self.tables, table, bytemuck::cast_slice(&records));
         cursors.1 += records.len() as u64 * TABLE_BYTES;
-        let mut jobs: Vec<JobRecord> = Vec::new();
-        let mut plans = Vec::new();
-        for epoch in 0..epochs {
-            let table = table_offset(table, figures.len(), epoch);
-            let probes = jobs.len() as u32;
-            for (index, (step_plan, figure)) in round.iter().zip(&figures).enumerate() {
-                let context = Context {
-                    environment,
-                    table,
-                    index: index as u32,
-                    figures: figures.len() as u32,
-                    epoch,
-                    stats: NONE,
-                };
-                jobs.push(self.probe_job(figure, step_plan, &context));
+        let context = |index: usize| Context {
+            environment,
+            table: self.tables.address() + table,
+            index: index as u32,
+            substeps,
+        };
+        let planned = || round.iter().zip(&figures).enumerate();
+        let mut jobs: Vec<JobRecord> = planned()
+            .map(|(index, (step_plan, figure))| self.probe_job(figure, step_plan, &context(index)))
+            .collect();
+        let mut solves = Vec::new();
+        for (index, (step_plan, figure)) in planned() {
+            for group in &figure.topology.groups {
+                solves.push(Solve {
+                    variant: self.solvers.variant(group.particles.count),
+                    figure: step_plan.figure,
+                    job: self.solve_job(figure, step_plan, group, &context(index)),
+                });
             }
-            let mut solves = Vec::new();
-            for (index, (step_plan, figure)) in round.iter().zip(&figures).enumerate() {
-                let context = Context {
-                    environment,
-                    table,
-                    index: index as u32,
-                    figures: figures.len() as u32,
-                    epoch,
-                    stats: if measured { index as u32 } else { NONE },
-                };
-                for group in &figure.topology.groups {
-                    solves.push(Solve {
-                        key: (
-                            epoch,
-                            group.layer,
-                            self.solvers.variant(group.particles.count),
-                        ),
-                        figure: step_plan.figure,
-                        job: self.solve_job(figure, step_plan, group, &context),
-                    });
-                }
-            }
-            solves.sort_by_key(|solve| solve.key);
-            let first = jobs.len() as u32;
-            jobs.extend(solves.iter().map(|solve| solve.job));
-            plans.push(Epoch {
-                table,
-                probes,
-                first,
-                solves,
-            });
         }
-        let base = cursors.0;
-        batch.write(&self.jobs, base, bytemuck::cast_slice(&jobs));
+        solves.sort_by_key(|solve| solve.variant);
+        let first_solve = jobs.len() as u32;
+        jobs.extend(solves.iter().map(|solve| solve.job));
+        let launches = Launches {
+            table,
+            jobs: cursors.0,
+            first_solve,
+            solves,
+        };
+        batch.write(&self.jobs, launches.jobs, bytemuck::cast_slice(&jobs));
         cursors.0 += jobs.len() as u64 * JOB_BYTES;
-        self.snapshot(batch, &figures, 0);
-        self.skin(batch, &figures, epochs + 1);
-        self.tap(batch, "skin", None, &figures);
-        for (epoch, plan) in plans.into_iter().enumerate() {
-            let epoch = epoch as u32;
-            if epoch > 0 {
-                self.snapshot(batch, &figures, epoch);
+        for figure in &figures {
+            keep_state(batch, figure, figure.posed_layout.step_start);
+        }
+        self.tap(batch, "start", None, &figures);
+        self.skin(batch, &figures, BOUNDARIES);
+        for (step_plan, figure) in round.iter().zip(&figures) {
+            if step_plan.fresh && figure.body_vertices() > 0 {
+                batch.copy_buffer(
+                    &figure.posed,
+                    figure.body_offset(0),
+                    &figure.state,
+                    figure.state_layout.held,
+                    u64::from(figure.body_vertices()) * VEC4,
+                );
             }
-            self.collide(batch, &figures, &plan, epoch, base);
-            let measuring = measured && epoch + 1 == epochs;
-            self.solve(batch, &figures, &plan, base, measuring);
-            self.tap(batch, "solve", Some(epoch), &figures);
+        }
+        let guarded = Guarded::together(round, &figures);
+        self.tap(batch, "skin", None, &figures);
+        self.collide(batch, &figures, &launches);
+        for index in 0..substeps {
+            let substep = Substep {
+                index,
+                count: substeps,
+            };
+            for figure in &figures {
+                keep_state(batch, figure, figure.posed_layout.substep_start);
+            }
+            self.solve(batch, &figures, &launches, substep);
+            self.tap(batch, "solve", Some(index), &figures);
+            let measured = measured && index + 1 == substeps;
+            self.guard(batch, &guarded, substep, measured);
+            self.tap(batch, "guard", Some(index), &figures);
         }
     }
 
-    fn snapshot(&self, batch: &mut Batch, figures: &[&Figure], epoch: u32) {
-        for figure in figures {
-            batch.copy_buffer(
-                &figure.state,
-                0,
-                &figure.posed,
-                figure.posed_layout.epoch_start,
-                2 * u64::from(figure.count()) * VEC4,
-            );
-        }
-        self.grid.clear(batch);
-        self.tap(batch, "epoch", Some(epoch), figures);
-    }
-
-    fn collide(&self, batch: &mut Batch, figures: &[&Figure], plan: &Epoch, epoch: u32, base: u64) {
-        let table_at = plan.table - self.tables.address();
+    fn collide(&self, batch: &mut Batch, figures: &[&Figure], launches: &Launches) {
+        self.grid.clear(batch, CELLS);
         let obstacles: u32 = figures
             .iter()
             .map(|figure| figure.body_triangles() + figure.topology.triangles.len() as u32)
             .sum();
         for placing in [0u32, 1] {
             if placing == 1 {
-                self.grid.scan(batch, &self.scan);
+                self.grid.scan(batch, &self.scan, CELLS);
             }
             let mut pass = Pass::direct(&self.kernels.obstacles, obstacles, WIDTH)
-                .read_at(&self.tables, table_at)
+                .read_at(&self.tables, launches.table)
                 .write(&self.grid.cells)
                 .write(&self.grid.items)
                 .write(&self.grid.spheres)
                 .write(&self.grid.large)
                 .uint(figures.len() as u32)
                 .uint(placing)
-                .float(self.settings.epoch_span());
+                .float(self.settings.step_span());
             for figure in figures {
                 pass = pass
                     .reads_through(&figure.posed)
+                    .reads_through(&figure.state)
                     .reads_through(&figure.statics)
                     .reads_through(&figure.frame);
             }
             pass.run(batch);
         }
-        self.tap_grid(batch, epoch);
+        self.tap_grid(batch);
         for (index, figure) in figures.iter().enumerate() {
             let mut pass = Pass::direct(
                 &self.kernels.probe,
                 figure.count() * PROBE_LANES,
                 NARROW_WIDTH,
             )
-            .read_at(&self.jobs, base)
-            .uint(plan.probes + index as u32)
+            .read_at(&self.jobs, launches.jobs)
+            .uint(index as u32)
             .reads_through(&self.tables)
             .reads_through(&self.grid.cells)
             .reads_through(&self.grid.items)
@@ -192,37 +187,29 @@ impl Cloth {
             for other in figures {
                 pass = pass
                     .reads_through(&other.posed)
+                    .reads_through(&other.state)
                     .reads_through(&other.statics);
             }
             pass.run(batch);
         }
-        self.tap(batch, "probe", Some(epoch), figures);
+        self.tap(batch, "probe", None, figures);
     }
 
-    fn solve(
-        &self,
-        batch: &mut Batch,
-        figures: &[&Figure],
-        plan: &Epoch,
-        base: u64,
-        measuring: bool,
-    ) {
-        let solves = &plan.solves;
+    fn solve(&self, batch: &mut Batch, figures: &[&Figure], launches: &Launches, substep: Substep) {
+        let solves = &launches.solves;
         let mut start = 0;
         while start < solves.len() {
-            let key = solves[start].key;
+            let variant = solves[start].variant;
             let end = start
                 + solves[start..]
                     .iter()
-                    .take_while(|solve| solve.key == key)
+                    .take_while(|solve| solve.variant == variant)
                     .count();
-            let mut pass = Pass::direct(self.solvers.kernel(key.2), (end - start) as u32, 1)
-                .read_at(&self.jobs, base)
-                .uint(plan.first + start as u32)
+            let mut pass = Pass::direct(self.solvers.kernel(variant), (end - start) as u32, 1)
+                .read_at(&self.jobs, launches.jobs)
+                .uint(launches.first_solve + start as u32)
+                .uint(substep.index)
                 .reads_through(&self.tables);
-            if measuring {
-                pass = pass.writes_through(&self.stats);
-            }
             let mut visited: Vec<FigureId> = Vec::new();
             for solve in &solves[start..end] {
                 if visited.contains(&solve.figure) {
@@ -239,6 +226,7 @@ impl Cloth {
             }
             for other in figures {
                 pass = pass
+                    .reads_through(&other.frame)
                     .reads_through(&other.posed)
                     .reads_through(&other.statics);
             }
@@ -246,6 +234,16 @@ impl Cloth {
             start = end;
         }
     }
+}
+
+fn keep_state(batch: &mut Batch, figure: &Figure, at: u64) {
+    batch.copy_buffer(
+        &figure.state,
+        0,
+        &figure.posed,
+        at,
+        2 * u64::from(figure.count()) * VEC4,
+    );
 }
 
 fn framed(layout: FrameLayout, step_plan: &StepPlan) -> Vec<u8> {

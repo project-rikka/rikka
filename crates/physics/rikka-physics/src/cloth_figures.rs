@@ -1,6 +1,6 @@
 use rikka_model_core::Instance;
 use rikka_physics_cloth::{FigureId, Inputs};
-use rikka_physics_tailor::{Grab, Wind};
+use rikka_physics_tailor::{Handling, Wind};
 
 #[derive(Debug, Default)]
 pub(crate) struct ClothFigures {
@@ -40,17 +40,15 @@ impl ClothFigures {
         &self,
         wind: Wind,
         instance: impl Fn(usize) -> Option<&'a Instance>,
-        grabs: &[(usize, Grab)],
+        handling: &[(usize, Handling)],
     ) -> Inputs {
         let mut inputs = Inputs::new().wind(wind);
         for (figure, id) in self.iter() {
             if let Some(instance) = instance(figure) {
                 inputs = inputs.figure(id, instance);
             }
-            for (grabbed, grab) in grabs {
-                if *grabbed == figure {
-                    inputs = inputs.grab(id, grab.clone());
-                }
+            if let Some((_, handling)) = handling.iter().find(|(key, _)| *key == figure) {
+                inputs = inputs.handling(id, handling.clone());
             }
         }
         inputs

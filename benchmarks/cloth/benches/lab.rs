@@ -1,7 +1,11 @@
+#[path = "lab/acts.rs"]
+mod acts;
 #[path = "lab/body.rs"]
 mod body;
 #[path = "lab/bones.rs"]
 mod bones;
+#[path = "lab/crossings.rs"]
+mod crossings;
 #[path = "lab/measure.rs"]
 mod measure;
 #[path = "lab/picture.rs"]
@@ -10,8 +14,6 @@ mod picture;
 mod solids;
 #[path = "lab/stage.rs"]
 mod stage;
-#[path = "lab/tangle.rs"]
-mod tangle;
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -26,8 +28,10 @@ use rikka_physics_tailor::{
     Anchor, Budget, ClothAsset, ClothSettings, Curve, Piece, PieceKind, Quality, Style,
 };
 
+use acts::{Act, ActKind};
 use body::{PosedBody, palettes};
 use bones::BoneReference;
+use crossings::Crossings;
 use measure::{FrameRecord, Measure};
 use picture::{Picture, Surface, View};
 use solids::Solids;
@@ -37,7 +41,6 @@ const RATE: f32 = 60.0;
 const GRAVITY: f32 = 7.84;
 const REPORT_SPAN: f32 = 0.5;
 const CULPRITS: usize = 12;
-const TANGLE_EVERY: u32 = 10;
 const HOLD: f32 = 4.5;
 const HOMING: f32 = 1.5;
 const ASTRAY: f32 = 0.03;
@@ -46,6 +49,7 @@ struct Options {
     model: PathBuf,
     motion: Option<PathBuf>,
     scenario: Scenario,
+    act: Option<ActKind>,
     from: f32,
     seconds: Option<f32>,
     settle: f32,
@@ -69,6 +73,7 @@ impl Options {
             model: PathBuf::new(),
             motion: None,
             scenario: Scenario::Still,
+            act: None,
             from: 0.0,
             seconds: None,
             settle: 3.0,
@@ -105,6 +110,9 @@ impl Options {
                 "--motion" => options.motion = Some(value().into()),
                 "--scenario" => {
                     options.scenario = Scenario::parse(&value()).unwrap_or_else(|| usage(&flag));
+                }
+                "--act" => {
+                    options.act = Some(ActKind::parse(&value()).unwrap_or_else(|| usage(&flag)));
                 }
                 "--from" => options.from = number(&value(), &flag),
                 "--seconds" => options.seconds = Some(number(&value(), &flag)),
@@ -157,7 +165,7 @@ fn number(text: &str, flag: &str) -> f32 {
 fn usage(flag: &str) -> ! {
     eprintln!(
         "bad or missing {flag}\n\
-         usage: lab --model <pmx> [--motion <vmd>] [--scenario still|motion|sit|turn]\n\
+         usage: lab --model <pmx> [--motion <vmd>] [--scenario still|motion|sit|turn] [--act lift|undress]\n\
          \x20          [--from <s>] [--seconds <s>] [--settle <s>] [--quality low|medium|high]\n\
          \x20          [--out <folder>] [--every <frames>] [--zoom <factor>] [--solids] [--home] [--bones]\n\
          \x20          [--style <field>=<value>,...] [--watch <piece>:<particle>,...]\n\
@@ -169,6 +177,12 @@ fn usage(flag: &str) -> ! {
 fn main() {
     let options = Options::parse();
     let mut stage = Stage::load(&options.model, options.motion.as_deref(), options.scenario);
+    let lasts = stage.settles_after();
+    println!("the scenario moves for {lasts:.2} s");
+    if options.from > 0.0 && options.from >= lasts {
+        eprintln!("--from {} starts after the last movement", options.from);
+        std::process::exit(2);
+    }
     let started = Instant::now();
     let mut asset = ClothAsset::build(
         &stage.model,
@@ -204,10 +218,15 @@ fn main() {
 
     let rest_body = PosedBody::new(&asset, &palettes(&asset, &stage.instance));
     let mut measure = Measure::new(&asset, &rest_body);
-    let mut tangle = tangle::Tangle::new(&asset);
-    let moving = options
-        .seconds
-        .unwrap_or_else(|| (stage.settles_after() - options.from).max(0.0));
+    let mut crossings = Crossings::new(&asset);
+    crossings.describe_rest(&asset, &stage.model);
+    let act = options
+        .act
+        .map(|kind| Act::new(kind, &asset, stage.anatomy.forward()));
+    let moving = options.seconds.unwrap_or_else(|| {
+        let acting = options.act.map_or(0.0, ActKind::span);
+        (stage.settles_after() - options.from).max(acting)
+    });
     let lead = if options.home { HOLD } else { 0.0 };
     let frames = ((lead + moving + options.settle) * RATE).ceil() as u32;
     let mut spans: BTreeMap<&'static str, f64> = BTreeMap::new();
@@ -239,6 +258,10 @@ fn main() {
         }
         let before = Instant::now();
         let inputs = Inputs::new().figure(figure, &stage.instance);
+        let inputs = match &act {
+            Some(act) => act.onto(inputs, figure, elapsed),
+            None => inputs,
+        };
         cloth.advance(clock, &inputs).expect("a step");
         let positions = cloth
             .read_positions(&[figure])
@@ -260,9 +283,14 @@ fn main() {
             reference.observe(time, clock, homing, &targets);
         }
         let sunk = measure.observe(elapsed, &positions, &body, &targets);
-        if frame % TANGLE_EVERY == 0 || frame + 1 == frames {
-            tangle.observe(elapsed, asset.pieces.len(), &positions);
-        }
+        let held = cloth.read_body(figure).expect("the collision body");
+        crossings.observe(
+            elapsed,
+            asset.pieces.len(),
+            &positions,
+            &body.vertices,
+            &held,
+        );
         if elapsed >= options.watch_span.0 && elapsed <= options.watch_span.1 {
             for &(piece, particle) in &options.watch {
                 let at = piece_range(&asset, piece).start + particle;
@@ -314,7 +342,7 @@ fn main() {
         }
     }
     report(&measure, lead + moving, &spans, &walls);
-    tangle.report(&asset, lead + moving);
+    crossings.report(&asset, lead + moving);
     measure.culprits(&asset, CULPRITS);
     if let Some(reference) = &reference {
         reference.report();

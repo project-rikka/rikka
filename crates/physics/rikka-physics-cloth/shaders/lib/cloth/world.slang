@@ -21,6 +21,8 @@ static const uint COLLIDER_NEAREST = BODY_NEAREST;
 static const uint NEAREST_WORDS = COLLIDER_NEAREST + 1u;
 static const uint GEOMETRY_VECS = 5u;
 static const uint TANGLED = 1u;
+static const uint AIM_VECS = 7u;
+static const uint AIM_CARRY = 5u;
 static const uint PIECE_VECS = 11u;
 static const uint PIECE_FELT = 1u;
 static const uint PIECE_TURN = 2u;
@@ -30,6 +32,10 @@ static const uint PIECE_CONTACT = 7u;
 static const uint PIECE_SUPPORT = 8u;
 static const uint PIECE_LAYER = 9u;
 static const uint PIECE_GRAB = 10u;
+static const uint UNDER = 1u;
+static const uint FOLLOWER = 2u;
+static const uint SEAM = 4u;
+static const float ADRIFT = -1.0;
 static const uint NO_COLLIDER = 0xffffu;
 static const uint SHAPE_KIND = 0xffu;
 static const uint SHAPE_LIMB = 8u;
@@ -49,6 +55,22 @@ static const float SNUG_LAYERS = 2.0;
 static const float MAX_SWEEP_STEP = 0.04;
 static const float RELIEF_STEP = 5.0e-5;
 static const uint RELIEF_LEVELS = 4096u;
+
+[ForceInline]
+bool sewn_on(float inverse_mass, float flags, float fastening, float4 velocity) {
+    return inverse_mass == 0.0 || ((uint(flags) & SEAM) != 0u && fastening >= 1.0 && velocity.w >= 0.0);
+}
+
+[ForceInline]
+bool is_sewn(ReadVec4s traits, ReadVec4s pieces, uint particle, float4 velocity) {
+    uint at = TRAIT_VECS * particle;
+    float flags = traits[at + 5u].w;
+    float fastening = 0.0;
+    if ((uint(flags) & SEAM) != 0u) {
+        fastening = pieces[PIECE_VECS * asuint(traits[at + 3u].x) + PIECE_GRAB].y;
+    }
+    return sewn_on(traits[at].x, flags, fastening, velocity);
+}
 
 [ForceInline]
 float relief_above(float4 rest) {
@@ -84,7 +106,7 @@ float remembered_side(uint entry, float plane) {
 
 struct Figure : INonWritable {
     ReadVec4s positions;
-    ReadVec4s epoch_start;
+    ReadVec4s step_start;
     ReadVec4s rest;
     ReadVec4s traits;
     ReadUvec4s triangles;
@@ -94,13 +116,15 @@ struct Figure : INonWritable {
     ReadUvec4s body_triangles;
     ReadUints incident_starts;
     ReadUints incident;
-    ReadVec4s epoch_motion;
+    ReadVec4s step_motion;
+    ReadVec4s substep_start;
+    ReadVec4s substep_motion;
     uint4 counts;
 
     static Figure load_from<let ALIGN : int>(Figure* address) {
         return {
             load_non_writable<8>(__getAddress(address->positions)),
-            load_non_writable<8>(__getAddress(address->epoch_start)),
+            load_non_writable<8>(__getAddress(address->step_start)),
             load_non_writable<8>(__getAddress(address->rest)),
             load_non_writable<8>(__getAddress(address->traits)),
             load_non_writable<8>(__getAddress(address->triangles)),
@@ -110,7 +134,9 @@ struct Figure : INonWritable {
             load_non_writable<8>(__getAddress(address->body_triangles)),
             load_non_writable<8>(__getAddress(address->incident_starts)),
             load_non_writable<8>(__getAddress(address->incident)),
-            load_non_writable<8>(__getAddress(address->epoch_motion)),
+            load_non_writable<8>(__getAddress(address->step_motion)),
+            load_non_writable<8>(__getAddress(address->substep_start)),
+            load_non_writable<8>(__getAddress(address->substep_motion)),
             load_non_writable<16>(__getAddress(address->counts)),
         };
     }

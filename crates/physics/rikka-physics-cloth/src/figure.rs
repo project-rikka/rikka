@@ -20,6 +20,7 @@ use crate::layout::{
 };
 
 pub(crate) const VEC4: u64 = 16;
+pub(crate) const BOUNDARIES: u32 = 2;
 const MAT4: u64 = 64;
 const WORD: u64 = 4;
 const SOURCE_BYTES: u64 = 16;
@@ -44,13 +45,16 @@ pub(crate) struct Scratch {
 pub(crate) struct State {
     pub(crate) velocities: u64,
     pub(crate) turns: u64,
+    pub(crate) held: u64,
     pub(crate) size: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Posed {
-    pub(crate) epoch_start: u64,
-    pub(crate) epoch_motion: u64,
+    pub(crate) step_start: u64,
+    pub(crate) step_motion: u64,
+    pub(crate) substep_start: u64,
+    pub(crate) substep_motion: u64,
     pub(crate) body: u64,
     pub(crate) size: u64,
 }
@@ -112,7 +116,6 @@ impl Figure {
         id: FigureId,
         asset: Arc<ClothAsset>,
         styles: Vec<Style>,
-        boundaries: u32,
     ) -> Result<Figure> {
         let topology = Topology::build(&asset);
         let count = u64::from(topology.count());
@@ -123,18 +126,17 @@ impl Figure {
             body_vertices: body,
             body_triangles: asset.body.surfaces().count() as u64,
             binds: topology.binds.len() as u64,
-            boundaries: u64::from(boundaries),
         }
         .launchable(compute.widest_launch())?;
         let (bytes, sections) = bake(&topology, &asset, &styles);
         let statics = compute.buffer(bytes.len() as u64)?;
-        let state_layout = state(count, topology.bends.len() as u64);
+        let state_layout = state(count, topology.bends.len() as u64, body);
         let state = compute.buffer(state_layout.size)?;
         let contacts = compute.buffer((count * CONTACT_WORDS * WORD).max(VEC4))?;
         let normals = compute.buffer(count * VEC4)?;
-        let scratch_layout = scratch(count, topology.bends.len() as u64, u64::from(boundaries));
+        let scratch_layout = scratch(count, topology.bends.len() as u64);
         let scratch = compute.buffer(scratch_layout.size)?;
-        let posed_layout = posed(count, body, u64::from(boundaries));
+        let posed_layout = posed(count, body);
         let posed = compute.buffer(posed_layout.size)?;
         let colliders = Fitted::fit(&asset, &topology);
         let planes = plane_count(&colliders);
@@ -143,7 +145,6 @@ impl Figure {
             asset.pieces.len() as u64,
             topology.nodes.len() as u64,
             (colliders.len() as u64, planes as u64),
-            u64::from(boundaries),
         );
         let frame = compute.buffer(frame_layout.size)?;
         let mut batch = compute.batch();
@@ -234,6 +235,10 @@ impl Figure {
         self.posed.address() + self.body_offset(boundary)
     }
 
+    pub(crate) fn held_body(&self) -> u64 {
+        self.state.address() + self.state_layout.held
+    }
+
     pub(crate) fn body_offset(&self, boundary: u32) -> u64 {
         self.posed_layout.body + u64::from(boundary) * u64::from(self.body_vertices()) * VEC4
     }
@@ -297,23 +302,25 @@ impl BufferCarver {
     }
 }
 
-fn state(count: u64, bends: u64) -> State {
+fn state(count: u64, bends: u64, body: u64) -> State {
     let velocities = count * VEC4;
     let turns = 2 * count * VEC4;
+    let held = turns + bends * VEC4;
     State {
         velocities,
         turns,
-        size: (turns + bends * VEC4).max(VEC4),
+        held,
+        size: (held + body * VEC4).max(VEC4),
     }
 }
 
-fn scratch(count: u64, bends: u64, boundaries: u64) -> Scratch {
+fn scratch(count: u64, bends: u64) -> Scratch {
     let mut carver = BufferCarver::default();
     Scratch {
         starts: carver.take(count * VEC4),
         preds: carver.take(count * VEC4),
         geometry: carver.take(count * GEOMETRY_VECS * VEC4),
-        targets: carver.take(boundaries * count * TARGET_VECS * VEC4),
+        targets: carver.take(u64::from(BOUNDARIES) * count * TARGET_VECS * VEC4),
         planes: carver.take(count * PLANE_VECS * VEC4),
         goals: carver.take(u64::from(BEND_CORNERS) * bends * GOAL_VECS * VEC4),
         aims: carver.take(count * AIM_VECS * VEC4),
@@ -322,24 +329,22 @@ fn scratch(count: u64, bends: u64, boundaries: u64) -> Scratch {
     }
 }
 
-fn posed(count: u64, body: u64, boundaries: u64) -> Posed {
+fn posed(count: u64, body: u64) -> Posed {
     let mut carver = BufferCarver::default();
-    let epoch_start = carver.take(2 * count * VEC4);
+    let step_start = carver.take(2 * count * VEC4);
+    let substep_start = carver.take(2 * count * VEC4);
     Posed {
-        epoch_start,
-        epoch_motion: epoch_start + count * VEC4,
-        body: carver.take(boundaries * body * VEC4),
+        step_start,
+        step_motion: step_start + count * VEC4,
+        substep_start,
+        substep_motion: substep_start + count * VEC4,
+        body: carver.take(u64::from(BOUNDARIES) * body * VEC4),
         size: carver.size,
     }
 }
 
-fn frame(
-    slots: u64,
-    pieces: u64,
-    nodes: u64,
-    (colliders, planes): (u64, u64),
-    boundaries: u64,
-) -> FrameLayout {
+fn frame(slots: u64, pieces: u64, nodes: u64, (colliders, planes): (u64, u64)) -> FrameLayout {
+    let boundaries = u64::from(BOUNDARIES);
     let mut carver = BufferCarver::default();
     let palettes = carver.take(boundaries * slots * MAT4);
     let pieces = carver.take(pieces * size_of::<PieceRecord>() as u64);

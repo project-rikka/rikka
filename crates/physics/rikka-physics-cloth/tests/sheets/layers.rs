@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use crate::support::Sheet;
 use glam::{Vec3, Vec4};
-use rikka_model_core::{Mesh, Model, ModelBuilder, Node};
+use rikka_model_core::{Instance, Mesh, Model, ModelBuilder, Node, NodeId, Transform};
 use rikka_physics_cloth::Cloth;
-use rikka_physics_tailor::{BindTarget, ClothAsset, Piece, PieceKind};
+use rikka_physics_tailor::{BindTarget, ClothAsset, Inertia, Piece, PieceKind, Style};
 
 const COLUMNS: u32 = 9;
 const ROWS: u32 = 9;
@@ -90,13 +90,69 @@ fn layered() -> Layered {
 }
 
 #[test]
+fn inner_layer_never_pushes_outer_one_when_both_ride_along() {
+    const STRIDE: f32 = 0.3;
+    const PACE: f32 = 8.0;
+    const FRAMES: u32 = 150;
+    const PUSHED: f32 = 0.004;
+    let sheet = Sheet::new(COLUMNS, ROWS, SPACING, PieceKind::Sheet);
+    let inner = sheet.asset.pieces[0].clone();
+    let mut outer = inner.clone();
+    outer.layer = 1;
+    outer.bindings.clear();
+    for particle in &mut outer.particles {
+        particle.rest.z += 0.01;
+    }
+    let asset = Arc::new(ClothAsset {
+        pieces: vec![inner, outer],
+        ..(*sheet.asset).clone()
+    });
+    let riding = Style {
+        inertia: Inertia {
+            carried: 1.0,
+            carried_rise: 1.0,
+            carried_turn: 1.0,
+            ..crate::support::style().inertia
+        },
+        ..crate::support::style()
+    };
+    let mut cloth = crate::support::cloth(Cloth::builder());
+    let figure = cloth
+        .add_styled_figure(Arc::clone(&asset), [riding.clone(), riding])
+        .expect("a figure");
+    let mut instance = sheet.instance();
+    let mut pushed = 0.0f32;
+    for frame in 0..FRAMES {
+        let time = frame as f32 / cloth.rate();
+        let along = Vec3::Z * (STRIDE * (PACE * time).sin());
+        instance
+            .pose_mut()
+            .set_local(NodeId(0), Transform::from_translation(along));
+        instance.refresh();
+        crate::support::step(&mut cloth, figure, &instance, frame);
+        let positions = crate::support::positions(&mut cloth, figure);
+        pushed = asset
+            .pieces
+            .iter()
+            .flat_map(|piece| &piece.particles)
+            .zip(&positions)
+            .map(|(particle, position)| (particle.rest + along).distance(*position))
+            .fold(pushed, f32::max);
+    }
+    assert!(
+        pushed < PUSHED,
+        "sheets riding along were pushed {pushed} m out of their place"
+    );
+}
+
+#[test]
 fn outer_layer_rests_on_inner_relief() {
     let layered = layered();
     let mut cloth = crate::support::cloth(Cloth::builder());
     let figure = cloth
         .add_figure(Arc::clone(&layered.asset))
         .expect("a figure");
-    let instance = rikka_model_core::Instance::new(Arc::clone(&layered.model));
+    let instance = Instance::new(Arc::clone(&layered.model));
     for frame in 0..SETTLED {
         crate::support::step(&mut cloth, figure, &instance, frame);
     }

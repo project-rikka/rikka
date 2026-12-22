@@ -1,5 +1,6 @@
 use crate::Card;
 use crate::Dial;
+use crate::HoldChange;
 use crate::HoldDial;
 use crate::Listed;
 use crate::Pane;
@@ -97,6 +98,7 @@ pub trait CardFocus {
 
 pub trait HoldEditing {
     fn apply_hold(&mut self, hold: HoldId, dial: HoldDial, value: f32);
+    fn change_hold(&mut self, hold: HoldId, change: HoldChange);
     fn draft_hold(&mut self, hold: HoldId, dial: HoldDial, value: f32);
     fn drop_hold(&mut self, id: FigureId, hold: HoldId);
     fn hold_dial(&self, listed: &Listed, dial: HoldDial) -> f32;

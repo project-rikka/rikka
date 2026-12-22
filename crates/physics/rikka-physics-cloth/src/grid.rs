@@ -4,7 +4,7 @@ use rikka_physics_gpu::{MAX_SCANNED, Scan};
 
 use crate::error::Result;
 
-const CELLS: u64 = 196_608;
+pub(crate) const CELLS: u64 = 196_608;
 const WORD: u64 = 4;
 const SPANNED_CELLS: u64 = 16;
 const SPHERE: u64 = 16;
@@ -37,19 +37,19 @@ impl Grid {
         Ok(())
     }
 
-    pub(crate) fn clear(&self, batch: &mut Batch) {
-        batch.fill_range(&self.cells, 0, (CELLS + 1) * WORD, 0);
+    pub(crate) fn clear(&self, batch: &mut Batch, cells: u64) {
+        batch.fill_range(&self.cells, 0, (cells + 1) * WORD, 0);
         batch.fill_range(&self.large, 0, WORD, 0);
     }
 
-    pub(crate) fn scan(&self, batch: &mut Batch, scan: &Scan) {
-        scan.run(batch, &self.cells, (CELLS + 1) as u32);
+    pub(crate) fn scan(&self, batch: &mut Batch, scan: &Scan, cells: u64) {
+        scan.run(batch, &self.cells, (cells + 1) as u32);
         batch.copy_buffer(
             &self.cells,
             0,
             &self.cells,
             (CELLS + 1) * WORD,
-            CELLS * WORD,
+            cells * WORD,
         );
     }
 }

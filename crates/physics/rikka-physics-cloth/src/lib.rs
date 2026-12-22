@@ -9,6 +9,7 @@ mod figure;
 mod gpu;
 mod grab;
 mod grid;
+mod guard;
 mod inertia;
 mod inputs;
 mod launch;

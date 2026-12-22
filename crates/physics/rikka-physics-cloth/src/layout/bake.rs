@@ -1,14 +1,14 @@
 use glam::Vec3;
 use rikka_physics_tailor::{
-    Anchor, BindTarget, BodyShape, ClothAsset, EdgeKind, Frame, Influence, Piece, PieceKind,
-    StrandBinding, Style, particle_normals,
+    Anchor, BindTarget, BodyShape, BodyVertex, ClothAsset, EdgeKind, Frame, Influence, Limb, Piece,
+    PieceKind, StrandBinding, Style, particle_normals,
 };
 
 use crate::layout::chain::ABSENT;
 use crate::layout::records::{
     AnchorRecord, BendRecord, BindRecord, FOLLOWER, InfluenceRecord, LINK_YIELDS, LinkRecord, NONE,
-    RELIEF_LEVELS, RELIEF_STEP, STRAND, SURFACE, StrandNodeRecord, StrandRecord, TetherRecord,
-    TraitRecord, UNDER, Writer, limb_code, octahedral,
+    RELIEF_LEVELS, RELIEF_STEP, SEAM, STRAND, SURFACE, StrandNodeRecord, StrandRecord,
+    TetherRecord, TraitRecord, UNDER, Writer, limb_code, octahedral,
 };
 use crate::layout::topology::Topology;
 
@@ -54,6 +54,9 @@ pub(crate) struct Sections {
     pub(crate) body_joints: u64,
     pub(crate) body_weights: u64,
     pub(crate) body_triangles: u64,
+    pub(crate) edges: u64,
+    pub(crate) body_edges: u64,
+    pub(crate) borders: u64,
 }
 
 pub(crate) fn bake(
@@ -82,6 +85,13 @@ pub(crate) fn bake(
         .map(|vertex| skinning(topology, &vertex.joints, &vertex.weights))
         .collect();
     let springs = springs(topology, asset, styles);
+    let borders: Vec<u32> = topology
+        .borders
+        .owned
+        .iter()
+        .chain(&topology.body_borders.owned)
+        .copied()
+        .collect();
     let sections = Sections {
         rest: writer.section(&rest),
         anchors: writer.section(&anchors(topology, asset)),
@@ -104,7 +114,10 @@ pub(crate) fn bake(
             &body
                 .vertices
                 .iter()
-                .map(|vertex| vertex.rest.extend(0.0).to_array())
+                .map(|vertex| {
+                    let limb = limb_code(strongest_limb(asset, vertex));
+                    vertex.rest.extend(limb as f32).to_array()
+                })
                 .collect::<Vec<_>>(),
         ),
         body_joints: writer.section(&skins.iter().map(|skin| skin.0).collect::<Vec<_>>()),
@@ -116,10 +129,7 @@ pub(crate) fn bake(
                 .map(|(index, corners)| {
                     let closed = u32::from(index < body.triangles.len());
                     let vertex = &body.vertices[corners[0] as usize];
-                    let strongest = (0..4)
-                        .max_by(|a, b| vertex.weights[*a].total_cmp(&vertex.weights[*b]))
-                        .map_or(vertex.joints[0], |at| vertex.joints[at]);
-                    let limb = asset.limbs.get(strongest.index()).copied().flatten();
+                    let limb = strongest_limb(asset, vertex);
                     [
                         corners[0],
                         corners[1],
@@ -129,8 +139,18 @@ pub(crate) fn bake(
                 })
                 .collect::<Vec<_>>(),
         ),
+        edges: writer.section(&topology.borders.edges),
+        body_edges: writer.section(&topology.body_borders.edges),
+        borders: writer.section(&borders),
     };
     (writer.finish(), sections)
+}
+
+fn strongest_limb(asset: &ClothAsset, vertex: &BodyVertex) -> Option<Limb> {
+    let strongest = (0..4)
+        .max_by(|a, b| vertex.weights[*a].total_cmp(&vertex.weights[*b]))
+        .map_or(vertex.joints[0], |at| vertex.joints[at]);
+    asset.limbs.get(strongest.index()).copied().flatten()
 }
 
 fn packed_relief(above: f32, below: f32) -> f32 {
@@ -200,6 +220,10 @@ fn traits(topology: &Topology, asset: &ClothAsset, styles: &[Style]) -> Vec<Trai
         .iter()
         .map(|collider| collider.placed(&asset.rest_worlds))
         .collect();
+    let mut guides = vec![0u32; topology.order.len()];
+    for [side, origin, ..] in &topology.followers {
+        guides[*side as usize] = *origin;
+    }
     topology
         .order
         .iter()
@@ -257,7 +281,7 @@ fn traits(topology: &Topology, asset: &ClothAsset, styles: &[Style]) -> Vec<Trai
                 e: [
                     spring(style.restore.sample(depth)),
                     solid_gap,
-                    0.0,
+                    guides[index] as f32,
                     described.clearance.clamp(0.0, radius),
                 ],
                 f: [
@@ -266,7 +290,9 @@ fn traits(topology: &Topology, asset: &ClothAsset, styles: &[Style]) -> Vec<Trai
                     SOFTEST_COMPRESSION
                         * 10.0f32.powf(COMPRESSION_DECADES * style.compression.clamp(0.0, 1.0)),
                     f32::from(
-                        u8::from(described.clearance < 0.0) * UNDER + u8::from(follows) * FOLLOWER,
+                        u8::from(described.clearance < 0.0) * UNDER
+                            + u8::from(follows) * FOLLOWER
+                            + u8::from(described.pinned) * SEAM,
                     ),
                 ],
             }

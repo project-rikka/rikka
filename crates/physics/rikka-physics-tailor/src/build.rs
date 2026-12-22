@@ -15,6 +15,7 @@ use crate::geometry::{Feature, TriangleTree, doubled_area_normal};
 use crate::layers::layer;
 use crate::outside::{limbs, outside};
 use crate::proxy::Proxy;
+use crate::separate::separate;
 use crate::sheet::Sheet;
 use crate::strands::{BandWidths, strands};
 use crate::support::supports;
@@ -219,6 +220,7 @@ impl ClothAsset {
             .into_iter()
             .map(|corners| corners.map(|corner| corner + base))
             .collect();
+        separate(&mut body, &pieces);
         body.colliders = colliders(figure, &solid, &samples);
         clear(&mut pieces, &body);
         let limbs = limbs(figure.anatomy, figure.rest_worlds.len());

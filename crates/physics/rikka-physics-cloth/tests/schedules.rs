@@ -103,8 +103,8 @@ fn first_difference(expected: &Steps, actual: &Steps) -> Option<String> {
         }
         if let Some((was, now)) = left.iter().zip(right).find(|(was, now)| was != now) {
             return Some(format!(
-                "step {step}, round {} epoch {:?}: {:?} {} after {} first differs ({:016x} then {:016x})",
-                was.round, was.epoch, was.figure, was.buffer, was.pass, was.hash, now.hash
+                "step {step}, round {} substep {:?}: {:?} {} after {} first differs ({:016x} then {:016x})",
+                was.round, was.substep, was.figure, was.buffer, was.pass, was.hash, now.hash
             ));
         }
     }

@@ -12,7 +12,6 @@ pub(crate) const MAX_RATE: f32 = 480.0;
 pub(crate) struct Effort {
     pub(crate) substeps: (u32, u32),
     pub(crate) iterations: u32,
-    pub(crate) epochs: u32,
 }
 
 impl From<Quality> for Effort {
@@ -21,17 +20,14 @@ impl From<Quality> for Effort {
             Quality::Low => Effort {
                 substeps: (2, 3),
                 iterations: 3,
-                epochs: 1,
             },
             Quality::Medium => Effort {
                 substeps: (3, 4),
-                iterations: 4,
-                epochs: 1,
+                iterations: 3,
             },
             Quality::High => Effort {
                 substeps: (4, 6),
                 iterations: 6,
-                epochs: 2,
             },
         }
     }
@@ -46,8 +42,8 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    pub(crate) fn epoch_span(&self) -> f32 {
-        1.0 / (self.rate * self.effort.epochs as f32)
+    pub(crate) fn step_span(&self) -> f32 {
+        1.0 / self.rate
     }
 }
 

@@ -1,6 +1,6 @@
 use rikka_model_core::Instance;
 use rikka_physics_liquid::Liquid;
-use rikka_physics_tailor::{Grab, Wind};
+use rikka_physics_tailor::{Handling, Wind};
 
 use crate::emitter::EmitterState;
 use crate::layout::Layout;
@@ -16,7 +16,7 @@ pub trait SceneSource: Send + Sync + 'static {
 
     fn wind(&self, time: f32) -> Wind;
 
-    fn grabs(&self, _time: f32, _figures: &[Instance]) -> Vec<(usize, Grab)> {
+    fn handling(&self, _time: f32, _figures: &[Instance]) -> Vec<(usize, Handling)> {
         Vec::new()
     }
 }

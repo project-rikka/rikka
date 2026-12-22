@@ -129,6 +129,7 @@ fn scaled_share(share: f32, amount: f32) -> f32 {
 fn weigh(style: &mut Style, amount: f32) {
     let heavier = WEIGHT_RANGE.powf(amount);
     style.gravity *= heavier;
+    style.give *= heavier;
     style.drag = (style.drag / heavier).clamp(0.0, 1.0);
     style.lift = (style.lift / heavier).clamp(0.0, 1.0);
     style.flutter.amplitude /= heavier;

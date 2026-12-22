@@ -133,7 +133,7 @@ struct Job : INonWritable {
     Exchanged4s planes;
     Exchanged4s goals;
     Exchanged4s aims;
-    ReadVec4s epoch_start;
+    ReadVec4s step_start;
     ReadUvec4s targets_from;
     ReadUvec4s targets_to;
     ReadVec4s rest;
@@ -151,7 +151,7 @@ struct Job : INonWritable {
     ReadVec4s normals;
     Pieces pieces;
     ReadVec4s piece_vecs;
-    Uints stats;
+    ReadUints padding;
     Vec4s geometry;
     ExchangedUints contacts;
     Figures figures;
@@ -168,7 +168,7 @@ struct Job : INonWritable {
     ReadVec4s spheres;
     ReadUints large;
     Uints nearest;
-    ReadVec4s epoch_motion;
+    ReadVec4s step_motion;
     ReadUvec4s grabbed;
     ReadVec4s grabs_from;
     ReadVec4s grabs_to;
@@ -193,7 +193,7 @@ struct Job : INonWritable {
             load_non_writable<8>(__getAddress(address->planes)),
             load_non_writable<8>(__getAddress(address->goals)),
             load_non_writable<8>(__getAddress(address->aims)),
-            load_non_writable<8>(__getAddress(address->epoch_start)),
+            load_non_writable<8>(__getAddress(address->step_start)),
             load_non_writable<8>(__getAddress(address->targets_from)),
             load_non_writable<8>(__getAddress(address->targets_to)),
             load_non_writable<8>(__getAddress(address->rest)),
@@ -211,7 +211,7 @@ struct Job : INonWritable {
             load_non_writable<8>(__getAddress(address->normals)),
             load_non_writable<8>(__getAddress(address->pieces)),
             load_non_writable<8>(__getAddress(address->piece_vecs)),
-            load_non_writable<8>(__getAddress(address->stats)),
+            load_non_writable<8>(__getAddress(address->padding)),
             load_non_writable<8>(__getAddress(address->geometry)),
             load_non_writable<8>(__getAddress(address->contacts)),
             load_non_writable<8>(__getAddress(address->figures)),
@@ -228,7 +228,7 @@ struct Job : INonWritable {
             load_non_writable<8>(__getAddress(address->spheres)),
             load_non_writable<8>(__getAddress(address->large)),
             load_non_writable<8>(__getAddress(address->nearest)),
-            load_non_writable<8>(__getAddress(address->epoch_motion)),
+            load_non_writable<8>(__getAddress(address->step_motion)),
             load_non_writable<8>(__getAddress(address->grabbed)),
             load_non_writable<8>(__getAddress(address->grabs_from)),
             load_non_writable<8>(__getAddress(address->grabs_to)),

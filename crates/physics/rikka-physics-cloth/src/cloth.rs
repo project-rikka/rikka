@@ -13,6 +13,7 @@ use crate::error::{Error, Result};
 use crate::figure::{Figure, FigureId};
 use crate::gpu::{Kernels, Solvers};
 use crate::grid::Grid;
+use crate::guard::Guard;
 use crate::layout::validate;
 use crate::readback::StatsReadback;
 use crate::step::Rest;
@@ -27,6 +28,7 @@ pub struct Cloth {
     pub(crate) next: u32,
     pub(crate) scan: Scan,
     pub(crate) grid: Grid,
+    pub(crate) guard: Guard,
     pub(crate) jobs: ComputeBuffer,
     pub(crate) tables: ComputeBuffer,
     pub(crate) stats: ComputeBuffer,
@@ -51,6 +53,7 @@ impl Cloth {
             solvers: Solvers::new(compute)?,
             scan: Scan::new(compute)?,
             grid: Grid::new(compute)?,
+            guard: Guard::new(compute)?,
             jobs: compute.buffer(4096)?,
             tables: compute.buffer(4096)?,
             stats: compute.buffer(256)?,
@@ -95,7 +98,7 @@ impl Cloth {
             validate::style(style)?;
         }
         let id = FigureId(self.next);
-        let figure = Figure::new(&self.compute, id, asset, styles, self.boundaries())?;
+        let figure = Figure::new(&self.compute, id, asset, styles)?;
         self.next += 1;
         self.figures.insert(id, figure);
         Ok(id)
@@ -181,10 +184,6 @@ impl Cloth {
             Some(timing) => Ok(timing.wait()?),
             None => Ok(Vec::new()),
         }
-    }
-
-    pub(crate) fn boundaries(&self) -> u32 {
-        self.settings.effort.epochs + 1
     }
 
     pub(crate) fn figure(&self, figure: FigureId) -> Result<&Figure> {

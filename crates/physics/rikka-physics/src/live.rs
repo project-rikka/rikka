@@ -83,7 +83,7 @@ impl LiveCloth {
                         .find(|(key, _)| *key == figure)
                         .map(|(_, instance)| *instance)
                 },
-                &live.grabs,
+                &live.handling,
             );
             *slot = Some(self.cloth.advance_into(&mut batch, tick.clock, &inputs)?);
         }

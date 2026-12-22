@@ -1,5 +1,5 @@
 use animator_body::Side;
-use animator_hold::{Hold, HoldFile, HoldTarget, Holder, Holds};
+use animator_hold::{Grip, Hold, HoldFile, HoldTarget, Holder, Holds};
 use rikka_model_core::glam::Vec3;
 
 #[test]
@@ -8,6 +8,8 @@ fn holds_file_round_trip() {
     holds.lay(Hold {
         until: Some(48),
         ease: 4,
+        grip: Grip::Touch,
+        loosens: true,
         ..Hold::new(
             Holder::Hand(Side::Left),
             HoldTarget {

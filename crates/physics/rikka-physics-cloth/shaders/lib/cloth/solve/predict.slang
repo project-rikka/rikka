@@ -22,38 +22,30 @@ float3 triangle_force(float3 air, float3 doubled_normal, float drag, float lift)
 }
 
 [ForceInline]
-void predict(uint substep, float alpha, float h, float time) {
-    float total = float(job.steps.z);
+void predict(float alpha, float h, float time) {
     float3 wind = job.wind.xyz;
     float gusting = job.wind.w * length(wind);
     bool settling = job.figure.w != 0u;
     for (uint i = first + lane; i < first + count; i += THREADS) {
         Trait trait = job.traits[i];
         float3 x = position(i);
-        if (trait.a.x == 0.0) {
+        if (sewn(i)) {
             job.starts[i] = float4(x, 0.0);
             float3 pinned = (uint(trait.f.w) & FOLLOWER) != 0u ? x : target(i, alpha);
             job.aims[AIM_VECS * i] = float4(pinned, 0.0);
             job.aims[AIM_VECS * i + AIM_CARRY] = float4(0.0);
+            job.aims[AIM_VECS * i + AIM_PULLED] = float4(0.0);
             job.preds[i] = float4(pinned, 0.0);
             place(i, pinned);
             continue;
         }
         Piece piece = job.pieces[trait.d.x];
-        float carry = trait.c.x;
-        float turned = lerp(piece.centre.w, 1.0, carry);
-        float3 motion = piece.felt.xyz + piece.carried.xyz;
-        float3 centre = piece.centre.xyz + motion * (float(substep) / total);
-        float3 shift = (piece.carried.xyz + piece.felt.xyz * carry) / total;
-        float angle = piece.turn.w * turned / total;
         float4 moving = job.velocities[i];
-        float3 v = moving.xyz;
-        float3 carried = centre + rotate_about(x - centre, piece.turn.xyz, angle) + shift;
-        job.aims[AIM_VECS * i + AIM_CARRY] = float4(carried - x, 0.0);
-        x = carried;
-        v = rotate_about(v, piece.turn.xyz, angle);
+        Ride ride = ridden(job.piece_vecs, trait.d.x, trait.c.x, x, moving.xyz);
+        job.aims[AIM_VECS * i + AIM_CARRY] = float4(ride.x - x, 0.0);
+        x = ride.x;
         job.starts[i] = float4(x, 0.0);
-        v *= damped(trait.a.y, h);
+        float3 v = ride.v * damped(trait.a.y, h);
         if (settling) {
             v *= SETTLING_DAMP;
         }
@@ -69,7 +61,7 @@ void predict(uint substep, float alpha, float h, float time) {
         float spin_squared = dot(spin, spin);
         if (spin_squared > 0.0) {
             float3 axis = spin * rsqrt(spin_squared);
-            float3 out_of_axis = (x - centre) - axis * dot(x - centre, axis);
+            float3 out_of_axis = (x - ride.centre) - axis * dot(x - ride.centre, axis);
             acceleration += piece.spin.w * spin_squared * out_of_axis;
         }
         float breeze = min(length(wind) / FLUTTER_WIND, 1.0);
@@ -82,6 +74,6 @@ void predict(uint substep, float alpha, float h, float time) {
         job.aims[AIM_VECS * i] = float4(target(i, alpha), trait.a.x);
         job.aims[AIM_VECS * i + AIM_PULLED] = float4(pulled, 0.0);
         job.preds[i] = float4(x + pulled, 0.0);
-        place(i, x + pulled * moving.w);
+        place(i, x + pulled * max(moving.w, 0.0));
     }
 }

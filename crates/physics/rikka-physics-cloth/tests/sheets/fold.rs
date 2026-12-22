@@ -1,22 +1,9 @@
-use crate::support::Sheet;
+use crate::support::{Sheet, Surface};
 use glam::{Mat4, Vec3};
 use rikka_physics_cloth::Cloth;
 use rikka_physics_tailor::{PieceKind, Style};
 
-fn crossing(p: Vec3, q: Vec3, [a, b, c]: [Vec3; 3]) -> bool {
-    let n = (b - a).cross(c - a);
-    let (dp, dq) = ((p - a).dot(n), (q - a).dot(n));
-    if dp * dq >= 0.0 {
-        return false;
-    }
-    let hit = p + (q - p) * (dp / (dp - dq));
-    [(a, b), (b, c), (c, a)]
-        .iter()
-        .all(|(from, to)| (*to - *from).cross(hit - *from).dot(n) > 0.0)
-}
-
 const SPACING: f32 = 0.02;
-const ADJOINING: f32 = 1.5;
 const THICKNESS: f32 = 0.004;
 const FLOOR_GAP: f32 = 0.005;
 const FRICTION: f32 = 0.6;
@@ -55,25 +42,11 @@ fn folded_sheet_layers_do_not_cross() {
         lowest > -0.001,
         "the sheet sank {lowest} m through the floor"
     );
-    let rest = sheet.rest();
-    let mut crossings = 0;
-    for edge in &piece.edges {
-        let [i, j] = edge.ends;
-        for triangle in &piece.triangles {
-            let adjoining = triangle.iter().any(|&corner| {
-                [i, j].iter().any(|&end| {
-                    rest[corner as usize].distance(rest[end as usize]) < ADJOINING * SPACING
-                })
-            });
-            if adjoining {
-                continue;
-            }
-            let corners = triangle.map(|corner| positions[corner as usize]);
-            if crossing(positions[i as usize], positions[j as usize], corners) {
-                crossings += 1;
-            }
-        }
+    let crossings = Surface {
+        points: &positions,
+        triangles: &piece.triangles,
     }
+    .crossings_with_itself();
     let stacked = positions
         .iter()
         .filter(|p| p.y > FLOOR_GAP + 0.5 * THICKNESS && p.y < 0.03)

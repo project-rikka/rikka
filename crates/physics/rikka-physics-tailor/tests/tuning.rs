@@ -67,7 +67,7 @@ fn response_scales_how_much_of_the_wearer_motion_is_felt() {
 }
 
 #[test]
-fn weight_scales_gravity_against_air() {
+fn weight_scales_gravity_against_air_and_never_stiffens() {
     for preset in Preset::ALL {
         let style = preset.style();
         let heavy = ClothTuning {
@@ -80,5 +80,9 @@ fn weight_scales_gravity_against_air() {
         assert!(heavy.drag <= style.drag, "{preset:?}");
         assert!(heavy.lift <= style.lift, "{preset:?}");
         assert_eq!(heavy.viscosity, style.viscosity, "{preset:?}");
+        assert!(
+            heavy.gravity / heavy.give <= style.gravity / style.give * 1.0001,
+            "{preset:?}"
+        );
     }
 }

@@ -3,7 +3,7 @@ use rikka_model_core::glam::Vec3;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::hold::{Hold, HoldTarget, Holder, MAX_EASE};
+use crate::hold::{Grip, Hold, HoldTarget, Holder, MAX_EASE};
 use crate::holds::Holds;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +20,20 @@ enum HolderFile {
     Pin { node: u32, at: [f32; 3] },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum GripFile {
+    #[default]
+    Grasp,
+    Touch,
+}
+
+impl GripFile {
+    fn is_grasp(&self) -> bool {
+        *self == GripFile::Grasp
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct TargetFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -32,6 +46,10 @@ struct TargetFile {
 pub struct HoldFile {
     holder: HolderFile,
     cloth: TargetFile,
+    #[serde(default, skip_serializing_if = "GripFile::is_grasp")]
+    grip: GripFile,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    loosens: bool,
     from: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<u32>,
@@ -67,6 +85,11 @@ impl HoldFile {
                 at: hold.target.at.to_array(),
                 reach: hold.target.reach,
             },
+            grip: match hold.grip {
+                Grip::Grasp => GripFile::Grasp,
+                Grip::Touch => GripFile::Touch,
+            },
+            loosens: hold.loosens,
             from: hold.from,
             until: hold.until,
             ease: hold.ease,
@@ -105,6 +128,11 @@ impl HoldFile {
                 at: point(self.cloth.at)?,
                 reach: self.cloth.reach,
             },
+            grip: match self.grip {
+                GripFile::Grasp => Grip::Grasp,
+                GripFile::Touch => Grip::Touch,
+            },
+            loosens: self.loosens,
             from: self.from,
             until: self.until,
             ease: self.ease,

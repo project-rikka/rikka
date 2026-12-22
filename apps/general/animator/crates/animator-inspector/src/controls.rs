@@ -3,7 +3,7 @@ use animator_cast::FigureId;
 use animator_cast::Tuning;
 use animator_cloth::{Brush, Field, Knob};
 use animator_fluid::{FluidSettings, Property};
-use animator_hold::HoldId;
+use animator_hold::{Grip, HoldId};
 use animator_motion::{OutsideParent, ParentSubject, Tag};
 use animator_solve::Handle;
 use animator_wardrobe::Slot;
@@ -38,6 +38,13 @@ pub enum HoldDial {
     Reach,
     Ease,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldChange {
+    Grip(Grip),
+    Loosens(bool),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Controls {
     pub tag: Tag,
