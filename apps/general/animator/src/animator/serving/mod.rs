@@ -1,99 +1,79 @@
 mod camera;
+mod change;
 mod cloth;
 mod error;
+mod exporting;
 mod figure;
 mod file;
+mod history;
+mod importing;
+mod inspect;
+mod items;
 mod keys;
+mod library;
+mod liquids;
 mod look;
+mod naming;
 mod pose;
 mod render;
 mod scene;
+mod screens;
 mod sound;
 mod timeline;
+mod wearing;
 mod wind;
 
 use animator_assistant::{ToolRequest, number};
 use rikka_model::glam::Vec3;
 use rikka_tool::Reply;
-use serde_json::Value as Json;
-use tokio::sync::oneshot;
+use serde_json::{Value as Json, json};
 
 pub(crate) use error::ServeError;
-
-use animator_cast::FigureId;
+pub(super) use history::Seen;
+pub(super) use importing::Importing;
 
 use crate::animator::Animator;
 
 pub(crate) type ToolResult = Result<Reply, ServeError>;
-pub(crate) type ReplySender = oneshot::Sender<ToolResult>;
+pub(crate) type Answer = rikka_assist::Answer<ServeError>;
+type Outcome = Result<Json, ServeError>;
+
+const MOST_FRAMES: usize = 12;
 
 impl Animator {
-    pub(crate) fn handle_tool_request(&mut self, request: ToolRequest, reply: ReplySender) {
-        self.in_undo_group(move |animator| {
-            let result = match request {
-                ToolRequest::Scene => Ok(animator.describe_scene()),
-                ToolRequest::Figure { figure, frame } => animator.read_figure(&figure, frame),
-                ToolRequest::Pose { figure, keys } => animator.pose_keys(&figure, keys),
-                ToolRequest::Look(query) => animator.read_look(&query),
-                ToolRequest::Nodes(query) => animator.read_nodes(&query),
-                ToolRequest::EditGraph(edits) => animator.edit_graph(&edits),
-                ToolRequest::Materials(edits) => animator.set_materials(&edits),
-                ToolRequest::LookKeys(keys) => animator.key_look(&keys),
-                ToolRequest::ResetLook(reset) => animator.reset_look_graphs(reset),
-                ToolRequest::Camera { keys } => Ok(animator.key_camera(&keys)),
-                ToolRequest::Keys(request) => animator.work_keys(&request),
-                ToolRequest::Timeline { frame, play } => Ok(animator.move_timeline(frame, play)),
-                ToolRequest::Cloth { figure } => animator.read_cloth(&figure),
-                ToolRequest::SetCloth {
-                    figure,
-                    physics,
-                    gravity,
-                    feel,
-                    pieces,
-                } => animator.set_cloth(&figure, physics, gravity, &feel, &pieces),
-                ToolRequest::Wind { frame } => Ok(animator.read_wind(frame)),
-                ToolRequest::SetWind(edit) => Ok(animator.set_wind(&edit)),
-                ToolRequest::Sound { frame } => Ok(animator.read_sound(frame)),
-                ToolRequest::SetSound(edits) => return animator.set_sound(edits, reply),
-                ToolRequest::Render(request) => return animator.render(request, reply),
-                ToolRequest::SaveScene { path } => {
-                    return animator.save_scene_for_tool(path, reply);
-                }
-                ToolRequest::OpenScene { path, discard } => {
-                    return animator.open_scene_by_tool(path, discard, reply);
-                }
-                ToolRequest::ExportMotion(request) => {
-                    return animator.export_motion_for_tool(request, reply);
-                }
-            };
-            let _ = reply.send(result);
-        });
+    pub(crate) fn serve(&mut self, request: ToolRequest, answer: Answer) {
+        let answer = self.catching_up(answer);
+        let result = match request {
+            ToolRequest::Scene => Ok(self.describe_scene()),
+            ToolRequest::Inspect(request) => self.inspect(&request),
+            ToolRequest::Look(query) => self.read_look(&query),
+            ToolRequest::Nodes(query) => self.read_nodes(&query),
+            ToolRequest::Library(query) => Ok(self.search_library(&query)),
+            ToolRequest::Timeline(request) => self.move_timeline(&request),
+            ToolRequest::History(request) => self.travel(request),
+            ToolRequest::RemoveFigure { figure } => self.remove_figure(&figure),
+            ToolRequest::New { discard } => self.start_new(discard),
+            ToolRequest::Render(request) => return self.render(request, None, answer),
+            ToolRequest::Edit(request) => return self.change(request, answer),
+            ToolRequest::Import(files) => return self.import(files, answer),
+            ToolRequest::Open { path, discard } => {
+                return self.open_scene_by_tool(path, discard, answer);
+            }
+            ToolRequest::Save { path } => return self.save_scene_for_tool(path, answer),
+            ToolRequest::Export(request) => return self.export_for_tool(request, answer),
+        };
+        self.finish(answer, result);
     }
 
-    fn handles(&self) -> Vec<(String, FigureId)> {
-        let figures = self.cast.figures();
-        rikka_assist::handles(figures.iter().map(|figure| figure.name.clone()))
-            .into_iter()
-            .zip(figures.iter().map(|figure| figure.id))
-            .collect()
+    fn catching_up(&mut self, answer: Answer) -> Answer {
+        let answer = answer.telling(self.news());
+        self.note_seen();
+        answer
     }
 
-    fn figure_called(&self, name: &str) -> Result<FigureId, ServeError> {
-        let handles = self.handles();
-        if let Some((_, id)) = handles.iter().find(|(handle, _)| handle == name) {
-            return Ok(*id);
-        }
-        match handles.is_empty() {
-            true => Err(ServeError::NoFigures),
-            false => Err(ServeError::UnknownFigure {
-                name: name.to_owned(),
-                figures: handles
-                    .iter()
-                    .map(|(handle, _)| format!("\"{handle}\""))
-                    .collect::<Vec<String>>()
-                    .join(", "),
-            }),
-        }
+    pub(super) fn finish(&mut self, answer: Answer, result: ToolResult) {
+        self.note_seen();
+        answer.send(result);
     }
 
     fn frame_or_now(&self, frame: Option<u32>) -> u32 {
@@ -101,10 +81,20 @@ impl Animator {
     }
 }
 
-pub(super) fn round(value: f32) -> Json {
+fn frames_json(frames: impl IntoIterator<Item = u32>) -> Json {
+    let frames: Vec<u32> = frames.into_iter().collect();
+    match frames.as_slice() {
+        [first, .., last] if frames.len() > MOST_FRAMES => {
+            json!({ "keys": frames.len(), "first": first, "last": last })
+        }
+        _ => json!(frames),
+    }
+}
+
+fn round(value: f32) -> Json {
     number(value).parse().map_or(Json::Null, Json::Number)
 }
 
-pub(super) fn rounded(point: Vec3) -> Json {
+fn rounded(point: Vec3) -> Json {
     Json::Array(point.to_array().into_iter().map(round).collect())
 }

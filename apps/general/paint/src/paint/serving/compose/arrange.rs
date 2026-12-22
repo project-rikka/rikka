@@ -1,28 +1,31 @@
-use paint_assistant::{LayerLook, LayerStep, Moving};
+use paint_assistant::{LayerLook, LayerRef, LayerStep, LayerTransform, Moving};
 use paint_document::{Edit, Layer, LayerId, Placement, Properties};
 
-use super::{Composer, Refusal, layers};
+use rikka_image_edit::{Recipe, Reposition};
+
+use super::{Composer, Refusal, layers, refused};
 
 const FROM_BACKGROUND: &str = "Layer 0";
 
 impl Composer<'_> {
-    pub(super) fn arrange(&mut self, steps: Vec<LayerStep>) -> Result<(), Refusal> {
-        for (at, step) in steps.into_iter().enumerate() {
-            let kind = kind(&step);
-            let arranged = self.arranged(step);
-            if let Err(Refusal(reason)) = arranged {
-                return Err(Refusal(format!(
-                    "step {} ({kind}): {reason}; the layers then were {}",
-                    at + 1,
-                    layers::listing(layers::every_layer(&self.document.layers()))
-                )));
-            }
-        }
-        Ok(())
-    }
-
-    fn arranged(&mut self, step: LayerStep) -> Result<(), Refusal> {
+    pub(super) fn arrange(&mut self, step: LayerStep) -> Result<(), Refusal> {
+        self.settle()?;
         let edit = match step {
+            LayerStep::Place { above, image } => {
+                let above = self.layer(above.as_ref())?.id;
+                self.restack(&Edit::PlaceImage { above, image })?;
+                return match self.target {
+                    Some(placed) => self.note_extent(placed),
+                    None => Ok(()),
+                };
+            }
+            LayerStep::Transform { layer, transform } => {
+                return self.transform(layer.as_ref(), &transform);
+            }
+            LayerStep::Restyle { layer, look } => {
+                let restyled = restyled(&self.layer(layer.as_ref())?, look);
+                return self.apply(&restyled);
+            }
             LayerStep::New { name, above } => Edit::NewLayer {
                 above: self.layer(above.as_ref())?.id,
                 name,
@@ -47,7 +50,6 @@ impl Composer<'_> {
                 };
                 Edit::MoveLayer { layer, to }
             }
-            LayerStep::Restyle { layer, look } => restyled(&self.layer(layer.as_ref())?, look),
             LayerStep::MergeDown { layer } => Edit::MergeDown {
                 layer: self.layer(layer.as_ref())?.id,
             },
@@ -57,7 +59,25 @@ impl Composer<'_> {
                 name: name.unwrap_or_else(|| FROM_BACKGROUND.to_owned()),
             },
         };
-        self.apply(&edit)
+        self.restack(&edit)
+    }
+
+    fn transform(
+        &mut self,
+        layer: Option<&LayerRef>,
+        transform: &LayerTransform,
+    ) -> Result<(), Refusal> {
+        let layer = self.paintable(layer)?;
+        let Some(extent) = self.document.layer_extent(layer)? else {
+            return Err(refused("the layer is empty"));
+        };
+        let moved =
+            Reposition::new(transform.map(extent.center()).rows()).resampling(transform.resampling);
+        self.apply(&Edit::Develop {
+            layer,
+            recipe: Recipe::new().then(moved),
+        })?;
+        self.note_extent(layer)
     }
 
     fn shift(&mut self, layer: LayerId, steps: i32) -> Result<(), Refusal> {
@@ -82,7 +102,7 @@ impl Composer<'_> {
             true => Placement::Above(siblings[at - reach].id),
             false => Placement::Below(siblings[at + reach].id),
         };
-        self.apply(&Edit::MoveLayer { layer, to })
+        self.restack(&Edit::MoveLayer { layer, to })
     }
 }
 
@@ -136,19 +156,5 @@ fn restyled(layer: &Layer, look: LayerLook) -> Edit {
                 blend: blend.unwrap_or(layer.blend),
             },
         },
-    }
-}
-
-fn kind(step: &LayerStep) -> &'static str {
-    match step {
-        LayerStep::New { .. } => "new",
-        LayerStep::Duplicate { .. } => "duplicate",
-        LayerStep::Delete { .. } => "delete",
-        LayerStep::Move { .. } => "move",
-        LayerStep::Restyle { .. } => "set",
-        LayerStep::MergeDown { .. } => "merge_down",
-        LayerStep::MergeVisible => "merge_visible",
-        LayerStep::Flatten => "flatten",
-        LayerStep::FromBackground { .. } => "from_background",
     }
 }

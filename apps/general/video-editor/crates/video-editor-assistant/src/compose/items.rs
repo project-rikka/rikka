@@ -99,7 +99,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &ItemStep) -> Parsed<()> {
             region,
             camera: camera_look,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let clip = working.clip(id);
             let at = match clip.covers(working.playhead) {
                 true => working.playhead,
@@ -292,6 +292,7 @@ fn insert(working: &mut Working<'_>, timing: &Timing, item: Item, what: &str) ->
         .selected
         .and_then(|selected| selected.first().copied())
         .ok_or("the item was not placed")?;
+    working.label(timing.label.as_deref(), id);
     let named = working.named(id);
     working.note(format!("added {what} {named}"));
     working.show(start);

@@ -67,6 +67,22 @@ impl Affine {
             ))
     }
 
+    /// Scales, then turns clockwise about `center`, then moves by `offset`.
+    #[must_use]
+    pub fn arranged(
+        center: Point,
+        (across, down): (f32, f32),
+        clockwise_degrees: f32,
+        offset: Point,
+    ) -> Affine {
+        let shape = Affine::scale(f64::from(across), f64::from(down))
+            .then(Affine::rotation(f64::from(clockwise_degrees)));
+        Affine::about(center, shape).then(Affine::translation(
+            f64::from(offset.x),
+            f64::from(offset.y),
+        ))
+    }
+
     #[must_use]
     pub fn from_array([xx, xy, yx, yy, tx, ty]: [f64; 6]) -> Affine {
         Affine {
@@ -82,6 +98,16 @@ impl Affine {
     #[must_use]
     pub fn to_array(self) -> [f64; 6] {
         [self.xx, self.xy, self.yx, self.yy, self.tx, self.ty]
+    }
+
+    /// The rows of the matrix that maps column vectors like this map does.
+    #[must_use]
+    pub fn rows(self) -> [[f64; 3]; 3] {
+        [
+            [self.xx, self.yx, self.tx],
+            [self.xy, self.yy, self.ty],
+            [0.0, 0.0, 1.0],
+        ]
     }
 
     #[must_use]

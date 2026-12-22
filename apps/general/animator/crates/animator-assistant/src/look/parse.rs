@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use animator_look::{GraphRef, Name, SlotKey, SocketKey, Target};
 use rikka_shader_graph::{GraphKind, NodeId, NodeKind, Scope, SocketRef};
 use serde::Deserialize;
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
 
 use crate::argument_error::ArgumentError;
 use crate::look::request::{
@@ -12,7 +12,7 @@ use crate::look::request::{
     StarterKind,
 };
 use crate::parse::{Parsed, curve, read, unknown};
-use crate::request::ToolRequest;
+use crate::request::{Change, ToolRequest};
 
 const MATERIAL: &str = "material:";
 const PRESET: &str = "preset:";
@@ -107,11 +107,36 @@ pub(crate) fn given(input: &Json, what: &str) -> Parsed<Given> {
     }
 }
 
+/// Writes a node kind as the short name the catalog lists: `world.light`,
+/// `op.wavelength`.
+pub(crate) fn kind_name(kind: &NodeKind) -> String {
+    match (kind, serde_json::to_value(kind)) {
+        (NodeKind::Extern(id), _) => id.clone(),
+        (_, Ok(Json::Object(tagged))) => tagged
+            .iter()
+            .next()
+            .map(|(family, name)| match name.as_str() {
+                Some(name) => format!("{family}.{name}"),
+                None => Json::Object(tagged.clone()).to_string(),
+            })
+            .unwrap_or_default(),
+        (_, Ok(Json::String(name))) => name,
+        (_, Ok(other)) => other.to_string(),
+        (_, Err(_)) => String::new(),
+    }
+}
+
 fn kind(input: &Json) -> Parsed<NodeKind> {
-    match input {
-        Json::String(id) if id.contains('.') => Ok(NodeKind::Extern(id.clone())),
-        other => serde_json::from_value(other.clone())
-            .map_err(|_| wrong("add", "a node kind as the Nodes tool lists it", other)),
+    let refused = || wrong("add", "a node kind as Nodes lists it", input);
+    let Json::String(name) = input else {
+        return serde_json::from_value(input.clone()).map_err(|_| refused());
+    };
+    match name.split_once('.') {
+        Some((family, rest)) => Ok(serde_json::from_value(json!({ family: rest }))
+            .unwrap_or_else(|_| NodeKind::Extern(name.clone()))),
+        None => serde_json::from_str(name)
+            .or_else(|_| serde_json::from_value(input.clone()))
+            .map_err(|_| refused()),
     }
 }
 
@@ -259,7 +284,7 @@ fn graph_op(op: &BTreeMap<String, Json>) -> Parsed<GraphOp> {
     })
 }
 
-pub(crate) fn edit_graph(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn edit_graph(input: Json) -> Parsed<Change> {
     let args: EditArgs = read(input)?;
     if args.edits.is_empty() {
         return Err(ArgumentError::Empty {
@@ -277,7 +302,7 @@ pub(crate) fn edit_graph(input: Json) -> Parsed<ToolRequest> {
             })
         })
         .collect::<Parsed<_>>()?;
-    Ok(ToolRequest::EditGraph(GraphEdits {
+    Ok(Change::Graph(GraphEdits {
         graph: graph_ref(&args.graph)?,
         ops,
     }))
@@ -358,7 +383,7 @@ fn slot_pick(input: &Json) -> Parsed<SlotPick> {
     }
 }
 
-pub(crate) fn materials(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn materials(input: Json) -> Parsed<Change> {
     let args: MaterialsArgs = read(input)?;
     let edits = MaterialEdits {
         add: args
@@ -412,7 +437,7 @@ pub(crate) fn materials(input: Json) -> Parsed<ToolRequest> {
             expected: "add, remove, rename, assign or values",
         });
     }
-    Ok(ToolRequest::Materials(edits))
+    Ok(Change::Materials(edits))
 }
 
 #[derive(Deserialize)]
@@ -421,7 +446,7 @@ struct TargetArgs {
     #[serde(default)]
     graph: Option<String>,
     #[serde(default)]
-    node: Option<u64>,
+    node: Option<Json>,
     #[serde(default)]
     port: Option<String>,
     #[serde(default)]
@@ -444,7 +469,7 @@ fn key_target(input: &Json) -> Parsed<KeyTarget> {
             parameter: None,
         } => Ok(KeyTarget::Socket {
             graph: graph_ref(&graph)?,
-            node: node_id(node, "node")?,
+            node: node_ref(&node, "node")?,
             port,
         }),
         TargetArgs {
@@ -495,14 +520,14 @@ struct LookKeysArgs {
     remove: Vec<KeyRemoveArgs>,
 }
 
-pub(crate) fn look_keys(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn look_keys(input: Json) -> Parsed<Change> {
     let args: LookKeysArgs = read(input)?;
     if args.set.is_empty() && args.remove.is_empty() {
         return Err(ArgumentError::Empty {
             expected: "keys to `set` or `remove`",
         });
     }
-    Ok(ToolRequest::LookKeys(LookKeys {
+    Ok(Change::LookKeys(LookKeys {
         set: args
             .set
             .iter()
@@ -553,7 +578,7 @@ fn starter(name: &str) -> Parsed<StarterKind> {
     }
 }
 
-pub(crate) fn look_reset(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn look_reset(input: Json) -> Parsed<Change> {
     let args: ResetArgs = read(input)?;
     let reset = LookReset {
         world: args.world.as_deref().map(starter).transpose()?,
@@ -564,15 +589,20 @@ pub(crate) fn look_reset(input: Json) -> Parsed<ToolRequest> {
             expected: "a `world` or `composite` starter",
         });
     }
-    Ok(ToolRequest::ResetLook(reset))
+    Ok(Change::ResetLook(reset))
 }
 
 pub(crate) fn look_lane(input: &Json) -> Parsed<Target> {
     match key_target(input)? {
-        KeyTarget::Socket { graph, node, port } => Ok(Target::Socket(SocketKey::new(
+        KeyTarget::Socket {
+            graph,
+            node: NodeRef::Id(node),
+            port,
+        } => Ok(Target::Socket(SocketKey::new(
             graph,
             SocketRef::new(Scope::Main, node, port),
         ))),
+        KeyTarget::Socket { .. } => Err(wrong("lane", "a node by id", input)),
         KeyTarget::Slot {
             figure,
             slot: SlotRef::Index(material),

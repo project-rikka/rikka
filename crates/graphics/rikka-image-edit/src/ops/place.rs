@@ -107,7 +107,122 @@ impl Place {
     fn forward(&self) -> Matrix {
         self.matrix.map(|row| row.map(f64::from))
     }
+}
 
+/// Moves, scales and turns a picture within its own canvas, leaving what it
+/// uncovers transparent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reposition {
+    matrix: [[f64; 3]; 3],
+    resampling: Resampling,
+}
+
+impl Reposition {
+    #[must_use]
+    pub fn new(matrix: [[f64; 3]; 3]) -> Reposition {
+        Reposition {
+            matrix,
+            resampling: Resampling::Bicubic,
+        }
+    }
+
+    #[must_use]
+    pub fn resampling(mut self, resampling: Resampling) -> Reposition {
+        self.resampling = resampling;
+        self
+    }
+
+    #[must_use]
+    pub fn matrix(&self) -> [[f64; 3]; 3] {
+        self.matrix
+    }
+}
+
+impl Effect for Reposition {
+    fn apply(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
+        Stamping {
+            source: frame,
+            forward: self.matrix,
+            resampling: self.resampling,
+            mode: REPLACE,
+            opacity: 1.0,
+            radius: 0.0,
+            mirrored: false,
+        }
+        .onto(work, frame)
+    }
+
+    fn scaled(&self, factor: f32) -> Reposition {
+        let factor = f64::from(factor);
+        let [[a, b, x], [c, d, y], [g, h, i]] = self.matrix;
+        Reposition {
+            matrix: [
+                [a, b, x * factor],
+                [c, d, y * factor],
+                [g / factor, h / factor, i],
+            ],
+            resampling: self.resampling,
+        }
+    }
+}
+
+struct Stamping<'a> {
+    source: &'a Frame,
+    forward: Matrix,
+    resampling: Resampling,
+    mode: u32,
+    opacity: f32,
+    radius: f32,
+    mirrored: bool,
+}
+
+impl Effect for Place {
+    fn apply(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
+        let forward = self.forward();
+        if self.opacity <= 0.0 && !self.replacing {
+            return match is_singular(&inverse(&forward)) {
+                true => Err(singular()),
+                false => Ok(frame.clone()),
+            };
+        }
+        Stamping {
+            source: self.picture.frame(),
+            forward,
+            resampling: self.resampling,
+            mode: match self.replacing {
+                true => REPLACE,
+                false => self.blend.code(),
+            },
+            opacity: self.opacity,
+            radius: self.radius,
+            mirrored: self.mirrored,
+        }
+        .onto(work, frame)
+    }
+
+    fn scaled(&self, factor: f32) -> Place {
+        let [top, middle, bottom] = self.matrix;
+        let matrix = [
+            top.map(|value| value * factor),
+            middle.map(|value| value * factor),
+            bottom,
+        ];
+        Place {
+            matrix,
+            ..self.clone()
+        }
+    }
+}
+
+fn is_singular(back: &Matrix) -> bool {
+    back.iter().flatten().any(|value| !value.is_finite())
+}
+
+fn singular() -> Error {
+    Error::Invalid("placement matrix is singular".into())
+}
+
+impl Stamping<'_> {
     fn filter(&self) -> f32 {
         match self.resampling {
             Resampling::Nearest => NEAREST,
@@ -115,21 +230,15 @@ impl Place {
             Resampling::Bicubic | Resampling::BicubicSmoother | Resampling::Lanczos => BICUBIC,
         }
     }
-}
 
-impl Effect for Place {
-    fn apply(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
-        let forward = self.forward();
-        let back = inverse(&forward);
-        if back.iter().flatten().any(|value| !value.is_finite()) {
-            return Err(Error::Invalid("placement matrix is singular".into()));
-        }
-        if self.opacity <= 0.0 && !self.replacing {
-            return Ok(frame.clone());
+    fn onto(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
+        let back = inverse(&self.forward);
+        if is_singular(&back) {
+            return Err(singular());
         }
         let placed = converted(
             work,
-            self.picture.frame(),
+            self.source,
             frame.space.clone(),
             Intent::RelativeColorimetric,
         )?;
@@ -137,7 +246,10 @@ impl Effect for Place {
         let [width, height] = placed.extent();
         let reduced = match self.resampling {
             Resampling::Nearest => [width, height],
-            _ => prefiltered([width, height], magnification(&forward, [width, height])),
+            _ => prefiltered(
+                [width, height],
+                magnification(&self.forward, [width, height]),
+            ),
         };
         let source = match reduced == [width, height] {
             true => linear,
@@ -158,13 +270,9 @@ impl Effect for Place {
         let params = work.constants(&params)?;
         let tables = frame.space.tables(work)?;
         let out = work.plane(frame.extent(), frame.depth.working())?;
-        let mode = match self.replacing {
-            true => REPLACE,
-            false => self.blend.code(),
-        };
         let push = PlacePush {
             head: PushHeader::new(&source, &out)
-                .mode(mode)
+                .mode(self.mode)
                 .clamped(frame.depth.clamps()),
             base: frame.plane.reference(),
             params: params.address(),
@@ -178,22 +286,9 @@ impl Effect for Place {
             .read_buffer(&tables);
         work.pass(Shader::Place, push, io, 24.0)?;
         Ok(Frame {
-            has_alpha: frame.has_alpha || self.replacing,
+            has_alpha: frame.has_alpha || self.mode == REPLACE,
             ..frame.with_plane(out)
         })
-    }
-
-    fn scaled(&self, factor: f32) -> Place {
-        let [top, middle, bottom] = self.matrix;
-        let matrix = [
-            top.map(|value| value * factor),
-            middle.map(|value| value * factor),
-            bottom,
-        ];
-        Place {
-            matrix,
-            ..self.clone()
-        }
     }
 }
 

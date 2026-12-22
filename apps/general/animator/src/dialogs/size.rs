@@ -17,7 +17,7 @@ pub(super) enum Purpose {
 impl Purpose {
     fn submit(self, animator: &mut Animator) {
         match self {
-            Self::Stage => animator.output_mut().apply_sizing(),
+            Self::Stage => animator.apply_sizing(),
             Self::Export => animator.export(),
         }
     }
@@ -30,9 +30,7 @@ pub(super) fn sheet(sizing: &Sizing) -> Element {
         .cancel(tr!("animator.output.cancel"), |animator: &mut Animator| {
             animator.output_mut().close();
         })
-        .accept(tr!("animator.output.apply"), |animator: &mut Animator| {
-            animator.output_mut().apply_sizing();
-        })
+        .accept(tr!("animator.output.apply"), Animator::apply_sizing)
         .ready(sizing.drafted().is_some())
         .width(WIDTH)
         .keyed(("animator-output-sheet", sizing.key()))

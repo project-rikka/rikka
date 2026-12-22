@@ -57,6 +57,7 @@ pub(crate) fn name(operation: &Operation) -> Label {
         Operation::Fill(_) => tr!("paint.operation.fill"),
         Operation::CanvasSize(_) => tr!("paint.operation.canvas_size"),
         Operation::Transform(_) => tr!("paint.operation.transform"),
+        Operation::Reposition(_) => tr!("paint.operation.reposition"),
         Operation::ConvertProfile(_) => tr!("paint.operation.convert_profile"),
         Operation::Marks(marks) => crate::tool::drawn(marks)
             .map_or_else(|| tr!("paint.operation.marks"), crate::tool::Tool::name),
@@ -145,7 +146,7 @@ pub(crate) fn symbol(operation: &Operation) -> MaterialSymbol {
         Operation::Crop(_) => MaterialSymbol::CROP,
         Operation::Fill(_) => MaterialSymbol::FORMAT_COLOR_FILL,
         Operation::CanvasSize(_) => MaterialSymbol::ASPECT_RATIO,
-        Operation::Transform(_) => MaterialSymbol::TRANSFORM,
+        Operation::Transform(_) | Operation::Reposition(_) => MaterialSymbol::TRANSFORM,
         Operation::ConvertProfile(_) => MaterialSymbol::COLOR_LENS,
         Operation::Marks(marks) => {
             crate::tool::drawn(marks).map_or(MaterialSymbol::BRUSH, crate::tool::Tool::symbol)

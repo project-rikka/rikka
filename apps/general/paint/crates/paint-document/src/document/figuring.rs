@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::mem;
 
 use rikka_figure::{Affine, Form};
-use rikka_image_edit::{Picture, Recipe};
+use rikka_image_edit::{Operation, Picture, Recipe, Reposition};
 use rikka_psd::{Compression, Info};
 
 use super::{Document, Recorded, no_layer};
@@ -15,6 +15,8 @@ use crate::history::{Action, FigureAction};
 use crate::layer::{self, LayerId};
 use crate::overlay::{self, Overlay, Overlays, PLAIN};
 use crate::state::{Content, Swap, picture_bytes};
+
+const STRAIGHT: f64 = 1e-6;
 
 pub(super) struct Refit<'a> {
     pub(super) recipe: &'a dyn Fn(bool) -> Recipe,
@@ -228,20 +230,22 @@ impl Document {
         let Some((key, overlay)) = self.overlay_of(id)? else {
             return Ok(None);
         };
-        let developed = overlay.base.develop(recipe)?;
+        let riding = Riding::on(recipe, &overlay.figures);
+        let developed = overlay::baked(&overlay.base, &riding.pressed)?.develop(recipe)?;
         if developed.dimensions() != overlay.base.dimensions() {
             return Err(Error::LayerReshape);
         }
-        let baked = overlay::baked(&developed, &overlay.figures)?;
+        let baked = overlay::baked(&developed, &riding.floating)?;
         let mut swaps = Vec::new();
         self.write_layer(id, &baked, overlay.linear, &mut swaps)?;
         let replaced = picture_bytes(&overlay.base);
         let mut overlays = self.state.overlays.clone();
         overlays.set(
             key,
-            Some(Overlay {
+            (!riding.floating.is_empty()).then_some(Overlay {
                 base: developed,
-                ..overlay
+                figures: riding.floating,
+                linear: overlay.linear,
             }),
         );
         swaps.push(self.state.overlay(overlays, replaced));
@@ -259,15 +263,8 @@ impl Document {
         let mut replaced = 0;
         let mut refitted = Vec::new();
         for (key, overlay) in self.state.overlays.iter() {
-            let split = match refit.uprights_text {
-                true => 0,
-                false => overlay
-                    .figures
-                    .iter()
-                    .rposition(|figure| matches!(figure.form, Form::Text(_)))
-                    .map_or(0, |last| last + 1),
-            };
-            let (pressed, floating) = overlay.figures.split_at(split);
+            let pressed = pressed_count(&overlay.figures, refit.uprights_text);
+            let (pressed, floating) = overlay.figures.split_at(pressed);
             let flattened = overlay::baked(&overlay.base, pressed)?;
             let base = flattened.develop(&(refit.recipe)(!overlay.base.has_alpha()))?;
             let figures = floating
@@ -397,11 +394,69 @@ impl Document {
 }
 
 pub(super) fn figured_recipe(recipe: &Recipe, figures: &[Figure]) -> Recipe {
-    let mut full = recipe.clone();
-    for step in figure::recipe(figures).steps() {
-        full.push(step.clone());
+    let riding = Riding::on(recipe, figures);
+    let pressed = figure::recipe(&riding.pressed);
+    let floating = figure::recipe(&riding.floating);
+    [&pressed, recipe, &floating]
+        .into_iter()
+        .flat_map(Recipe::steps)
+        .cloned()
+        .fold(Recipe::new(), Recipe::then)
+}
+
+struct Riding {
+    pressed: Vec<Figure>,
+    floating: Vec<Figure>,
+}
+
+impl Riding {
+    fn on(recipe: &Recipe, figures: &[Figure]) -> Riding {
+        let moves: Vec<Affine> = recipe
+            .steps()
+            .iter()
+            .filter_map(|step| match step.operation() {
+                Operation::Reposition(reposition) => Some(map_of(reposition)),
+                _ => None,
+            })
+            .collect();
+        let uprights_text = moves.iter().all(|map| keeps_upright(*map));
+        let (pressed, floating) = figures.split_at(pressed_count(figures, uprights_text));
+        let map = moves
+            .into_iter()
+            .fold(Affine::IDENTITY, |whole, next| whole.then(next));
+        Riding {
+            pressed: pressed.to_vec(),
+            floating: floating
+                .iter()
+                .map(|figure| match map == Affine::IDENTITY {
+                    true => figure.clone(),
+                    false => figure.with(figure.form.mapped(map, true)),
+                })
+                .collect(),
+        }
     }
-    full
+}
+
+fn map_of(reposition: &Reposition) -> Affine {
+    let [[xx, yx, tx], [xy, yy, ty], _] = reposition.matrix();
+    Affine::from_array([xx, xy, yx, yy, tx, ty])
+}
+
+fn keeps_upright(map: Affine) -> bool {
+    map.xx > 0.0
+        && map.xy.abs() < STRAIGHT
+        && map.yx.abs() < STRAIGHT
+        && (map.xx - map.yy).abs() < STRAIGHT
+}
+
+fn pressed_count(figures: &[Figure], uprights_text: bool) -> usize {
+    match uprights_text {
+        true => 0,
+        false => figures
+            .iter()
+            .rposition(|figure| matches!(figure.form, Form::Text(_)))
+            .map_or(0, |last| last + 1),
+    }
 }
 
 fn checked(form: &Form) -> Result<()> {

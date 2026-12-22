@@ -4,6 +4,7 @@ use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 use rikka_dirs::{UserDir, UserDirs};
 use rikka_image_edit::Imaging;
+use rikka_tool::Advance;
 use rikka_ui::ComputedImage;
 use video_editor_export::{Job, Order, Phase, Range, Report, Settings, Target};
 
@@ -205,6 +206,10 @@ impl VideoEditor {
             Phase::Cancelled => Some(Err("The person cancelled the export.".to_owned())),
             Phase::Preparing | Phase::Rendering | Phase::Finishing | Phase::Cancelling => None,
         };
+        let advance = Advance::new(job.done() as f64, job.total() as f64);
+        for answer in &self.export_waiters {
+            answer.progress().report(advance.clone());
+        }
         let cancelled = matches!(phase, Phase::Cancelled);
         if let Some(result) = settled {
             for answer in self.export_waiters.drain(..) {

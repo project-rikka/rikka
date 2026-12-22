@@ -12,6 +12,7 @@ use crate::scene::Scene;
 
 pub(super) const WARMUP_RENDERS: usize = 4;
 pub(super) const SETTLE_LIMIT: Duration = Duration::from_secs(60);
+const LIQUID_LIMIT: Duration = Duration::from_secs(240);
 
 pub(super) fn still_config(size: PixelSize) -> ViewportConfig {
     ViewportConfig::new(size.width, size.height).identity(false)
@@ -28,6 +29,7 @@ pub enum CaptureView {
 pub struct Picture {
     pub frame: u32,
     pub rgba: Vec<u8>,
+    pub liquid_pending: bool,
 }
 
 pub type CaptureResult = Result<Vec<Picture>, StageError>;
@@ -46,6 +48,7 @@ pub(super) struct PendingCapture {
     offscreen: Option<OffscreenViewport>,
     pictures: Vec<Picture>,
     started: Instant,
+    pouring: bool,
 }
 
 impl PendingCapture {
@@ -55,6 +58,7 @@ impl PendingCapture {
             offscreen: None,
             pictures: Vec::new(),
             started: Instant::now(),
+            pouring: false,
         }
     }
 }
@@ -89,6 +93,11 @@ impl Render {
         let Some(frame) = capture.frames.get(pending.pictures.len()).copied() else {
             return Ok(true);
         };
+        let time = time_of(frame);
+        let pours = pending.started.elapsed() < LIQUID_LIMIT;
+        if pending.pouring && pours && self.awaits_liquid(time) {
+            return Ok(false);
+        }
         let offscreen = match &mut pending.offscreen {
             Some(offscreen) => offscreen,
             offscreen @ None => offscreen.insert(OffscreenViewport::open(
@@ -96,20 +105,26 @@ impl Render {
                 still_config(capture.size),
             )?),
         };
+        self.aim_liquid(time);
         self.render_still(
             renderer,
             scene,
             offscreen,
-            time_of(frame),
+            time,
             capture.view,
             WARMUP_RENDERS,
         )?;
-        if !self.dressing.is_settled() && pending.started.elapsed() < SETTLE_LIMIT {
+        pending.pouring = pours && self.awaits_liquid(time);
+        let unsettled = !self.dressing.is_settled() && pending.started.elapsed() < SETTLE_LIMIT;
+        if unsettled || pending.pouring {
             return Ok(false);
         }
         let rgba = offscreen.read_pixels(renderer)?;
-        pending.pictures.push(Picture { frame, rgba });
-        pending.started = Instant::now();
+        pending.pictures.push(Picture {
+            frame,
+            rgba,
+            liquid_pending: self.awaits_liquid(time),
+        });
         Ok(pending.pictures.len() == capture.frames.len())
     }
 

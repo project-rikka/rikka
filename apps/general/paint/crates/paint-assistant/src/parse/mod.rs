@@ -1,13 +1,15 @@
 mod adjust;
+mod canvas;
+mod common;
 mod draw;
+mod edit;
 mod file;
-mod item;
-mod layers;
-mod objects;
+mod layer;
+mod object;
 mod select;
-mod transform;
 
 use paint_document::Backdrop;
+use rikka_assist_steps::{Parsed, color};
 use rikka_contact_sheet::MAX_SIDE;
 use rikka_types::Color;
 use serde::Deserialize;
@@ -15,20 +17,14 @@ use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
 use crate::framing::LONGEST;
-use crate::ops::Parsed;
 use crate::order::{
     Area, Grid, HistoryOrder, MeasureOrder, NewOrder, Order, Rect, Request, ViewOrder,
 };
-use crate::vocabulary::{HISTORY, color};
+use crate::vocabulary::HISTORY;
 
-pub(crate) use adjust::adjust;
-pub(crate) use draw::draw;
+use common::layer_ref;
+pub(crate) use edit::edit;
 pub(crate) use file::{open, save};
-use item::layer_ref;
-pub(crate) use layers::layers;
-pub(crate) use objects::objects;
-pub(crate) use select::select;
-pub(crate) use transform::transform;
 
 const MAX_POINTS: usize = 64;
 const MAX_RADIUS: u32 = 50;
@@ -78,8 +74,6 @@ pub(crate) fn document(input: Json) -> Parsed<Order> {
 #[serde(deny_unknown_fields)]
 struct ViewArgs {
     #[serde(default)]
-    document: Option<String>,
-    #[serde(default)]
     region: Option<[i64; 4]>,
     #[serde(default)]
     width: Option<u32>,
@@ -93,7 +87,20 @@ struct ViewArgs {
     compare: bool,
 }
 
-pub(crate) fn view(input: Json) -> Parsed<Order> {
+pub(crate) fn view(mut input: Json) -> Parsed<Order> {
+    let document = input
+        .as_object_mut()
+        .and_then(|input| input.remove("document"))
+        .filter(|document| !document.is_null())
+        .map(read)
+        .transpose()?;
+    Ok(Order {
+        document,
+        request: Request::View(view_order(input)?),
+    })
+}
+
+fn view_order(input: Json) -> Parsed<ViewOrder> {
     let args: ViewArgs = read(input)?;
     let longest = args.width.unwrap_or(LONGEST);
     if !(MIN_LONGEST..=MAX_SIDE).contains(&longest) {
@@ -118,19 +125,16 @@ pub(crate) fn view(input: Json) -> Parsed<Order> {
             ));
         }
     };
-    Ok(Order {
-        document: args.document,
-        request: Request::View(ViewOrder {
-            region: args
-                .region
-                .map(|region| rect(region, "the region"))
-                .transpose()?,
-            longest,
-            layer: args.layer.as_ref().map(layer_ref).transpose()?,
-            grid,
-            selection: args.selection,
-            compare: args.compare,
-        }),
+    Ok(ViewOrder {
+        region: args
+            .region
+            .map(|region| rect(region, "the region"))
+            .transpose()?,
+        longest,
+        layer: args.layer.as_ref().map(layer_ref).transpose()?,
+        grid,
+        selection: args.selection,
+        compare: args.compare,
     })
 }
 
@@ -282,5 +286,39 @@ pub(crate) fn new(input: Json) -> Parsed<Order> {
             resolution,
             backdrop,
         }),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FontsArgs {
+    #[serde(default)]
+    search: Option<String>,
+}
+
+pub(crate) fn fonts(input: Json) -> Parsed<Order> {
+    let args: FontsArgs = read(input)?;
+    Ok(Order {
+        document: None,
+        request: Request::Fonts(args.search),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CloseArgs {
+    #[serde(default)]
+    document: Option<String>,
+    #[serde(default)]
+    discard: bool,
+}
+
+pub(crate) fn close(input: Json) -> Parsed<Order> {
+    let args: CloseArgs = read(input)?;
+    Ok(Order {
+        document: args.document,
+        request: Request::Close {
+            discard: args.discard,
+        },
     })
 }

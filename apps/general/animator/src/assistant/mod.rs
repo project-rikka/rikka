@@ -4,8 +4,9 @@ use animator_assistant::{KIT, ToolError, ToolHost, ToolRequest, ToolResponse, fu
 use rikka_app::Sender;
 use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
+use rikka_tool::Progress;
 
-use crate::animator::Animator;
+use crate::animator::{Animator, Answer};
 
 pub(crate) fn serve_relay() -> rikka_app::Result<()> {
     rikka_i18n::embedded!().build()?.install();
@@ -26,11 +27,11 @@ struct WindowToolHost {
 }
 
 impl ToolHost for WindowToolHost {
-    fn handle(&self, request: ToolRequest) -> ToolResponse {
+    fn handle(&self, request: ToolRequest, progress: Progress) -> ToolResponse {
         let asked = rikka_assist::ask(
-            |reply| {
+            |answer| {
                 self.sender.send(move |animator: &mut Animator| {
-                    animator.handle_tool_request(request, reply);
+                    animator.serve(request, Answer::new(answer, progress));
                 })
             },
             None,

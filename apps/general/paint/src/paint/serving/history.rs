@@ -6,6 +6,53 @@ use super::{Answer, Paint, PendingReply, reply};
 use crate::action;
 
 impl Paint {
+    pub(super) fn note_seen(&mut self, tab: u64) {
+        if let Some(view) = self
+            .tabs
+            .iter()
+            .find(|candidate| candidate.id() == tab)
+            .map(|tab| tab.history_view().clone())
+        {
+            self.seen.insert(tab, view);
+        }
+    }
+
+    pub(super) fn news(&self, index: usize) -> Option<String> {
+        let tab = &self.tabs[index];
+        let seen = self.seen.get(&tab.id())?;
+        let now = tab.history_view();
+        let held = &seen.actions;
+        let kept = (0..held.len())
+            .map(|dropped| &held[dropped..])
+            .find(|held| now.actions.starts_with(held))
+            .map_or_else(
+                || {
+                    held.iter()
+                        .zip(now.actions.iter())
+                        .take_while(|(held, now)| held == now)
+                        .count()
+                },
+                <[_]>::len,
+            );
+        let made: Vec<String> = now.actions[kept..]
+            .iter()
+            .map(|done| format!("\"{}\"", action::name(done)))
+            .collect();
+        if !made.is_empty() {
+            return Some(format!(
+                "Since your last call the person made: {}.",
+                made.join(", ")
+            ));
+        }
+        (now.current != seen.current).then(|| {
+            format!(
+                "Since your last call the person went to history entry {}, \"{}\".",
+                now.current,
+                action::name(&now.actions[now.current])
+            )
+        })
+    }
+
     pub(super) fn travel(&mut self, index: usize, order: HistoryOrder, answer: Answer) {
         let history_view = match self.loaded(index) {
             Ok(tab) => tab.history_view().clone(),

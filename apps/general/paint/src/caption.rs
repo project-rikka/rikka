@@ -202,7 +202,12 @@ fn layers_menu(paint: &Paint) -> Vec<MenuItem> {
             Command::Layer(Layering::Delete),
             tr!("paint.command.delete_layer"),
         ),
+        entry(Command::PlaceImages, tr!("paint.command.place_images")),
         menu_separator(),
+        entry(
+            Command::Begin(Kind::TransformLayer),
+            tr!("paint.command.transform_layer"),
+        ),
         entry(
             Command::Begin(Kind::LayerProperties),
             tr!("paint.command.layer_properties"),

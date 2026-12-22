@@ -40,6 +40,14 @@ impl Output {
         self.resolution
     }
 
+    pub(crate) fn encoding(&self) -> &Encoding {
+        &self.encoding
+    }
+
+    pub(crate) fn projection(&self) -> Projection {
+        self.projection
+    }
+
     pub(crate) fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
     }
@@ -98,15 +106,13 @@ impl Output {
         self.sheet = None;
     }
 
-    pub(crate) fn apply_sizing(&mut self) {
+    pub(crate) fn take_sized(&mut self) -> Option<Resolution> {
         let Some(Sheet::Size(sizing)) = &self.sheet else {
-            return;
+            return None;
         };
-        let Some(drafted) = sizing.drafted() else {
-            return;
-        };
+        let drafted = sizing.drafted()?;
         self.sheet = None;
-        self.resize(drafted);
+        Some(drafted)
     }
 
     pub(crate) fn adopt(&mut self, resolution: Resolution) {
@@ -129,7 +135,7 @@ impl Output {
         }
     }
 
-    fn resize(&mut self, resolution: Resolution) {
+    pub(crate) fn resize(&mut self, resolution: Resolution) {
         if self.resolution != resolution {
             self.resolution = resolution;
             self.preferences.keep_resolution(resolution);

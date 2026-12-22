@@ -14,7 +14,7 @@ fn replies_cross_the_wire_with_their_pictures() {
             ContentBlock::Image { annotations, .. } => Some(
                 annotations
                     .as_ref()
-                    .is_some_and(|annotations| annotations.is_only_for_user()),
+                    .is_some_and(|annotations| annotations.is_for_user()),
             ),
             _ => None,
         })

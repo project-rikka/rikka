@@ -1,4 +1,6 @@
+use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rikka_effects::Effect;
 use rikka_figure::{ShapeKind, TextAlign};
@@ -7,14 +9,38 @@ use rikka_types::{Color, Point};
 use serde_json::{Map, Value as Json};
 use video_editor_export::{Preset, Target};
 use video_editor_project::{
-    AnimationPresetKind, Direction, Edge, FadeShape, Interpolation, LoopKind, MarkerColor, Media,
-    MediaId, Placing, Project, Rate, Streams, TransitionAlignment, TransitionKind,
+    AnimationPresetKind, Direction, Edge, FadeShape, Interpolation, KeyFit, LoopKind, MarkerColor,
+    Media, MediaId, Placing, Project, Rate, Streams, TransitionAlignment, TransitionKind,
 };
 
-use crate::time::{Length, Span, Time};
+use crate::time::{Length, Parsed, Span, Time};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ClipRef(pub u64);
+/// A clip by its id, or by the name an earlier step of the call gave it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ClipRef {
+    Id(u64),
+    Label(Arc<str>),
+}
+
+impl ClipRef {
+    pub(crate) fn read(text: &str) -> Parsed<ClipRef> {
+        let text = text.trim();
+        match text.strip_prefix('c').unwrap_or(text).parse::<u64>() {
+            Ok(id) if id > 0 => Ok(ClipRef::Id(id)),
+            _ if text.is_empty() => Err("a clip name is empty".to_owned()),
+            _ => Ok(ClipRef::Label(Arc::from(text))),
+        }
+    }
+}
+
+impl fmt::Display for ClipRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ClipRef::Id(id) => write!(f, "c{id}"),
+            ClipRef::Label(label) => write!(f, "\"{label}\""),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MediaRef {
@@ -48,8 +74,10 @@ pub enum Order {
     Shots(ShotsOrder),
     Listen(ListenOrder),
     View(ViewOrder),
-    Change(Change),
-    Settings(SettingsOrder),
+    Edit(EditOrder),
+    Show(ShowOrder),
+    Fonts(Option<String>),
+    Subtitles(SubtitlesOrder),
     History(HistoryOrder),
     Save(Option<PathBuf>),
     Open(OpenOrder),
@@ -94,14 +122,43 @@ pub struct ViewOrder {
     pub width: u32,
 }
 
+/// Which frames to show once an edit has landed; the ones it changed without `frames`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Change {
-    pub name: String,
-    pub steps: Vec<Step>,
+pub struct ViewAfter {
+    pub frames: Option<Frames>,
+    pub width: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Step {
+pub struct EditOrder {
+    pub name: String,
+    pub steps: Vec<Step>,
+    pub view: Option<ViewAfter>,
+}
+
+/// One step as it was given, which may change several clips the same way.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub op: &'static str,
+    pub changes: Vec<Change>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShowOrder {
+    pub at: Option<Time>,
+    pub play: Option<bool>,
+    pub select: Option<Vec<ClipRef>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubtitlesOrder {
+    pub path: PathBuf,
+    pub layer: Option<usize>,
+    pub overwrite: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
     Edit(EditStep),
     Item(Box<ItemStep>),
     Effect(EffectStep),
@@ -117,6 +174,7 @@ pub struct Excerpt {
     pub from: Time,
     pub to: Time,
     pub streams: Streams,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -192,6 +250,38 @@ pub enum EditStep {
         shown: Option<bool>,
         locked: Option<bool>,
     },
+    Copy {
+        clips: Vec<ClipRef>,
+        at: Time,
+        layers: i32,
+        label: Option<String>,
+    },
+    Paste {
+        from: ClipRef,
+        clips: Vec<ClipRef>,
+        attributes: Option<Vec<AttributeKind>>,
+        keys: KeyFit,
+    },
+    Replace {
+        media: MediaRef,
+        with: MediaRef,
+    },
+    Format {
+        width: Option<u32>,
+        height: Option<u32>,
+        rate: Option<Rate>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttributeKind {
+    Placement,
+    Picture,
+    Speed,
+    AnimationPresets,
+    Effects,
+    Sound,
+    Camera,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -263,6 +353,7 @@ pub struct Timing {
     pub until: Option<Time>,
     pub length: Option<Length>,
     pub layer: Option<usize>,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -529,16 +620,9 @@ pub enum MarkerStep {
     ClearMarks,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingsOrder {
-    pub name: String,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-    pub rate: Option<Rate>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HistoryOrder {
+    List(u32),
     Undo(u32),
     Redo(u32),
 }

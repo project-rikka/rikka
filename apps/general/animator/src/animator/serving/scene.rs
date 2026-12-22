@@ -1,21 +1,25 @@
 use std::collections::BTreeMap;
 
-use animator_cast::{Prop, Subject};
+use animator_cast::Prop;
 use animator_inspector::{ScreenEditing, ScreenRow};
 use animator_motion::{Mode, Part};
 use animator_prop::{BuiltinModel, PropKind};
-use animator_screen::Source;
+use animator_screen::{Source, SourceKind};
 use rikka_model::mmd::FRAMES_PER_SECOND;
 use rikka_tool::Reply;
 use serde_json::{Value as Json, json};
 
-use super::{round, rounded};
+use super::camera::shot_json;
+use super::{frames_json, round, rounded};
 use crate::animator::Animator;
 
 fn screen_json(row: &ScreenRow) -> Json {
     let mut shown = json!({
         "surface": row.surface,
-        "shows": row.display.source.kind().name(),
+        "shows": match row.display.source.kind() {
+            SourceKind::Image => "picture",
+            kind => kind.name(),
+        },
     });
     match &row.display.source {
         Source::Off | Source::Mirror => {}
@@ -32,35 +36,17 @@ fn screen_json(row: &ScreenRow) -> Json {
 }
 
 impl Animator {
-    pub(crate) fn describe_scene(&self) -> Reply {
+    pub(super) fn describe_scene(&self) -> Reply {
         let transport = &self.transport;
         let handles = self.handles();
-        let subject = match self.subject {
-            Some(Subject::Figure(id)) => handles
-                .iter()
-                .find(|(_, candidate)| *candidate == id)
-                .map_or(Json::Null, |(handle, _)| Json::from(handle.as_str())),
-            Some(Subject::Camera) => Json::from("camera"),
-            Some(Subject::Look) => Json::from("look"),
-            Some(Subject::Emitter(_)) => Json::from("liquid"),
-            Some(Subject::Wind) => Json::from("wind"),
-            Some(Subject::Sound(id)) => self
-                .cast
-                .sound_track(id)
-                .map_or(Json::Null, |track| Json::from(track.name())),
-            Some(Subject::Stage) => Json::from("stage"),
-            Some(subject @ Subject::Item(_)) => self
-                .cast
-                .prop(subject)
-                .map_or(Json::Null, |track| Json::from(track.prop.name.as_str())),
-            None => Json::Null,
-        };
+        let subject = self.subject.and_then(|subject| self.subject_named(subject));
+        let frame = transport.frame();
         let figures: Vec<Json> = handles
             .into_iter()
             .filter_map(|(handle, id)| {
                 let figure = self.cast.figure(id)?;
                 let bounds = figure.model.bounds();
-                let keyed: BTreeMap<&str, Vec<u32>> = figure
+                let keyed: BTreeMap<&str, Json> = figure
                     .take
                     .human
                     .as_ref()
@@ -71,12 +57,9 @@ impl Animator {
                             .map(|part| {
                                 (
                                     part.name(),
-                                    human
-                                        .parts()
-                                        .keys(&part)
-                                        .iter()
-                                        .map(|key| key.frame)
-                                        .collect(),
+                                    frames_json(
+                                        human.parts().keys(&part).iter().map(|key| key.frame),
+                                    ),
                                 )
                             })
                             .collect()
@@ -92,16 +75,16 @@ impl Animator {
             })
             .collect();
         let view = self.stage.lock().current_shot();
-        let orbit = view.orbit();
-        let target = view.target();
         let film = self.camera_motion().unwrap_or_default();
-        let camera_keys: Vec<u32> = film.keys().iter().map(|key| key.frame).collect();
+        let camera_keys = frames_json(film.keys().iter().map(|key| key.frame));
         let cuts: Vec<Json> = film
             .cuts()
             .all_keys()
             .map(|key| json!({ "frame": key.frame, "camera": key.cut.item() }))
             .collect();
         Reply::json(&json!({
+            "file": self.scene_path(),
+            "unsaved": self.is_modified(),
             "frame": transport.frame(),
             "fps": FRAMES_PER_SECOND,
             "lastFrame": transport.last_frame(),
@@ -125,44 +108,43 @@ impl Animator {
                 "seconds": round(track.end() as f32),
             })).collect::<Vec<_>>(),
             "figures": figures,
-            "stage": self.cast.stage().map(|track| self.describe_prop(&track.prop)),
+            "stage": self.cast.stage().map(|track| self.describe_prop(&track.prop, frame)),
             "accessories": self
                 .cast
                 .items_of(PropKind::Accessory)
-                .map(|track| self.describe_prop(&track.prop))
+                .map(|track| self.describe_prop(&track.prop, frame))
+                .collect::<Vec<Json>>(),
+            "liquids": self
+                .cast
+                .emitters()
+                .iter()
+                .map(|track| self.describe_liquid(&track.motion, frame))
                 .collect::<Vec<Json>>(),
             "cameraItems": self
                 .cast
                 .items_of(PropKind::Camera)
-                .map(|track| self.describe_prop(&track.prop))
+                .map(|track| self.describe_prop(&track.prop, frame))
                 .collect::<Vec<Json>>(),
             "camera": {
                 "keys": camera_keys,
                 "cuts": cuts,
-                "view": {
-                    "target": rounded(target),
-                    "yaw": round(orbit.yaw),
-                    "elevation": round(orbit.elevation),
-                    "distance": round(orbit.distance),
-                    "roll": round(orbit.roll),
-                    "fov": round(orbit.fov),
-                },
+                "view": shot_json(&view),
             },
             "look": self.look_summary(),
         }))
     }
 
-    fn describe_prop(&self, prop: &Prop) -> Json {
-        let frame = self.transport.frame() as f32;
+    pub(super) fn describe_prop(&self, prop: &Prop, frame: u32) -> Json {
+        let frame = frame as f32;
         let levels = prop.motion.levels_at(frame);
-        let keyed: BTreeMap<&str, Vec<u32>> = prop
+        let keyed: BTreeMap<&str, Json> = prop
             .kind
             .settings()
             .iter()
             .filter(|setting| !prop.motion.tracks().keys(setting).is_empty())
             .map(|setting| {
                 let frames = prop.motion.tracks().keys(setting).iter();
-                (setting.id(), frames.map(|key| key.frame).collect())
+                (setting.id(), frames_json(frames.map(|key| key.frame)))
             })
             .collect();
         let mut described = json!({
@@ -205,14 +187,9 @@ impl Animator {
             described["attachedTo"] = prop
                 .motion
                 .anchor_at(frame)
-                .map_or(Json::Null, super::keys::holder_json);
-            described["attachmentKeys"] = prop
-                .motion
-                .anchors()
-                .keys(&())
-                .iter()
-                .map(|key| key.frame)
-                .collect();
+                .map_or(Json::Null, |holder| super::items::attached(Some(holder)));
+            described["attachmentKeys"] =
+                frames_json(prop.motion.anchors().keys(&()).iter().map(|key| key.frame));
         }
         described
     }

@@ -45,7 +45,7 @@ pub use group::Group;
 pub use key::{ChromaKey, Clipping, LumaKey, Lumas};
 pub use matte::{ChannelShift, DropShadow, Outline};
 pub use noise::{AddNoise, Distribution, ReduceNoise};
-pub use place::Place;
+pub use place::{Place, Reposition};
 pub use sharpen::{Clarity, HighPass, Removal, SmartSharpen, UnsharpMask};
 pub use stamp::Stamp;
 pub use stylize::{
@@ -270,6 +270,7 @@ operations! {
     Gradient,
     Group,
     Place,
+    Reposition,
     ChromaKey,
     LumaKey,
     ChannelShift,

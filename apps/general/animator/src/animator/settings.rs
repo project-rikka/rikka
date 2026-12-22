@@ -227,6 +227,52 @@ impl Animator {
         }
     }
 
+    pub(super) fn set_values<S: SettingSubject>(
+        &mut self,
+        target: S,
+        values: &[(S::Setting, S::Value)],
+        frame: Option<u32>,
+        curve: Option<VmdCurve>,
+    ) {
+        let Some(motion) = self.settings_of(target) else {
+            return;
+        };
+        {
+            let mut stage = self.stage.lock();
+            let held = S::held_mut(stage.drafts_mut());
+            for (setting, _) in values {
+                held.clear(target, *setting);
+            }
+        }
+        let (keyed, resting): (Vec<_>, Vec<_>) =
+            values.iter().copied().partition(|(setting, _)| {
+                frame.is_some() || !S::tracks(&motion).keys(setting).is_empty()
+            });
+        if !resting.is_empty() {
+            self.update::<S::Motion>(target.subject(), |motion| {
+                for (setting, value) in resting {
+                    S::rest(motion, setting, value);
+                }
+            });
+        }
+        let frame = frame.unwrap_or_else(|| self.transport.frame());
+        let fresh = self.fresh_curves().value(S::KIND);
+        let keys: Vec<Key> = keyed
+            .into_iter()
+            .map(|(setting, value)| {
+                let curve = curve.unwrap_or_else(|| {
+                    S::tracks(&motion)
+                        .key(&setting, frame)
+                        .map_or(fresh, S::curve_of)
+                });
+                S::key(setting, frame, value, curve)
+            })
+            .collect();
+        if !keys.is_empty() {
+            self.lay(target.subject(), keys);
+        }
+    }
+
     pub(crate) fn key_setting<S: SettingSubject>(&mut self, target: S, setting: S::Setting) {
         let Some(motion) = self.settings_of(target) else {
             return;

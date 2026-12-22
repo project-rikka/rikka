@@ -5,8 +5,9 @@ use paint_assistant::{KIT, Order, ToolHost, ToolResponse, functions};
 use rikka_app::Sender;
 use rikka_app::prelude::*;
 use rikka_assist::{ToolRegistration, Unanswered};
+use rikka_tool::Progress;
 
-use crate::paint::Paint;
+use crate::paint::{Answer, Paint};
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -33,7 +34,7 @@ impl ToolHost for WindowToolHost {
         let asked = rikka_assist::ask(
             |answer| {
                 self.sender.send(move |paint: &mut Paint| {
-                    paint.serve(order, answer);
+                    paint.serve(order, Answer::new(answer, Progress::unfollowed()));
                 })
             },
             Some(REPLY_TIMEOUT),

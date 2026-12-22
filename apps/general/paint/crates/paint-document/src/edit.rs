@@ -7,6 +7,7 @@ use crate::figure::{Figure, FigureId};
 use crate::flood::Flood;
 use crate::layer::LayerId;
 use crate::modify::Modify;
+use crate::placed_image::PlacedImage;
 use crate::region::Region;
 use crate::reshape::Reshape;
 use crate::shape::Shape;
@@ -75,6 +76,10 @@ pub enum Edit {
     NewLayer {
         above: LayerId,
         name: String,
+    },
+    PlaceImage {
+        above: LayerId,
+        image: PlacedImage,
     },
     DuplicateLayer {
         layer: LayerId,

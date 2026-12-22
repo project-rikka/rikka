@@ -13,22 +13,6 @@ use crate::argument_error::ArgumentError;
 use crate::parse::{Parsed, curve, read, unknown, within};
 use crate::vocabulary::sound_settings;
 
-pub(crate) const OPS: [&str; 13] = [
-    "add_track",
-    "add_clip",
-    "move_clip",
-    "trim_clip",
-    "split_clip",
-    "remove_clip",
-    "remove_track",
-    "set_track",
-    "fade",
-    "clip_gain",
-    "levels",
-    "key",
-    "clear_keys",
-];
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum TrackRef {
     Id(u32),
@@ -123,18 +107,6 @@ impl SoundOp {
 pub struct SoundEdits {
     pub rendering: Option<Rendering>,
     pub ops: Vec<SoundOp>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SoundArgs {
-    #[serde(default)]
-    frame: Option<u32>,
-}
-
-pub(crate) fn sound(input: Json) -> Parsed<crate::request::ToolRequest> {
-    let args: SoundArgs = read(input)?;
-    Ok(crate::request::ToolRequest::Sound { frame: args.frame })
 }
 
 #[derive(Deserialize)]
@@ -297,7 +269,7 @@ enum OpArgs {
     },
 }
 
-pub(crate) fn set_sound(input: Json) -> Parsed<crate::request::ToolRequest> {
+pub(crate) fn set_sound(input: Json) -> Parsed<crate::request::Change> {
     let args: SetSoundArgs = read(input)?;
     if args.rendering.is_none() && args.edits.is_empty() {
         return Err(ArgumentError::Empty {
@@ -315,7 +287,7 @@ pub(crate) fn set_sound(input: Json) -> Parsed<crate::request::ToolRequest> {
             })
         })
         .collect::<Parsed<Vec<SoundOp>>>()?;
-    Ok(crate::request::ToolRequest::SetSound(SoundEdits {
+    Ok(crate::request::Change::Sound(SoundEdits {
         rendering: args.rendering,
         ops,
     }))

@@ -106,6 +106,14 @@ impl Shelves {
 }
 
 impl Animator {
+    pub(super) fn library_catalog(&self) -> &Catalog {
+        &self.shelves.catalog
+    }
+
+    pub(super) fn library_folder(&self) -> &Path {
+        &self.shelves.locations.home().root
+    }
+
     pub(crate) fn on_catalog(&mut self, catalog: Arc<Catalog>) {
         if let Some(previewed) = self.shelves.browser.previewed()
             && catalog.entry(previewed).is_none()

@@ -18,12 +18,46 @@ pub struct Position {
     era: u64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Step<S, C> {
+    opened: u64,
     serial: u64,
     group: Option<u64>,
     gesture: Option<u64>,
+    name: Option<String>,
     edits: Vec<(S, C)>,
+}
+
+/// One recorded step: its name, when it was given one, and its edits in order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recorded<'a, S, C> {
+    pub name: Option<&'a str>,
+    pub edits: &'a [(S, C)],
+}
+
+impl<S, C> Step<S, C> {
+    fn recorded(&self) -> Recorded<'_, S, C> {
+        Recorded {
+            name: self.name.as_deref(),
+            edits: &self.edits,
+        }
+    }
+}
+
+/// Where a history stood, to return to when a run of edits fails halfway.
+#[derive(Debug)]
+pub struct Savepoint<S, C> {
+    serials: u64,
+    undone: Vec<Step<S, C>>,
+}
+
+/// What happened to a history after a [`Position`] was taken.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Since<'a, S, C> {
+    /// The steps recorded on top of it, oldest first.
+    Made(Vec<Recorded<'a, S, C>>),
+    /// The position is no longer among the done steps.
+    Moved,
 }
 
 #[derive(Debug)]
@@ -65,9 +99,11 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
             return;
         }
         self.push(Step {
+            opened: serial,
             serial,
             group,
             gesture: None,
+            name: None,
             edits: vec![(subject, edit)],
         });
     }
@@ -98,9 +134,11 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
         }
         self.undone.clear();
         self.push(Step {
+            opened: serial,
             serial,
             group: None,
             gesture: Some(gesture),
+            name: None,
             edits: vec![(subject, edit)],
         });
     }
@@ -122,6 +160,72 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
             step: self.done.last().map(|step| step.serial),
             era: self.era,
         }
+    }
+
+    /// Names the latest step when it holds the edits of `group`.
+    pub fn name(&mut self, group: u64, name: impl Into<String>) {
+        if let Some(step) = self
+            .done
+            .last_mut()
+            .filter(|step| step.group == Some(group))
+        {
+            step.name = Some(name.into());
+        }
+    }
+
+    /// The done steps, oldest first.
+    pub fn past(&self) -> impl DoubleEndedIterator<Item = Recorded<'_, S, C>> {
+        self.done.iter().map(Step::recorded)
+    }
+
+    /// The undone steps, the next to redo first.
+    pub fn future(&self) -> impl DoubleEndedIterator<Item = Recorded<'_, S, C>> {
+        self.undone.iter().rev().map(Step::recorded)
+    }
+
+    /// What was recorded after `position`, or nothing when the history stands there.
+    #[must_use]
+    pub fn since(&self, position: Position) -> Option<Since<'_, S, C>> {
+        if self.position() == position {
+            return None;
+        }
+        let from = match position.step {
+            _ if position.era != self.era => None,
+            None => Some(0),
+            Some(serial) => self
+                .done
+                .iter()
+                .position(|step| (step.opened..=step.serial).contains(&serial))
+                .map(|at| at + 1),
+        };
+        Some(match from {
+            Some(from) => Since::Made(self.done[from..].iter().map(Step::recorded).collect()),
+            None => Since::Moved,
+        })
+    }
+
+    #[must_use]
+    pub fn savepoint(&self) -> Savepoint<S, C> {
+        Savepoint {
+            serials: self.serials,
+            undone: self.undone.clone(),
+        }
+    }
+
+    /// Forgets every step recorded after `savepoint` and hands its edits back, oldest
+    /// first, to be reverted.
+    pub fn rollback(&mut self, savepoint: Savepoint<S, C>) -> Vec<(S, C)> {
+        let kept = self
+            .done
+            .iter()
+            .position(|step| step.opened > savepoint.serials)
+            .unwrap_or(self.done.len());
+        self.undone = savepoint.undone;
+        self.done
+            .split_off(kept)
+            .into_iter()
+            .flat_map(|step| step.edits)
+            .collect()
     }
 
     pub fn clear(&mut self) {

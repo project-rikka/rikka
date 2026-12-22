@@ -4,11 +4,13 @@ use std::sync::Arc;
 
 use rikka_mcp::protocol::{CallToolResult, ErrorObject, Implementation, Tool};
 use rikka_mcp::{Server, ToolCall, Tools};
+use rikka_tool::Progress;
 use serde_json::{Map, Value};
 
-use crate::catalog::listed;
+use crate::catalog::{listed, local};
 use crate::endpoint;
 use crate::error::{Error, Result};
+use crate::guide::GUIDE;
 use crate::offering::Offering;
 use reach::Reach;
 
@@ -79,16 +81,25 @@ impl Tools for RelayTools {
         self.listed.clone()
     }
 
-    fn call(&self, name: &str, arguments: Map<String, Value>) -> Result<ToolCall, ErrorObject> {
+    fn call(
+        &self,
+        name: &str,
+        arguments: Map<String, Value>,
+        progress: Progress,
+    ) -> Result<ToolCall, ErrorObject> {
         if !self.listed.iter().any(|tool| tool.name == name) {
             return Err(ErrorObject::invalid_params(format!("unknown tool: {name}")));
+        }
+        if local(&self.offering, name) == Some(GUIDE) {
+            let read = self.offering.handbook().read(&arguments);
+            return Ok(Box::pin(async move { CallToolResult::from_answer(read) }));
         }
         let reach = Arc::clone(&self.reach);
         let name = name.to_owned();
         Ok(Box::pin(async move {
             match reach.client().await {
                 Ok(client) => client
-                    .call_tool(name, Value::Object(arguments))
+                    .call_tool_reporting(name, Value::Object(arguments), progress)
                     .await
                     .unwrap_or_else(|failure| {
                         CallToolResult::failed(format!(

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use rikka_tool::{Advance, Progress};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::protocol::{
     CallToolParams, CallToolResult, ClientCapabilities, DiscoverResult, ErrorObject,
     Implementation, InitializeParams, InitializeResult, Listable, ListenParams, Message,
-    NotificationFilter, Page, RequestId, Revision, ServerCapabilities,
+    NotificationFilter, Page, ProgressParams, RequestId, Revision, ServerCapabilities,
     UNSUPPORTED_PROTOCOL_VERSION, meta, method,
 };
 
@@ -66,6 +67,7 @@ struct Inner {
     link: Box<dyn Link>,
     identity: Implementation,
     waiting: Mutex<HashMap<RequestId, Answering>>,
+    following: Mutex<HashMap<RequestId, Progress>>,
     closed: AtomicBool,
     next_id: AtomicI64,
     era: Mutex<Option<Era>>,
@@ -84,6 +86,7 @@ impl Client {
             link: Box::new(link),
             identity,
             waiting: Mutex::default(),
+            following: Mutex::default(),
             closed: AtomicBool::new(false),
             next_id: AtomicI64::new(1),
             era: Mutex::new(None),
@@ -181,6 +184,17 @@ impl Client {
         name: impl Into<String>,
         input: Value,
     ) -> Result<CallToolResult, Failure> {
+        self.call_tool_reporting(name, input, Progress::unfollowed())
+            .await
+    }
+
+    /// Calls a tool and passes the server's progress notes on to `progress`.
+    pub async fn call_tool_reporting(
+        &self,
+        name: impl Into<String>,
+        input: Value,
+        progress: Progress,
+    ) -> Result<CallToolResult, Failure> {
         let arguments = match input {
             Value::Object(arguments) => Some(arguments),
             Value::Null => None,
@@ -189,6 +203,17 @@ impl Client {
         let params = CallToolParams {
             name: name.into(),
             arguments,
+        };
+        if !progress.is_followed() {
+            return self.request(method::TOOLS_CALL, params).await;
+        }
+        let token = self.inner.next_request();
+        let params = serde_json::to_value(params).map_err(LinkError::Encode)?;
+        let params = meta::with_entries(Some(params), [(meta::PROGRESS_TOKEN, json!(token))]);
+        self.inner.following.lock().insert(token.clone(), progress);
+        let _followed = Followed {
+            inner: &self.inner,
+            token,
         };
         self.request(method::TOOLS_CALL, params).await
     }
@@ -347,7 +372,32 @@ impl Drop for Asked<'_> {
     }
 }
 
+struct Followed<'a> {
+    inner: &'a Inner,
+    token: RequestId,
+}
+
+impl Drop for Followed<'_> {
+    fn drop(&mut self) {
+        self.inner.following.lock().remove(&self.token);
+    }
+}
+
 impl Inner {
+    fn advanced(&self, params: Option<Value>) {
+        let Some(Ok(params)) = params.map(serde_json::from_value::<ProgressParams>) else {
+            return tracing::debug!("an MCP server sent a malformed progress note");
+        };
+        let progress = self.following.lock().get(&params.progress_token).cloned();
+        if let Some(progress) = progress {
+            progress.report(Advance {
+                done: params.progress,
+                total: params.total,
+                message: params.message,
+            });
+        }
+    }
+
     fn next_request(&self) -> RequestId {
         RequestId::Number(self.next_id.fetch_add(1, Ordering::Relaxed))
     }
@@ -427,6 +477,11 @@ async fn dispatch(
                 tracing::debug!("an MCP server answered no request in particular: {outcome:?}");
             }
             Arrival::Message(Message::Request { id, method, .. }) => inner.answer(id, &method),
+            Arrival::Message(Message::Notification { method, params })
+                if method == method::PROGRESS =>
+            {
+                inner.advanced(params);
+            }
             Arrival::Message(Message::Notification { method, params }) => {
                 let _ = noting.send(Notification { method, params });
             }

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use rikka_mcp::protocol::{INVALID_PARAMS, NotificationFilter, Revision, Tool, method};
 use rikka_mcp::{Failure, Notes, Notification};
+use rikka_tool::{Advance, Progress};
 use serde_json::{Value, json};
 
 use crate::support::{Fixture, PATIENCE, client, serve};
@@ -108,5 +109,28 @@ async fn subscription_announces_tool_changes() {
     assert_eq!(
         changed.params.unwrap_or(Value::Null)["_meta"]["io.modelcontextprotocol/subscriptionId"],
         subscription
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_followed_call_reports_its_progress() {
+    let (fixture, _) = Fixture::new();
+    let (client, _notes) = client(serve(fixture));
+    client
+        .negotiate(PATIENCE)
+        .await
+        .expect("the server should be discovered");
+
+    let (sender, mut advances) = tokio::sync::mpsc::unbounded_channel();
+    let progress = Progress::new(move |advance| {
+        let _ = sender.send(advance);
+    });
+    client
+        .call_tool_reporting("climb", Value::Null, progress)
+        .await
+        .expect("the call should be answered");
+    assert_eq!(
+        advances.recv().await,
+        Some(Advance::new(1.0, 2.0).with_message("halfway"))
     );
 }

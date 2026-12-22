@@ -10,7 +10,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &MarkerStep) -> Parsed<()> 
     let clock = working.clock();
     match step {
         MarkerStep::Add { clip, at, look } => {
-            let scope = scope(working, *clip)?;
+            let scope = scope(working, clip.as_ref())?;
             let at = at.frame(&clock)?;
             let marker = marked(
                 working,
@@ -35,7 +35,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &MarkerStep) -> Parsed<()> 
             at,
             look,
         } => {
-            let scope = scope(working, *clip)?;
+            let scope = scope(working, clip.as_ref())?;
             let id = MarkerId::from_number(*marker);
             let mut current = markers(working, scope)
                 .get(id)
@@ -52,7 +52,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &MarkerStep) -> Parsed<()> 
             working.note(format!("changed marker {marker}"));
         }
         MarkerStep::Remove { clip, marker } => {
-            let scope = scope(working, *clip)?;
+            let scope = scope(working, clip.as_ref())?;
             working.apply(&Edit::Marker {
                 on: scope,
                 change: MarkerChange::Remove(MarkerId::from_number(*marker)),
@@ -60,7 +60,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &MarkerStep) -> Parsed<()> 
             working.note(format!("removed marker {marker}"));
         }
         MarkerStep::Clear { clip } => {
-            let scope = scope(working, *clip)?;
+            let scope = scope(working, clip.as_ref())?;
             working.apply(&Edit::Marker {
                 on: scope,
                 change: MarkerChange::Clear,
@@ -91,7 +91,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &MarkerStep) -> Parsed<()> 
     Ok(())
 }
 
-fn scope(working: &Working<'_>, clip: Option<ClipRef>) -> Parsed<MarkerScope> {
+fn scope(working: &Working<'_>, clip: Option<&ClipRef>) -> Parsed<MarkerScope> {
     Ok(match clip {
         Some(clip) => MarkerScope::Clip(working.id(clip)?),
         None => MarkerScope::Timeline,

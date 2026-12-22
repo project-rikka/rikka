@@ -1,20 +1,12 @@
 use paint_assistant::{Sample, SelectStep};
 use paint_document::{Edit, Region, SelectionAction};
 
-use super::{Composer, Refusal, stepped};
+use super::{Composer, Refusal};
 
 impl Composer<'_> {
-    pub(super) fn select(&mut self, steps: Vec<SelectStep>) -> Result<(), Refusal> {
-        for (at, step) in steps.into_iter().enumerate() {
-            let kind = kind(&step);
-            let applied = self.selected(step);
-            stepped("step", at, kind, applied)?;
-        }
-        Ok(())
-    }
-
-    fn selected(&mut self, step: SelectStep) -> Result<(), Refusal> {
-        let canvas = self.canvas();
+    pub(super) fn select(&mut self, step: SelectStep) -> Result<(), Refusal> {
+        self.settle()?;
+        let canvas = self.area();
         let edit = match step {
             SelectStep::Shape { shape, combine } => Edit::SelectShape { shape, combine },
             SelectStep::Wand { flood, combine } => Edit::MagicWand {
@@ -41,18 +33,5 @@ impl Composer<'_> {
             SelectStep::Move { dx, dy } => Edit::MoveSelection { dx, dy },
         };
         self.apply(&edit)
-    }
-}
-
-fn kind(step: &SelectStep) -> &'static str {
-    match step {
-        SelectStep::Shape { .. } => "shape",
-        SelectStep::Wand { .. } => "wand",
-        SelectStep::Layer { .. } => "layer",
-        SelectStep::All => "all",
-        SelectStep::Nothing => "none",
-        SelectStep::Invert => "invert",
-        SelectStep::Modify(_) => "modify",
-        SelectStep::Move { .. } => "move",
     }
 }

@@ -148,6 +148,7 @@ impl Animator {
             }
             Edit::Sound(pair) => self.restore_sound(Arc::clone(pair.toward(forward))),
             Edit::Reference(pair) => self.restore_reference(pair.toward(forward).clone()),
+            Edit::Output(pair) => self.output.resize(*pair.toward(forward)),
         }
     }
 

@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use animator_body::{Expression, HandPreset, Limb, Side, muscle_of, muscles};
-use animator_motion::{CutKey, FollowKey, GazeMode, Part, Tag};
-use animator_sheet::Lane;
+use animator_motion::{GazeMode, Part, Tag};
 use animator_solve::EyeDirection;
 use rikka_mmd::VmdCurve;
 use rikka_model_core::glam::Vec3;
@@ -14,12 +12,12 @@ use serde_json::Value as Json;
 use crate::argument_error::ArgumentError;
 use crate::look::look_lane;
 use crate::request::{
-    CameraKey, CameraPosition, ExportRequest, Extremity, GazeRequest, Hips, JointRotation,
-    KeysAction, KeysRequest, KeysSubject, Placement, PoseKey, RenderRequest, RenderView,
-    ToolRequest,
+    CameraKey, CameraPosition, Change, Extremity, GazeRequest, Hips, JointRotation, KeySpan,
+    KeysAction, KeysCopy, KeysRequest, KeysSubject, LaneRef, Placement, PoseKey, RenderRequest,
+    RenderView,
 };
 use crate::vocabulary::{
-    curve_named, curves, dof_name, dof_named, is_posable, joint_named, side_name,
+    curve_named, curves, dof_name, dof_named, is_posable, joint_named, side_named,
 };
 
 pub(crate) type Parsed<T> = Result<T, ArgumentError>;
@@ -27,13 +25,15 @@ pub(crate) type Parsed<T> = Result<T, ArgumentError>;
 const FOV: f32 = 30.0;
 const WIDTH: u32 = 640;
 const NARROWEST: u32 = 64;
+pub(crate) const WIDEST: u32 = 1280;
+pub(crate) const MOST_FRAMES: usize = 9;
+pub const MOST_KEYS: usize = 300;
 
-const LIST: &str = "list";
 const DELETE: &str = "delete";
 const SHIFT: &str = "shift";
 const CURVE: &str = "curve";
 const TAG: &str = "tag";
-pub(crate) const ACTIONS: [&str; 5] = [LIST, DELETE, SHIFT, CURVE, TAG];
+pub(crate) const ACTIONS: [&str; 4] = [DELETE, SHIFT, CURVE, TAG];
 
 const FILM: &str = "film";
 const VIEW: &str = "view";
@@ -80,31 +80,6 @@ fn within_unit(value: f32, min: f32, max: f32, unit: &'static str, what: &str) -
 
 fn weight(value: f32, what: &str) -> Parsed<f32> {
     within(value, 0.0, 1.0, what)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NoArgs {}
-
-pub(crate) fn scene(input: Json) -> Parsed<ToolRequest> {
-    let _: NoArgs = read(input)?;
-    Ok(ToolRequest::Scene)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FigureArgs {
-    figure: String,
-    #[serde(default)]
-    frame: Option<u32>,
-}
-
-pub(crate) fn figure(input: Json) -> Parsed<ToolRequest> {
-    let args: FigureArgs = read(input)?;
-    Ok(ToolRequest::Figure {
-        figure: args.figure,
-        frame: args.frame,
-    })
 }
 
 #[derive(Deserialize)]
@@ -168,7 +143,7 @@ struct GazeArgs {
     eyes: BTreeMap<String, [f32; 2]>,
 }
 
-pub(crate) fn pose(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn pose(input: Json) -> Parsed<Change> {
     let args: PoseArgs = read(input)?;
     if args.keys.is_empty() {
         return Err(ArgumentError::Empty {
@@ -180,7 +155,7 @@ pub(crate) fn pose(input: Json) -> Parsed<ToolRequest> {
         .into_iter()
         .map(pose_key)
         .collect::<Parsed<Vec<PoseKey>>>()?;
-    Ok(ToolRequest::Pose {
+    Ok(Change::Pose {
         figure: args.figure,
         keys,
     })
@@ -292,10 +267,7 @@ fn hips(args: HipsArgs) -> Parsed<Hips> {
 }
 
 fn side(name: &str) -> Parsed<Side> {
-    Side::BOTH
-        .into_iter()
-        .find(|side| side_name(*side) == name)
-        .ok_or_else(|| unknown("side", name, "use left or right".to_owned()))
+    side_named(name).ok_or_else(|| unknown("side", name, "use left or right".to_owned()))
 }
 
 fn hands(presets_by_hand: &BTreeMap<String, String>) -> Parsed<Vec<(Side, HandPreset)>> {
@@ -551,7 +523,7 @@ fn placement(args: PlacementArgs) -> Parsed<Placement> {
     })
 }
 
-pub(crate) fn camera(input: Json) -> Parsed<ToolRequest> {
+pub(crate) fn camera(input: Json) -> Parsed<Change> {
     let args: CameraArgs = read(input)?;
     if args.keys.is_empty() {
         return Err(ArgumentError::Empty {
@@ -585,7 +557,7 @@ pub(crate) fn camera(input: Json) -> Parsed<ToolRequest> {
             })
         })
         .collect::<Parsed<Vec<CameraKey>>>()?;
-    Ok(ToolRequest::Camera { keys })
+    Ok(Change::Camera(keys))
 }
 
 #[derive(Deserialize)]
@@ -607,15 +579,18 @@ struct KeysArgs {
     tag: Option<String>,
 }
 
-pub(crate) fn keys(input: Json) -> Parsed<ToolRequest> {
-    let args: KeysArgs = read(input)?;
-    let subject = match args.subject.as_str() {
+fn keys_subject(name: &str) -> KeysSubject {
+    match name {
         "camera" => KeysSubject::Camera,
         "look" => KeysSubject::Look,
-        figure => KeysSubject::Figure(figure.to_owned()),
-    };
+        named => KeysSubject::Named(named.to_owned()),
+    }
+}
+
+pub(crate) fn keys(input: Json) -> Parsed<Change> {
+    let args: KeysArgs = read(input)?;
+    let subject = keys_subject(&args.subject);
     let action = match args.action.as_str() {
-        LIST => KeysAction::List,
         DELETE => KeysAction::Delete,
         SHIFT => KeysAction::Shift(args.by.filter(|by| *by != 0).ok_or(
             ArgumentError::MissingField {
@@ -623,23 +598,14 @@ pub(crate) fn keys(input: Json) -> Parsed<ToolRequest> {
                 field: "`by`, a number of frames other than 0",
             },
         )?),
-        CURVE => match subject {
-            KeysSubject::Figure(_) => {
-                return Err(ArgumentError::WrongKeyEdit {
-                    subject: "figure",
-                    expected: "a `tag`",
-                    found: "a curve",
-                });
-            }
-            _ => KeysAction::Curve(curve(args.curve.as_ref().ok_or(
-                ArgumentError::MissingField {
-                    action: CURVE,
-                    field: "a `curve`",
-                },
-            )?)?),
-        },
+        CURVE => KeysAction::Curve(curve(args.curve.as_ref().ok_or(
+            ArgumentError::MissingField {
+                action: CURVE,
+                field: "a `curve`",
+            },
+        )?)?),
         TAG => match subject {
-            KeysSubject::Figure(_) => KeysAction::Tag(tag(args.tag.as_deref().ok_or(
+            KeysSubject::Named(_) => KeysAction::Tag(tag(args.tag.as_deref().ok_or(
                 ArgumentError::MissingField {
                     action: TAG,
                     field: "a `tag`",
@@ -661,54 +627,61 @@ pub(crate) fn keys(input: Json) -> Parsed<ToolRequest> {
             ));
         }
     };
-    if let (Some(from), Some(to)) = (args.from, args.to)
-        && from > to
-    {
-        return Err(ArgumentError::EmptyRange { from, to });
-    }
-    let lanes = args
-        .lanes
-        .iter()
-        .map(|lane| match (&subject, lane) {
-            (KeysSubject::Figure(_), Json::String(name)) => part(name).map(Lane::Part),
-            (KeysSubject::Look, lane) => look_lane(lane).map(Lane::Look),
-            (KeysSubject::Camera, Json::String(name)) if name == FollowKey::TRACK => {
-                Ok(Lane::Follow)
-            }
-            (KeysSubject::Camera, Json::String(name)) if name == CutKey::TRACK => Ok(Lane::Cut),
-            (KeysSubject::Camera, _) => Ok(Lane::Camera),
-            (KeysSubject::Figure(_), other) => Err(wrong_type("lane", "a part name", other)),
-        })
-        .collect::<Parsed<Vec<Lane>>>()?;
-    Ok(ToolRequest::Keys(KeysRequest {
+    let span = key_span(&subject, &args.lanes, args.from, args.to)?;
+    Ok(Change::Keys(KeysRequest {
         subject,
         action,
-        lanes,
-        from: args.from,
-        to: args.to,
+        span,
     }))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TimelineArgs {
+struct CopyArgs {
+    subject: String,
+    at: u32,
     #[serde(default)]
-    frame: Option<u32>,
+    onto: Option<String>,
     #[serde(default)]
-    play: Option<bool>,
+    lanes: Vec<Json>,
+    #[serde(default)]
+    from: Option<u32>,
+    #[serde(default)]
+    to: Option<u32>,
 }
 
-pub(crate) fn timeline(input: Json) -> Parsed<ToolRequest> {
-    let args: TimelineArgs = read(input)?;
-    if args.frame.is_none() && args.play.is_none() {
-        return Err(ArgumentError::Empty {
-            expected: "a `frame` to move to, or `play`",
-        });
+pub(crate) fn copy_keys(input: Json) -> Parsed<Change> {
+    let args: CopyArgs = read(input)?;
+    let subject = keys_subject(&args.subject);
+    let span = key_span(&subject, &args.lanes, args.from, args.to)?;
+    Ok(Change::CopyKeys(KeysCopy {
+        subject,
+        onto: args.onto.as_deref().map(keys_subject),
+        span,
+        at: args.at,
+    }))
+}
+
+fn key_span(
+    subject: &KeysSubject,
+    lanes: &[Json],
+    from: Option<u32>,
+    to: Option<u32>,
+) -> Parsed<KeySpan> {
+    if let (Some(from), Some(to)) = (from, to)
+        && from > to
+    {
+        return Err(ArgumentError::EmptyRange { from, to });
     }
-    Ok(ToolRequest::Timeline {
-        frame: args.frame,
-        play: args.play,
-    })
+    let lanes = lanes
+        .iter()
+        .map(|lane| match (subject, lane) {
+            (KeysSubject::Look, lane) => look_lane(lane).map(LaneRef::Look),
+            (_, Json::String(name)) => Ok(LaneRef::Named(name.clone())),
+            (_, other) => Err(wrong_type("lane", "a name", other)),
+        })
+        .collect::<Parsed<Vec<LaneRef>>>()?;
+    Ok(KeySpan { lanes, from, to })
 }
 
 #[derive(Deserialize)]
@@ -722,102 +695,35 @@ struct RenderArgs {
     width: Option<u32>,
 }
 
-pub(crate) fn render(input: Json, most_frames: usize, widest: u32) -> Parsed<ToolRequest> {
+pub(crate) fn view(camera: &Json) -> Parsed<RenderView> {
+    match camera {
+        Json::String(named) if named == FILM => Ok(RenderView::Film),
+        Json::String(named) if named == VIEW => Ok(RenderView::View),
+        placed @ Json::Object(_) => Ok(RenderView::Placed(placement(read::<PlacementArgs>(
+            placed.clone(),
+        )?)?)),
+        other => Err(wrong_type(
+            "the camera",
+            "`film`, `view` or a placement",
+            other,
+        )),
+    }
+}
+
+pub(crate) fn render(input: Json) -> Parsed<RenderRequest> {
     let args: RenderArgs = read(input)?;
-    if args.frames.len() > most_frames {
+    if args.frames.len() > MOST_FRAMES {
         return Err(ArgumentError::TooManyFrames {
             count: args.frames.len(),
-            most: most_frames,
+            most: MOST_FRAMES,
         });
     }
-    let view = match args.camera {
-        None => RenderView::Film,
-        Some(Json::String(named)) if named == FILM => RenderView::Film,
-        Some(Json::String(named)) if named == VIEW => RenderView::View,
-        Some(placed @ Json::Object(_)) => {
-            RenderView::Placed(placement(read::<PlacementArgs>(placed)?)?)
-        }
-        Some(other) => {
-            return Err(wrong_type(
-                "the camera",
-                "`film`, `view` or a placement",
-                other,
-            ));
-        }
-    };
+    let view = args.camera.as_ref().map_or(Ok(RenderView::Film), view)?;
     let width = args.width.unwrap_or(WIDTH);
-    within(width as f32, NARROWEST as f32, widest as f32, "the width")?;
-    Ok(ToolRequest::Render(RenderRequest {
+    within(width as f32, NARROWEST as f32, WIDEST as f32, "the width")?;
+    Ok(RenderRequest {
         frames: args.frames,
         view,
         width,
-    }))
-}
-
-fn absolute(path: PathBuf) -> Parsed<PathBuf> {
-    match path.is_absolute() {
-        true => Ok(path),
-        false => Err(ArgumentError::Refused(format!(
-            "the path \"{}\" is not absolute",
-            path.display()
-        ))),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SaveSceneArgs {
-    #[serde(default)]
-    path: Option<PathBuf>,
-}
-
-pub(crate) fn save_scene(input: Json) -> Parsed<ToolRequest> {
-    let args: SaveSceneArgs = read(input)?;
-    Ok(ToolRequest::SaveScene {
-        path: args.path.map(absolute).transpose()?,
     })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OpenSceneArgs {
-    path: PathBuf,
-    #[serde(default)]
-    discard: bool,
-}
-
-pub(crate) fn open_scene(input: Json) -> Parsed<ToolRequest> {
-    let args: OpenSceneArgs = read(input)?;
-    Ok(ToolRequest::OpenScene {
-        path: absolute(args.path)?,
-        discard: args.discard,
-    })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ExportMotionArgs {
-    subject: String,
-    format: String,
-    path: PathBuf,
-    #[serde(default)]
-    meshes: bool,
-}
-
-pub(crate) fn export_motion(input: Json) -> Parsed<ToolRequest> {
-    let args: ExportMotionArgs = read(input)?;
-    let format = args.format.to_ascii_lowercase();
-    if !EXPORT_FORMATS.contains(&format.as_str()) {
-        return Err(ArgumentError::Unknown {
-            kind: "format",
-            name: args.format,
-            expected: format!("the formats are {}", EXPORT_FORMATS.join(", ")),
-        });
-    }
-    Ok(ToolRequest::ExportMotion(ExportRequest {
-        subject: args.subject,
-        format,
-        path: absolute(args.path)?,
-        meshes: args.meshes,
-    }))
 }

@@ -6,7 +6,6 @@ use animator_edit::{Change, Key};
 use animator_stage::Blowing;
 use animator_wind::{WindKey, WindSetting};
 use rikka_model::mmd::VmdCurve;
-use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
 
 use super::look::curve_of;
@@ -15,8 +14,7 @@ use crate::animator::Animator;
 use crate::animator::subject_motion::SubjectMotion;
 
 impl Animator {
-    pub(super) fn read_wind(&self, frame: Option<u32>) -> Reply {
-        let frame = self.frame_or_now(frame);
+    pub(super) fn read_wind(&self, frame: u32) -> Json {
         let motion = self.wind_motion();
         let levels = motion.levels_at(frame as f32);
         let by_setting = |value: &dyn Fn(WindSetting) -> Json| -> Map<String, Json> {
@@ -44,16 +42,15 @@ impl Animator {
                 (setting.id().to_owned(), Json::Array(keys))
             })
             .collect();
-        Reply::json(&json!({
-            "frame": frame,
+        json!({
             "values": by_setting(&|setting| round(levels.get(setting))),
             "resting": by_setting(&|setting| round(motion.levels.get(setting))),
             "keys": keys,
             "toward": rounded(levels.direction()),
-        }))
+        })
     }
 
-    pub(super) fn set_wind(&mut self, edit: &WindEdit) -> Reply {
+    pub(super) fn set_wind(&mut self, edit: &WindEdit) {
         if !edit.clear.is_empty() {
             self.clear_settings(Blowing, &edit.clear);
         }
@@ -92,6 +89,5 @@ impl Animator {
                 Change::laying(&SubjectMotion::Wind(Arc::clone(&standing)), new_keys),
             );
         }
-        self.read_wind(None)
     }
 }

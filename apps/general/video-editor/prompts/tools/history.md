@@ -2,8 +2,8 @@
 name = "History"
 
 [params]
-action = "undo or redo."
-steps = "How many steps, 1–100; 1 when omitted."
+action = "`list` the latest steps, or `undo` or `redo` some."
+steps = "How many steps, 1–100; 1 when omitted, 20 for `list`."
 +++
 
-Undoes or redoes steps of the project's history, yours and the person's alike, and answers what moved.
+Works on the person's steps and yours alike, and answers what moved.

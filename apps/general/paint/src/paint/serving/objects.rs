@@ -100,7 +100,7 @@ fn point(at: Point) -> String {
     format!("[{}, {}]", number(at.x), number(at.y))
 }
 
-fn area(rect: Rect) -> String {
+pub(super) fn area(rect: Rect) -> String {
     format!(
         "[{}, {}, {}, {}]",
         number(rect.x()),

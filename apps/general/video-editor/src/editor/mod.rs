@@ -35,7 +35,7 @@ use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
 use rikka_figure::ShapeKind;
 use video_editor_preferences::Preferences;
-use video_editor_project::{ClipId, Document, MediaId, Project};
+use video_editor_project::{ClipId, Document, MediaId, Project, Trail};
 
 use rikka_ui::ComputedImage;
 use video_editor_export::Job;
@@ -57,6 +57,7 @@ pub(crate) use files::UnsavedPrompt;
 pub(crate) use keyframing::{Keyframing, Plot};
 pub(crate) use marking::Marking;
 pub(crate) use popup::Popup;
+pub(crate) use serving::Answer;
 use session::Session;
 use sheet::Sheet;
 pub(crate) use styling::Adjustable;
@@ -136,6 +137,7 @@ pub(crate) struct VideoEditor {
     seat: Option<ToolRegistration>,
     #[untracked]
     export_waiters: Vec<serving::Answer>,
+    seen: Option<Trail>,
 }
 
 impl VideoEditor {
@@ -181,6 +183,7 @@ impl VideoEditor {
             dollying: None,
             seat: None,
             export_waiters: Vec::new(),
+            seen: None,
         }
     }
 

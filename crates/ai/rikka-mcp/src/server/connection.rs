@@ -1,8 +1,9 @@
 use rikka_sync::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use rikka_tool::{Advance, Progress};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::io::AsyncRead;
@@ -11,14 +12,15 @@ use tokio::task::AbortHandle;
 
 use crate::protocol::{
     CacheScope, CallToolParams, Capability, DiscoverResult, ErrorObject, InitializeParams,
-    InitializeResult, ListenParams, Message, NotificationFilter, RequestId, Revision,
-    ServerCapabilities, meta, method,
+    InitializeResult, ListenParams, Message, NotificationFilter, ProgressParams, RequestId,
+    Revision, ServerCapabilities, meta, method,
 };
 use crate::server::Tools;
 use crate::stream::{MessageReader, Outbox, Received};
 
 const LASTING: Duration = Duration::from_secs(60 * 60);
 const RUNNING_AT_MOST: usize = 64;
+const PROGRESS_SPACING: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Era {
@@ -187,16 +189,45 @@ impl Connection {
         self.answer(id, era, result, Some(fresh));
     }
 
+    fn following(self: &Arc<Self>, id: &RequestId, params: Option<&Value>) -> Progress {
+        let Some(token) = meta::progress_token(params) else {
+            return Progress::unfollowed();
+        };
+        let connection = Arc::downgrade(self);
+        let id = id.clone();
+        let reported: Mutex<Option<(Instant, f64)>> = Mutex::default();
+        Progress::new(move |advance: Advance| {
+            let Some(connection) = connection.upgrade() else {
+                return;
+            };
+            let mut reported = reported.lock();
+            let due = reported
+                .is_none_or(|(at, done)| advance.done > done && at.elapsed() >= PROGRESS_SPACING);
+            if !due || !connection.state.lock().running.contains_key(&id) {
+                return;
+            }
+            *reported = Some((Instant::now(), advance.done));
+            connection.outbox.post(&Message::notification(
+                method::PROGRESS,
+                Some(json!(ProgressParams {
+                    progress_token: token.clone(),
+                    progress: advance.done,
+                    total: advance.total,
+                    message: advance.message,
+                })),
+            ));
+        })
+    }
+
     fn call(self: &Arc<Self>, id: RequestId, era: Era, params: Option<Value>) {
+        let progress = self.following(&id, params.as_ref());
         let params = match params.map(serde_json::from_value::<CallToolParams>) {
             Some(Ok(params)) => params,
             Some(Err(error)) => return self.refuse(id, ErrorObject::invalid_params(error)),
             None => return self.refuse(id, ErrorObject::invalid_params("tools/call needs a name")),
         };
-        let started = match self
-            .tools
-            .call(&params.name, params.arguments.unwrap_or_default())
-        {
+        let arguments = params.arguments.unwrap_or_default();
+        let started = match self.tools.call(&params.name, arguments, progress) {
             Ok(started) => started,
             Err(error) => return self.refuse(id, error),
         };

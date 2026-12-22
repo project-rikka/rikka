@@ -42,7 +42,7 @@ impl fmt::Display for Description<'_> {
         if let Some(active_layer) = tab.active_layer() {
             writeln!(
                 f,
-                "Chosen layer (the default for Adjust and Draw): {} \"{}\"",
+                "Chosen layer: {} \"{}\"",
                 active_layer.id.index(),
                 shown_name(active_layer)
             )?;

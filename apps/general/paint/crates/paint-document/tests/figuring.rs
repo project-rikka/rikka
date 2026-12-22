@@ -80,3 +80,42 @@ fn save_rasterizes_shapes() {
     assert!(reopened.layers()[0].figures.is_empty());
     assert_eq!(document.layers()[0].figures.len(), 1);
 }
+
+#[test]
+fn objects_ride_along_when_their_layer_transforms() {
+    let mut document = white("riding.png", 20, 20);
+    let below = bottom(&document);
+    let layer = edit(
+        &mut document,
+        Edit::NewLayer {
+            above: below,
+            name: "shapes".to_owned(),
+        },
+    )
+    .layer
+    .expect("a layer");
+    let square = block(&document, (2.0, 2.0, 4.0, 4.0), RED);
+    add(&mut document, layer, vec![square]);
+    edit(
+        &mut document,
+        Edit::Develop {
+            layer,
+            recipe: Recipe::new().then(rikka_image_edit::Reposition::new([
+                [2.0, 0.0, 1.0],
+                [0.0, 2.0, 3.0],
+                [0.0, 0.0, 1.0],
+            ])),
+        },
+    );
+    let layers = document.layers();
+    let figure = &layers[0].figures[0];
+    let bounds = figure.form.bounds();
+    assert_eq!(
+        (bounds.x(), bounds.y(), bounds.width(), bounds.height()),
+        (5.0, 7.0, 8.0, 8.0)
+    );
+    assert_eq!(
+        document.layer_extent(layer).expect("an extent"),
+        Some(paint_document::Area::new(5, 7, 8, 8))
+    );
+}

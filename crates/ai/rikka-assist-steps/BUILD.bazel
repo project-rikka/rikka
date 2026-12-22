@@ -1,0 +1,23 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-assist-steps",
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/ai/rikka-prompt",
+        "//crates/ai/rikka-tool",
+        "//crates/foundation/rikka-types",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-assist-steps",
+        "@crates//:serde_json",
+    ],
+)

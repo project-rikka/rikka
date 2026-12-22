@@ -91,7 +91,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &AnimateStep) -> Parsed<()>
             property: name,
             keys,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let (property, unit) = property(working.clip(id), name)?;
             let clock = working.clock();
             let mut frames = Vec::with_capacity(keys.len());
@@ -142,7 +142,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &AnimateStep) -> Parsed<()>
             property: name,
             at,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let (property, _) = property(working.clip(id), name)?;
             let change = match at {
                 Some(at) => KeyChange::Remove {
@@ -163,7 +163,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &AnimateStep) -> Parsed<()>
             ease,
             reverse,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let mut changes = Vec::new();
             match on {
                 Some(true) => changes.push(TweenChange::On),
@@ -202,7 +202,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &AnimateStep) -> Parsed<()>
             direction,
             letters,
         } => {
-            let id = working.id(*clip)?;
+            let id = working.id(clip)?;
             let clip_ref = working.clip(id);
             let is_text = clip_ref
                 .art_at(clip_ref.start())

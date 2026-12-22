@@ -1,3 +1,4 @@
+use rikka_image_edit::{Operation, Recipe};
 use rikka_psd::BlendMode;
 
 use crate::edit::{Edit, FigureEdit, Placement};
@@ -15,9 +16,9 @@ struct Spot<'a> {
 impl Edit {
     pub fn check(&self, layers: &[Layer]) -> Result<()> {
         match self {
-            Edit::NewLayer { above: layer, .. } | Edit::DuplicateLayer { layer, .. } => {
-                spot(layers, *layer).map(|_| ())
-            }
+            Edit::NewLayer { above: layer, .. }
+            | Edit::PlaceImage { above: layer, .. }
+            | Edit::DuplicateLayer { layer, .. } => spot(layers, *layer).map(|_| ()),
             Edit::RenameLayer { layer, .. } | Edit::SetOpacity { layer, .. } => {
                 unlocked(layers, *layer).map(|_| ())
             }
@@ -40,6 +41,10 @@ impl Edit {
                 Some(bottom) if bottom.background => Ok(()),
                 _ => Err(Error::NoBackground),
             },
+            Edit::Develop { layer, recipe } if moves(recipe) => {
+                paintable(layers, *layer)?;
+                unlocked(layers, *layer).map(|_| ())
+            }
             Edit::Bucket { layer, flood, .. } => {
                 paintable(layers, *layer)?;
                 sampleable(layers, flood)
@@ -54,6 +59,13 @@ impl Edit {
             _ => Ok(()),
         }
     }
+}
+
+fn moves(recipe: &Recipe) -> bool {
+    recipe
+        .steps()
+        .iter()
+        .any(|step| matches!(step.operation(), Operation::Reposition(_)))
 }
 
 fn unlocked(layers: &[Layer], id: LayerId) -> Result<&Layer> {

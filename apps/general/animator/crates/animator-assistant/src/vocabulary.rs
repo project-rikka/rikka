@@ -1,9 +1,9 @@
 use std::fmt;
 
-use animator_body::{Dof, EYES, Expression, HandPreset, HumanBone, Side, muscles, muscles_of};
+use animator_body::{Dof, EYES, HumanBone, Side, muscles, muscles_of};
 use animator_cloth::{Knob, PhysicsMode, preset_id};
 use animator_edit::{CurvePreset, EasingPreset};
-use animator_motion::{Part, Tag};
+use animator_motion::Part;
 use animator_sound::{FadeShape, SoundSetting};
 use animator_wind::WindSetting;
 use rikka_keyframe::{Ease, Family};
@@ -32,6 +32,10 @@ pub fn side_name(side: Side) -> &'static str {
         Side::Left => "left",
         Side::Right => "right",
     }
+}
+
+pub(crate) fn side_named(name: &str) -> Option<Side> {
+    Side::BOTH.into_iter().find(|side| side_name(*side) == name)
 }
 
 #[must_use]
@@ -107,20 +111,8 @@ pub(crate) fn curves() -> String {
     listed(names.iter().map(String::as_str))
 }
 
-pub(crate) fn tags() -> String {
-    listed(Tag::ALL.iter().map(|tag| tag.name()))
-}
-
 pub(crate) fn parts() -> String {
     listed(Part::ALL.iter().map(|part| part.name()))
-}
-
-pub(crate) fn hands() -> String {
-    listed(HandPreset::ALL.iter().map(|hand| hand.name()))
-}
-
-pub(crate) fn expressions() -> String {
-    listed(Expression::ALL.iter().map(|expression| expression.name()))
 }
 
 pub(crate) fn presets() -> String {

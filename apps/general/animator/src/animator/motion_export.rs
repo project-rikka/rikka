@@ -377,7 +377,8 @@ impl Animator {
                 .map(|piece| Job::Model(Box::new(piece), format)),
         };
         let Some(job) = job else {
-            done(self, Err(ServeError::NothingToExport));
+            let subject = self.target_label(target).to_string();
+            done(self, Err(ServeError::NothingToExport { subject }));
             return;
         };
         spawn_blocking(

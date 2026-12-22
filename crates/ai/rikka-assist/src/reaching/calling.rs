@@ -1,6 +1,6 @@
 use rikka_mcp::protocol::Tool;
 use rikka_mcp::{Client, Failure};
-use rikka_tool::{Function, Reply, ToolKit};
+use rikka_tool::{Answer, Function, Handler, Progress, Reply, ToolKit};
 use serde_json::Value;
 
 use super::Described;
@@ -28,19 +28,43 @@ fn function(title: &str, tool: &Tool, client: &Client) -> Option<Function> {
             })
             .ok()?;
 
-    let client = client.clone();
-    let name = tool.name.clone();
-    let title = title.to_owned();
-    Some(Function::new(declared, move |input: Value| {
-        let client = client.clone();
-        let name = name.clone();
-        let title = title.clone();
-        async move { called(&client, name, &title, input).await }
-    }))
+    Some(Function::new(
+        declared,
+        Calling {
+            client: client.clone(),
+            tool: tool.name.clone(),
+            title: title.to_owned(),
+        },
+    ))
 }
 
-async fn called(client: &Client, tool: String, title: &str, input: Value) -> Result<Reply, String> {
-    match client.call_tool(tool, input).await {
+struct Calling {
+    client: Client,
+    tool: String,
+    title: String,
+}
+
+impl Handler for Calling {
+    fn call(&self, input: Value) -> Answer {
+        self.call_reporting(input, Progress::unfollowed())
+    }
+
+    fn call_reporting(&self, input: Value, progress: Progress) -> Answer {
+        let client = self.client.clone();
+        let tool = self.tool.clone();
+        let title = self.title.clone();
+        Box::pin(async move { called(&client, tool, &title, input, progress).await })
+    }
+}
+
+async fn called(
+    client: &Client,
+    tool: String,
+    title: &str,
+    input: Value,
+    progress: Progress,
+) -> Result<Reply, String> {
+    match client.call_tool_reporting(tool, input, progress).await {
         Ok(result) => result.into_reply(),
         Err(Failure::Closed) => Err(format!("{title} closed before it answered")),
         Err(failure @ Failure::NotAnObject(_)) => Err(failure.to_string()),

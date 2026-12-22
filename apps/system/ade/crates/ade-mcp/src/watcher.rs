@@ -72,7 +72,7 @@ impl Watcher {
                     self.relist(&connection, &Listing::followed(&followed))
                         .await;
                 }
-                method::PROGRESS | method::MESSAGE => {
+                method::MESSAGE => {
                     tracing::debug!(
                         "MCP server \"{}\" reports {}",
                         self.lister.label(),

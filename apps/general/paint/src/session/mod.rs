@@ -10,6 +10,7 @@ mod panel;
 mod resize;
 mod rotate;
 mod save_options;
+mod transform_layer;
 
 use std::any::Any;
 use std::path::PathBuf;
@@ -29,6 +30,7 @@ pub(crate) use last_effect::LastEffect;
 pub(crate) use modify::Modification;
 pub(crate) use panel::panel;
 pub(crate) use save_options::{SaveChoices, SaveOptions};
+pub(crate) use transform_layer::TransformLayer;
 
 pub(crate) trait Dialog: Any + std::fmt::Debug {
     fn title(&self) -> Label;
@@ -39,6 +41,10 @@ pub(crate) trait Dialog: Any + std::fmt::Debug {
 
     fn develops(&self) -> bool {
         false
+    }
+
+    fn stays_in_selection(&self) -> bool {
+        true
     }
 
     fn confirm(&self) -> Label {
@@ -169,6 +175,17 @@ impl Session {
         match self.dialog.develops() {
             true => context.develop_refusal().or_else(|| self.dialog.refusal()),
             false => self.dialog.refusal(),
+        }
+    }
+
+    pub(crate) fn confined(
+        &self,
+        recipe: Recipe,
+        context: &Context<'_>,
+    ) -> paint_document::Result<Recipe> {
+        match self.dialog.stays_in_selection() {
+            true => context.masked(&recipe),
+            false => Ok(recipe),
         }
     }
 

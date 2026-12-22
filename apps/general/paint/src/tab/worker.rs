@@ -84,7 +84,13 @@ impl From<Error> for Refusal {
     }
 }
 
-type Composer = Box<dyn FnOnce(&mut Document) -> Result<Vec<String>, Refusal> + Send>;
+#[derive(Debug, Default)]
+pub(crate) struct Composed {
+    pub(crate) notes: Vec<String>,
+    pub(crate) chosen: Option<LayerId>,
+}
+
+type Composer = Box<dyn FnOnce(&mut Document) -> Result<Composed, Refusal> + Send>;
 
 pub(crate) struct Composition {
     name: String,
@@ -94,7 +100,7 @@ pub(crate) struct Composition {
 impl Composition {
     pub(crate) fn new(
         name: String,
-        compose: impl FnOnce(&mut Document) -> Result<Vec<String>, Refusal> + Send + 'static,
+        compose: impl FnOnce(&mut Document) -> Result<Composed, Refusal> + Send + 'static,
     ) -> Composition {
         Composition {
             name,
@@ -407,12 +413,12 @@ fn serve(
     if is_closed() {
         return;
     }
+    report(Report::Chronicled(HistoryView::from_document(&document)));
     report(Report::Opened {
         facts: DocumentInfo::from_document(&document),
         layers: document.layers(),
         figure_ids: document.figure_ids(),
     });
-    report(Report::Chronicled(HistoryView::from_document(&document)));
     drawing.draw(&mut document, 0, report);
     if is_closed() {
         return;
@@ -493,7 +499,11 @@ fn serve(
                     let composite = document.composite().ok();
                     let Composition { name, compose } = composition;
                     let (refusal, notes) = match document.compose(&name, compose) {
-                        Ok((notes, change)) => {
+                        Ok((Composed { notes, chosen }, change)) => {
+                            let change = Change {
+                                layer: chosen.filter(|_| change.layers).or(change.layer),
+                                ..change
+                            };
                             if change.pixels != PixelChange::Unchanged {
                                 before = composite;
                             }

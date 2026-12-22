@@ -39,6 +39,17 @@ impl Animator {
     }
 
     pub(crate) fn add_liquid(&mut self) {
+        let id = self.cast.fresh_emitter();
+        self.pour_from(id, wording::liquid_name(id));
+    }
+
+    pub(super) fn pour_new(&mut self, name: String) -> EmitterId {
+        let id = self.cast.fresh_emitter();
+        self.pour_from(id, name);
+        id
+    }
+
+    fn pour_from(&mut self, id: EmitterId, name: String) {
         let figure = match self.subject {
             Some(Subject::Figure(id)) => self.cast.figure(id),
             _ => self.cast.figures().first(),
@@ -47,8 +58,7 @@ impl Animator {
             .stage
             .lock()
             .placing(figure.map(|figure| (figure.id, figure.model.bounds())));
-        let id = self.cast.fresh_emitter();
-        let mut emitter = Emitter::new(id, wording::liquid_name(id), Shape::Stream);
+        let mut emitter = Emitter::new(id, name, Shape::Stream);
         emitter.pour = Pour::from_start(self.transport.frame());
         emitter.launch.offset = placing.launch;
         emitter.target.offset = placing.target;

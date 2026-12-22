@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use animator_assistant::{ToolHost, ToolRequest, ToolResponse, functions};
-use rikka_tool::{Function, Reply};
+use rikka_tool::{Function, Progress, Reply};
 use serde_json::Value;
 
 #[derive(Default)]
 struct Recorder(Mutex<Option<ToolRequest>>);
 
 impl ToolHost for Recorder {
-    fn handle(&self, request: ToolRequest) -> ToolResponse {
+    fn handle(&self, request: ToolRequest, _: Progress) -> ToolResponse {
         let reply = format!("{request:?}");
         *self.0.lock().expect("the recorder is not poisoned") = Some(request);
         Box::pin(async move { Ok(Reply::new(reply)) })

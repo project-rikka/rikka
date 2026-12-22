@@ -1,189 +1,73 @@
-use rikka_assist::{Effect, KitTool};
+use rikka_assist::{Guide, KitTool, guides, kit_tools};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Tool {
     Scene,
-    Figure,
-    Pose,
+    Inspect,
     Look,
     Nodes,
-    EditGraph,
-    Materials,
-    LookKeys,
-    ResetLook,
-    Camera,
-    Keys,
-    Timeline,
+    Library,
     Render,
-    Cloth,
-    SetCloth,
-    Wind,
-    SetWind,
-    Sound,
-    SetSound,
-    SaveScene,
-    OpenScene,
-    ExportMotion,
+    Edit,
+    Timeline,
+    History,
+    Import,
+    RemoveFigure,
+    New,
+    Open,
+    Save,
+    Export,
 }
 
-pub(crate) static TOOLS: [KitTool; 22] = [
-    KitTool {
-        stem: "scene",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/scene.md"),
-        gist: &[],
-    },
-    KitTool {
-        stem: "figure",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/figure.md"),
-        gist: &["figure"],
-    },
-    KitTool {
-        stem: "pose",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/pose.md"),
-        gist: &["figure"],
-    },
-    KitTool {
-        stem: "look",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/look.md"),
-        gist: &["graph", "figure"],
-    },
-    KitTool {
-        stem: "nodes",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/nodes.md"),
-        gist: &["graph", "search"],
-    },
-    KitTool {
-        stem: "edit_graph",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/edit_graph.md"),
-        gist: &["graph", "edits[]"],
-    },
-    KitTool {
-        stem: "materials",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/materials.md"),
-        gist: &["add[].name", "assign[].figure"],
-    },
-    KitTool {
-        stem: "look_keys",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/look_keys.md"),
-        gist: &["set[].frame", "remove[]"],
-    },
-    KitTool {
-        stem: "reset_look",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/reset_look.md"),
-        gist: &["world", "composite"],
-    },
-    KitTool {
-        stem: "camera",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/camera.md"),
-        gist: &["keys[].frame"],
-    },
-    KitTool {
-        stem: "keys",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/keys.md"),
-        gist: &["action", "subject"],
-    },
-    KitTool {
-        stem: "timeline",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/timeline.md"),
-        gist: &["frame"],
-    },
-    KitTool {
-        stem: "render",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/render.md"),
-        gist: &["frames[]"],
-    },
-    KitTool {
-        stem: "cloth",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/cloth.md"),
-        gist: &["figure"],
-    },
-    KitTool {
-        stem: "set_cloth",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/set_cloth.md"),
-        gist: &["figure", "pieces[].piece"],
-    },
-    KitTool {
-        stem: "wind",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/wind.md"),
-        gist: &[],
-    },
-    KitTool {
-        stem: "set_wind",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/set_wind.md"),
-        gist: &["keys[].frame"],
-    },
-    KitTool {
-        stem: "sound",
-        effect: Effect::ReadOnly,
-        document: include_str!("../../../prompts/tools/sound.md"),
-        gist: &[],
-    },
-    KitTool {
-        stem: "set_sound",
-        effect: Effect::Additive,
-        document: include_str!("../../../prompts/tools/set_sound.md"),
-        gist: &["edits[].op"],
-    },
-    KitTool {
-        stem: "save_scene",
-        effect: Effect::Destructive,
-        document: include_str!("../../../prompts/tools/save_scene.md"),
-        gist: &["path"],
-    },
-    KitTool {
-        stem: "open_scene",
-        effect: Effect::Destructive,
-        document: include_str!("../../../prompts/tools/open_scene.md"),
-        gist: &["path"],
-    },
-    KitTool {
-        stem: "export_motion",
-        effect: Effect::Destructive,
-        document: include_str!("../../../prompts/tools/export_motion.md"),
-        gist: &["subject", "format"],
-    },
-];
+pub(crate) static TOOLS: [KitTool; 15] = kit_tools! {
+    "../../../prompts";
+    "scene": ReadOnly [];
+    "inspect": ReadOnly ["subject", "aspects[]"];
+    "look": ReadOnly ["graph", "figure"];
+    "nodes": ReadOnly ["graph", "search"];
+    "library": ReadOnly ["shelf", "search"];
+    "render": ReadOnly ["frames[]"];
+    "edit": Additive ["name"];
+    "timeline": Additive ["frame", "subject"];
+    "history": Additive ["action"];
+    "import": Additive ["files[].path"];
+    "remove_figure": Destructive ["figure"];
+    "new": Destructive [];
+    "open": Destructive ["path"];
+    "save": Destructive ["path"];
+    "export": Destructive ["target", "path"];
+};
+
+pub(crate) static GUIDES: [Guide; 6] = guides! {
+    "../../../prompts";
+    "posing": "keying poses, joints with their limits, timing";
+    "camera": "shots, keys, follows, cuts and camera items";
+    "look": "light, sky, materials and post effects as node graphs";
+    "cloth": "cloth, hair, physics, wind and outfits";
+    "sound": "tracks, clips, fades and spatial sound";
+    "items": "stages, accessories, screens and liquids";
+};
 
 impl Tool {
-    pub(crate) const ALL: [Self; 22] = [
-        Self::Scene,
-        Self::Figure,
-        Self::Pose,
-        Self::Look,
-        Self::Nodes,
-        Self::EditGraph,
-        Self::Materials,
-        Self::LookKeys,
-        Self::ResetLook,
-        Self::Camera,
-        Self::Keys,
-        Self::Timeline,
-        Self::Render,
-        Self::Cloth,
-        Self::SetCloth,
-        Self::Wind,
-        Self::SetWind,
-        Self::Sound,
-        Self::SetSound,
-        Self::SaveScene,
-        Self::OpenScene,
-        Self::ExportMotion,
+    pub(crate) const ALL: [Tool; 15] = [
+        Tool::Scene,
+        Tool::Inspect,
+        Tool::Look,
+        Tool::Nodes,
+        Tool::Library,
+        Tool::Render,
+        Tool::Edit,
+        Tool::Timeline,
+        Tool::History,
+        Tool::Import,
+        Tool::RemoveFigure,
+        Tool::New,
+        Tool::Open,
+        Tool::Save,
+        Tool::Export,
     ];
+
+    pub(crate) fn stem(self) -> &'static str {
+        TOOLS[self as usize].stem
+    }
 }

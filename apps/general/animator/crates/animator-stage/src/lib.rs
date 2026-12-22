@@ -127,6 +127,13 @@ pub(crate) struct Input {
     picks: Vec<Pick>,
 }
 
+/// The pose and values the person changed on the stage but has not keyed yet.
+#[derive(Clone, Debug)]
+pub struct Unregistered {
+    pending: Option<Pending>,
+    drafts: Drafts,
+}
+
 pub(crate) struct Published {
     outputs: Outputs,
     errors: Vec<StageError>,
@@ -418,6 +425,19 @@ impl Stage {
         if self.scene.pending.is_some() {
             self.change().pending = None;
         }
+    }
+
+    pub fn unregistered(&self) -> Unregistered {
+        Unregistered {
+            pending: self.scene.pending.clone(),
+            drafts: self.scene.drafts.clone(),
+        }
+    }
+
+    pub fn restore_unregistered(&mut self, unregistered: Unregistered) {
+        let scene = self.change();
+        scene.pending = unregistered.pending;
+        scene.drafts = unregistered.drafts;
     }
 
     pub fn drafts(&self) -> &Drafts {

@@ -3,16 +3,16 @@ use std::fmt::Display;
 use std::future::Future;
 use std::sync::Arc;
 
-use rikka_tool::{Function, Reply, Tool, Value};
+use rikka_tool::{Answer, Function, Handler, Progress, Reply, Tool, Value};
 
 /// Wraps a declared tool as a [`Function`]: `reading` parses the call's input into
-/// a request, then `handle` runs it on `host`. A parse failure answers the call
-/// without reaching the host.
+/// a request, then `handle` runs it on `host`, telling how far it has come. A
+/// parse failure answers the call without reaching the host.
 pub fn function<H, I, R, E, Fut>(
     tool: Tool,
     reading: impl Fn(Value) -> Result<I, E> + Send + Sync + 'static,
     host: Arc<H>,
-    handle: fn(&H, I) -> Fut,
+    handle: fn(&H, I, Progress) -> Fut,
 ) -> Function
 where
     H: ?Sized + Send + Sync + 'static,
@@ -21,11 +21,47 @@ where
     E: Display + Send + 'static,
     Fut: Future<Output = Result<R, E>> + Send + 'static,
 {
-    Function::new(tool, move |input: Value| {
-        let request = reading(input);
-        let host = Arc::clone(&host);
-        async move { handle(&host, request?).await }
-    })
+    Function::new(
+        tool,
+        Hosted {
+            reading,
+            host,
+            handle,
+        },
+    )
+}
+
+struct Hosted<H: ?Sized, G, I, Fut> {
+    reading: G,
+    host: Arc<H>,
+    handle: fn(&H, I, Progress) -> Fut,
+}
+
+impl<H, G, I, R, E, Fut> Handler for Hosted<H, G, I, Fut>
+where
+    H: ?Sized + Send + Sync + 'static,
+    G: Fn(Value) -> Result<I, E> + Send + Sync + 'static,
+    I: Send + 'static,
+    R: Into<Reply> + Send + 'static,
+    E: Display + Send + 'static,
+    Fut: Future<Output = Result<R, E>> + Send + 'static,
+{
+    fn call(&self, input: Value) -> Answer {
+        self.call_reporting(input, Progress::unfollowed())
+    }
+
+    fn call_reporting(&self, input: Value, progress: Progress) -> Answer {
+        let request = (self.reading)(input);
+        let host = Arc::clone(&self.host);
+        let handle = self.handle;
+        Box::pin(async move {
+            let request = request.map_err(|error| error.to_string())?;
+            handle(&host, request, progress)
+                .await
+                .map(Into::into)
+                .map_err(|error| error.to_string())
+        })
+    }
 }
 
 /// Finds the tool of `tools` whose `stem` is `name`, or says which tools `app` has.

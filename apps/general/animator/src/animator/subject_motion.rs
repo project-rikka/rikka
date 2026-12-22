@@ -123,6 +123,10 @@ impl SubjectMotion {
 }
 
 impl Keyed for SubjectMotion {
+    fn every_key(&self) -> Vec<Key> {
+        each_motion!(self, motion => motion.every_key())
+    }
+
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         each_motion!(self, motion => motion.gather_keys(ids))
     }

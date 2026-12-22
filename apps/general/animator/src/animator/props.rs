@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use animator_cast::{LoadedProp, Prop, PropId, PropRole, Subject};
+use animator_cast::{Prop, PropId, PropRole, Subject};
 use animator_document::PropRecord;
 use animator_edit::{Change, Key, KeyId, KeyKind};
 use animator_inspector::PropEditing;
@@ -102,26 +102,27 @@ impl Animator {
     }
 
     pub(crate) fn add_camera(&mut self) {
-        let view = self.stage.lock().view_placement();
-        let fov = PropSetting::Fov.range();
         let mut camera = Prop::camera(self.cast.unique_item_name(&wording::camera_name()));
-        camera.motion.levels = PropLevels {
-            fov: view.fov().to_degrees().clamp(*fov.start(), *fov.end()),
-            ..PropLevels::default()
-        }
-        .placed_at(view.placement());
+        camera.motion.levels = self.viewing_levels();
         self.arrive_item(camera);
     }
 
+    pub(super) fn viewing_levels(&self) -> PropLevels {
+        let view = self.stage.lock().view_placement();
+        let fov = PropSetting::Fov.range();
+        PropLevels {
+            fov: view.fov().to_degrees().clamp(*fov.start(), *fov.end()),
+            ..PropLevels::default()
+        }
+        .placed_at(view.placement())
+    }
+
     pub(crate) fn add_board(&mut self) {
-        let uploads = self.stage.lock().uploads();
-        let LoadedProp { prop, prepared } = Prop::builtin(
-            self.cast.unique_item_name(&wording::board_name()),
+        self.arrive_builtin(
             BuiltinModel::Board(Board::default()),
-            uploads.as_ref(),
+            &wording::board_name(),
+            PropLevels::default(),
         );
-        self.stage.lock().supply_prop(prop.id, prepared);
-        self.arrive_item(prop);
     }
 
     pub(super) fn arrive_item(&mut self, prop: Prop) {
@@ -139,6 +140,7 @@ impl Animator {
         self.loading.queue.push_back(Batch {
             arriving,
             placement,
+            asked: None,
         });
         self.next_load();
     }
@@ -248,8 +250,25 @@ impl Animator {
         });
     }
 
-    fn lay_anchor(&mut self, role: PropRole, anchor: Option<Holder>) {
-        let frame = self.transport.frame();
+    pub(super) fn anchor_prop(
+        &mut self,
+        role: PropRole,
+        anchor: Option<Holder>,
+        frame: Option<u32>,
+    ) {
+        let Some(prop) = self.prop_of(role) else {
+            return;
+        };
+        match frame {
+            None if prop.motion.anchors().is_empty() => {
+                self.update::<Prop>(role.subject(), |prop| prop.motion.anchor = anchor);
+            }
+            frame => self.lay_anchor(role, anchor, frame),
+        }
+    }
+
+    fn lay_anchor(&mut self, role: PropRole, anchor: Option<Holder>, frame: Option<u32>) {
+        let frame = frame.unwrap_or_else(|| self.transport.frame());
         self.lay(
             role.subject(),
             vec![Key::Anchor(AnchorKey { frame, anchor })],
@@ -328,6 +347,16 @@ impl Animator {
         self.sync_item_naming();
     }
 
+    pub(super) fn rename_prop(&mut self, role: PropRole, name: &str) {
+        let Some(prop) = self.prop_of(role) else {
+            return;
+        };
+        self.in_undo_group(|animator| {
+            animator.update::<Prop>(role.subject(), |prop| name.clone_into(&mut prop.name));
+            animator.rename_references(&prop.name, name);
+        });
+    }
+
     fn rename_references(&mut self, from: &str, to: &str) {
         let holding: Vec<Subject> = self
             .cast
@@ -383,12 +412,8 @@ impl PropEditing for Animator {
             self.forget_item_naming();
             return;
         }
-        let from = prop.name.clone();
         self.history.seal();
-        self.in_undo_group(|animator| {
-            animator.update::<Prop>(role.subject(), |prop| prop.name.clone_from(&name));
-            animator.rename_references(&from, &name);
-        });
+        self.rename_prop(role, &name);
     }
 
     fn prop_value(&self, role: PropRole, prop: &Prop, setting: PropSetting) -> f32 {
@@ -408,19 +433,13 @@ impl PropEditing for Animator {
     }
 
     fn attach_prop(&mut self, role: PropRole, anchor: Option<Holder>) {
-        let Some(prop) = self.prop_of(role) else {
-            return;
-        };
         if let (PropRole::Item(id), Some(holder)) = (role, &anchor)
             && let Err(refusal) = self.cast.admits(id, holder)
         {
             self.notice = Some(wording::holder_refused(&refusal));
             return;
         }
-        match prop.motion.anchors().is_empty() {
-            true => self.update::<Prop>(role.subject(), |prop| prop.motion.anchor = anchor),
-            false => self.lay_anchor(role, anchor),
-        }
+        self.anchor_prop(role, anchor, None);
     }
 
     fn key_anchor(&mut self, role: PropRole) {
@@ -429,7 +448,7 @@ impl PropEditing for Animator {
         };
         let frame = self.transport.frame();
         let anchor = prop.motion.anchor_at(frame as f32).cloned();
-        self.lay_anchor(role, anchor);
+        self.lay_anchor(role, anchor, None);
     }
 
     fn clear_anchor(&mut self, role: PropRole) {

@@ -1,3 +1,5 @@
+use rikka_types::Point;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Area {
     pub left: u32,
@@ -32,6 +34,14 @@ impl Area {
     #[must_use]
     pub fn right(self) -> u32 {
         self.left + self.width
+    }
+
+    #[must_use]
+    pub fn center(self) -> Point {
+        Point::new(
+            self.left as f32 + self.width as f32 / 2.0,
+            self.top as f32 + self.height as f32 / 2.0,
+        )
     }
 
     #[must_use]

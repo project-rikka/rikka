@@ -69,12 +69,12 @@ pub(super) fn apply(working: &mut Working<'_>, step: &SoundStep) -> Parsed<()> {
         }
         SoundStep::Normalize { clips, lufs } => {
             for clip in clips {
-                let id = working.id(*clip)?;
+                let id = working.id(clip)?;
                 if !working.project.has_sound(working.clip(id)) {
                     return Err(format!("c{} carries no sound", id.number()));
                 }
                 unkeyed(working, id, MixField::Volume)?;
-                let Some(measured) = working.provided.loudness.get(clip).copied().flatten() else {
+                let Some(measured) = working.loudness(clip)? else {
                     working.note(format!("c{} is silent; its level stays", id.number()));
                     continue;
                 };
@@ -114,7 +114,7 @@ pub(super) fn apply(working: &mut Working<'_>, step: &SoundStep) -> Parsed<()> {
             let spoken = spoken(working, under)?;
             let factor = 10f32.powf(by / 20.0);
             for clip in clips {
-                let id = working.id(*clip)?;
+                let id = working.id(clip)?;
                 if !working.project.has_sound(working.clip(id)) {
                     return Err(format!("c{} carries no sound", id.number()));
                 }
@@ -165,7 +165,7 @@ fn treatment(working: &Working<'_>, id: ClipId) -> Parsed<Treatment> {
 fn unkeyed(working: &Working<'_>, id: ClipId, field: MixField) -> Parsed<()> {
     match working.clip(id).is_keyed(&Property::Mix(field)) {
         true => Err(format!(
-            "the {} of c{} is keyed; change its keys with Animate or remove them first",
+            "the {} of c{} is keyed; change its keys, or remove them with `animate.unkey`, first",
             match field {
                 MixField::Volume => "volume",
                 MixField::Pan => "pan",

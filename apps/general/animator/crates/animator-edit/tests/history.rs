@@ -1,4 +1,4 @@
-use animator_edit::{Change, History, Key};
+use animator_edit::{Change, History, Key, Since};
 use animator_motion::{MorphKey, Take};
 use rikka_mmd::VmdCurve;
 
@@ -83,4 +83,43 @@ fn position_returns_with_undo_and_moves_with_every_change() {
     history.clear();
     assert!(!history.can_undo());
     assert_ne!(history.position(), forgotten);
+}
+
+#[test]
+fn a_rollback_leaves_no_trace_and_keeps_what_was_undone() {
+    let mut history = History::default();
+    history.record(1, change(0));
+    history.record(2, change(1));
+    history.undo();
+    let standing = history.position();
+    let savepoint = history.savepoint();
+    history.record_in(Some(9), 3, change(2));
+    history.record_in(Some(9), 4, change(3));
+    assert!(!history.can_redo());
+    assert_eq!(subjects(Some(history.rollback(savepoint))), [3, 4]);
+    assert_eq!(history.position(), standing);
+    assert_eq!(subjects(history.redo()), [2]);
+}
+
+#[test]
+fn since_tells_the_steps_recorded_after_a_position() {
+    let mut history = History::default();
+    history.record(1, change(0));
+    let seen = history.position();
+    assert!(history.since(seen).is_none());
+    history.record_in(Some(3), 2, change(1));
+    history.name(3, "Wave");
+    history.record(1, change(2));
+    match history.since(seen) {
+        Some(Since::Made(steps)) => {
+            let names: Vec<Option<&str>> = steps.iter().map(|step| step.name).collect();
+            assert_eq!(names, [Some("Wave"), None]);
+        }
+        Some(Since::Moved) | None => panic!("two steps were made"),
+    }
+    for _ in 0..3 {
+        history.undo();
+    }
+    assert!(matches!(history.since(seen), Some(Since::Moved)));
+    assert_eq!(history.future().count(), 3);
 }

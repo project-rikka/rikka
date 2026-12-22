@@ -9,11 +9,10 @@ mod objects;
 mod pixels;
 mod view;
 
-use paint_assistant::{Order, Request};
+use paint_assistant::{Order, Request, ViewOrder};
 use paint_document::{Action, Region, Span};
 use rikka_app::prelude::*;
 use rikka_tool::Reply;
-use tokio::sync::oneshot;
 
 use super::Paint;
 use crate::assistant;
@@ -21,7 +20,7 @@ use crate::tab::{Phase, Tab, TabEvent};
 use layers::LayerTree;
 
 pub(crate) type ServeResult = Result<Reply, String>;
-pub(crate) type Answer = oneshot::Sender<ServeResult>;
+pub(crate) type Answer = rikka_assist::Answer<String>;
 
 pub(crate) struct Waiting {
     tab: u64,
@@ -34,6 +33,7 @@ enum PendingReply {
         generation: u64,
         name: String,
         lists: bool,
+        view: Option<ViewOrder>,
     },
     Travel {
         generation: u64,
@@ -43,7 +43,7 @@ enum PendingReply {
 }
 
 fn reply(answer: Answer, result: ServeResult) {
-    let _ = answer.send(result);
+    answer.send(result);
 }
 
 impl Paint {
@@ -84,18 +84,27 @@ impl Paint {
         if let Request::New(made) = request {
             return self.create_for(made, answer);
         }
+        if let Request::Fonts(search) = request {
+            return reply(
+                answer,
+                rikka_assist_fonts::listed(search.as_deref()).map(Reply::new),
+            );
+        }
         let index = match self.tab_called(document.as_deref()) {
             Ok(index) => index,
             Err(refusal) => return reply(answer, Err(refusal)),
         };
+        let answer = answer.telling(self.news(index));
+        self.note_seen(self.tabs[index].id());
         match request {
             Request::Document => reply(answer, self.describe(index)),
             Request::View(viewing) => self.view(index, viewing, answer),
             Request::Measure(measuring) => self.measure(index, measuring, answer),
             Request::History(travel) => self.travel(index, travel, answer),
             Request::Save(saving) => self.save_for(index, saving, answer),
-            Request::Change { name, change } => self.change(index, name, change, answer),
-            Request::Open(_) | Request::New(_) => {}
+            Request::Edit(edit) => self.change(index, edit, answer),
+            Request::Close { discard } => reply(answer, self.close_for(index, discard)),
+            Request::Open(_) | Request::New(_) | Request::Fonts(_) => {}
         }
     }
 
@@ -118,11 +127,20 @@ impl Paint {
                 })
                 .into_iter()
                 .for_each(|(on, answer)| {
-                    let result = match refusal {
-                        Some(refusal) => Err(format!("Nothing was changed: {refusal}")),
+                    self.note_seen(tab);
+                    let landed = match refusal {
+                        Some(refusal) => Err(format!("Nothing was changed.\n{refusal}")),
                         None => self.landed(tab, &on, notes),
                     };
-                    reply(answer, result);
+                    match (landed, on) {
+                        (
+                            Ok(landed),
+                            PendingReply::Change {
+                                view: Some(view), ..
+                            },
+                        ) => self.view_landed(tab, &view, &landed, answer),
+                        (landed, _) => reply(answer, landed),
+                    }
                 });
             }
             TabEvent::Saved { path, .. } => {
@@ -158,6 +176,7 @@ impl Paint {
                 );
             }
             TabEvent::Opened(_) => {
+                self.note_seen(tab);
                 if let Some(index) = self.tabs.iter().position(|candidate| candidate.id() == tab) {
                     let described = self.describe(index);
                     self.answer_all(tab, |on| matches!(on, PendingReply::Open), described);
@@ -217,6 +236,8 @@ impl Paint {
             .into_iter()
             .partition(|waiting| self.tabs.iter().any(|tab| tab.id() == waiting.tab));
         self.waiting = pending;
+        self.seen
+            .retain(|seen, _| self.tabs.iter().any(|tab| tab.id() == *seen));
         for waiting in orphaned {
             reply(
                 waiting.answer,

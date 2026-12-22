@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
-use animator_assistant::{CameraKey, Placement};
+use animator_assistant::{BoneRef, CameraKey, Placement};
 use animator_cast::{Orbit, Shot, Subject};
 use animator_edit::{Change, Key};
+use animator_motion::{Cut, CutKey, FollowKey};
 use rikka_model::mmd::{VmdCameraInterpolation, VmdCurve};
-use rikka_tool::Reply;
-use serde_json::json;
+use serde_json::{Value as Json, json};
+
+use super::{Outcome, round, rounded};
 
 use crate::animator::Animator;
 use crate::animator::subject_motion::SubjectMotion;
@@ -24,6 +26,18 @@ pub(crate) fn shot_of(placement: &Placement) -> Shot {
     )
 }
 
+pub(super) fn shot_json(shot: &Shot) -> Json {
+    let orbit = shot.orbit();
+    json!({
+        "target": rounded(shot.target()),
+        "yaw": round(orbit.yaw),
+        "elevation": round(orbit.elevation),
+        "distance": round(orbit.distance),
+        "roll": round(orbit.roll),
+        "fov": round(orbit.fov),
+    })
+}
+
 fn camera_interpolation(curve: VmdCurve) -> VmdCameraInterpolation {
     VmdCameraInterpolation {
         x: curve,
@@ -36,7 +50,7 @@ fn camera_interpolation(curve: VmdCurve) -> VmdCameraInterpolation {
 }
 
 impl Animator {
-    pub(super) fn key_camera(&mut self, keys: &[CameraKey]) -> Reply {
+    pub(super) fn key_camera(&mut self, keys: &[CameraKey]) -> Outcome {
         let subject_motion = self.camera_motion().map_or_else(
             || SubjectMotion::Camera(Arc::default()),
             SubjectMotion::Camera,
@@ -55,16 +69,43 @@ impl Animator {
                 Key::Camera(shot_of(&key.placement).keyed(key.frame, interpolation))
             })
             .collect();
-        let count = new_keys.len();
         self.commit(Subject::Camera, Change::laying(&subject_motion, new_keys));
-        let frames: Vec<u32> = self
-            .camera_motion()
-            .map(|film| film.keys().iter().map(|key| key.frame).collect())
-            .unwrap_or_default();
-        Reply::json(&json!({
-            "keyed": count,
-            "cameraKeys": frames,
-            "filming": self.subject == Some(Subject::Camera),
-        }))
+        Ok(Json::Null)
+    }
+
+    pub(super) fn key_follow(&mut self, bone: Option<&BoneRef>, frame: Option<u32>) -> Outcome {
+        let anchor = bone
+            .map(|bone| self.bone_called(bone).map(|(_, anchor)| anchor))
+            .transpose()?;
+        let frame = self.frame_or_now(frame);
+        self.lay(
+            Subject::Camera,
+            vec![Key::Follow(FollowKey { frame, anchor })],
+        );
+        Ok(Json::Null)
+    }
+
+    pub(super) fn key_cut_to(&mut self, camera: Option<String>, frame: Option<u32>) -> Outcome {
+        let cut = match camera {
+            Some(camera) => {
+                self.camera_item(&camera)?;
+                Cut::Item(camera)
+            }
+            None => Cut::Scene,
+        };
+        let frame = self.frame_or_now(frame);
+        self.lay(Subject::Camera, vec![Key::Cut(CutKey { frame, cut })]);
+        Ok(Json::Null)
+    }
+
+    pub(super) fn read_camera(&self, frame: u32) -> Json {
+        let film = self.camera_motion().unwrap_or_default();
+        let shot = film
+            .pose_at(animator_cast::time_of(frame))
+            .map_or(Json::Null, |pose| shot_json(&Shot::from(pose)));
+        json!({
+            "shot": shot,
+            "view": shot_json(&self.stage.lock().current_shot()),
+        })
     }
 }

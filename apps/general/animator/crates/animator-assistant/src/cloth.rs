@@ -6,25 +6,12 @@ use serde_json::Value as Json;
 
 use crate::argument_error::ArgumentError;
 use crate::parse::{Parsed, read, unknown, within};
-use crate::request::{PieceRequest, ToolRequest};
+use crate::request::{Change, PieceRequest};
 use crate::vocabulary::{knobs, physics_modes, presets};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ClothArgs {
-    figure: String,
-}
-
-pub(crate) fn cloth(input: Json) -> Parsed<ToolRequest> {
-    let args: ClothArgs = read(input)?;
-    Ok(ToolRequest::Cloth {
-        figure: args.figure,
-    })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetClothArgs {
     figure: String,
     #[serde(default)]
     physics: Option<String>,
@@ -50,8 +37,8 @@ struct PieceArgs {
     reset: bool,
 }
 
-pub(crate) fn set_cloth(input: Json) -> Parsed<ToolRequest> {
-    let args: SetClothArgs = read(input)?;
+pub(crate) fn set_cloth(input: Json) -> Parsed<Change> {
+    let args: ClothArgs = read(input)?;
     let physics = args
         .physics
         .map(|name| {
@@ -80,7 +67,7 @@ pub(crate) fn set_cloth(input: Json) -> Parsed<ToolRequest> {
         .into_iter()
         .map(piece)
         .collect::<Parsed<Vec<PieceRequest>>>()?;
-    Ok(ToolRequest::SetCloth {
+    Ok(Change::Cloth {
         figure: args.figure,
         physics,
         gravity,

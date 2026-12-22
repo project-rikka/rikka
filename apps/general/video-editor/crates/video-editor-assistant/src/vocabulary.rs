@@ -1,14 +1,17 @@
 use std::fmt::Debug;
 use std::sync::LazyLock;
 
+use rikka_assist_steps::unknown;
 use rikka_figure::{ShapeKind, TextAlign};
 use rikka_keyframe::{Ease, Easing, Family};
 use rikka_prompt::listed;
 use video_editor_export::{Preset, Target};
 use video_editor_project::{
-    AnimationPresetKind, Direction, Edge, FadeShape, Interpolation, LoopKind, MarkerColor, Placing,
-    Streams, TransitionAlignment, TransitionKind, TransitionKnob,
+    AnimationPresetKind, Direction, Edge, FadeShape, Interpolation, KeyFit, LoopKind, MarkerColor,
+    Placing, Streams, TransitionAlignment, TransitionKind, TransitionKnob,
 };
+
+use crate::order::AttributeKind;
 
 use crate::time::Parsed;
 
@@ -43,13 +46,7 @@ impl<T: Copy + PartialEq + Debug> Names<T> {
             .iter()
             .find(|(known, _)| known == name)
             .map(|(_, value)| *value)
-            .ok_or_else(|| {
-                format!(
-                    "\"{name}\" is no {}; use {}",
-                    self.what,
-                    listed(self.names())
-                )
-            })
+            .ok_or_else(|| unknown(self.what, name, self.names()))
     }
 
     #[must_use]
@@ -136,6 +133,22 @@ pub(crate) static KNOBS: LazyLock<Names<TransitionKnob>> = LazyLock::new(|| {
         ],
     )
 });
+pub(crate) static ATTRIBUTES: LazyLock<Names<AttributeKind>> = LazyLock::new(|| {
+    Names::of(
+        "attribute",
+        &[
+            AttributeKind::Placement,
+            AttributeKind::Picture,
+            AttributeKind::Speed,
+            AttributeKind::AnimationPresets,
+            AttributeKind::Effects,
+            AttributeKind::Sound,
+            AttributeKind::Camera,
+        ],
+    )
+});
+pub(crate) static KEY_FITS: LazyLock<Names<KeyFit>> =
+    LazyLock::new(|| Names::of("key fit", &[KeyFit::Maintain, KeyFit::Stretch]));
 pub(crate) static EDGES: LazyLock<Names<Edge>> =
     LazyLock::new(|| Names::with("edge", &[("head", Edge::Head), ("tail", Edge::Tail)]));
 pub(crate) static TARGETS: LazyLock<Names<Target>> =

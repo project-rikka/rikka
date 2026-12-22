@@ -10,7 +10,7 @@ pub(crate) use rikka_effects::{Scale, Unit};
 use rikka_effects_forms::ScaleControls;
 
 const FIELD: f32 = 96.0;
-const PERCENT_FIELD: f32 = 76.0;
+const SCALE_FIELD: f32 = 76.0;
 
 pub(crate) fn pixels<M>(value: u32, on_change: impl IntoHandler<(f32,), (), M>) -> impl View {
     number_field(value as f32)
@@ -30,7 +30,17 @@ pub(crate) fn percent<M>(value: f32, on_change: impl IntoHandler<(f32,), (), M>)
         .unit("%")
         .on_commit(on_change)
         .on_submit(Paint::apply_session)
-        .width(PERCENT_FIELD)
+        .width(FIELD)
+}
+
+pub(crate) fn shift<M>(value: f32, on_change: impl IntoHandler<(f32,), (), M>) -> impl View {
+    number_field(value)
+        .range(-MAX_PIXELS..=MAX_PIXELS)
+        .decimals(1)
+        .unit(tr!("paint.unit.pixels"))
+        .on_commit(on_change)
+        .on_submit(Paint::apply_session)
+        .width(FIELD)
 }
 
 pub(crate) fn amount(
@@ -75,7 +85,7 @@ pub(crate) fn field(
         .field(value)
         .on_commit(on_change)
         .on_submit(Paint::apply_session)
-        .width(PERCENT_FIELD)
+        .width(SCALE_FIELD)
 }
 
 pub(crate) fn toggle<M>(

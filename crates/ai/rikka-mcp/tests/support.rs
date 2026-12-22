@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use rikka_mcp::protocol::{CallToolResult, ErrorObject, Implementation, Tool};
 use rikka_mcp::{Client, Notes, Server, StreamLink, ToolCall, Tools};
-use rikka_tool::Reply;
+use rikka_tool::{Advance, Progress, Reply};
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::{oneshot, watch};
@@ -67,8 +67,17 @@ impl Tools for Fixture {
             .collect()
     }
 
-    fn call(&self, name: &str, arguments: Map<String, Value>) -> Result<ToolCall, ErrorObject> {
+    fn call(
+        &self,
+        name: &str,
+        arguments: Map<String, Value>,
+        progress: Progress,
+    ) -> Result<ToolCall, ErrorObject> {
         match name {
+            "climb" => Ok(Box::pin(async move {
+                progress.report(Advance::new(1.0, 2.0).with_message("halfway"));
+                CallToolResult::from_answer(Ok(Reply::new("climbed")))
+            })),
             "say" => {
                 let text = arguments
                     .get("text")
