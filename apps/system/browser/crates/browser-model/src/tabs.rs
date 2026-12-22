@@ -96,7 +96,10 @@ impl Meta {
     }
 
     pub fn follow(&mut self, page: &PageState) {
-        if !page.uri.is_empty() && page.uri != EMPTY_PAGE {
+        if page.uri == EMPTY_PAGE && *self.url != EMPTY_PAGE {
+            return;
+        }
+        if !page.uri.is_empty() {
             self.url.set(page.uri.clone());
         }
         self.title.set(page.title.clone());

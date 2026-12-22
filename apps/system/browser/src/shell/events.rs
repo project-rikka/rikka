@@ -2,7 +2,7 @@ use browser_pages::{Cause, IconCandidate, Visited, best_icon, is_recorded_scheme
 use browser_store::{Picture, Transition, Visit};
 use rikka_app::prelude::*;
 use rikka_web::{
-    CloseReason, Disposition, Event, LoadRequest, NewSessionRequest, PageState, Session, VisitCause,
+    CloseReason, Disposition, Event, LoadRequest, NewSessionRequest, PageState, VisitCause,
 };
 
 use crate::page::{Live, LiveIcon};
@@ -215,7 +215,7 @@ impl Shell {
             return;
         };
         let (uri, disposition) = (request.uri.clone(), request.disposition);
-        let live = self.dressed(key, request.open());
+        let live = self.dressed(key, request);
         if let Some(live) = self.route_new_window(opener, key, live, &uri, disposition) {
             self.adopt(Placement::After(opener), live, uri, disposition);
         }
@@ -223,7 +223,7 @@ impl Shell {
 
     pub(crate) fn adopt_from_engine(&mut self, key: ProfileKey, request: NewSessionRequest) {
         let (uri, disposition) = (request.uri.clone(), request.disposition);
-        let live = self.dressed(key, request.open());
+        let live = self.dressed(key, request);
         match disposition {
             Disposition::Tab | Disposition::BackgroundTab if !self.little() => {
                 self.adopt(Placement::Top, live, uri, disposition);
@@ -232,8 +232,11 @@ impl Shell {
         }
     }
 
-    fn dressed(&self, key: ProfileKey, session: Session) -> Live {
-        let live = Live::adopt(session);
+    fn dressed(&self, key: ProfileKey, request: NewSessionRequest) -> Live {
+        if request.disposition == Disposition::DevTools {
+            return Live::untouched(request.open());
+        }
+        let live = Live::adopt(request.open());
         self.browser.dress(key, &live.view);
         live
     }

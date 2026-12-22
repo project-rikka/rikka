@@ -30,6 +30,10 @@ pub(crate) struct Live {
 impl Live {
     pub(crate) fn adopt(session: Session) -> Live {
         crate::translate::wire(&session);
+        Live::untouched(session)
+    }
+
+    pub(crate) fn untouched(session: Session) -> Live {
         Live {
             events: Relay::new(stream::iter(session.events()).flatten()),
             view: session,
