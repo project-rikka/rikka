@@ -24,7 +24,6 @@
   cacert,
   patchelfUnstable,
   env,
-  geckoPkgs,
 }:
 
 let
@@ -60,19 +59,6 @@ let
   tools = toolEnv "rikka-bazel-tools" coreTools;
 
   websiteTools = toolEnv "rikka-bazel-website-tools" (coreTools ++ env.websiteTools);
-
-  geckoTools = buildEnv {
-    name = "rikka-bazel-gecko-tools";
-    paths = with geckoPkgs; [
-      bashNonInteractive
-      coreutils
-      stdenv.cc.cc.lib
-    ];
-    pathsToLink = [
-      "/bin"
-      "/lib"
-    ];
-  };
 
   compiler =
     cc:
@@ -172,14 +158,13 @@ let
 
   website = writeText "rikka-bazel-website.json" (builtins.toJSON websiteDescription);
 
-  gecko = geckoPkgs.callPackage ./gecko-toolchain.nix { };
-
-  geckoRuntime = callPackage ./gecko-runtime.nix { };
+  chromiumRuntime = callPackage ./chromium-runtime.nix { };
 
   graphicsDescription = {
     inherit (env.shipped) mesa;
     lavapipe = "${env.shipped.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
-    gecko_runtime = "${geckoRuntime.json}";
+    chromium_interpreter = chromiumRuntime.interpreter;
+    chromium_runpath = chromiumRuntime.runpath;
     patchelf = lib.getExe patchelfUnstable;
   };
 
@@ -237,14 +222,6 @@ let
     ];
   };
 
-  geckoImage = rbeImage {
-    paths = geckoTools;
-    environment = [ "RIKKA_BAZEL_GECKO=${gecko}" ];
-    root = ''
-      mkdir -p lib64
-      ln -s ${geckoPkgs.glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
-    '';
-  };
   reference = image: "${registry}:${image.imageTag}";
 
   pointer = name: target: runCommandLocal "rikka-shipped-${name}" { } "ln -s ${target} $out";
@@ -256,7 +233,6 @@ in
     crossImage
     websiteImage
     graphicsImage
-    geckoImage
     ;
 
   description =
@@ -266,16 +242,10 @@ in
     // graphicsDescription
     // {
       inherit (env.shipped) hrtf;
-      gecko_toolchain = "${gecko}";
-      gecko_python = gecko.python;
-      gecko_interpreter = geckoRuntime.description.interpreter;
-      gecko_runpath = geckoRuntime.description.runpath;
-      gecko_runtime_environment = geckoRuntime.description.environment;
       image = reference image;
       cross_image = reference crossImage;
       website_image = reference websiteImage;
       graphics_image = reference graphicsImage;
-      gecko_image = reference geckoImage;
     };
 
   bundles = {
@@ -290,9 +260,13 @@ in
       cross
       website
       graphics
-      gecko
       ;
   };
 
-  shipped = lib.mapAttrs pointer (env.shipped // { gecko-runtime = geckoRuntime.json; });
+  shipped = lib.mapAttrs pointer (
+    env.shipped
+    // {
+      chromium-runtime = writeText "rikka-chromium-runtime" chromiumRuntime.runpath;
+    }
+  );
 }

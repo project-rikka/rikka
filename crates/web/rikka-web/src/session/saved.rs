@@ -1,24 +1,44 @@
-use rikka_gecko_protocol::geckoview::session_state::SessionState;
+use std::sync::Arc;
 
-use crate::error::{Error, Result};
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SavedState(pub(crate) SessionState);
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SavedState {
+    uri: String,
+    bytes: Arc<[u8]>,
+}
 
 impl SavedState {
     #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    pub fn new(bytes: impl Into<Arc<[u8]>>) -> SavedState {
+        SavedState {
+            uri: String::new(),
+            bytes: bytes.into(),
+        }
+    }
+
+    pub(crate) fn of_page(uri: String, bytes: Vec<u8>) -> SavedState {
+        SavedState {
+            uri,
+            bytes: bytes.into(),
+        }
     }
 
     #[must_use]
-    pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(&self.0).expect("session state serializes to JSON")
+    pub fn uri(&self) -> &str {
+        &self.uri
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<SavedState> {
-        serde_json::from_slice(bytes)
-            .map(SavedState)
-            .map_err(Error::State)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    #[must_use]
+    pub fn bytes(&self) -> Arc<[u8]> {
+        Arc::clone(&self.bytes)
     }
 }

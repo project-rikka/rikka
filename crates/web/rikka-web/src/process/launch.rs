@@ -1,68 +1,65 @@
-use rikka_sync::Mutex;
+use std::fmt::Write;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-use rikka_gecko_protocol::display::{DISPLAY_VARIABLE, RENDER_NODE_VARIABLE};
+use rikka_engine_protocol::{FORMATS_VARIABLE, RENDER_NODE_VARIABLE, SOCKET_VARIABLE};
 use rikka_gpu_drivers::Drivers;
 use rikka_picture::SharedGpu;
+use rikka_sync::Mutex;
 use rustix::io::{FdFlags, fcntl_setfd};
 
 use crate::error::{Error, Result};
+use crate::process::profile::ProfileFolder;
 
-const CHANNEL: &str = "RIKKA_GECKO_CHANNEL";
-
-const DRM_DEVICE: &str = "MOZ_DRM_DEVICE";
-
-const WITHHELD: [&str; 10] = [
-    "DISPLAY",
-    "WAYLAND_DISPLAY",
-    "WAYLAND_SOCKET",
-    "DESKTOP_STARTUP_ID",
-    "XDG_ACTIVATION_TOKEN",
-    "GDK_BACKEND",
-    "GDK_SCALE",
-    "GDK_DPI_SCALE",
-    "MOZ_ENABLE_WAYLAND",
-    "MOZ_DISABLE_WAYLAND",
+const SWITCHES: [&str; 6] = [
+    "--no-startup-window",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-breakpad",
+    "--hide-crash-restore-bubble",
+    "--enable-features=AcceleratedVideoDecodeLinuxGL,VaapiOnNvidiaGPUs",
 ];
 
 static SPAWNING: Mutex<()> = Mutex::new(());
 
-pub(crate) struct Endpoints {
-    pub(crate) channel: OwnedFd,
-    pub(crate) display: OwnedFd,
+pub(crate) struct Launch<'a> {
+    pub(crate) program: &'a Path,
+    pub(crate) folder: &'a ProfileFolder,
+    pub(crate) language: Option<&'a str>,
+    pub(crate) socket: &'a OwnedFd,
+    pub(crate) gpu: Option<&'a SharedGpu>,
 }
 
-pub(crate) fn launch(
-    program: &Path,
-    profile: &Path,
-    endpoints: &Endpoints,
-    gpu: Option<&SharedGpu>,
-) -> Result<Child> {
-    let mut command = Command::new(program);
+pub(crate) fn launch(launch: &Launch<'_>) -> Result<Child> {
+    let mut folder = std::ffi::OsString::from("--user-data-dir=");
+    folder.push(launch.folder.path());
+    let mut command = Command::new(launch.program);
     command
-        .arg("--no-remote")
-        .arg("--new-instance")
-        .arg("--profile")
-        .arg(profile)
-        .env(CHANNEL, endpoints.channel.as_raw_fd().to_string())
-        .env(DISPLAY_VARIABLE, endpoints.display.as_raw_fd().to_string())
-        .env("MOZ_HEADLESS", "1")
+        .arg(folder)
+        .arg(match launch.folder {
+            ProfileFolder::Kept(_) => "--password-store=gnome-libsecret",
+            ProfileFolder::Scratch(_) => "--password-store=basic",
+        })
+        .args(SWITCHES)
+        .env(SOCKET_VARIABLE, launch.socket.as_raw_fd().to_string())
         .stdin(Stdio::null());
-    for variable in WITHHELD {
-        command.env_remove(variable);
+    if let Some(language) = launch.language {
+        command.arg(format!("--lang={language}"));
     }
-    match gpu.and_then(SharedGpu::render_node_path) {
-        Some(node) => {
+    match launch
+        .gpu
+        .and_then(|gpu| Some((gpu, gpu.render_node_path()?)))
+    {
+        Some((gpu, node)) => {
             command
-                .env(RENDER_NODE_VARIABLE, &node)
-                .env(DRM_DEVICE, &node);
+                .env(RENDER_NODE_VARIABLE, node)
+                .env(FORMATS_VARIABLE, formats(gpu));
         }
         None => {
             command
                 .env_remove(RENDER_NODE_VARIABLE)
-                .env_remove(DRM_DEVICE);
+                .env_remove(FORMATS_VARIABLE);
         }
     }
     if let Some(drivers) = Drivers::shipped() {
@@ -74,12 +71,19 @@ pub(crate) fn launch(
         }
     }
     let _spawning = SPAWNING.lock();
-    for fd in [&endpoints.channel, &endpoints.display] {
-        fcntl_setfd(fd, FdFlags::empty()).map_err(|error| Error::Spawn(error.into()))?;
-    }
+    fcntl_setfd(launch.socket, FdFlags::empty()).map_err(|error| Error::Spawn(error.into()))?;
     let spawned = command.spawn().map_err(Error::Spawn);
-    for fd in [&endpoints.channel, &endpoints.display] {
-        fcntl_setfd(fd, FdFlags::CLOEXEC).map_err(|error| Error::Spawn(error.into()))?;
-    }
+    fcntl_setfd(launch.socket, FdFlags::CLOEXEC).map_err(|error| Error::Spawn(error.into()))?;
     spawned
+}
+
+fn formats(gpu: &SharedGpu) -> String {
+    let mut list = String::new();
+    for format in &gpu.texture_formats {
+        if !list.is_empty() {
+            list.push(',');
+        }
+        let _ = write!(list, "{:x}:{:x}", format.fourcc, format.modifier);
+    }
+    list
 }

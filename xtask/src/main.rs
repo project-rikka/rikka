@@ -12,7 +12,6 @@ mod components;
 mod dist;
 mod environment;
 mod ffmpeg_layout;
-mod gecko;
 mod host;
 mod ltc;
 mod mirror;
@@ -70,10 +69,6 @@ enum Task {
         #[arg(long, help = "push, pin and publish nothing")]
         dry_run: bool,
     },
-    #[command(
-        about = "edit the Gecko engine's patches in a Firefox tree and follow Firefox releases"
-    )]
-    Gecko(GeckoArgs),
     #[command(
         about = "build the session into a tree of its own and start its compositor in a window \
                  of this session"
@@ -156,29 +151,6 @@ enum DistTask {
         #[arg(long, help = "folder that receives the archives")]
         out: PathBuf,
     },
-}
-
-#[derive(Args)]
-struct GeckoArgs {
-    #[arg(
-        long,
-        global = true,
-        value_name = "DIR",
-        help = "folder holding the Firefox tree (default .bazel/gecko)"
-    )]
-    work: Option<PathBuf>,
-    #[command(subcommand)]
-    task: GeckoTask,
-}
-
-#[derive(Subcommand)]
-enum GeckoTask {
-    #[command(about = "check out the pinned Firefox, apply the patches and add the Rikka project")]
-    Assemble,
-    #[command(about = "turn edits in the Firefox tree into engine/gecko/patches")]
-    ExportPatches,
-    #[command(about = "carry the patches onto the newest Firefox release and pin it")]
-    Follow,
 }
 
 #[derive(Args)]
@@ -266,15 +238,6 @@ fn main() -> Result<()> {
             &bazel::invoked_at(&work)?,
             dry_run,
         ),
-        Task::Gecko(GeckoArgs { work, task }) => {
-            let work = work.map(|work| bazel::invoked_at(&work)).transpose()?;
-            let engine = gecko::Engine::new(&workspace, work);
-            match task {
-                GeckoTask::Assemble => engine.assemble(),
-                GeckoTask::ExportPatches => engine.export_patches(),
-                GeckoTask::Follow => engine.follow(),
-            }
-        }
         Task::Compositor { build, arguments } => {
             run::compositor(&workspace, build.profile(), &arguments)
         }

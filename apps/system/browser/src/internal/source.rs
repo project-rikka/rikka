@@ -6,9 +6,8 @@ use futures_util::StreamExt;
 use rikka_app::prelude::*;
 use rikka_syntax::Language;
 use rikka_ui::search::{Action, Search};
-use rikka_web::{Event, Session, World};
+use rikka_web::{Event, Session, SessionSettings};
 use rikka_widgets::{column, row};
-use serde_json::Value;
 
 use crate::browser::Browser;
 use crate::internal::status::Status;
@@ -19,8 +18,6 @@ use browser_pages::Internal;
 const KEPT: usize = 8;
 const FETCH: &str = "rikka-browser-source";
 const FIND_MARK: &str = "rikka-browser-source-find";
-const WORLD: &str = "rikka-source";
-const READ: &str = "(async () => { const response = await fetch(document.URL, { cache: \"force-cache\", credentials: \"include\" }); return { uri: document.URL, mime: response.headers.get(\"content-type\"), text: await response.text() }; })()";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Source {
@@ -29,39 +26,24 @@ pub(crate) struct Source {
     pub(crate) language: Option<&'static str>,
 }
 
-fn decoded(page: String, read: &Value) -> Option<Source> {
-    let text = read.get("text")?.as_str()?.to_owned();
-    let uri = read.get("uri").and_then(Value::as_str).unwrap_or(&page);
-    let mime = read.get("mime").and_then(Value::as_str);
-    Some(Source {
-        language: language_of(mime, uri),
+async fn read(view: Session, page: String) -> rikka_web::Result<Source> {
+    let source = view.source().await?;
+    Ok(Source {
+        language: language_of(&source.mime_type, &source.uri),
         page,
-        text,
+        text: source.text,
     })
 }
 
-async fn read(view: Session, page: String) -> Result<Source, String> {
-    let read = view
-        .evaluate(READ, &World::isolated(WORLD))
-        .await
-        .map_err(|error| error.to_string())?;
-    decoded(page, &read).ok_or_else(|| "malformed page source".to_owned())
-}
-
-fn language_of(mime: Option<&str>, uri: &str) -> Option<&'static str> {
-    let essence = mime
-        .and_then(|mime| mime.split(';').next())
-        .map(|mime| mime.trim().to_ascii_lowercase());
-    match essence.as_deref() {
-        Some("text/html" | "application/xhtml+xml") => Some("html"),
-        Some("text/css") => Some("css"),
-        Some("text/javascript" | "application/javascript" | "application/x-javascript") => {
+fn language_of(mime: &str, uri: &str) -> Option<&'static str> {
+    match mime {
+        "text/html" | "application/xhtml+xml" => Some("html"),
+        "text/css" => Some("css"),
+        "text/javascript" | "application/javascript" | "application/x-javascript" => {
             Some("javascript")
         }
-        Some("application/json") => Some("json"),
-        Some("text/xml" | "application/xml" | "image/svg+xml" | "application/rss+xml") => {
-            Some("xml")
-        }
+        "application/json" => Some("json"),
+        "text/xml" | "application/xml" | "image/svg+xml" | "application/rss+xml" => Some("xml"),
         _ if uri.ends_with(".js") => Some("javascript"),
         _ => None,
     }
@@ -139,9 +121,10 @@ impl SourcePage {
             self.show(&source);
             return;
         }
+        let settings = SessionSettings::new().private(key.is_private());
         let view = browser
             .engine(key)
-            .and_then(|runtime| runtime.session(crate::page::settings()));
+            .and_then(|runtime| runtime.session(settings));
         let view = match view {
             Ok(view) => view,
             Err(error) => {
@@ -154,7 +137,7 @@ impl SourcePage {
         spawn_keyed(
             FETCH,
             fetched(view, page),
-            move |source_page: &mut SourcePage, read: Result<Source, String>| {
+            move |source_page: &mut SourcePage, read: rikka_web::Result<Source>| {
                 if source_page.generation != generation {
                     return;
                 }
@@ -192,23 +175,15 @@ impl std::fmt::Debug for SourcePage {
     }
 }
 
-async fn fetched(view: Session, page: String) -> Result<Source, String> {
-    let mut events = view
-        .events()
-        .ok_or_else(|| "page events already taken".to_owned())?;
+async fn fetched(view: Session, page: String) -> rikka_web::Result<Source> {
+    let events = view.events();
     view.set_visible(false);
     view.load(page.clone());
-    while let Some(event) = events.next().await {
-        match event {
-            Event::LoadRequest(request) => request.allow(),
-            Event::PageStopped { success: true } => break,
-            Event::PageStopped { success: false } => {
-                return Err("page load failed".to_owned());
+    if let Some(mut events) = events {
+        while let Some(event) = events.next().await {
+            if matches!(event, Event::PageStopped { .. }) {
+                break;
             }
-            Event::LoadError(failure) => {
-                return Err(format!("page load failed: {:?}", failure.error));
-            }
-            _ => {}
         }
     }
     let source = read(view.clone(), page).await;
@@ -244,7 +219,7 @@ impl Shell {
         }
         spawn(
             read(view, page.clone()),
-            move |shell: &mut Shell, read: Result<Source, String>| {
+            move |shell: &mut Shell, read: rikka_web::Result<Source>| {
                 match read {
                     Ok(source) => {
                         shell

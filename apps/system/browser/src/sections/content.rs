@@ -1,6 +1,7 @@
+use browser_engine_settings::ColorScheme;
 use rikka_app::prelude::*;
 use rikka_syntax::Language;
-use rikka_web::{Autoplay, ColorScheme, Spellcheck};
+use rikka_web::Autoplay;
 use rikka_widgets::{column, row};
 
 use crate::sections::engine::{change, choice_field, current, title};
@@ -12,7 +13,6 @@ const STYLE_LINES: std::ops::RangeInclusive<f32> = 120.0..=360.0;
 fn autoplay_name(autoplay: Autoplay) -> Label {
     match autoplay {
         Autoplay::BlockAudible => tr!("browser.content.autoplay-block-audible"),
-        Autoplay::BlockAll => tr!("browser.content.autoplay-block-all"),
         Autoplay::Allowed => tr!("browser.content.autoplay-allowed"),
     }
 }
@@ -22,14 +22,6 @@ fn scheme_name(scheme: ColorScheme) -> Label {
         ColorScheme::System => tr!("browser.content.scheme-system"),
         ColorScheme::Light => tr!("browser.content.scheme-light"),
         ColorScheme::Dark => tr!("browser.content.scheme-dark"),
-    }
-}
-
-fn spellcheck_name(spellcheck: Spellcheck) -> Label {
-    match spellcheck {
-        Spellcheck::MultiLine => tr!("browser.content.spellcheck-multi-line"),
-        Spellcheck::Everywhere => tr!("browser.content.spellcheck-everywhere"),
-        Spellcheck::Off => tr!("browser.content.spellcheck-off"),
     }
 }
 
@@ -110,18 +102,28 @@ pub(crate) fn view(shell: &Shell) -> Element {
         section(
             title(shell, tr!("browser.content.spelling")),
             column! {
-                choice_field(
+                field(
                     tr!("browser.content.spellcheck"),
-                    settings.spellcheck,
-                    spellcheck_name,
-                    |settings, spellcheck| settings.spellcheck = spellcheck,
+                    switch(settings.spellcheck.enabled).on_toggle(|shell: &mut Shell, on: bool| {
+                        motion::reshape();
+                        change(shell, |settings| settings.spellcheck.enabled = on);
+                    }),
                 );
-                text(tr!("browser.content.dictionaries")).label();
-                languages::list(
-                    &settings.dictionaries,
-                    tr!("browser.content.dictionaries-automatic"),
-                    |settings| &mut settings.dictionaries,
-                );
+                settings.spellcheck.enabled.then(|| {
+                    motion::unfold(
+                        "dictionaries",
+                        column! {
+                            text(tr!("browser.content.dictionaries")).label();
+                            languages::list(
+                                &settings.spellcheck.dictionaries,
+                                tr!("browser.content.dictionaries-automatic"),
+                                |settings| &mut settings.spellcheck.dictionaries,
+                            );
+                        }
+                        .gap(Space::NORMAL)
+                        .fill_width(),
+                    )
+                });
             }
             .gap(Space::NORMAL)
             .fill_width(),

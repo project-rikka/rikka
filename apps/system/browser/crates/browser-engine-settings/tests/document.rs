@@ -1,41 +1,29 @@
-use browser_engine_settings::{EngineSettings, Permission};
+use browser_engine_settings::{ColorScheme, EngineSettings, Spellcheck};
 use rikka_web::{
-    Autoplay, ColorScheme, CookiePolicy, DnsOverHttps, Endpoint, ManualProxy, PermissionDefault,
-    Proxy, Spellcheck, TrackingProtection,
+    Autoplay, CookiePolicy, DnsOverHttps, Endpoint, ManualProxy, PermissionKind, Proxy,
 };
 use serde_json::json;
 
 #[test]
 fn stored_document_keeps_its_names() {
     let document = json!({
-        "tracking_protection": "strict",
-        "cookies": "reject-trackers",
+        "cookies": "reject-all",
         "dns_over_https": {"preferred": "https://dns.quad9.net/dns-query"},
         "proxy": {"manual": {
             "http": {"host": "proxy.test", "port": 3128},
             "https": null,
             "socks": null,
-            "socks_resolves_names": false,
             "bypass": ["localhost"]
         }},
         "page_languages": ["ja", "en"],
-        "autoplay": "block-all",
+        "autoplay": "allowed",
         "color_scheme": "dark",
-        "spellcheck": "everywhere",
-        "dictionaries": ["en-US"],
+        "spellcheck": {"enabled": false, "dictionaries": ["en-US"]},
         "user_style": "a { color: red }",
-        "permissions": {
-            "location": "block",
-            "camera": "ask",
-            "microphone": "ask",
-            "notifications": "block",
-            "protected_media": "ask",
-            "screen_sharing": "block"
-        }
+        "blocked_permissions": ["location", "notifications"]
     });
     let expected = EngineSettings {
-        tracking_protection: TrackingProtection::Strict,
-        cookies: CookiePolicy::RejectTrackers,
+        cookies: CookiePolicy::RejectAll,
         dns_over_https: DnsOverHttps::Preferred("https://dns.quad9.net/dns-query".into()),
         proxy: Proxy::Manual(ManualProxy {
             http: Some(Endpoint::new("proxy.test", 3128)),
@@ -43,16 +31,14 @@ fn stored_document_keeps_its_names() {
             ..ManualProxy::default()
         }),
         page_languages: vec!["ja".into(), "en".into()],
-        autoplay: Autoplay::BlockAll,
+        autoplay: Autoplay::Allowed,
         color_scheme: ColorScheme::Dark,
-        spellcheck: Spellcheck::Everywhere,
-        dictionaries: vec!["en-US".into()],
+        spellcheck: Spellcheck {
+            enabled: false,
+            dictionaries: vec!["en-US".into()],
+        },
         user_style: "a { color: red }".into(),
-        permissions: EngineSettings::default()
-            .permissions
-            .with(Permission::Location, PermissionDefault::Block)
-            .with(Permission::Notifications, PermissionDefault::Block)
-            .with(Permission::ScreenSharing, PermissionDefault::Block),
+        blocked_permissions: vec![PermissionKind::Location, PermissionKind::Notifications],
     };
     let decoded: EngineSettings = serde_json::from_value(document.clone()).expect("a document");
     assert_eq!(decoded, expected);

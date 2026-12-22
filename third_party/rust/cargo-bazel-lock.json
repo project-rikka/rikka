@@ -1,5 +1,5 @@
 {
-  "checksum": "8825f11bec7d63cc86755b8b2d95d98b0571a37bb21cacbf63b10b845560ffe1",
+  "checksum": "ffe12c6479e680e7ebdb3c0525869ff55eb6364ab324b7ed13484c5a225745b6",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -7699,12 +7699,20 @@
             "target": "prost"
           },
           {
+            "id": "prost-build 0.14.6",
+            "target": "prost_build"
+          },
+          {
             "id": "proton-rpgp 0.9.0",
             "target": "proton_rpgp"
           },
           {
             "id": "proton-srp 0.8.4",
             "target": "proton_srp"
+          },
+          {
+            "id": "protox 0.10.0",
+            "target": "protox"
           },
           {
             "id": "pulldown-cmark 0.13.6",
@@ -10024,6 +10032,35 @@
         }
       ],
       "version": "0.7.3"
+    },
+    "fixedbitset 0.5.9": {
+      "common_attrs": {
+        "edition": "2021"
+      },
+      "library_target_name": "fixedbitset",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "fixedbitset",
+      "package_url": "https://github.com/petgraph/fixedbitset",
+      "repository": {
+        "Http": {
+          "sha256": "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175",
+          "url": "https://static.crates.io/crates/fixedbitset/0.5.9/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "fixedbitset",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.9"
     },
     "flagset 0.4.7": {
       "common_attrs": {
@@ -15660,11 +15697,17 @@
     },
     "itertools 0.15.0": {
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "use_alloc",
-          "use_std"
-        ],
+        "crate_features": {
+          "common": [
+            "use_alloc"
+          ],
+          "selects": {
+            "x86_64-unknown-linux-gnu": [
+              "default",
+              "use_std"
+            ]
+          }
+        },
         "deps": [
           {
             "id": "either 1.19.0",
@@ -18518,6 +18561,137 @@
       ],
       "version": "0.4.35"
     },
+    "logos 0.16.2": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "export_derive",
+          "logos-derive",
+          "std"
+        ],
+        "edition": "2021",
+        "proc_macro_deps": [
+          {
+            "id": "logos-derive 0.16.2",
+            "target": "logos_derive"
+          }
+        ]
+      },
+      "library_target_name": "logos",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "logos",
+      "package_url": "https://github.com/maciejhirsz/logos",
+      "repository": {
+        "Http": {
+          "sha256": "43aa7fd33c3475f72ae40d32be4e4b317123328ccd0d82bc6e5d201255b43a2b",
+          "url": "https://static.crates.io/crates/logos/0.16.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "logos",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.16.2"
+    },
+    "logos-codegen 0.16.2": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "fnv 1.0.7",
+            "target": "fnv"
+          },
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "regex-automata 0.4.19",
+            "target": "regex_automata"
+          },
+          {
+            "id": "regex-syntax 0.8.12",
+            "target": "regex_syntax"
+          },
+          {
+            "id": "syn 3.0.10",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "logos_codegen",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "logos-codegen",
+      "package_url": "https://github.com/maciejhirsz/logos",
+      "repository": {
+        "Http": {
+          "sha256": "5b90b35c1a21797fd0906d863686fb868f7320207e4181c0806ed35492a8524a",
+          "url": "https://static.crates.io/crates/logos-codegen/0.16.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "logos_codegen",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.16.2"
+    },
+    "logos-derive 0.16.2": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "logos-codegen 0.16.2",
+            "target": "logos_codegen"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "logos_derive",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "logos-derive",
+      "package_url": "https://github.com/maciejhirsz/logos",
+      "repository": {
+        "Http": {
+          "sha256": "8b915f4c80ef3d8d1108ceb52f698129f02f7d9c1b30b82b2c57b7aa391b4735",
+          "url": "https://static.crates.io/crates/logos-derive/0.16.2/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "logos_derive",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.16.2"
+    },
     "lru-slab 0.1.3": {
       "common_attrs": {
         "edition": "2021"
@@ -19002,6 +19176,96 @@
         }
       ],
       "version": "0.9.1"
+    },
+    "miette 7.6.0": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "derive"
+        ],
+        "deps": [
+          {
+            "id": "cfg-if 1.0.5",
+            "target": "cfg_if"
+          },
+          {
+            "id": "unicode-width 0.1.14",
+            "target": "unicode_width"
+          }
+        ],
+        "edition": "2018",
+        "proc_macro_deps": [
+          {
+            "id": "miette-derive 7.6.0",
+            "target": "miette_derive"
+          }
+        ]
+      },
+      "library_target_name": "miette",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "miette",
+      "package_url": "https://github.com/zkat/miette",
+      "repository": {
+        "Http": {
+          "sha256": "5f98efec8807c63c752b5bd61f862c165c115b0a35685bdcfd9238c7aeb592b7",
+          "url": "https://static.crates.io/crates/miette/7.6.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "miette",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "7.6.0"
+    },
+    "miette-derive 7.6.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "quote 1.0.47",
+            "target": "quote"
+          },
+          {
+            "id": "syn 2.0.119",
+            "target": "syn"
+          }
+        ],
+        "edition": "2018"
+      },
+      "library_target_name": "miette_derive",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "miette-derive",
+      "package_url": "https://github.com/zkat/miette",
+      "repository": {
+        "Http": {
+          "sha256": "db5b29714e950dbb20d5e6f74f9dcec4edbcc1067bb7f8ed198c097b8c1a818b",
+          "url": "https://static.crates.io/crates/miette-derive/7.6.0/download"
+        }
+      },
+      "targets": [
+        {
+          "ProcMacro": {
+            "crate_name": "miette_derive",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "7.6.0"
     },
     "mimalloc 0.1.52": {
       "common_attrs": {
@@ -19580,6 +19844,35 @@
         }
       ],
       "version": "0.9.3"
+    },
+    "multimap 0.10.1": {
+      "common_attrs": {
+        "edition": "2015"
+      },
+      "library_target_name": "multimap",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "multimap",
+      "package_url": "https://github.com/havarnov/multimap",
+      "repository": {
+        "Http": {
+          "sha256": "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084",
+          "url": "https://static.crates.io/crates/multimap/0.10.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "multimap",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.1"
     },
     "multiversion_no_op 1.0.0": {
       "common_attrs": {
@@ -22000,6 +22293,52 @@
       ],
       "version": "2.3.2"
     },
+    "petgraph 0.8.3": {
+      "common_attrs": {
+        "crate_features": [
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "fixedbitset 0.5.9",
+            "target": "fixedbitset"
+          },
+          {
+            "id": "hashbrown 0.15.5",
+            "target": "hashbrown"
+          },
+          {
+            "id": "indexmap 2.15.0",
+            "target": "indexmap"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "petgraph",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "petgraph",
+      "package_url": "https://github.com/petgraph/petgraph",
+      "repository": {
+        "Http": {
+          "sha256": "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455",
+          "url": "https://static.crates.io/crates/petgraph/0.8.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "petgraph",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.8.3"
+    },
     "pgp 0.21.1": {
       "common_attrs": {
         "crate_features": [
@@ -23444,6 +23783,57 @@
       ],
       "version": "0.3.1"
     },
+    "prettyplease 0.3.0": {
+      "build_script_attrs": {
+        "links": "prettyplease03"
+      },
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "proc-macro2 1.0.107",
+            "target": "proc_macro2"
+          },
+          {
+            "id": "syn 3.0.10",
+            "target": "syn"
+          }
+        ],
+        "edition": "2021",
+        "extra_deps": [
+          ":build_script_build"
+        ]
+      },
+      "library_target_name": "prettyplease",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "prettyplease",
+      "package_url": "https://github.com/dtolnay/prettyplease",
+      "repository": {
+        "Http": {
+          "sha256": "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0",
+          "url": "https://static.crates.io/crates/prettyplease/0.3.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "prettyplease",
+            "crate_root": "src/lib.rs"
+          }
+        },
+        {
+          "BuildScript": {
+            "crate_name": "build_script_build",
+            "crate_root": "build.rs"
+          }
+        }
+      ],
+      "version": "0.3.0"
+    },
     "primefield 0.14.0": {
       "common_attrs": {
         "deps": [
@@ -23761,6 +24151,84 @@
       ],
       "version": "0.14.6"
     },
+    "prost-build 0.14.6": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "format"
+        ],
+        "deps": [
+          {
+            "id": "heck 0.5.0",
+            "target": "heck"
+          },
+          {
+            "id": "itertools 0.15.0",
+            "target": "itertools"
+          },
+          {
+            "id": "log 0.4.35",
+            "target": "log"
+          },
+          {
+            "id": "multimap 0.10.1",
+            "target": "multimap"
+          },
+          {
+            "id": "petgraph 0.8.3",
+            "target": "petgraph"
+          },
+          {
+            "id": "prettyplease 0.3.0",
+            "target": "prettyplease"
+          },
+          {
+            "id": "prost 0.14.6",
+            "target": "prost"
+          },
+          {
+            "id": "prost-types 0.14.6",
+            "target": "prost_types"
+          },
+          {
+            "id": "regex 1.13.2",
+            "target": "regex"
+          },
+          {
+            "id": "syn 3.0.10",
+            "target": "syn"
+          },
+          {
+            "id": "tempfile 3.27.0",
+            "target": "tempfile"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "prost_build",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "prost-build",
+      "package_url": "https://github.com/tokio-rs/prost",
+      "repository": {
+        "Http": {
+          "sha256": "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2",
+          "url": "https://static.crates.io/crates/prost-build/0.14.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "prost_build",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.14.6"
+    },
     "prost-derive 0.14.6": {
       "common_attrs": {
         "deps": [
@@ -23805,6 +24273,95 @@
         {
           "ProcMacro": {
             "crate_name": "prost_derive",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.14.6"
+    },
+    "prost-reflect 0.16.5": {
+      "common_attrs": {
+        "crate_features": [
+          "miette",
+          "text-format"
+        ],
+        "deps": [
+          {
+            "id": "logos 0.16.2",
+            "target": "logos"
+          },
+          {
+            "id": "miette 7.6.0",
+            "target": "miette"
+          },
+          {
+            "id": "prost 0.14.6",
+            "target": "prost"
+          },
+          {
+            "id": "prost-types 0.14.6",
+            "target": "prost_types"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "prost_reflect",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "prost-reflect",
+      "package_url": "https://github.com/andrewhickman/prost-reflect",
+      "repository": {
+        "Http": {
+          "sha256": "01b80ea363c31af2de2b92e3c07ed1156628f7838c4afb4df75ee78a37fedbd1",
+          "url": "https://static.crates.io/crates/prost-reflect/0.16.5/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "prost_reflect",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.16.5"
+    },
+    "prost-types 0.14.6": {
+      "common_attrs": {
+        "crate_features": [
+          "default",
+          "std"
+        ],
+        "deps": [
+          {
+            "id": "prost 0.14.6",
+            "target": "prost"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "prost_types",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "prost-types",
+      "package_url": "https://github.com/tokio-rs/prost",
+      "repository": {
+        "Http": {
+          "sha256": "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b",
+          "url": "https://static.crates.io/crates/prost-types/0.14.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "prost_types",
             "crate_root": "src/lib.rs"
           }
         }
@@ -23972,6 +24529,112 @@
         }
       ],
       "version": "0.8.4"
+    },
+    "protox 0.10.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "bytes 1.12.2",
+            "target": "bytes"
+          },
+          {
+            "id": "miette 7.6.0",
+            "target": "miette"
+          },
+          {
+            "id": "prost 0.14.6",
+            "target": "prost"
+          },
+          {
+            "id": "prost-reflect 0.16.5",
+            "target": "prost_reflect"
+          },
+          {
+            "id": "prost-types 0.14.6",
+            "target": "prost_types"
+          },
+          {
+            "id": "protox-parse 0.10.0",
+            "target": "protox_parse"
+          },
+          {
+            "id": "thiserror 2.0.21",
+            "target": "thiserror"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "protox",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "protox",
+      "package_url": "https://github.com/andrewhickman/protox",
+      "repository": {
+        "Http": {
+          "sha256": "f43240d7f22cf77d1625885e547acf874dd63cd2790f29f4a38e86256f41996f",
+          "url": "https://static.crates.io/crates/protox/0.10.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "protox",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.0"
+    },
+    "protox-parse 0.10.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "logos 0.16.2",
+            "target": "logos"
+          },
+          {
+            "id": "miette 7.6.0",
+            "target": "miette"
+          },
+          {
+            "id": "prost-types 0.14.6",
+            "target": "prost_types"
+          },
+          {
+            "id": "thiserror 2.0.21",
+            "target": "thiserror"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "protox_parse",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "protox-parse",
+      "package_url": "https://github.com/andrewhickman/protox",
+      "repository": {
+        "Http": {
+          "sha256": "34efee6fad0cf6d71642d20a66bfe0c281919c9577e7c66d20360dfcb7549272",
+          "url": "https://static.crates.io/crates/protox-parse/0.10.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "protox_parse",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.10.0"
     },
     "psl-types 2.0.11": {
       "common_attrs": {
@@ -34580,6 +35243,39 @@
       ],
       "version": "0.1.0"
     },
+    "unicode-width 0.1.14": {
+      "common_attrs": {
+        "crate_features": [
+          "cjk",
+          "default"
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "unicode_width",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "unicode-width",
+      "package_url": "https://github.com/unicode-rs/unicode-width",
+      "repository": {
+        "Http": {
+          "sha256": "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af",
+          "url": "https://static.crates.io/crates/unicode-width/0.1.14/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "unicode_width",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.1.14"
+    },
     "unicode-width 0.2.3": {
       "common_attrs": {
         "crate_features": [
@@ -40427,8 +41123,10 @@
     "poly1305 0.9.1",
     "proc-macro2 1.0.107",
     "prost 0.14.6",
+    "prost-build 0.14.6",
     "proton-rpgp 0.9.0",
     "proton-srp 0.8.4",
+    "protox 0.10.0",
     "pulldown-cmark 0.13.6",
     "quinn 0.11.12",
     "quote 1.0.47",

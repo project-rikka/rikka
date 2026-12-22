@@ -7,10 +7,12 @@ use std::time::Duration;
 use browser_pages::{TabActivity, discardable_tabs, is_exempt, is_pressed, web_host};
 use browser_store::Timestamp;
 use rikka_app::prelude::*;
+use rikka_web::Capture;
 
 use crate::page::Page;
+use crate::requests::TabRequests;
 use crate::shell::Shell;
-use browser_model::{Capturing, Sound, TabId};
+use browser_model::{Sound, TabId};
 
 const PRESSURE: &str = "/proc/pressure/memory";
 
@@ -54,12 +56,13 @@ impl Shell {
             return;
         };
         let state = view.state();
-        if state.is_empty() {
+        if state.is_empty() || state.uri() != view.page().uri {
+            view.save();
             return;
         }
         view.set_visible(false);
         if let Some(tab_entry) = self.browser().edit().tab_mut(tab) {
-            tab_entry.set_page(Page::Discarded(state.to_bytes().into()));
+            tab_entry.set_page(Page::Discarded(state.bytes()));
         }
         self.changed();
     }
@@ -87,7 +90,7 @@ impl Shell {
                     seen,
                     last_active: tab_entry.last_active,
                     playing: *tab_entry.meta.sound == Sound::Playing,
-                    capturing: *tab_entry.meta.capture != Capturing::default(),
+                    capturing: *tab_entry.meta.capture != Capture::default(),
                     asking: self.awaits_user(tab),
                     exempt: is_exempt(web_host(&tab_entry.meta.url).as_deref(), &never),
                 })
@@ -98,12 +101,7 @@ impl Shell {
     fn awaits_user(&self, tab: TabId) -> bool {
         let page_services = self.browser().page_services();
         let requests = page_services.requests();
-        requests.get(tab).is_some_and(|tab_requests| {
-            tab_requests.dialogs.current().is_some()
-                || !tab_requests.prompts.is_empty()
-                || tab_requests.signing.is_some()
-                || tab_requests.picking_files
-        })
+        requests.get(tab).is_some_and(TabRequests::awaits_answer)
     }
 }
 

@@ -1,5 +1,4 @@
 mod default_browser;
-mod devtools;
 mod downloads;
 mod find;
 mod home;
@@ -9,7 +8,6 @@ mod reading;
 mod search;
 mod translation;
 
-pub use find::{FindOption, FindOptions};
 pub use home::HomePart;
 pub use memory::MemorySaver;
 pub use reading::{ReaderStyle, ReaderTheme};
@@ -238,7 +236,6 @@ impl Preferences {
         let schema = default_browser::keys(schema);
         let schema = translation::keys(schema);
         let schema = find::keys(schema);
-        let schema = devtools::keys(schema);
         schema
             .summary("Browser")
             .key(Key::bool(SIDEBAR_EXPANDED, true).summary("Show the sidebar expanded with titles"))

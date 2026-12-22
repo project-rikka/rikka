@@ -4,10 +4,12 @@ use std::collections::HashMap;
 use browser_engine_settings::EngineSettings;
 use browser_store::Store;
 use rikka_ui::Observers;
-use rikka_web::{Locales, Preferences, Session};
+use rikka_web::{Preferences, RuntimeBuilder, Session};
 
 use crate::browser::Browser;
 use browser_model::{ProfileId, ProfileKey};
+
+const ASKS_WHERE_TO_SAVE: &str = "download.prompt_for_download";
 
 #[derive(Debug, Default)]
 pub(crate) struct EngineBook {
@@ -60,64 +62,60 @@ impl EngineBook {
     }
 }
 
-fn follow(settings: &EngineSettings, session: &Session) {
-    let current = session.settings();
-    let followed = settings.session(current.clone());
-    if followed != current {
-        session.set_settings(followed);
-    }
-}
-
 fn interface_locale() -> String {
     rikka_i18n::current_locale().to_string()
 }
 
 impl Browser {
-    pub(crate) fn settings_profile(&self, key: ProfileKey) -> Option<ProfileId> {
+    pub(crate) fn settings_profile(&self, key: ProfileKey) -> ProfileId {
         match key {
-            ProfileKey::Persistent(profile) => Some(profile),
-            ProfileKey::Private => self
-                .model()
-                .profiles
-                .list()
-                .first()
-                .map(|profile| profile.id),
+            ProfileKey::Persistent(profile) => profile,
+            ProfileKey::Private => self.model().profiles.list()[0].id,
         }
     }
 
     pub(crate) fn engine_settings(&self, key: ProfileKey) -> EngineSettings {
-        self.settings_profile(key)
-            .map(|profile| self.services().engine_settings.get(profile))
-            .unwrap_or_default()
+        self.services()
+            .engine_settings
+            .get(self.settings_profile(key))
     }
 
-    pub(crate) fn web_preferences(&self, key: ProfileKey) -> Preferences {
-        self.engine_settings(key)
-            .preferences()
-            .https_only(crate::https::mode(self.preferences().https_only()))
-            .system_uses_dark_theme(self.pages_dark(key))
+    pub(crate) fn prepare_engine(
+        &self,
+        profile: ProfileId,
+        builder: RuntimeBuilder,
+    ) -> RuntimeBuilder {
+        builder
+            .language(interface_locale())
+            .preferences(self.web_preferences(profile))
     }
 
-    pub(crate) fn web_locales(&self, key: ProfileKey) -> Locales {
-        self.engine_settings(key).locales(&interface_locale())
+    fn web_preferences(&self, profile: ProfileId) -> Preferences {
+        let preferences = self.preferences();
+        self.services()
+            .engine_settings
+            .get(profile)
+            .preferences(&interface_locale(), self.pages_dark())
+            .https_only(preferences.https_only())
+            .download_folder(&preferences.download_folder())
+            .set(ASKS_WHERE_TO_SAVE, preferences.download_asks())
+    }
+
+    pub(crate) fn refresh_engines(&self) {
+        for (profile, runtime) in self.live_engines() {
+            runtime.set_preferences(&self.web_preferences(profile));
+        }
     }
 
     pub(crate) fn follow_interface_locale(&self) {
-        if !self
-            .services()
-            .engine_settings
-            .adopt_interface(&interface_locale())
-        {
-            return;
-        }
-        for (key, runtime) in self.live_engines() {
-            runtime.set_locales(&self.web_locales(key));
+        let book = &self.services().engine_settings;
+        if book.adopt_interface(&interface_locale()) {
+            self.refresh_engines();
         }
     }
 
     pub(crate) fn dress(&self, key: ProfileKey, session: &Session) {
         let settings = self.engine_settings(key);
-        follow(&settings, session);
         session.set_user_content(settings.dress(session.user_content()));
     }
 
@@ -137,26 +135,14 @@ impl Browser {
             tracing::warn!(%error, "failed to save profile settings");
         }
         book.set(profile, after.clone());
-        let follows = |key: ProfileKey| self.settings_profile(key) == Some(profile);
-        for (key, runtime) in self.live_engines() {
-            if !follows(key) {
-                continue;
-            }
-            runtime.set_preferences(&self.web_preferences(key));
-            if after.page_languages != before.page_languages {
-                runtime.set_locales(&self.web_locales(key));
-            }
+        if let Some(runtime) = self.running_engine(ProfileKey::Persistent(profile)) {
+            runtime.set_preferences(&self.web_preferences(profile));
         }
-        let restyled = after.user_style != before.user_style;
-        let protected = after.tracking_protection != before.tracking_protection;
+        if after.user_style == before.user_style {
+            return;
+        }
         for (key, session) in self.live_sessions() {
-            if !follows(key) {
-                continue;
-            }
-            if protected {
-                follow(&after, &session);
-            }
-            if restyled {
+            if self.settings_profile(key) == profile {
                 session.set_user_content(after.dress(session.user_content()));
             }
         }

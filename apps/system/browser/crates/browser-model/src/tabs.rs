@@ -4,7 +4,7 @@ use std::sync::Arc;
 use browser_pages::VisitTracker;
 use browser_store::Timestamp;
 use rikka_ui::{Revision, Tracked};
-use rikka_web::{CaptureState, PageState, Playback, Tooltip};
+use rikka_web::{Capture, PageState, Partition};
 
 use crate::Favicon;
 use crate::security::Security;
@@ -13,6 +13,8 @@ use crate::ids::{FavoriteId, PinnedTabId, ProfileId, SpaceId, TabId};
 use crate::page::Page;
 use crate::saved::Saved;
 use browser_pages::Internal;
+
+const EMPTY_PAGE: &str = "about:blank";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProfileKey {
@@ -25,6 +27,17 @@ impl ProfileKey {
         match self {
             ProfileKey::Persistent(profile) => Some(profile),
             ProfileKey::Private => None,
+        }
+    }
+
+    pub fn is_private(self) -> bool {
+        self == ProfileKey::Private
+    }
+
+    pub fn partition(self) -> Partition {
+        match self {
+            ProfileKey::Persistent(_) => Partition::Regular,
+            ProfileKey::Private => Partition::Private,
         }
     }
 }
@@ -44,13 +57,6 @@ pub enum Sound {
     Muted,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Capturing {
-    pub camera: bool,
-    pub microphone: bool,
-    pub screen: bool,
-}
-
 #[derive(Debug)]
 pub struct Meta {
     pub url: Tracked<String>,
@@ -59,13 +65,12 @@ pub struct Meta {
     pub loading: Tracked<bool>,
     pub progress: Tracked<f32>,
     pub sound: Tracked<Sound>,
-    pub capture: Tracked<Capturing>,
+    pub capture: Tracked<Capture>,
     pub security: Tracked<Security>,
     pub zoom: Tracked<f64>,
     pub back: Tracked<bool>,
     pub forward: Tracked<bool>,
     pub hovered: Tracked<Option<String>>,
-    pub tooltip: Tracked<Option<Tooltip>>,
     seen_security: Option<(String, Arc<rikka_web::Security>)>,
 }
 
@@ -78,34 +83,29 @@ impl Meta {
             loading: Tracked::new(false),
             progress: Tracked::new(0.0),
             sound: Tracked::new(Sound::Silent),
-            capture: Tracked::new(Capturing::default()),
+            capture: Tracked::new(Capture::default()),
             security: Tracked::new(Security::Unknown),
             zoom: Tracked::new(1.0),
             back: Tracked::new(false),
             forward: Tracked::new(false),
             hovered: Tracked::new(None),
-            tooltip: Tracked::new(None),
             seen_security: None,
         }
     }
 
-    pub fn follow(&mut self, page: &PageState, muted: bool) {
-        if !page.uri.is_empty() {
+    pub fn follow(&mut self, page: &PageState) {
+        if !page.uri.is_empty() && page.uri != EMPTY_PAGE {
             self.url.set(page.uri.clone());
         }
         self.title.set(page.title.clone());
         self.loading.set(page.loading);
         self.progress.set(page.progress as f32);
-        self.sound.set(match (page.media.playback, muted) {
-            (_, true) => Sound::Muted,
-            (Playback::Playing, false) => Sound::Playing,
-            (Playback::None | Playback::Paused, false) => Sound::Silent,
+        self.sound.set(match (page.muted, page.audible) {
+            (true, _) => Sound::Muted,
+            (false, true) => Sound::Playing,
+            (false, false) => Sound::Silent,
         });
-        self.capture.set(Capturing {
-            camera: page.camera,
-            microphone: page.microphone,
-            screen: page.capture.screen != CaptureState::Off,
-        });
+        self.capture.set(page.capture);
         let seen = (page.uri.clone(), page.security.clone());
         if self.seen_security.as_ref() != Some(&seen) {
             self.security.set(Security::new(&seen.0, &seen.1));

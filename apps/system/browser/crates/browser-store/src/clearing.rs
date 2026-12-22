@@ -15,7 +15,7 @@ pub struct DataKinds {
     pub downloads: bool,
     pub closed_tabs: bool,
     pub archive: bool,
-    pub site_settings: bool,
+    pub zooms: bool,
 }
 
 impl DataKinds {
@@ -26,7 +26,7 @@ impl DataKinds {
             downloads: true,
             closed_tabs: true,
             archive: true,
-            site_settings: true,
+            zooms: true,
         }
     }
 }
@@ -43,10 +43,6 @@ fn clear(
     kinds: DataKinds,
     range: TimeRange,
 ) -> Result<()> {
-    let window = |sql: &str| -> Result<()> {
-        connection.execute(sql, params![profile, range.from, range.to])?;
-        Ok(())
-    };
     if kinds.history {
         history::delete_range(connection, profile, range)?;
     }
@@ -66,14 +62,11 @@ fn clear(
     if kinds.history || kinds.closed_tabs || kinds.archive {
         favicons::collect_garbage(connection)?;
     }
-    if kinds.site_settings {
-        window(
-            "DELETE FROM site_permissions WHERE profile_id = ?1 \
+    if kinds.zooms {
+        connection.execute(
+            "DELETE FROM site_zooms WHERE profile_id = ?1 \
              AND changed_at >= ?2 AND changed_at < ?3",
-        )?;
-        window(
-            "DELETE FROM site_hosts WHERE profile_id = ?1 \
-             AND changed_at >= ?2 AND changed_at < ?3",
+            params![profile, range.from, range.to],
         )?;
     }
     Ok(())

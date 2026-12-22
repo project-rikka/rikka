@@ -6,6 +6,7 @@ mod events;
 mod home;
 mod navigation;
 mod pages;
+mod strip;
 mod sync;
 mod tabs;
 mod view;
@@ -27,6 +28,7 @@ use crate::internal::Pages;
 use crate::internal::route::Presented;
 use crate::menus::Menus;
 use crate::model::Model;
+use crate::shell::strip::Strip;
 use crate::sidebar::{Sidebar, titled};
 use crate::topbar::Address;
 use browser_model::{Placement, ProfileKey, Reopening, Row, TabId, Target, WindowId};
@@ -45,6 +47,8 @@ pub(crate) struct Shell {
     wired: HashMap<TabId, Session>,
     #[untracked]
     referred: HashMap<TabId, Load>,
+    #[untracked]
+    strip: Strip,
     #[untracked]
     shown: Option<(TabId, Session)>,
     #[untracked]
@@ -75,15 +79,13 @@ pub(crate) struct Shell {
     #[state]
     pub(crate) peek: crate::peek::Peek,
     #[state]
-    pub(crate) popup: crate::extensions::Popup,
+    pub(crate) side_panel: crate::engine_window::SidePanel,
     #[state]
     pub(crate) panes: crate::split::Panes,
     #[state]
     pub(crate) overlays: crate::overlays::Overlays,
     #[state]
     pub(crate) claim: crate::default_browser::Claim,
-    #[state]
-    pub(crate) devtools: browser_devtools_ui::Dock,
 }
 
 #[derive(Debug)]
@@ -160,12 +162,12 @@ impl Shell {
             crate::little::mark(&mut browser.edit(), id);
         }
         browser.join(id, sender);
-        let devtools = browser_devtools_ui::Dock::new(browser.devtools().host());
         let mut shell = Shell {
             browser,
             id,
             wired: HashMap::new(),
             referred: HashMap::new(),
+            strip: Strip::default(),
             shown: None,
             lit: None,
             page_shown: None,
@@ -181,11 +183,10 @@ impl Shell {
             beside: Vec::new(),
             gestures: crate::gestures::Gestures::new(),
             peek: crate::peek::Peek::new(),
-            popup: crate::extensions::Popup::new(),
+            side_panel: crate::engine_window::SidePanel::new(),
             panes: crate::split::Panes::new(),
             overlays: crate::overlays::Overlays::new(),
             claim: crate::default_browser::Claim::new(),
-            devtools,
         };
         match content {
             WindowContent::Blank => shell.open_blank(),
@@ -304,12 +305,8 @@ impl Shell {
             .map(|tab_entry| (*tab_entry.meta.url).clone());
         if let (Some(source), Some(address)) = (self.view_of(opener), address) {
             self.referred
-                .insert(opened, Load::uri(address).referrer_session(&source));
+                .insert(opened, Load::uri(address).referrer(source.page().uri));
         }
-    }
-
-    pub(crate) fn refer_with(&mut self, opened: TabId, load: Load) {
-        self.referred.insert(opened, load);
     }
 
     pub(crate) fn referred_load(&mut self, opened: TabId) -> Option<Load> {
@@ -342,6 +339,10 @@ impl Shell {
 
     pub(crate) fn pages(&self) -> &Pages {
         &self.pages
+    }
+
+    pub(crate) fn pages_mut(&mut self) -> &mut Pages {
+        &mut self.pages
     }
 
     pub(crate) fn private(&self) -> bool {
@@ -393,7 +394,6 @@ impl Shell {
 
 impl Drop for Shell {
     fn drop(&mut self) {
-        self.release_devtools(self.wired.keys().copied());
         self.browser.leave(self.id);
     }
 }

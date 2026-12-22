@@ -31,7 +31,6 @@ pub enum Section {
     Content,
     Network,
     Extensions,
-    HttpsOnly,
     Downloads,
     Zoom,
     Performance,
@@ -39,7 +38,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const LISTED: [Section; 17] = [
+    pub const LISTED: [Section; 16] = [
         Section::Appearance,
         Section::Tabs,
         Section::Home,
@@ -53,13 +52,12 @@ impl Section {
         Section::Content,
         Section::Network,
         Section::Extensions,
-        Section::HttpsOnly,
         Section::Downloads,
         Section::Zoom,
         Section::Performance,
     ];
 
-    const ALL: [Section; 18] = [
+    const ALL: [Section; 17] = [
         Section::Appearance,
         Section::Tabs,
         Section::Home,
@@ -73,7 +71,6 @@ impl Section {
         Section::Content,
         Section::Network,
         Section::Extensions,
-        Section::HttpsOnly,
         Section::Downloads,
         Section::Zoom,
         Section::Performance,
@@ -96,7 +93,6 @@ impl Section {
             Section::Network => "network",
             Section::Sites => "sites",
             Section::Extensions => "extensions",
-            Section::HttpsOnly => "https-only",
             Section::Downloads => "downloads",
             Section::Zoom => "zoom",
             Section::Performance => "performance",

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use browser_store::{DataKinds, TimeRange, Timestamp};
 use rikka_app::prelude::*;
+use rikka_web::ClearKinds;
 use rikka_widgets::{column, row};
 
 use crate::shell::Shell;
@@ -113,24 +114,19 @@ impl Kinds {
             downloads: self.downloads,
             closed_tabs: self.tabs,
             archive: self.tabs,
-            site_settings: self.site_settings,
+            zooms: self.site_settings,
         }
     }
 
-    pub(crate) fn web(self) -> rikka_web::ClearFlags {
-        let mut kinds = rikka_web::ClearFlags::NONE;
-        if self.site_data {
-            kinds |= rikka_web::ClearFlags::COOKIES
-                | rikka_web::ClearFlags::DOM_STORAGES
-                | rikka_web::ClearFlags::AUTH_SESSIONS;
+    pub(crate) fn web(self) -> ClearKinds {
+        ClearKinds {
+            cookies: self.site_data,
+            storage: self.site_data,
+            cache: self.cache,
+            history: self.history,
+            permissions: self.site_settings,
+            form_data: self.history,
         }
-        if self.cache {
-            kinds |= rikka_web::ClearFlags::ALL_CACHES;
-        }
-        if self.site_settings {
-            kinds |= rikka_web::ClearFlags::PERMISSIONS;
-        }
-        kinds
     }
 
     fn any(self) -> bool {

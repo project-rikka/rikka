@@ -1,5 +1,6 @@
 use rikka_app::prelude::*;
 use rikka_ui::{DragEnd, Setter};
+use rikka_web::Capture;
 use rikka_widgets::row;
 
 use crate::menus::{Menus, Subject};
@@ -7,7 +8,7 @@ use crate::shell::Shell;
 use crate::sidebar::face::Face;
 use crate::sidebar::look::{FAVICON, INDENT, ROW};
 use crate::widgets::{DragItem, favicon, glyph_button, grip};
-use browser_model::{Capturing, Row, Slot, Sound, TabId};
+use browser_model::{Row, Slot, Sound, TabId};
 
 const SMALL: f32 = 14.0;
 
@@ -102,14 +103,14 @@ fn drawn(line: Line, hovered: bool, set: Setter<bool>) -> Element {
     gripped.height(ROW).fill_width().any()
 }
 
-fn capture(capture: Capturing) -> Option<Element> {
+fn capture(capture: Capture) -> Option<Element> {
     let symbol = match capture {
-        Capturing { screen: true, .. } => MaterialSymbol::SCREEN_SHARE,
-        Capturing { camera: true, .. } => MaterialSymbol::VIDEOCAM,
-        Capturing {
+        Capture { screen: true, .. } => MaterialSymbol::SCREEN_SHARE,
+        Capture { camera: true, .. } => MaterialSymbol::VIDEOCAM,
+        Capture {
             microphone: true, ..
         } => MaterialSymbol::MIC,
-        Capturing { .. } => return None,
+        Capture { .. } => return None,
     };
     Some(
         icon(symbol)

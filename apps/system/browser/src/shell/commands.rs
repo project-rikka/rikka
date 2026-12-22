@@ -1,4 +1,5 @@
 use rikka_app::prelude::*;
+use rikka_web::Session;
 
 use crate::command::Command;
 use crate::keys;
@@ -81,14 +82,15 @@ impl Shell {
             Command::Translate => self.toggle_translation(),
             Command::Downloads => self.open_internal(Internal::Downloads),
             Command::Fullscreen => self.toggle_fullscreen(),
-            Command::DevTools
-            | Command::DevToolsPanel(_)
-            | Command::PickElement
-            | Command::ResponsiveDesign => {
-                if let Some(request) = command.devtools_request() {
-                    self.devtools_request(request);
-                }
-            }
+            Command::DevTools => self.inspect(Session::toggle_devtools),
+            Command::Console => self.inspect(Session::show_console),
+            Command::PickElement => self.inspect(Session::pick_element),
+        }
+    }
+
+    fn inspect(&self, open: fn(&Session)) {
+        if let Some(view) = self.active_view() {
+            open(&view);
         }
     }
 

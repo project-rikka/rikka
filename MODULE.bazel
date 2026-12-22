@@ -17,7 +17,6 @@ use_repo(
     "nix",
     "nix_core",
     "nix_cross",
-    "nix_gecko",
     "nix_graphics",
     "nix_hrtf",
     "nix_website",
@@ -28,4 +27,4 @@ register_toolchains("@nix//:all")
 include("//third_party/rust:crates.MODULE.bazel")
 include("//third_party/comparators:comparators.MODULE.bazel")
 include("//third_party/comparators:crates.MODULE.bazel")
-include("//engine/gecko:gecko.MODULE.bazel")
+include("//engine/chromium:chromium.MODULE.bazel")

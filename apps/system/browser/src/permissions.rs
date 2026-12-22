@@ -1,0 +1,102 @@
+use browser_model::ProfileKey;
+use browser_pages::Origin;
+use rikka_app::prelude::*;
+use rikka_web::{PermissionKind, PermissionState, SitePermission};
+
+use crate::browser::Browser;
+use crate::shell::Shell;
+
+const CHOICE: f32 = 120.0;
+const STATES: [PermissionState; 3] = [
+    PermissionState::Ask,
+    PermissionState::Allow,
+    PermissionState::Block,
+];
+
+impl Browser {
+    pub(crate) fn permit(&self, key: ProfileKey, permission: &SitePermission) {
+        match self.engine(key) {
+            Ok(runtime) => runtime.set_permission(
+                key.partition(),
+                permission.name.clone(),
+                permission.origin.clone(),
+                Some(permission.state).filter(|state| *state != PermissionState::Ask),
+            ),
+            Err(error) => tracing::warn!(%error, "failed to change site permission"),
+        }
+    }
+}
+
+pub(crate) fn name(permission: &str) -> Label {
+    match permission {
+        "geolocation" => tr!("browser.site.location"),
+        "media-stream-camera" => tr!("browser.site.camera"),
+        "media-stream-mic" => tr!("browser.site.microphone"),
+        "notifications" => tr!("browser.site.notifications"),
+        "clipboard" => tr!("browser.site.clipboard"),
+        "storage-access" => tr!("browser.site.storage-access"),
+        "protected-media-identifier" => tr!("browser.site.protected-media"),
+        other => Label::from(other.replace('-', " ")),
+    }
+}
+
+pub(crate) fn symbol(permission: &str) -> MaterialSymbol {
+    match permission {
+        "geolocation" => MaterialSymbol::LOCATION_ON,
+        "media-stream-camera" => MaterialSymbol::VIDEOCAM,
+        "media-stream-mic" => MaterialSymbol::MIC,
+        "notifications" => MaterialSymbol::NOTIFICATIONS,
+        "clipboard" => MaterialSymbol::CONTENT_PASTE,
+        "storage-access" => MaterialSymbol::COOKIE,
+        "protected-media-identifier" => MaterialSymbol::LOCK,
+        _ => MaterialSymbol::DEVICES,
+    }
+}
+
+pub(crate) fn of_site(kept: &[SitePermission], origin: &str) -> Vec<SitePermission> {
+    let state_of = |name: &str| {
+        kept.iter()
+            .find(|permission| permission.name == name && permission.origin == origin)
+            .map_or(PermissionState::Ask, |permission| permission.state)
+    };
+    let usual = PermissionKind::ALL.map(PermissionKind::name);
+    let further = kept
+        .iter()
+        .filter(|permission| {
+            permission.origin == origin
+                && permission.state != PermissionState::Ask
+                && !usual.contains(&permission.name.as_str())
+        })
+        .cloned();
+    usual
+        .into_iter()
+        .map(|name| SitePermission {
+            name: name.to_owned(),
+            origin: origin.to_owned(),
+            state: state_of(name),
+        })
+        .chain(further)
+        .collect()
+}
+
+pub(crate) fn origin_of(url: &str) -> Option<String> {
+    Origin::parse(url).map(|origin| origin.to_string())
+}
+
+pub(crate) fn choice(
+    state: PermissionState,
+    choose: impl Fn(&mut Shell, PermissionState) + 'static,
+) -> impl View {
+    combo(STATES.iter().position(|candidate| *candidate == state))
+        .options([
+            tr!("browser.site.ask"),
+            tr!("browser.site.allow"),
+            tr!("browser.site.block"),
+        ])
+        .on_select(move |shell: &mut Shell, at: usize| {
+            if let Some(state) = STATES.get(at) {
+                choose(shell, *state);
+            }
+        })
+        .width(CHOICE)
+}

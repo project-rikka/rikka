@@ -7,9 +7,9 @@ mod command_bar;
 mod content;
 mod corners;
 mod default_browser;
-mod devtools;
 mod downloads;
 mod engine_settings;
+mod engine_window;
 mod engines;
 mod extensions;
 mod favicons;
@@ -17,12 +17,9 @@ mod find;
 mod geometry;
 mod gestures;
 mod home;
-mod https;
 mod internal;
-mod interstitial;
 mod keys;
 mod launch;
-mod link;
 mod little;
 mod memory_saver;
 mod menus;
@@ -32,6 +29,7 @@ mod overlays;
 mod page;
 mod page_services;
 mod peek;
+mod permissions;
 mod reader;
 mod relay;
 mod requests;
@@ -127,11 +125,7 @@ fn main() -> rikka_app::Result<()> {
     let boot = Boot::begin();
     let launcher = Rc::clone(&boot);
     let ran = App::new("rikka-browser")
-        .i18n(
-            rikka_i18n::embedded!()
-                .embedded(browser_devtools_ui::CATALOGS)
-                .embedded(rikka_translators::CATALOGS),
-        )
+        .i18n(rikka_i18n::embedded!().embedded(rikka_translators::CATALOGS))
         .windows(move |open: LaunchRequest| open_windows(&launcher, open))
         .run();
     if let Some(browser) = boot.ready() {

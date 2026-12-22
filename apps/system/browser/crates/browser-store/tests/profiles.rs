@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use browser_store::{
-    Decision, DownloadProgress, DownloadState, Error, HistoryQuery, NewDownload, Permission,
-    ProfileId, SpaceFields, SpaceIcon, SpaceId, Store, TabRecord, Transition, Visit,
+    DownloadProgress, DownloadState, Error, HistoryQuery, NewDownload, ProfileId, SpaceFields,
+    SpaceIcon, SpaceId, Store, TabRecord, Transition, Visit,
 };
 
 use crate::support;
@@ -20,9 +20,7 @@ fn fill(store: &Store, profile: ProfileId, space: SpaceId, url: &str) {
         profile,
         Visit::new(url, Transition::Typed).title("Shared Title"),
     );
-    store.set_permission(profile, url, Permission::Camera, Decision::Allow);
     store.set_zoom(profile, "shared.example", 1.5).unwrap();
-    store.set_https_only_exception(profile, "shared.example", true);
     let download = store.record_download(
         profile,
         NewDownload {
@@ -94,22 +92,8 @@ fn profiles_keep_browsing_data_apart() {
     assert_eq!(store.suggest(personal, "Shared Title", 5).unwrap().len(), 1);
     assert!(store.suggest(personal, "work", 5).unwrap().is_empty());
 
-    assert_eq!(
-        store
-            .permission(personal, "https://shared.example/", Permission::Camera)
-            .unwrap(),
-        Some(Decision::Allow)
-    );
-    assert_eq!(
-        store
-            .permission(work, "https://shared.example/", Permission::Camera)
-            .unwrap(),
-        None
-    );
     assert_eq!(store.zoom(work, "shared.example").unwrap(), None);
-    assert!(store.https_only_exceptions(work).unwrap().is_empty());
-    assert!(store.sites_with_settings(work).unwrap().is_empty());
-    assert_eq!(store.sites_with_settings(personal).unwrap().len(), 1);
+    assert_eq!(store.zoom(personal, "shared.example").unwrap(), Some(1.5));
     assert!(store.downloads(work, 10).unwrap().is_empty());
     assert_eq!(store.downloads(personal, 10).unwrap().len(), 1);
 
@@ -133,10 +117,10 @@ fn profile_removal_deletes_data() {
 
     assert!(history(&store, work).is_empty());
     assert!(store.top_sites(work, 10).unwrap().is_empty());
-    assert!(store.sites_with_settings(work).unwrap().is_empty());
+    assert!(store.zooms(work).unwrap().is_empty());
     assert!(store.downloads(work, 10).unwrap().is_empty());
     assert_eq!(history(&store, personal).len(), 1);
-    assert_eq!(store.sites_with_settings(personal).unwrap().len(), 1);
+    assert_eq!(store.zooms(personal).unwrap().len(), 1);
     assert_eq!(store.downloads(personal, 10).unwrap().len(), 1);
     assert_eq!(store.suggest(personal, "shared", 5).unwrap().len(), 1);
 }

@@ -1,63 +1,54 @@
-use rikka_gecko_protocol::geckoview::find::FindInPage;
+use rikka_engine_protocol::messages::{Find as WireFind, FindResult as WireResult};
 
 #[must_use]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Find {
-    query: Option<String>,
-    backwards: bool,
-    links_only: bool,
+    text: String,
+    backward: bool,
     match_case: bool,
-    whole_word: bool,
-    match_diacritics: bool,
 }
 
 impl Find {
-    pub fn text(query: impl Into<String>) -> Find {
+    pub fn text(text: impl Into<String>) -> Find {
         Find {
-            query: Some(query.into()),
+            text: text.into(),
             ..Find::default()
         }
     }
 
-    pub fn next() -> Find {
-        Find::default()
-    }
-
-    pub fn previous() -> Find {
-        Find {
-            backwards: true,
-            ..Find::default()
-        }
-    }
-
-    pub fn links_only(mut self) -> Find {
-        self.links_only = true;
+    pub fn backward(mut self, backward: bool) -> Find {
+        self.backward = backward;
         self
     }
 
-    pub fn match_case(mut self) -> Find {
-        self.match_case = true;
+    pub fn match_case(mut self, match_case: bool) -> Find {
+        self.match_case = match_case;
         self
     }
 
-    pub fn whole_word(mut self) -> Find {
-        self.whole_word = true;
-        self
-    }
-
-    pub fn match_diacritics(mut self) -> Find {
-        self.match_diacritics = true;
-        self
-    }
-
-    pub(crate) fn wire(self) -> FindInPage {
-        FindInPage {
-            search_string: self.query,
-            backwards: self.backwards,
-            links_only: self.links_only,
+    pub(crate) fn wire(self, tab: i32) -> WireFind {
+        WireFind {
+            tab,
+            text: self.text,
+            backward: self.backward,
             match_case: self.match_case,
-            whole_word: self.whole_word,
-            match_diacritics: self.match_diacritics,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FindResult {
+    pub matches: u32,
+    pub active: Option<u32>,
+    pub complete: bool,
+}
+
+impl From<WireResult> for FindResult {
+    fn from(result: WireResult) -> FindResult {
+        FindResult {
+            matches: result.matches,
+            active: (result.active > 0).then_some(result.active),
+            complete: result.r#final,
         }
     }
 }

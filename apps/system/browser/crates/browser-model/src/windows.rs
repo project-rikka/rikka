@@ -87,6 +87,18 @@ impl Layout {
             .collect()
     }
 
+    pub fn strip(&self) -> Vec<TabId> {
+        self.observers.read();
+        let mut slots: Vec<TabId> = self.slot_tabs.values().copied().collect();
+        slots.sort_unstable();
+        let mut spaces: Vec<_> = self.today.iter().collect();
+        spaces.sort_unstable_by_key(|(space, _)| **space);
+        slots
+            .into_iter()
+            .chain(spaces.into_iter().flat_map(|(_, tabs)| tabs).copied())
+            .collect()
+    }
+
     pub fn holds(&self, tab: TabId) -> bool {
         self.slot_tabs.values().any(|candidate| *candidate == tab)
             || self

@@ -191,7 +191,7 @@ pub(crate) fn watch(
     let parting = Arc::new(Mutex::new(Parting::Watching));
     let left = Arc::clone(&parting);
     let thread = std::thread::Builder::new()
-        .name("rikka-gecko-watch".into())
+        .name("rikka-web-watch".into())
         .spawn(move || {
             if !ended(&process, &stopped) && !wait_for_exit(&process, GRACE) {
                 tracing::warn!(grace = ?GRACE, "the engine did not quit in time, killing it");

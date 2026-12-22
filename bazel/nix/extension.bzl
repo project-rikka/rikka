@@ -13,7 +13,7 @@ _REALISE = "RIKKA_NIX_REALISE"
 # A file holding `bazel.description` for the flake's current files, `bundles.host` already built.
 _DESCRIPTION = "RIKKA_NIX_DESCRIPTION"
 
-_BUNDLES = ["core", "cross", "website", "graphics", "gecko"]
+_BUNDLES = ["core", "cross", "website", "graphics"]
 
 _FLAKE_FILES = [
     "flake.nix",

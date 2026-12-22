@@ -1,9 +1,9 @@
-use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use browser_pages::Cause;
-use browser_store::{ArchivedTabId, Restored, Timestamp};
+use browser_store::{ArchivedTabId, Restored, SiteZoom, Timestamp};
 use rikka_app::prelude::*;
+use rikka_web::Clear;
 
 use crate::internal::Span;
 use crate::shell::Shell;
@@ -35,7 +35,7 @@ impl Shell {
             }
             Some(Internal::Settings(Some(Section::Sites))) => {
                 let profile = self.persistent_profile();
-                self.pages.sites.open(store, profile);
+                self.pages.sites.open(&self.browser, profile);
             }
             Some(Internal::Downloads) => self.load_downloads(),
             Some(Internal::Source(page)) => {
@@ -43,10 +43,18 @@ impl Shell {
                 self.pages.source.open(&self.browser, key, page);
             }
             Some(Internal::Extensions | Internal::Settings(Some(Section::Extensions))) => {
-                self.list_extensions();
+                self.start_engine();
             }
             Some(Internal::Home | Internal::Settings(_) | Internal::Missing(_)) | None => {}
         }
+    }
+
+    fn start_engine(&mut self) {
+        let key = self.model().profile_here(self.id);
+        if let Err(error) = self.browser.engine(key) {
+            tracing::warn!(%error, "failed to start the engine");
+        }
+        self.listen();
     }
 
     pub(crate) fn persistent_profile(&self) -> Option<ProfileId> {
@@ -121,45 +129,36 @@ impl Shell {
         let key = ProfileKey::Persistent(profile);
         let (span, kinds) = self.pages.clearing.chosen();
         self.pages.clearing.begin();
-        self.browser.store().clear_browsing_data(
-            profile,
-            kinds.to_data_kinds(),
-            span.range(Timestamp::now()),
-        );
+        let store = self.browser.store();
+        store.clear_browsing_data(profile, kinds.to_data_kinds(), span.range(Timestamp::now()));
         if kinds.site_settings {
             self.reload_zooms(profile);
         }
         if kinds.history && span.length().is_none() {
             for (owner, session) in self.browser.live_sessions() {
                 if owner == key {
-                    session.purge_history();
+                    session.clear_history();
                 }
             }
         }
-        let web = kinds.web();
-        if web == rikka_web::ClearFlags::NONE {
-            self.pages.clearing.finish();
-            return;
-        }
-        let storage = match self.browser.engine(key) {
-            Ok(engine) => engine.storage(),
+        let runtime = match self.browser.engine(key) {
+            Ok(runtime) => runtime,
             Err(error) => {
                 tracing::warn!(%error, "failed to clear site data");
                 self.pages.clearing.finish();
                 return;
             }
         };
+        let clear = Clear::new(kinds.web());
+        let clear = match span.length() {
+            Some(length) => {
+                let to = SystemTime::now();
+                clear.between(to.checked_sub(length).unwrap_or(UNIX_EPOCH), to)
+            }
+            None => clear,
+        };
         spawn(
-            async move {
-                match span.length() {
-                    None => storage.clear(web).await,
-                    Some(length) => {
-                        let to = SystemTime::now();
-                        let from = to.checked_sub(length).unwrap_or(UNIX_EPOCH);
-                        storage.clear_between(from, to, web).await
-                    }
-                }
-            },
+            async move { runtime.clear(clear).await },
             |shell: &mut Shell, cleared: rikka_web::Result<()>| {
                 if let Err(error) = cleared {
                     tracing::warn!(%error, "failed to clear site data");
@@ -174,16 +173,15 @@ impl Shell {
         spawn_blocking(
             move || {
                 store.flush()?;
-                store.sites_with_settings(profile)
+                store.zooms(profile)
             },
-            move |shell: &mut Shell,
-                  sites: browser_store::Result<Vec<browser_store::SiteSettings>>| {
-                let Ok(sites) = sites else {
+            move |shell: &mut Shell, zooms: browser_store::Result<Vec<SiteZoom>>| {
+                let Ok(zooms) = zooms else {
                     return;
                 };
-                let hosts: HashMap<String, f64> = sites
+                let hosts = zooms
                     .into_iter()
-                    .filter_map(|site| Some((site.host, site.zoom?)))
+                    .map(|site| (site.host, site.zoom))
                     .collect();
                 shell.browser.edit().zooms.replace(profile, hosts);
                 shell.refit_zoom();

@@ -1,77 +1,58 @@
-use std::collections::BTreeMap;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use rikka_engine_protocol::messages::Navigate;
+use rikka_engine_protocol::messages::navigate::Header;
 
-use rikka_gecko_protocol::WindowId;
-use rikka_gecko_protocol::geckoview::navigation::{LoadFlags, LoadUri};
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 #[must_use]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Load {
     uri: String,
-    flags: LoadFlags,
-    headers: BTreeMap<String, Option<String>>,
-    referrer: Option<Referrer>,
-    typed: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Referrer {
-    Uri(String),
-    Session(WindowId),
+    headers: Vec<(String, String)>,
+    referrer: Option<String>,
 }
 
 impl Load {
     pub fn uri(uri: impl Into<String>) -> Load {
         Load {
             uri: uri.into(),
-            flags: LoadFlags::NONE,
-            headers: BTreeMap::new(),
-            referrer: None,
-            typed: None,
+            ..Load::default()
         }
     }
 
     pub fn html(document: impl AsRef<str>) -> Load {
-        Load::uri(crate::uris::html(document.as_ref())).flags(LoadFlags::FORCE_ALLOW_DATA_URI)
-    }
-
-    pub fn flags(mut self, flags: LoadFlags) -> Load {
-        self.flags |= flags;
-        self
+        Load::uri(format!(
+            "data:text/html;charset=utf-8,{}",
+            utf8_percent_encode(document.as_ref(), UNRESERVED)
+        ))
     }
 
     pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Load {
-        self.headers.insert(name.into(), Some(value.into()));
+        self.headers.push((name.into(), value.into()));
         self
     }
 
     pub fn referrer(mut self, uri: impl Into<String>) -> Load {
-        self.referrer = Some(Referrer::Uri(uri.into()));
+        self.referrer = Some(uri.into());
         self
     }
 
-    pub fn referrer_session(mut self, session: &crate::session::Session) -> Load {
-        self.referrer = Some(Referrer::Session(session.window().clone()));
-        self
-    }
-
-    pub fn typed(mut self, input: impl Into<String>) -> Load {
-        self.typed = Some(input.into());
-        self
-    }
-
-    pub(crate) fn wire(self) -> LoadUri {
-        let mut load = LoadUri::new(self.uri);
-        load.flags = self.flags;
-        if !self.headers.is_empty() {
-            load.headers = Some(self.headers);
+    pub(crate) fn wire(self, tab: i32) -> Navigate {
+        Navigate {
+            tab,
+            url: self.uri,
+            link: self.referrer.is_some(),
+            referrer: self.referrer.unwrap_or_default(),
+            headers: self
+                .headers
+                .into_iter()
+                .map(|(name, value)| Header { name, value })
+                .collect(),
         }
-        match self.referrer {
-            Some(Referrer::Uri(uri)) => load.referrer_uri = Some(uri),
-            Some(Referrer::Session(window)) => load.referrer_session_id = Some(window),
-            None => {}
-        }
-        load.original_input = self.typed;
-        load
     }
 }
 

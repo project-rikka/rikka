@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use rikka_app::prelude::*;
 use rikka_input::Chord;
-use rikka_web::{Event, Load, LoadRequest};
+use rikka_web::{CloseReason, Event, Load, LoadRequest};
 use rikka_widgets::row;
 
 use crate::browser::Browser;
@@ -107,17 +107,15 @@ impl Shell {
             browser: Rc::clone(&browser),
             tab,
         };
-        let opened = browser.engine(key).and_then(|runtime| Live::open(&runtime));
-        let live = match opened {
+        let live = match browser.open_live(tab, key) {
             Ok(live) => live,
             Err(error) => {
                 tracing::warn!(%error, "failed to open peek");
                 return;
             }
         };
-        browser.dress(key, &live.view);
         let load = match self.view_of(opener) {
-            Some(source) => Load::uri(url).referrer_session(&source),
+            Some(source) => Load::uri(url).referrer(source.page().uri),
             None => Load::uri(url),
         };
         live.view.load(load);
@@ -158,7 +156,7 @@ impl Shell {
             (WIRE, tab),
             events,
             move |shell: &mut Shell, event: Event| match event {
-                Event::CloseRequested => shell.close_peek(),
+                Event::Closed(CloseReason::Page) => shell.close_peek(),
                 event => shell.handle_event(tab, event),
             },
         );

@@ -2,16 +2,13 @@ mod bar;
 
 pub(crate) use bar::bar;
 
-use browser_preferences::{FindOption, FindOptions};
 use rikka_app::prelude::*;
 use rikka_ui::search::{Action, Step};
-use rikka_web::{DisplayMatches, FindResult, Session};
+use rikka_web::{FindResult, Session};
 
 use crate::shell::Shell;
 use browser_model::TabId;
 use browser_pages::Internal;
-
-const SEEKING: &str = "rikka-browser-find";
 
 #[derive(Debug, Default)]
 pub(crate) struct Find {
@@ -26,8 +23,8 @@ pub(crate) struct Find {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FindStep {
     Query(String),
-    Next,
-    Previous,
+    Next(String),
+    Previous(String),
     Finish,
 }
 
@@ -73,22 +70,13 @@ impl Find {
         self.typed()
     }
 
-    pub(crate) fn found(&mut self, result: &FindResult) -> bool {
-        if !self.open || result.search_string != self.query {
+    fn found(&mut self, result: FindResult) -> bool {
+        let tally = (result.active.unwrap_or(self.current), result.matches);
+        if !self.open || self.query.is_empty() || self.tally() == Some(tally) {
             return false;
         }
-        let matches = u32::try_from(result.total.max(0)).unwrap_or(0);
-        let current = match result.found {
-            true => u32::try_from(result.current.max(0))
-                .unwrap_or(0)
-                .min(matches),
-            false => 0,
-        };
-        if self.matches == Some(matches) && self.current == current {
-            return false;
-        }
-        self.matches = Some(matches);
-        self.current = current;
+        self.current = tally.0.min(tally.1);
+        self.matches = Some(tally.1);
         true
     }
 
@@ -96,9 +84,10 @@ impl Find {
         if !self.open || self.query.is_empty() {
             return None;
         }
+        let text = self.query.clone();
         Some(match forward {
-            true => FindStep::Next,
-            false => FindStep::Previous,
+            true => FindStep::Next(text),
+            false => FindStep::Previous(text),
         })
     }
 
@@ -118,46 +107,31 @@ impl Find {
     }
 }
 
-fn find_request(seek: &FindStep, options: FindOptions) -> Option<rikka_web::Find> {
-    let find = match seek {
-        FindStep::Query(text) => rikka_web::Find::text(text.clone()),
-        FindStep::Next => rikka_web::Find::next(),
-        FindStep::Previous => rikka_web::Find::previous(),
-        FindStep::Finish => return None,
-    };
-    Some(options.apply(find))
-}
-
 impl Shell {
-    fn sought(&mut self, tab: TabId, view: Session, seek: FindStep) {
-        let options = self.browser().preferences().find_options();
-        let Some(find) = find_request(&seek, options) else {
-            view.clear_matches();
-            cancel((SEEKING, tab));
-            return;
-        };
-        if matches!(seek, FindStep::Query(_)) {
-            view.show_matches(DisplayMatches {
-                highlight_all: true,
-                dim_page: false,
-                draw_outline: true,
-            });
+    pub(crate) fn found(&mut self, tab: TabId, result: FindResult) {
+        let page_services = self.browser().page_services();
+        let mut requests = page_services.requests_mut();
+        if let Some(tab_requests) = requests.quietly(tab)
+            && tab_requests.find.found(result)
+        {
+            requests.edit(tab);
         }
-        spawn_keyed(
-            (SEEKING, tab),
-            async move { view.find(find).await },
-            move |shell: &mut Shell, result: rikka_web::Result<FindResult>| match result {
-                Ok(result) => {
-                    let page_services = shell.browser().page_services();
-                    let mut requests = page_services.requests_mut();
-                    if let Some(tab_requests) = requests.quietly(tab)
-                        && tab_requests.find.found(&result)
-                    {
-                        requests.edit(tab);
-                    }
-                }
-                Err(error) => tracing::debug!(%error, "find in page failed"),
-            },
+    }
+
+    fn seek(&self, view: &Session, step: FindStep) {
+        let (text, backward) = match step {
+            FindStep::Query(text) | FindStep::Next(text) => (text, false),
+            FindStep::Previous(text) => (text, true),
+            FindStep::Finish => {
+                view.end_find();
+                return;
+            }
+        };
+        let matches_case = self.browser().preferences().find_matches_case();
+        view.find(
+            rikka_web::Find::text(text)
+                .backward(backward)
+                .match_case(matches_case),
         );
     }
 
@@ -168,7 +142,7 @@ impl Shell {
             act(&mut requests.edit(tab).find)
         };
         if let (Some(seek), Some(view)) = (seek, self.view_of(tab)) {
-            self.sought(tab, view, seek);
+            self.seek(&view, seek);
         }
     }
 
@@ -228,10 +202,9 @@ impl Shell {
         self.finding(tab, |find| find.step(forward));
     }
 
-    pub(crate) fn toggle_find_option(&mut self, tab: TabId, option: FindOption) {
+    pub(crate) fn toggle_matching_case(&mut self, tab: TabId) {
         let preferences = self.browser().preferences();
-        let on = !preferences.find_options().get(option);
-        preferences.set_find_option(option, on);
+        preferences.set_find_matches_case(!preferences.find_matches_case());
         self.finding(tab, Find::requery);
     }
 

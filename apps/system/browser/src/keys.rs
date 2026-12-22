@@ -1,4 +1,3 @@
-use browser_devtools_ui::{Panel, Request};
 use rikka_input::Chord;
 use rikka_types::{Key, Modifiers};
 
@@ -24,7 +23,7 @@ const CONTROL_ALT: Modifiers = Modifiers {
     logo: false,
 };
 
-const TABLE: [(Modifiers, Key, Command); 72] = [
+const TABLE: [(Modifiers, Key, Command); 68] = [
     (CONTROL, Key::Char('t'), Command::NewTab),
     (CONTROL, Key::Char('l'), Command::FocusAddress),
     (ALT, Key::Char('d'), Command::FocusAddress),
@@ -92,19 +91,7 @@ const TABLE: [(Modifiers, Key, Command); 72] = [
     (NONE, Key::F(12), Command::DevTools),
     (CONTROL_SHIFT, Key::Char('i'), Command::DevTools),
     (CONTROL_SHIFT, Key::Char('c'), Command::PickElement),
-    (
-        CONTROL_SHIFT,
-        Key::Char('k'),
-        Command::DevToolsPanel(Panel::Console),
-    ),
-    (
-        CONTROL_SHIFT,
-        Key::Char('e'),
-        Command::DevToolsPanel(Panel::Network),
-    ),
-    (SHIFT, Key::F(7), Command::DevToolsPanel(Panel::StyleEditor)),
-    (SHIFT, Key::F(9), Command::DevToolsPanel(Panel::Storage)),
-    (CONTROL_SHIFT, Key::Char('m'), Command::ResponsiveDesign),
+    (CONTROL_SHIFT, Key::Char('j'), Command::Console),
 ];
 
 pub(crate) fn bind(window: Window<Shell>) -> Window<Shell> {
@@ -112,12 +99,6 @@ pub(crate) fn bind(window: Window<Shell>) -> Window<Shell> {
         window.on_chord(key, modifiers, move |shell: &mut Shell| {
             shell.pressed(key, modifiers);
         })
-    })
-}
-
-pub(crate) fn devtools_chords() -> impl Iterator<Item = (Modifiers, Key, Request)> {
-    TABLE.iter().filter_map(|&(modifiers, key, command)| {
-        Some((modifiers, key, command.devtools_request()?))
     })
 }
 

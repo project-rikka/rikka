@@ -173,22 +173,10 @@ pub(super) const OBJECTS: &[&str] = &[
         picture_id INTEGER NOT NULL REFERENCES favicon_pictures(id) ON DELETE CASCADE
     ) WITHOUT ROWID",
     r"CREATE INDEX favicon_hosts_picture ON favicon_hosts(picture_id)",
-    r"CREATE TABLE site_permissions (
-        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-        origin TEXT NOT NULL,
-        top_site TEXT NOT NULL DEFAULT '',
-        kind INTEGER NOT NULL,
-        host TEXT NOT NULL,
-        decision INTEGER NOT NULL,
-        changed_at INTEGER NOT NULL,
-        PRIMARY KEY (profile_id, origin, top_site, kind)
-    ) WITHOUT ROWID",
-    r"CREATE INDEX site_permissions_host ON site_permissions(profile_id, host)",
-    r"CREATE TABLE site_hosts (
+    r"CREATE TABLE site_zooms (
         profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
         host TEXT NOT NULL,
-        zoom REAL,
-        https_only_exception INTEGER NOT NULL DEFAULT 0,
+        zoom REAL NOT NULL,
         changed_at INTEGER NOT NULL,
         PRIMARY KEY (profile_id, host)
     ) WITHOUT ROWID",

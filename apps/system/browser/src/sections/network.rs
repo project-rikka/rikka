@@ -226,9 +226,6 @@ fn proxy(shell: &Shell) -> Element {
                 endpoint_field(tr!("browser.network.http"), &forms.http, forms.problem(Input::Http));
                 endpoint_field(tr!("browser.network.https"), &forms.https, forms.problem(Input::Https));
                 endpoint_field(tr!("browser.network.socks"), &forms.socks, forms.problem(Input::Socks));
-                checkbox(forms.remote_dns())
-                    .label(text(tr!("browser.network.remote-dns")))
-                    .on_toggle(|shell: &mut Shell, on: bool| shell.sections.web.set_remote_dns(on));
                 field(
                     tr!("browser.network.bypass"),
                     text_field(&forms.bypass)

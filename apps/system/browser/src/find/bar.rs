@@ -1,4 +1,3 @@
-use browser_preferences::{FindOption, FindOptions};
 use rikka_app::prelude::*;
 use rikka_widgets::row;
 
@@ -33,31 +32,7 @@ fn find_summary(find: &Find) -> (String, bool) {
     }
 }
 
-fn option_symbol(option: FindOption) -> MaterialSymbol {
-    match option {
-        FindOption::MatchCase => MaterialSymbol::MATCH_CASE,
-        FindOption::WholeWord => MaterialSymbol::MATCH_WORD,
-        FindOption::MatchDiacritics => MaterialSymbol::SPECIAL_CHARACTER,
-        FindOption::LinksOnly => MaterialSymbol::LINK,
-    }
-}
-
-fn option_name(option: FindOption) -> Label {
-    match option {
-        FindOption::MatchCase => tr!("browser.find.match-case"),
-        FindOption::WholeWord => tr!("browser.find.whole-word"),
-        FindOption::MatchDiacritics => tr!("browser.find.match-diacritics"),
-        FindOption::LinksOnly => tr!("browser.find.links-only"),
-    }
-}
-
-pub(crate) fn bar(find: &Find, tab: TabId, options: FindOptions) -> Element {
-    let toggles = FindOption::ALL.map(|option| {
-        tool(option_symbol(option), options.get(option))
-            .on_press(move |shell: &mut Shell| shell.toggle_find_option(tab, option))
-            .tooltip(option_name(option))
-            .any()
-    });
+pub(crate) fn bar(find: &Find, tab: TabId, matches_case: bool) -> Element {
     let (tally, missed) = find_summary(find);
     let nothing = !matches!(find.tally(), Some((_, matches)) if matches > 0);
     let field = text_field(find.field())
@@ -93,7 +68,9 @@ pub(crate) fn bar(find: &Find, tab: TabId, options: FindOptions) -> Element {
                     .no_wrap()
                     .min_width(Length::px(TALLY)),
             );
-            row_of(toggles).gap(Space::HAIR);
+            tool(MaterialSymbol::MATCH_CASE, matches_case)
+                .on_press(move |shell: &mut Shell| shell.toggle_matching_case(tab))
+                .tooltip(tr!("browser.find.match-case"));
             tool(MaterialSymbol::KEYBOARD_ARROW_UP, false)
                 .enabled(!nothing)
                 .on_press(move |shell: &mut Shell| shell.find_step(tab, false));

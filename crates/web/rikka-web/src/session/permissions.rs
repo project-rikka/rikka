@@ -1,84 +1,64 @@
-use std::sync::Arc;
+use rikka_engine_protocol::messages::permission_answer::Decision;
+use rikka_engine_protocol::messages::{PermissionAnswer, PermissionRequest as WireRequest, answer};
 
-use rikka_gecko_protocol::Target;
-use rikka_gecko_protocol::geckoview::permission::{
-    ContentPermission, ContentPermissionShown, MediaPermissionDecision, MediaPermissionRequest,
-    MediaSource, PermissionKind, PermissionValue,
-};
+use crate::runtime::requests::{Pending, RequestId};
 
-use crate::wire::{Answer, Link};
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WantedPermission {
+    pub name: String,
+    pub description: String,
+}
 
 #[derive(Debug)]
 pub struct PermissionRequest {
-    pub permission: ContentPermission,
-    target: Target,
-    answer: Answer,
+    pub origin: String,
+    pub embedding_origin: String,
+    pub permissions: Vec<WantedPermission>,
+    pending: Pending,
 }
 
 impl PermissionRequest {
-    pub(crate) fn new(
-        permission: ContentPermission,
-        target: Target,
-        answer: Answer,
-    ) -> PermissionRequest {
+    pub(crate) fn new(request: WireRequest, pending: Pending) -> PermissionRequest {
         PermissionRequest {
-            permission,
-            target,
-            answer,
+            origin: request.origin,
+            embedding_origin: request.embedding_origin,
+            permissions: request
+                .permissions
+                .into_iter()
+                .map(|wanted| WantedPermission {
+                    name: wanted.name,
+                    description: wanted.description,
+                })
+                .collect(),
+            pending,
         }
     }
 
     #[must_use]
-    pub fn kind(&self) -> Option<PermissionKind> {
-        self.permission.kind()
-    }
-
-    pub fn notify_shown(&self) {
-        if let Some(request_id) = self.permission.request_id.clone() {
-            self.link()
-                .send(self.target.clone(), &ContentPermissionShown { request_id });
-        }
+    pub fn id(&self) -> RequestId {
+        self.pending.id()
     }
 
     pub fn allow(self) {
-        self.answer.with(&PermissionValue::Allow);
+        self.decide(Decision::Allow);
     }
 
-    pub fn deny(self) {
-        self.answer.with(&PermissionValue::Deny);
+    pub fn allow_once(self) {
+        self.decide(Decision::AllowOnce);
     }
 
-    fn link(&self) -> &Arc<Link> {
-        self.answer.link()
-    }
-}
-
-#[derive(Debug)]
-pub struct MediaRequest {
-    pub uri: String,
-    pub video: Vec<MediaSource>,
-    pub audio: Vec<MediaSource>,
-    answer: Answer,
-}
-
-impl MediaRequest {
-    pub(crate) fn from_wire(request: MediaPermissionRequest, answer: Answer) -> MediaRequest {
-        MediaRequest {
-            uri: request.uri,
-            video: request.video.unwrap_or_default(),
-            audio: request.audio.unwrap_or_default(),
-            answer,
-        }
+    pub fn block(self) {
+        self.decide(Decision::Block);
     }
 
-    pub fn grant(self, video: Option<&MediaSource>, audio: Option<&MediaSource>) {
-        self.answer.with(&MediaPermissionDecision::Grant {
-            video: video.map(|source| source.id.clone()),
-            audio: audio.map(|source| source.id.clone()),
-        });
+    pub fn dismiss(self) {
+        drop(self);
     }
 
-    pub fn deny(self) {
-        self.answer.with(&MediaPermissionDecision::Deny);
+    fn decide(self, decision: Decision) {
+        self.pending
+            .answer(answer::Content::Permission(PermissionAnswer {
+                decision: decision.into(),
+            }));
     }
 }

@@ -121,7 +121,7 @@ impl Shell {
             return;
         }
         self.overlays.popup.set(Some(Popup::SiteInfo(tab)));
-        self.reset_site_info();
+        self.show_site_info(tab);
     }
 
     pub(crate) fn toggle_fullscreen(&mut self) {

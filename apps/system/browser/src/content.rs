@@ -3,10 +3,9 @@ use rikka_web::{NavigationButton, web_view};
 
 use crate::model::Tab;
 use crate::page::Page;
-use crate::requests::TabRequests;
 use crate::shell::Shell;
 use crate::widgets::presence;
-use crate::{devtools, gestures, internal, keys, peek};
+use crate::{gestures, internal, keys, peek};
 use browser_model::TabId;
 
 const PROGRESS: f32 = 2.0;
@@ -22,7 +21,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
     };
     drop(model);
     layered(
-        browser_devtools_ui::docked(&shell.devtools, page),
+        crate::engine_window::beside(shell, page),
         window_overlays(shell),
     )
 }
@@ -56,14 +55,7 @@ fn tab_overlays(shell: &Shell, tab: TabId) -> Vec<Element> {
 }
 
 fn window_overlays(shell: &Shell) -> Vec<Element> {
-    [
-        peek::view(shell),
-        crate::extensions::popup(shell),
-        crate::extensions::sheet(shell, shell.id()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    peek::view(shell).into_iter().collect()
 }
 
 fn layered(base: Element, overlays: Vec<Element>) -> Element {
@@ -100,15 +92,8 @@ fn body(shell: &Shell, tab_entry: &Tab) -> Element {
     let tab = tab_entry.id;
     match tab_entry.page() {
         Page::Live(live) => {
-            let holds_focus = shell
-                .browser()
-                .page_services()
-                .requests()
-                .get(tab)
-                .is_some_and(TabRequests::holds_page_focus);
             let surface = web_view(&live.view)
                 .reserve_shortcuts(keys::reserved(loading).chain(peek::reserved(shell, tab)))
-                .retain_focus(holds_focus)
                 .on_navigation_button(|shell: &mut Shell, button: NavigationButton| {
                     shell.navigation_button(button)
                 })
@@ -120,12 +105,7 @@ fn body(shell: &Shell, tab_entry: &Tab) -> Element {
                     shell.pinched(tab, phase, scale)
                 },
             );
-            let page = browser_devtools_ui::responsive(
-                &shell.devtools,
-                devtools::key_of(tab),
-                caught.keyed(("page", tab)),
-            );
-            crate::requests::framed(shell, tab, page)
+            crate::requests::framed(shell, tab, caught.keyed(("page", tab)))
         }
         Page::Unloaded | Page::Discarded(_) => container(spacer())
             .background(palette().background)

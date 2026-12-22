@@ -2,7 +2,6 @@ mod closed;
 mod downloads;
 mod favicon;
 mod favorites;
-mod grants;
 mod ids;
 mod loading;
 mod look;
@@ -26,11 +25,10 @@ mod zooms;
 pub use closed::{Closed, take_closed, take_closed_tab};
 pub use downloads::{
     DownloadActivity, DownloadItem, DownloadKey, DownloadPhase, Downloads, ProgressUpdate,
-    StartedDownload, StoredDownload, download_name,
+    StoredDownload, download_name,
 };
 pub use favicon::Favicon;
 pub use favorites::{Favorite, Favorites};
-pub use grants::{Ask, Grants, Plan, Requester, SITE_ASKS, Scope, content_asks, media_asks, plan};
 pub use ids::{FavoriteId, FolderId, PinnedItem, PinnedTabId, ProfileId, SpaceId, TabId, WindowId};
 pub use loading::{Loaded, Reopening, ReopeningSpace, ReopeningTab};
 pub use look::{EMOJI, SpaceIcon, Symbol};
@@ -45,6 +43,6 @@ pub use saved::Saved;
 pub use security::Security;
 pub use spaces::{Space, Spaces};
 pub use split::{Arrangement, Group, MOST_PANES, Splits};
-pub use tabs::{Capturing, Home, Meta, ProfileKey, Sound, Tab, Tabs};
+pub use tabs::{Home, Meta, ProfileKey, Sound, Tab, Tabs};
 pub use windows::{Geometry, Layout, Slot, Windows};
 pub use zooms::{STEPS as ZOOM_STEPS, Zooms, same as same_zoom, step as zoom_step};

@@ -1,11 +1,11 @@
 mod builder;
 pub(crate) mod core;
-mod dispatch;
 mod event;
+pub(crate) mod gate;
 mod handle;
-mod open_window;
+pub(crate) mod requests;
 
 pub use builder::RuntimeBuilder;
-pub use event::RuntimeEvent;
+pub use event::{EngineWindow, RuntimeEvent};
 pub use handle::Runtime;
-pub use open_window::OpenWindowRequest;
+pub use requests::RequestId;

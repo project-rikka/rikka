@@ -20,7 +20,7 @@ impl Shell {
         let Some(runtime) = self.browser().running_engine(key) else {
             return;
         };
-        runtime.preconnect(origin.clone());
+        runtime.preconnect(key.partition(), origin.clone());
         self.picker_mut(surface).anticipated = Some(origin);
     }
 }

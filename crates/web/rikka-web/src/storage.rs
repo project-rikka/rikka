@@ -1,164 +1,215 @@
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rikka_gecko_protocol::Target;
-use rikka_gecko_protocol::geckoview::permission::{
-    ContentPermission, GetAllPermissions, GetPermissionsByUri, PermissionValue, SetPermission,
-    SetPermissionByUri,
-};
-use rikka_gecko_protocol::geckoview::session::SessionContextId;
-use rikka_gecko_protocol::geckoview::storage::{ClearBaseDomainData, ClearData, ClearFlags};
-use rikka_gecko_protocol::rikka::storage::{
-    ClearDataBetween, Cookie, GetCookies, GetSiteData, SiteData,
-};
+use futures_channel::oneshot;
+use rikka_engine_protocol::messages::{self as wire, ClearData, ListPermissions, to_engine};
+use serde::Deserialize;
+use serde_json::json;
 
 use crate::error::{Error, Result};
-use crate::wire::Link;
+use crate::preferences::PermissionState;
+use crate::runtime::Runtime;
+use crate::session::Session;
 
-#[derive(Clone, Debug)]
-pub struct Storage {
-    link: Arc<Link>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Partition {
-    pub context: Option<String>,
-    pub private: bool,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Partition {
+    #[default]
+    Regular,
+    Private,
 }
 
 impl Partition {
-    fn context_id(&self) -> Option<SessionContextId> {
-        self.context.as_deref().map(SessionContextId::from_unsafe)
-    }
-
-    fn private_id(&self) -> u32 {
-        u32::from(self.private)
+    pub(crate) fn is_private(self) -> bool {
+        self == Partition::Private
     }
 }
 
-impl Storage {
-    pub(crate) fn new(link: &Arc<Link>) -> Storage {
-        Storage {
-            link: Arc::clone(link),
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ClearKinds {
+    pub cookies: bool,
+    pub storage: bool,
+    pub cache: bool,
+    pub history: bool,
+    pub permissions: bool,
+    pub form_data: bool,
+}
+
+impl ClearKinds {
+    pub const SITE_DATA: ClearKinds = ClearKinds {
+        cookies: true,
+        storage: true,
+        cache: true,
+        history: false,
+        permissions: false,
+        form_data: false,
+    };
+}
+
+#[must_use]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Clear {
+    kinds: ClearKinds,
+    from: SystemTime,
+    to: SystemTime,
+    site: Option<String>,
+    partition: Partition,
+}
+
+impl Clear {
+    pub fn new(kinds: ClearKinds) -> Clear {
+        Clear {
+            kinds,
+            from: UNIX_EPOCH,
+            to: SystemTime::now(),
+            site: None,
+            partition: Partition::Regular,
         }
     }
 
-    pub async fn clear(&self, kinds: ClearFlags) -> Result<()> {
-        self.link
-            .ask(Target::Runtime, &ClearData { flags: kinds })
-            .await
+    pub fn partition(mut self, partition: Partition) -> Clear {
+        self.partition = partition;
+        self
     }
 
-    pub async fn clear_base_domain(
-        &self,
-        domain: impl Into<String>,
-        kinds: ClearFlags,
-    ) -> Result<()> {
-        let clear = ClearBaseDomainData {
-            base_domain: domain.into(),
-            flags: kinds,
-        };
-        self.link.ask(Target::Runtime, &clear).await
+    pub fn between(mut self, from: SystemTime, to: SystemTime) -> Clear {
+        (self.from, self.to) = (from, to);
+        self
     }
 
-    pub async fn clear_between(
-        &self,
-        from: SystemTime,
-        to: SystemTime,
-        kinds: ClearFlags,
-    ) -> Result<()> {
-        let clear = ClearDataBetween {
-            from: millis(from)?,
-            to: millis(to)?,
-            flags: kinds,
-        };
-        self.link.ask(Target::Runtime, &clear).await
+    pub fn site(mut self, host: impl Into<String>) -> Clear {
+        self.site = Some(host.into());
+        self
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SitePermission {
+    pub name: String,
+    pub origin: String,
+    pub state: PermissionState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SiteData {
+    pub cookies: usize,
+    pub usage: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cookie {
+    pub name: String,
+    pub value: String,
+    #[serde(rename = "domain")]
+    pub host: String,
+    pub path: String,
+    pub expires: f64,
+    pub http_only: bool,
+    pub secure: bool,
+}
+
+#[derive(Deserialize)]
+struct Cookies {
+    cookies: Vec<Cookie>,
+}
+
+#[derive(Deserialize)]
+struct Usage {
+    usage: f64,
+}
+
+impl Runtime {
+    pub async fn clear(&self, clear: Clear) -> Result<()> {
+        let (sender, cleared) = oneshot::channel();
+        let request = self.0.next_request();
+        self.0.replies.lock().cleared.insert(request, sender);
+        self.send(to_engine::Message::ClearData(ClearData {
+            request,
+            from: millis(clear.from)?,
+            to: millis(clear.to)?,
+            site: clear.site.unwrap_or_default(),
+            cookies: clear.kinds.cookies,
+            storage: clear.kinds.storage,
+            cache: clear.kinds.cache,
+            history: clear.kinds.history,
+            permissions: clear.kinds.permissions,
+            form_data: clear.kinds.form_data,
+            incognito: clear.partition.is_private(),
+        }));
+        cleared.await.map_err(|_| Error::EngineExited)
     }
 
-    pub async fn site_data(
-        &self,
-        host: impl Into<String>,
-        partition: &Partition,
-    ) -> Result<SiteData> {
-        let query = GetSiteData {
-            host: host.into(),
-            private: partition.private,
-            context_id: partition.context_id(),
-        };
-        self.link.ask(Target::Runtime, &query).await
-    }
-
-    pub async fn cookies(
-        &self,
-        uri: impl Into<String>,
-        partition: &Partition,
-    ) -> Result<Vec<Cookie>> {
-        let query = GetCookies {
-            uri: uri.into(),
-            private: partition.private,
-            context_id: partition.context_id(),
-        };
-        self.link.ask(Target::Runtime, &query).await
-    }
-
-    pub async fn permissions(&self) -> Result<Vec<ContentPermission>> {
-        let list = self.link.ask(Target::Runtime, &GetAllPermissions).await?;
-        Ok(list.permissions)
-    }
-
-    pub async fn permissions_for(
-        &self,
-        uri: impl Into<String>,
-        partition: &Partition,
-    ) -> Result<Vec<ContentPermission>> {
-        let query = GetPermissionsByUri {
-            uri: uri.into(),
-            context_id: partition.context_id(),
-            private_browsing_id: partition.private_id(),
-        };
-        let list = self.link.ask(Target::Runtime, &query).await?;
-        Ok(list.permissions)
+    pub async fn permissions(&self, partition: Partition) -> Result<Vec<SitePermission>> {
+        let (sender, listed) = oneshot::channel();
+        let request = self.0.next_request();
+        self.0.replies.lock().permissions.insert(request, sender);
+        self.send(to_engine::Message::ListPermissions(ListPermissions {
+            request,
+            incognito: partition.is_private(),
+        }));
+        let listed = listed.await.map_err(|_| Error::EngineExited)?;
+        Ok(listed
+            .entries
+            .into_iter()
+            .map(|entry| SitePermission {
+                state: match entry.permission() {
+                    wire::Permission::Allow => PermissionState::Allow,
+                    wire::Permission::Block => PermissionState::Block,
+                    wire::Permission::Ask | wire::Permission::Unspecified => PermissionState::Ask,
+                },
+                name: entry.name,
+                origin: entry.origin,
+            })
+            .collect())
     }
 
     pub fn set_permission(
         &self,
-        permission: &ContentPermission,
-        value: PermissionValue,
-        keep_in_private: bool,
+        partition: Partition,
+        name: impl Into<String>,
+        origin: impl Into<String>,
+        state: Option<PermissionState>,
     ) {
-        self.link.send(
-            Target::Runtime,
-            &SetPermission {
-                permission: permission.clone(),
-                new_value: value,
-                allow_permanent_private_browsing: keep_in_private,
-            },
-        );
-    }
-
-    pub fn set_permission_for(
-        &self,
-        uri: impl Into<String>,
-        permission: impl Into<String>,
-        value: PermissionValue,
-        partition: &Partition,
-    ) {
-        self.link.send(
-            Target::Runtime,
-            &SetPermissionByUri {
-                uri: uri.into(),
-                context_id: partition.context_id(),
-                private_id: partition.private_id(),
-                perm: permission.into(),
-                new_value: value,
-            },
-        );
+        self.send(to_engine::Message::SetPermission(wire::SetPermission {
+            name: name.into(),
+            origin: origin.into(),
+            permission: state
+                .map_or(wire::Permission::Unspecified, PermissionState::wire)
+                .into(),
+            incognito: partition.is_private(),
+        }));
     }
 }
 
-fn millis(time: SystemTime) -> Result<u64> {
+impl Session {
+    pub async fn cookies(&self, uri: &str) -> Result<Vec<Cookie>> {
+        let uri = match uri.contains("://") {
+            true => uri.to_owned(),
+            false => format!("https://{uri}/"),
+        };
+        let cookies = self
+            .devtools("Network.getCookies", json!({ "urls": [uri] }))
+            .await?;
+        serde_json::from_value::<Cookies>(cookies)
+            .map(|cookies| cookies.cookies)
+            .map_err(|error| Error::Malformed(error.to_string()))
+    }
+
+    pub async fn site_data(&self, origin: &str) -> Result<SiteData> {
+        let usage = self
+            .devtools("Storage.getUsageAndQuota", json!({ "origin": origin }))
+            .await?;
+        let usage: Usage =
+            serde_json::from_value(usage).map_err(|error| Error::Malformed(error.to_string()))?;
+        Ok(SiteData {
+            cookies: self.cookies(origin).await?.len(),
+            usage: usage.usage as u64,
+        })
+    }
+}
+
+fn millis(time: SystemTime) -> Result<i64> {
     let since = time
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Error::BeforeEpoch)?;
-    Ok(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+    Ok(i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }

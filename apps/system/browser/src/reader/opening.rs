@@ -8,8 +8,6 @@ use rikka_appearance::Appearance;
 use rikka_web::{Event, Load, SessionSettings, World};
 use serde_json::Value;
 
-use crate::link::{self, Opening as LinkOpening};
-use crate::omnibox::Opening;
 use crate::reader::look::{labels, look};
 use crate::reader::probe::WORLD;
 use crate::reader::state::Reading;
@@ -82,8 +80,7 @@ impl Shell {
             return;
         };
         let settings = SessionSettings::new()
-            .javascript(false)
-            .private(true)
+            .private(key.is_private())
             .handle_load_requests(true);
         let view = match self
             .browser()
@@ -117,26 +114,25 @@ impl Shell {
     }
 
     fn handle_reader_event(&mut self, tab: TabId, event: Event) {
-        let Event::LoadRequest(request) = event else {
-            return;
-        };
-        let uri = request.uri.clone();
-        if !LINKS.iter().any(|scheme| uri.starts_with(scheme)) {
-            request.allow();
-            return;
-        }
-        let opening = link::opening(request.target);
-        request.deny();
-        match opening {
-            LinkOpening::Here => {
+        match event {
+            Event::LoadRequest(request) => {
+                let uri = request.uri.clone();
+                if !LINKS.iter().any(|scheme| uri.starts_with(scheme)) {
+                    request.allow();
+                    return;
+                }
+                request.deny();
                 if self.reader.reads(tab) {
                     self.close_reader();
                 }
                 self.go(uri, Cause::Link);
             }
-            LinkOpening::BackgroundTab => self.open_aside(uri),
-            LinkOpening::ForegroundTab => self.open_address(uri, Opening::NewTab),
-            LinkOpening::Window => self.open_address(uri, Opening::NewWindow),
+            Event::NewSession(request) => {
+                let uri = request.uri.clone();
+                request.deny();
+                self.open_aside(uri);
+            }
+            _ => {}
         }
     }
 }
