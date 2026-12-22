@@ -23,6 +23,7 @@ pub struct Scripted {
 struct Script {
     answers: Mutex<VecDeque<Answer>>,
     usage: Mutex<Usage>,
+    last_sampled: Mutex<Option<Usage>>,
     queued: AtomicUsize,
 }
 
@@ -44,6 +45,11 @@ impl Scripted {
 
     pub fn costing(&self, usage: Usage) -> &Self {
         *self.script.usage.lock() = usage;
+        self
+    }
+
+    pub fn last_sampling(&self, usage: Usage) -> &Self {
+        *self.script.last_sampled.lock() = Some(usage);
         self
     }
 
@@ -116,7 +122,8 @@ impl Scripted {
             self.script.queued.fetch_add(1, Ordering::Relaxed) + 1
         );
         let usage = *self.script.usage.lock();
-        let response = frames::message(&id, blocks, stop, usage);
+        let last_sampled = *self.script.last_sampled.lock();
+        let response = frames::message(&id, blocks, stop, usage, last_sampled);
         self.queue(Answer::Said(response))
     }
 

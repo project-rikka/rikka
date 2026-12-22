@@ -50,7 +50,10 @@ fn guessed(messages: &[Message]) -> u64 {
                 })
                 .sum(),
             Content::Image(_) | Content::Document(_) => PICTURE,
-            Content::Hosted(hosted) => (hosted.bytes() as u64).div_ceil(BYTES_PER_TOKEN),
+            Content::Hosted(hosted) => match hosted.part().caller() {
+                Some(_) => 0,
+                None => (hosted.bytes() as u64).div_ceil(BYTES_PER_TOKEN),
+            },
             _ => 0,
         })
         .sum()

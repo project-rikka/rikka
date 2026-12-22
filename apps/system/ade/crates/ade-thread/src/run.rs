@@ -131,10 +131,10 @@ impl Run {
             return RunOutcome::AnswerUpdated;
         };
         match reply {
-            Reply::TurnFinished(usage) => {
+            Reply::TurnFinished { context_tokens } => {
                 answer.apply(reply);
                 if let Some(thread) = thread() {
-                    thread.record_usage(*usage);
+                    thread.set_context_tokens(*context_tokens);
                 }
                 RunOutcome::ThreadUpdated
             }

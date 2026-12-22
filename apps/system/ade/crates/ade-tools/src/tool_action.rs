@@ -1,4 +1,4 @@
-use rikka_llm::{ServerTool, Value};
+use rikka_llm::{HostedTool, Value};
 
 use crate::docs::{ASK, BASH, COMPUTER, EDIT, JOB, TOOL_SEARCH, VIEW, WRITE};
 use crate::look::{Look, look};
@@ -8,6 +8,9 @@ use crate::naming::Naming;
 pub enum ToolAction<'a> {
     Command {
         command: &'a str,
+    },
+    Code {
+        source: &'a str,
     },
     Inspect {
         command: &'a str,
@@ -51,8 +54,8 @@ pub enum ToolAction<'a> {
 impl<'a> ToolAction<'a> {
     #[must_use]
     pub fn classify(naming: &Naming, tool: &str, input: &'a Value) -> ToolAction<'a> {
-        if let Some(server) = ServerTool::from_name(tool) {
-            return ToolAction::hosted(server, input);
+        if let Some(hosted) = HostedTool::from_name(tool) {
+            return ToolAction::hosted(hosted, input);
         }
         match naming.stem(tool) {
             Some(BASH) => ToolAction::ran(string_field(input, "command")),
@@ -78,9 +81,9 @@ impl<'a> ToolAction<'a> {
 
     #[must_use]
     pub fn name<'b>(&'b self, tool: &'b str) -> &'b str {
-        match (self, ServerTool::from_name(tool)) {
+        match (self, HostedTool::from_name(tool)) {
             (ToolAction::Inspect { look, .. }, _) => look.inspection().name(),
-            (_, Some(server)) => server.label(),
+            (_, Some(hosted)) => hosted.label(),
             (_, None) => tool,
         }
     }
@@ -89,6 +92,7 @@ impl<'a> ToolAction<'a> {
     pub fn subject(&self) -> Option<&str> {
         match self {
             ToolAction::Command { command } => Some(command),
+            ToolAction::Code { source } => Some(source),
             ToolAction::Inspect { look, .. } => look.subject(),
             ToolAction::View { path }
             | ToolAction::Write { path, .. }
@@ -103,13 +107,23 @@ impl<'a> ToolAction<'a> {
         }
     }
 
-    fn hosted(server: ServerTool, input: &'a Value) -> ToolAction<'a> {
-        match server {
-            ServerTool::WebSearch => ToolAction::Search {
+    fn hosted(tool: HostedTool, input: &'a Value) -> ToolAction<'a> {
+        match tool {
+            HostedTool::WebSearch => ToolAction::Search {
                 query: string_field(input, "query"),
             },
-            ServerTool::WebFetch => ToolAction::Fetch {
+            HostedTool::WebFetch => ToolAction::Fetch {
                 url: string_field(input, "url"),
+            },
+            HostedTool::CodeExecution => ToolAction::Code {
+                source: string_field(input, "code"),
+            },
+            HostedTool::BashCodeExecution => ToolAction::Command {
+                command: string_field(input, "command"),
+            },
+            HostedTool::TextEditorCodeExecution => ToolAction::Action {
+                action: string_field(input, "command"),
+                text: input.get("path").and_then(Value::as_str),
             },
         }
     }

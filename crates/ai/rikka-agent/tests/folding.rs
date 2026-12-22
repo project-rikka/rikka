@@ -1,6 +1,6 @@
 use rikka_agent::{
-    Agent, Compaction, CompactionPrompts, Content, Function, Message, Role, Tool, ToolResult,
-    ToolUse, Value, json,
+    Agent, Compaction, CompactionPrompts, Content, Function, Message, Role, ServerTool, Stop, Tool,
+    ToolResult, ToolUse, Usage, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -83,6 +83,42 @@ async fn automatic_fold_threshold_follows_window() {
         let folded = script.requests().len() == 2;
         assert_eq!(folded, folds, "{filled} of {window}");
     }
+}
+
+#[tokio::test]
+async fn context_is_measured_by_the_last_sampling_of_a_server_loop() {
+    let script = Scripted::new();
+    script
+        .costing(Usage {
+            cache_read: 60_000,
+            ..Usage::default()
+        })
+        .last_sampling(Usage {
+            cache_read: 6_000,
+            ..Usage::default()
+        })
+        .searches(
+            "rust",
+            &["https://rust-lang.org/"],
+            "Looking.",
+            Stop::Paused,
+        )
+        .says("the answer");
+
+    let agent = Agent::new(script.model())
+        .server_tools(ServerTool::ALL)
+        .compaction(compaction())
+        .build()
+        .expect("agent configuration should be valid");
+    let outcome = agent
+        .resume(history())
+        .send("and now?")
+        .await
+        .expect("run should finish");
+
+    assert_eq!(outcome.text(), "the answer");
+    assert_eq!(outcome.usage().total(), 120_000);
+    assert_eq!(script.requests().len(), 2, "nothing should be folded");
 }
 
 #[tokio::test]

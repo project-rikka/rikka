@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rikka_llm::{Content, Message, Usage};
+use rikka_llm::{Content, Message};
 use rikka_llm_accounts::{ConnectedModel, Llm, Selection};
 
 use crate::ask::Ask;
@@ -264,8 +264,8 @@ impl Thread {
         self.filled
     }
 
-    pub fn record_usage(&mut self, usage: Usage) {
-        self.filled = usage.total();
+    pub fn set_context_tokens(&mut self, tokens: u64) {
+        self.filled = tokens;
     }
 
     pub fn push_ask(&mut self, ask: impl Into<Ask>) {

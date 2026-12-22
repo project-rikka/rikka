@@ -2,19 +2,21 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::server_tool::ServerTool;
+use crate::hosted_tool::HostedTool;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostedPart {
     Call {
         id: String,
-        tool: ServerTool,
+        tool: HostedTool,
         input: Value,
+        caller: Option<String>,
     },
     Result {
         id: String,
-        tool: ServerTool,
+        tool: HostedTool,
         outcome: HostedOutcome,
+        caller: Option<String>,
     },
 }
 
@@ -27,9 +29,18 @@ impl HostedPart {
     }
 
     #[must_use]
-    pub fn tool(&self) -> ServerTool {
+    pub fn tool(&self) -> HostedTool {
         match self {
             HostedPart::Call { tool, .. } | HostedPart::Result { tool, .. } => *tool,
+        }
+    }
+
+    #[must_use]
+    pub fn caller(&self) -> Option<&str> {
+        match self {
+            HostedPart::Call { caller, .. } | HostedPart::Result { caller, .. } => {
+                caller.as_deref()
+            }
         }
     }
 }
@@ -38,13 +49,21 @@ impl HostedPart {
 pub enum HostedOutcome {
     Found(Vec<Source>),
     Fetched(Source),
+    Ran { output: String, succeeded: bool },
     Failed(String),
 }
 
 impl HostedOutcome {
     #[must_use]
     pub fn is_failed(&self) -> bool {
-        matches!(self, HostedOutcome::Failed(_))
+        matches!(
+            self,
+            HostedOutcome::Failed(_)
+                | HostedOutcome::Ran {
+                    succeeded: false,
+                    ..
+                }
+        )
     }
 }
 
@@ -64,6 +83,7 @@ impl fmt::Display for HostedOutcome {
                 Ok(())
             }
             HostedOutcome::Fetched(source) => write!(formatter, "{source}"),
+            HostedOutcome::Ran { output, .. } => formatter.write_str(output),
             HostedOutcome::Failed(code) if code.is_empty() => formatter.write_str("failed"),
             HostedOutcome::Failed(code) => formatter.write_str(&code.replace('_', " ")),
         }

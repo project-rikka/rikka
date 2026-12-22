@@ -1,5 +1,5 @@
 use ade_thread::{Round, Speaker, Thread};
-use rikka_llm::{Role, Usage};
+use rikka_llm::Role;
 
 #[test]
 fn transcript_starts_at_latest_summary() {
@@ -11,12 +11,7 @@ fn transcript_starts_at_latest_summary() {
 
     thread.answer("on it", Vec::new());
     thread.compact("the second");
-    thread.record_usage(Usage {
-        input: 100,
-        output: 20,
-        cache_read: 900,
-        ..Usage::default()
-    });
+    thread.set_context_tokens(1_020);
     thread.push_ask("and b.rs?");
 
     let transcript = thread.transcript("a-model");

@@ -1,3 +1,4 @@
+mod binding;
 mod decode;
 mod dialect;
 mod encode;
@@ -18,10 +19,12 @@ use serde_json::Value;
 
 use crate::assembler;
 use crate::breakpoint::Placement;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::failure::Failure;
 use crate::headers;
+use crate::messages::binding::Binding;
 use crate::messages::encode::{Encoding, Room};
+use crate::messages::hosted::{Caller, Hosting};
 use crate::messages::thread::{Key, Lapse, Ledger, Recording, Step};
 use crate::model::Model;
 use crate::model_info::ModelInfo;
@@ -33,6 +36,8 @@ use crate::stream::Stream;
 use crate::thinking_off::ThinkingOff;
 use crate::transport::{Events, Transport};
 use crate::vendor::Vendor;
+
+const ITERATIONS_BETA: &str = "compact-2026-01-12";
 
 type Betas = Arc<dyn Fn(&Request, &str) -> String + Send + Sync>;
 type Delivery<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
@@ -46,6 +51,7 @@ pub struct Messages {
     listed_output: Option<u32>,
     thinking_off: ThinkingOff,
     server_tools: Vec<ServerTool>,
+    programmatic_tools: bool,
     betas: Option<Betas>,
     shape: fn(&mut Value),
     threaded: bool,
@@ -61,6 +67,7 @@ impl Messages {
             listed_output: None,
             thinking_off: ThinkingOff::Disabled,
             server_tools: Vec::new(),
+            programmatic_tools: false,
             betas: None,
             shape: |_| {},
             threaded: false,
@@ -81,6 +88,7 @@ impl Messages {
         self.listed_output = Some(model.output()).filter(|tokens| *tokens > 0);
         self.thinking_off = model.thinking_off();
         self.server_tools = model.server_tools().to_vec();
+        self.programmatic_tools = model.programmatic_tools();
         self
     }
 
@@ -111,17 +119,9 @@ impl Messages {
         request: &Request,
         model: &str,
         placement: Placement,
+        binding: Binding,
     ) -> Result<Value> {
         let configured = model == self.model;
-        let server_tools = match configured {
-            true => request
-                .server_tools
-                .iter()
-                .copied()
-                .filter(|tool| self.server_tools.contains(tool))
-                .collect(),
-            false => Vec::new(),
-        };
         let encoding = Encoding {
             room: Room::new(self.max_tokens, self.listed_output.filter(|_| configured)),
             stream: D::STREAM,
@@ -131,18 +131,44 @@ impl Messages {
                 true => self.thinking_off,
                 false => ThinkingOff::Disabled,
             },
-            server_tools: &server_tools,
+            hosting: &self.hosting(request, model),
         };
         let mut body = encode::body(request, model, encoding)?;
         (self.shape)(&mut body);
+        binding.apply(&mut body);
         Ok(body)
     }
 
-    fn declared(&self, request: &Request, model: &str) -> String {
-        self.betas
+    fn hosting(&self, request: &Request, model: &str) -> Hosting {
+        let tools = match model == self.model {
+            true => request
+                .server_tools
+                .iter()
+                .copied()
+                .filter(|tool| self.server_tools.contains(tool))
+                .collect(),
+            false => Vec::new(),
+        };
+        let caller = match self.programmatic_tools && request.parallel_tools {
+            true => Caller::Code,
+            false => Caller::Direct,
+        };
+        Hosting::new(tools, caller)
+    }
+
+    fn declared(&self, request: &Request, model: &str, binding: Binding) -> String {
+        let mut betas = self
+            .betas
             .as_ref()
             .map(|betas| betas(request, model))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if !self.hosting(request, model).is_empty() {
+            betas = with_beta(&betas, ITERATIONS_BETA);
+        }
+        if binding == Binding::Relaxed {
+            betas = with_beta(&betas, binding::BETA);
+        }
+        betas
     }
 
     async fn deliver<D: Deliver>(
@@ -159,22 +185,40 @@ impl Messages {
         &self,
         request: &Request,
     ) -> Result<(D::Output, Option<Recording>)> {
-        let model = request.model.as_deref().unwrap_or(&self.model);
-        let declared = self.declared(request, model);
         let conversation = request
             .cache_key
             .as_deref()
-            .filter(|_| self.threaded)
             .map(|conversation| Key::new(self.transport.endpoint(), conversation));
-        let Some(key) = conversation.filter(|key| !key.is_unthreaded()) else {
-            return self.unthreaded::<D>(request, model, &declared).await;
+        let conversation = conversation.as_ref();
+        let binding = Binding::of(conversation);
+        let exchanged = match self.attempt::<D>(request, conversation, binding).await {
+            Err(failure) if binding == Binding::Checked && binding::is_mismatch(&failure) => {
+                self.attempt::<D>(request, conversation, Binding::relax(conversation))
+                    .await
+            }
+            exchanged => exchanged,
+        };
+        exchanged.map_err(Error::from)
+    }
+
+    async fn attempt<D: Deliver>(
+        &self,
+        request: &Request,
+        conversation: Option<&Key>,
+        binding: Binding,
+    ) -> Result<(D::Output, Option<Recording>), Failure> {
+        let model = request.model.as_deref().unwrap_or(&self.model);
+        let declared = self.declared(request, model, binding);
+        let Some(key) = conversation
+            .filter(|key| self.threaded && !key.is_unthreaded())
+            .cloned()
+        else {
+            let body = self.body::<D>(request, model, Placement::Blocks, binding)?;
+            return self.plain::<D>(request, &body, &declared).await;
         };
 
-        let mut body = self.body::<D>(request, model, Placement::Automatic)?;
-        let betas = match declared.is_empty() {
-            true => thread::BETA.to_owned(),
-            false => format!("{declared},{}", thread::BETA),
-        };
+        let mut body = self.body::<D>(request, model, Placement::Automatic, binding)?;
+        let betas = with_beta(&declared, thread::BETA);
         let ledger = Ledger::new(&body, &betas);
 
         let recovered = match key.step(&ledger) {
@@ -195,7 +239,7 @@ impl Messages {
                         }
                         None => {
                             key.restore(open);
-                            return Err(failure.into());
+                            return Err(failure);
                         }
                     },
                 }
@@ -211,18 +255,8 @@ impl Messages {
                 thread::unthreaded(&mut body);
                 self.plain::<D>(request, &body, &declared).await
             }
-            Err(failure) => Err(failure.into()),
+            Err(failure) => Err(failure),
         }
-    }
-
-    async fn unthreaded<D: Deliver>(
-        &self,
-        request: &Request,
-        model: &str,
-        declared: &str,
-    ) -> Result<(D::Output, Option<Recording>)> {
-        let body = self.body::<D>(request, model, Placement::Blocks)?;
-        self.plain::<D>(request, &body, declared).await
     }
 
     async fn plain<D: Deliver>(
@@ -230,9 +264,16 @@ impl Messages {
         request: &Request,
         body: &Value,
         declared: &str,
-    ) -> Result<(D::Output, Option<Recording>)> {
+    ) -> Result<(D::Output, Option<Recording>), Failure> {
         let output = self.deliver::<D>(request, body, declared).await?;
         Ok((output, None))
+    }
+}
+
+fn with_beta(betas: &str, beta: &str) -> String {
+    match betas.is_empty() {
+        true => beta.to_owned(),
+        false => format!("{betas},{beta}"),
     }
 }
 

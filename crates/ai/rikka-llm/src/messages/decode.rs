@@ -1,5 +1,6 @@
 use serde_json::Value;
 
+use crate::container::Container;
 use crate::content::Content;
 use crate::error::{Error, Result};
 use crate::hosted::Hosted;
@@ -30,7 +31,9 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
         content,
         stop(body),
         usage(body.get("usage")),
-    ))
+    )
+    .with_context_tokens(context_tokens(body.get("usage")))
+    .with_container(Container::read(vendor, body.get("container"))))
 }
 
 fn block(value: &Value, vendor: Vendor) -> Option<Content> {
@@ -98,6 +101,16 @@ pub(crate) fn usage(value: Option<&Value>) -> Usage {
             .map(|details| count_of(details, "thinking_tokens"))
             .unwrap_or_default(),
     }
+}
+
+pub(crate) fn context_tokens(value: Option<&Value>) -> Option<u64> {
+    value?
+        .get("iterations")?
+        .as_array()?
+        .iter()
+        .rev()
+        .find(|iteration| text_of(iteration, "type") == "message")
+        .map(|iteration| usage(Some(iteration)).total())
 }
 
 pub(crate) fn stream_error(value: &Value) -> Error {

@@ -51,6 +51,7 @@ fn model(model: &Value) -> Option<ListedModel> {
             .with_efforts(capabilities.map(|found| levels(found, thinking_off)))
             .with_thinking_off(thinking_off)
             .with_server_tools(capabilities.map(server_tools))
+            .with_programmatic_tools(capabilities.map(|found| supported(&found["code_execution"])))
             .with_released(
                 model
                     .get("created_at")

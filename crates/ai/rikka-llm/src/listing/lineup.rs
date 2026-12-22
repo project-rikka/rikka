@@ -49,7 +49,8 @@ fn describe(model: ListedModel) -> Option<Described> {
         .with_vision(model.vision().unwrap_or(false))
         .with_efforts(model.efforts().map(<[_]>::to_vec).unwrap_or_default())
         .with_thinking_off(model.thinking_off().unwrap_or_default())
-        .with_server_tools(model.server_tools().map(<[_]>::to_vec).unwrap_or_default());
+        .with_server_tools(model.server_tools().map(<[_]>::to_vec).unwrap_or_default())
+        .with_programmatic_tools(model.programmatic_tools().unwrap_or(false));
     Some(Described {
         info,
         line,

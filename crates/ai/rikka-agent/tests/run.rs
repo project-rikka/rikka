@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rikka_agent::{
-    Agent, CancelToken, Content, Event, HostedOutcome, HostedPart, Message, Role, ServerTool, Stop,
-    Tool, ToolResult, Usage, Value, json,
+    Agent, CancelToken, Content, Event, HostedOutcome, HostedPart, HostedTool, Message, Role,
+    ServerTool, Stop, Tool, ToolResult, Usage, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -294,7 +294,7 @@ async fn paused_answer_resumes_without_user_turn() {
     assert!(matches!(
         parts.as_slice(),
         [
-            HostedPart::Call { tool: ServerTool::WebSearch, .. },
+            HostedPart::Call { tool: HostedTool::WebSearch, .. },
             HostedPart::Result { outcome: HostedOutcome::Found(found), .. },
         ] if found[0].url() == "https://blog.rust-lang.org/"
     ));

@@ -50,7 +50,7 @@ impl Answer {
 
             Reply::Responded(replay) => self.open().replayed(replay),
 
-            Reply::TurnFinished(_) => {
+            Reply::TurnFinished { .. } => {
                 if self.phase == Phase::Running {
                     self.fresh_round();
                 }
@@ -124,7 +124,9 @@ impl Answer {
 
     fn hosted(&mut self, part: &HostedPart) {
         match part {
-            HostedPart::Call { id, tool, input } => {
+            HostedPart::Call {
+                id, tool, input, ..
+            } => {
                 if self.phase == Phase::Running {
                     self.begin();
                 }

@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::breakpoint::{self, Carries, Placement, Plan};
 use crate::cache::Ttl;
+use crate::container::Container;
 use crate::content::Content;
 use crate::deferral::Deferral;
 use crate::document::{Document, DocumentSource};
@@ -13,11 +14,10 @@ use crate::effort::{Effort, Reveal};
 use crate::error::{Error, Result};
 use crate::message::Message;
 use crate::messages::dialect::{self, MessagesDialect};
-use crate::messages::hosted::{self, Answered};
+use crate::messages::hosted::{self, Hosting, Unfinished};
 use crate::model::DEFAULT_MAX_TOKENS;
 use crate::request::Request;
 use crate::role::Role;
-use crate::server_tool::ServerTool;
 use crate::text::Text;
 use crate::thinking_off::ThinkingOff;
 use crate::tool_choice::ToolChoice;
@@ -49,7 +49,7 @@ pub(super) struct Encoding<'a> {
     pub(super) dialect: MessagesDialect,
     pub(super) placement: Placement,
     pub(super) thinking_off: ThinkingOff,
-    pub(super) server_tools: &'a [ServerTool],
+    pub(super) hosting: &'a Hosting,
 }
 
 pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Result<Value> {
@@ -84,12 +84,17 @@ pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Re
         true => deferral.every(),
         false => deferral.eager(),
     };
-    if !declared.is_empty() || !encoding.server_tools.is_empty() {
+    if !declared.is_empty() || !encoding.hosting.is_empty() {
         body.insert(
             "tools".to_owned(),
-            tools(&declared, encoding.server_tools, native, &plan, request.ttl),
+            tools(&declared, encoding.hosting, native, &plan, request.ttl),
         );
         body.insert("tool_choice".to_owned(), tool_choice(request));
+    }
+    if encoding.hosting.runs_code()
+        && let Some(container) = container(&request.messages, &deferral)
+    {
+        body.insert("container".to_owned(), json!(container.id()));
     }
     if !request.stop.is_empty() {
         body.insert("stop_sequences".to_owned(), json!(request.stop));
@@ -157,14 +162,8 @@ fn system(blocks: &[Text], plan: &Plan, ttl: Ttl) -> Value {
     Value::Array(blocks)
 }
 
-fn tools(
-    declared: &[&Tool],
-    server_tools: &[ServerTool],
-    native: bool,
-    plan: &Plan,
-    ttl: Ttl,
-) -> Value {
-    let last = match server_tools.is_empty() {
+fn tools(declared: &[&Tool], hosting: &Hosting, native: bool, plan: &Plan, ttl: Ttl) -> Value {
+    let last = match hosting.is_empty() {
         true => declared.iter().rposition(|tool| !tool.is_deferred()),
         false => None,
     };
@@ -189,13 +188,10 @@ fn tools(
             with_cache(value, mark, ttl)
         })
         .collect();
-    let hosting = server_tools.len();
-    tools.extend(server_tools.iter().enumerate().map(|(index, tool)| {
-        with_cache(
-            hosted::declaration(*tool),
-            plan.tools && index + 1 == hosting,
-            ttl,
-        )
+    let declarations = hosting.declarations();
+    let hosted = declarations.len();
+    tools.extend(declarations.enumerate().map(|(index, declaration)| {
+        with_cache(declaration, plan.tools && index + 1 == hosted, ttl)
     }));
 
     Value::Array(tools)
@@ -263,7 +259,7 @@ fn output_config(request: &Request, dialect: MessagesDialect) -> Option<Value> {
 }
 
 fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Vendor) -> Value {
-    let answered = Answered::new(&request.messages);
+    let unfinished = Unfinished::new(&request.messages);
     let messages = request
         .messages
         .iter()
@@ -276,10 +272,10 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Ven
                 vendor,
             };
             let content = message.content();
-            let is_abandoned = answered.leaves_waiting(content)
-                && !runs_waiting_tools(&request.messages[index + 1..], turning);
+            let is_abandoned = unfinished.is_in(content)
+                && !continues_turn(&request.messages[index + 1..], deferral);
             let content = match is_abandoned {
-                true => Cow::Owned(answered.settled(content)),
+                true => Cow::Owned(unfinished.removed_from(content)),
                 false => Cow::Borrowed(content),
             };
             turn(message, &content, turning)
@@ -290,14 +286,37 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Ven
     Value::Array(messages)
 }
 
-fn runs_waiting_tools(following: &[Message], turning: Turning<'_, '_>) -> bool {
-    match following {
-        [] => true,
-        [results] => turn(results, results.content(), turning)["content"]
-            .as_array()
-            .is_some_and(|blocks| blocks.iter().all(|block| block["type"] == "tool_result")),
-        _ => false,
+fn container<'a>(messages: &'a [Message], deferral: &Deferral<'_>) -> Option<&'a Container> {
+    let (at, container) = messages
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, message)| Some((at, message.container()?)))?;
+    let is_usable = container.is_live() || continues_turn(&messages[at + 1..], deferral);
+    is_usable.then_some(container)
+}
+
+fn continues_turn(following: &[Message], deferral: &Deferral<'_>) -> bool {
+    following.iter().all(|message| match message.role() {
+        Role::Assistant => true,
+        Role::User => message.content().iter().all(|content| match content {
+            Content::ToolResult(result) => !spills_output(result, deferral),
+            _ => false,
+        }),
+        Role::System => false,
+    })
+}
+
+fn spills_output(result: &ToolResult, deferral: &Deferral<'_>) -> bool {
+    let mut references = false;
+    let mut outputs = false;
+    for output in result.output() {
+        match output {
+            Output::Reference(tool) => references |= deferral.references(tool),
+            Output::Text(_) | Output::Image(_) => outputs = true,
+        }
     }
+    references && outputs
 }
 
 fn is_empty(turn: &Value) -> bool {

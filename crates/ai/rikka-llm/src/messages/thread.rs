@@ -20,7 +20,13 @@ pub(super) const BETA: &str = "message-threads-2026-08-12";
 
 const LIFETIME: Duration = Duration::from_secs(5 * 60);
 const UNTHREADED_SPAN: Duration = Duration::from_secs(60 * 60);
-const FREE_FIELDS: [&str; 4] = ["messages", "max_tokens", "stop_sequences", "stream"];
+const FREE_FIELDS: [&str; 5] = [
+    "messages",
+    "max_tokens",
+    "stop_sequences",
+    "stream",
+    "container",
+];
 const CREATE_ONLY_FIELDS: [&str; 2] = ["system", "tools"];
 
 type Hash = [u8; 32];

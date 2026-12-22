@@ -18,7 +18,7 @@ pub trait SummarizeCall: 'static {
 #[must_use]
 pub fn symbol(action: &ToolAction<'_>) -> MaterialSymbol {
     match action {
-        ToolAction::Command { .. } => MaterialSymbol::TERMINAL,
+        ToolAction::Command { .. } | ToolAction::Code { .. } => MaterialSymbol::TERMINAL,
         ToolAction::Inspect { look, .. } => match look.inspection() {
             Inspection::Read => MaterialSymbol::DESCRIPTION,
             Inspection::Search => MaterialSymbol::MANAGE_SEARCH,
