@@ -67,7 +67,7 @@ impl Store {
                 }
             })
             .collect();
-        summaries.sort_by_key(|summary| std::cmp::Reverse(summary.updated()));
+        summaries.sort_by(Summary::listing_order);
         summaries
     }
 

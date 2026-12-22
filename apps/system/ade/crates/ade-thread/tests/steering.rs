@@ -1,9 +1,49 @@
-use ade_thread::{Store, Thread};
+use std::time::Duration;
+
+use ade_thread::{Ask, Speaker, Store, Thread};
 use ade_tools::WRITE;
 use rikka_llm::json;
 use rikka_test_llm::Scripted;
 
 use crate::support::{Watched, connected_model, project, tool};
+
+#[tokio::test]
+async fn message_sent_mid_run_counts_from_when_it_was_sent() {
+    let (_folder, assistant) = project();
+    let threads = tempfile::tempdir().expect("temp dir should be created");
+    let scripted = Scripted::new();
+    scripted.says("Hello.").says("Hello again.");
+
+    let store = Store::new(threads.path());
+    let mut watched = Watched::new(assistant);
+    watched.desk.keep_in(store.clone());
+    let replies = watched
+        .desk
+        .ask(connected_model(&scripted), "hi")
+        .expect("agent should build");
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    let ask = Ask::new("and again");
+    let sent_at = ask.sent_at();
+    assert!(watched.desk.thread().sent_at() < sent_at);
+    watched.desk.interject(ask).expect("run should take it");
+    assert_eq!(watched.desk.thread().sent_at(), sent_at);
+
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    watched.drive(replies).await;
+    let thread = watched.desk.thread();
+    assert!(
+        thread
+            .turns()
+            .iter()
+            .any(|turn| turn.speaker() == Speaker::User && turn.at() > sent_at),
+        "the model hears it later than it was sent"
+    );
+    assert_eq!(thread.sent_at(), sent_at);
+    let read = store
+        .read(thread.id())
+        .expect("conversation should read back");
+    assert_eq!(read.sent_at(), sent_at);
+}
 
 #[tokio::test]
 async fn rewind_drops_later_turns_and_restores_files() {

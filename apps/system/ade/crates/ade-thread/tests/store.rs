@@ -162,9 +162,10 @@ fn saved_thread_round_trips_and_lists_summary() {
     let folder = tempfile::tempdir().expect("temp dir should be created");
     let store = Store::new(folder.path());
     let mut older = going("the first one");
-    older.answer("done", Vec::new());
-    std::thread::sleep(std::time::Duration::from_millis(2));
     let newer = going("the second one");
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    older.answer("done", Vec::new());
+    older.compact("they asked for the first one");
     store.keep(&older);
     store.keep(&newer);
     drop(store);
@@ -172,9 +173,13 @@ fn saved_thread_round_trips_and_lists_summary() {
     assert_eq!(read_back(folder.path(), &older), older);
     let listed = Store::new(folder.path()).summaries();
     assert_eq!(listed.len(), 2);
-    assert_eq!(listed[0].id(), newer.id(), "the one changed last leads");
+    assert_eq!(
+        listed[0].id(),
+        newer.id(),
+        "the one the person wrote to last leads"
+    );
     assert_eq!(listed[1].title(), "the first one");
-    assert_eq!(listed[1].updated(), older.updated());
+    assert_eq!(listed[1].sent_at(), older.sent_at());
 }
 
 #[test]
