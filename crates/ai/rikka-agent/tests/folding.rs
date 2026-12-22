@@ -54,6 +54,38 @@ async fn full_thread_compacts_before_send() {
 }
 
 #[tokio::test]
+async fn automatic_fold_threshold_follows_window() {
+    for (window, filled, folds) in [
+        (1_000_000, 899_000, false),
+        (1_000_000, 900_000, true),
+        (200_000, 166_000, false),
+        (200_000, 167_000, true),
+    ] {
+        let script = Scripted::new();
+        script.says("first reply").says("second reply");
+
+        let agent = Agent::new(script.model())
+            .compaction(
+                Compaction::new(window, compaction_prompts())
+                    .output(64_000)
+                    .keep(0),
+            )
+            .build()
+            .expect("agent configuration should be valid");
+
+        agent
+            .resume(history())
+            .filled(filled)
+            .send("and now?")
+            .await
+            .expect("run should finish");
+
+        let folded = script.requests().len() == 2;
+        assert_eq!(folded, folds, "{filled} of {window}");
+    }
+}
+
+#[tokio::test]
 async fn overflow_error_compacts_and_retries() {
     let script = Scripted::new();
     script
