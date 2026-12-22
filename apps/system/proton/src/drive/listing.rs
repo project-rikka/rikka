@@ -259,9 +259,7 @@ impl Secondary {
         };
 
         ctx.request_focus();
-        let hit = surface
-            .visible()
-            .find(|index| surface.cell(*index).contains(position));
+        let hit = surface.at(position);
         if hit != self.chosen {
             ctx.call(&self.picked, (hit,));
         }

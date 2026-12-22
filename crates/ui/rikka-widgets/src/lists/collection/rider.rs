@@ -1,5 +1,5 @@
 use rikka_types::{Point, Rect, Size};
-use rikka_ui::{Axis, Behavior, Element, Layout, Length, PaintCtx, Widget};
+use rikka_ui::{Axis, Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, Widget};
 
 use crate::blocks::cell_content::{CellContent, seat_layout};
 use crate::lists::collection::ride::Riders;
@@ -61,7 +61,9 @@ impl Widget for Rider {
     type State = RiderState;
 
     fn behavior(&self, _state: &RiderState) -> Behavior {
-        Behavior::TRAVELS | Behavior::PAINTS_OFFSCREEN.when(self.riding.is_some())
+        Behavior::TRAVELS
+            | Behavior::INTERCEPTS
+            | Behavior::PAINTS_OFFSCREEN.when(self.riding.is_some())
     }
 
     fn layout(&self) -> Layout {
@@ -89,11 +91,11 @@ impl Widget for Rider {
         state.drift = shown.drift + snapped;
         let bounds = ctx.bounds();
         let far = self.along.room(bounds) + state.drift.abs();
-        let from = (shown.from + snapped).max(-far);
+        let until = (shown.until + snapped).min(far);
         ctx.set_children_clip(self.along.rect(
             bounds.origin,
-            from,
-            (far - from).max(0.0),
+            -far,
+            (until + far).max(0.0),
             0.0,
             self.along.across().room(bounds),
         ));
@@ -105,6 +107,12 @@ impl Widget for Rider {
 
     fn hit_test(&self, _bounds: Rect, _point: Point) -> bool {
         false
+    }
+
+    fn event(&self, _state: &mut RiderState, event: &Event, _ctx: &mut EventCtx<'_>) {
+        if let Event::PointerPressed { .. } = event {
+            self.riders.press(self.id);
+        }
     }
 
     fn build(&self, _state: &mut RiderState) -> Vec<Element> {

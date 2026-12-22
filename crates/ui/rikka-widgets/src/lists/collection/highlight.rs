@@ -102,24 +102,15 @@ impl Highlights {
         hovered: Option<usize>,
     ) -> HighlightRect {
         let radius = Corner::Item.radius();
-        let (hover_color, selection_color) = {
-            let theme = ctx.theme();
-            (theme.hover_layer(), theme.palette().selection)
-        };
+        let selection_color = ctx.theme().palette().selection;
+        let hovered = hovered
+            .filter(|cell| selected != Some(*cell))
+            .map(|cell| (cell, cell_rect(cell)));
+        self.paint_hover(ctx, along, hovered);
 
         let origin = ctx.bounds().origin;
-        let local_rect = |cell| cell_rect(cell).translate(Point::ZERO - origin);
-        let hover_target = hovered
-            .filter(|cell| selected != Some(*cell))
-            .map(|cell| (cell, local_rect(cell)));
-        if let Some((rect, tint)) = self
-            .hover
-            .resolve(ctx, HOVER, along, hover_target, hover_color)
-        {
-            ctx.draw_quad(Quad::new(rect.translate(origin)).fill(tint).radius(radius));
-        }
-
-        let selection_target = selected.map(|cell| (cell, local_rect(cell)));
+        let selection_target =
+            selected.map(|cell| (cell, cell_rect(cell).translate(Point::ZERO - origin)));
         let Some((rect, tint)) =
             self.selection
                 .resolve(ctx, SELECTION, along, selection_target, selection_color)
@@ -131,6 +122,16 @@ impl Highlights {
         HighlightRect {
             along,
             fill: Some(rect),
+        }
+    }
+
+    fn paint_hover(&mut self, ctx: &mut PaintCtx<'_>, along: Axis, hovered: Option<(usize, Rect)>) {
+        let color = ctx.theme().hover_layer();
+        let origin = ctx.bounds().origin;
+        let target = hovered.map(|(cell, rect)| (cell, rect.translate(Point::ZERO - origin)));
+        if let Some((rect, tint)) = self.hover.resolve(ctx, HOVER, along, target, color) {
+            let quad = Quad::new(rect.translate(origin)).fill(tint);
+            ctx.draw_quad(quad.radius(Corner::Item.radius()));
         }
     }
 
@@ -152,9 +153,17 @@ impl Highlights {
         }
     }
 
-    pub(crate) fn clear(&mut self, ctx: &mut PaintCtx<'_>) {
-        self.hover.vanish(ctx, HOVER);
+    pub(crate) fn paint_riding(
+        &mut self,
+        ctx: &mut PaintCtx<'_>,
+        along: Axis,
+        hovered: Option<(usize, Rect)>,
+    ) {
         self.selection.vanish(ctx, SELECTION);
+        match hovered {
+            Some(_) => self.paint_hover(ctx, along, hovered),
+            None => self.hover.vanish(ctx, HOVER),
+        }
     }
 }
 

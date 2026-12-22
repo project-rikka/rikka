@@ -11,3 +11,4 @@ mod reordering;
 mod scrolling;
 mod seats;
 mod typeahead;
+mod unfolding;

@@ -13,7 +13,9 @@ use rikka_ui::{
 
 use crate::blocks::container::container;
 use crate::lists::collection::sweep::Edge;
-use crate::lists::collection::{Cell, Collection, CollectionState, KeyFn, Lines, Memo, Slot};
+use crate::lists::collection::{
+    Cell, Collection, CollectionState, KeyFn, Lifting, Lines, Memo, Slot,
+};
 
 const KIND: &str = "application/x-rikka-reorder";
 
@@ -209,15 +211,15 @@ impl Collection {
     pub(super) fn lift_from(
         &self,
         state: &mut CollectionState,
-        index: usize,
-        from: Point,
-        body: Rect,
+        lifting: Lifting,
         ctx: &mut EventCtx<'_>,
     ) -> bool {
+        let Lifting {
+            index, from, rect, ..
+        } = lifting;
         let (Some(lift), Some(named)) = (self.lift_at(index), &self.props.named) else {
             return false;
         };
-        let rect = self.surface(state, body).cell(index);
         let mime = format!(
             "{KIND};pid={};lift={}",
             std::process::id(),

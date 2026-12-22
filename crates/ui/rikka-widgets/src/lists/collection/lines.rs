@@ -3,6 +3,7 @@ use std::ops::Range;
 use rikka_types::{Point, Rect};
 use rikka_ui::{Axis, Track, Tracks};
 
+use crate::lists::collection::ride::Ride;
 use crate::lists::collection::spans::Spans;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +59,7 @@ pub struct Surface<'a> {
     pub(crate) gap: f32,
     pub(crate) count: usize,
     pub(crate) spans: &'a Spans,
+    pub(crate) ride: Option<&'a Ride>,
 }
 
 impl Surface<'_> {
@@ -84,6 +86,13 @@ impl Surface<'_> {
             line as f32 * (self.breadth + self.gap),
             self.breadth,
         )
+    }
+
+    pub(crate) fn drawn_cell(&self, index: usize) -> Rect {
+        let drawn = self.ride.and_then(|ride| ride.drawn_top(index, self.spans));
+        let drift = drawn.map_or(0.0, |top| top - self.spans.top(index));
+        self.cell(index)
+            .translate(self.lines.along().point(drift, 0.0))
     }
 
     pub(crate) fn in_content(&self, point: Point) -> Point {
@@ -119,9 +128,11 @@ impl Surface<'_> {
             return None;
         }
         let along = self.lines.along();
-        let band = self
-            .spans
-            .at(along.coord(point) - along.coord(self.body.origin) + self.offset);
+        let reached = along.coord(point) - along.coord(self.body.origin) + self.offset;
+        if let Some(ride) = self.ride {
+            return ride.band_at(reached, self.gap, self.spans);
+        }
+        let band = self.spans.at(reached);
         let across = along.across();
         let reached = across.coord(point) - across.coord(self.body.origin);
         let line = (reached / (self.breadth + self.gap).max(f32::EPSILON)).floor() as usize;
