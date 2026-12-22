@@ -1,9 +1,10 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Modifiers, Point, PointerButton, Size};
+use rikka_types::{Modifiers, Point, PointerButton, Rect, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
 
@@ -11,12 +12,48 @@ const VIEW: Size = Size::new(300.0, 400.0);
 const ROW: f32 = 40.0;
 const SETTLED: Duration = Duration::from_secs(2);
 const LIFTED: f32 = 24.0;
+const FRAME: Duration = Duration::from_millis(16);
+const FRAMES_BETWEEN_STOPS: usize = 4;
+const FRAMES_TO_REST: usize = 40;
+const LEAP: f32 = 8.0;
+const NUDGE: f32 = 0.5;
+
+#[derive(Clone, Copy, Debug)]
+struct Drawn {
+    row: &'static str,
+    at: f32,
+    visible: Rect,
+}
+
+type Drawings = Rc<RefCell<Vec<Drawn>>>;
+
+struct Row {
+    name: &'static str,
+    drawings: Drawings,
+}
+
+impl Widget for Row {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::FILL, Length::px(ROW))
+    }
+
+    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+        self.drawings.borrow_mut().push(Drawn {
+            row: self.name,
+            at: ctx.bounds().y(),
+            visible: ctx.visible(),
+        });
+    }
+}
 
 #[derive(State)]
 struct Shelf {
     rows: Vec<&'static str>,
     chosen: Vec<usize>,
     dropped_onto: Vec<DroppedOnto>,
+    drawings: Drawings,
 }
 
 impl Shelf {
@@ -55,10 +92,12 @@ fn shelf_view(shelf: &Shelf) -> Element {
     let rows: Rc<[&'static str]> = shelf.rows.clone().into();
     let naming = Rc::clone(&rows);
     let lifting = Rc::clone(&rows);
+    let drawings = Rc::clone(&shelf.drawings);
     lazy_column(rows.len(), move |slot| {
-        container(text(rows[slot.index]))
-            .height(Length::px(ROW))
-            .fill_width()
+        Element::new(Row {
+            name: rows[slot.index],
+            drawings: Rc::clone(&drawings),
+        })
     })
     .uniform(ROW)
     .named(move |index| hash_of(naming[index]))
@@ -73,6 +112,7 @@ fn shelf_view(shelf: &Shelf) -> Element {
 struct Harness {
     ui: TypedUi<Shelf>,
     scene: Scene,
+    now: Instant,
 }
 
 impl Harness {
@@ -81,23 +121,35 @@ impl Harness {
             rows: rows.to_vec(),
             chosen: Vec::new(),
             dropped_onto: Vec::new(),
+            drawings: Drawings::default(),
         };
         let mut ui = TypedUi::new(shelf, shelf_view, Theme::dark());
         ui.set_viewport(VIEW, 1.0);
         let mut harness = Harness {
             ui,
             scene: Scene::new(),
+            now: Instant::now(),
         };
         harness.settle();
         harness
     }
 
     fn settle(&mut self) {
-        let now = Instant::now();
+        self.render_after(FRAME);
+        self.render_after(SETTLED);
+    }
+
+    fn render_after(&mut self, elapsed: Duration) {
+        self.now += elapsed;
         self.ui
-            .render(Rendering::new(&mut self.scene).with_time(now));
-        self.ui
-            .render(Rendering::new(&mut self.scene).with_time(now + SETTLED));
+            .render(Rendering::new(&mut self.scene).with_time(self.now));
+    }
+
+    fn frame(&mut self) -> Vec<Drawn> {
+        self.ui.state().drawings.borrow_mut().clear();
+        self.ui.request_frame();
+        self.render_after(FRAME);
+        self.ui.state().drawings.borrow().clone()
     }
 
     fn rows(&self) -> Vec<&'static str> {
@@ -136,11 +188,15 @@ impl Harness {
             .to_owned()
     }
 
-    fn hover(&mut self, at: Point, mime: &str) -> Option<String> {
+    fn carry_to(&mut self, at: Point, mime: &str) {
         self.ui.handle_event(Event::DragMoved {
             position: at,
             offer: DragOffer::new([mime.to_owned()]),
         });
+    }
+
+    fn hover(&mut self, at: Point, mime: &str) -> Option<String> {
+        self.carry_to(at, mime);
         self.settle();
         self.ui.drag_accepts().map(|accept| accept.mime.clone())
     }
@@ -167,6 +223,98 @@ fn row_center(index: usize) -> Point {
 
 fn carried_top_at(top: f32) -> Point {
     Point::new(VIEW.width / 2.0, top + ROW / 2.0)
+}
+
+struct Neighbours {
+    path: &'static str,
+    carried: &'static str,
+    at: Vec<(&'static str, f32)>,
+}
+
+impl Neighbours {
+    fn glide(&mut self, harness: &mut Harness, frames: usize) {
+        for frame in 0..frames {
+            let drawn = harness.frame();
+            for (row, was) in &mut self.at {
+                let mut seen = false;
+                for drawn in drawn.iter().filter(|drawn| drawn.row == *row) {
+                    let (path, carried) = (self.path, self.carried);
+                    assert!(
+                        drawn.visible.height() > ROW - NUDGE,
+                        "{path}: {row} is cut to {:?} in frame {frame} around {carried}",
+                        drawn.visible
+                    );
+                    assert!(
+                        (drawn.at - *was).abs() < LEAP,
+                        "{path}: {row} leapt from {was} to {} in frame {frame}",
+                        drawn.at
+                    );
+                    *was = drawn.at;
+                    seen = true;
+                }
+                assert!(seen, "{}: {row} is missing in frame {frame}", self.path);
+            }
+        }
+    }
+}
+
+#[test]
+fn passed_rows_glide_whole_whichever_way_the_row_is_carried() {
+    const ROWS: [&str; 5] = ["#a", "#b", "#c", "#d", "#e"];
+    let paths: [(&str, usize, &[usize]); 7] = [
+        ("one down", 1, &[2]),
+        ("one up", 2, &[1]),
+        ("down row by row", 0, &[1, 2, 3, 4]),
+        ("up row by row", 4, &[3, 2, 1, 0]),
+        ("up at once", 4, &[0]),
+        ("down and back", 1, &[2, 3, 2, 1]),
+        ("up and back", 3, &[2, 1, 2, 3]),
+    ];
+    for (path, lifted, stops) in paths {
+        let mut harness = Harness::new(&ROWS);
+        let mut neighbours = Neighbours {
+            path,
+            carried: ROWS[lifted],
+            at: ROWS
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != lifted)
+                .map(|(index, row)| (*row, ROW * index as f32))
+                .collect(),
+        };
+        let mime = harness.lift(lifted);
+        for stop in stops {
+            harness.carry_to(carried_top_at(ROW * *stop as f32), &mime);
+            neighbours.glide(&mut harness, FRAMES_BETWEEN_STOPS);
+        }
+        harness.ui.handle_event(Event::DragEnded(DragEnd::Aborted));
+        neighbours.glide(&mut harness, FRAMES_TO_REST);
+        for (row, at) in neighbours.at {
+            let home = ROWS.iter().position(|name| *name == row).unwrap_or(0);
+            assert!(
+                (at - ROW * home as f32).abs() < NUDGE,
+                "{path}: {row} rests at {at}"
+            );
+        }
+    }
+}
+
+#[test]
+fn rows_of_a_carried_group_fold_away_under_its_gap() {
+    let mut harness = Harness::new(&["#one", "x", "y", "#two"]);
+    let mime = harness.lift(0);
+    harness.carry_to(carried_top_at(0.0), &mime);
+    for frame in 0..FRAMES_TO_REST {
+        for drawn in harness.frame() {
+            let shows = drawn.visible.height() > NUDGE;
+            assert!(
+                drawn.row == "#one" || !shows || drawn.visible.y() > ROW - NUDGE,
+                "{} shows through the gap at {:?} in frame {frame}",
+                drawn.row,
+                drawn.visible
+            );
+        }
+    }
 }
 
 #[test]

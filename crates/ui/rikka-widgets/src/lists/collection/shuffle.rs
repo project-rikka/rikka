@@ -39,10 +39,7 @@ struct Carry {
 
 impl Carry {
     const STILL: Carry = Carry {
-        shown: DriftState {
-            drift: 0.0,
-            from: f32::NEG_INFINITY,
-        },
+        shown: DriftState::STILL,
         velocity: 0.0,
     };
 }
@@ -69,6 +66,7 @@ pub(crate) struct Shuffle {
     carry: FxHashMap<u64, Carry>,
     moving: Vec<MovingRow>,
     previous: Option<Cells>,
+    held: Option<u64>,
     generation: u64,
     since: Option<Instant>,
 }
@@ -127,6 +125,7 @@ fn matched(
     before: usize,
     after: usize,
     name: &dyn Fn(usize) -> u64,
+    held: Option<u64>,
 ) -> Vec<Pair> {
     let mut seats: FxHashMap<u64, usize> = FxHashMap::default();
     for (band, was) in window.clone().zip(names) {
@@ -151,7 +150,12 @@ fn matched(
         }
     }
     pairs.sort_unstable_by_key(|pair| pair.was);
-    steady(&mut pairs);
+    let held = held.and_then(|held| {
+        pairs
+            .iter()
+            .position(|pair| names[pair.was - window.start] == held)
+    });
+    steady(&mut pairs, held);
     pairs
 }
 
@@ -161,10 +165,13 @@ fn steady_ends(pairs: &[Pair]) -> Option<(Pair, Pair)> {
     Some((*first, *last))
 }
 
-fn steady(pairs: &mut [Pair]) {
+fn steady(pairs: &mut [Pair], held: Option<usize>) {
     let mut tails: Vec<usize> = Vec::new();
     let mut before: Vec<Option<usize>> = vec![None; pairs.len()];
     for (at, pair) in pairs.iter().enumerate() {
+        if held == Some(at) {
+            continue;
+        }
         let rank = tails.partition_point(|tail| pairs[*tail].now < pair.now);
         before[at] = rank.checked_sub(1).map(|rank| tails[rank]);
         match tails.get_mut(rank) {
@@ -177,6 +184,14 @@ fn steady(pairs: &mut [Pair]) {
         pairs[at].steady = true;
         walk = before[at];
     }
+    if let Some(at) = held {
+        let held = pairs[at];
+        let keeps_order = pairs
+            .iter()
+            .filter(|pair| pair.steady)
+            .all(|pair| (pair.was < held.was) == (pair.now < held.now));
+        pairs[at].steady = keeps_order;
+    }
 }
 
 impl CollectionState {
@@ -184,6 +199,7 @@ impl CollectionState {
         &mut self,
         bands: usize,
         name: &dyn Fn(usize) -> u64,
+        held: Option<u64>,
         follow: bool,
         gravity: Gravity,
     ) -> Option<Shuffle> {
@@ -208,14 +224,15 @@ impl CollectionState {
             carry: FxHashMap::default(),
             moving: Vec::new(),
             previous: self.previous.clone(),
+            held,
             generation: 0,
             since: None,
         };
         if let Some(ride) = ride {
-            shuffle.carry_from(ride, &self.spans, self.frame);
+            shuffle.carry_from(ride, &self.spans, self.hole, self.frame);
         }
 
-        shuffle.pairs = matched(&window, &self.names, count, bands, name);
+        shuffle.pairs = matched(&window, &self.names, count, bands, name, held);
         let ends = steady_ends(&shuffle.pairs);
         let moved = |pair: Pair| Moved {
             was: pair.was,
@@ -276,19 +293,30 @@ impl CollectionState {
 }
 
 impl Shuffle {
-    fn carry_from(&mut self, mut ride: Ride, spans: &Spans, at: Option<Instant>) {
+    fn is_held(&self, name: u64) -> bool {
+        self.held == Some(name)
+    }
+
+    fn carry_from(
+        &mut self,
+        mut ride: Ride,
+        spans: &Spans,
+        hole: Option<u64>,
+        at: Option<Instant>,
+    ) {
         self.since = at;
         let mut ghosts: FxHashMap<u64, Ghost> = std::mem::take(&mut ride.ghosts)
             .into_iter()
             .map(|ghost| (ghost.id, ghost))
             .collect();
-        for (id, leg, shown, velocity) in ride.shown_at(at, spans) {
+        for (id, leg, shown, velocity) in ride.shown_at(at, spans, hole) {
             match leg.rest {
                 Rest::Band(_) => {
                     self.carry.insert(id, Carry { shown, velocity });
                 }
                 Rest::Below { .. } => {
-                    let Some(ghost) = ghosts.remove(&id) else {
+                    let Some(ghost) = ghosts.remove(&id).filter(|ghost| !self.is_held(ghost.name))
+                    else {
                         continue;
                     };
                     let top = leg.top(spans) - self.offset;
@@ -662,6 +690,9 @@ impl Plan<'_, '_> {
         let ceiling = gap.above.map_or(0.0, |band| self.stage.spans.top(band + 1));
         let shift = ceiling - self.stage.offset + gap.came - floor;
         for (step, leaving) in gap.leaving.into_iter().enumerate() {
+            if self.shuffle.is_held(leaving.ghost.name) {
+                continue;
+            }
             let end = leaving.visible_extent + shift;
             let rest = Rest::Below {
                 anchor: gap.above,

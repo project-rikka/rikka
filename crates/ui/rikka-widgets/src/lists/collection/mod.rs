@@ -125,6 +125,7 @@ pub(crate) struct Props {
     pub(crate) on_reorder: Action<(Reordered,)>,
     pub(crate) on_drop_onto: Action<(DroppedOnto,)>,
     pub(crate) aimed: Option<usize>,
+    pub(crate) hole: Option<usize>,
     pub(crate) typeahead: Option<TypedFn>,
     pub(crate) on_visible: Action<(Range<usize>,)>,
     pub(crate) on_approach_start: Action,
@@ -167,6 +168,7 @@ impl Default for Props {
             on_reorder: Action::default(),
             on_drop_onto: Action::default(),
             aimed: None,
+            hole: None,
             typeahead: None,
             on_visible: Action::default(),
             on_approach_start: Action::default(),
@@ -746,6 +748,7 @@ pub struct CollectionState {
     pending: Option<Shuffle>,
     ride: Option<Ride>,
     riders: Riders,
+    hole: Option<u64>,
     generation: u64,
     keys: Keys,
     heading: Heading,
@@ -922,7 +925,9 @@ impl Collection {
         };
         let across = self.across(state).max(1);
         let reflowed = std::mem::replace(&mut state.across, across) != across;
-        let rearranged = self.carry(state, across, reflowed);
+        let hole = self.hole();
+        let rearranged = self.carry(state, across, reflowed, hole.or(state.hole));
+        state.hole = hole;
         state
             .spans
             .adopt(self.bands(across), self.guess(), self.pitch());
@@ -1033,7 +1038,7 @@ impl Collection {
         state.pending = None;
         state.arrivals.clear();
         if let Some(ride) = state.ride.as_mut() {
-            match state.riders.ride(ride, ctx.now(), &state.spans) {
+            match state.riders.ride(ride, ctx.now(), &state.spans, state.hole) {
                 true => ctx.request_frame(),
                 false => {
                     state.ride = None;
@@ -1236,7 +1241,13 @@ impl Collection {
         Ahead::new(&state.spans, visible_range, heading, room)
     }
 
-    fn carry(&self, state: &mut CollectionState, across: usize, reflowed: bool) -> bool {
+    fn carry(
+        &self,
+        state: &mut CollectionState,
+        across: usize,
+        reflowed: bool,
+        held: Option<u64>,
+    ) -> bool {
         let Some(named) = &self.props.named else {
             state.settle();
             return false;
@@ -1256,7 +1267,7 @@ impl Collection {
         if !changed {
             return false;
         }
-        match state.reshuffle(bands, &name, self.props.follow, self.props.gravity) {
+        match state.reshuffle(bands, &name, held, self.props.follow, self.props.gravity) {
             Some(shuffle)
                 if self.rides(state)
                     && self.rearrangement(state) == Rearrange::Ride

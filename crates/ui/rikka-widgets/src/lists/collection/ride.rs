@@ -26,6 +26,11 @@ pub(crate) struct DriftState {
 }
 
 impl DriftState {
+    pub(crate) const STILL: DriftState = DriftState {
+        drift: 0.0,
+        from: f32::NEG_INFINITY,
+    };
+
     pub(crate) fn reveals(&self, top: f32, extent: f32) -> Option<(f32, f32)> {
         let head = top + self.drift.max(self.from);
         let foot = top + self.drift + extent;
@@ -49,10 +54,16 @@ impl Riders {
         Rc::ptr_eq(&self.0, &other.0)
     }
 
-    pub(crate) fn ride(&self, ride: &mut Ride, now: Instant, spans: &Spans) -> bool {
+    pub(crate) fn ride(
+        &self,
+        ride: &mut Ride,
+        now: Instant,
+        spans: &Spans,
+        hole: Option<u64>,
+    ) -> bool {
         let mut shown = self.0.borrow_mut();
         shown.clear();
-        ride.frame(now, spans, &mut shown)
+        ride.frame(now, spans, hole, &mut shown)
     }
 }
 
@@ -83,6 +94,10 @@ impl Order {
             slot: before,
             step: step + 1,
         }
+    }
+
+    fn is_leaving(self) -> bool {
+        self.step > 0
     }
 }
 
@@ -190,11 +205,17 @@ impl Ride {
         &self,
         at: Option<Instant>,
         spans: &Spans,
+        hole: Option<u64>,
     ) -> Vec<(u64, Leg, DriftState, f32)> {
         let mut shown = Vec::with_capacity(self.sequence.len());
-        self.show(self.elapsed(at), spans, |id, leg, visible, velocity| {
-            shown.push((id, *leg, visible, velocity));
-        });
+        self.show(
+            self.elapsed(at),
+            spans,
+            hole,
+            |id, leg, visible, velocity| {
+                shown.push((id, *leg, visible, velocity));
+            },
+        );
         shown
     }
 
@@ -202,11 +223,12 @@ impl Ride {
         &mut self,
         now: Instant,
         spans: &Spans,
+        hole: Option<u64>,
         shown: &mut FxHashMap<u64, DriftState>,
     ) -> bool {
         self.started.get_or_insert(now);
         let elapsed = self.elapsed(Some(now));
-        let resting = self.show(elapsed, spans, |id, _, visible, _| {
+        let resting = self.show(elapsed, spans, hole, |id, _, visible, _| {
             shown.insert(id, visible);
         });
         if resting || elapsed >= LONGEST {
@@ -220,22 +242,33 @@ impl Ride {
         &self,
         elapsed: Duration,
         spans: &Spans,
+        hole: Option<u64>,
         mut visible: impl FnMut(u64, &Leg, DriftState, f32),
     ) -> bool {
         let mut resting = true;
         let mut covered = 0.0_f32;
+        let mut hole_foot = 0.0_f32;
         for id in &self.sequence {
             let leg = &self.legs[id];
+            let top = leg.top(spans);
+            if hole == Some(*id) {
+                visible(*id, leg, DriftState::STILL, 0.0);
+                hole_foot = top + leg.extent(spans);
+                continue;
+            }
             let (swing, velocity) = leg.swing(elapsed);
             resting &= rests(swing, velocity);
-            let top = leg.top(spans);
             let drift = leg.settle + swing;
+            let cover = match leg.order.is_leaving() {
+                true => covered.max(hole_foot),
+                false => covered,
+            };
             visible(
                 *id,
                 leg,
                 DriftState {
                     drift,
-                    from: covered - top,
+                    from: cover - top,
                 },
                 velocity,
             );
