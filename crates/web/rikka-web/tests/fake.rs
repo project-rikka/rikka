@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use rikka_engine_protocol::messages::{
-    Answer, Devtools, FromEngine, OpenTab, Ready, Request, TabChanged, TabOpened, TabState,
-    ToEngine, WindowOpened, from_engine, request, to_engine, window_opened,
+    Answer, FromEngine, OpenTab, Ready, Request, TabChanged, TabOpened, TabState, ToEngine,
+    WindowOpened, from_engine, request, to_engine, window_opened,
 };
 use rikka_engine_protocol::{Inbox, Packet, Queue, Receipt};
 use rikka_sync::Mutex;
@@ -16,7 +16,6 @@ use rustix::fs::{CWD, Mode, mkfifoat};
 use rustix::process::{
     Pid, PidfdFlags, PidfdGetfdFlags, Signal, pidfd_getfd, pidfd_open, pidfd_send_signal,
 };
-use serde_json::{Value, json};
 
 use crate::support::{PATIENCE, headless};
 
@@ -98,24 +97,10 @@ impl FakeEngine {
     pub(crate) fn next<T>(&mut self, mut pick: impl FnMut(to_engine::Message) -> Option<T>) -> T {
         loop {
             let message = self.receive();
-            if let to_engine::Message::Devtools(Devtools { message }) = &message {
-                self.answer_devtools(message);
-            }
             if let Some(picked) = pick(message) {
                 return picked;
             }
         }
-    }
-
-    fn answer_devtools(&mut self, call: &str) {
-        let call: Value = serde_json::from_str(call).expect("a DevTools call");
-        let result = match call["method"].as_str() {
-            Some("Target.attachToTarget") => json!({ "sessionId": call["params"]["targetId"] }),
-            _ => json!({}),
-        };
-        self.send(from_engine::Message::Devtools(Devtools {
-            message: json!({ "id": call["id"], "result": result }).to_string(),
-        }));
     }
 
     pub(crate) fn asked_tab(&mut self) -> OpenTab {

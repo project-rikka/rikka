@@ -106,6 +106,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
         (None, Some(security)) => crate::site_info::security_glyph(security),
     };
     let zoom = tab_entry.map_or(1.0, |tab_entry| *tab_entry.meta.zoom);
+    let popups = tab_entry.map_or(0, |tab_entry| *tab_entry.meta.blocked_popups);
     let capture = tab_entry
         .map(|tab_entry| *tab_entry.meta.capture)
         .unwrap_or_default();
@@ -198,6 +199,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
             chip_view;
             body;
             crate::site_info::capturing(capture);
+            crate::site_info::blocked_popups(popups);
             reader;
             translate;
             badge;

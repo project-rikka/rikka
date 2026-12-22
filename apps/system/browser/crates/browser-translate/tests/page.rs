@@ -155,7 +155,7 @@ struct Host {
 }
 
 impl Host {
-    fn answer(&self, watch: &Watch) -> Option<Value> {
+    fn answer(&self, watch: &Watch) -> Option<Command> {
         let command = match &self.command {
             None => watch.session.is_some().then_some(Command::Restore)?,
             Some(
@@ -170,16 +170,16 @@ impl Host {
             }
             Some(Command::Restore) => unreachable!("the host only wants translations"),
         };
-        Some(command.answer(watch))
+        Some(command)
     }
 
     fn watch(&mut self, watch: Watch, reply: ScriptReply) {
         match self.answer(&watch) {
-            Some(answer) => {
-                if answer.get("translator").is_some() {
+            Some(command) => {
+                if command.brings_translator(&watch) {
                     self.translators += 1;
                 }
-                reply.send(answer);
+                reply.send_script(command.answer(&watch));
             }
             None => self.pending.push((watch, reply)),
         }
@@ -349,6 +349,20 @@ impl Page {
         self.at(path).await;
     }
 
+    async fn reported(&self) {
+        let reported = Rc::clone(&self.host.borrow().page_reported);
+        patiently("the page's report", async {
+            loop {
+                let next = reported.notified();
+                if !self.host.borrow().pages.is_empty() {
+                    return;
+                }
+                next.await;
+            }
+        })
+        .await;
+    }
+
     async fn quiet(&self) {
         let batched = Rc::clone(&self.host.borrow().batched);
         patiently("translation requests settling", async {
@@ -452,6 +466,7 @@ const BODY: &str = "document.body.innerHTML";
 fn readme_translates_and_restores() {
     scenario(|page| async move {
         page.loaded(README).await;
+        page.reported().await;
         let original = page.text(BODY).await;
         let title = page.text("document.title").await;
         {

@@ -32,7 +32,6 @@ impl WindowKey {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SessionSettings {
     pub(crate) private: bool,
-    pub(crate) user_agent: Option<String>,
     pub(crate) handle_load_requests: bool,
     pub(crate) size: Size,
     pub(crate) window: WindowKey,
@@ -44,7 +43,6 @@ impl Default for SessionSettings {
     fn default() -> SessionSettings {
         SessionSettings {
             private: false,
-            user_agent: None,
             handle_load_requests: false,
             size: UNSHOWN,
             window: WindowKey::DEFAULT,
@@ -61,11 +59,6 @@ impl SessionSettings {
 
     pub fn private(mut self, private: bool) -> SessionSettings {
         self.private = private;
-        self
-    }
-
-    pub fn user_agent(mut self, agent: impl Into<String>) -> SessionSettings {
-        self.user_agent = Some(agent.into());
         self
     }
 

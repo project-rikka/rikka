@@ -1,11 +1,11 @@
 mod view;
 
-pub(crate) use view::{badge, capturing, peek_badge, security_glyph, view};
+pub(crate) use view::{badge, blocked_popups, capturing, peek_badge, security_glyph, view};
 
 use rikka_app::prelude::*;
 use rikka_web::{Clear, ClearKinds, PermissionState, SitePermission};
 
-use crate::permissions::{of_site, origin_of};
+use crate::permissions::{POPUPS, of_site, origin_of};
 use crate::shell::Shell;
 use browser_model::TabId;
 
@@ -123,6 +123,32 @@ impl Shell {
                 shell.overlays.site.clearing.set(Clearing::Done);
             },
         );
+    }
+
+    fn allow_popups(&mut self, tab: TabId) {
+        let Some((key, origin)) = self
+            .model()
+            .tab(tab)
+            .and_then(|tab_entry| Some((tab_entry.profile, origin_of(&tab_entry.meta.url)?)))
+        else {
+            return;
+        };
+        self.browser().permit(
+            key,
+            &SitePermission {
+                name: POPUPS.to_owned(),
+                origin,
+                state: PermissionState::Allow,
+            },
+        );
+        self.open_popups(tab);
+        self.show_site_info(tab);
+    }
+
+    fn open_popups(&mut self, tab: TabId) {
+        if let Some(view) = self.view_of(tab) {
+            view.open_blocked_popups();
+        }
     }
 
     fn permit_site(&mut self, tab: TabId, at: usize, state: PermissionState) {

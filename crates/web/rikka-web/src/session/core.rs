@@ -2,32 +2,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
 use rikka_engine_protocol::messages::{
-    CloseTab, NavigationFinished, NavigationStarted, OpenTab, TabChanged, to_engine,
+    CloseTab, NavigationFinished, NavigationStarted, OpenTab, SetUserContent, TabChanged, to_engine,
 };
 use rikka_sync::Mutex;
 
-use crate::cdp::Cdp;
 use crate::display::View;
 use crate::outbox::Outbox;
 use crate::runtime::core::RuntimeCore;
 use crate::runtime::gate::Gate;
+use crate::session::content::UserContent;
 use crate::session::event::{CloseReason, Event};
 use crate::session::navigation::Visit;
 use crate::session::page::PageState;
 use crate::session::saved::SavedState;
-use crate::session::script::Scripts;
 use crate::session::settings::SessionSettings;
 
 pub(crate) type TabId = i32;
 
 const EMPTY_PAGE: &str = "about:blank";
 
-type Order = Box<dyn FnOnce(TabId) -> to_engine::Message + Send>;
+type Order = Box<dyn FnOnce(&Gate, TabId, &str) + Send>;
 
 enum Tab {
     Unopened,
     Opening(Vec<Order>),
-    Open(TabId),
+    Open { id: TabId, target: String },
 }
 
 #[derive(Default)]
@@ -43,12 +42,12 @@ pub(crate) struct SessionCore {
     request: u32,
     pub(crate) view: View,
     pub(crate) outbox: Outbox<Event>,
-    pub(crate) scripts: Arc<Scripts>,
     pub(crate) settings: SessionSettings,
     tab: Mutex<Tab>,
     page: Mutex<PageState>,
     saved: Mutex<SavedState>,
     loads: Mutex<Loads>,
+    content: Mutex<UserContent>,
     ended: AtomicBool,
 }
 
@@ -64,7 +63,6 @@ impl std::fmt::Debug for SessionCore {
 impl SessionCore {
     pub(crate) fn new(
         gate: &Arc<Gate>,
-        cdp: &Arc<Cdp>,
         runtime: Weak<RuntimeCore>,
         request: u32,
         view: View,
@@ -76,19 +74,19 @@ impl SessionCore {
             request,
             view,
             outbox: Outbox::default(),
-            scripts: Scripts::new(cdp, settings.user_agent.clone()),
             settings,
             tab: Mutex::new(Tab::Unopened),
             page: Mutex::default(),
             saved: Mutex::default(),
             loads: Mutex::default(),
+            content: Mutex::default(),
             ended: AtomicBool::new(false),
         }
     }
 
     pub(crate) fn tab(&self) -> Option<TabId> {
         match &*self.tab.lock() {
-            Tab::Open(tab) => Some(*tab),
+            Tab::Open { id, .. } => Some(*id),
             Tab::Unopened | Tab::Opening(_) => None,
         }
     }
@@ -108,16 +106,30 @@ impl SessionCore {
     }
 
     pub(crate) fn order(&self, order: impl FnOnce(TabId) -> to_engine::Message + Send + 'static) {
+        self.order_with(move |gate, tab, _| gate.send(order(tab)));
+    }
+
+    pub(crate) fn order_with(&self, order: impl FnOnce(&Gate, TabId, &str) + Send + 'static) {
         self.open(None, Some(Box::new(order)));
+    }
+
+    pub(crate) fn content(&self) -> UserContent {
+        self.content.lock().clone()
+    }
+
+    pub(crate) fn set_content(&self, content: UserContent) {
+        let before = std::mem::replace(&mut *self.content.lock(), content.clone());
+        if before == content {
+            return;
+        }
+        if let Some(tab) = self.tab() {
+            self.gate.send(give(tab, &content));
+        }
     }
 
     pub(crate) fn restore(&self, saved: SavedState) {
         *self.saved.lock() = saved.clone();
         self.open(Some(saved), None);
-    }
-
-    pub(crate) fn ensure_open(&self) {
-        self.open(None, None);
     }
 
     pub(crate) fn expect_tab(&self) {
@@ -130,9 +142,9 @@ impl SessionCore {
         }
         let mut tab = self.tab.lock();
         match &mut *tab {
-            Tab::Open(id) => {
+            Tab::Open { id, target } => {
                 if let Some(order) = order {
-                    self.gate.send(order(*id));
+                    order(&self.gate, *id, target);
                 }
                 return;
             }
@@ -157,21 +169,23 @@ impl SessionCore {
         }));
     }
 
-    pub(crate) fn opened(self: &Arc<SessionCore>, tab: TabId, view: u32, target: String) {
+    pub(crate) fn opened(&self, id: TabId, view: u32, target: String) {
         self.view.open(view);
-        let session = Arc::downgrade(self);
-        self.scripts.opened(target, move || {
-            if let Some(session) = session.upgrade() {
-                session.follow_orders(tab);
-            }
-        });
-    }
-
-    fn follow_orders(&self, id: TabId) {
         let mut tab = self.tab.lock();
-        if let Tab::Opening(orders) = std::mem::replace(&mut *tab, Tab::Open(id)) {
+        let before = std::mem::replace(
+            &mut *tab,
+            Tab::Open {
+                id,
+                target: target.clone(),
+            },
+        );
+        let content = self.content();
+        if !content.is_empty() {
+            self.gate.send(give(id, &content));
+        }
+        if let Tab::Opening(orders) = before {
             for order in orders {
-                self.gate.send(order(id));
+                order(&self.gate, id, &target);
             }
         }
     }
@@ -247,6 +261,9 @@ impl SessionCore {
         if self.ended.swap(true, Ordering::AcqRel) {
             return;
         }
+        if let Tab::Opening(orders) = &mut *self.tab.lock() {
+            orders.clear();
+        }
         self.outbox.send(Event::Closed(reason));
         self.outbox.close();
     }
@@ -262,6 +279,13 @@ impl SessionCore {
     pub(crate) fn has_ended(&self) -> bool {
         self.ended.load(Ordering::Acquire)
     }
+}
+
+fn give(tab: TabId, content: &UserContent) -> to_engine::Message {
+    to_engine::Message::SetUserContent(SetUserContent {
+        tab,
+        content: Some(content.wire()),
+    })
 }
 
 impl Drop for SessionCore {

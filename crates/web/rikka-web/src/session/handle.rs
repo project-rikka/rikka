@@ -1,27 +1,23 @@
 use std::hash::{Hash, Hasher};
-use std::path::Path;
 use std::sync::Arc;
 
-use base64::Engine;
 use futures_channel::mpsc::UnboundedReceiver;
 use rikka_engine_protocol::messages::command_tab::Command;
 use rikka_engine_protocol::messages::{
     ActivateTab, CommandTab, ConfigureTab, Find as WireFind, GoToEntry, MoveTab, SaveTab, SetZoom,
     StartDownload, to_engine,
 };
-use serde_json::{Map, Value, json};
 
 use crate::display::View;
-use crate::error::{Error, Result};
 use crate::runtime::Runtime;
-use crate::session::content::{UserContent, World};
+use crate::runtime::gate::Gate;
+use crate::session::content::UserContent;
 use crate::session::core::{SessionCore, TabId};
 use crate::session::event::Event;
 use crate::session::find::Find;
 use crate::session::load::Load;
 use crate::session::page::PageState;
 use crate::session::saved::SavedState;
-use crate::session::script::PageSource;
 use crate::session::settings::{SessionSettings, WindowKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -184,6 +180,10 @@ impl Session {
         self.command(Command::StopCapture);
     }
 
+    pub fn open_blocked_popups(&self) {
+        self.command(Command::OpenBlockedPopups);
+    }
+
     pub fn exit_fullscreen(&self) {
         self.command(Command::ExitFullscreen);
     }
@@ -243,52 +243,11 @@ impl Session {
     }
 
     pub fn user_content(&self) -> UserContent {
-        self.core.scripts.content()
+        self.core.content()
     }
 
     pub fn set_user_content(&self, content: UserContent) {
-        self.core.scripts.set_content(content);
-    }
-
-    pub async fn evaluate(&self, source: impl Into<String>, world: &World) -> Result<Value> {
-        self.core.ensure_open();
-        self.core.scripts.evaluate(source.into(), world).await
-    }
-
-    pub async fn call(
-        &self,
-        body: impl Into<String>,
-        arguments: Map<String, Value>,
-        world: &World,
-    ) -> Result<Value> {
-        self.core.ensure_open();
-        self.core.scripts.call(body.into(), arguments, world).await
-    }
-
-    pub async fn source(&self) -> Result<PageSource> {
-        self.core.ensure_open();
-        self.core.scripts.source().await
-    }
-
-    pub async fn print_to_pdf(&self, path: impl AsRef<Path>) -> Result<()> {
-        self.core.ensure_open();
-        let printed = self
-            .core
-            .scripts
-            .ask(
-                "Page.printToPDF",
-                json!({ "printBackground": true, "preferCSSPageSize": true }),
-            )
-            .await?;
-        let document = base64::engine::general_purpose::STANDARD
-            .decode(printed["data"].as_str().unwrap_or_default())
-            .map_err(|error| Error::Malformed(error.to_string()))?;
-        std::fs::write(path, document).map_err(Error::Write)
-    }
-
-    pub(crate) async fn devtools(&self, method: &'static str, params: Value) -> Result<Value> {
-        self.core.ensure_open();
-        self.core.scripts.ask(method, params).await
+        self.core.set_content(content);
     }
 
     pub fn close(&self) {
@@ -297,6 +256,10 @@ impl Session {
 
     pub(crate) fn order(&self, order: impl FnOnce(TabId) -> to_engine::Message + Send + 'static) {
         self.core.order(order);
+    }
+
+    pub(crate) fn order_with(&self, order: impl FnOnce(&Gate, TabId, &str) + Send + 'static) {
+        self.core.order_with(order);
     }
 
     fn command(&self, command: Command) {

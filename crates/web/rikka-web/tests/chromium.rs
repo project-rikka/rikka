@@ -194,22 +194,20 @@ fn system_dark_theme_reaches_pages() {
 #[test]
 fn window_open_distinguishes_popups_and_tabs() {
     let (_engine, session, mut events) = opened();
-    loaded(&session, &mut events, Load::html("<p>opener</p>"));
+    let page = "<body style='margin:0' onclick='open(\"https://rikka.test/opened\", \"_blank\", event.clientY < 240 ? \"popup,width=400,height=300\" : \"\")'><div style='height:100vh'>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::new(&session);
     let popup = Disposition::Popup(Popup {
         width: 400,
         height: 300,
     });
-    for (features, disposition) in [
-        ("popup,width=400,height=300", popup),
-        ("", Disposition::Tab),
-    ] {
-        let script = format!("window.open('https://rikka.test/opened', '_blank', '{features}'); 0");
-        block_on(session.evaluate(script, &World::Page)).expect("a page script runs");
+    for (y, disposition) in [(100.0, popup), (400.0, Disposition::Tab)] {
+        surface.click(Point::new(60.0, y));
         let request = next_matching(&mut events, |event| match event {
             Event::NewSession(request) => Some(request),
             _ => None,
         });
-        assert_eq!(request.disposition, disposition, "{features}");
+        assert_eq!(request.disposition, disposition);
         request.deny();
     }
 }
@@ -297,41 +295,50 @@ fn shown(shown: &Shown) -> Element {
     Element::new(web_view(&shown.session).fill())
 }
 
+struct Surface {
+    ui: TypedUi<Shown>,
+}
+
+impl Surface {
+    fn new(session: &Session) -> Surface {
+        let mut ui = TypedUi::new(
+            Shown {
+                session: session.clone(),
+            },
+            shown,
+            Theme::dark(),
+        );
+        ui.set_viewport(Size::new(640.0, 480.0), 1.0);
+        ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
+        block_on(session.evaluate(
+            "new Promise(done => { const wait = () => innerWidth === 640 ? done(0) : requestAnimationFrame(wait); wait(); })",
+            &World::Page,
+        ))
+        .expect("the page takes the surface's size");
+        Surface { ui }
+    }
+
+    fn click(&mut self, position: Point) {
+        let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+        self.ui.handle_event(UiEvent::PointerMoved(position));
+        self.ui.handle_event(UiEvent::PointerPressed {
+            position,
+            button,
+            modifiers,
+        });
+        self.ui.handle_event(UiEvent::PointerReleased {
+            position,
+            button,
+            modifiers,
+        });
+    }
+}
+
 #[test]
 fn presses_on_the_surface_reach_the_page() {
     let (_engine, session, mut events) = opened();
     let page = "<body style='margin:0' onclick='document.title = `${event.clientX} ${event.clientY}`'><div style='height:100vh'>";
     loaded(&session, &mut events, Load::html(page));
-    let mut ui = TypedUi::new(
-        Shown {
-            session: session.clone(),
-        },
-        shown,
-        Theme::dark(),
-    );
-    ui.set_viewport(Size::new(640.0, 480.0), 1.0);
-    ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
-    block_on(session.evaluate(
-        "new Promise(done => { const wait = () => innerWidth === 640 ? done(0) : requestAnimationFrame(wait); wait(); })",
-        &World::Page,
-    ))
-    .expect("the page takes the surface's size");
-
-    let (button, modifiers, position) = (
-        PointerButton::Primary,
-        Modifiers::NONE,
-        Point::new(60.0, 27.0),
-    );
-    ui.handle_event(UiEvent::PointerMoved(position));
-    ui.handle_event(UiEvent::PointerPressed {
-        position,
-        button,
-        modifiers,
-    });
-    ui.handle_event(UiEvent::PointerReleased {
-        position,
-        button,
-        modifiers,
-    });
+    Surface::new(&session).click(Point::new(60.0, 27.0));
     until_page(&session, &mut events, |page| page.title == "60 27");
 }

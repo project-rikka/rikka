@@ -187,7 +187,9 @@ impl Session {
             false => format!("https://{uri}/"),
         };
         let cookies = self
-            .devtools("Network.getCookies", json!({ "urls": [uri] }))
+            .inspect()
+            .await?
+            .ask("Network.getCookies", json!({ "urls": [uri] }))
             .await?;
         serde_json::from_value::<Cookies>(cookies)
             .map(|cookies| cookies.cookies)
@@ -196,7 +198,9 @@ impl Session {
 
     pub async fn site_data(&self, origin: &str) -> Result<SiteData> {
         let usage = self
-            .devtools("Storage.getUsageAndQuota", json!({ "origin": origin }))
+            .inspect()
+            .await?
+            .ask("Storage.getUsageAndQuota", json!({ "origin": origin }))
             .await?;
         let usage: Usage =
             serde_json::from_value(usage).map_err(|error| Error::Malformed(error.to_string()))?;

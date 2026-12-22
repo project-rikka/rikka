@@ -81,6 +81,24 @@ pub(crate) fn capturing(capture: Capture) -> Option<Element> {
     ))
 }
 
+pub(crate) fn blocked_popups(blocked: u32) -> Option<Element> {
+    (blocked > 0).then(|| {
+        motion::mark(
+            "blocked-popups",
+            button(
+                icon(MaterialSymbol::WEB_ASSET_OFF)
+                    .extent(Length::px(GLYPH))
+                    .color(palette().text_muted),
+            )
+            .ghost()
+            .icon_only()
+            .small()
+            .focusless()
+            .on_press(|shell: &mut Shell| shell.open_site_info()),
+        )
+    })
+}
+
 pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     let model = shell.model();
     let Some(tab_entry) = model.tab(tab) else {
@@ -90,6 +108,7 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     let security = (*tab_entry.meta.security).clone();
     let capture = *tab_entry.meta.capture;
     let zoom = *tab_entry.meta.zoom;
+    let popups = *tab_entry.meta.blocked_popups;
     let persistent = tab_entry.profile != ProfileKey::Private;
     drop(model);
     let host = crate::address::display_address(&url).host;
@@ -98,6 +117,7 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
         text(host).label().semibold().no_wrap();
         connection(&security, shell.overlays.site.certificate_open());
         capture_row(tab, capture).map(|row| motion::unfold("capture", row));
+        popups_row(tab, popups).map(|row| motion::unfold("popups", row));
         blocking_row(shell, tab, &url).map(|row| motion::unfold("blocking", row));
         permissions(shell, tab);
         data_row(shell, tab, clearing);
@@ -246,6 +266,27 @@ fn capture_row(tab: TabId, capture: Capture) -> Option<Element> {
                         view.stop_capture();
                     }
                 });
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width()
+        .any(),
+    )
+}
+
+fn popups_row(tab: TabId, blocked: u32) -> Option<Element> {
+    if blocked == 0 {
+        return None;
+    }
+    let summary = tr!("browser.site.blocked-popups", count = i64::from(blocked));
+    let choice = |label: Label| button(text(label)).secondary().small().focusless();
+    Some(
+        row! {
+            text(summary).grow(1.0).min_width(0.0);
+            choice(tr!("browser.site.open-popups"))
+                .on_press(move |shell: &mut Shell| shell.open_popups(tab));
+            choice(tr!("browser.site.allow-popups"))
+                .on_press(move |shell: &mut Shell| shell.allow_popups(tab));
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)

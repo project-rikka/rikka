@@ -29,18 +29,6 @@ impl Future for Asked {
     }
 }
 
-pub(crate) fn channel() -> (oneshot::Sender<Outcome>, Asked) {
-    let (sender, receiver) = oneshot::channel();
-    (sender, Asked(receiver))
-}
-
-#[derive(Debug)]
-pub(crate) struct Occurrence {
-    pub(crate) session: Option<String>,
-    pub(crate) method: String,
-    pub(crate) params: Value,
-}
-
 #[derive(Default)]
 struct Calls {
     last: u64,
@@ -60,13 +48,8 @@ impl std::fmt::Debug for Cdp {
 }
 
 #[derive(Deserialize)]
-struct Incoming {
+struct Answer {
     id: Option<u64>,
-    #[serde(rename = "sessionId")]
-    session: Option<String>,
-    method: Option<String>,
-    #[serde(default)]
-    params: Value,
     #[serde(default)]
     result: Value,
     error: Option<Failure>,
@@ -114,32 +97,32 @@ impl Cdp {
     }
 
     pub(crate) fn ask(&self, session: Option<&str>, method: &str, params: Value) -> Asked {
-        let (sender, asked) = channel();
+        let (sender, asked) = oneshot::channel();
         self.call(session, method, params, move |outcome| {
             if sender.send(outcome).is_err() {
                 tracing::trace!("engine call abandoned by its caller");
             }
         });
-        asked
+        Asked(asked)
     }
 
-    pub(crate) fn receive(&self, message: &str) -> Option<Occurrence> {
-        let incoming: Incoming = serde_json::from_str(message)
-            .inspect_err(|error| tracing::warn!(%error, "malformed DevTools message"))
-            .ok()?;
-        let Some(id) = incoming.id else {
-            return Some(Occurrence {
-                session: incoming.session,
-                method: incoming.method?,
-                params: incoming.params,
-            });
+    pub(crate) fn receive(&self, message: &str) {
+        let answer: Answer = match serde_json::from_str(message) {
+            Ok(answer) => answer,
+            Err(error) => {
+                tracing::warn!(%error, "malformed DevTools message");
+                return;
+            }
         };
-        let reply = self.calls.lock().waiting.remove(&id)?;
-        reply(match incoming.error {
-            Some(failure) => Err(Error::Rejected(failure.message)),
-            None => Ok(incoming.result),
-        });
-        None
+        let reply = answer
+            .id
+            .and_then(|id| self.calls.lock().waiting.remove(&id));
+        if let Some(reply) = reply {
+            reply(match answer.error {
+                Some(failure) => Err(Error::Rejected(failure.message)),
+                None => Ok(answer.result),
+            });
+        }
     }
 
     pub(crate) fn close(&self) {

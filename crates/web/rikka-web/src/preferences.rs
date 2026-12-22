@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use rikka_engine_protocol::messages::{self as wire, SetPermission, SetPreference, to_engine};
+use rikka_engine_protocol::messages::{
+    self as wire, SetAppearance, SetPermission, SetPreference, to_engine,
+};
 use rikka_types::Choice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -190,6 +192,7 @@ impl PermissionState {
 pub struct Preferences {
     values: BTreeMap<String, Value>,
     permissions: BTreeMap<String, PermissionState>,
+    dark: Option<bool>,
 }
 
 impl Preferences {
@@ -219,6 +222,7 @@ impl Preferences {
         for (name, state) in under.permissions {
             self.permissions.entry(name).or_insert(state);
         }
+        self.dark = self.dark.or(under.dark);
         self
     }
 
@@ -273,13 +277,9 @@ impl Preferences {
         self.set("media.block_autoplay", autoplay == Autoplay::BlockAudible)
     }
 
-    pub fn dark(self, dark: bool) -> Preferences {
-        const LIGHT: i32 = 1;
-        const DARK: i32 = 2;
-        self.set(
-            "browser.theme.color_scheme2",
-            if dark { DARK } else { LIGHT },
-        )
+    pub fn dark(mut self, dark: bool) -> Preferences {
+        self.dark = Some(dark);
+        self
     }
 
     pub fn page_languages<S: AsRef<str>>(
@@ -324,6 +324,9 @@ impl Preferences {
                 incognito: false,
             })
         });
-        values.chain(permissions)
+        let appearance = self
+            .dark
+            .map(|dark| to_engine::Message::SetAppearance(SetAppearance { dark }));
+        values.chain(permissions).chain(appearance)
     }
 }

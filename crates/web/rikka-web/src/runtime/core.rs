@@ -22,9 +22,10 @@ use crate::runtime::gate::Gate;
 use crate::runtime::handle::Runtime;
 use crate::runtime::requests::{Pending, RequestId};
 use crate::session::core::{SessionCore, TabId};
+use crate::session::script::{Evaluated, outcome};
 use crate::session::{
     CloseReason, ContextMenu, Dialog, Disposition, Event, LoadRequest, NewSessionRequest,
-    PermissionRequest, Popup, Session, SessionSettings, SignIn, WindowKey,
+    PermissionRequest, Popup, ScriptMessage, Session, SessionSettings, SignIn, WindowKey,
 };
 
 const PANEL_HEIGHT: f32 = 720.0;
@@ -69,6 +70,7 @@ struct Sessions {
 pub(crate) struct Replies {
     pub(crate) cleared: HashMap<u32, oneshot::Sender<()>>,
     pub(crate) permissions: HashMap<u32, oneshot::Sender<Permissions>>,
+    pub(crate) evaluated: HashMap<u32, Evaluated>,
 }
 
 pub(crate) struct RuntimeCore {
@@ -150,7 +152,6 @@ impl RuntimeCore {
         let view = self.display().view(settings.size);
         Arc::new(SessionCore::new(
             &self.gate,
-            &self.cdp,
             Arc::downgrade(core),
             request,
             view,
@@ -268,9 +269,18 @@ impl RuntimeCore {
                         .send(Event::RequestWithdrawn(RequestId(withdrawn.request)));
                 }
             }
-            Message::Devtools(devtools) => {
-                if let Some(occurrence) = self.cdp.receive(&devtools.message) {
-                    self.occurred(occurrence);
+            Message::Devtools(devtools) => self.cdp.receive(&devtools.message),
+            Message::ScriptMessage(message) => {
+                if let Some(session) = self.tab(message.tab)
+                    && let Some(message) = ScriptMessage::new(message, &self.gate)
+                {
+                    session.outbox.send(Event::ScriptMessage(message));
+                }
+            }
+            Message::Evaluated(evaluated) => {
+                let reply = self.replies.lock().evaluated.remove(&evaluated.request);
+                if let Some(reply) = reply {
+                    let _ = reply.send(outcome(evaluated));
                 }
             }
             Message::Permissions(permissions) => {
@@ -437,23 +447,6 @@ impl RuntimeCore {
                 Event::ContextMenu(ContextMenu::new(menu, scale, pending))
             }
         });
-    }
-
-    fn occurred(&self, occurrence: crate::cdp::Occurrence) {
-        let Some(devtools) = occurrence.session.clone() else {
-            return;
-        };
-        let sessions: Vec<Weak<SessionCore>> =
-            self.sessions.lock().tabs.values().cloned().collect();
-        let owner = sessions
-            .iter()
-            .filter_map(Weak::upgrade)
-            .find(|session| session.scripts.owns(&devtools));
-        if let Some(session) = owner
-            && let Some(message) = session.scripts.occurred(occurrence)
-        {
-            session.outbox.send(Event::ScriptMessage(message));
-        }
     }
 
     fn disconnect(&self) {

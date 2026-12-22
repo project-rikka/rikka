@@ -6,6 +6,7 @@ use rikka_web::{PermissionKind, PermissionState, SitePermission};
 use crate::browser::Browser;
 use crate::shell::Shell;
 
+pub(crate) const POPUPS: &str = "popups";
 const CHOICE: f32 = 120.0;
 const STATES: [PermissionState; 3] = [
     PermissionState::Ask,
@@ -34,6 +35,7 @@ pub(crate) fn name(permission: &str) -> Label {
         "media-stream-mic" => tr!("browser.site.microphone"),
         "notifications" => tr!("browser.site.notifications"),
         "clipboard" => tr!("browser.site.clipboard"),
+        POPUPS => tr!("browser.site.popups"),
         "storage-access" => tr!("browser.site.storage-access"),
         "protected-media-identifier" => tr!("browser.site.protected-media"),
         other => Label::from(other.replace('-', " ")),
@@ -47,6 +49,7 @@ pub(crate) fn symbol(permission: &str) -> MaterialSymbol {
         "media-stream-mic" => MaterialSymbol::MIC,
         "notifications" => MaterialSymbol::NOTIFICATIONS,
         "clipboard" => MaterialSymbol::CONTENT_PASTE,
+        POPUPS => MaterialSymbol::WEB_ASSET,
         "storage-access" => MaterialSymbol::COOKIE,
         "protected-media-identifier" => MaterialSymbol::LOCK,
         _ => MaterialSymbol::DEVICES,
