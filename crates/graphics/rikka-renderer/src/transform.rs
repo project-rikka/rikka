@@ -22,12 +22,9 @@ pub(crate) fn unit_map(transform: Transform) -> ([f32; 4], [f32; 2]) {
     (linear, offset)
 }
 
-pub(crate) fn placement(transform: Transform) -> [f32; 2] {
+pub(crate) fn placement(transform: Transform) -> u32 {
     let axes = transform.axis_map();
-    [
-        f32::from(u8::from(axes.swapped)),
-        f32::from(u8::from(axes.mirrored_x) | (u8::from(axes.mirrored_y) << 1)),
-    ]
+    u32::from(axes.swapped) | u32::from(axes.mirrored_x) << 1 | u32::from(axes.mirrored_y) << 2
 }
 
 pub(crate) fn sample_span(transform: Transform, region: Rect) -> ([f32; 2], [f32; 2], bool) {

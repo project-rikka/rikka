@@ -2,6 +2,7 @@ use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Scale};
 use rikka_compositor_output::blur_region;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_renderer::{BackdropCache, Node, NodeId, Scene};
+use rikka_theme::Corner;
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -10,8 +11,9 @@ use super::painted::Painted;
 use super::pane_shapes::PaneShapes;
 use super::placed::{Material, Pane, Piece};
 use super::repaint::{Occupant, Repaint};
+use super::ring::Ring;
 use crate::policy::Glass;
-use crate::render::{Depth, placed_shape};
+use crate::render::{Depth, View, placed_shape};
 use crate::wayland::ViewId;
 
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +59,8 @@ pub(crate) struct Panes {
     holds: Vec<u64>,
     shapes: Vec<(u64, RoundedRect)>,
     pieces: Vec<(u64, Piece)>,
+    docked: Vec<RoundedRect>,
+    ring: Option<Ring>,
 }
 
 impl Panes {
@@ -64,6 +68,36 @@ impl Panes {
         self.turn += 1;
         self.placed.clear();
         self.viewed.clear();
+        self.ring = None;
+    }
+
+    pub(crate) fn enclose(
+        &mut self,
+        surfaces: &Surfaces,
+        view: View,
+        layers: impl Iterator<Item = (SurfaceId, Point<i32, Logical>)>,
+    ) {
+        self.docked.clear();
+        for (root, location) in layers {
+            let (Some(region), Some(size)) = (
+                blur_region(surfaces, root),
+                surfaces.get(root).and_then(|surface| surface.size()),
+            ) else {
+                continue;
+            };
+            let origin = (location - view.area.loc).to_f64();
+            let shapes = self.pane_shapes.entry((root, None)).or_default();
+            self.docked.extend(
+                shapes
+                    .panes(region, size)
+                    .map(|(_, shape)| placed_shape(origin, view.scale.into(), shape)),
+            );
+        }
+        self.ring = Ring::around(
+            SceneRect::from(view.screen()),
+            &self.docked,
+            Corner::Window.radius() * view.scale as f32,
+        );
     }
 
     pub(crate) fn place(
@@ -145,7 +179,7 @@ impl Panes {
                     .iter()
                     .map(|&(key, shape)| (key, Piece::lone(shape))),
             ),
-            _ => joints::pieces(&self.shapes, &mut self.pieces),
+            _ => joints::pieces(&self.shapes, self.ring.as_ref(), &mut self.pieces),
         }
         for &(key, piece) in &self.pieces {
             let z = depth.next();
@@ -228,8 +262,8 @@ fn show(shown: &mut FxHashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z
             if was.piece.hollow != now.hollow {
                 edit.cut_out(now.hollow);
             }
-            if was.piece.joined != now.joined {
-                edit.joined(now.joined);
+            if was.piece.body != now.body {
+                edit.body(now.body);
             }
             if was.alpha != pane.alpha {
                 edit.opacity(pane.alpha);
@@ -255,15 +289,13 @@ fn show(shown: &mut FxHashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z
                 .fill(Color::TRANSPARENT)
                 .opacity(pane.alpha)
                 .backdrop(pane.material.blur())
+                .body(piece.body)
                 .z(z);
             if let Some(lens) = pane.material.lens {
                 node = node.lens(lens);
             }
             if let Some(hollow) = piece.hollow {
                 node = node.cut_out(hollow);
-            }
-            if let Some(joined) = piece.joined {
-                node = node.joined(joined);
             }
             let node = scene.insert(node);
             shown.insert(

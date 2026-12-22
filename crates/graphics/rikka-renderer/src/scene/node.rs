@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rikka_text::{IconSpec, TextPaint};
 use rikka_types::{Color, CornerRadii, Gradient, Lens, Point, Rect, RoundedRect};
 
-use crate::fx::{BackdropCache, Joined, PostEffect, Recipe};
+use crate::fx::{BackdropCache, Body, PostEffect, Recipe};
 use crate::scene::audience::{Audience, Viewer};
 use crate::scene::dirt::Dirt;
 use crate::scene::image_source::ImageSource;
@@ -143,7 +143,7 @@ pub struct Node {
     pub(crate) backdrop: Option<Arc<dyn PostEffect>>,
     pub(crate) backdrop_cache: Option<Box<BackdropCache>>,
     pub(crate) lens: Option<Box<Lens>>,
-    pub(crate) joined: Option<Box<Joined>>,
+    pub(crate) body: Option<Box<Body>>,
     pub(crate) opaque: Option<Rect>,
     pub(crate) seq: u64,
     pub(crate) dirt: Dirt,
@@ -172,7 +172,7 @@ impl Node {
             backdrop: None,
             backdrop_cache: None,
             lens: None,
-            joined: None,
+            body: None,
             opaque: None,
             seq: 0,
             dirt: 0,
@@ -360,8 +360,10 @@ impl Node {
         self
     }
 
-    pub fn joined(mut self, joined: Joined) -> Self {
-        self.joined = Some(Box::new(joined));
+    pub fn body(mut self, body: impl Into<Body>) -> Self {
+        self.body = Some(body.into())
+            .filter(|body: &Body| !body.is_lone())
+            .map(Box::new);
         self
     }
 
@@ -419,10 +421,10 @@ impl Node {
             effect: self.backdrop.as_deref()?,
             shape: RoundedRect::new(self.rect.translate(offset), radii),
             lens: self.lens.as_deref().copied(),
-            joined: self
-                .joined
+            body: self
+                .body
                 .as_deref()
-                .map(|joined| joined.translate(offset)),
+                .map_or_else(Body::default, |body| body.translate(offset)),
         })
     }
 

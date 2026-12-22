@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use ash::vk;
 use rikka_colorimetry::Encoding;
-use rikka_types::{Point, Rect};
+use rikka_types::{Point, Rect, Transform};
 
 use crate::fx::anchor::Anchor;
 use crate::fx::cache::{BackdropCache, BackdropStore};
@@ -19,8 +19,8 @@ use crate::fx::effect::{BackdropPass, BackdropShader};
 use crate::fx::frame_target::FrameTarget;
 use crate::fx::pipelines::FxPipelines;
 use crate::fx::pool::{FX_FORMAT, FxTargetPool, HDR_FX_FORMAT};
-use crate::fx::recipe::{Plan, StaleRegion};
-use crate::fx::{blur, mica, refract};
+use crate::fx::recipe::Plan;
+use crate::fx::{blur, mica};
 use rikka_gpu::core::device::RenderDevice;
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::image::record_barriers;
@@ -30,7 +30,7 @@ use rikka_gpu::core::runtime::Recycler;
 use rikka_gpu::error::Result;
 
 use filter::SampledSlot;
-use record::FxPushConstants;
+use record::{FxPushConstants, mapped};
 
 pub(crate) use effect_output::{Capture, EffectOutput};
 pub(crate) use pass_input::{PassInput, PassOutput};
@@ -41,15 +41,16 @@ static COMPOSITE_SHADER: LazyLock<BackdropShader> =
 static OUTPUT_PQ_SHADER: LazyLock<BackdropShader> =
     LazyLock::new(|| BackdropShader::builtin(shaders::OUTPUT_PQ_FRAG, "rikka.fx.output_pq"));
 
+pub(crate) fn copy_pass() -> BackdropPass {
+    BackdropPass::new(COMPOSITE_SHADER.clone()).params(&mapped(Transform::Normal))
+}
+
 fn family() -> Vec<(BackdropShader, vk::Format, Blend)> {
     let composite = COMPOSITE_SHADER.clone();
     let pq = OUTPUT_PQ_SHADER.clone();
     let mut family = Vec::new();
     for format in [FX_FORMAT, HDR_FX_FORMAT] {
-        for shader in blur::shaders()
-            .into_iter()
-            .chain([refract::shader(), mica::shader()])
-        {
+        for shader in blur::shaders().into_iter().chain([mica::shader()]) {
             family.push((shader, format, Blend::Opaque));
         }
     }
@@ -66,8 +67,7 @@ fn family() -> Vec<(BackdropShader, vk::Format, Blend)> {
 
 #[derive(Default)]
 pub(super) struct FxScratch {
-    pub(super) stale_rects: Vec<Rect>,
-    pub(super) stale_regions: Vec<StaleRegion>,
+    pub(super) stale: Vec<Rect>,
     pub(super) writes: Vec<Rect>,
     pub(super) turned: Vec<Rect>,
     pub(super) passes: Vec<BackdropPass>,
@@ -163,7 +163,7 @@ impl FxExecutor {
         last: &BackdropPass,
     ) -> Result<EffectOutput> {
         let anchor = Anchor::new(input.region.origin, last.scale);
-        let whole = [StaleRegion::whole(input.region)];
+        let whole = [input.region];
         let (current, current_pool) = self.record_chain(
             ctx,
             plan,

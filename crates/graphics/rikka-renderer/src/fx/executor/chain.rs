@@ -5,7 +5,7 @@ use rikka_types::{Rect, Size};
 
 use crate::fx::anchor::Anchor;
 use crate::fx::effect::{PassList, PostEffect, spread_of};
-use crate::fx::recipe::{Plan, Recipe, StaleRegion};
+use crate::fx::recipe::{Plan, Recipe};
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::image::ImageAccess;
 use rikka_gpu::core::pipeline::Blend;
@@ -28,7 +28,7 @@ impl FxExecutor {
         plan: &Plan,
         upto: usize,
         source: ChainInput,
-        stale: &[StaleRegion],
+        stale: &[Rect],
     ) -> Result<(PassInput, Option<usize>)> {
         let ChainInput {
             input,
@@ -59,7 +59,7 @@ impl FxExecutor {
                 self.defer_barrier(barrier);
 
                 writes.clear();
-                writes.extend(stale.iter().filter_map(|piece| {
+                writes.extend(stale.iter().filter_map(|&piece| {
                     step.rect(plan.writes(piece, index)).intersection(&region)
                 }));
                 coalesce_rects(&mut writes);

@@ -18,11 +18,25 @@ struct Instance {
 }
 
 struct Push {
-    float4 target;
+    float2 target;
+    uint placement;
+    uint glass_tex;
     float4 glass_uv;
     float4 glass_bounds;
-    float adapt;
-    uint glass_tex;
+    float bevel;
+    float depth;
+    uint ior_dispersion;
+    uint adapt_vibrancy;
+    uint highlight_rim;
+    float cove_start;
+    float cove_end;
+    float cove_radius;
+    float4 host;
+    float4 radii;
+    float limb_start;
+    float limb_end;
+    float limb_height;
+    uint form;
 }
 
 [[vk::binding(0, 0)]] StructuredBuffer<Instance> instances;
@@ -30,6 +44,15 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> pc;
 
 static const uint NO_GLASS = 0xffffffffu;
+
+static const uint PLACED_SWAPPED = 1u;
+static const uint PLACED_MIRRORED_X = 2u;
+static const uint PLACED_MIRRORED_Y = 4u;
+
+static const uint FORM_RING = 1u;
+static const uint FORM_JOINED = 2u;
+static const uint FORM_FRAMED = 4u;
+static const uint FORM_SIDE_SHIFT = 3u;
 
 static const uint KIND_MASK = 0x7u;
 static const uint FLAGS_SHIFT = 3u;

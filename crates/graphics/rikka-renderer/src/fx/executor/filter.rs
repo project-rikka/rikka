@@ -56,44 +56,36 @@ impl FxExecutor {
             now,
         )?;
 
-        let reshaped = plan.reshaped(into.rounded);
-        into.rounded = plan.rounding.map(|rounding| rounding.shape);
-        let mut stale_rects = std::mem::take(&mut self.scratch.stale_rects);
-        stale_rects.clear();
-        want.subtract(&into.valid, &mut stale_rects);
-        for rect in cache.stale.iter().chain(reshaped.iter()) {
+        let mut stale = std::mem::take(&mut self.scratch.stale);
+        stale.clear();
+        want.subtract(&into.valid, &mut stale);
+        for rect in &cache.stale {
             if let Some(inside) = rect
                 .round_out()
                 .intersection(&want)
                 .and_then(|rect| rect.intersection(&into.valid))
             {
-                stale_rects.push(inside);
+                stale.push(inside);
             }
         }
-        coalesce_rects(&mut stale_rects);
-        if stale_rects.is_empty() {
-            self.scratch.stale_rects = stale_rects;
+        coalesce_rects(&mut stale);
+        if stale.is_empty() {
+            self.scratch.stale = stale;
             into.valid = want;
             let result = cached_output(&into, want);
             self.cache.put(cache.key, into, now);
             return Ok(Some(result));
         }
 
-        let mut stale = std::mem::take(&mut self.scratch.stale_regions);
-        stale.clear();
-        stale.extend(stale_rects.iter().map(|rect| plan.stale_region(*rect)));
-        self.scratch.stale_rects = stale_rects;
-
         let reads = stale
             .iter()
-            .map(|piece| plan.lift_of(piece))
+            .filter_map(|piece| plan.source_of(*piece))
             .reduce(|all, rect| all.union(&rect))
-            .and_then(|reads| reads.round_out().intersection(&want))
             .unwrap_or(want);
         let saved = match self.save_region(ctx, frame_target, want, reads) {
             Ok(saved) => saved,
             Err(error) => {
-                self.scratch.stale_regions = stale;
+                self.scratch.stale = stale;
                 into.table.retire(&mut ctx.recycler());
                 return Err(error);
             }
@@ -120,7 +112,7 @@ impl FxExecutor {
                 if leading.is_empty() {
                     self.restore_region(&saved, frame_target);
                 }
-                self.scratch.stale_regions = stale;
+                self.scratch.stale = stale;
                 into.table.retire(&mut ctx.recycler());
                 return Err(error);
             }
@@ -139,10 +131,10 @@ impl FxExecutor {
         writes.extend(
             stale
                 .iter()
-                .filter_map(|piece| anchor.rect(piece.rect).intersection(&out_region)),
+                .filter_map(|piece| anchor.rect(*piece).intersection(&out_region)),
         );
         coalesce_rects(&mut writes);
-        self.scratch.stale_regions = stale;
+        self.scratch.stale = stale;
 
         let output = PassOutput {
             view: into.table.image.view(),

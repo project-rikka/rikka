@@ -1,12 +1,12 @@
 use rikka_compositor_geometry::{Physical, Point, Rect, Size};
-use rikka_renderer::{Blur, Joined, Spread};
+use rikka_renderer::{Blur, Body, Spread};
 use rikka_types::{Lens, Mica, Rect as SceneRect, RoundedRect};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Piece {
     pub(crate) shape: RoundedRect,
     pub(crate) hollow: Option<RoundedRect>,
-    pub(crate) joined: Option<Joined>,
+    pub(crate) body: Body,
 }
 
 impl Piece {
@@ -14,7 +14,15 @@ impl Piece {
         Piece {
             shape,
             hollow: None,
-            joined: None,
+            body: Body::default(),
+        }
+    }
+
+    pub(super) fn fillet(square: SceneRect, hollow: RoundedRect, body: Body) -> Piece {
+        Piece {
+            shape: RoundedRect::rect(square),
+            hollow: Some(hollow),
+            body,
         }
     }
 }
@@ -54,7 +62,7 @@ impl Pane {
             piece,
             material,
             alpha,
-            spread: Spread::new(piece.shape, &material.blur(), material.lens, piece.joined),
+            spread: Spread::new(piece.shape, &material.blur(), material.lens, piece.body),
         }
     }
 
@@ -92,38 +100,23 @@ impl Pane {
         stale: &mut Vec<Rect<i32, Physical>>,
         reached: &mut Vec<SceneRect>,
     ) {
-        self.touched_by_scene(changed.into(), stale, reached);
+        reached.clear();
+        self.spread.stale_regions(changed.into(), reached);
+        stale.extend(reached.iter().copied().map(Rect::covering));
     }
 
-    pub(super) fn reshaped_from(
-        &self,
-        was: Look,
-        stale: &mut Vec<Rect<i32, Physical>>,
-        reached: &mut Vec<SceneRect>,
-    ) -> bool {
+    pub(super) fn reshaped_from(&self, was: Look, reshaped: &mut Vec<Rect<i32, Physical>>) -> bool {
         let (now, then) = (self.piece, was.piece);
-        let plain = now.joined.is_none() && then.joined.is_none() && now.hollow == then.hollow;
+        let plain = now.body.joined.is_none() && now.body == then.body && now.hollow == then.hollow;
         if !plain || was.material != self.material {
             return false;
         }
         let Some(corners) = now.shape.changed_corners(&then.shape) else {
             return false;
         };
-        for corner in corners {
-            self.touched_by_scene(corner, stale, reached);
-        }
+        let bevel = self.material.lens.map_or(0.0, Lens::bevel);
+        reshaped.extend(corners.map(|corner| Rect::covering(corner.inflate(bevel))));
         true
-    }
-
-    fn touched_by_scene(
-        &self,
-        changed: SceneRect,
-        stale: &mut Vec<Rect<i32, Physical>>,
-        reached: &mut Vec<SceneRect>,
-    ) {
-        reached.clear();
-        self.spread.stale_regions(changed, reached);
-        stale.extend(reached.iter().copied().map(Rect::covering));
     }
 
     pub(super) fn look(&self) -> Look {
