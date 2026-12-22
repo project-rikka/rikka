@@ -1,5 +1,7 @@
-use std::cell::{Cell, OnceCell};
+use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use browser_filters::{FilterStore, Lists, Subscription, subscriptions};
@@ -9,7 +11,7 @@ use rikka_web::{Blocking, FilterList, Runtime};
 
 use crate::browser::Browser;
 use crate::shell::Shell;
-use browser_model::{ProfileId, TabId};
+use browser_model::{ProfileId, ProfileKey, TabId};
 
 const FOLDER: &str = "browser/filters";
 const REFRESH: &str = "rikka-browser-filters";
@@ -19,7 +21,22 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 #[derive(Debug, Default)]
 pub(crate) struct Filters {
     client: OnceCell<Option<Client>>,
-    refreshing: Cell<bool>,
+    refreshing: Arc<AtomicBool>,
+    unblocked_privately: RefCell<Vec<String>>,
+}
+
+struct Refreshing(Arc<AtomicBool>);
+
+impl Refreshing {
+    fn begin(running: &Arc<AtomicBool>) -> Option<Refreshing> {
+        (!running.swap(true, Ordering::AcqRel)).then(|| Refreshing(Arc::clone(running)))
+    }
+}
+
+impl Drop for Refreshing {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 impl Filters {
@@ -70,6 +87,37 @@ impl Browser {
         Blocking {
             enabled: settings.block_ads,
             allowed_sites: settings.unblocked_sites,
+            allowed_private_sites: self.services().filters.unblocked_privately.borrow().clone(),
+        }
+    }
+
+    pub(crate) fn blocks_on(&self, key: ProfileKey, site: &String) -> bool {
+        let private = key == ProfileKey::Private;
+        let filters = &self.services().filters;
+        !self.engine_settings(key).unblocked_sites.contains(site)
+            && !(private && filters.unblocked_privately.borrow().contains(site))
+    }
+
+    fn block_on(&self, key: ProfileKey, site: String, blocks: bool) {
+        let keep = |sites: &mut Vec<String>| {
+            sites.retain(|other| *other != site);
+            if !blocks {
+                sites.push(site.clone());
+            }
+        };
+        match key {
+            ProfileKey::Persistent(profile) => {
+                self.change_engine_settings(profile, |settings| {
+                    keep(&mut settings.unblocked_sites)
+                });
+            }
+            ProfileKey::Private => {
+                keep(&mut self.services().filters.unblocked_privately.borrow_mut());
+                let profile = self.settings_profile(key);
+                if let Some(runtime) = self.running_engine(key) {
+                    runtime.configure_blocking(&self.blocking(profile));
+                }
+            }
         }
     }
 
@@ -101,7 +149,7 @@ impl Shell {
         });
     }
 
-    pub(crate) fn refresh_filters(&mut self) {
+    pub(crate) fn refresh_filters(&self) {
         let browser = self.browser();
         let filters = &browser.services().filters;
         let blocks = |profile: &ProfileId| browser.blocking(*profile).enabled;
@@ -113,13 +161,15 @@ impl Shell {
             .map(|profile| profile.id)
             .filter(blocks)
             .collect();
-        if profiles.is_empty() || filters.refreshing.get() {
+        if profiles.is_empty() {
             return;
         }
         let (Some(client), Some(folder)) = (filters.client(), folder()) else {
             return;
         };
-        filters.refreshing.set(true);
+        let Some(refreshing) = Refreshing::begin(&filters.refreshing) else {
+            return;
+        };
         let mut wanted: Vec<Subscription> = profiles
             .iter()
             .flat_map(|profile| browser.filter_subscriptions(*profile))
@@ -127,10 +177,12 @@ impl Shell {
         wanted.sort_unstable_by_key(|subscription| subscription.name);
         wanted.dedup();
         spawn(
-            FilterStore::new(folder).refresh(client, wanted),
+            async move {
+                let _running = refreshing;
+                FilterStore::new(folder).refresh(client, wanted).await
+            },
             |shell: &mut Shell, changed: bool| {
                 let browser = shell.browser();
-                browser.services().filters.refreshing.set(false);
                 if changed {
                     for (profile, runtime) in browser.live_engines() {
                         browser.hand_over_filters(profile, &runtime);
@@ -147,13 +199,7 @@ impl Shell {
         }) else {
             return;
         };
-        let profile = self.browser().settings_profile(key);
-        self.browser().change_engine_settings(profile, |settings| {
-            settings.unblocked_sites.retain(|other| *other != site);
-            if !blocks {
-                settings.unblocked_sites.push(site);
-            }
-        });
+        self.browser().block_on(key, site, blocks);
         if let Some(view) = self.view_of(tab) {
             view.reload();
         }

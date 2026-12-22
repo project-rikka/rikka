@@ -23,6 +23,7 @@ pub struct Split {
     axis: Axis,
     ratio: SplitRatios,
     least_first: f32,
+    folded: bool,
     first: Option<Element>,
     second: Option<Element>,
     on_resize: Action<(f32,)>,
@@ -39,6 +40,7 @@ pub fn split(
         axis,
         ratio: ratio.into(),
         least_first: 0.0,
+        folded: false,
         first: Some(first.build()),
         second: Some(second.build()),
         on_resize: Action::default(),
@@ -49,6 +51,11 @@ pub fn split(
 impl Split {
     pub fn on_resize<Marker>(mut self, on_resize: impl IntoHandler<(f32,), (), Marker>) -> Self {
         self.on_resize = Action::new(on_resize);
+        self
+    }
+
+    pub fn fold_second(mut self, folded: bool) -> Self {
+        self.folded = folded;
         self
     }
 
@@ -115,7 +122,7 @@ impl Split {
     }
 
     fn movable(&self) -> bool {
-        self.on_resize.is_set()
+        self.on_resize.is_set() && !self.folded
     }
 }
 
@@ -130,15 +137,19 @@ impl Widget for Split {
     type State = SplitState;
 
     fn layout(&self) -> Layout {
+        let gutter = if self.folded { 0.0 } else { SPLIT_GUTTER };
         let layout = match self.axis {
-            Axis::Horizontal => Layout::row().gap_exact(SPLIT_GUTTER, 0.0),
-            Axis::Vertical => Layout::column().gap_exact(0.0, SPLIT_GUTTER),
+            Axis::Horizontal => Layout::row().gap_exact(gutter, 0.0),
+            Axis::Vertical => Layout::column().gap_exact(0.0, gutter),
         };
         layout.size(Length::FILL, Length::FILL).with(&self.style)
     }
 
     fn paint(&self, state: &mut SplitState, ctx: &mut PaintCtx<'_>) {
         self.ratio.watch();
+        if self.folded {
+            return;
+        }
         let gutter = self.gutter(ctx.bounds());
         let (outline, accent) = {
             let palette = ctx.palette();
@@ -245,6 +256,7 @@ struct Part {
     axis: Axis,
     least: f32,
     first: bool,
+    folded: bool,
 }
 
 impl Part {
@@ -257,7 +269,20 @@ impl Part {
                 false => 0.0,
             },
             first,
+            folded: split.folded,
         }
+    }
+
+    fn grow(&self) -> f32 {
+        if self.folded {
+            return if self.first { 1.0 } else { 0.0 };
+        }
+        let ratio = clamped(&self.share);
+        let share = match self.first {
+            true => ratio,
+            false => 1.0 - ratio,
+        };
+        share / ratio.min(1.0 - ratio)
     }
 }
 
@@ -265,19 +290,13 @@ impl Widget for Part {
     type State = ();
 
     fn layout(&self) -> Layout {
-        let ratio = clamped(&self.share);
-        let share = match self.first {
-            true => ratio,
-            false => 1.0 - ratio,
-        };
-        let grow = share / ratio.min(1.0 - ratio);
         let least = Some(Length::px(self.least));
         let (min_width, min_height) = match self.axis {
             Axis::Horizontal => (least, None),
             Axis::Vertical => (None, least),
         };
         Layout::DEFAULT.with(&Style {
-            grow: Some(grow),
+            grow: Some(self.grow()),
             min_width,
             min_height,
             ..Style::default()
@@ -293,6 +312,7 @@ impl Widget for Part {
             && self.axis == other.axis
             && self.least == other.least
             && self.first == other.first
+            && self.folded == other.folded
     }
 
     fn debug_name(&self) -> &'static str {

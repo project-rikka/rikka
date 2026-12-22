@@ -13,7 +13,6 @@ fn download(id: &str, path: Option<&Path>, received: u64, state: DownloadState) 
         mime_type: "application/pdf".to_owned(),
         received,
         total: Some(100),
-        can_resume: false,
         dangerous: false,
         private: true,
     }

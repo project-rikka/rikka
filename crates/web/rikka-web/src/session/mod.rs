@@ -4,7 +4,7 @@ mod dialogs;
 mod event;
 mod find;
 mod handle;
-mod inspection;
+pub(crate) mod inspection;
 mod load;
 mod menu;
 mod navigation;

@@ -90,6 +90,6 @@ pub use rikka_theme::{Corner, Hue};
 
 pub use rikka_types::{
     Color, CornerRadii, CursorShape, Gradient, Key, KeyCode, KeyLocation, Modifiers, Point,
-    PointerButton, Rect, RoundedRect, ScrollDelta, Size, Stylus, StylusSample, ToolKind,
-    WindowIdentifier,
+    PointerButton, Rect, RoundedRect, ScrollDelta, Size, Stylus, StylusSample, TextTarget,
+    ToolKind, WindowIdentifier,
 };

@@ -125,11 +125,9 @@ pub struct ContextMenu {
     pub at: Point,
     pub media: MenuMedia,
     pub link_uri: Option<String>,
-    pub link_text: Option<String>,
     pub source_uri: Option<String>,
     pub selection: Option<String>,
     pub editable: bool,
-    pub frame_uri: String,
     pub items: Vec<EngineMenuItem>,
     pending: Pending,
 }
@@ -149,11 +147,9 @@ impl ContextMenu {
                 Media::File | Media::Plugin => MenuMedia::Other,
             },
             link_uri: filled(request.link_url),
-            link_text: filled(request.link_text),
             source_uri: filled(request.source_url),
             selection: filled(request.selection),
             editable: request.editable,
-            frame_uri: request.frame_url,
             items: items(request.items),
             pending,
         }

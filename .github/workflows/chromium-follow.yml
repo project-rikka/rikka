@@ -34,6 +34,10 @@ jobs:
             url: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .browser_download_url),
             sha256: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .digest | ltrimstr("sha256:"))
           }' > "$PIN"
+          jq --exit-status 'all(.[]; . != null and . != "")' "$PIN" > /dev/null || {
+            echo "::error::the newest release of $ENGINE has no package"
+            exit 1
+          }
           release=$(jq --raw-output .release "$PIN")
           if git diff --quiet -- "$PIN"; then
             echo "changed=false" >> "$GITHUB_OUTPUT"

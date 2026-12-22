@@ -34,7 +34,8 @@ pub(crate) use view::{
 use hub::Command;
 use selection::Selections;
 use surface::{Surface, SurfaceError, read_bitmap};
-use view::{Desired, ViewState, replace};
+use view::replace;
+pub(crate) use view::{Desired, ViewState};
 
 const LEAST_SCREEN: (u32, u32) = (1920, 1080);
 
@@ -280,6 +281,7 @@ impl Reactor {
                 }
                 Command::Adopt(view, shared) => {
                     self.unclaimed.remove(&view);
+                    self.serve_surface(view, |surface, _| surface.claim(shared.clone()));
                     self.views.insert(view, shared);
                 }
                 Command::Released {
@@ -370,10 +372,15 @@ impl Reactor {
                 });
             }
             from_engine::Message::TextInputChanged(changed) => {
-                let takes_text =
-                    !matches!(changed.r#type(), TextType::Unspecified | TextType::None);
+                let takes_text = !matches!(
+                    changed.r#type(),
+                    TextType::Unspecified | TextType::None | TextType::Password
+                );
                 self.change(changed.view, |state| {
-                    replace(&mut state.takes_text, takes_text)
+                    state.takes_text = takes_text;
+                    state.sensitive = changed.sensitive;
+                    state.text_session = state.text_session.wrapping_add(1);
+                    true
                 });
             }
             from_engine::Message::CaretMoved(moved) => {
@@ -387,7 +394,6 @@ impl Reactor {
                 });
                 self.change(moved.view, |state| replace(&mut state.caret, caret));
             }
-            from_engine::Message::SurroundingTextChanged(_) => {}
             from_engine::Message::SelectionPublished(published) => {
                 let offer = drag::read_offer(published.data, &packet);
                 self.selections.publish(published.primary, offer);
@@ -426,6 +432,8 @@ impl Reactor {
         };
         let scale = root.state().desired.scale;
         let view = View::opened(&self.hub, opened.view, desired(bounds, scale));
+        let shared = Arc::downgrade(view.shared());
+        self.serve_surface(opened.view, |surface, _| surface.claim(shared));
         self.popups.insert(
             opened.view,
             ShownPopup {
@@ -480,7 +488,9 @@ impl Reactor {
                 let bounds = unclaimed.bounds;
                 self.unclaimed.remove(&view);
                 let floating = View::opened(&self.hub, view, desired(bounds, 1.0));
-                self.views.insert(view, Arc::downgrade(floating.shared()));
+                let shared = Arc::downgrade(floating.shared());
+                self.serve_surface(view, |surface, _| surface.claim(shared.clone()));
+                self.views.insert(view, shared);
                 (self.notify)(Notice::Floating(floating, bounds.size));
             }
             return;
@@ -555,10 +565,7 @@ impl Reactor {
             tracing::warn!(%error, view, "failed to configure an engine surface");
             return;
         }
-        let shared = self
-            .shared(view)
-            .map(|shared| Arc::downgrade(&shared))
-            .unwrap_or_default();
+        let shared = self.shared(view).map(|shared| Arc::downgrade(&shared));
         self.generation += 1;
         self.surfaces.insert(
             view,

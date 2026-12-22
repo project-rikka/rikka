@@ -7,6 +7,9 @@ use crate::browser::Browser;
 use crate::shell::Shell;
 
 pub(crate) const POPUPS: &str = "popups";
+const CLIPBOARD: &str = "clipboard";
+const PROTECTED_MEDIA: &str = "protected-media-identifier";
+const STORAGE_ACCESS: &str = "storage-access";
 const CHOICE: f32 = 120.0;
 const STATES: [PermissionState; 3] = [
     PermissionState::Ask,
@@ -29,30 +32,30 @@ impl Browser {
 }
 
 pub(crate) fn name(permission: &str) -> Label {
-    match permission {
-        "geolocation" => tr!("browser.site.location"),
-        "media-stream-camera" => tr!("browser.site.camera"),
-        "media-stream-mic" => tr!("browser.site.microphone"),
-        "notifications" => tr!("browser.site.notifications"),
-        "clipboard" => tr!("browser.site.clipboard"),
-        POPUPS => tr!("browser.site.popups"),
-        "storage-access" => tr!("browser.site.storage-access"),
-        "protected-media-identifier" => tr!("browser.site.protected-media"),
-        other => Label::from(other.replace('-', " ")),
+    match (PermissionKind::from_name(permission), permission) {
+        (Some(PermissionKind::Location), _) => tr!("browser.site.location"),
+        (Some(PermissionKind::Camera), _) => tr!("browser.site.camera"),
+        (Some(PermissionKind::Microphone), _) => tr!("browser.site.microphone"),
+        (Some(PermissionKind::Notifications), _) => tr!("browser.site.notifications"),
+        (None, CLIPBOARD) => tr!("browser.site.clipboard"),
+        (None, STORAGE_ACCESS) => tr!("browser.site.storage-access"),
+        (None, PROTECTED_MEDIA) => tr!("browser.site.protected-media"),
+        (None, POPUPS) => tr!("browser.site.popups"),
+        (None, other) => Label::from(other.replace('-', " ")),
     }
 }
 
 pub(crate) fn symbol(permission: &str) -> MaterialSymbol {
-    match permission {
-        "geolocation" => MaterialSymbol::LOCATION_ON,
-        "media-stream-camera" => MaterialSymbol::VIDEOCAM,
-        "media-stream-mic" => MaterialSymbol::MIC,
-        "notifications" => MaterialSymbol::NOTIFICATIONS,
-        "clipboard" => MaterialSymbol::CONTENT_PASTE,
-        POPUPS => MaterialSymbol::WEB_ASSET,
-        "storage-access" => MaterialSymbol::COOKIE,
-        "protected-media-identifier" => MaterialSymbol::LOCK,
-        _ => MaterialSymbol::DEVICES,
+    match (PermissionKind::from_name(permission), permission) {
+        (Some(PermissionKind::Location), _) => MaterialSymbol::LOCATION_ON,
+        (Some(PermissionKind::Camera), _) => MaterialSymbol::VIDEOCAM,
+        (Some(PermissionKind::Microphone), _) => MaterialSymbol::MIC,
+        (Some(PermissionKind::Notifications), _) => MaterialSymbol::NOTIFICATIONS,
+        (None, CLIPBOARD) => MaterialSymbol::CONTENT_PASTE,
+        (None, STORAGE_ACCESS) => MaterialSymbol::COOKIE,
+        (None, PROTECTED_MEDIA) => MaterialSymbol::LOCK,
+        (None, POPUPS) => MaterialSymbol::WEB_ASSET,
+        (None, _) => MaterialSymbol::DEVICES,
     }
 }
 

@@ -35,6 +35,7 @@ impl Shell {
             let page_services = self.browser().page_services();
             let mut requests = page_services.requests_mut();
             let tab_requests = requests.edit(tab);
+            tab_requests.dialogs.clear();
             tab_requests.prompts.clear();
             tab_requests.signing = None;
             tab_requests.pointing = None;

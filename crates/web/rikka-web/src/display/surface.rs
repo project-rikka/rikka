@@ -56,7 +56,7 @@ struct Frame {
 
 pub(crate) struct Surface {
     view: ViewId,
-    shared: Weak<ViewShared>,
+    shared: Option<Weak<ViewShared>>,
     hub: Arc<Hub>,
     socket: OwnedFd,
     generation: u64,
@@ -83,7 +83,7 @@ pub(crate) enum SurfaceError {
 impl Surface {
     pub(crate) fn new(
         view: ViewId,
-        shared: Weak<ViewShared>,
+        shared: Option<Weak<ViewShared>>,
         hub: Arc<Hub>,
         socket: OwnedFd,
         generation: u64,
@@ -103,6 +103,11 @@ impl Surface {
         }
     }
 
+    pub(crate) fn claim(&mut self, shared: Weak<ViewShared>) -> Result<(), SurfaceError> {
+        self.shared = Some(shared);
+        self.advance()
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
@@ -116,6 +121,7 @@ impl Surface {
     }
 
     pub(crate) fn fence(&self) -> Option<BorrowedFd<'_>> {
+        self.shared.as_ref()?;
         self.arriving.front()?.fence.as_ref().map(AsFd::as_fd)
     }
 
@@ -135,10 +141,11 @@ impl Surface {
     }
 
     pub(crate) fn advance(&mut self) -> Result<(), SurfaceError> {
-        while self
-            .arriving
-            .front()
-            .is_some_and(|frame| frame.fence.as_ref().is_none_or(signaled))
+        while self.shared.is_some()
+            && self
+                .arriving
+                .front()
+                .is_some_and(|frame| frame.fence.as_ref().is_none_or(signaled))
         {
             if let Some(frame) = self.arriving.pop_front() {
                 self.show(&frame)?;
@@ -243,7 +250,7 @@ impl Surface {
         let (width, height) = (buffer.width, buffer.height);
         self.unlatched.push_back(frame.id);
         self.unpresented.push(frame.id);
-        if let Some(shared) = self.shared.upgrade() {
+        if let Some(shared) = self.shared.as_ref().and_then(Weak::upgrade) {
             let content = match &buffer.storage {
                 Storage::Dmabuf {
                     identity,

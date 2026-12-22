@@ -5,7 +5,7 @@ use futures_channel::mpsc::UnboundedReceiver;
 use rikka_engine_protocol::messages::command_tab::Command;
 use rikka_engine_protocol::messages::{
     ActivateTab, CommandTab, ConfigureTab, Find as WireFind, GoToEntry, MoveTab, SaveTab, SetZoom,
-    StartDownload, to_engine,
+    to_engine,
 };
 
 use crate::display::View;
@@ -234,12 +234,6 @@ impl Session {
                 ..WireFind::default()
             })
         });
-    }
-
-    pub fn download(&self, uri: impl Into<String>) {
-        let url = uri.into();
-        self.core
-            .order(move |tab| to_engine::Message::StartDownload(StartDownload { tab, url }));
     }
 
     pub fn user_content(&self) -> UserContent {

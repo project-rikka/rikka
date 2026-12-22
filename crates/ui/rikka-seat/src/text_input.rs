@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use rikka_input::DeviceEvent;
-use rikka_types::Rect;
+use rikka_types::{Rect, TextTarget};
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3};
 
@@ -32,11 +32,17 @@ impl CursorRect {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Entry {
+    sensitive: bool,
+    session: u32,
+}
+
 #[derive(Debug)]
 pub(crate) struct TextInput {
     pub(crate) input: ZwpTextInputV3,
     pub(crate) focus: Option<WlSurface>,
-    enabled: bool,
+    entry: Option<Entry>,
     cursor_rect: Option<CursorRect>,
     composing: bool,
     pending: Pending,
@@ -47,7 +53,7 @@ impl TextInput {
         TextInput {
             input,
             focus: None,
-            enabled: false,
+            entry: None,
             cursor_rect: None,
             composing: false,
             pending: Pending::default(),
@@ -58,25 +64,33 @@ impl TextInput {
         self.input.destroy();
     }
 
-    pub(crate) fn set_cursor_rect(&mut self, caret: Option<Rect>) {
-        match (self.enabled, caret.map(CursorRect::from_rect)) {
-            (false, Some(cursor_rect)) => {
-                self.input.enable();
-                self.input
-                    .set_content_type(ContentHint::empty(), ContentPurpose::Normal);
-                self.enabled = true;
-                self.send_cursor_rect(cursor_rect);
-            }
-            (true, Some(cursor_rect)) if self.cursor_rect != Some(cursor_rect) => {
-                self.send_cursor_rect(cursor_rect)
-            }
-            (true, None) => {
+    pub(crate) fn follow(&mut self, target: Option<TextTarget>) {
+        let Some(TextTarget {
+            caret,
+            sensitive,
+            session,
+        }) = target
+        else {
+            if self.entry.take().is_some() {
                 self.input.disable();
                 self.input.commit();
-                self.enabled = false;
                 self.cursor_rect = None;
             }
-            _ => {}
+            return;
+        };
+        let entry = Entry { sensitive, session };
+        let cursor_rect = CursorRect::from_rect(caret);
+        if self.entry != Some(entry) {
+            let hint = match sensitive {
+                true => ContentHint::SENSITIVE_DATA,
+                false => ContentHint::empty(),
+            };
+            self.input.enable();
+            self.input.set_content_type(hint, ContentPurpose::Normal);
+            self.entry = Some(entry);
+            self.send_cursor_rect(cursor_rect);
+        } else if self.cursor_rect != Some(cursor_rect) {
+            self.send_cursor_rect(cursor_rect);
         }
     }
 
@@ -95,11 +109,11 @@ impl TextInput {
         match event {
             zwp_text_input_v3::Event::Enter { surface } => {
                 self.focus = Some(surface);
-                self.enabled = false;
+                self.entry = None;
                 self.cursor_rect = None;
             }
             zwp_text_input_v3::Event::Leave { surface } => {
-                if self.enabled {
+                if self.entry.is_some() {
                     self.input.disable();
                     self.input.commit();
                 }
@@ -113,7 +127,7 @@ impl TextInput {
                     });
                 }
                 self.focus = None;
-                self.enabled = false;
+                self.entry = None;
                 self.cursor_rect = None;
                 self.pending = Pending::default();
             }

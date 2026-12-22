@@ -22,6 +22,7 @@ pub(crate) fn change(shell: &Shell, change: impl FnOnce(&mut EngineSettings)) {
     shell
         .browser()
         .change_engine_settings(edited_profile(shell), change);
+    shell.refresh_filters();
 }
 
 pub(crate) fn title(shell: &Shell, title: Label) -> Label {

@@ -4,7 +4,7 @@ use rikka_web::{EngineWindow, engine_view};
 use rikka_widgets::{row, split};
 
 use crate::shell::Shell;
-use crate::widgets::glyph_button;
+use crate::widgets::{glyph_button, presence};
 
 const HEADER: f32 = 32.0;
 const GLYPH: f32 = 14.0;
@@ -47,6 +47,7 @@ impl SidePanel {
     }
 
     fn close(&mut self) {
+        motion::reshape();
         self.shown.set(None);
     }
 
@@ -91,15 +92,23 @@ impl Shell {
                 let _ = sender.send(move |shell: &mut Shell| shell.side_panel.close_if(opened));
             });
         }
+        motion::reshape();
         self.side_panel.shown.set(Some(window));
     }
 }
 
 pub(crate) fn beside(shell: &Shell, page: Element) -> Element {
     let panel = &shell.side_panel;
-    let Some(window) = panel.shown.as_ref() else {
-        return page;
-    };
+    let shown = panel.shown.as_ref();
+    let body = presence(shown.map(|window| panel_body(shell, window))).fill();
+    split(Axis::Horizontal, *panel.share, page, body)
+        .fold_second(shown.is_none())
+        .on_resize(|panel: &mut SidePanel, share: f32| panel.share.set(share))
+        .fill()
+        .any()
+}
+
+fn panel_body(shell: &Shell, window: &EngineWindow) -> Element {
     let title = window
         .extension
         .as_deref()
@@ -115,16 +124,12 @@ pub(crate) fn beside(shell: &Shell, page: Element) -> Element {
     .height(HEADER)
     .shrink(0.0)
     .fill_width();
-    let body = column_of([
+    column_of([
         header.any(),
         engine_view(window).grow(1.0).fill_width().any(),
     ])
     .fill()
     .any()
-    .keyed(("side-panel", *panel.opened))
-    .transition(fade_scale());
-    split(Axis::Horizontal, *panel.share, page, body)
-        .on_resize(|panel: &mut SidePanel, share: f32| panel.share.set(share))
-        .fill()
-        .any()
+    .keyed(("side-panel", *shell.side_panel.opened))
+    .transition(fade_scale())
 }

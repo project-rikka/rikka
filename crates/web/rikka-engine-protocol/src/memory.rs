@@ -4,6 +4,8 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use rustix::fs::{MemfdFlags, fstat, memfd_create};
 
+const LARGEST: usize = 256 * 1024 * 1024;
+
 pub fn write(data: &[u8]) -> io::Result<OwnedFd> {
     let mut file = File::from(memfd_create("rikka-data", MemfdFlags::CLOEXEC)?);
     file.write_all(data)?;
@@ -11,8 +13,10 @@ pub fn write(data: &[u8]) -> io::Result<OwnedFd> {
 }
 
 pub fn read(file: impl AsFd) -> io::Result<Vec<u8>> {
-    let length = usize::try_from(fstat(&file)?.st_size)
-        .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    let length = usize::try_from(fstat(&file)?.st_size).unwrap_or(usize::MAX);
+    if length > LARGEST {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
     read_prefix(file, length)
 }
 

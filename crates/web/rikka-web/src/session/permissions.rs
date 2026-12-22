@@ -12,7 +12,6 @@ pub struct WantedPermission {
 #[derive(Debug)]
 pub struct PermissionRequest {
     pub origin: String,
-    pub embedding_origin: String,
     pub permissions: Vec<WantedPermission>,
     pending: Pending,
 }
@@ -21,7 +20,6 @@ impl PermissionRequest {
     pub(crate) fn new(request: WireRequest, pending: Pending) -> PermissionRequest {
         PermissionRequest {
             origin: request.origin,
-            embedding_origin: request.embedding_origin,
             permissions: request
                 .permissions
                 .into_iter()

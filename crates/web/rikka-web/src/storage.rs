@@ -8,7 +8,9 @@ use serde_json::json;
 use crate::error::{Error, Result};
 use crate::preferences::PermissionState;
 use crate::runtime::Runtime;
+use crate::runtime::core::Reply;
 use crate::session::Session;
+use crate::session::inspection::Inspection;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Partition {
@@ -120,32 +122,33 @@ struct Usage {
 impl Runtime {
     pub async fn clear(&self, clear: Clear) -> Result<()> {
         let (sender, cleared) = oneshot::channel();
-        let request = self.0.next_request();
-        self.0.replies.lock().cleared.insert(request, sender);
-        self.send(to_engine::Message::ClearData(ClearData {
-            request,
-            from: millis(clear.from)?,
-            to: millis(clear.to)?,
-            site: clear.site.unwrap_or_default(),
-            cookies: clear.kinds.cookies,
-            storage: clear.kinds.storage,
-            cache: clear.kinds.cache,
-            history: clear.kinds.history,
-            permissions: clear.kinds.permissions,
-            form_data: clear.kinds.form_data,
-            incognito: clear.partition.is_private(),
-        }));
+        let (from, to) = (millis(clear.from)?, millis(clear.to)?);
+        self.0.ask(Reply::Cleared(sender), |request| {
+            to_engine::Message::ClearData(ClearData {
+                request,
+                from,
+                to,
+                site: clear.site.unwrap_or_default(),
+                cookies: clear.kinds.cookies,
+                storage: clear.kinds.storage,
+                cache: clear.kinds.cache,
+                history: clear.kinds.history,
+                permissions: clear.kinds.permissions,
+                form_data: clear.kinds.form_data,
+                incognito: clear.partition.is_private(),
+            })
+        });
         cleared.await.map_err(|_| Error::EngineExited)
     }
 
     pub async fn permissions(&self, partition: Partition) -> Result<Vec<SitePermission>> {
         let (sender, listed) = oneshot::channel();
-        let request = self.0.next_request();
-        self.0.replies.lock().permissions.insert(request, sender);
-        self.send(to_engine::Message::ListPermissions(ListPermissions {
-            request,
-            incognito: partition.is_private(),
-        }));
+        self.0.ask(Reply::Permissions(sender), |request| {
+            to_engine::Message::ListPermissions(ListPermissions {
+                request,
+                incognito: partition.is_private(),
+            })
+        });
         let listed = listed.await.map_err(|_| Error::EngineExited)?;
         Ok(listed
             .entries
@@ -186,29 +189,30 @@ impl Session {
             true => uri.to_owned(),
             false => format!("https://{uri}/"),
         };
-        let cookies = self
-            .inspect()
-            .await?
-            .ask("Network.getCookies", json!({ "urls": [uri] }))
-            .await?;
-        serde_json::from_value::<Cookies>(cookies)
-            .map(|cookies| cookies.cookies)
-            .map_err(|error| Error::Malformed(error.to_string()))
+        cookies_of(&self.inspect().await?, &uri).await
     }
 
     pub async fn site_data(&self, origin: &str) -> Result<SiteData> {
-        let usage = self
-            .inspect()
-            .await?
+        let page = self.inspect().await?;
+        let usage = page
             .ask("Storage.getUsageAndQuota", json!({ "origin": origin }))
             .await?;
         let usage: Usage =
             serde_json::from_value(usage).map_err(|error| Error::Malformed(error.to_string()))?;
         Ok(SiteData {
-            cookies: self.cookies(origin).await?.len(),
+            cookies: cookies_of(&page, origin).await?.len(),
             usage: usage.usage as u64,
         })
     }
+}
+
+async fn cookies_of(page: &Inspection, uri: &str) -> Result<Vec<Cookie>> {
+    let cookies = page
+        .ask("Network.getCookies", json!({ "urls": [uri] }))
+        .await?;
+    serde_json::from_value::<Cookies>(cookies)
+        .map(|cookies| cookies.cookies)
+        .map_err(|error| Error::Malformed(error.to_string()))
 }
 
 fn millis(time: SystemTime) -> Result<i64> {

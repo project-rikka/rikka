@@ -14,7 +14,6 @@ pub struct Extension {
     pub required: bool,
     pub allowed_in_private: bool,
     pub options_uri: Option<String>,
-    pub homepage_uri: Option<String>,
     pub icon: Option<Vec<u8>>,
 }
 
@@ -30,7 +29,6 @@ impl From<wire::Extension> for Extension {
             required: extension.required,
             allowed_in_private: extension.allowed_incognito,
             options_uri: filled(extension.options_url),
-            homepage_uri: filled(extension.homepage_url),
             icon: (!extension.icon.is_empty()).then_some(extension.icon),
         }
     }

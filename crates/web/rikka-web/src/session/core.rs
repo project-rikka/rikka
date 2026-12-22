@@ -32,6 +32,7 @@ enum Tab {
 #[derive(Default)]
 struct Loads {
     opening: Option<i64>,
+    begun: bool,
     announced: bool,
     failed: bool,
 }
@@ -134,6 +135,7 @@ impl SessionCore {
 
     pub(crate) fn expect_tab(&self) {
         *self.tab.lock() = Tab::Opening(Vec::new());
+        self.loads.lock().begun = true;
     }
 
     fn open(&self, saved: Option<SavedState>, order: Option<Order>) {
@@ -188,6 +190,10 @@ impl SessionCore {
                 order(&self.gate, id, &target);
             }
         }
+        drop(tab);
+        if self.has_ended() {
+            self.close_tab(id);
+        }
     }
 
     pub(crate) fn change(&self, edit: impl FnOnce(&mut PageState)) {
@@ -204,9 +210,13 @@ impl SessionCore {
 
     pub(crate) fn changed(&self, changed: TabChanged) {
         let loading = self.page.lock().loading;
+        let begun = self.loads.lock().begun;
         self.change(|page| {
-            if let Some(state) = changed.state {
+            if let Some(state) = changed.state.filter(|_| begun) {
                 page.follow_state(state);
+            }
+            if let Some(icons) = changed.icons {
+                page.follow_icons(icons);
             }
             if let Some(security) = changed.security {
                 page.follow_security(security);
@@ -238,6 +248,7 @@ impl SessionCore {
                     return;
                 }
             }
+            loads.begun = true;
             loads.announced = true;
             loads.failed = false;
         }
@@ -269,11 +280,18 @@ impl SessionCore {
     }
 
     pub(crate) fn close(&self) {
-        if let Some(tab) = self.tab().filter(|_| !self.has_ended()) {
-            self.gate
-                .send(to_engine::Message::CloseTab(CloseTab { tab, force: true }));
+        if self.has_ended() {
+            return;
         }
         self.end(CloseReason::Requested);
+        if let Some(tab) = self.tab() {
+            self.close_tab(tab);
+        }
+    }
+
+    fn close_tab(&self, tab: TabId) {
+        self.gate
+            .send(to_engine::Message::CloseTab(CloseTab { tab, force: true }));
     }
 
     pub(crate) fn has_ended(&self) -> bool {

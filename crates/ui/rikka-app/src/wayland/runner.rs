@@ -561,9 +561,9 @@ impl Runner {
             }
             locked |= hosted.state.is_locked();
         }
-        client.seats.update_text_input_rects(|surface| {
+        client.seats.follow_text_targets(|surface| {
             let id = hosting::window_of(hosting, surface)?;
-            hosting.get(&id)?.ui.caret()
+            hosting.get(&id)?.ui.text_target()
         });
         if locked != self.travelling {
             self.travelling = locked;

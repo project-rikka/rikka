@@ -1,6 +1,6 @@
 use std::any::{Any, TypeId};
 
-use rikka_types::{CursorShape, Point, Rect, Size};
+use rikka_types::{CursorShape, Point, Rect, Size, TextTarget};
 
 use crate::ambient::{self, ThemeHandle};
 use crate::input::{Event, EventCtx, RawEventCtx};
@@ -136,6 +136,10 @@ pub trait Widget: 'static {
         None
     }
 
+    fn text_target(&self, state: &Self::State) -> Option<TextTarget> {
+        self.caret(state).map(TextTarget::at)
+    }
+
     fn debug_name(&self) -> &'static str {
         short_name(std::any::type_name::<Self>())
     }
@@ -197,7 +201,7 @@ pub(crate) trait AnyWidget: 'static {
         theme: &ThemeHandle,
         env: &Env,
     ) -> Option<(Tooltip, Rect)>;
-    fn caret(&self, state: &dyn Any, theme: &ThemeHandle, env: &Env) -> Option<Rect>;
+    fn text_target(&self, state: &dyn Any, theme: &ThemeHandle, env: &Env) -> Option<TextTarget>;
 }
 
 pub(crate) struct TypedWidget<W> {
@@ -365,9 +369,9 @@ impl<W: Widget> AnyWidget for TypedWidget<W> {
         ambient::with_env(theme, *env, || self.widget.tooltip_at(state, bounds, point))
     }
 
-    fn caret(&self, state: &dyn Any, theme: &ThemeHandle, env: &Env) -> Option<Rect> {
+    fn text_target(&self, state: &dyn Any, theme: &ThemeHandle, env: &Env) -> Option<TextTarget> {
         let state = state.downcast_ref::<W::State>().expect(KEPT);
-        ambient::with_env(theme, *env, || self.widget.caret(state))
+        ambient::with_env(theme, *env, || self.widget.text_target(state))
     }
 }
 

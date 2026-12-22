@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use rikka_engine_protocol::messages::{TabHistory, TabSecurity, TabState, tab_security, tab_state};
+use rikka_engine_protocol::messages::{
+    TabHistory, TabIcons, TabSecurity, TabState, tab_icons, tab_security, tab_state,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageState {
@@ -116,15 +118,6 @@ impl PageState {
         self.fullscreen = state.fullscreen;
         self.zoom = state.zoom;
         self.hovered_link = (!state.hovered_link.is_empty()).then_some(state.hovered_link);
-        self.icons = state
-            .icons
-            .into_iter()
-            .map(|icon| Icon {
-                touch: icon.kind() == tab_state::icon::Kind::Touch,
-                url: icon.url,
-                sizes: icon.sizes,
-            })
-            .collect();
         self.audible = state.audible;
         self.muted = state.muted;
         self.blocked = state.blocked;
@@ -134,6 +127,18 @@ impl PageState {
             microphone: state.captures_microphone,
             screen: state.captures_screen,
         };
+    }
+
+    pub(crate) fn follow_icons(&mut self, icons: TabIcons) {
+        self.icons = icons
+            .icons
+            .into_iter()
+            .map(|icon| Icon {
+                touch: icon.kind() == tab_icons::icon::Kind::Touch,
+                url: icon.url,
+                sizes: icon.sizes,
+            })
+            .collect();
     }
 
     pub(crate) fn follow_security(&mut self, security: TabSecurity) {

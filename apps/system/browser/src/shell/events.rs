@@ -174,7 +174,9 @@ impl Shell {
     }
 
     fn visited(&mut self, tab: TabId, visit: rikka_web::Visit) {
-        self.capture_state(tab);
+        if self.page_of(tab).is_some_and(|page| !page.loading) {
+            self.capture_state(tab);
+        }
         let found = match visit.cause {
             VisitCause::Typed => Transition::Typed,
             VisitCause::Reload => Transition::Reload,

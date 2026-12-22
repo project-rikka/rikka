@@ -11,6 +11,7 @@ use browser_model::TabId;
 
 pub(crate) const BADGE: &str = "rikka-browser-site-badge";
 const PERMISSIONS: &str = "rikka-browser-site-permissions";
+const CLEARING: &str = "rikka-browser-site-clearing";
 pub(crate) const PEEK_BADGE: &str = "rikka-browser-peek-badge";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,6 +20,7 @@ pub(crate) enum Clearing {
     Idle,
     Busy,
     Done,
+    Failed,
 }
 
 #[derive(State)]
@@ -66,6 +68,7 @@ impl std::fmt::Debug for SiteInfo {
 
 impl Shell {
     pub(crate) fn show_site_info(&mut self, tab: TabId) {
+        cancel(CLEARING);
         self.overlays.site.certificate.set(false);
         self.overlays.site.clearing.set(Clearing::Idle);
         let asked = self
@@ -109,7 +112,8 @@ impl Shell {
             }
         };
         self.overlays.site.clearing.set(Clearing::Busy);
-        spawn(
+        spawn_keyed(
+            CLEARING,
             async move {
                 let clear = Clear::new(ClearKinds::SITE_DATA)
                     .site(site)
@@ -117,10 +121,13 @@ impl Shell {
                 runtime.clear(clear).await
             },
             move |shell: &mut Shell, cleared: rikka_web::Result<()>| {
-                if let Err(error) = cleared {
-                    tracing::warn!(%error, "failed to clear site data");
-                }
-                shell.overlays.site.clearing.set(Clearing::Done);
+                shell.overlays.site.clearing.set(match cleared {
+                    Ok(()) => Clearing::Done,
+                    Err(error) => {
+                        tracing::warn!(%error, "failed to clear site data");
+                        Clearing::Failed
+                    }
+                });
             },
         );
     }

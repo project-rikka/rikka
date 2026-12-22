@@ -247,6 +247,28 @@ impl Downloads {
         })
     }
 
+    pub fn interrupt(&mut self, profile: ProfileId) -> Vec<StoredDownload> {
+        let interrupted: Vec<StoredDownload> = self
+            .items
+            .iter_mut()
+            .filter(|item| item.web.is_some())
+            .filter(|item| match item.profile {
+                ProfileKey::Persistent(owner) => owner == profile,
+                ProfileKey::Private => true,
+            })
+            .filter_map(|item| {
+                item.web = None;
+                if item.state.ended() {
+                    return None;
+                }
+                item.state = DownloadPhase::Failed;
+                stored(item, false)
+            })
+            .collect();
+        self.revision.changed();
+        interrupted
+    }
+
     pub fn unlink(&mut self, web: &str) {
         if let Some(item) = self
             .items

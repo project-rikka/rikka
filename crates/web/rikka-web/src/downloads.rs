@@ -28,7 +28,6 @@ pub struct Download {
     pub mime_type: String,
     pub received: u64,
     pub total: Option<u64>,
-    pub can_resume: bool,
     pub dangerous: bool,
     pub private: bool,
 }
@@ -53,7 +52,6 @@ impl Download {
             mime_type: changed.mime_type,
             received: changed.received,
             total: (changed.total > 0).then_some(changed.total),
-            can_resume: changed.can_resume,
             dangerous: changed.dangerous,
             private: changed.incognito,
         }

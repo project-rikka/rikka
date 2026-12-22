@@ -29,7 +29,6 @@ fn navigate(engine: &mut FakeEngine, navigation: i64, url: &str, error: i32) {
             tab: 1,
             navigation,
             url: url.to_owned(),
-            committed: true,
             listed: error == 0,
             error,
             redirects: vec![url.to_owned()],

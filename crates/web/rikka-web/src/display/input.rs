@@ -22,7 +22,6 @@ pub(crate) fn modifiers(modifiers: Modifiers) -> WireModifiers {
         control: modifiers.control,
         alt: modifiers.alt,
         logo: modifiers.logo,
-        ..WireModifiers::default()
     }
 }
 

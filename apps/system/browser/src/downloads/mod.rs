@@ -40,6 +40,17 @@ impl Shell {
         }
     }
 
+    pub(crate) fn downloads_interrupted(&mut self, profile: ProfileId) {
+        let interrupted = self
+            .browser()
+            .page_services()
+            .downloads_mut()
+            .interrupt(profile);
+        for stored in interrupted {
+            self.store_download(Some(stored));
+        }
+    }
+
     fn know_download(&mut self, profile: ProfileId, download: &rikka_web::Download) {
         let page_services = self.browser().page_services();
         if page_services.downloads().knows(&download.id) {

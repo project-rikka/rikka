@@ -7,7 +7,9 @@ use rikka_engine_protocol::messages::{
     WheelEvent, pointer_event, to_engine, touchpad_pinch_event, touchpad_scroll_event,
 };
 use rikka_input::Chord;
-use rikka_types::{CursorShape, KeyCode, Modifiers, Point, PointerButton, Rect, SCROLL_LINE, Size};
+use rikka_types::{
+    CursorShape, KeyCode, Modifiers, Point, PointerButton, Rect, SCROLL_LINE, Size, TextTarget,
+};
 use rikka_ui::{
     Accept, Action, Behavior, DragAction, DragEnd, DragIcon, DragOffer, DragStart, Element, Event,
     EventCtx, Feed, Gesture, GesturePhase, ImageSource, IntoHandler, Layout, PaintCtx, ScrollPhase,
@@ -18,8 +20,8 @@ use crate::display::input::{
     self, NOTCH, compose, device_point, dom_key, drag_actions, wire_actions,
 };
 use crate::display::{
-    self, Change, Content, Cursor, Hover, IncomingDrag, Picture, Popup, View, ViewId, ViewShared,
-    now_nanos,
+    self, Change, Content, Cursor, Desired, Hover, IncomingDrag, Picture, Popup, View, ViewId,
+    ViewShared, ViewState, now_nanos,
 };
 use crate::runtime::EngineWindow;
 use crate::session::Session;
@@ -237,7 +239,6 @@ impl WebSurface {
                     code: code.evdev(),
                     key: dom_key(*key),
                     modifiers: Some(input::modifiers(*modifiers)),
-                    serial: 0,
                 })
             }
             Event::Preedit { text, cursor } => {
@@ -303,12 +304,7 @@ impl WebSurface {
                     }
                     DragEnd::Nowhere | DragEnd::Aborted => rikka_ui::DragActions::NONE,
                 };
-                self.view.send(|view| {
-                    to_engine::Message::DragEnded(DragEnded {
-                        view,
-                        action: Some(wire_actions(action)),
-                    })
-                });
+                self.end_drag(action);
             }
             _ => return false,
         }
@@ -327,10 +323,16 @@ impl WebSurface {
         }
     }
 
+    fn end_drag(&self, action: rikka_ui::DragActions) {
+        self.view.send(|view| {
+            to_engine::Message::DragEnded(DragEnded {
+                view,
+                action: Some(wire_actions(action)),
+            })
+        });
+    }
+
     fn start_drag(&self, state: &mut WebSurfaceState, ctx: &mut EventCtx<'_>) {
-        if state.dragging_out || state.pointer.pressed.is_empty() {
-            return;
-        }
         let (drag, scale) = {
             let mut view = self.view.shared().state();
             (view.drag.take(), view.desired.scale)
@@ -338,6 +340,10 @@ impl WebSurface {
         let Some(drag) = drag else {
             return;
         };
+        if state.dragging_out || state.pointer.pressed.is_empty() {
+            self.end_drag(rikka_ui::DragActions::NONE);
+            return;
+        }
         let (size, hotspot) =
             drag.image
                 .as_ref()
@@ -357,7 +363,8 @@ impl WebSurface {
         state.pointer.pressed.clear();
     }
 
-    fn follow_screen(&self, window: Size, scale: f32) {
+    fn follow_screen(&self, window: Size) {
+        let scale = self.view.shared().state().desired.scale;
         let hub = self.view.hub();
         if hub.adopt_screen(window, scale) {
             hub.send(display::screens(display::screen(window, scale)));
@@ -662,7 +669,6 @@ impl Widget for WebSurface {
             state.watching = true;
             ctx.request_build();
         }
-        self.follow_screen(ctx.viewport(), ctx.scale());
         self.view.place(bounds, ctx.scale());
         ctx.pulse(shared.pulse());
         let cursor = shared.state().cursor.clone();
@@ -685,6 +691,9 @@ impl Widget for WebSurface {
         if self.yielding.as_ref().is_some_and(|yielded| yielded(event)) || self.reserves(event) {
             return;
         }
+        if matches!(event, Event::PointerPressed { .. } | Event::FocusGained) {
+            self.follow_screen(ctx.viewport());
+        }
         self.follow_lock(state, ctx);
         self.start_drag(state, ctx);
         if !self.deliver(state, event, ctx) {
@@ -705,34 +714,40 @@ impl Widget for WebSurface {
         Some(cursor_shape(&self.view))
     }
 
-    fn caret(&self, _state: &WebSurfaceState) -> Option<Rect> {
-        let view = self.view.shared().state();
-        let origin = Point::new(view.desired.x as f32, view.desired.y as f32);
-        let popup = view.keyboard.and_then(|keyboard| {
-            view.popups
+    fn text_target(&self, _state: &WebSurfaceState) -> Option<TextTarget> {
+        let root = self.view.shared().state();
+        let popup = root.keyboard.and_then(|keyboard| {
+            root.popups
                 .iter()
                 .find(|popup| popup.view.id() == Some(keyboard))
                 .map(|popup| popup.view.clone())
         });
-        let scale = view.desired.scale;
-        let (takes_text, caret, offset) = match popup {
-            Some(popup) => {
-                let popup = popup.shared().state();
-                let at = Point::new(popup.desired.x as f32, popup.desired.y as f32);
-                (popup.takes_text, popup.caret, at - origin)
-            }
-            None => (view.takes_text, view.caret, Point::ZERO),
-        };
-        takes_text.then(|| match caret {
-            Some(caret) => Rect::new(
-                (caret.origin.x + offset.x) / scale,
-                (caret.origin.y + offset.y) / scale,
-                (caret.size.width / scale).max(1.0),
-                (caret.size.height / scale).max(1.0),
-            ),
-            None => Rect::new(0.0, 0.0, 1.0, 1.0),
-        })
+        match popup {
+            Some(popup) => target_in(&popup.shared().state(), &root),
+            None => target_in(&root, &root),
+        }
     }
+}
+
+fn target_in(view: &ViewState, root: &ViewState) -> Option<TextTarget> {
+    if !view.takes_text {
+        return None;
+    }
+    let scale = root.desired.scale;
+    let offset = |at: fn(&Desired) -> i32| (at(&view.desired) - at(&root.desired)) as f32;
+    let caret = view.caret.map_or(Rect::new(0.0, 0.0, 1.0, 1.0), |caret| {
+        Rect::new(
+            (caret.origin.x + offset(|desired| desired.x)) / scale,
+            (caret.origin.y + offset(|desired| desired.y)) / scale,
+            (caret.size.width / scale).max(1.0),
+            (caret.size.height / scale).max(1.0),
+        )
+    });
+    Some(TextTarget {
+        caret,
+        sensitive: view.sensitive,
+        session: view.text_session,
+    })
 }
 
 fn popup_element(root: &View, popup: &Popup, origin: Point) -> Element {

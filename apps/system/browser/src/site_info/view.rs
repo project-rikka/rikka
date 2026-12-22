@@ -302,11 +302,10 @@ fn blocking_row(shell: &Shell, tab: TabId, url: &str) -> Option<Element> {
         let tab_entry = model.tab(tab)?;
         (tab_entry.profile, *tab_entry.meta.blocked)
     };
-    let settings = shell.browser().engine_settings(key);
-    if !settings.block_ads {
+    if !shell.browser().engine_settings(key).block_ads {
         return None;
     }
-    let blocks = !settings.unblocked_sites.contains(&site);
+    let blocks = shell.browser().blocks_on(key, &site);
     let summary = match blocks {
         true => tr!("browser.site.blocked", count = i64::from(blocked)),
         false => tr!("browser.site.unblocked"),
@@ -389,6 +388,7 @@ fn data_row(shell: &Shell, tab: TabId, clearing: Clearing) -> Element {
         Clearing::Idle => stored(shell, tab),
         Clearing::Busy => tr!("browser.site.clearing"),
         Clearing::Done => tr!("browser.site.cleared"),
+        Clearing::Failed => tr!("browser.site.clearing-failed"),
     };
     column! {
         text(tr!("browser.site.data")).caption().muted();

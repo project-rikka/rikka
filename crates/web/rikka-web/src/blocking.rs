@@ -15,6 +15,7 @@ pub struct FilterList<'a> {
 pub struct Blocking {
     pub enabled: bool,
     pub allowed_sites: Vec<String>,
+    pub allowed_private_sites: Vec<String>,
 }
 
 impl Runtime {
@@ -54,6 +55,7 @@ impl Runtime {
         self.send(to_engine::Message::ConfigureBlocking(ConfigureBlocking {
             enabled: blocking.enabled,
             allowed_sites: blocking.allowed_sites.clone(),
+            allowed_incognito_sites: blocking.allowed_private_sites.clone(),
         }));
     }
 }

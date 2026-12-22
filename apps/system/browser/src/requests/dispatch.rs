@@ -103,7 +103,10 @@ impl Shell {
             }
             RuntimeEvent::Session(request) => self.engine_opened(profile, request),
             RuntimeEvent::Window(window) => self.engine_window_opened(window),
-            RuntimeEvent::Exited(exit) => tracing::warn!(?exit, "web engine exited"),
+            RuntimeEvent::Exited(exit) => {
+                tracing::warn!(?exit, "web engine exited");
+                self.downloads_interrupted(profile);
+            }
             _ => {}
         }
     }

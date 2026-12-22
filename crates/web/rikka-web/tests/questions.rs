@@ -151,6 +151,7 @@ fn withdrawn_questions_are_named() {
     engine.ask(1, 8, request::Content::Dialog(DialogRequest::default()));
     engine.send(from_engine::Message::RequestWithdrawn(RequestWithdrawn {
         request: 8,
+        tab: 1,
     }));
     let dialog = next_matching(&mut events, |event| match event {
         Event::Dialog(dialog) => Some(dialog),

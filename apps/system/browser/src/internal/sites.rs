@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use browser_store::{ProfileId, SiteZoom};
 use rikka_app::prelude::*;
-use rikka_web::{Partition, PermissionState, SitePermission};
+use rikka_web::{Partition, PermissionState, Runtime, SitePermission};
 use rikka_widgets::{column, row};
 
 use crate::browser::Browser;
@@ -54,23 +54,33 @@ impl SitesPage {
             }
         };
         let store = browser.store();
+        spawn_blocking_keyed(
+            LOAD,
+            move || {
+                store.flush()?;
+                store.zooms(profile)
+            },
+            move |page: &mut SitesPage, zooms: browser_store::Result<Vec<SiteZoom>>| match zooms {
+                Ok(zooms) => page.read_permissions(runtime.clone(), zooms),
+                Err(error) => {
+                    tracing::warn!(%error, "failed to read site zooms");
+                    page.status.set(Status::Failed);
+                }
+            },
+        );
+    }
+
+    fn read_permissions(&mut self, runtime: Runtime, zooms: Vec<SiteZoom>) {
         spawn_keyed(
             LOAD,
             async move { runtime.permissions(Partition::Regular).await },
-            move |page: &mut SitesPage, kept: rikka_web::Result<Vec<SitePermission>>| match (
-                kept,
-                store.zooms(profile),
-            ) {
-                (Ok(kept), Ok(zooms)) => {
-                    page.sites.set(Arc::new(sites(kept, zooms)));
+            move |page: &mut SitesPage, kept: rikka_web::Result<Vec<SitePermission>>| match kept {
+                Ok(kept) => {
+                    page.sites.set(Arc::new(sites(kept, zooms.clone())));
                     page.status.set(Status::Ready);
                 }
-                (kept, zooms) => {
-                    tracing::warn!(
-                        permissions = ?kept.err(),
-                        zooms = ?zooms.err(),
-                        "failed to read site settings"
-                    );
+                Err(error) => {
+                    tracing::warn!(%error, "failed to read site permissions");
                     page.status.set(Status::Failed);
                 }
             },
@@ -123,7 +133,6 @@ impl Shell {
             };
             self.browser()
                 .permit(ProfileKey::Persistent(profile), &permission);
-            self.sites_changed();
         }
     }
 
@@ -156,7 +165,8 @@ fn permission_row(permission: &SitePermission, host: &str) -> Element {
             origin_label(&permission.origin, host)
                 .map(|origin| text(origin).caption().muted().no_wrap().shrink(1.0).min_width(0.0));
             choice(permission.state, move |shell: &mut Shell, state| {
-                shell.permit_origin(&changed, state)
+                shell.permit_origin(&changed, state);
+                shell.sites_changed();
             });
         }
         .gap(Space::SNUG)

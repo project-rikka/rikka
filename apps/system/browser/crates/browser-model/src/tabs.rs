@@ -14,8 +14,6 @@ use crate::page::Page;
 use crate::saved::Saved;
 use browser_pages::Internal;
 
-const EMPTY_PAGE: &str = "about:blank";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProfileKey {
     Persistent(ProfileId),
@@ -98,9 +96,6 @@ impl Meta {
     }
 
     pub fn follow(&mut self, page: &PageState) {
-        if page.uri == EMPTY_PAGE && *self.url != EMPTY_PAGE {
-            return;
-        }
         if !page.uri.is_empty() {
             self.url.set(page.uri.clone());
         }

@@ -5,6 +5,7 @@ use rikka_engine_protocol::messages::{self as wire, AnswerScript, Evaluate, to_e
 use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
+use crate::runtime::core::Reply;
 use crate::runtime::gate::Gate;
 use crate::session::content::World;
 use crate::session::handle::Session;
@@ -20,6 +21,11 @@ pub struct ScriptMessage {
 
 impl ScriptMessage {
     pub(crate) fn new(message: wire::ScriptMessage, gate: &Arc<Gate>) -> Option<ScriptMessage> {
+        let reply = (message.message > 0).then(|| ScriptReply {
+            gate: Arc::clone(gate),
+            message: message.message,
+            sent: false,
+        });
         let body = serde_json::from_str(&message.body)
             .inspect_err(|error| tracing::debug!(%error, "malformed page message"))
             .ok()?;
@@ -28,10 +34,7 @@ impl ScriptMessage {
             body,
             frame_uri: message.url,
             top_frame: message.top_frame,
-            reply: (message.message > 0).then(|| ScriptReply {
-                gate: Arc::clone(gate),
-                message: message.message,
-            }),
+            reply,
         })
     }
 }
@@ -40,6 +43,7 @@ impl ScriptMessage {
 pub struct ScriptReply {
     gate: Arc<Gate>,
     message: u32,
+    sent: bool,
 }
 
 impl ScriptReply {
@@ -47,21 +51,30 @@ impl ScriptReply {
         self.send_script(value.to_string());
     }
 
-    pub fn send_script(self, expression: impl Into<String>) {
+    pub fn send_script(mut self, expression: impl Into<String>) {
         self.settle(false, expression.into());
     }
 
-    pub fn fail(self, reason: impl Into<String>) {
+    pub fn fail(mut self, reason: impl Into<String>) {
         self.settle(true, reason.into());
     }
 
-    fn settle(self, failed: bool, answer: String) {
+    fn settle(&mut self, failed: bool, answer: String) {
+        self.sent = true;
         self.gate
             .send(to_engine::Message::AnswerScript(AnswerScript {
                 message: self.message,
                 failed,
                 answer,
             }));
+    }
+}
+
+impl Drop for ScriptReply {
+    fn drop(&mut self) {
+        if !self.sent {
+            self.settle(true, "nobody answers".to_owned());
+        }
     }
 }
 
@@ -80,18 +93,18 @@ impl Session {
         let (sender, evaluated) = oneshot::channel();
         let runtime = Arc::downgrade(&self.runtime().0);
         let (source, world) = (source.into(), world.wire());
-        self.order_with(move |gate, tab, _| {
+        self.order_with(move |_, tab, _| {
             let Some(runtime) = runtime.upgrade() else {
                 return;
             };
-            let request = runtime.next_request();
-            runtime.replies.lock().evaluated.insert(request, sender);
-            gate.send(to_engine::Message::Evaluate(Evaluate {
-                request,
-                tab,
-                world,
-                source,
-            }));
+            runtime.ask(Reply::Evaluated(sender), |request| {
+                to_engine::Message::Evaluate(Evaluate {
+                    request,
+                    tab,
+                    world,
+                    source,
+                })
+            });
         });
         evaluated.await.unwrap_or(Err(Error::Closed))
     }

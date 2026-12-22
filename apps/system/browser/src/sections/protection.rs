@@ -26,7 +26,6 @@ pub(crate) fn section_view(shell: &Shell) -> Element {
                 tr!("browser.protection.blocking"),
                 switch(settings.block_ads).on_toggle(|shell: &mut Shell, on: bool| {
                     change(shell, |settings| settings.block_ads = on);
-                    shell.refresh_filters();
                 }),
             );
             choice_field(

@@ -67,10 +67,15 @@ struct Sessions {
 }
 
 #[derive(Default)]
-pub(crate) struct Replies {
-    pub(crate) cleared: HashMap<u32, oneshot::Sender<()>>,
-    pub(crate) permissions: HashMap<u32, oneshot::Sender<Permissions>>,
-    pub(crate) evaluated: HashMap<u32, Evaluated>,
+struct Replies {
+    waiting: HashMap<u32, Reply>,
+    closed: bool,
+}
+
+pub(crate) enum Reply {
+    Cleared(oneshot::Sender<()>),
+    Permissions(oneshot::Sender<Permissions>),
+    Evaluated(Evaluated),
 }
 
 pub(crate) struct RuntimeCore {
@@ -80,7 +85,7 @@ pub(crate) struct RuntimeCore {
     pub(crate) outbox: Outbox<RuntimeEvent>,
     pub(crate) ephemeral: bool,
     sessions: Mutex<Sessions>,
-    pub(crate) replies: Mutex<Replies>,
+    replies: Mutex<Replies>,
     next_request: AtomicU32,
     running: Mutex<bool>,
     pub(crate) lifetime: Arc<Lifetime>,
@@ -112,7 +117,23 @@ impl RuntimeCore {
         }
     }
 
-    pub(crate) fn next_request(&self) -> u32 {
+    pub(crate) fn ask(&self, reply: Reply, question: impl FnOnce(u32) -> to_engine::Message) {
+        let request = self.next_request();
+        {
+            let mut replies = self.replies.lock();
+            if replies.closed {
+                return;
+            }
+            replies.waiting.insert(request, reply);
+        }
+        self.gate.send(question(request));
+    }
+
+    fn answered(&self, request: u32) -> Option<Reply> {
+        self.replies.lock().waiting.remove(&request)
+    }
+
+    fn next_request(&self) -> u32 {
         self.next_request.fetch_add(1, Ordering::Relaxed)
     }
 
@@ -231,7 +252,12 @@ impl RuntimeCore {
                     session.outbox.send(Event::Activated);
                 }
             }
-            Message::TabMoved(_) => {}
+            Message::TabRefused(refused) => {
+                let session = self.sessions.lock().requested.remove(&refused.request);
+                if let Some(session) = session.and_then(|session| session.upgrade()) {
+                    session.end(CloseReason::Page);
+                }
+            }
             Message::TabClosed(closed) => {
                 let session = self.sessions.lock().tabs.remove(&closed.tab);
                 if let Some(session) = session.and_then(|session| session.upgrade()) {
@@ -261,9 +287,7 @@ impl RuntimeCore {
             Message::SidePanelOpened(opened) => self.side_panel_opened(core, opened),
             Message::Request(request) => self.asked(request),
             Message::RequestWithdrawn(withdrawn) => {
-                let sessions: Vec<Weak<SessionCore>> =
-                    self.sessions.lock().tabs.values().cloned().collect();
-                for session in sessions.iter().filter_map(Weak::upgrade) {
+                if let Some(session) = self.tab(withdrawn.tab) {
                     session
                         .outbox
                         .send(Event::RequestWithdrawn(RequestId(withdrawn.request)));
@@ -278,20 +302,17 @@ impl RuntimeCore {
                 }
             }
             Message::Evaluated(evaluated) => {
-                let reply = self.replies.lock().evaluated.remove(&evaluated.request);
-                if let Some(reply) = reply {
+                if let Some(Reply::Evaluated(reply)) = self.answered(evaluated.request) {
                     let _ = reply.send(outcome(evaluated));
                 }
             }
             Message::Permissions(permissions) => {
-                let reply = self.replies.lock().permissions.remove(&permissions.request);
-                if let Some(reply) = reply {
+                if let Some(Reply::Permissions(reply)) = self.answered(permissions.request) {
                     let _ = reply.send(permissions);
                 }
             }
             Message::DataCleared(cleared) => {
-                let reply = self.replies.lock().cleared.remove(&cleared.request);
-                if let Some(reply) = reply {
+                if let Some(Reply::Cleared(reply)) = self.answered(cleared.request) {
                     let _ = reply.send(());
                 }
             }
@@ -328,7 +349,18 @@ impl RuntimeCore {
                         .collect(),
                 });
             }
-            _ => {}
+            Message::ViewOpened(_)
+            | Message::ViewClosed(_)
+            | Message::ViewRequested(_)
+            | Message::SurfaceOpened(_)
+            | Message::CursorChanged(_)
+            | Message::PointerLockChanged(_)
+            | Message::TextInputChanged(_)
+            | Message::CaretMoved(_)
+            | Message::SelectionPublished(_)
+            | Message::SelectionWanted(_)
+            | Message::DragStarted(_)
+            | Message::DragAccepted(_) => {}
         }
     }
 
@@ -452,7 +484,10 @@ impl RuntimeCore {
     fn disconnect(&self) {
         *self.running.lock() = false;
         self.cdp.close();
-        *self.replies.lock() = Replies::default();
+        *self.replies.lock() = Replies {
+            closed: true,
+            ..Replies::default()
+        };
         let sessions = std::mem::take(&mut *self.sessions.lock());
         for session in sessions
             .tabs
