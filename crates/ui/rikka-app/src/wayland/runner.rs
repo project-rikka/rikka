@@ -121,7 +121,7 @@ impl Runner {
 
     fn settle_lifetime(&mut self) {
         let windowless = self.hosting.is_empty() && self.pending.is_empty();
-        self.lifetime.settle(windowless, Instant::now());
+        self.lifetime.settle(windowless);
     }
 
     pub(crate) fn exiting(&self) -> bool {
@@ -336,7 +336,6 @@ impl Runner {
             Some(Policy::Activate(handler)) => {
                 self.token = open.token().map(str::to_owned);
                 handler(open);
-                self.lifetime.activated();
                 let mut windows = window::take_requested_windows();
                 if let Some(first) = windows.first_mut() {
                     first.look.token = self.token.take();
@@ -444,7 +443,6 @@ impl Runner {
             .chain(woken)
             .chain(carried)
             .chain(self.client.seats.repeat_due())
-            .chain(self.lifetime.deadline())
             .min()
     }
 

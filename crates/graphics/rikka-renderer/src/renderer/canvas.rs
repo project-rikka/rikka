@@ -7,7 +7,6 @@ use rikka_types::{Rect, Transform};
 
 use crate::renderer::copy_out::CopyOut;
 use crate::renderer::draw::RenderOutput;
-use crate::renderer::external_target::ExternalAlpha;
 use crate::renderer::history::DamageSource;
 use crate::scene::{Scene, Viewer};
 use crate::transform::turned_extent;
@@ -103,7 +102,6 @@ pub struct Canvas {
     pub(crate) release: QueueTransfer,
     pub(crate) wait: Option<vk::SemaphoreSubmitInfo<'static>>,
     pub(crate) signal: Option<vk::SemaphoreSubmitInfo<'static>>,
-    pub(crate) underlay: Option<ExternalAlpha>,
 }
 
 impl Canvas {
@@ -125,13 +123,7 @@ impl Canvas {
             release: QueueTransfer::NONE,
             wait: None,
             signal: None,
-            underlay: None,
         }
-    }
-
-    pub(crate) fn over_contents(mut self, alpha: ExternalAlpha) -> Self {
-        self.underlay = Some(alpha);
-        self
     }
 
     #[cfg(unix)]

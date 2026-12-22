@@ -2,7 +2,7 @@
 
 load("@nix//:paths.bzl", "NIX")
 load("//bazel/nix:defs.bzl", "REALISED")
-load("//bazel/platforms:defs.bzl", "GRAPHICS", "LANGUAGES")
+load("//bazel/platforms:defs.bzl", "GRAPHICS", "WEBSITE")
 load("//bazel/rust:lints.bzl", "LINT_ASPECTS", "lint_groups")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 
@@ -33,7 +33,7 @@ def _hermetic_test_impl(ctx):
             "{lavapipe}": NIX["lavapipe"] if ctx.attr.graphics else "",
             "{limit}": str(ctx.attr.limit),
             "{rasterizer_threads}": str(_RASTERIZER_THREADS),
-            "{path}": NIX["language_path"] if ctx.attr.languages else NIX["path"],
+            "{path}": NIX["website_path"] if ctx.attr.website else NIX["path"],
             "{runner}": ctx.attr.runner,
             "{ssl_cert_file}": NIX["ssl_cert_file"],
             "{xdg_data_dirs}": NIX["xdg_data_dirs"],
@@ -77,15 +77,15 @@ _hermetic_test = rule(
         ),
         "graphics": attr.bool(doc = "Whether the program needs a Vulkan device."),
         "jobs": attr.int(default = 1, doc = "Tests that run at once."),
-        "languages": attr.bool(doc = "Whether the program needs the language toolchains on `PATH`."),
         "limit": attr.int(default = 60, doc = "Seconds each test may take."),
         "realised": attr.label_list(doc = "The Nix bundles the program runs on, from `REALISED`."),
         "runner": attr.string(default = PROGRAM, values = [LIBTEST, SHARED, PROGRAM]),
+        "website": attr.bool(doc = "Whether the program needs the websites' Node on `PATH`."),
         "_launcher": attr.label(default = ":hermetic.sh.tpl", allow_single_file = True),
     },
 )
 
-def hermetic_test(name, languages = False, graphics = False, large = False, jobs = 1, shards = 1, tags = [], **kwargs):
+def hermetic_test(name, website = False, graphics = False, large = False, jobs = 1, shards = 1, tags = [], **kwargs):
     """The hermetic launcher of a test program; tests run only on Linux.
 
     Bazel runs the whole program as one remote action unless `shards` splits a libtest program's
@@ -96,7 +96,7 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
 
     Args:
         name: target name.
-        languages: whether the program runs on the language toolchains.
+        website: whether the program runs on the websites' Node.
         graphics: whether the program needs a Vulkan device; it runs on the graphics executors
             against lavapipe.
         large: the program is heavy (oracle sweeps, long simulations, exhaustive corpora); it runs
@@ -106,8 +106,8 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         tags: the launcher's tags.
         **kwargs: passed to the launcher rule.
     """
-    platform = GRAPHICS if graphics else LANGUAGES if languages else []
-    realised = [REALISED.graphics] if graphics else [REALISED.languages] if languages else []
+    platform = GRAPHICS if graphics else WEBSITE if website else []
+    realised = [REALISED.graphics] if graphics else [REALISED.website] if website else []
     cpus = jobs * (_RASTERIZER_THREADS if graphics else 1)
     resources = {}
     if cpus > 1:
@@ -120,7 +120,6 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         name = name,
         graphics = graphics,
         jobs = jobs,
-        languages = languages,
         realised = realised,
         shard_count = shards if shards > 1 else None,
         size = "large" if large else "medium",
@@ -129,5 +128,6 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         exec_group_compatible_with = {"test": platform} if platform else {},
         exec_properties = resources,
         target_compatible_with = ["@platforms//os:linux"] + kwargs.pop("target_compatible_with", []),
+        website = website,
         **kwargs
     )

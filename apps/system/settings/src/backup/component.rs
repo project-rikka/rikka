@@ -12,7 +12,6 @@ use zeroize::Zeroizing;
 
 use crate::backup::values::Values;
 use crate::backup::work::{self, Account, Documents, Exported, Fetched, Restored};
-use crate::keyring::SdkApps;
 use crate::page::Page;
 use crate::pending::Pending;
 use crate::session::Session;
@@ -39,7 +38,6 @@ pub(crate) enum Report {
 pub(crate) struct Opened {
     pub(crate) path: PathBuf,
     pub(crate) bundle: Bundle,
-    pub(crate) apps: SdkApps,
 }
 
 struct Unlocking {
@@ -227,13 +225,7 @@ impl Backup {
         motion::reshape();
         self.report = None;
         spawn_blocking(
-            move || {
-                work::open(&path, &passphrase).map(|bundle| Opened {
-                    path,
-                    bundle,
-                    apps: SdkApps::read(),
-                })
-            },
+            move || work::open(&path, &passphrase).map(|bundle| Opened { path, bundle }),
             |backup: &mut Backup, opened: Result<Opened, String>| {
                 backup.work = None;
                 match opened {

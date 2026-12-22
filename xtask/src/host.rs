@@ -210,10 +210,6 @@ pub(crate) fn entries(folder: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    rikka_types::hex::encode(Sha256::digest(bytes))
-}
-
 pub(crate) fn sha256_file(path: &Path) -> Result<String> {
     let mut file =
         File::open(path).with_context(|| format!("failed to open {}", path.display()))?;

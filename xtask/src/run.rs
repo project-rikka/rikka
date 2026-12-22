@@ -6,7 +6,7 @@ use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{Component, Contents, DOWNLOADED, Downloaded, Program, SHARED, Shared};
+use crate::shipped::{Component, Contents, Program, SHARED, Shared};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -174,32 +174,14 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let reached = bazel::reached(
-        workspace,
-        &[application.target],
-        SHARED
-            .iter()
-            .map(|shared| shared.library)
-            .chain(DOWNLOADED.iter().map(|stand_in| stand_in.library)),
-    )?;
-    let used: Vec<&Shared> = SHARED
-        .iter()
-        .filter(|shared| reached.contains(shared.library))
-        .collect();
-    let downloaded: Vec<&Downloaded> = DOWNLOADED
-        .iter()
-        .filter(|stand_in| reached.contains(stand_in.library))
-        .collect();
+    let used = tree::shared_reached(workspace, &[application.target])?;
     let shared = used
         .iter()
         .flat_map(|shared| tree::development_targets(shared));
     let built = bazel::build(
         workspace,
         profile,
-        [application.target]
-            .into_iter()
-            .chain(shared)
-            .chain(downloaded.iter().map(|stand_in| stand_in.development)),
+        std::iter::once(application.target).chain(shared),
     )?;
     let program = built.program(application)?;
 
@@ -220,23 +202,5 @@ pub(crate) fn app(
     for (shared, path) in tree::development_paths(workspace, &built, &used)? {
         command.env(shared.found_by, path);
     }
-    for stand_in in downloaded {
-        command.env(stand_in.found_by, downloaded_folder(stand_in, &built)?);
-    }
     host::exec(&mut command)
-}
-
-fn downloaded_folder(stand_in: &Downloaded, built: &bazel::BuildOutput) -> Result<PathBuf> {
-    built
-        .files(stand_in.development)?
-        .iter()
-        .find(|output| {
-            output
-                .name
-                .file_name()
-                .is_some_and(|name| name == stand_in.record)
-        })
-        .and_then(|record| record.path.parent())
-        .map(Path::to_owned)
-        .with_context(|| format!("{} holds no {}", stand_in.development, stand_in.record))
 }

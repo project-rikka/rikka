@@ -1,6 +1,6 @@
-"""Execution constraints of targets whose actions need the language, graphics, Gecko or cross toolchains."""
+"""Execution constraints of targets whose actions need the website, graphics, Gecko or cross toolchains."""
 
-LANGUAGES = ["//bazel/platforms:with_languages"]
+WEBSITE = ["//bazel/platforms:with_website"]
 
 GRAPHICS = ["//bazel/platforms:with_graphics"]
 

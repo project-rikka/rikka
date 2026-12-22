@@ -1,5 +1,4 @@
 use std::io;
-use std::path::PathBuf;
 
 use rikka_seam::SeamError;
 
@@ -22,22 +21,6 @@ pub(crate) enum Error {
 
     #[error("no wallpaper `{0}`")]
     NoSuchWallpaper(String),
-
-    #[error("cannot read {}", path.display())]
-    ReadManifest {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-
-    #[error("the manifest of `{0}` names no command: pass --command")]
-    NoCommand(String),
-
-    #[error("there is no data folder to register in: pass --prefix")]
-    NoDataFolder,
-
-    #[error(transparent)]
-    Manifest(#[from] rikka_app_manifest::Error),
 
     #[error(transparent)]
     Seam(#[from] SeamError),

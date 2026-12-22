@@ -1,4 +1,3 @@
-mod app;
 mod desktop;
 mod remote;
 mod seam;

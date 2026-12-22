@@ -9,10 +9,7 @@ use rikka_settings::{Schema, Store};
 use rikka_theme::Theme;
 
 pub(crate) enum SessionChange {
-    Appearance {
-        appearance: Box<Appearance>,
-        theme: Option<Box<Theme>>,
-    },
+    Theme(Box<Theme>),
     Language,
 }
 
@@ -56,8 +53,8 @@ fn watch(deliver: &impl Fn(SessionChange) -> bool, appearance: Option<Appearance
         .then(|| LocaleWatch::open(connection.client()))
         .flatten();
 
-    if let Some(change) = theme_watch.as_mut().and_then(ThemeWatch::current)
-        && !deliver(change)
+    if let Some(theme) = theme_watch.as_mut().and_then(ThemeWatch::current)
+        && !deliver(SessionChange::Theme(Box::new(theme)))
     {
         return;
     }
@@ -73,8 +70,8 @@ fn watch(deliver: &impl Fn(SessionChange) -> bool, appearance: Option<Appearance
         let language = locale_watch
             .as_mut()
             .is_some_and(|watch| watch.handle(&notice));
-        if let Some(change) = theme
-            && !deliver(change)
+        if let Some(theme) = theme
+            && !deliver(SessionChange::Theme(Box::new(theme)))
         {
             return;
         }
@@ -97,27 +94,12 @@ impl ThemeWatch {
         })
     }
 
-    fn current(&mut self) -> Option<SessionChange> {
-        let before = self.resolved.appearance().clone();
-        let theme = self.resolved.refresh(&self.settings);
-        self.changed(theme, &before)
+    fn current(&mut self) -> Option<Theme> {
+        self.resolved.refresh(&self.settings)
     }
 
-    fn handle(&mut self, notice: &Delivery) -> Option<SessionChange> {
-        let before = self.resolved.appearance().clone();
-        let theme = self.resolved.apply_delivery(&mut self.settings, notice);
-        self.changed(theme, &before)
-    }
-
-    fn changed(&self, theme: Option<Theme>, before: &Appearance) -> Option<SessionChange> {
-        let appearance = self.resolved.appearance();
-        if theme.is_none() && appearance == before {
-            return None;
-        }
-        Some(SessionChange::Appearance {
-            appearance: Box::new(appearance.clone()),
-            theme: theme.map(Box::new),
-        })
+    fn handle(&mut self, notice: &Delivery) -> Option<Theme> {
+        self.resolved.apply_delivery(&mut self.settings, notice)
     }
 }
 

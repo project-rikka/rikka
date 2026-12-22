@@ -254,8 +254,9 @@ impl FxExecutor {
                 if let Some(stale) = self.sampled.take() {
                     ctx.resources.release(stale.tex, ctx.frame_value);
                 }
-                let view = frame_target.sampled_view(ctx)?;
-                let tex = ctx.resources.allocate(view, ctx.samplers.linear_clamp())?;
+                let tex = ctx
+                    .resources
+                    .allocate(frame_target.view, ctx.samplers.linear_clamp())?;
                 self.sampled = Some(SampledSlot {
                     frame: ctx.frame_value,
                     view: frame_target.view,

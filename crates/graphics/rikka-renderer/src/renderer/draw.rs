@@ -116,9 +116,6 @@ impl Renderer {
         scene.settle_order();
         let canvas = onto.canvas();
         let plan = canvas.plan;
-        if canvas.underlay.is_some() {
-            scene.damage_whole_for(plan.viewer);
-        }
         if !onto.has_copy_work()
             && self.targets.up_to_date(plan.target, plan.buffer)
             && self.scene_is_settled(scene, &plan)

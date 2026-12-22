@@ -3,7 +3,7 @@ use rikka_settings::session::appearance;
 use rikka_theme::{Accent, MaterialStyle, MaterialYou, Shadows, Translucency};
 use rikka_types::{Color, Point};
 
-use crate::dress;
+use crate::session::dress;
 
 pub(crate) fn material(store: &Store) -> MaterialYou {
     let text = |key: &str| store.get::<String>(key).unwrap_or_default();

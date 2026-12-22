@@ -1,4 +1,4 @@
-use rikka_i18n_format::RegionNames;
+use rikka_region_names::RegionNames;
 use rikka_types::LocaleCategory;
 
 use rikka_tzdata::{Country, Tzdata};

@@ -62,10 +62,10 @@ pub(crate) enum LoopEvent {
 
 #[cfg(unix)]
 impl LoopEvent {
-    pub(crate) fn from_session(change: SessionChange) -> Option<Self> {
+    pub(crate) fn from_session(change: SessionChange) -> Self {
         match change {
-            SessionChange::Appearance { theme, .. } => theme.map(LoopEvent::Theme),
-            SessionChange::Language => Some(LoopEvent::Language),
+            SessionChange::Theme(theme) => LoopEvent::Theme(theme),
+            SessionChange::Language => LoopEvent::Language,
         }
     }
 }

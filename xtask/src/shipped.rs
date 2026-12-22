@@ -31,26 +31,12 @@ pub(crate) struct Completion {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Library {
-    pub(crate) target: &'static str,
-    pub(crate) link: &'static str,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Package {
-    pub(crate) target: &'static str,
-    pub(crate) into: &'static str,
-}
-
-#[derive(Clone, Copy, Debug)]
 pub(crate) struct Contents {
     pub(crate) programs: &'static [Program],
     pub(crate) data: &'static [DataFile],
     pub(crate) templates: &'static [DataFile],
     pub(crate) icons: &'static [SymbolicIcon],
     pub(crate) completions: &'static [Completion],
-    pub(crate) libraries: &'static [Library],
-    pub(crate) packages: &'static [Package],
 }
 
 impl Contents {
@@ -60,8 +46,6 @@ impl Contents {
         templates: &[],
         icons: &[],
         completions: &[],
-        libraries: &[],
-        packages: &[],
     };
 }
 
@@ -170,13 +154,6 @@ pub(crate) const SHARED: &[Shared] = &[
         into: "lib/rikka-mesa",
     },
     Shared {
-        name: "minecraft",
-        library: "//apps/general/launcher/crates/launcher-install",
-        provision: Provision::Flake,
-        found_by: "RIKKA_MINECRAFT_PATH",
-        into: "lib/rikka-minecraft",
-    },
-    Shared {
         name: "wine",
         library: "//apps/system/wine/crates/wine-launch",
         provision: Provision::Flake,
@@ -184,21 +161,6 @@ pub(crate) const SHARED: &[Shared] = &[
         into: "lib/rikka-wine",
     },
 ];
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Downloaded {
-    pub(crate) library: &'static str,
-    pub(crate) development: &'static str,
-    pub(crate) record: &'static str,
-    pub(crate) found_by: &'static str,
-}
-
-pub(crate) const DOWNLOADED: &[Downloaded] = &[Downloaded {
-    library: "//apps/general/launcher/crates/launcher-release",
-    development: "//minecraft:development",
-    record: "client.json",
-    found_by: "RIKKA_CLIENT_PATH",
-}];
 
 pub(crate) const MATERIAL_LISTING: Supplied = Supplied {
     tree: "icon-listings",
@@ -222,10 +184,6 @@ pub(crate) const fn named(target: &'static str, installed: &'static str) -> Prog
 
 pub(crate) const fn data_file(source: &'static str, into: &'static str) -> DataFile {
     DataFile { source, into }
-}
-
-pub(crate) const fn package(target: &'static str, into: &'static str) -> Package {
-    Package { target, into }
 }
 
 pub(crate) const fn icon(application: &'static str, symbol: &'static str) -> SymbolicIcon {

@@ -11,11 +11,7 @@ use crate::{host, nix};
 
 pub(crate) const BIN: &str = "bin";
 
-const LIB: &str = "lib";
-
 const BINDIR: &str = "@BINDIR@";
-
-const PREFIX: &str = "@PREFIX@";
 
 const TEMPLATE_SUFFIX: &str = ".in";
 
@@ -47,15 +43,7 @@ pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> 
         .iter()
         .flat_map(|part| part.completions)
         .map(|completion| completion.target);
-    let libraries = parts
-        .iter()
-        .flat_map(|part| part.libraries)
-        .map(|library| library.target);
-    let packages = parts
-        .iter()
-        .flat_map(|part| part.packages)
-        .map(|package| package.target);
-    programs.chain(completions).chain(libraries).chain(packages)
+    programs.chain(completions)
 }
 
 pub(crate) fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
@@ -122,7 +110,6 @@ pub(crate) fn lay(
     };
     for part in parts {
         laid.programs.extend(programs_of(part, built, root)?);
-        laid.data.extend(libraries_of(part, built, root)?);
         laid.data.extend(data_of(part, workspace, root)?);
         laid.templates
             .extend(templates_of(part, workspace, prefix, root)?);
@@ -130,7 +117,6 @@ pub(crate) fn lay(
             laid.data.extend(icons_of(part, symbols, root)?);
         }
         laid.data.extend(completions_of(part, built, root)?);
-        laid.data.extend(packages_of(part, built, root)?);
     }
     Ok(laid)
 }
@@ -175,20 +161,6 @@ fn programs_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<
     Ok(laid)
 }
 
-fn libraries_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {
-    let mut laid = Vec::new();
-    for library in part.libraries {
-        let built_library = built.only(library.target)?;
-        let installed = file_name(built_library)?;
-        let install = root.join(LIB).join(&installed);
-        host::copy(built_library, &install)?;
-        host::set_mode(&install, 0o755)?;
-        host::symlink(Path::new(&installed), &root.join(LIB).join(library.link))?;
-        laid.push(install);
-    }
-    Ok(laid)
-}
-
 fn data_of(part: &Contents, workspace: &Path, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for data in part.data {
@@ -220,9 +192,7 @@ fn templates_of(
         };
         let install = root.join(template.into).join(filled);
         let text = host::read(&source)?;
-        let contents = text
-            .replace(BINDIR, &bindir.to_string_lossy())
-            .replace(PREFIX, &prefix.to_string_lossy());
+        let contents = text.replace(BINDIR, &bindir.to_string_lossy());
         host::write(&install, contents)?;
         host::set_mode(&install, 0o644)?;
         laid.push(install);
@@ -258,19 +228,6 @@ fn completions_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<V
         host::copy(script, &install)?;
         host::set_mode(&install, 0o644)?;
         laid.push(install);
-    }
-    Ok(laid)
-}
-
-fn packages_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {
-    let mut laid = Vec::new();
-    for package in part.packages {
-        for (file, relative) in built.within_package(package.target)? {
-            let install = root.join(package.into).join(relative);
-            host::copy(file, &install)?;
-            host::set_mode(&install, 0o644)?;
-            laid.push(install);
-        }
     }
     Ok(laid)
 }

@@ -14,7 +14,7 @@ mod watch;
 
 pub use associations::{Associations, MimeApps};
 pub use catalog::{Catalog, Sources};
-pub use desktop_file::{DesktopAction, DesktopFile};
+pub use desktop_file::DesktopFile;
 pub use entry::{DesktopEntry, TerminalArgs};
 pub use error::{Error, Result};
 pub use exec::{Codes, Exec, Expansion, FieldCodes, Target};

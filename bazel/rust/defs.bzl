@@ -1,7 +1,7 @@
 """Rikka's Rust rules: the project's edition, lints, profiles and RUNPATH on every crate."""
 
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_test")
-load("//bazel/config:linkage.bzl", "linkage")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_library", "rust_proc_macro", "rust_test")
+load("//bazel/config:linkage.bzl", "LINKAGE")
 load("//bazel/rust:cranelift.bzl", "CRANELIFT")
 load("//bazel/rust:lints.bzl", "program_lints")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
@@ -28,8 +28,6 @@ _CHECKED = [
 _DEVELOPMENT = ["-Copt-level=1"] + _CHECKED
 
 _TEST_DEVELOPMENT = ["-Copt-level=0"] + _CHECKED
-
-_LINK_ARG = "-Clink-arg="
 
 _LOCALES = "RIKKA_LOCALES"
 
@@ -59,10 +57,10 @@ def _layout(kwargs, folder, crate_root):
         layout["crate_root"] = crate_root
     return kwargs | layout
 
-def _crate(kwargs, cranelift, link = None, test = False):
+def _crate(kwargs, cranelift, linked = False, test = False):
     rustc_flags = kwargs.pop("rustc_flags", []) + _profile(cranelift, test)
-    if link != None:
-        rustc_flags = rustc_flags + link
+    if linked:
+        rustc_flags = rustc_flags + LINKAGE
     rustc_env = dict(kwargs.pop("rustc_env", {}))
     compile_data = kwargs.pop("compile_data", [])
     locales = native.glob(["locales/*.toml"], allow_empty = True)
@@ -140,35 +138,13 @@ def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
         kwargs = _with_gecko(kwargs)
     kwargs["env"] = SHIPPED_ENV | kwargs.get("env", {})
     kwargs["tags"] = kwargs.get("tags", []) + [_PROGRAM]
-    rust_binary(name = name, **_crate(kwargs, cranelift, linkage(executable = True, prefix = _LINK_ARG)))
+    rust_binary(name = name, **_crate(kwargs, cranelift, linked = True))
     program_lints(
         name = name + "_lint",
         program = ":" + name,
         tags = [tag for tag in kwargs["tags"] if tag == "manual"],
         testonly = kwargs.get("testonly", False),
     )
-
-def rikka_shared_library(name, soname, cranelift = True, **kwargs):
-    """A C-ABI shared library linked with the session's RUNPATH.
-
-    Its sources are `src/**/*.rs` with `src/lib.rs` as the crate root unless named. On Windows
-    it is `<crate name>.dll` beside its COFF import library `<crate name>.dll.lib`, which both
-    MSVC and MinGW linkers read.
-
-    Args:
-        name: target name; the crate name replaces `-` with `_` unless `crate_name` says otherwise.
-        soname: the ELF `DT_SONAME` the library is loaded by, such as `librikka.so.0`.
-        cranelift: whether development builds use the Cranelift backend.
-        **kwargs: passed to `rust_shared_library`.
-    """
-    crate_name = kwargs.get("crate_name", name.replace("-", "_"))
-    import_library = "$(BINDIR)/{}/{}.dll.lib".format(native.package_name(), crate_name)
-    rustc_flags = kwargs.pop("rustc_flags", []) + select({
-        "@platforms//os:windows": ["-Clink-arg=-Wl,--out-implib=" + import_library],
-        "//conditions:default": ["-Clink-arg=-Wl,-soname," + soname],
-    })
-    kwargs = _layout(kwargs | {"rustc_flags": rustc_flags}, "src", "src/lib.rs")
-    rust_shared_library(name = name, **_crate(kwargs, cranelift, linkage(executable = False, prefix = _LINK_ARG)))
 
 def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, limit = 60, shards = 1, **kwargs):
     """A crate's test binary, run hermetically and remotely.
@@ -203,7 +179,7 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
         name = name + "_bin",
         tags = tags + [_WRAPPED],
         target_compatible_with = _TESTED_ON,
-        **_crate(kwargs, cranelift = False, link = linkage(executable = True, prefix = _LINK_ARG), test = True)
+        **_crate(kwargs, cranelift = False, linked = True, test = True)
     )
     hermetic_test(
         name = name,

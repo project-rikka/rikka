@@ -5,10 +5,8 @@ import type { ThemeSources } from "./plugins/theme";
 
 const website = fileURLToPath(new URL("..", import.meta.url));
 
-export const workspaceRoot = join(website, "..");
-
 export const rikkaThemes: ThemeSources = {
-  palettes: join(workspaceRoot, "crates/graphics/rikka-theme/palettes.json"),
+  palettes: join(website, "../crates/graphics/rikka-theme/palettes.json"),
   light: "rikka-light",
   dark: "rikka",
 };

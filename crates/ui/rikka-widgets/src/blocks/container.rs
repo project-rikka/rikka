@@ -17,7 +17,6 @@ pub struct Container {
     background_gradient: Option<Box<Gradient>>,
     radius: Option<CornerRadii>,
     border: Option<(f32, Color)>,
-    border_gradient: Option<(f32, Box<Gradient>)>,
     shadows: Vec<Shadow>,
     ground: Ground,
     resizing: Option<Align>,
@@ -59,7 +58,6 @@ pub fn container(child: impl View) -> Container {
         background_gradient: None,
         radius: None,
         border: None,
-        border_gradient: None,
         shadows: Vec::new(),
         ground: Ground::default(),
         resizing: None,
@@ -109,13 +107,6 @@ impl Container {
 
     pub fn border(mut self, width: f32, color: Color) -> Self {
         self.border = Some((width, color));
-        self.border_gradient = None;
-        self
-    }
-
-    pub fn border_gradient(mut self, width: f32, gradient: Gradient) -> Self {
-        self.border_gradient = Some((width, Box::new(gradient)));
-        self.border = None;
         self
     }
 
@@ -234,10 +225,7 @@ impl Container {
     }
 
     fn border_width(&self) -> f32 {
-        match (&self.border, &self.border_gradient) {
-            (Some((width, _)), _) | (None, Some((width, _))) => *width,
-            (None, None) => 0.0,
-        }
+        self.border.map_or(0.0, |(width, _)| width)
     }
 
     fn resize(&self, state: &mut ContainerState, ctx: &mut PaintCtx<'_>) {
@@ -310,7 +298,6 @@ impl Widget for Container {
             || self.background.is_some()
             || self.background_gradient.is_some()
             || self.border.is_some()
-            || self.border_gradient.is_some()
             || !self.shadows.is_empty()
             || self.ground == Ground::Pane;
         if !decorated && !self.press.is_set() {
@@ -335,9 +322,6 @@ impl Widget for Container {
             };
             if let Some((width, color)) = self.border {
                 quad = quad.stroke(width, ctx.animate_curve("border", color, motion::COLOR));
-            }
-            if let Some((width, gradient)) = &self.border_gradient {
-                quad = quad.stroke(*width, **gradient);
             }
             match self.ground {
                 Ground::Pane => ctx.draw_pane(quad),
@@ -420,7 +404,6 @@ impl Widget for Container {
             && self.background_gradient == other.background_gradient
             && self.radius == other.radius
             && self.border == other.border
-            && self.border_gradient == other.border_gradient
             && self.shadows == other.shadows
             && self.ground == other.ground
             && self.resizing == other.resizing

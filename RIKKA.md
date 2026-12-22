@@ -10,13 +10,12 @@ A Linux-only operating system built around its own Wayland compositor. This file
 - Changing `nix/`, the flake, the toolchain or `third_party/rust/Cargo.lock` changes the executor images: push and wait for `rbe-image.yml` instead of building locally. Keep the `core` bundle lean; paths only programs run here need go in their own bundle or in `shipped` in `nix/bazel.nix`. Run `nix flake check --no-build` after shell or flake changes.
 - Rust targets use `rikka_library`, `rikka_proc_macro`, `rikka_binary` and `rikka_test` from `//bazel/rust:defs.bzl`, never `rust_*`. Name `srcs`, `crate_root` or `data` only when they differ from the default layout, and list exactly the crates a target's own sources use.
 - Third-party crates are declared once in `third_party/rust/crates.MODULE.bazel` and used as `@crates//:<name>`. After changing one, repin with `bazel build --nobuild --repo_env=CARGO_BAZEL_REPIN=1 //...`.
-- Other code uses the project's macros: `//bazel/cc`, `//bazel/{go,csharp,java,python}`, `rikka_shaders` from `//bazel/slang` (in `<crate>/shaders/`), and small `rikka_binary` tools through `run_binary` for generated code.
+- Product code is Rust. The exceptions are Slang shaders (`rikka_shaders` from `//bazel/slang`, in `<crate>/shaders/`), the Astro websites (`//bazel/astro`), the Gecko engine, scripts that run inside web pages, and the comparators of `benchmarks/`. Generated code comes from small `rikka_binary` tools through `run_binary`.
 
 ## Layout
 
 - Libraries live only in `crates/<layer>/rikka-<name>`, named after their folder; app-private ones in `apps/<group>/<app>/crates/`, grouped as `crates/<prefix>/<prefix>-<name>` with visibility per group where an app's crates span several prefixes (Social's services). Executables live only in `apps/system/` (Linux-only session apps), `apps/general/` (also Windows) and `system/` (compositor, shell, services).
 - Layers are Bazel visibility: internal crates serve only `crates/`, `benchmarks/` and `xtask`; public crates are `//visibility:public`; app-private crates serve only their app. There is no facade crate.
-- `sdk/rikka.ridl` is the SDK's single source of truth; after changing it run `bazel run //xtask -- sdk`. Usage examples exist only in `sdk/examples/<language>/`, with the same programs in every language.
 - `engine/gecko/` builds Gecko from source. Change `rikka-gecko-protocol` and `rikka-web` together, and edit patches through `xtask gecko`.
 - `benchmarks/` is outside the product build: `bench_*` macros from `//benchmarks:defs.bzl`, comparator crates from `@bench_crates`.
 - Only `apps/general/` and the crates they reach build for Windows. Split platforms into `#[cfg(unix)]` / `#[cfg(windows)]` modules behind one API, take Windows APIs only from `@crates//:windows`, `select` on `@platforms//os:*`, and give Linux-only targets `target_compatible_with = ["@platforms//os:linux"]`.
@@ -52,7 +51,6 @@ A Linux-only operating system built around its own Wayland compositor. This file
 | Format edited files | `rustfmt --edition 2024 <files>` |
 | Run the compositor and shell in a window | `bazel run //xtask -- compositor` |
 | Run an app | `bazel run //xtask -- app <program>` |
-| Regenerate the SDK bindings | `bazel run //xtask -- sdk` |
 | Benchmarks | `bazel test //benchmarks:parity`, `bazel run --config=bench //benchmarks/<suite>:<program>` |
 | Release on GitHub Actions (the only way to make a version) | `bazel run //xtask -- release (--patch \| --minor \| --major \| --version <x.y.z>) [--dry-run]` |
 

@@ -193,7 +193,7 @@ fn contents(backup: &Backup, opened: &Opened) -> impl View {
     let apps: BTreeSet<String> = bundle
         .credentials
         .iter()
-        .map(|credential| app_named(&credential.attributes, &opened.apps).to_string())
+        .map(|credential| app_named(&credential.attributes).to_string())
         .collect();
     let apps = apps.into_iter().collect::<Vec<_>>().join(", ");
     let created = jiff::Timestamp::from_second(bundle.origin.created as i64)

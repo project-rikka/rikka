@@ -1,11 +1,11 @@
-@MANIFEST@
+1 24 "@FILE_NAME@.manifest"
 1 VERSIONINFO
 FILEVERSION @VERSION_COMMAS@
 PRODUCTVERSION @VERSION_COMMAS@
 FILEFLAGSMASK 0x3F
 FILEFLAGS 0x0
 FILEOS 0x40004
-FILETYPE @FILE_TYPE@
+FILETYPE 0x1
 FILESUBTYPE 0x0
 BEGIN
   BLOCK "StringFileInfo"
@@ -16,7 +16,7 @@ BEGIN
       VALUE "FileDescription", "@DESCRIPTION@"
       VALUE "FileVersion", "@VERSION@"
       VALUE "InternalName", "@INTERNAL_NAME@"
-      VALUE "LegalCopyright", "@LICENSE@"
+      VALUE "LegalCopyright", "Licensed under the GNU General Public License version 3 or later"
       VALUE "OriginalFilename", "@FILE_NAME@"
       VALUE "ProductName", "Rikka"
       VALUE "ProductVersion", "@VERSION@"

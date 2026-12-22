@@ -99,7 +99,3 @@ See the [installation guide](https://docs.rikka.sh/).
 ## License
 
 [GPL-3.0](LICENSE). The Gecko sources in [`engine/gecko`](engine/gecko) are MPL-2.0.
-
-The application SDK in [`sdk`](sdk) is [MIT](sdk/LICENSE), so apps built on it may use any
-licence. Its runtime library, librikka ([`sdk/native`](sdk/native)), is GPL-3.0 with the
-[Classpath linking exception](sdk/native/LICENSE).

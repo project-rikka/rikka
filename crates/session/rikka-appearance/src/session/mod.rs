@@ -1,4 +1,5 @@
 mod appearance;
+mod dress;
 mod read;
 mod resolved;
 

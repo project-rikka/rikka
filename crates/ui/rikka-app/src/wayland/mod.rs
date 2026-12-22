@@ -47,7 +47,9 @@ pub(crate) fn run(launch: Launch) -> Result<()> {
     let following = proxy.clone();
     settings::follow(
         move |change| {
-            LoopEvent::from_session(change).is_none_or(|event| following.send_event(event).is_ok())
+            following
+                .send_event(LoopEvent::from_session(change))
+                .is_ok()
         },
         appearance,
         language,

@@ -1,7 +1,6 @@
 use clap::{Parser, Subcommand};
 use clap_complete::Shell;
 
-use crate::app::AppCommand;
 use crate::desktop::DesktopCommand;
 use crate::remote::RemoteCommand;
 use crate::seam::SeamCommand;
@@ -49,9 +48,6 @@ pub enum Command {
 
     #[command(subcommand, about = "Call session capabilities directly")]
     Seam(SeamCommand),
-
-    #[command(subcommand, about = "Register SDK applications")]
-    App(AppCommand),
 
     #[command(about = "Print shell completions")]
     Completions {

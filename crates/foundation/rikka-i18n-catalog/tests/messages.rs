@@ -1,67 +1,10 @@
-use std::fmt;
-
-use rikka_i18n_catalog::{
-    Args, DateLength, Formatter, Formatting, Locale, Message, NumberStyle, Style, Value,
-};
+use rikka_i18n_catalog::{Args, Message};
 
 fn render(source: &str, args: &Args<'_>, language: &str) -> String {
-    let locale: Locale = language.parse().expect("a valid language");
     Message::parse(source)
         .expect("a valid message")
-        .format(language, args, Formatting::plain(&locale))
+        .format(language, args)
         .to_string()
-}
-
-#[derive(Debug)]
-struct Tagging;
-
-impl Formatter for Tagging {
-    fn format(
-        &self,
-        locale: &Locale,
-        value: Value<'_>,
-        style: Style,
-        out: &mut dyn fmt::Write,
-    ) -> fmt::Result {
-        write!(out, "<{locale} {style:?} {value}>")
-    }
-}
-
-#[test]
-fn formatted_placeholders_reach_the_formatter() {
-    let locale: Locale = "de-AT".parse().expect("a valid locale");
-    let formatting = Formatting {
-        locale: &locale,
-        formatter: &Tagging,
-    };
-    let message = Message::parse(
-        "{n, number} {n, number, integer} {r, number, percent} {d, date} {d, date, full} \
-         {d, time, short} {c, plural, other {# x}}",
-    )
-    .expect("a valid message");
-    let args = Args::new()
-        .set("n", 1.5)
-        .set("r", 0.25)
-        .set("d", 0)
-        .set("c", 2);
-    let expected = [
-        (Style::Number(NumberStyle::Decimal), "1.5"),
-        (Style::Number(NumberStyle::Integer), "1.5"),
-        (Style::Number(NumberStyle::Percent), "0.25"),
-        (Style::Date(DateLength::Medium), "0"),
-        (Style::Date(DateLength::Full), "0"),
-        (Style::Time(DateLength::Short), "0"),
-    ]
-    .map(|(style, value)| format!("<de-AT {style:?} {value}>"))
-    .join(" ");
-    assert_eq!(
-        &*message.format("de", &args, formatting),
-        format!("{expected} <de-AT Number(Decimal) 2> x")
-    );
-    assert_eq!(
-        &*message.format("de", Args::EMPTY, formatting),
-        "{n} {n} {r} {d} {d} {d} {c}"
-    );
 }
 
 #[test]
@@ -115,10 +58,7 @@ fn malformed_messages_are_refused() {
         "{count, plural, huge {#} other {#}}",
         "{kind, select, folder {x}}",
         "{count, unknown, other {x}}",
-        "{n, number, huge}",
-        "{d, date, tiny}",
-        "{d, time, short",
-        "{n, number, integer, more}",
+        "{n, number}",
     ] {
         assert!(
             Message::parse(source).is_err(),

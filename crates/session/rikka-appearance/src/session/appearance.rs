@@ -4,8 +4,7 @@ use rikka_theme::{
     Accent, MaterialYou, Result, Shadows, Theme, ThemeRegistry, ThemeSpec, Translucency,
 };
 
-use crate::dress;
-use crate::session::read;
+use crate::session::{dress, read};
 
 #[derive(Clone, Debug, PartialEq)]
 #[must_use]
@@ -105,16 +104,6 @@ impl Appearance {
 
     pub fn registry(&self) -> Result<ThemeRegistry> {
         ThemeRegistry::discover(self.material)
-    }
-
-    pub fn with_theme(mut self, slug: &str) -> Appearance {
-        slug.clone_into(&mut self.slug);
-        self
-    }
-
-    pub fn with_background(mut self, background: Background) -> Appearance {
-        self.background = background;
-        self
     }
 
     fn changes_theme_of(&self, previous: &Appearance) -> bool {

@@ -1,7 +1,4 @@
-use std::collections::BTreeMap;
-
 use rikka_app::prelude::*;
-use rikka_app_manifest::Localized;
 use rikka_secrets::{
     Attributes, Change, ItemId, KeyringState, Secrets, Status, StoredItem, schema,
 };
@@ -22,45 +19,28 @@ const LOCKED_ITEMS: &str = "settings-keyring-locked-items";
 const EMPTY: &str = "settings-keyring-empty";
 const ITEM_LIST: &str = "settings-keyring-item-list";
 
-const APPS: [(&str, &str); 10] = [
+const APPS: [(&str, &str); 9] = [
     (schema::LLM, "settings.keyring.app.llm"),
     (schema::MCP, "settings.keyring.app.mcp"),
     (schema::DISCORD, "settings.keyring.app.discord"),
     (schema::MUSIC, "settings.keyring.app.music"),
     (schema::PROTON, "settings.keyring.app.proton"),
     (schema::REMOTE, "settings.keyring.app.remote"),
-    (schema::MINECRAFT, "settings.keyring.app.minecraft"),
     (schema::TWITTER, "settings.keyring.app.twitter"),
     (schema::PIXIV, "settings.keyring.app.pixiv"),
     (schema::BILIBILI, "settings.keyring.app.bilibili"),
 ];
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct SdkApps(BTreeMap<String, Localized>);
-
-impl SdkApps {
-    pub(crate) fn read() -> SdkApps {
-        SdkApps(
-            rikka_app_manifest::installed()
-                .into_iter()
-                .map(|manifest| (manifest.id().to_owned(), manifest.name().clone()))
-                .collect(),
-        )
-    }
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Keyring {
     status: Option<Status>,
     items: Vec<StoredItem>,
-    apps: SdkApps,
     failure: Option<String>,
 }
 
 struct Read {
     status: Status,
     items: Vec<StoredItem>,
-    apps: SdkApps,
 }
 
 impl Page for Keyring {
@@ -97,19 +77,13 @@ impl Keyring {
                 let status = secrets.keyring().status().await?;
                 let mut items = secrets.items().await?;
                 items.sort_by_key(|item| std::cmp::Reverse(item.modified));
-                let apps = SdkApps::read();
-                Ok(Read {
-                    status,
-                    items,
-                    apps,
-                })
+                Ok(Read { status, items })
             },
             |keyring: &mut Keyring, read: rikka_secrets::Result<Read>| match read {
                 Ok(read) => {
                     motion::reshape();
                     keyring.status = Some(read.status);
                     keyring.items = read.items;
-                    keyring.apps = read.apps;
                     keyring.failure = None;
                 }
                 Err(error) => {
@@ -158,7 +132,7 @@ pub(crate) fn view(keyring: &Keyring) -> impl View {
         });
         if let Some(status) = &keyring.status {
             motion::unfold(STATE, section(tr!("settings.keyring.keyring"), state(status)));
-            motion::unfold(ITEMS, section(tr!("settings.keyring.items"), items(status, &keyring.items, &keyring.apps)));
+            motion::unfold(ITEMS, section(tr!("settings.keyring.items"), items(status, &keyring.items)));
         }
     }
     .gap(Space::ROOMY)
@@ -200,7 +174,7 @@ fn state(status: &Status) -> impl View {
     .gap(Space::SNUG)
 }
 
-fn items(status: &Status, items: &[StoredItem], apps: &SdkApps) -> Element {
+fn items(status: &Status, items: &[StoredItem]) -> Element {
     if status.state != KeyringState::Unlocked {
         return motion::swap(
             LOCKED_ITEMS,
@@ -211,9 +185,9 @@ fn items(status: &Status, items: &[StoredItem], apps: &SdkApps) -> Element {
         return motion::swap(EMPTY, text(tr!("settings.keyring.empty")).caption().muted());
     }
     column_of(
-        items.iter().map(|stored| {
-            motion::unfold((stored.label.as_str(), stored.modified), item(stored, apps))
-        }),
+        items
+            .iter()
+            .map(|stored| motion::unfold((stored.label.as_str(), stored.modified), item(stored))),
     )
     .gap(Space::SNUG)
     .build()
@@ -221,14 +195,14 @@ fn items(status: &Status, items: &[StoredItem], apps: &SdkApps) -> Element {
     .transition(fade())
 }
 
-fn item(stored: &StoredItem, apps: &SdkApps) -> impl View {
+fn item(stored: &StoredItem) -> impl View {
     let id = stored.id.clone();
     let modified = i64::try_from(stored.modified)
         .ok()
         .filter(|seconds| *seconds > 0)
         .map(rikka_format::format_timestamp)
         .unwrap_or_default();
-    let app = app_named(&stored.attributes, apps).to_string();
+    let app = app_named(&stored.attributes).to_string();
     row! {
         column! {
             text(Label::from(stored.label.as_str())).label();
@@ -261,17 +235,8 @@ fn state_named(state: KeyringState) -> Label {
     }
 }
 
-pub(crate) fn app_named(attributes: &Attributes, apps: &SdkApps) -> Label {
+pub(crate) fn app_named(attributes: &Attributes) -> Label {
     let owner = attributes.get(schema::ATTRIBUTE).map(String::as_str);
-    if owner == Some(schema::APP)
-        && let Some(id) = attributes.get(schema::APP_ID)
-    {
-        let language = rikka_i18n::current_locale().to_string();
-        return match apps.0.get(id) {
-            Some(name) => Label::from(name.for_language(&language)),
-            None => Label::from(id),
-        };
-    }
     match APPS.iter().find(|(known, _)| Some(*known) == owner) {
         Some((_, key)) => Label::translated(key),
         None => tr!("settings.keyring.app.other"),

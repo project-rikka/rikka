@@ -420,7 +420,6 @@ impl Painter {
                 texture: canvas.texels,
                 turn: plan.transform,
                 scene: damage.viewport,
-                underlay: canvas.underlay,
                 space: plan.space,
             };
             self.draw_scene(&mut ctx, draw, frame_target, damage.pass)?;
@@ -498,7 +497,6 @@ impl Painter {
                 texture: image.extent(),
                 turn: Transform::Normal,
                 scene: damage.viewport,
-                underlay: None,
                 space: plan.space,
             };
             self.draw_scene(ctx, draw, frame_target, damage.pass)?;

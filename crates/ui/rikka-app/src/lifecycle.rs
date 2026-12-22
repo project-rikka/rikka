@@ -1,10 +1,7 @@
 use std::cell::{Cell, RefCell};
-use std::time::{Duration, Instant};
 
 use crate::error::{Error, Result, SendError};
 use crate::tasks::{LoopEvent, LoopProxy};
-
-const AWAITED_ACTIVATION: Duration = Duration::from_secs(25);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Residency {
@@ -55,27 +52,22 @@ pub(crate) fn uninstall() {
 #[derive(Debug)]
 pub(crate) struct Lifetime {
     residency: Residency,
-    awaiting_until: Option<Instant>,
     ended: bool,
     error: Option<Error>,
 }
 
 impl Lifetime {
-    pub(crate) fn new(residency: Residency, awaiting: bool) -> Self {
+    pub(crate) fn new(residency: Residency) -> Self {
         Self {
             residency,
-            awaiting_until: awaiting.then(|| Instant::now() + AWAITED_ACTIVATION),
             ended: false,
             error: None,
         }
     }
 
-    pub(crate) fn activated(&mut self) {
-        self.awaiting_until = None;
-    }
-
-    pub(crate) fn settle(&mut self, windowless: bool, now: Instant) {
-        if QUITTING.replace(false) || (windowless && self.ends_windowless(now)) {
+    pub(crate) fn settle(&mut self, windowless: bool) {
+        let ends_windowless = windowless && self.residency == Residency::WhileWindowsOpen;
+        if QUITTING.replace(false) || ends_windowless {
             self.ended = true;
         }
     }
@@ -92,19 +84,5 @@ impl Lifetime {
 
     pub(crate) fn outcome(&mut self) -> Result<()> {
         self.error.take().map_or(Ok(()), Err)
-    }
-
-    fn ends_windowless(&mut self, now: Instant) -> bool {
-        if let Some(until) = self.awaiting_until {
-            if now < until {
-                return false;
-            }
-            self.awaiting_until = None;
-        }
-        self.residency == Residency::WhileWindowsOpen
-    }
-
-    pub(crate) fn deadline(&self) -> Option<Instant> {
-        self.awaiting_until
     }
 }

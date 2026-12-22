@@ -1,17 +1,12 @@
 use std::fmt;
 
 use crate::args::{Args, Value};
-use crate::format::{Formatting, Style};
 use crate::plural::{PluralCategory, PluralKind, PluralOperands};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Part {
     Literal(Box<str>),
     Arg(Box<str>),
-    Formatted {
-        arg: Box<str>,
-        style: Style,
-    },
     Hash,
     Plural {
         arg: Box<str>,
@@ -67,37 +62,33 @@ impl Pattern {
         language: &str,
         args: &Args<'_>,
         hash: Option<Value<'_>>,
-        formatting: Formatting<'_>,
         out: &mut impl fmt::Write,
     ) -> fmt::Result {
         for part in &self.parts {
             match part {
                 Part::Literal(text) => out.write_str(text)?,
                 Part::Hash => match hash {
-                    Some(value) => formatting.write(value, Style::PLURAL_COUNT, out)?,
+                    Some(value) => write!(out, "{value}")?,
                     None => out.write_char('#')?,
                 },
                 Part::Arg(name) => match args.get(name) {
                     Some(value) => write!(out, "{value}")?,
                     None => write!(out, "{{{name}}}")?,
                 },
-                Part::Formatted { arg, style } => match args.get(arg) {
-                    Some(value) => formatting.write(value, *style, out)?,
-                    None => write!(out, "{{{arg}}}")?,
-                },
                 Part::Plural { arg, kind, arms } => match args.get(arg) {
                     Some(value) => select_plural(language, *kind, value, arms).format(
                         language,
                         args,
                         Some(value),
-                        formatting,
                         out,
                     )?,
                     None => write!(out, "{{{arg}}}")?,
                 },
                 Part::Select { arg, arms } => match args.get(arg) {
-                    Some(value) => select_keyword(&value.to_string(), arms)
-                        .format(language, args, hash, formatting, out)?,
+                    Some(value) => {
+                        select_keyword(&value.to_string(), arms)
+                            .format(language, args, hash, out)?;
+                    }
                     None => write!(out, "{{{arg}}}")?,
                 },
             }

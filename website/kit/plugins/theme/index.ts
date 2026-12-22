@@ -5,7 +5,6 @@ import { parseCatalog, ROLES, type Palette } from "./palette";
 const MODULE = "virtual:rikka-theme";
 const STYLESHEET = "virtual:rikka-theme.css";
 const NAMED = "virtual:rikka-palette/";
-const CATALOG = "virtual:rikka-catalog";
 
 export interface ThemeSources {
   readonly palettes: string;
@@ -62,10 +61,7 @@ export function rikkaTheme(sources: ThemeSources): Plugin {
   return {
     name: "rikka-theme",
     resolveId(id) {
-      return id === MODULE ||
-        id === STYLESHEET ||
-        id === CATALOG ||
-        id.startsWith(NAMED)
+      return id === MODULE || id === STYLESHEET || id.startsWith(NAMED)
         ? `\0${id}`
         : undefined;
     },
@@ -77,16 +73,12 @@ export function rikkaTheme(sources: ThemeSources): Plugin {
       if (
         module !== MODULE &&
         module !== STYLESHEET &&
-        module !== CATALOG &&
         !module.startsWith(NAMED)
       ) {
         return undefined;
       }
       this.addWatchFile(sources.palettes);
       const palettes = palettesOf();
-      if (module === CATALOG) {
-        return `export const palettes = ${JSON.stringify(palettes)};\n`;
-      }
       if (module.startsWith(NAMED)) {
         const palette = named(palettes, module.slice(NAMED.length));
         return `export default ${JSON.stringify(palette)};\n`;

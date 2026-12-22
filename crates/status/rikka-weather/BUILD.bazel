@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "rikka-weather",
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = [
         "//visibility:public",
     ],

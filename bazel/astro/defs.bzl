@@ -2,7 +2,7 @@
 
 load("@nix//:paths.bzl", "NIX")
 load("//bazel/nix:defs.bzl", "REALISED", "realising")
-load("//bazel/platforms:defs.bzl", "LANGUAGES")
+load("//bazel/platforms:defs.bzl", "WEBSITE")
 load("//bazel/test:defs.bzl", "hermetic_test")
 
 _ENVIRONMENT = """export PATH="{path}"
@@ -18,7 +18,7 @@ tool() {{
     printf '%s/.bin/%s' "$modules" "$target"
 }}
 """.format(
-    path = NIX["language_path"],
+    path = NIX["website_path"],
     fontconfig_file = NIX["fontconfig_file"],
 )
 
@@ -119,7 +119,7 @@ def _site_impl(ctx):
     )
     return [DefaultInfo(files = depset([output]))]
 
-_ROOT_ATTRS = realising(REALISED.languages) | {
+_ROOT_ATTRS = realising(REALISED.website) | {
     "root": attr.string(default = ".", doc = "The Astro project the tool runs in, a directory inside the package, which holds the shared `node_modules`."),
 }
 
@@ -130,7 +130,7 @@ _SOURCE_ATTRS = _ROOT_ATTRS | {
 
 rikka_astro_site = rule(
     implementation = _site_impl,
-    exec_compatible_with = LANGUAGES,
+    exec_compatible_with = WEBSITE,
     doc = """A static Astro site built from its `root` in this package into a directory.
 
     The sources and data are staged at their workspace paths with the Nix `node_modules` linked into
@@ -168,7 +168,7 @@ _TOOL_ATTRS = {
 
 _rikka_astro_test_program = rule(
     implementation = _test_program_impl,
-    exec_compatible_with = LANGUAGES,
+    exec_compatible_with = WEBSITE,
     executable = True,
     attrs = _SOURCE_ATTRS | _TOOL_ATTRS,
 )
@@ -200,7 +200,7 @@ def rikka_astro_test(name, srcs, tool, root = ".", arguments = [], data = [], ta
     )
     hermetic_test(
         name = name,
-        languages = True,
+        website = True,
         binary = ":" + name + "_bin",
         tags = tags,
         timeout = timeout,
@@ -226,7 +226,7 @@ def _run_impl(ctx):
 
 rikka_astro_run = rule(
     implementation = _run_impl,
-    exec_compatible_with = LANGUAGES,
+    exec_compatible_with = WEBSITE,
     executable = True,
     doc = """Runs a `node_modules/.bin` tool in its `root` in this package of the workspace itself.
 

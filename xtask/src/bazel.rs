@@ -186,20 +186,6 @@ impl BuildOutput {
             .map(Path::to_owned)
             .with_context(|| format!("{} has no folder", output.path.display()))
     }
-
-    pub(crate) fn within_package(&self, target: &str) -> Result<Vec<(&Path, &Path)>> {
-        let (package, _) = package_and_name(target);
-        self.files(target)?
-            .iter()
-            .map(|output| {
-                output
-                    .name
-                    .strip_prefix(&package)
-                    .map(|relative| (output.path.as_path(), relative))
-                    .with_context(|| format!("{} lies outside {package}", output.name.display()))
-            })
-            .collect()
-    }
 }
 
 #[derive(Debug)]

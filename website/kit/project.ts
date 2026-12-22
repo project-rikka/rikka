@@ -1,7 +1,6 @@
 export const sites = {
   home: "https://rikka.sh",
   docs: "https://docs.rikka.sh",
-  minecraft: "https://mc.rikka.sh",
   animator: "https://animator.rikka.sh",
 } as const;
 

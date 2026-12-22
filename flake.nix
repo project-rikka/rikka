@@ -55,10 +55,9 @@
       devShells.${system} = pkgs.callPackages ./nix/shell.nix { };
 
       packages.${system} = distribution.packages // {
-        client-natives = distribution.clientNatives;
         rbe-image = bazel.image;
         rbe-cross-image = bazel.crossImage;
-        rbe-languages-image = bazel.languagesImage;
+        rbe-website-image = bazel.websiteImage;
         rbe-graphics-image = bazel.graphicsImage;
         rbe-gecko-image = bazel.geckoImage;
         bazel-toolchain = bazel.toolchain;

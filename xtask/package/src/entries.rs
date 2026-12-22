@@ -7,7 +7,6 @@ use anyhow::{Context, Error, Result, bail};
 
 const LIBRARY_EXTENSION: &str = ".dll";
 const PROGRAM_EXTENSION: &str = ".exe";
-const SHARED_OBJECT_EXTENSION: &str = ".so";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Placement {
@@ -22,9 +21,7 @@ impl FromStr for Placement {
         let Some((source, entry)) = text.split_once('=') else {
             bail!("placement {text:?} is not SOURCE=ENTRY");
         };
-        if !entry.is_empty() {
-            check_entry(entry)?;
-        }
+        check_entry(entry)?;
         Ok(Placement {
             source: PathBuf::from(source),
             entry: entry.to_owned(),
@@ -40,17 +37,14 @@ pub(crate) enum Mode {
 
 impl Mode {
     fn of(entry: &str) -> Mode {
-        let lower = entry.to_ascii_lowercase();
-        let shared_object = lower.ends_with(SHARED_OBJECT_EXTENSION)
-            || lower.contains(&format!("{SHARED_OBJECT_EXTENSION}."));
-        match is_windows_binary(&lower) || shared_object {
+        match is_binary(&entry.to_ascii_lowercase()) {
             true => Mode::Executable,
             false => Mode::Data,
         }
     }
 }
 
-fn is_windows_binary(lower: &str) -> bool {
+fn is_binary(lower: &str) -> bool {
     lower.ends_with(PROGRAM_EXTENSION) || lower.ends_with(LIBRARY_EXTENSION)
 }
 
@@ -83,9 +77,6 @@ impl Entries {
     }
 
     pub(crate) fn file(&mut self, placement: &Placement) -> Result<()> {
-        if placement.entry.is_empty() {
-            bail!("{} has no entry name", placement.source.display());
-        }
         let metadata = std::fs::metadata(&placement.source)
             .with_context(|| format!("failed to read {}", placement.source.display()))?;
         if !metadata.is_file() {
@@ -102,9 +93,9 @@ impl Entries {
         self.0.values()
     }
 
-    pub(crate) fn windows_binaries(&self) -> impl Iterator<Item = &Entry> {
+    pub(crate) fn binaries(&self) -> impl Iterator<Item = &Entry> {
         self.iter()
-            .filter(|entry| is_windows_binary(&entry.name.to_ascii_lowercase()))
+            .filter(|entry| is_binary(&entry.name.to_ascii_lowercase()))
     }
 
     pub(crate) fn shipped_libraries(&self) -> impl Iterator<Item = String> {
@@ -125,10 +116,7 @@ impl Entries {
             let Some(name) = child.file_name().and_then(|name| name.to_str()) else {
                 bail!("{} has a name that is not UTF-8", child.display());
             };
-            let entry = match prefix.is_empty() {
-                true => name.to_owned(),
-                false => format!("{prefix}/{name}"),
-            };
+            let entry = format!("{prefix}/{name}");
             check_entry(&entry)?;
             let metadata = std::fs::metadata(&child)
                 .with_context(|| format!("failed to read {}", child.display()))?;

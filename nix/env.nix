@@ -18,10 +18,6 @@
   nixfmt,
   shared-mime-info,
   xwayland,
-  go,
-  jdk25,
-  python3,
-  dotnet-sdk_10,
   nodejs,
   importNpmLock,
 }:
@@ -113,8 +109,6 @@ rec {
 
   hrtf = callPackage ./packages/hrtf.nix { };
 
-  minecraftRuntime = callPackage ./dist/minecraft-runtime.nix { };
-
   wineHost = callPackage ./dist/wine-host.nix { };
 
   shipped = {
@@ -123,7 +117,6 @@ rec {
     grammars = "${grammars}/lib/rikka/grammars";
     hrtf = "${hrtf}/share/rikka/hrtf";
     mesa = "${mesa}";
-    minecraft = "${minecraftRuntime}/lib/rikka-minecraft";
     wine = "${wineHost}/lib/rikka-wine";
   };
 
@@ -136,15 +129,6 @@ rec {
     (xwayland.override { libdecor = null; })
   ];
 
-  bindings = {
-    inherit go;
-    jdk = jdk25;
-    python = python3.withPackages (packages: [ packages.mypy ]);
-    dotnet = dotnet-sdk_10;
-  };
-
-  bindingTools = builtins.attrValues bindings;
-
   website = {
     node = nodejs;
     modules = importNpmLock.buildNodeModules {
@@ -155,6 +139,4 @@ rec {
   };
 
   websiteTools = [ website.node ];
-
-  minecraftLibraries = minecraftRuntime.libraries;
 }

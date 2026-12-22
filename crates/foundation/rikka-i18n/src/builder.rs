@@ -1,34 +1,19 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use rikka_i18n_catalog::{Catalog, Error, Formatter, IntoLocale, Locale, Plain, Result, negotiate};
+use rikka_i18n_catalog::{Catalog, Error, IntoLocale, Locale, Result, negotiate};
 
 use crate::i18n::I18n;
 use crate::shelf::{Shelf, Source};
 
 const FALLBACK: &str = "en";
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct I18nBuilder {
     catalogs: BTreeMap<Locale, Vec<Source>>,
     fallbacks: Vec<Locale>,
     preferences: Vec<Locale>,
     locale: Option<Locale>,
-    formatter: Arc<dyn Formatter>,
     error: Option<Error>,
-}
-
-impl Default for I18nBuilder {
-    fn default() -> Self {
-        Self {
-            catalogs: BTreeMap::new(),
-            fallbacks: Vec::new(),
-            preferences: Vec::new(),
-            locale: None,
-            formatter: Arc::new(Plain),
-            error: None,
-        }
-    }
 }
 
 impl I18nBuilder {
@@ -77,18 +62,12 @@ impl I18nBuilder {
         self
     }
 
-    pub fn formatter(mut self, formatter: impl Formatter + 'static) -> Self {
-        self.formatter = Arc::new(formatter);
-        self
-    }
-
     pub fn build(self) -> Result<I18n> {
         let Self {
             catalogs,
             fallbacks,
             mut preferences,
             locale,
-            formatter,
             error,
         } = self;
         if let Some(error) = error {
@@ -108,7 +87,7 @@ impl I18nBuilder {
             .into_iter()
             .map(|(locale, sources)| (locale.clone(), Shelf::new(locale, sources)))
             .collect();
-        let (i18n, mut errors) = I18n::shelved(shelves, fallbacks, locale, formatter);
+        let (i18n, mut errors) = I18n::shelved(shelves, fallbacks, locale);
         match errors.is_empty() {
             true => Ok(i18n),
             false => Err(errors.swap_remove(0)),

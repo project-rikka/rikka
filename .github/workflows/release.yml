@@ -55,7 +55,7 @@ jobs:
           retention-days: 3
 
   assets:
-    name: Windows ZIPs and Rikka Client
+    name: Windows ZIPs
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -70,7 +70,6 @@ jobs:
           path: |
             ${{ runner.temp }}/release/shipment.json
             ${{ runner.temp }}/release/windows
-            ${{ runner.temp }}/release/client
           retention-days: 3
 
   verify:

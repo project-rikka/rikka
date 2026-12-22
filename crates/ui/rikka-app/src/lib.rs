@@ -1,7 +1,6 @@
 mod app;
 mod carried;
 mod device;
-pub mod embedded;
 mod error;
 mod instance;
 mod launch;

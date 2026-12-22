@@ -134,6 +134,7 @@ start() {
 collect() {
     local pid status=0 elapsed
     wait -n -p pid || status=$?
+    kill -KILL -- "-$pid" 2>/dev/null || true
     elapsed=$(($(microseconds) - started[pid]))
     cat "${logs[$pid]}"
     if [ "$status" -eq 124 ]; then

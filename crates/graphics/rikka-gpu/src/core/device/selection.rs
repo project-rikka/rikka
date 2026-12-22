@@ -25,7 +25,7 @@ const PREFERRED_SCORE: u32 = 1000;
 #[cfg(windows)]
 const PRESENTS_SCORE: u32 = 10_000;
 
-pub(crate) fn device_extensions(
+fn device_extensions(
     instance: &VulkanInstance,
     physical: vk::PhysicalDevice,
 ) -> Option<HashSet<CString>> {

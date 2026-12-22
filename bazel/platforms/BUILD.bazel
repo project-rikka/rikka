@@ -18,19 +18,19 @@ constraint_value(
 )
 
 constraint_setting(
-    name = "languages",
-    default_constraint_value = ":with_languages",
+    name = "website",
+    default_constraint_value = ":with_website",
 )
 
 constraint_value(
-    name = "with_languages",
-    constraint_setting = ":languages",
+    name = "with_website",
+    constraint_setting = ":website",
     visibility = ["//visibility:public"],
 )
 
 constraint_value(
-    name = "without_languages",
-    constraint_setting = ":languages",
+    name = "without_website",
+    constraint_setting = ":website",
     visibility = ["//visibility:public"],
 )
 
@@ -107,7 +107,7 @@ platform(
         ":without_cross",
         ":without_gecko",
         ":without_graphics",
-        ":without_languages",
+        ":without_website",
     ],
     exec_properties = {
         "OSFamily": "Linux",
@@ -123,7 +123,7 @@ platform(
     constraint_values = [
         ":without_gecko",
         ":without_graphics",
-        ":without_languages",
+        ":without_website",
     ],
     exec_properties = {
         "OSFamily": "Linux",
@@ -135,7 +135,7 @@ platform(
 )
 
 platform(
-    name = "rbe_languages",
+    name = "rbe_website",
     constraint_values = [
         ":without_cross",
         ":without_gecko",
@@ -143,7 +143,7 @@ platform(
     ],
     exec_properties = {
         "OSFamily": "Linux",
-        "container-image": "docker://" + NIX["languages_image"],
+        "container-image": "docker://" + NIX["website_image"],
         "network": "off",
     },
     parents = [":linux"],
@@ -155,7 +155,7 @@ platform(
     constraint_values = [
         ":without_cross",
         ":without_gecko",
-        ":without_languages",
+        ":without_website",
     ],
     exec_properties = {
         "OSFamily": "Linux",
@@ -171,7 +171,7 @@ platform(
     constraint_values = [
         ":without_cross",
         ":without_graphics",
-        ":without_languages",
+        ":without_website",
     ],
     exec_properties = {
         "EstimatedCPU": "16",

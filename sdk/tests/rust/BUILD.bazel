@@ -1,8 +1,0 @@
-load("//bazel/rust:defs.bzl", "rikka_test")
-
-rikka_test(
-    name = "api",
-    srcs = ["api.rs"],
-    crate_root = "api.rs",
-    deps = ["//sdk/bindings/rust:rikka"],
-)

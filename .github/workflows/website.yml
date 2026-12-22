@@ -5,11 +5,8 @@ on:
     branches: [main]
     paths:
       - website/**
-      - crates/graphics/rikka-theme/themes/**
-      - minecraft/minecraft.lock.json
-      - minecraft/src/main/resources/assets/rikka/lang/en_us.json
+      - crates/graphics/rikka-theme/palettes.json
       - nix/dist/release.json
-      - sdk/examples/**
       - .github/workflows/website.yml
   workflow_dispatch:
 
@@ -21,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site: [home, docs, minecraft, animator]
+        site: [home, docs, animator]
     concurrency:
       group: website-${{ matrix.site }}
       cancel-in-progress: false

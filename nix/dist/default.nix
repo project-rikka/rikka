@@ -88,8 +88,6 @@ in
 {
   inherit packages;
 
-  clientNatives = pkgs.callPackage ./client-natives.nix { };
-
   catalog = builtins.mapAttrs (_: entry: {
     inherit (entry)
       name

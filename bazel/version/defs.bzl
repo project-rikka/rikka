@@ -19,14 +19,3 @@ def release_version(ctx):
     if version and (len(version.split(".")) != 3 or not all([part.isdigit() for part in version.split(".")])):
         fail("--//bazel/version:version={} is not MAJOR.MINOR.PATCH".format(version))
     return version
-
-def _rustc_version_env_impl(ctx):
-    environment = ctx.actions.declare_file(ctx.label.name + ".env")
-    ctx.actions.write(environment, "RIKKA_VERSION={}\n".format(release_version(ctx)))
-    return [DefaultInfo(files = depset([environment]))]
-
-rustc_version_env = rule(
-    implementation = _rustc_version_env_impl,
-    doc = "A `rustc_env_files` entry setting `RIKKA_VERSION` to the release version, empty in development builds.",
-    attrs = VERSION_ATTRS,
-)

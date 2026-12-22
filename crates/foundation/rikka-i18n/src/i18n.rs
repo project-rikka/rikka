@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use rikka_i18n_catalog::{Args, Catalog, Error, Formatter, Formatting, Locale, Message, Plain};
+use rikka_i18n_catalog::{Args, Catalog, Error, Locale, Message};
 
 use crate::builder::I18nBuilder;
 use crate::shelf::Shelf;
@@ -12,7 +12,6 @@ pub struct I18n {
     fallbacks: Arc<[Locale]>,
     locale: Locale,
     chain: Vec<Locale>,
-    formatter: Arc<dyn Formatter>,
 }
 
 impl I18n {
@@ -21,23 +20,21 @@ impl I18n {
     }
 
     pub fn empty() -> Self {
-        Self::shelved(BTreeMap::new(), Vec::new(), Locale::und(), Arc::new(Plain)).0
+        Self::shelved(BTreeMap::new(), Vec::new(), Locale::und()).0
     }
 
     pub(crate) fn shelved(
         catalogs: BTreeMap<Locale, Shelf>,
         fallbacks: Vec<Locale>,
         locale: Locale,
-        formatter: Arc<dyn Formatter>,
     ) -> (Self, Vec<Error>) {
-        Self::from_parts(Arc::new(catalogs), fallbacks.into(), locale, formatter)
+        Self::from_parts(Arc::new(catalogs), fallbacks.into(), locale)
     }
 
     fn from_parts(
         catalogs: Arc<BTreeMap<Locale, Shelf>>,
         fallbacks: Arc<[Locale]>,
         locale: Locale,
-        formatter: Arc<dyn Formatter>,
     ) -> (Self, Vec<Error>) {
         let mut errors = Vec::new();
         let chain = resolve_chain(&catalogs, &fallbacks, &locale, &mut errors);
@@ -46,7 +43,6 @@ impl I18n {
             fallbacks,
             locale,
             chain,
-            formatter,
         };
         (i18n, errors)
     }
@@ -64,19 +60,11 @@ impl I18n {
             Arc::clone(&self.catalogs),
             Arc::clone(&self.fallbacks),
             locale,
-            Arc::clone(&self.formatter),
         );
         for error in errors {
             tracing::warn!(%error, "skipping an unloadable catalog");
         }
         i18n
-    }
-
-    pub fn formatting(&self) -> Formatting<'_> {
-        Formatting {
-            locale: &self.locale,
-            formatter: &*self.formatter,
-        }
     }
 
     pub fn chain(&self) -> &[Locale] {
@@ -119,7 +107,7 @@ impl I18n {
         let (locale, message) = self.lookup(key)?;
         Some(match message.as_literal() {
             Some(literal) => literal.clone(),
-            None => message.format(locale.language(), args, self.formatting()),
+            None => message.format(locale.language(), args),
         })
     }
 

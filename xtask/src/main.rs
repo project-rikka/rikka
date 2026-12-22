@@ -15,13 +15,11 @@ mod ffmpeg_layout;
 mod gecko;
 mod host;
 mod ltc;
-mod minecraft;
 mod mirror;
 mod nix;
 mod public_suffix;
 mod release;
 mod run;
-mod sdk;
 mod settings;
 mod shipped;
 mod themes;
@@ -50,8 +48,8 @@ enum Task {
     #[command(
         about = "release a new version of the tip of main on GitHub Actions: push its packages \
                  to the rikka Cachix cache, commit and tag it on main and publish its Windows \
-                 ZIPs, Rikka Client and the RikkaOS ISO as a GitHub release (needs gh signed in \
-                 with write access to project-rikka/rikka)"
+                 ZIPs and the RikkaOS ISO as a GitHub release (needs gh signed in with write \
+                 access to project-rikka/rikka)"
     )]
     Release {
         #[command(flatten)]
@@ -115,8 +113,6 @@ enum Task {
     FfmpegLayout,
     #[command(about = "refit rikka-ltc's GGX area-light tables")]
     Ltc,
-    #[command(about = "regenerate the SDK's committed language bindings from its IDL")]
-    Sdk,
     #[command(
         about = "regenerate the committed settings catalog from the crates that own each domain"
     )]
@@ -127,22 +123,6 @@ enum Task {
     Themes,
     #[command(about = "refresh the committed public suffix list and its test vectors")]
     PublicSuffix,
-    #[command(
-        about = "pin Minecraft, Fabric Loader, Vineflower and the protocol translators for \
-                 //minecraft, newest stable by default"
-    )]
-    Minecraft {
-        #[arg(
-            long,
-            help = "pin this Minecraft version instead of the latest release"
-        )]
-        version: Option<String>,
-        #[arg(
-            long,
-            help = "pin this Fabric Loader version instead of the latest stable one"
-        )]
-        loader: Option<String>,
-    },
 }
 
 #[derive(Subcommand)]
@@ -174,16 +154,6 @@ enum DistTask {
         )]
         version: String,
         #[arg(long, help = "folder that receives the archives")]
-        out: PathBuf,
-    },
-    #[command(
-        about = "build Rikka Client's jar, its native libraries for Linux and Windows and the \
-                 manifest the launcher reads"
-    )]
-    Client {
-        #[arg(long, help = "the client's version, MAJOR.MINOR.PATCH")]
-        version: String,
-        #[arg(long, help = "folder that receives the files")]
         out: PathBuf,
     },
 }
@@ -283,13 +253,6 @@ fn main() -> Result<()> {
             &bazel::invoked_at(&out)?,
         )
         .map(drop),
-        Task::Dist(DistTask::Client { version, out }) => dist::client(
-            &workspace,
-            Version::parse(&version)?,
-            None,
-            &bazel::invoked_at(&out)?,
-        )
-        .map(drop),
         Task::Release { bump, dry_run } => release::release(&workspace, &bump.bump()?, dry_run),
         Task::ReleaseStage {
             stage,
@@ -331,16 +294,8 @@ fn main() -> Result<()> {
         Task::EmojiData => unicode::emoji(&workspace),
         Task::FfmpegLayout => ffmpeg_layout::run(&workspace),
         Task::Ltc => ltc::run(&workspace),
-        Task::Sdk => sdk::regenerate(&workspace),
         Task::Settings => settings::regenerate(&workspace),
         Task::Themes => themes::regenerate(&workspace),
         Task::PublicSuffix => public_suffix::refresh(&workspace),
-        Task::Minecraft { version, loader } => minecraft::pin(
-            &workspace,
-            minecraft::Request {
-                minecraft: version,
-                loader,
-            },
-        ),
     }
 }

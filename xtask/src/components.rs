@@ -1,6 +1,6 @@
 use crate::shipped::{
-    APPLICATIONS_DIRECTORY, About, Completion, Component, Contents, DataFile, Library, Offer,
-    PORTALS, Program, SymbolicIcon, data_file, icon, named, package,
+    APPLICATIONS_DIRECTORY, About, Completion, Component, Contents, DataFile, Offer, PORTALS,
+    Program, SymbolicIcon, data_file, icon, named,
 };
 
 const MIME_PACKAGES: &str = "share/mime/packages";
@@ -211,23 +211,8 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-remote-viewer", "connected_tv")],
     )
     .on_windows("//apps/general/remote:rikka-remote-viewer_windows_zip"),
-    application(
-        "launcher",
-        Offer::Offered,
-        &[named(
-            "//apps/general/launcher:rikka-launcher",
-            "rikka-launcher",
-        )],
-        &[data_file(
-            "apps/general/launcher/rikka-launcher.desktop",
-            APPLICATIONS_DIRECTORY,
-        )],
-        &[icon("rikka-launcher", "sports_esports")],
-    )
-    .on_windows("//apps/general/launcher:rikka-launcher_windows_zip"),
     REMOTE,
     REPLAY,
-    SDK,
     INSTALLER,
 ];
 
@@ -534,45 +519,6 @@ const REPLAY: Component = Component {
             "system/rikka-replay/rikka-replay.service.in",
             USER_UNITS,
         )],
-        ..Contents::EMPTY
-    },
-    system: Contents::EMPTY,
-};
-
-const SDK: Component = Component {
-    id: "sdk",
-    about: About::Text {
-        name: "Application SDK",
-        summary: "librikka with C and C++ headers and Go, C#, Java, Python and Rust bindings",
-    },
-    offer: Offer::Offered,
-    windows: Some("//sdk:windows_zip"),
-    pam: &[],
-    session: Contents {
-        data: &[
-            data_file("sdk/bindings/c/include/rikka/rikka.h", "include/rikka"),
-            data_file("sdk/bindings/cpp/include/rikka/rikka.hpp", "include/rikka"),
-            data_file("sdk/bindings/c/cmake/RikkaConfig.cmake", "lib/cmake/Rikka"),
-            data_file(
-                "sdk/bindings/c/cmake/RikkaConfigVersion.cmake",
-                "lib/cmake/Rikka",
-            ),
-            data_file("LICENSE", "share/licenses/rikka"),
-            data_file("sdk/LICENSE", "share/licenses/rikka/sdk"),
-            data_file("sdk/native/LICENSE", "share/licenses/rikka/sdk/native"),
-        ],
-        templates: &[data_file("sdk/bindings/c/rikka.pc.in", "lib/pkgconfig")],
-        libraries: &[Library {
-            target: "//sdk/native:versioned",
-            link: "librikka.so",
-        }],
-        packages: &[
-            package("//sdk/bindings/csharp:package", "share/rikka/sdk/csharp"),
-            package("//sdk/bindings/go:package", "share/rikka/sdk/go"),
-            package("//sdk/bindings/java:package", "share/rikka/sdk/java"),
-            package("//sdk/bindings/python:package", "share/rikka/sdk/python"),
-            package("//sdk/bindings/rust:package", "share/rikka/sdk/rust"),
-        ],
         ..Contents::EMPTY
     },
     system: Contents::EMPTY,

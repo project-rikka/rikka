@@ -1,5 +1,0 @@
-exports_files([
-    "client.sh.tpl",
-    "log4j2.xml",
-    "sources.sh.tpl",
-])

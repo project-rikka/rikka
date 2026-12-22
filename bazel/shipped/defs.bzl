@@ -7,5 +7,4 @@ SHIPPED_ENV = {
     "RIKKA_HRTF_PATH": NIX["hrtf"],
     "RIKKA_ICON_FONT_PATH": NIX["icon_fonts"],
     "RIKKA_MESA_PATH": NIX["mesa"],
-    "RIKKA_MINECRAFT_PATH": NIX["minecraft_runtime"],
 }

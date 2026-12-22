@@ -1,11 +1,11 @@
-"""Windows executables, libraries and the portable Windows distribution."""
+"""Windows executables and the portable Windows distribution."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@nix//:paths.bzl", "NIX")
 load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/notices:defs.bzl", "NoticesInfo")
 load("//bazel/platforms:defs.bzl", "CROSS")
-load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_shared_library")
+load("//bazel/rust:defs.bzl", "rikka_binary")
 load("//bazel/version:defs.bzl", "VERSION_ATTRS", "release_version")
 
 _WINDOWS = "@platforms//os:windows"
@@ -14,17 +14,7 @@ _WINDOWS_PLATFORM = Label("//bazel/platforms:windows")
 
 _PRODUCT = "Rikka"
 
-_EXECUTABLE_TYPE = "0x1"
-
-_LIBRARY_TYPE = "0x2"
-
-_LIBRARY_EXTENSION = ".dll"
-
-_IMPORT_LIBRARY_EXTENSION = ".dll.lib"
-
 _DEVELOPMENT_VERSION = "0.0.0"
-
-_LICENSE = "Licensed under the GNU General Public License version 3 or later"
 
 def _version_numbers(version):
     numbers = version.split(".")
@@ -42,21 +32,16 @@ def _windows_resource_impl(ctx):
     version = release_version(ctx) or _DEVELOPMENT_VERSION
     numbers = _version_numbers(version)
     description = "{} {}".format(_PRODUCT, ctx.attr.product)
-    inputs = []
-    manifest_line = ""
-    if not ctx.attr.library:
-        manifest = ctx.actions.declare_file(ctx.attr.file_name + ".manifest")
-        ctx.actions.expand_template(
-            template = ctx.file._manifest,
-            output = manifest,
-            substitutions = {
-                "@DESCRIPTION@": _xml_text(description),
-                "@IDENTITY@": "{}.{}".format(_PRODUCT, ctx.attr.product.replace(" ", "")),
-                "@VERSION@": ".".join(numbers),
-            },
-        )
-        inputs.append(manifest)
-        manifest_line = "1 24 \"{}\"\n".format(manifest.basename)
+    manifest = ctx.actions.declare_file(ctx.attr.file_name + ".manifest")
+    ctx.actions.expand_template(
+        template = ctx.file._manifest,
+        output = manifest,
+        substitutions = {
+            "@DESCRIPTION@": _xml_text(description),
+            "@IDENTITY@": "{}.{}".format(_PRODUCT, ctx.attr.product.replace(" ", "")),
+            "@VERSION@": ".".join(numbers),
+        },
+    )
 
     script = ctx.actions.declare_file(ctx.attr.file_name + ".rc")
     ctx.actions.expand_template(
@@ -65,10 +50,7 @@ def _windows_resource_impl(ctx):
         substitutions = {
             "@DESCRIPTION@": _rc_string(description),
             "@FILE_NAME@": _rc_string(ctx.attr.file_name),
-            "@FILE_TYPE@": _LIBRARY_TYPE if ctx.attr.library else _EXECUTABLE_TYPE,
             "@INTERNAL_NAME@": _rc_string(paths.split_extension(ctx.attr.file_name)[0]),
-            "@LICENSE@": _rc_string(ctx.attr.license),
-            "@MANIFEST@": manifest_line,
             "@VERSION@": version,
             "@VERSION_COMMAS@": ",".join(numbers),
         },
@@ -84,7 +66,7 @@ def _windows_resource_impl(ctx):
             "--input=" + script.path,
             "--output=" + resource.path,
         ],
-        inputs = [script] + inputs,
+        inputs = [script, manifest],
         outputs = [resource],
         env = {"PATH": NIX["path"]},
         mnemonic = "WindowsResource",
@@ -95,11 +77,9 @@ def _windows_resource_impl(ctx):
 windows_resource = rule(
     implementation = _windows_resource_impl,
     exec_compatible_with = CROSS,
-    doc = "A COFF object holding an executable's manifest and version information, or a library's version.",
+    doc = "A COFF object holding an executable's manifest and version information.",
     attrs = VERSION_ATTRS | realising(REALISED.cross) | {
         "file_name": attr.string(mandatory = True, doc = "the built file's name, such as `rikka-paint.exe`"),
-        "library": attr.bool(doc = "the file is a DLL, which carries no application manifest"),
-        "license": attr.string(default = _LICENSE, doc = "the licence statement recorded as LegalCopyright"),
         "product": attr.string(mandatory = True, doc = "the product's name after `Rikka`"),
         "_manifest": attr.label(
             default = Label("//bazel/windows:application.manifest.in"),
@@ -112,13 +92,11 @@ windows_resource = rule(
     },
 )
 
-def _linked_resource(name, file_name, product, library, kwargs, license = _LICENSE):
+def _linked_resource(name, product, kwargs):
     resource = name + "_windows_resource"
     windows_resource(
         name = resource,
-        file_name = file_name,
-        library = library,
-        license = license,
+        file_name = name + ".exe",
         product = product,
         target_compatible_with = [_WINDOWS],
         visibility = ["//visibility:private"],
@@ -144,27 +122,13 @@ def rikka_application(name, product, **kwargs):
         product: the application's name after `Rikka`, such as `Paint`.
         **kwargs: passed to `rikka_binary`.
     """
-    rikka_binary(name = name, **_linked_resource(name, name + ".exe", product, False, kwargs))
+    rikka_binary(name = name, **_linked_resource(name, product, kwargs))
     windows_zip(
         name = name + "_windows_zip",
         out = name + "-windows-x86_64.zip",
         program = ":" + name,
         tags = ["manual"],
     )
-
-def rikka_native_library(name, product, soname, license = _LICENSE, **kwargs):
-    """A C-ABI shared library that programs in other languages load; on Windows it carries its version.
-
-    Args:
-        name: target name; the crate name replaces `-` with `_` unless `crate_name` says otherwise.
-        product: the library's name after `Rikka`, such as `SDK`.
-        soname: the ELF `DT_SONAME` the library is loaded by on Linux.
-        license: the licence statement the DLL records, when it differs from Rikka's.
-        **kwargs: passed to `rikka_shared_library`.
-    """
-    file_name = kwargs.get("crate_name", name.replace("-", "_")) + _LIBRARY_EXTENSION
-    resourced = _linked_resource(name, file_name, product, True, kwargs, license)
-    rikka_shared_library(name = name, soname = soname, **resourced)
 
 WindowsRuntimeInfo = provider(
     doc = "Parts of the Windows runtime that a library loads or embeds.",
@@ -188,7 +152,7 @@ def _windows_runtime_impl(ctx):
     for target, folder in ctx.attr.assets.items():
         for file in target.files.to_list():
             inputs.append(file)
-            files.append("{}={}".format(file.path, _entry(folder, file.basename)))
+            files.append("{}={}/{}".format(file.path, folder, file.basename))
     return [WindowsRuntimeInfo(
         libraries = depset(libraries),
         files = depset(files),
@@ -267,77 +231,31 @@ _to_windows = transition(
     outputs = ["//command_line_option:platforms"],
 )
 
-def _entry(folder, name):
-    return paths.join(folder, name) if folder else name
-
-def _one_file(target, extension):
-    found = [file for file in target.files.to_list() if file.basename.endswith(extension)]
-    if len(found) != 1:
-        fail("{} must build exactly one {} file".format(target.label, extension))
-    return found[0]
-
 def _windows_zip_impl(ctx):
-    if not ctx.attr.program and not ctx.attr.libraries:
-        fail("a Windows ZIP needs a program or libraries")
+    executable = ctx.attr.program[DefaultInfo].files_to_run.executable
+    shipped = ctx.attr.program[_ShippedInfo]
     args = ctx.actions.args()
     args.add("--objdump", NIX["windows"]["objdump"])
     args.add("--output", ctx.outputs.out)
-    inputs = []
-    shipped = []
+    args.add("--program", "{}={}".format(executable.path, executable.basename))
+    inputs = [executable]
 
-    if ctx.attr.program:
-        executable = ctx.attr.program[DefaultInfo].files_to_run.executable
-        inputs.append(executable)
-        args.add("--program", "{}={}".format(executable.path, executable.basename))
-        shipped.append(("", ctx.attr.program[_ShippedInfo]))
-
-    for target, folder in ctx.attr.libraries.items():
-        library = _one_file(target, _LIBRARY_EXTENSION)
-        inputs.append(library)
-        args.add("--file", "{}={}".format(library.path, _entry(folder, library.basename)))
-        shipped.append((folder, target[_ShippedInfo]))
-
-    for target, entry in ctx.attr.import_libraries.items():
-        library = _one_file(target, _IMPORT_LIBRARY_EXTENSION)
-        inputs.append(library)
-        args.add("--file", "{}={}".format(library.path, entry))
-
-    runtime = {}
-    trees = {}
-    for folder, info in shipped:
-        for library in info.libraries.to_list():
-            runtime[_entry(folder, paths.basename(library))] = library
-        for placement in info.files.to_list():
-            source, _, entry = placement.partition("=")
-            runtime[entry] = source
-        for placement in info.trees.to_list():
-            trees[placement] = None
+    runtime = {paths.basename(library): library for library in shipped.libraries.to_list()}
+    for placement in shipped.files.to_list():
+        source, _, entry = placement.partition("=")
+        runtime[entry] = source
     for entry, source in sorted(runtime.items()):
         args.add("--file", "{}={}".format(source, entry))
-    args.add_all(sorted(trees.keys()), before_each = "--tree")
+    args.add_all(sorted(shipped.trees.to_list()), before_each = "--tree")
 
-    for target, entry in ctx.attr.files.items():
-        file = target.files.to_list()
-        if len(file) != 1:
-            fail("{} must be exactly one file".format(target.label))
-        inputs.append(file[0])
-        args.add("--file", "{}={}".format(file[0].path, entry))
     for placement in ctx.attr._notices[NoticesInfo].placements:
         inputs.append(placement.file)
         args.add("--file", "{}={}".format(placement.file.path, placement.entry))
 
-    for target, folder in ctx.attr.packages.items():
-        prefix = target.label.package + "/"
-        for file in target.files.to_list():
-            if not file.short_path.startswith(prefix):
-                fail("{} is outside {}".format(file.short_path, target.label.package))
-            inputs.append(file)
-            args.add("--file", "{}={}".format(file.path, _entry(folder, file.short_path[len(prefix):])))
-
     ctx.actions.run(
         executable = ctx.executable._package,
         arguments = [args],
-        inputs = depset(inputs, transitive = [info.inputs for _, info in shipped]),
+        inputs = depset(inputs, transitive = [shipped.inputs]),
         outputs = [ctx.outputs.out],
         mnemonic = "WindowsZip",
         progress_message = "Packing %{output}",
@@ -350,26 +268,15 @@ windows_zip = rule(
     exec_compatible_with = CROSS,
     doc = """A portable Windows distribution as a deterministic ZIP, built for Windows from any platform.
 
-    The program sits at the archive root and each library in its folder, the DLLs they load beside
-    them, and the licences in `licenses/`; fonts are compiled into the binaries. Packing fails when a
-    binary imports a library that neither Windows nor its folder provides.
+    The program sits at the archive root with the DLLs it loads beside it and the licences in
+    `licenses/`; fonts are compiled into the program. Packing fails when a binary imports a library
+    that neither Windows nor its folder provides.
     """,
     attrs = realising(REALISED.cross) | {
-        "files": attr.label_keyed_string_dict(allow_files = True, doc = "more files and their entries"),
-        "import_libraries": attr.label_keyed_string_dict(
-            doc = "shared libraries whose COFF import library is placed at the entry",
-        ),
-        "libraries": attr.label_keyed_string_dict(
-            aspects = [_shipped],
-            doc = "shared libraries and the folder each is placed in, empty for the root",
-        ),
         "out": attr.output(mandatory = True),
-        "packages": attr.label_keyed_string_dict(
-            allow_files = True,
-            doc = "files placed in a folder under their path within their package",
-        ),
         "program": attr.label(
             aspects = [_shipped],
+            mandatory = True,
             doc = "the executable placed at the archive root",
         ),
         "_notices": attr.label(default = Label("//bazel/notices:rikka"), providers = [NoticesInfo]),

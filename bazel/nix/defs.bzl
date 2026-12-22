@@ -8,10 +8,9 @@ downloaded.
 REALISED = struct(
     core = Label("@nix_core//:realised"),
     cross = Label("@nix_cross//:realised"),
-    languages = Label("@nix_languages//:realised"),
+    website = Label("@nix_website//:realised"),
     graphics = Label("@nix_graphics//:realised"),
     gecko = Label("@nix_gecko//:realised"),
-    minecraft = Label("@nix_minecraft//:realised"),
 )
 
 def realising(*bundles):

@@ -274,13 +274,8 @@ fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>>
     let targets: Vec<&str> = component
         .contents()
         .iter()
-        .flat_map(|contents| {
-            contents
-                .programs
-                .iter()
-                .map(|program| program.target)
-                .chain(contents.libraries.iter().map(|library| library.target))
-        })
+        .flat_map(|contents| contents.programs)
+        .map(|program| program.target)
         .collect();
     tree::shared_reached(workspace, &targets)
 }

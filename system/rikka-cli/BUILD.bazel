@@ -4,8 +4,6 @@ rikka_binary(
     name = "rikka-cli",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
-        "//crates/desktop/rikka-app-manifest",
-        "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-log",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",

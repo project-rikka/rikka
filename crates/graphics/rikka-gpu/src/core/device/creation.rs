@@ -1,5 +1,4 @@
-use std::ffi::{CStr, CString, c_char};
-use std::sync::Arc;
+use std::ffi::{CStr, c_char};
 
 #[cfg(unix)]
 use ash::khr;
@@ -9,42 +8,21 @@ use crate::core::caps::{DeviceProperties, FeatureChain, FeatureRequest};
 #[cfg(unix)]
 use crate::core::dmabuf_support::DmabufSupport;
 use crate::core::fault::FaultReport;
-use crate::core::instance::{Ownership, VulkanInstance};
+use crate::core::instance::VulkanInstance;
 use crate::core::memory::{DeviceMemory, MemoryFeatures};
 use crate::core::pipeline_cache::PipelineCache;
-use crate::core::queue_lock::LockedQueue;
 use crate::core::ray_support::{self, RayTracing};
 use crate::core::video_support::{self, VideoSupport};
 use crate::error::Result;
-use crate::external::HostSubmit;
 
 #[cfg(unix)]
 use super::DmabufDevice;
-use super::queues::{FamilyQueue, QueuePlan};
+use super::queues::QueuePlan;
 use super::request::DeviceRequest;
 use super::selection::{Candidate, global_priority, supports_pageable_memory};
 use super::{Interop, RenderDevice};
 #[cfg(windows)]
 use crate::win32::Win32Device;
-
-pub(super) struct Finish {
-    pub(super) instance: VulkanInstance,
-    pub(super) physical: vk::PhysicalDevice,
-    pub(super) queue_family: u32,
-    pub(super) device: ash::Device,
-    pub(super) graphics: LockedQueue,
-    pub(super) background: Option<FamilyQueue>,
-    pub(super) transfer: Option<FamilyQueue>,
-    pub(super) extensions: Vec<CString>,
-    pub(super) video: Option<VideoSupport>,
-    pub(super) interop: Interop,
-    pub(super) memory: MemoryFeatures,
-    pub(super) wants: FeatureRequest,
-    pub(super) ray_tracing: bool,
-    pub(super) faults: bool,
-    pub(super) ownership: Ownership,
-    pub(super) host: Option<Arc<dyn HostSubmit>>,
-}
 
 impl RenderDevice {
     pub fn new(instance: VulkanInstance, request: DeviceRequest) -> Result<Self> {
@@ -71,52 +49,13 @@ impl RenderDevice {
             .map(|&name| unsafe { CStr::from_ptr(name) }.to_owned())
             .collect();
         let interop = open_interop(&instance, &device, &candidate);
-
-        Self::finish(Finish {
-            instance,
-            physical: candidate.physical,
-            queue_family: candidate.queue_family,
-            device,
-            graphics: queues.graphics,
-            background: queues.background,
-            transfer: queues.transfer,
-            extensions,
-            video,
-            interop,
-            memory: enabled.memory,
-            wants,
-            ray_tracing: enabled.ray_tracing,
-            faults: enabled.faults,
-            ownership: Ownership::Owned,
-            host: None,
-        })
-    }
-
-    pub(super) fn finish(parts: Finish) -> Result<Self> {
-        let Finish {
-            instance,
-            physical,
-            queue_family,
-            device,
-            graphics,
-            background,
-            transfer,
-            extensions,
-            video,
-            interop,
-            memory,
-            wants,
-            ray_tracing,
-            faults,
-            ownership,
-            host,
-        } = parts;
+        let physical = candidate.physical;
 
         let memory = DeviceMemory::new(
             instance.handle(),
             physical,
             &device,
-            memory,
+            enabled.memory,
             wants.three_d || wants.compute,
         )?;
         let physical_properties =
@@ -130,16 +69,18 @@ impl RenderDevice {
             .iter()
             .any(|name| name.as_c_str() == ext::debug_utils::NAME)
             .then(|| ext::debug_utils::Device::new(instance.handle(), &device));
-        let ray_tracing = ray_tracing.then(|| RayTracing::new(&instance, physical, &device));
-        let fault = FaultReport::new(&instance, physical, &device, faults);
+        let ray_tracing = enabled
+            .ray_tracing
+            .then(|| RayTracing::new(&instance, physical, &device));
+        let fault = FaultReport::new(&instance, physical, &device, enabled.faults);
         let built = Self {
             instance,
             physical,
-            queue_family,
+            queue_family: candidate.queue_family,
             device,
-            graphics,
-            background,
-            transfer,
+            graphics: queues.graphics,
+            background: queues.background,
+            transfer: queues.transfer,
             memory,
             pipeline_cache,
             properties,
@@ -153,8 +94,6 @@ impl RenderDevice {
             debug,
             ray_tracing,
             fault,
-            ownership,
-            host,
         };
         built.set_object_name(built.graphics.handle(), "rikka.queue.graphics");
         if let Some(background) = &built.background {

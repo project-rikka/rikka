@@ -5,8 +5,4 @@ rikka_library(
     visibility = [
         "//visibility:public",
     ],
-    deps = select({
-        "@platforms//os:linux": ["@crates//:libc"],
-        "@platforms//os:windows": ["@crates//:windows"],
-    }),
 )

@@ -235,39 +235,6 @@
         "hash": "sha256-3DDMSiRHv1WPFmGj7qDAejDbHzznvHfOecqYEpa6PRI="
       }
     },
-    "launcher": {
-      "name": "Rikka Launcher",
-      "summary": "Play Minecraft with mods from Modrinth",
-      "offer": "offered",
-      "version": "0.5.7",
-      "revision": "3e77def9571221953daf8a12b1e80223bc76158c",
-      "pam": [],
-      "portal": false,
-      "templates": [],
-      "links": {
-        "lib/rikka-mesa": {
-          "flake": "mesa"
-        },
-        "lib/rikka-minecraft": {
-          "flake": "minecraft"
-        },
-        "lib/rikka/grammars": {
-          "asset": {
-            "id": "grammars",
-            "name": "rikka-grammars-portable",
-            "hash": "sha256-buO+nocfQecvCnNI414lrnCPnbYs6B+RTL2AhjdUwnU="
-          }
-        },
-        "share/rikka/fonts": {
-          "flake": "icon-fonts"
-        }
-      },
-      "source": {
-        "name": "rikka-launcher-0.5.7-portable",
-        "hash": "sha256-dKIncjtAW7gxRLKpY6pvt2cvlm+gb2K7wav5nX6/00Y="
-      },
-      "windows": "rikka-launcher-0.5.7-windows-x86_64.zip"
-    },
     "music": {
       "name": "Music",
       "summary": "Play your music library and streaming services in high resolution",
@@ -494,38 +461,6 @@
         "name": "rikka-replay-0.5.7-portable",
         "hash": "sha256-KAxXYyO276Q8IsRMQ9iRVRfWJirSXLxUdx2AnX0GLT4="
       }
-    },
-    "sdk": {
-      "name": "Application SDK",
-      "summary": "librikka with C and C++ headers and Go, C#, Java, Python and Rust bindings",
-      "offer": "offered",
-      "version": "0.5.7",
-      "revision": "3e77def9571221953daf8a12b1e80223bc76158c",
-      "pam": [],
-      "portal": false,
-      "templates": [
-        "lib/pkgconfig/rikka.pc"
-      ],
-      "links": {
-        "lib/rikka-mesa": {
-          "flake": "mesa"
-        },
-        "lib/rikka/grammars": {
-          "asset": {
-            "id": "grammars",
-            "name": "rikka-grammars-portable",
-            "hash": "sha256-buO+nocfQecvCnNI414lrnCPnbYs6B+RTL2AhjdUwnU="
-          }
-        },
-        "share/rikka/fonts": {
-          "flake": "icon-fonts"
-        }
-      },
-      "source": {
-        "name": "rikka-sdk-0.5.7-portable",
-        "hash": "sha256-PgWi01gDqty61oKOOT6j/QaJryGibu8L3ZSH1ZCbCBE="
-      },
-      "windows": "rikka-sdk-0.5.7-windows-x86_64.zip"
     },
     "settings": {
       "name": "Settings",

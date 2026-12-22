@@ -3,8 +3,8 @@ use std::rc::Rc;
 use rikka_theme::Theme;
 use rikka_types::{Point, PointerButton};
 use rikka_ui::{
-    Action, Behavior, DRAG_SLOP, DragEnd, DragStart, Element, Event, EventCtx, IntoHandler, Layout,
-    Style, Styled, View, Widget,
+    Action, Behavior, DRAG_SLOP, DragStart, Element, Event, EventCtx, IntoHandler, Layout, Style,
+    Styled, View, Widget,
 };
 
 use crate::controls::grab::{Grab, GrabStep};
@@ -17,7 +17,6 @@ pub struct DragSource {
     lift: Lift,
     press: Action,
     lifted: Action,
-    ended: Action<(DragEnd,)>,
     enabled: bool,
     style: Style,
 }
@@ -31,7 +30,6 @@ pub fn drag_source(
         lift: Rc::new(lift),
         press: Action::default(),
         lifted: Action::default(),
-        ended: Action::default(),
         enabled: true,
         style: Style::default(),
     }
@@ -45,11 +43,6 @@ impl DragSource {
 
     pub fn on_lift<Marker>(mut self, lifted: impl IntoHandler<(), (), Marker>) -> Self {
         self.lifted = Action::new(lifted);
-        self
-    }
-
-    pub fn on_end<Marker>(mut self, ended: impl IntoHandler<(DragEnd,), (), Marker>) -> Self {
-        self.ended = Action::new(ended);
         self
     }
 
@@ -96,16 +89,15 @@ impl Widget for DragSource {
             }
             return;
         }
-        match *event {
-            Event::PointerPressed {
-                button: PointerButton::Primary,
-                position,
-                ..
-            } if self.enabled && ctx.bounds().contains(position) => {
-                state.grab.begin(position, ctx);
-            }
-            Event::DragEnded(end) => ctx.act(&self.ended, (end,)),
-            _ => {}
+        if let Event::PointerPressed {
+            button: PointerButton::Primary,
+            position,
+            ..
+        } = *event
+            && self.enabled
+            && ctx.bounds().contains(position)
+        {
+            state.grab.begin(position, ctx);
         }
     }
 
@@ -117,7 +109,6 @@ impl Widget for DragSource {
         Rc::ptr_eq(&self.lift, &other.lift)
             && self.press == other.press
             && self.lifted == other.lifted
-            && self.ended == other.ended
             && self.enabled == other.enabled
             && self.style == other.style
     }

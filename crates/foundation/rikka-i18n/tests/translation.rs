@@ -1,6 +1,6 @@
 use rikka_i18n::{
-    Error, I18n, args, choose_language, current_locale, follow_desktop_language, generation,
-    install, set_language, set_locale, tr,
+    Error, I18n, args, current_locale, follow_desktop_language, generation, install, set_language,
+    set_locale, tr,
 };
 
 fn japanese() -> I18n {
@@ -118,22 +118,7 @@ fn install_switches_and_bumps_generation() {
 
     assert!(follow_desktop_language("en"));
     assert_eq!(&*tr("greeting"), "Hello");
-    assert_eq!(choose_language(Some("ja-JP")).to_string(), "ja");
-    assert!(!follow_desktop_language("zh-Hans"));
-    assert_eq!(&*tr("greeting"), "こんにちは");
-    I18n::builder()
-        .source("en.toml", "greeting = \"Hello\"")
-        .source("ja.toml", "greeting = \"こんにちは\"")
-        .source("zh-Hans.toml", "greeting = \"你好\"")
-        .locale("en")
-        .install()
-        .expect("valid catalogs");
-    assert_eq!(
-        &*tr("greeting"),
-        "こんにちは",
-        "a chosen language outlives reinstalls"
-    );
-    assert_eq!(choose_language(None).to_string(), "zh-Hans");
+    assert!(!follow_desktop_language("en"));
 
     install(I18n::empty());
     assert_eq!(&*tr("greeting"), "greeting");

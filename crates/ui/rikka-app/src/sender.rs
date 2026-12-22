@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rikka_ui::{RuntimeMessage, State, Update, WindowRef};
 
-use crate::embedded::{Mail, Post, SurfaceId};
 use crate::error::SendError;
 use crate::tasks::{LoopEvent, LoopProxy, TaskMessage, WindowId};
 
@@ -32,41 +31,25 @@ impl Drop for WindowAlive {
 }
 
 #[derive(Clone)]
-pub(crate) enum Route {
-    Window { proxy: LoopProxy, window: WindowId },
-    Embedded { post: Post, surface: SurfaceId },
+pub(crate) struct Route {
+    pub(crate) proxy: LoopProxy,
+    pub(crate) window: WindowId,
 }
 
 impl Route {
-    fn window(&self) -> WindowRef {
-        match self {
-            Route::Window { window, .. } => WindowRef::new(u64::from(*window)),
-            Route::Embedded { surface, .. } => WindowRef::new(surface.get()),
-        }
+    fn deliver(&self, inbound: RuntimeMessage) -> bool {
+        self.proxy
+            .send_event(LoopEvent::Message(TaskMessage {
+                window: self.window,
+                inbound,
+            }))
+            .is_ok()
     }
 
     fn present(&self) -> bool {
-        match self {
-            Route::Window { proxy, window } => {
-                proxy.send_event(LoopEvent::Present(*window)).is_ok()
-            }
-            Route::Embedded { .. } => true,
-        }
-    }
-
-    fn deliver(&self, inbound: RuntimeMessage) -> bool {
-        match self {
-            Route::Window { proxy, window } => proxy
-                .send_event(LoopEvent::Message(TaskMessage {
-                    window: *window,
-                    inbound,
-                }))
-                .is_ok(),
-            Route::Embedded { post, surface } => post.send(Mail::Message {
-                surface: *surface,
-                inbound,
-            }),
-        }
+        self.proxy
+            .send_event(LoopEvent::Present(self.window))
+            .is_ok()
     }
 }
 
@@ -87,7 +70,7 @@ impl<S: State> Sender<S> {
 
     #[must_use]
     pub fn window(&self) -> WindowRef {
-        self.route.window()
+        WindowRef::new(u64::from(self.route.window))
     }
 
     #[must_use]

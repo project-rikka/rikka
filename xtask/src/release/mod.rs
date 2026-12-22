@@ -25,8 +25,6 @@ use crate::{host, nix};
 
 const PRODUCT: &str = "Rikka";
 
-const LAUNCHER: &str = "launcher";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Stage {
     Packages,
@@ -44,7 +42,6 @@ struct Work {
     bundle: PathBuf,
     shipment: PathBuf,
     windows: PathBuf,
-    client: PathBuf,
     live: PathBuf,
     root: PathBuf,
 }
@@ -59,7 +56,6 @@ impl Work {
             bundle: root.join("release.bundle"),
             shipment: root.join("shipment.json"),
             windows: root.join("windows"),
-            client: root.join("client"),
             live: root.join("live"),
             root: root.to_owned(),
         }
@@ -142,16 +138,8 @@ fn assets(workspace: &Path, bump: &Bump, work: &Work) -> Result<()> {
     git.require_tip()?;
     let version = next_version(&git, bump)?;
     host::reset_dir(&work.windows)?;
-    host::reset_dir(&work.client)?;
-    let windows = dist::windows(workspace, version, &work.windows)?;
-    let launcher = windows
-        .get(LAUNCHER)
-        .with_context(|| format!("no Windows ZIP of the {LAUNCHER} was built"))?;
-    let client = dist::client(workspace, version, Some(launcher), &work.client)?;
-    let files = windows
-        .values()
-        .cloned()
-        .chain(client)
+    let files = dist::windows(workspace, version, &work.windows)?
+        .iter()
         .map(|file| {
             file.strip_prefix(&work.root)
                 .map(Path::to_owned)

@@ -59,9 +59,7 @@ let
 
   tools = toolEnv "rikka-bazel-tools" coreTools;
 
-  languageTools = toolEnv "rikka-bazel-language-tools" (
-    coreTools ++ env.bindingTools ++ env.websiteTools
-  );
+  websiteTools = toolEnv "rikka-bazel-website-tools" (coreTools ++ env.websiteTools);
 
   geckoTools = buildEnv {
     name = "rikka-bazel-gecko-tools";
@@ -166,24 +164,13 @@ let
 
   cross = writeText "rikka-bazel-cross.json" (builtins.toJSON crossDescription);
 
-  languagesDescription = {
-    language_path = "${languageTools}/bin";
-    go = "${env.bindings.go}/share/go";
-    java_home = "${env.bindings.jdk}/lib/openjdk";
-    python = "${env.bindings.python}/bin/python3";
-    dotnet = "${env.bindings.dotnet}/share/dotnet";
+  websiteDescription = {
+    website_path = "${websiteTools}/bin";
     node = "${env.website.node}/bin/node";
     website_modules = "${env.website.modules}/node_modules";
   };
 
-  languages = writeText "rikka-bazel-languages.json" (builtins.toJSON languagesDescription);
-
-  minecraftDescription = {
-    minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
-    minecraft_runtime = env.shipped.minecraft;
-  };
-
-  minecraft = writeText "rikka-bazel-minecraft.json" (builtins.toJSON minecraftDescription);
+  website = writeText "rikka-bazel-website.json" (builtins.toJSON websiteDescription);
 
   gecko = geckoPkgs.callPackage ./gecko-toolchain.nix { };
 
@@ -234,11 +221,11 @@ let
     ];
   };
 
-  languagesImage = rbeImage {
-    paths = languageTools;
+  websiteImage = rbeImage {
+    paths = websiteTools;
     environment = [
       "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-      "RIKKA_BAZEL_LANGUAGES=${languages}"
+      "RIKKA_BAZEL_WEBSITE=${website}"
     ];
   };
 
@@ -267,7 +254,7 @@ in
     toolchain
     image
     crossImage
-    languagesImage
+    websiteImage
     graphicsImage
     geckoImage
     ;
@@ -275,8 +262,7 @@ in
   description =
     core
     // crossDescription
-    // languagesDescription
-    // minecraftDescription
+    // websiteDescription
     // graphicsDescription
     // {
       inherit (env.shipped) hrtf;
@@ -287,7 +273,7 @@ in
       gecko_runtime_environment = geckoRuntime.description.environment;
       image = reference image;
       cross_image = reference crossImage;
-      languages_image = reference languagesImage;
+      website_image = reference websiteImage;
       graphics_image = reference graphicsImage;
       gecko_image = reference geckoImage;
     };
@@ -302,8 +288,7 @@ in
     core = toolchain;
     inherit
       cross
-      languages
-      minecraft
+      website
       graphics
       gecko
       ;

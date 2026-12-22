@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -9,13 +8,9 @@ use crate::dist::build::FILE_PREFIX;
 use crate::host;
 use crate::release::Version;
 
-pub(crate) const SYSTEM: &str = "windows-x86_64";
+const SYSTEM: &str = "windows-x86_64";
 
-pub(crate) fn windows(
-    workspace: &Path,
-    version: Version,
-    out: &Path,
-) -> Result<BTreeMap<&'static str, PathBuf>> {
+pub(crate) fn windows(workspace: &Path, version: Version, out: &Path) -> Result<Vec<PathBuf>> {
     let shipped: Vec<(&str, &str)> = COMPONENTS
         .iter()
         .filter_map(|component| component.windows.map(|zip| (component.id, zip)))
@@ -26,7 +21,7 @@ pub(crate) fn windows(
         &[bazel::version_setting(version)],
         shipped.iter().map(|&(_, zip)| zip),
     )?;
-    let mut archives = BTreeMap::new();
+    let mut archives = Vec::new();
     for (id, zip) in shipped {
         let archive = out.join(archive_name(id, version));
         host::copy(built.only(zip)?, &archive)?;
@@ -34,7 +29,7 @@ pub(crate) fn windows(
             "packed {id} {version} for Windows into {}",
             archive.display()
         );
-        archives.insert(id, archive);
+        archives.push(archive);
     }
     Ok(archives)
 }

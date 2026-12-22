@@ -115,7 +115,7 @@ impl Runner {
 
     fn settle_lifetime(&mut self) {
         let windowless = self.hosting.is_empty() && self.pending.is_empty();
-        self.lifetime.settle(windowless, Instant::now());
+        self.lifetime.settle(windowless);
     }
 
     pub(crate) fn exiting(&self) -> bool {
@@ -324,7 +324,6 @@ impl Runner {
             .chain(woken)
             .chain(carried)
             .chain(scrolling)
-            .chain(self.lifetime.deadline())
             .min()
     }
 
@@ -453,7 +452,6 @@ impl Runner {
             }
             Some(Policy::Activate(handler)) => {
                 handler(open);
-                self.lifetime.activated();
                 let windows = window::take_requested_windows();
                 self.open_requested(windows);
             }

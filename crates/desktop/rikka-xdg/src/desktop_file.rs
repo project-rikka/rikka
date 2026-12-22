@@ -5,49 +5,12 @@ const RESERVED: &[char] = &[
     '`',
 ];
 
-const URIS_FIELD_CODE: &str = " %U";
-
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct DesktopFile {
     name: String,
     exec: String,
-    fields: Vec<(String, String)>,
-    actions: Vec<DesktopAction>,
-}
-
-#[derive(Clone, Debug)]
-#[must_use]
-pub struct DesktopAction {
-    id: String,
-    name: String,
-    exec: String,
-    fields: Vec<(String, String)>,
-}
-
-impl DesktopAction {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, argv: &[impl AsRef<str>]) -> Self {
-        DesktopAction {
-            id: id.into(),
-            name: name.into(),
-            exec: exec_line(argv),
-            fields: Vec::new(),
-        }
-    }
-
-    pub fn name_in(mut self, locale: &str, name: impl AsRef<str>) -> Self {
-        set(
-            &mut self.fields,
-            format!("Name[{locale}]"),
-            escape(name.as_ref()),
-        );
-        self
-    }
-
-    pub fn icon(mut self, icon: impl AsRef<str>) -> Self {
-        set(&mut self.fields, "Icon".to_owned(), escape(icon.as_ref()));
-        self
-    }
+    fields: Vec<(&'static str, String)>,
 }
 
 impl DesktopFile {
@@ -56,35 +19,19 @@ impl DesktopFile {
             name: name.into(),
             exec: exec_line(argv),
             fields: Vec::new(),
-            actions: Vec::new(),
         }
-    }
-
-    pub fn opens_uris(mut self) -> DesktopFile {
-        if !self.exec.ends_with(URIS_FIELD_CODE) {
-            self.exec.push_str(URIS_FIELD_CODE);
-        }
-        self
-    }
-
-    pub fn name_in(self, locale: &str, name: impl AsRef<str>) -> DesktopFile {
-        self.string(format!("Name[{locale}]"), name.as_ref())
     }
 
     pub fn comment(self, comment: impl AsRef<str>) -> DesktopFile {
-        self.string("Comment".to_owned(), comment.as_ref())
-    }
-
-    pub fn comment_in(self, locale: &str, comment: impl AsRef<str>) -> DesktopFile {
-        self.string(format!("Comment[{locale}]"), comment.as_ref())
+        self.string("Comment", comment.as_ref())
     }
 
     pub fn icon(self, icon: impl AsRef<str>) -> DesktopFile {
-        self.string("Icon".to_owned(), icon.as_ref())
+        self.string("Icon", icon.as_ref())
     }
 
     pub fn startup_wm_class(self, class: impl AsRef<str>) -> DesktopFile {
-        self.string("StartupWMClass".to_owned(), class.as_ref())
+        self.string("StartupWMClass", class.as_ref())
     }
 
     pub fn categories(self, categories: &[impl AsRef<str>]) -> DesktopFile {
@@ -95,39 +42,22 @@ impl DesktopFile {
         self.list("Keywords", keywords)
     }
 
-    pub fn mime_types(self, types: &[impl AsRef<str>]) -> DesktopFile {
-        self.list("MimeType", types)
-    }
-
     pub fn startup_notify(self, notify: bool) -> DesktopFile {
-        self.raw("StartupNotify".to_owned(), boolean(notify).to_owned())
+        self.raw("StartupNotify", notify.to_string())
     }
 
-    pub fn dbus_activatable(self, activatable: bool) -> DesktopFile {
-        self.raw(
-            "DBusActivatable".to_owned(),
-            boolean(activatable).to_owned(),
-        )
-    }
-
-    pub fn action(mut self, action: DesktopAction) -> DesktopFile {
-        self.actions.retain(|known| known.id != action.id);
-        self.actions.push(action);
-        self
-    }
-
-    fn string(self, key: String, value: &str) -> DesktopFile {
-        let escaped = escape(value);
-        self.raw(key, escaped)
+    fn string(self, key: &'static str, value: &str) -> DesktopFile {
+        self.raw(key, escape(value))
     }
 
     fn list(self, key: &'static str, items: &[impl AsRef<str>]) -> DesktopFile {
         let value = list_value(items.iter().map(AsRef::as_ref));
-        self.raw(key.to_owned(), value)
+        self.raw(key, value)
     }
 
-    fn raw(mut self, key: String, value: String) -> DesktopFile {
-        set(&mut self.fields, key, value);
+    fn raw(mut self, key: &'static str, value: String) -> DesktopFile {
+        self.fields.retain(|(known, _)| *known != key);
+        self.fields.push((key, value));
         self
     }
 }
@@ -142,30 +72,8 @@ impl fmt::Display for DesktopFile {
         for (key, value) in &self.fields {
             writeln!(formatter, "{key}={value}")?;
         }
-        if !self.actions.is_empty() {
-            let ids = list_value(self.actions.iter().map(|action| action.id.as_str()));
-            writeln!(formatter, "Actions={ids}")?;
-        }
-        for action in &self.actions {
-            writeln!(formatter)?;
-            writeln!(formatter, "[Desktop Action {}]", action.id)?;
-            writeln!(formatter, "Name={}", escape(&action.name))?;
-            writeln!(formatter, "Exec={}", escape(&action.exec))?;
-            for (key, value) in &action.fields {
-                writeln!(formatter, "{key}={value}")?;
-            }
-        }
         Ok(())
     }
-}
-
-fn set(fields: &mut Vec<(String, String)>, key: String, value: String) {
-    fields.retain(|(known, _)| *known != key);
-    fields.push((key, value));
-}
-
-fn boolean(value: bool) -> &'static str {
-    if value { "true" } else { "false" }
 }
 
 fn list_value<'a>(items: impl Iterator<Item = &'a str>) -> String {

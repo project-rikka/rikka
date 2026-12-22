@@ -22,7 +22,6 @@ pub struct App {
     i18n: Option<I18nBuilder>,
     instance: Option<Instance>,
     residency: Residency,
-    awaiting: bool,
     #[cfg(unix)]
     arriving: Option<String>,
     windows: Vec<Opening>,
@@ -38,7 +37,6 @@ impl App {
             i18n: None,
             instance: None,
             residency: Residency::default(),
-            awaiting: false,
             #[cfg(unix)]
             arriving: backend::token::arriving_token(),
             windows: Vec::new(),
@@ -98,11 +96,6 @@ impl App {
         self
     }
 
-    pub fn awaiting_activation(mut self) -> Self {
-        self.awaiting = true;
-        self
-    }
-
     pub fn windows<W: IntoWindows>(self, make: impl Fn(LaunchRequest) -> W + 'static) -> Self {
         let first = make(LaunchRequest::from_arguments(std::env::args_os()));
         self.instance(Instance::windows(make)).window(first)
@@ -126,7 +119,6 @@ impl App {
         if policy.is_some() {
             match rikka_instance::claim(&name, inbox.sink()) {
                 Startup::Primary(service) => primary_service = Some(service),
-                Startup::Running(_) if self.awaiting => return Ok(()),
                 Startup::Running(peer) => {
                     #[cfg(unix)]
                     let request = forwarded_request(&name, arriving.clone());
@@ -140,7 +132,7 @@ impl App {
             }
         }
         let initial = match &policy {
-            Some(Policy::Activate(_)) if !self.awaiting => {
+            Some(Policy::Activate(_)) => {
                 let request = LaunchRequest::from_arguments(std::env::args_os());
                 #[cfg(unix)]
                 let request = match arriving.take() {
@@ -151,7 +143,7 @@ impl App {
             }
             _ => None,
         };
-        let lifetime = Lifetime::new(self.residency, self.awaiting);
+        let lifetime = Lifetime::new(self.residency);
         let renderer = RendererStart::begin(self.device, &name);
 
         #[cfg(unix)]

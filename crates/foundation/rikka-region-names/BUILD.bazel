@@ -1,0 +1,20 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-region-names",
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "@crates//:icu_experimental",
+        "@crates//:icu_locale_core",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-region-names",
+    ],
+)
