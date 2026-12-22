@@ -15,6 +15,7 @@ use crate::viewer::Viewer;
 rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
+    rikka_log::keep_beside_program();
     App::new("rikka-remote-viewer")
         .i18n(rikka_i18n::embedded!())
         .decodes_video()

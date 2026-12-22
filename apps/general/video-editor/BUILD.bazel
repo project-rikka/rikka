@@ -49,6 +49,7 @@ rikka_application(
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-keyframe",
+        "//crates/foundation/rikka-log",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",

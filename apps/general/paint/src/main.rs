@@ -43,6 +43,7 @@ const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
+    rikka_log::keep_beside_program();
     if rikka_assist::relaying() {
         return assistant::serve_relay();
     }

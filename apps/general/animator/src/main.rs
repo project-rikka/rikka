@@ -26,6 +26,7 @@ const SPIRV_VALIDATION: (&str, &str) = ("SLANG_RUN_SPIRV_VALIDATION", "1");
 rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
+    rikka_log::keep_beside_program();
     if rikka_assist::relaying() {
         return assistant::serve_relay();
     }

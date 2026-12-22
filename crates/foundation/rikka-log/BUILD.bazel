@@ -9,6 +9,10 @@ rikka_library(
         "@crates//:tracing-subscriber",
     ] + select({
         "@platforms//os:linux": [],
-        "@platforms//os:windows": ["//crates/foundation/rikka-dirs"],
+        "@platforms//os:windows": [
+            "//crates/foundation/rikka-dirs",
+            "@crates//:tracing",
+            "@crates//:windows",
+        ],
     }),
 )

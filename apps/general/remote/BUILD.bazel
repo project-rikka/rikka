@@ -10,6 +10,7 @@ rikka_application(
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-input",
+        "//crates/foundation/rikka-log",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",
         "//crates/graphics/rikka-gpu",

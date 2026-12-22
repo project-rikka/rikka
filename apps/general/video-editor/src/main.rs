@@ -34,6 +34,7 @@ use rikka_app::prelude::*;
 rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
+    rikka_log::keep_beside_program();
     if rikka_assist::relaying() {
         return assistant::serve_relay();
     }
