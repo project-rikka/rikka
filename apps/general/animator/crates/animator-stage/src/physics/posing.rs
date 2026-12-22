@@ -42,11 +42,15 @@ impl Posing<'_> {
 impl LivePose for Posing<'_> {
     fn pose(&mut self, tick: Tick) -> LiveInputs<'_> {
         self.advance(tick);
-        let grabs: Vec<_> =
-            holding::active_grabs(tick.time, &performers(self.actors, self.assets, true))
-                .into_iter()
-                .map(|active| (self.actors[active.owner].id.slot(), active.grab))
-                .collect();
+        let handling: Vec<_> = self
+            .actors
+            .iter()
+            .map(|actor| actor.id.slot())
+            .zip(holding::handling(
+                tick.time,
+                &performers(self.actors, self.assets, true),
+            ))
+            .collect();
         LiveInputs::new()
             .wind(self.wind)
             .figures(
@@ -54,7 +58,7 @@ impl LivePose for Posing<'_> {
                     .iter()
                     .map(|actor| (actor.id.slot(), &actor.instance)),
             )
-            .grabs(grabs)
+            .handling(handling)
     }
 }
 

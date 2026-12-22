@@ -1,4 +1,3 @@
-use rikka_sync::Mutex;
 use std::collections::VecDeque;
 
 use glam::Vec3;
@@ -22,22 +21,29 @@ pub struct Particle {
 struct PendingStats {
     step: u64,
     stats: Download,
+    pairs: Download,
     figures: usize,
 }
 
 impl PendingStats {
-    fn movement(self) -> Result<Movement> {
+    fn resolve(self) -> Result<StepStats> {
+        let pairs: Vec<u32> = words(self.pairs, 4, Error::ShortReadback)?;
         let words: Vec<u32> = words(
             self.stats,
             self.figures as u64 * STATS_WORDS * 4,
             Error::ShortReadback,
         )?;
-        Ok(words
+        let movement = words
             .into_iter()
             .map(|speed| Movement {
                 speed: f32::from_bits(speed),
             })
-            .fold(Movement::default(), Movement::max))
+            .fold(Movement::default(), Movement::max);
+        Ok(StepStats {
+            step: self.step,
+            movement,
+            pairs: pairs[0],
+        })
     }
 }
 
@@ -58,118 +64,56 @@ impl Movement {
 pub(crate) struct StepStats {
     step: u64,
     movement: Movement,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum WaitMode {
-    Block,
-    Ready,
-}
-
-#[derive(Default)]
-struct StatsQueue {
-    frames: VecDeque<PendingStats>,
-    measured: VecDeque<StepStats>,
-    reported: Movement,
-    horizon: Option<u64>,
-    failed: Option<Error>,
-}
-
-impl StatsQueue {
-    fn settle_through(&mut self, step: u64, waiting: WaitMode) -> Result<()> {
-        while let Some(frame) = self.frames.front() {
-            if frame.step > step || (waiting == WaitMode::Ready && !frame.stats.is_ready()) {
-                break;
-            }
-            let Some(frame) = self.frames.pop_front() else {
-                break;
-            };
-            let step = frame.step;
-            let movement = frame.movement()?;
-            self.reported = movement;
-            self.measured.push_back(StepStats { step, movement });
-        }
-        Ok(())
-    }
-
-    fn settle(&mut self) -> Result<()> {
-        self.settle_through(u64::MAX, WaitMode::Block)
-    }
-
-    fn take_failure(&mut self) -> Result<()> {
-        match self.failed.take() {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
-    }
-
-    fn observe(&mut self, step: u64, waiting: WaitMode) -> Result<Option<u64>> {
-        self.take_failure()?;
-        let Some(observed) = step.checked_sub(LAG) else {
-            return Ok(None);
-        };
-        self.horizon = Some(observed);
-        self.settle_through(observed, waiting)?;
-        while self
-            .measured
-            .front()
-            .is_some_and(|measured| measured.step < observed)
-        {
-            self.measured.pop_front();
-        }
-        Ok(Some(observed))
-    }
-
-    fn reported(&mut self) -> Movement {
-        if let Some(horizon) = self.horizon
-            && let Err(error) = self.settle_through(horizon, WaitMode::Block)
-        {
-            self.failed.get_or_insert(error);
-        }
-        self.reported
-    }
+    pairs: u32,
 }
 
 #[derive(Default)]
 pub(crate) struct StatsReadback {
-    queue: Mutex<StatsQueue>,
+    frames: VecDeque<PendingStats>,
+    measured: VecDeque<StepStats>,
+    reported: Movement,
+    most_pairs: u32,
 }
 
 impl StatsReadback {
-    fn queue(&mut self) -> &mut StatsQueue {
-        self.queue.get_mut()
+    fn settle_through(&mut self, step: u64) -> Result<()> {
+        while let Some(frame) = self.frames.pop_front_if(|frame| frame.step <= step) {
+            self.measured.push_back(frame.resolve()?);
+        }
+        Ok(())
     }
 
-    pub(crate) fn push(&mut self, step: u64, stats: Download, figures: usize) {
-        self.queue().frames.push_back(PendingStats {
+    pub(crate) fn push(&mut self, step: u64, stats: Download, pairs: Download, figures: usize) {
+        self.frames.push_back(PendingStats {
             step,
             stats,
+            pairs,
             figures,
         });
     }
 
     pub(crate) fn lagged(&mut self, step: u64) -> Result<Movement> {
-        let queue = self.queue();
-        let Some(observed) = queue.observe(step, WaitMode::Block)? else {
+        let Some(observed) = step.checked_sub(LAG) else {
             return Ok(Movement::default());
         };
-        Ok(queue
-            .measured
-            .front()
-            .filter(|measured| measured.step == observed)
-            .map_or(Movement::default(), |measured| measured.movement))
+        self.settle_through(observed)?;
+        self.measured.retain(|measured| measured.step >= observed);
+        let Some(measured) = self.measured.front().filter(|front| front.step == observed) else {
+            return Ok(Movement::default());
+        };
+        self.reported = measured.movement;
+        self.most_pairs = self.most_pairs.max(measured.pairs);
+        Ok(measured.movement)
     }
 
-    pub(crate) fn drain(&mut self, step: u64) -> Result<()> {
-        self.queue().observe(step, WaitMode::Ready).map(drop)
+    pub(crate) fn most_pairs(&self) -> u32 {
+        self.most_pairs
     }
 
     pub(crate) fn history(&mut self, steps: u64) -> Result<Vec<StepStats>> {
-        let queue = self.queue();
-        queue.take_failure()?;
-        queue.settle()?;
+        self.settle_through(u64::MAX)?;
         let since = steps.saturating_sub(LAG);
-        Ok(queue
+        Ok(self
             .measured
             .iter()
             .copied()
@@ -178,23 +122,16 @@ impl StatsReadback {
     }
 
     pub(crate) fn resume(&mut self, history: &[StepStats]) -> Result<()> {
-        let queue = self.queue();
-        queue.take_failure()?;
-        queue.settle()?;
-        queue.measured = history.iter().copied().collect();
-        queue.horizon = None;
+        self.settle_through(u64::MAX)?;
+        self.measured = history.iter().copied().collect();
         Ok(())
-    }
-
-    fn reported(&self) -> Movement {
-        self.queue.lock().reported()
     }
 }
 
 impl Cloth {
     #[must_use]
     pub fn motion(&self) -> f32 {
-        self.stats_readback.reported().speed
+        self.stats_readback.reported.speed
     }
 
     pub fn read_particles(&mut self, figure: FigureId) -> Result<Vec<Particle>> {
@@ -215,6 +152,17 @@ impl Cloth {
                 velocity: Vec3::from_slice(&velocities[index as usize][..3]),
             })
             .collect())
+    }
+
+    pub fn read_body(&self, figure: FigureId) -> Result<Vec<Vec3>> {
+        let figure_state = self.figure(figure)?;
+        let bytes = u64::from(figure_state.body_vertices()) * 16;
+        let mut batch = self.compute.batch();
+        let download =
+            batch.download_range(&figure_state.state, figure_state.state_layout.held, bytes);
+        batch.submit()?;
+        let held: Vec<[f32; 4]> = words(download, bytes, Error::ShortReadback)?;
+        Ok(held.iter().map(|at| Vec3::from_slice(&at[..3])).collect())
     }
 
     pub fn read_positions(&self, figures: &[FigureId]) -> Result<Vec<Vec<Vec3>>> {

@@ -118,7 +118,7 @@ impl Scene {
             time,
             wind: self.source.wind(time as f32),
             figures,
-            grabs: self.source.grabs(time as f32, figures),
+            handling: self.source.handling(time as f32, figures),
         };
         let emitter_states = self.emitter_states_at(step);
         let inputs = self.inputs(&emitter_states);

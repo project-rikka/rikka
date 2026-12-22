@@ -15,6 +15,7 @@ const SMALLEST_GIVE: f32 = 1.0e-3;
 pub(crate) struct InertiaContext<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) styles: &'a [Style],
+    pub(crate) holds: &'a [f32],
     pub(crate) gravity: Vec3,
     pub(crate) dt: f32,
     pub(crate) carried_whole: bool,
@@ -34,72 +35,69 @@ impl InertiaContext<'_> {
             .zip(self.styles)
             .zip(&self.topology.layer_triangles)
             .zip(&self.topology.sheets)
+            .zip(self.holds)
             .zip(smoothed.iter_mut())
-            .map(|((((frame, style), layer_triangles), sheet), smoothed)| {
-                let from = previous[frame.slot as usize];
-                let to = current[frame.slot as usize];
-                let centre = from.point(frame.centre);
-                let moved = to.point(frame.centre) - centre;
-                let (axis, angle) = turn(from.rotation, to.rotation);
-                let response = if self.carried_whole {
-                    *smoothed = Vec3::ZERO;
-                    InertiaResponse::carried(moved)
-                } else {
-                    InertiaResponse::compute(style, up, moved, angle, smoothed, self.dt)
-                };
-                PieceRecord {
-                    centre: centre.extend(response.turned).to_array(),
-                    felt: response.felt.extend(0.0).to_array(),
-                    turn: axis.extend(angle).to_array(),
-                    carried: response.carried.extend(style.gravity).to_array(),
-                    spin: (axis * (angle * (1.0 - response.turned.max(0.0)) / self.dt))
-                        .extend(style.inertia.centrifugal)
-                        .to_array(),
-                    response: [
-                        finite_or_most(style.max_speed),
-                        style.drag.max(0.0),
-                        style.lift.max(0.0),
-                        0.0,
-                    ],
-                    flutter: [
-                        style.flutter.amplitude * (TAU * style.flutter.frequency).powi(2),
-                        style.flutter.frequency,
-                        style.flutter.wavelength,
-                        0.0,
-                    ],
-                    contact: [
-                        f32::from(u8::from(*sheet)),
-                        f32::from(u8::from(style.self_collision)),
-                        0.0,
-                        0.0,
-                    ],
-                    support: [
-                        self.gravity.length() * style.gravity * style.support.clamp(0.0, 1.0),
-                        style.give.max(SMALLEST_GIVE),
-                        0.0,
-                        0.0,
-                    ],
-                    layer_triangles: *layer_triangles,
-                    grab: [0.0; 4],
-                }
-            })
+            .map(
+                |(((((frame, style), layer_triangles), sheet), hold), smoothed)| {
+                    let from = previous[frame.slot as usize];
+                    let to = current[frame.slot as usize];
+                    let centre = from.point(frame.centre);
+                    let moved = to.point(frame.centre) - centre;
+                    let (axis, angle) = turn(from.rotation, to.rotation);
+                    let response = if self.carried_whole {
+                        *smoothed = Vec3::ZERO;
+                        InertiaResponse::carried(moved)
+                    } else {
+                        InertiaResponse::compute(style, up, moved, angle, smoothed, self.dt)
+                            .held(*hold)
+                    };
+                    PieceRecord {
+                        centre: centre.extend(response.turned).to_array(),
+                        felt: response.felt.extend(0.0).to_array(),
+                        turn: axis.extend(angle).to_array(),
+                        carried: response.carried.extend(style.gravity).to_array(),
+                        spin: (axis * (angle * (1.0 - response.turned.max(0.0)) / self.dt))
+                            .extend(style.inertia.centrifugal)
+                            .to_array(),
+                        response: [
+                            finite_or_most(style.max_speed),
+                            style.drag.max(0.0),
+                            style.lift.max(0.0),
+                            0.0,
+                        ],
+                        flutter: [
+                            style.flutter.amplitude * (TAU * style.flutter.frequency).powi(2),
+                            style.flutter.frequency,
+                            style.flutter.wavelength,
+                            0.0,
+                        ],
+                        contact: [
+                            f32::from(u8::from(*sheet)),
+                            f32::from(u8::from(style.self_collision)),
+                            0.0,
+                            0.0,
+                        ],
+                        support: [
+                            self.gravity.length() * style.gravity * style.support.clamp(0.0, 1.0),
+                            style.give.max(SMALLEST_GIVE),
+                            0.0,
+                            0.0,
+                        ],
+                        layer_triangles: *layer_triangles,
+                        grab: [0.0; 4],
+                    }
+                },
+            )
             .collect()
     }
 
-    pub(crate) fn substeps(
-        &self,
-        previous: &[Joint],
-        current: &[Joint],
-        range: (u32, u32),
-        epochs: u32,
-    ) -> u32 {
+    pub(crate) fn substeps(&self, previous: &[Joint], current: &[Joint], range: (u32, u32)) -> u32 {
         let needed = (travel(self.topology, previous, current) / TRAVEL_PER_SUBSTEP).ceil();
-        let substeps = if needed.is_finite() {
+        if needed.is_finite() {
             (needed as u32).clamp(range.0, range.1)
         } else {
             range.1
-        };
-        substeps.next_multiple_of(epochs)
+        }
     }
 }
 
@@ -137,6 +135,15 @@ impl InertiaResponse {
             felt: Vec3::ZERO,
             carried: moved,
             turned: 1.0,
+        }
+    }
+
+    fn held(self, hold: f32) -> InertiaResponse {
+        let carried = self.carried * hold;
+        InertiaResponse {
+            felt: self.felt + self.carried - carried,
+            carried,
+            turned: self.turned * hold,
         }
     }
 

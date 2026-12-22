@@ -1,14 +1,16 @@
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use animator_body::Side;
 use rikka_mmd::FRAMES_PER_SECOND;
 use rikka_model_core::Instance;
 use rikka_model_core::glam::Vec3;
-use rikka_physics_tailor::ClothAsset;
-use rikka_physics_tailor::{Grab, MAX_GRABS};
+use rikka_physics_tailor::{
+    Arm, ClothAsset, Fastening, Grab, Handling, MAX_GRABS, ParticlePick, Touch,
+};
 use rustc_hash::FxHasher;
 
-use crate::hold::{Hold, Holder};
+use crate::hold::{Grip, Hold, Holder};
 use crate::holds::{HoldId, Holds};
 use crate::pinches::Pinches;
 
@@ -22,12 +24,6 @@ pub struct Performer<'a> {
     pub cloth_asset: Option<&'a Arc<ClothAsset>>,
 }
 
-#[derive(Clone, Debug)]
-pub struct ActiveGrab {
-    pub owner: usize,
-    pub grab: Grab,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct GripPoint {
     pub id: HoldId,
@@ -36,30 +32,65 @@ pub struct GripPoint {
 }
 
 #[must_use]
-pub fn active_grabs(time: f32, performers: &[Performer<'_>]) -> Vec<ActiveGrab> {
+pub fn handling(time: f32, performers: &[Performer<'_>]) -> Vec<Handling> {
     let frame = time * FRAMES_PER_SECOND;
-    let mut active_grabs: Vec<ActiveGrab> = Vec::new();
+    let mut handling = vec![Handling::default(); performers.len()];
     for (holder, performer) in performers.iter().enumerate() {
-        let Some(holds) = performer.holds else {
-            continue;
-        };
-        active_grabs.extend(
-            holds
-                .active(frame)
-                .filter_map(|(_, hold, strength)| grip(performers, holder, hold, strength)),
-        );
+        for (_, hold, strength) in performer
+            .holds
+            .into_iter()
+            .flat_map(|holds| holds.active(frame))
+        {
+            let touching = match (hold.grip, hold.hand()) {
+                (Grip::Touch, Some(Side::Left)) => Some(Arm::Left),
+                (Grip::Touch, Some(Side::Right)) => Some(Arm::Right),
+                _ => None,
+            };
+            if let Some(arm) = touching {
+                handling[holder].touches.push(Touch {
+                    arm,
+                    grip: strength,
+                });
+                if !hold.loosens {
+                    continue;
+                }
+            }
+            let Some((owner, asset, pick)) = held(performers, holder, hold) else {
+                continue;
+            };
+            if hold.loosens {
+                loosen(
+                    &mut handling[owner].fastenings,
+                    Fastening {
+                        piece: asset.pieces[pick.piece].key,
+                        hold: 1.0 - strength,
+                    },
+                );
+            }
+            if touching.is_none()
+                && let Some(point) = point_of(performer, hold.holder)
+                && handling[owner].grabs.len() < MAX_GRABS
+            {
+                handling[owner].grabs.push(Grab {
+                    id: identity(performer.key, hold),
+                    pick: Arc::new(pick),
+                    point,
+                    strength,
+                });
+            }
+        }
     }
-    active_grabs.sort_by_key(|target| target.owner);
-    let mut counted: Option<(usize, usize)> = None;
-    active_grabs.retain(|target| {
-        let count = match counted {
-            Some((owner, count)) if owner == target.owner => count + 1,
-            _ => 1,
-        };
-        counted = Some((target.owner, count));
-        count <= MAX_GRABS
-    });
-    active_grabs
+    handling
+}
+
+fn loosen(fastenings: &mut Vec<Fastening>, wanted: Fastening) {
+    match fastenings
+        .iter_mut()
+        .find(|fastening| fastening.piece == wanted.piece)
+    {
+        Some(fastening) => fastening.hold = fastening.hold.min(wanted.hold),
+        None => fastenings.push(wanted),
+    }
 }
 
 #[must_use]
@@ -71,9 +102,7 @@ pub fn grip_points(time: f32, performers: &[Performer<'_>], holder: usize) -> Ve
     holds
         .holding(frame)
         .filter_map(|(id, hold)| {
-            performers[owner_of(performers, holder, hold)?]
-                .cloth_asset?
-                .pick(hold.target.at, hold.target.reach)?;
+            held(performers, holder, hold)?;
             Some(GripPoint {
                 id,
                 holder: hold.holder,
@@ -105,25 +134,15 @@ fn point_of(performer: &Performer<'_>, holder: Holder) -> Option<Vec3> {
     }
 }
 
-fn grip(
-    performers: &[Performer<'_>],
+fn held<'a>(
+    performers: &[Performer<'a>],
     holder: usize,
     hold: &Hold,
-    strength: f32,
-) -> Option<ActiveGrab> {
+) -> Option<(usize, &'a ClothAsset, ParticlePick)> {
     let owner = owner_of(performers, holder, hold)?;
-    let grasp = performers[owner]
-        .cloth_asset?
-        .pick(hold.target.at, hold.target.reach)?;
-    Some(ActiveGrab {
-        owner,
-        grab: Grab {
-            id: identity(performers[holder].key, hold),
-            pick: Arc::new(grasp),
-            point: point_of(&performers[holder], hold.holder)?,
-            strength,
-        },
-    })
+    let asset = performers[owner].cloth_asset?;
+    let pick = asset.pick(hold.target.at, hold.target.reach)?;
+    Some((owner, asset, pick))
 }
 
 fn identity(holder: u64, hold: &Hold) -> u64 {

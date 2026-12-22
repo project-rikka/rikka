@@ -7,7 +7,7 @@ mod pinches;
 
 pub use error::{Error, Result};
 pub use file::HoldFile;
-pub use grips::{ActiveGrab, GripPoint, Performer, active_grabs, grip_points};
-pub use hold::{Hold, HoldTarget, Holder, MAX_EASE};
+pub use grips::{GripPoint, Performer, grip_points, handling};
+pub use hold::{Grip, Hold, HoldTarget, Holder, MAX_EASE};
 pub use holds::{HoldId, HoldLane, Holds, LaneHolds};
 pub use pinches::Pinches;

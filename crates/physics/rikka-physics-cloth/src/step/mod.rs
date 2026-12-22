@@ -7,21 +7,22 @@ use std::sync::Arc;
 use glam::Mat4;
 use rikka_gpu::Batch;
 use rikka_model_core::NodeId;
+use rikka_physics_tailor::Arm;
 
 use crate::cloth::Cloth;
 use crate::colliders::place;
 use crate::drape::{Outputs, handedness};
 use crate::error::{Error, Result};
-use crate::figure::{Figure, FigureId};
+use crate::figure::{BOUNDARIES, Figure, FigureId};
 use crate::grab;
 use crate::inertia::{InertiaContext, jumped, travel};
 use crate::inputs::{Inputs, Joint, Posture};
 use crate::layout::{ColliderRecord, FigureRecord, JobRecord, PieceRecord};
-use crate::readback::{Movement, STATS_WORDS};
+use crate::readback::STATS_WORDS;
 use crate::recorded::Recorded;
 
 pub(crate) use rest::Rest;
-pub(crate) use round::Environment;
+pub(crate) use round::{Environment, Substep};
 
 const WARM_TRAVEL: f32 = 0.03;
 const WARM_BLEND: (u32, u32) = (5, 60);
@@ -40,7 +41,9 @@ pub(crate) struct StepPlan {
     pub(crate) planes: Vec<[f32; 4]>,
     pub(crate) grabs: Vec<[f32; 4]>,
     pub(crate) grabbed: u32,
+    pub(crate) grips: [f32; 2],
     pub(crate) settling: bool,
+    pub(crate) fresh: bool,
 }
 
 impl Cloth {
@@ -67,6 +70,7 @@ impl Cloth {
             turbulence: airflow.turbulence,
         };
         self.reserve(&rounds, &last)?;
+        self.guard.begin(batch);
         let mut cursors = (0, 0);
         for round in &rounds {
             self.record(batch, round, &environment, false, &mut cursors);
@@ -82,23 +86,21 @@ impl Cloth {
         let shown: Vec<FigureId> = last.iter().map(|step_plan| step_plan.figure).collect();
         for step_plan in &last {
             if let Some(figure) = self.figures.get_mut(&step_plan.figure) {
-                let boundary = self.settings.effort.epochs as usize;
                 let slots = figure.topology.slots.len();
                 figure.shown.clear();
-                figure.shown.extend_from_slice(
-                    &step_plan.palettes[boundary * slots..(boundary + 1) * slots],
-                );
+                figure.shown.extend_from_slice(&step_plan.palettes[slots..]);
             }
         }
-        let boundary = self.settings.effort.epochs;
-        self.present(batch, &shown, boundary, false)?;
+        self.present(batch, &shown, 1, false)?;
         let presented: Vec<&Figure> = shown.iter().map(|id| &self.figures[id]).collect();
         self.tap(batch, "present", None, &presented);
         let stats_bytes = (last.len() as u64 * STATS_WORDS * 4).max(4);
         let stats = batch.download_range(&self.stats, 0, stats_bytes);
         self.traced = self.tracer.as_ref().map(|tracer| tracer.finish(batch));
         self.timing = self.profiling.then(|| batch.timing());
-        self.stats_readback.push(self.steps, stats, shown.len());
+        let pairs = self.guard.download_most_pairs(batch);
+        self.stats_readback
+            .push(self.steps, stats, pairs, shown.len());
         self.substeps = last
             .iter()
             .map(|step_plan| step_plan.substeps)
@@ -145,14 +147,8 @@ impl Cloth {
                 });
             }
         }
-        for (id, _) in &inputs.grabs {
-            self.figure(*id)?;
-        }
-        for (&id, figure) in &self.figures {
-            let grabs = inputs.grabs_of(id);
-            if !grabs.is_empty() {
-                grab::validate(id, &grabs, &figure.asset)?;
-            }
+        for (&id, handling) in &inputs.handling {
+            grab::validate(id, handling, &self.figure(id)?.asset)?;
         }
         let posed = self
             .figures
@@ -185,9 +181,11 @@ impl Cloth {
             };
             let transform = posture.transform;
             let current = joints(&figure.topology.slots, &figure.inverse_rest, posture);
-            let grabs = inputs.grabs_of(id);
-            still &= figure.grabbing.unchanged(&grabs);
-            let grips = figure.grabbing.plan(&figure.topology, &grabs);
+            let handling = inputs.handling_of(id);
+            let grips = figure
+                .grabbing
+                .plan(&figure.topology, &figure.asset, handling);
+            still &= !grips.changed;
             if !grips.entries.is_empty() {
                 batch.write(
                     &figure.frame,
@@ -216,22 +214,29 @@ impl Cloth {
                     let inertia_context = InertiaContext {
                         topology,
                         styles,
+                        holds: &grips.holds,
                         gravity,
                         dt,
                         carried_whole: warming.is_some(),
                     };
-                    let epochs = effort.epochs;
-                    let substeps = inertia_context.substeps(from, to, effort.substeps, epochs);
+                    let substeps = inertia_context.substeps(from, to, effort.substeps);
                     let mut pieces = inertia_context.pieces(from, to, &mut motion.smoothed);
-                    for (record, grab) in pieces.iter_mut().zip(&grips.pieces) {
-                        record.grab[0] = *grab;
+                    let touching = Arm::ALL
+                        .iter()
+                        .zip(&grips.grips)
+                        .filter(|(_, grip)| **grip > 0.0)
+                        .fold(0, |limbs, (arm, _)| limbs | 1 << arm.limb() as u32);
+                    for ((record, grab), hold) in
+                        pieces.iter_mut().zip(&grips.pieces).zip(&grips.holds)
+                    {
+                        record.grab = [grab.max(1.0 - hold), *hold, 0.0, 0.0];
+                        record.layer_triangles[2] &= !touching;
                     }
-                    let mut palettes = Vec::with_capacity(from.len() * (epochs as usize + 1));
+                    let mut palettes = Vec::with_capacity(from.len() * BOUNDARIES as usize);
                     let mut placed = Vec::new();
                     let mut planes = Vec::new();
-                    for boundary in 0..=epochs {
-                        let share = boundary as f32 / epochs as f32;
-                        blend_into(from, to, share, &mut boundary_joints);
+                    for boundary in 0..BOUNDARIES {
+                        blend_into(from, to, boundary as f32, &mut boundary_joints);
                         palettes.extend(boundary_joints.iter().map(Joint::matrix));
                         place(colliders, &boundary_joints, &mut placed, &mut planes);
                     }
@@ -242,9 +247,11 @@ impl Cloth {
                         pieces,
                         colliders: placed,
                         planes,
-                        grabs: grips.slots(epochs, warming),
+                        grabs: grips.slots(warming),
                         grabbed: grips.entries.len() as u32,
+                        grips: grips.grips,
                         settling: warming.is_some(),
+                        fresh: false,
                     }
                 };
             if figure
@@ -277,7 +284,10 @@ impl Cloth {
                 for (step, round) in rounds.iter_mut().enumerate().take(warm) {
                     blend_into(&bind, &current, share(step + 1), &mut to);
                     let warming = [share(step), share(step + 1)];
-                    round.push(inertia_context(figure, &from, &to, Some(warming)));
+                    round.push(StepPlan {
+                        fresh: step == 0,
+                        ..inertia_context(figure, &from, &to, Some(warming))
+                    });
                     std::mem::swap(&mut from, &mut to);
                 }
                 figure.motion.joints = None;
@@ -292,7 +302,7 @@ impl Cloth {
             figure.motion.joints = Some(current);
         }
         rounds.retain(|round| !round.is_empty());
-        let movement = self.movement(still)?;
+        let movement = self.stats_readback.lagged(self.steps)?;
         self.rest.observe(still, movement);
         if self.rest.asleep() {
             last.clear();
@@ -300,23 +310,12 @@ impl Cloth {
         Ok((rounds, last))
     }
 
-    fn movement(&mut self, still: bool) -> Result<Movement> {
-        if still && !self.rest.asleep() {
-            return self.stats_readback.lagged(self.steps);
-        }
-        self.stats_readback.drain(self.steps)?;
-        Ok(Movement::default())
-    }
-
     fn reserve(&mut self, rounds: &[Vec<StepPlan>], last: &[StepPlan]) -> Result<()> {
-        let epochs = u64::from(self.settings.effort.epochs);
         let jobs: u64 = rounds
             .iter()
             .flatten()
             .chain(last)
-            .map(|step_plan| {
-                (self.figures[&step_plan.figure].topology.groups.len() as u64 + 1) * epochs
-            })
+            .map(|step_plan| self.figures[&step_plan.figure].topology.groups.len() as u64 + 1)
             .sum();
         if jobs * JOB_BYTES > self.jobs.size() {
             self.jobs = self
@@ -327,7 +326,7 @@ impl Cloth {
             .iter()
             .map(Vec::len)
             .chain(std::iter::once(last.len()))
-            .map(|figures| figures as u64 * epochs * TABLE_BYTES)
+            .map(|figures| figures as u64 * TABLE_BYTES)
             .sum();
         if tables > self.tables.size() {
             self.tables = self.compute.buffer(tables.next_power_of_two())?;
@@ -340,6 +339,9 @@ impl Cloth {
             })
             .sum();
         self.grid.reserve(&self.compute, obstacles)?;
+        let guarded: Vec<&Figure> = self.figures.values().collect();
+        self.guard
+            .reserve(&self.compute, &guarded, self.stats_readback.most_pairs())?;
         let stats = (last.len() as u64 * STATS_WORDS * 4).max(4);
         if stats > self.stats.size() {
             self.stats = self.compute.buffer(stats.next_power_of_two())?;

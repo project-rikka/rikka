@@ -1,6 +1,6 @@
 use crate::readback::{Movement, READBACK_LAG};
 
-const SETTLED_SPEED: f32 = 0.005;
+const SETTLED_SPEED: f32 = 0.01;
 const SETTLED_STEPS: u32 = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

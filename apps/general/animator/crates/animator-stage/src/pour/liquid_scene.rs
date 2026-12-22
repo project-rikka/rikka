@@ -14,7 +14,7 @@ use rikka_physics::{
     EmitterState, FigureKey, FigureMotion, FluidBuilder, Layout, LiquidEmitter, Mix, Region,
 };
 use rikka_physics_bones::BoneRig;
-use rikka_physics_tailor::Grab;
+use rikka_physics_tailor::Handling;
 use rikka_renderer_3d::FluidMaterial;
 
 use super::emitter_state;
@@ -226,7 +226,7 @@ impl rikka_physics::SceneSource for LiquidScene {
             .collect()
     }
 
-    fn grabs(&self, time: f32, figures: &[Instance]) -> Vec<(usize, Grab)> {
+    fn handling(&self, time: f32, figures: &[Instance]) -> Vec<(usize, Handling)> {
         let performers: Vec<Performer<'_>> = self
             .figures
             .iter()
@@ -246,9 +246,9 @@ impl rikka_physics::SceneSource for LiquidScene {
                     .and_then(|cloth_scene| cloth_scene.cloth_asset(member.id)),
             })
             .collect();
-        holding::active_grabs(time, &performers)
+        holding::handling(time, &performers)
             .into_iter()
-            .map(|active_grabs| (active_grabs.owner, active_grabs.grab))
+            .enumerate()
             .collect()
     }
 }

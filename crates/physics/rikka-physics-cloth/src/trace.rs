@@ -16,7 +16,7 @@ const SHEET_BYTES: u64 = TAPS_PER_SHEET * LANES * WORD;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Traced {
     pub round: u32,
-    pub epoch: Option<u32>,
+    pub substep: Option<u32>,
     pub pass: &'static str,
     pub figure: Option<FigureId>,
     pub buffer: &'static str,
@@ -26,7 +26,7 @@ pub struct Traced {
 #[derive(Clone, Copy)]
 struct Label {
     round: u32,
-    epoch: Option<u32>,
+    substep: Option<u32>,
     pass: &'static str,
     figure: Option<FigureId>,
     buffer: &'static str,
@@ -132,7 +132,7 @@ impl Pending {
             .zip(hashes.chunks(LANES as usize))
             .map(|(label, lanes)| Traced {
                 round: label.round,
-                epoch: label.epoch,
+                substep: label.substep,
                 pass: label.pass,
                 figure: label.figure,
                 buffer: label.buffer,
@@ -161,7 +161,7 @@ impl Cloth {
         &self,
         batch: &mut Batch,
         pass: &'static str,
-        epoch: Option<u32>,
+        substep: Option<u32>,
         figures: &[&Figure],
     ) {
         let Some(tracer) = &self.tracer else {
@@ -177,7 +177,7 @@ impl Cloth {
             ] {
                 let label = Label {
                     round: 0,
-                    epoch,
+                    substep,
                     pass,
                     figure: Some(figure.id),
                     buffer,
@@ -187,13 +187,13 @@ impl Cloth {
         }
     }
 
-    pub(crate) fn tap_grid(&self, batch: &mut Batch, epoch: u32) {
+    pub(crate) fn tap_grid(&self, batch: &mut Batch) {
         let Some(tracer) = &self.tracer else {
             return;
         };
         let label = Label {
             round: 0,
-            epoch: Some(epoch),
+            substep: None,
             pass: "obstacles",
             figure: None,
             buffer: "cells",

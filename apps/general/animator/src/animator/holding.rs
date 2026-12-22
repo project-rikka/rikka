@@ -2,7 +2,7 @@ use animator_cast::{FigureId, Subject};
 use animator_hold::{Hold, HoldId, Holds};
 use animator_inspector::Listed;
 use animator_inspector::PoseEditing;
-use animator_inspector::{HoldDial, HoldEditing};
+use animator_inspector::{HoldChange, HoldDial, HoldEditing};
 use animator_motion::Take;
 use animator_sheet::HoldSpan;
 
@@ -81,6 +81,15 @@ impl HoldEditing for Animator {
         self.change_holds(id, |holds| match dial {
             HoldDial::Reach => holds.set_reach(hold, value),
             HoldDial::Ease => holds.set_ease(hold, value.round().max(0.0) as u32),
+        });
+    }
+    fn change_hold(&mut self, hold: HoldId, change: HoldChange) {
+        let Some(Subject::Figure(id)) = self.subject else {
+            return;
+        };
+        self.change_holds(id, |holds| match change {
+            HoldChange::Grip(grip) => holds.set_grip(hold, grip),
+            HoldChange::Loosens(loosens) => holds.set_loosens(hold, loosens),
         });
     }
     fn draft_hold(&mut self, hold: HoldId, dial: HoldDial, value: f32) {

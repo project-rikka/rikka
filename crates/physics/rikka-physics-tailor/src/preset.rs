@@ -64,10 +64,11 @@ impl Preset {
         let hair = hair();
         match self {
             Preset::Skirt => Style {
-                gravity: 0.6,
+                gravity: 0.7,
+                give: 0.12,
                 damping: Curve::linear(0.03, 0.015),
                 drag: 1.0,
-                lift: 0.5,
+                lift: 0.2,
                 compression: 0.35,
                 bend: 0.35,
                 restore: Curve::from_points([[0.0, 0.03], [0.3, 0.006], [1.0, 0.001]]),
@@ -75,12 +76,12 @@ impl Preset {
                 max_distance: Curve::linear(0.9, 1.85),
                 backstop: Some(0.04),
                 inertia: Inertia {
-                    carried: -0.25,
-                    carried_rise: 0.6,
+                    carried: 0.0,
+                    carried_rise: 0.1,
                     carried_turn: 0.0,
                     depth_carried: 0.1,
-                    centrifugal: 0.85,
-                    smoothing: 0.16,
+                    centrifugal: 0.8,
+                    smoothing: 0.0,
                     ..cloth.inertia.clone()
                 },
                 flutter: Flutter {

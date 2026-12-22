@@ -6,19 +6,17 @@ static const uint FACES = BODY_CANDIDATES + SOLID_CANDIDATES + CLOTH_CANDIDATES;
 static const uint FACE_VECS = 3u;
 static const uint PLANE_VECS = FACE_VECS * FACES;
 static const uint GOAL_VECS = 2u;
-static const uint AIM_VECS = 7u;
 static const uint AIM_LEAN = 1u;
 static const uint AIM_PLACED = 2u;
 static const uint AIM_FOLDED = 3u;
 static const uint AIM_LIFTED = 4u;
-static const uint AIM_CARRY = 5u;
 static const uint AIM_PULLED = 6u;
 static const uint SHARE_VECS = 3u;
 static const float AIR_DENSITY = 1.2;
 static const float WIND_SCALE = 0.35;
 static const float WIND_DRIFT = 0.6;
 static const float FLUTTER_WIND = 3.0;
-static const float HARD_PENALTY = 2000.0;
+static const float HARD_PENALTY = 10000.0;
 static const float PRESS_PENALTY = 500.0;
 static const float FOLD_PENALTY = 250.0;
 static const float TETHER_PENALTY = 8000.0;
@@ -33,19 +31,25 @@ static const float ENTERED = 0.001;
 static const float FOLLOW_TIME = 0.15;
 static const float PRESSING = 0.7;
 static const float PINCHED = 0.5;
-static const uint UNDER = 1u;
-static const uint FOLLOWER = 2u;
+static const float LINK_DAMPING = 30.0;
+static const float INNER_FRICTION = 3.0;
+static const float SEAM_STIFFNESS = 3600.0;
+static const float SEAM_PACE = 2.0;
+static const float SEWN_REACH = 0.005;
+static const float EASED_STRAIN = 0.6;
+static const float EASED_STIFFNESS = 5.0e4;
+static const float GRIP_PACE = 2.0;
 static const float OPPOSING = -0.1;
-static const float STATIC_SPEED = 0.02;
+static const float STATIC_SPEED = 0.004;
 static const float SETTLING_DAMP = 0.5;
 static const uint COLD_FIT_ROUNDS = 24u;
 static const uint START_FIT_ROUNDS = 2u;
 static const uint FIT_ROUNDS = 1u;
-static const uint STATS_WORDS = 1u;
 
 struct Push {
     Jobs jobs;
     uint first_job;
+    uint substep;
 };
 
 [[vk::push_constant]] ConstantBuffer<Push> pc;
@@ -56,7 +60,6 @@ static uint count = 0u;
 static uint lane = 0u;
 static uint planned = 0u;
 
-groupshared uint fastest;
 groupshared uint ranges[PLANNED];
 groupshared float4 shares[2u * THREADS * SHARE_VECS];
 
@@ -80,17 +83,55 @@ bool mine(uint i) {
 }
 
 [ForceInline]
+bool is_seam(uint i) {
+    return (uint(job.trait_vecs[TRAIT_VECS * i + 5u].w) & SEAM) != 0u;
+}
+
+[ForceInline]
+float fastened(uint i) {
+    if (!is_seam(i)) {
+        return 0.0;
+    }
+    return job.piece_vecs[PIECE_VECS * asuint(job.trait_vecs[TRAIT_VECS * i + 3u].x) + PIECE_GRAB].y;
+}
+
+[ForceInline]
+bool sewn(uint i) {
+    return is_sewn(job.trait_vecs, job.piece_vecs, i, job.velocities[i]);
+}
+
+struct Ride {
+    float3 x;
+    float3 v;
+    float3 centre;
+};
+
+[ForceInline]
+Ride ridden(ReadVec4s pieces, uint index, float carry, float3 x, float3 v) {
+    uint piece = PIECE_VECS * index;
+    float total = float(job.steps.x);
+    float4 pivot = pieces[piece];
+    float3 felt = pieces[piece + PIECE_FELT].xyz;
+    float3 carried = pieces[piece + PIECE_CARRIED].xyz;
+    float4 turn = pieces[piece + PIECE_TURN];
+    float angle = turn.w * lerp(pivot.w, 1.0, carry) / total;
+    Ride ride;
+    ride.centre = pivot.xyz + (felt + carried) * (float(pc.substep) / total);
+    ride.x = ride.centre + rotate_about(x - ride.centre, turn.xyz, angle) + (carried + felt * carry) / total;
+    ride.v = rotate_about(v, turn.xyz, angle);
+    return ride;
+}
+
+[ForceInline]
 float3 target(uint i, float alpha) {
     float3 from = asfloat(job.targets_from[TARGET_VECS * i].xyz);
     float3 to = asfloat(job.targets_to[TARGET_VECS * i].xyz);
     uint piece = PIECE_VECS * asuint(job.trait_vecs[TRAIT_VECS * i + 3u].x);
     float4 turn = job.piece_vecs[piece + PIECE_TURN];
     float3 motion = job.piece_vecs[piece + PIECE_FELT].xyz + job.piece_vecs[piece + PIECE_CARRIED].xyz;
-    float total = float(job.steps.z);
-    float span = float(job.steps.y) / total;
-    float3 pivot = job.piece_vecs[piece].xyz + motion * (float(job.steps.x) / total);
-    float3 swept = pivot + motion * span + rotate_about(from - pivot, turn.xyz, turn.w * span);
-    float3 carried = pivot + motion * (span * alpha) + rotate_about(from - pivot, turn.xyz, turn.w * span * alpha);
+    float3 pivot = job.piece_vecs[piece].xyz;
+    float3 swept = pivot + motion + rotate_about(from - pivot, turn.xyz, turn.w);
+    float3 carried = pivot + motion * alpha + rotate_about(from - pivot, turn.xyz, turn.w * alpha);
     return carried + (to - swept) * alpha;
 }
 

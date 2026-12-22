@@ -1,6 +1,6 @@
 use crate::cloth::Cloth;
 use crate::figure::Figure;
-use crate::layout::{FigureRecord, Group, JobRecord, NONE};
+use crate::layout::{FigureRecord, Group, JobRecord};
 use crate::step::StepPlan;
 use crate::step::round::Environment;
 
@@ -8,28 +8,28 @@ pub(crate) struct Context<'a> {
     pub(crate) environment: &'a Environment,
     pub(crate) table: u64,
     pub(crate) index: u32,
-    pub(crate) figures: u32,
-    pub(crate) epoch: u32,
-    pub(crate) stats: u32,
+    pub(crate) substeps: u32,
 }
 
 impl Cloth {
-    pub(crate) fn table_record(&self, figure: &Figure, epoch: u32) -> FigureRecord {
+    pub(crate) fn table_record(&self, figure: &Figure) -> FigureRecord {
         let sections = figure.sections;
         let posed = figure.posed_layout;
         FigureRecord {
             positions: figure.state.address(),
-            epoch_start: figure.posed_at(posed.epoch_start),
+            step_start: figure.posed_at(posed.step_start),
             rest: figure.statics_at(sections.rest),
             traits: figure.statics_at(sections.traits),
             triangles: figure.statics_at(sections.triangles),
             pieces: figure.frame.address() + figure.frame_layout.pieces,
-            body_from: figure.body_at(epoch),
-            body_to: figure.body_at(epoch + 1),
+            body_from: figure.held_body(),
+            body_to: figure.body_at(1),
             body_triangles: figure.statics_at(sections.body_triangles),
             incident_starts: figure.statics_at(sections.incident_starts),
             incident: figure.statics_at(sections.incident),
-            epoch_motion: figure.posed_at(posed.epoch_motion),
+            step_motion: figure.posed_at(posed.step_motion),
+            substep_start: figure.posed_at(posed.substep_start),
+            substep_motion: figure.posed_at(posed.substep_motion),
             counts: [
                 figure.count(),
                 figure.topology.triangles.len() as u32,
@@ -39,16 +39,18 @@ impl Cloth {
         }
     }
 
-    fn base_job(&self, figure: &Figure, step_plan: &StepPlan, context: &Context<'_>) -> JobRecord {
+    pub(crate) fn probe_job(
+        &self,
+        figure: &Figure,
+        step_plan: &StepPlan,
+        context: &Context<'_>,
+    ) -> JobRecord {
         let sections = figure.sections;
         let scratch = figure.scratch_layout;
         let state = figure.state_layout;
         let posed = figure.posed_layout;
-        let epoch = context.epoch;
-        let epochs = self.settings.effort.epochs;
-        let per_epoch = step_plan.substeps / epochs;
         let floor = self.settings.floor;
-        let h = 1.0 / (self.settings.rate * step_plan.substeps as f32);
+        let h = 1.0 / (self.settings.rate * context.substeps as f32);
         let environment = context.environment;
         JobRecord {
             positions: figure.state.address(),
@@ -59,9 +61,9 @@ impl Cloth {
             planes: figure.scratch_at(scratch.planes),
             goals: figure.scratch_at(scratch.goals),
             aims: figure.scratch_at(scratch.aims),
-            epoch_start: figure.posed_at(posed.epoch_start),
-            targets_from: figure.targets_at(epoch),
-            targets_to: figure.targets_at(epoch + 1),
+            step_start: figure.posed_at(posed.step_start),
+            targets_from: figure.targets_at(0),
+            targets_to: figure.targets_at(1),
             rest: figure.statics_at(sections.rest),
             traits: figure.statics_at(sections.traits),
             trait_vecs: figure.statics_at(sections.traits),
@@ -77,27 +79,27 @@ impl Cloth {
             normals: figure.normals.address(),
             pieces: figure.frame.address() + figure.frame_layout.pieces,
             piece_vecs: figure.frame.address() + figure.frame_layout.pieces,
-            stats: self.stats.address(),
+            padding: 0,
             geometry: figure.scratch_at(scratch.geometry),
             contacts: figure.contacts.address(),
             figures: context.table,
-            body_from: figure.body_at(epoch),
-            body_to: figure.body_at(epoch + 1),
+            body_from: figure.held_body(),
+            body_to: figure.body_at(1),
             body_triangles: figure.statics_at(sections.body_triangles),
             body_rest: figure.statics_at(sections.body_rest),
-            colliders_from: figure.colliders_at(epoch),
-            colliders_to: figure.colliders_at(epoch + 1),
-            planes_from: figure.planes_at(epoch),
-            planes_to: figure.planes_at(epoch + 1),
+            colliders_from: figure.colliders_at(0),
+            colliders_to: figure.colliders_at(1),
+            planes_from: figure.planes_at(0),
+            planes_to: figure.planes_at(1),
             cells: self.grid.cells.address(),
             items: self.grid.items.address(),
             spheres: self.grid.spheres.address(),
             large: self.grid.large.address(),
             nearest: figure.scratch_at(scratch.nearest),
-            epoch_motion: figure.posed_at(posed.epoch_motion),
+            step_motion: figure.posed_at(posed.step_motion),
             grabbed: figure.grabbed(),
-            grabs_from: figure.grabs_at(epoch),
-            grabs_to: figure.grabs_at(epoch + 1),
+            grabs_from: figure.grabs_at(0),
+            grabs_to: figure.grabs_at(1),
             followers: figure.statics_at(sections.followers),
             range: [0, figure.count(), 0, figure.topology.triangles.len() as u32],
             colours: [0; 4],
@@ -108,40 +110,17 @@ impl Cloth {
                 self.settings.effort.iterations,
                 u32::from(step_plan.settling),
             ],
-            steps: [
-                epoch * per_epoch,
-                per_epoch,
-                step_plan.substeps,
-                if epoch + 1 == epochs {
-                    context.stats
-                } else {
-                    NONE
-                },
-            ],
-            flags: [
-                u32::from(floor.is_some()),
-                u32::from(epoch == 0),
-                context.figures,
-                step_plan.grabbed,
-            ],
+            steps: [context.substeps, 0, 0, 0],
+            flags: [u32::from(floor.is_some()), step_plan.grabbed, 0, 0],
             step: [
                 h,
                 environment.time,
                 floor.unwrap_or(0.0),
-                self.settings.epoch_span(),
+                self.settings.step_span(),
             ],
             gravity: self.settings.gravity.extend(0.0).to_array(),
             wind: environment.wind.extend(environment.turbulence).to_array(),
         }
-    }
-
-    pub(crate) fn probe_job(
-        &self,
-        figure: &Figure,
-        step_plan: &StepPlan,
-        context: &Context<'_>,
-    ) -> JobRecord {
-        self.base_job(figure, step_plan, context)
     }
 
     pub(crate) fn solve_job(
@@ -158,18 +137,14 @@ impl Cloth {
                 group.triangles.first,
                 group.triangles.count,
             ],
-            colours: [group.plan, group.colours, group.inner_end, 0],
+            colours: [group.plan, group.colours, 0, 0],
             bends_range: [
                 group.bends.first,
                 group.bends.count,
                 group.followers.first,
                 group.followers.count,
             ],
-            ..self.base_job(figure, step_plan, context)
+            ..self.probe_job(figure, step_plan, context)
         }
     }
-}
-
-pub(crate) fn table_offset(table: u64, round_figures: usize, epoch: u32) -> u64 {
-    table + u64::from(epoch) * round_figures as u64 * size_of::<FigureRecord>() as u64
 }

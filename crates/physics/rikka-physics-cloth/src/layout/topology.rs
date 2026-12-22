@@ -4,11 +4,11 @@ use glam::Vec3;
 use rikka_model_core::NodeId;
 use rikka_physics_tailor::{Anchor, BindTarget, ClothAsset, Piece, PieceKind};
 
+use crate::layout::borders::Borders;
 use crate::layout::chain::{ABSENT, Chain};
 use crate::layout::colouring::colour;
 use crate::layout::records::NONE;
 
-const GROUP_PARTICLES: usize = 768;
 pub(crate) const BEND_CORNERS: u32 = 4;
 const COLOUR_CHUNK: u32 = 256;
 
@@ -20,8 +20,6 @@ pub(crate) struct Span {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Group {
-    pub(crate) layer: u8,
-    pub(crate) inner_end: u32,
     pub(crate) particles: Span,
     pub(crate) triangles: Span,
     pub(crate) plan: u32,
@@ -75,6 +73,11 @@ pub(crate) struct Topology {
     pub(crate) absorb: Vec<[u32; 4]>,
     pub(crate) layer_triangles: Vec<[u32; 4]>,
     pub(crate) sheets: Vec<bool>,
+    pub(crate) borders: Borders,
+    pub(crate) body_borders: Borders,
+    pub(crate) surface_edges: usize,
+    pub(crate) carrier: usize,
+    pub(crate) extent: f32,
 }
 
 impl Topology {
@@ -139,15 +142,25 @@ impl Topology {
                 .iter()
                 .map(|piece| piece.kind == PieceKind::Sheet)
                 .collect(),
+            borders: Borders::default(),
+            body_borders: Borders::of(asset.body.surfaces().map(Some)),
+            surface_edges: 0,
+            carrier: carrier(asset),
+            extent: 0.0,
             slots,
             slot_of,
         };
+        let longest = asset
+            .pieces
+            .iter()
+            .map(|piece| piece.particles.len())
+            .max()
+            .unwrap_or(0);
         let mut ranges: BTreeMap<u8, [u32; 4]> = BTreeMap::new();
         for layer in layers {
             let first = topology.triangles.len() as u32;
-            let inner_end = topology.order.len() as u32;
-            for pack in packs(asset, layer) {
-                topology.add_group(asset, layer, inner_end, &pack);
+            for pack in packs(asset, layer, longest) {
+                topology.add_group(asset, &pack);
             }
             ranges.insert(layer, [first, topology.triangles.len() as u32, 0, 0]);
         }
@@ -171,7 +184,7 @@ impl Topology {
         self.order.len() as u32
     }
 
-    fn add_group(&mut self, asset: &ClothAsset, layer: u8, inner_end: u32, pieces: &[usize]) {
+    fn add_group(&mut self, asset: &ClothAsset, pieces: &[usize]) {
         let first = self.order.len() as u32;
         let members: Vec<(usize, usize)> = pieces
             .iter()
@@ -280,8 +293,6 @@ impl Topology {
                 }));
         }
         self.groups.push(Group {
-            layer,
-            inner_end,
             particles: span(first as usize, self.order.len()),
             triangles: span(triangles as usize, self.triangles.len()),
             plan,
@@ -399,6 +410,33 @@ impl Topology {
             }
         }
         self.absorbing(asset);
+        self.bordering(asset);
+    }
+
+    fn bordering(&mut self, asset: &ClothAsset) {
+        self.borders = Borders::of(self.triangles.iter().map(|&[a, b, c, piece]| {
+            (asset.pieces[piece as usize].kind == PieceKind::Sheet).then_some([a, b, c])
+        }));
+        self.surface_edges = self.borders.edges.len();
+        for ((piece, chain), map) in asset.pieces.iter().zip(&self.chains).zip(&self.gpu) {
+            if piece.kind != PieceKind::Strands {
+                continue;
+            }
+            let guides = (0..piece.particles.len())
+                .filter(|&child| !chain.follows(child as u32))
+                .filter_map(|child| Some([child as u32, chain.parent(child)?]));
+            self.borders
+                .edges
+                .extend(guides.map(|ends| ends.map(|end| map[end as usize])));
+        }
+        let centre = self.frames[self.carrier].centre;
+        self.extent = asset
+            .pieces
+            .iter()
+            .flat_map(|piece| piece.particles.iter().map(|particle| particle.rest))
+            .chain(asset.body.vertices.iter().map(|vertex| vertex.rest))
+            .map(|rest| rest.distance(centre))
+            .fold(0.0, f32::max);
     }
 
     fn absorbing(&mut self, asset: &ClothAsset) {
@@ -420,6 +458,21 @@ impl Topology {
             self.absorb_starts.push(self.absorb.len() as u32);
         }
     }
+}
+
+fn carrier(asset: &ClothAsset) -> usize {
+    asset
+        .pieces
+        .iter()
+        .enumerate()
+        .max_by_key(|(at, piece)| {
+            (
+                piece.kind == PieceKind::Sheet,
+                piece.particles.len(),
+                std::cmp::Reverse(*at),
+            )
+        })
+        .map_or(0, |(at, _)| at)
 }
 
 fn shares(piece: &Piece, hold: &BindTarget) -> Vec<(u32, f32)> {
@@ -485,7 +538,7 @@ fn csr(lists: &[Vec<u32>], flat: &mut Vec<u32>) -> Vec<u32> {
     starts
 }
 
-fn packs(asset: &ClothAsset, layer: u8) -> Vec<Vec<usize>> {
+fn packs(asset: &ClothAsset, layer: u8, longest: usize) -> Vec<Vec<usize>> {
     let mut pieces: Vec<usize> = (0..asset.pieces.len())
         .filter(|&index| asset.pieces[index].layer == layer)
         .collect();
@@ -500,7 +553,7 @@ fn packs(asset: &ClothAsset, layer: u8) -> Vec<Vec<usize>> {
         let count = asset.pieces[piece].particles.len();
         match packs
             .iter_mut()
-            .find(|(filled, _)| filled + count <= GROUP_PARTICLES)
+            .find(|(filled, _)| filled + count <= longest)
         {
             Some((filled, members)) => {
                 *filled += count;

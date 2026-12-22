@@ -1,4 +1,5 @@
 use crate::error::{Error, Result};
+use crate::figure::BOUNDARIES;
 
 pub(crate) const WIDTH: u32 = 128;
 pub(crate) const NARROW_WIDTH: u32 = 64;
@@ -11,7 +12,6 @@ pub(crate) struct Extent {
     pub(crate) body_vertices: u64,
     pub(crate) body_triangles: u64,
     pub(crate) binds: u64,
-    pub(crate) boundaries: u64,
 }
 
 impl Extent {
@@ -22,8 +22,12 @@ impl Extent {
                 self.particles * u64::from(PROBE_LANES),
                 NARROW_WIDTH,
             ),
-            ("targets", self.boundaries * self.particles, WIDTH),
-            ("skin_body", self.boundaries * self.body_vertices, WIDTH),
+            ("targets", u64::from(BOUNDARIES) * self.particles, WIDTH),
+            (
+                "skin_body",
+                u64::from(BOUNDARIES) * self.body_vertices,
+                WIDTH,
+            ),
             ("obstacles", self.body_triangles + self.triangles, WIDTH),
             ("drape", self.binds, WIDTH),
         ];

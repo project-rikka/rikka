@@ -62,7 +62,7 @@ void fit(uint b, bool at_start, uint rounds, float h) {
         uint piece = PIECE_VECS * asuint(job.trait_vecs[TRAIT_VECS * bend.ids.x + 3u].x);
         float4 turn = job.piece_vecs[piece + PIECE_TURN];
         float share = lerp(job.piece_vecs[piece].w, 1.0, job.trait_vecs[TRAIT_VECS * bend.ids.x + 2u].x);
-        carried = turned_by(turn.xyz, turn.w * share / float(job.steps.z), q);
+        carried = turned_by(turn.xyz, turn.w * share / float(job.steps.x), q);
     }
     job.turns[b] = carried;
     uint half = at_start ? 1u : 0u;
@@ -399,21 +399,30 @@ Solid sight_of_solid(uint2 words, uint memory, float gap, float3 inward, float3 
     return solid;
 }
 
+struct Corner {
+    float3 start;
+    float3 end;
+};
+
 [ForceInline]
-float3 cloth_corner(uint figure, uint particle, float share) {
-    bool own = figure == job.figure.x;
-    float3 corner;
-    if (own && mine(particle)) {
-        corner = job.starts[particle].xyz;
-    } else if (own && particle < job.colours.z) {
-        corner = lerp(job.epoch_start[particle].xyz, job.positions[particle].xyz, share);
-    } else if (own) {
-        corner = job.epoch_start[particle].xyz + job.epoch_motion[particle].xyz * (share * job.step.w);
-    } else {
-        Figure other = job.figures[figure];
-        corner = other.epoch_start[particle].xyz + other.epoch_motion[particle].xyz * (share * job.step.w);
+Corner cloth_corner(uint figure, uint particle, bool inner) {
+    float h = job.step.x;
+    if (figure == job.figure.x && mine(particle)) {
+        float4 aim = job.aims[AIM_VECS * particle];
+        float3 carried = job.starts[particle].xyz;
+        float3 moving = inner ? job.velocities[particle].xyz * h : float3(0.0);
+        return Corner(began(particle), aim.w == 0.0 ? aim.xyz : carried + moving);
     }
-    return corner;
+    Figure other = job.figures[figure];
+    float3 x = other.substep_start[particle].xyz;
+    float4 moving = other.substep_motion[particle];
+    if (is_sewn(other.traits, other.pieces, particle, moving)) {
+        return Corner(x, x + moving.xyz * h);
+    }
+    uint at = TRAIT_VECS * particle;
+    uint piece = asuint(other.traits[at + 3u].x);
+    Ride ride = ridden(other.pieces, piece, other.traits[at + 2u].x, x, moving.xyz);
+    return Corner(x, ride.x + ride.v * h);
 }
 
 [ForceInline]
@@ -431,7 +440,7 @@ float layer_gap(uint4 corners, float4 own, float side, float thick) {
 }
 
 [ForceInline]
-Sight sight_of_cloth(uint i, uint entry, float thick, float spread, bool collides_with_self, uint inner_triangles, float3 start, float before, float alpha) {
+Sight sight_of_cloth(uint i, uint entry, float thick, float spread, bool collides_with_self, uint inner_triangles, float3 start) {
     Sight sight = unseen();
     uint figure = obstacle_figure(entry);
     uint index = obstacle_index(entry);
@@ -444,13 +453,10 @@ Sight sight_of_cloth(uint i, uint entry, float thick, float spread, bool collide
     }
     bool inner = own && index < inner_triangles;
     if (inner || collides_with_self) {
-        float3 a = cloth_corner(figure, corners.x, before);
-        float3 b = cloth_corner(figure, corners.y, before);
-        float3 c = cloth_corner(figure, corners.z, before);
-        float3 a_end = cloth_corner(figure, corners.x, alpha);
-        float3 b_end = cloth_corner(figure, corners.y, alpha);
-        float3 c_end = cloth_corner(figure, corners.z, alpha);
-        float above = dot(face_normal(a, b, c), start - a);
+        Corner a = cloth_corner(figure, corners.x, inner);
+        Corner b = cloth_corner(figure, corners.y, inner);
+        Corner c = cloth_corner(figure, corners.z, inner);
+        float above = dot(face_normal(a.start, b.start, c.start), start - a.start);
         float side = inner ? remembered_side(entry, above) : (above >= 0.0 ? 1.0 : -1.0);
         float gap = spread;
         if (inner) {
@@ -460,7 +466,7 @@ Sight sight_of_cloth(uint i, uint entry, float thick, float spread, bool collide
             Foot closest = foot_on_triangle(rest, job.rest[corners.x].xyz, job.rest[corners.y].xyz, job.rest[corners.z].xyz);
             gap = min(spread, distance(rest, closest.point));
         }
-        sight = sight_on(a, b, c, a_end, b_end, c_end, gap, side, inner ? FOREVER : SUNK, start);
+        sight = sight_on(a.start, b.start, c.start, a.end, b.end, c.end, gap, side, inner ? FOREVER : SUNK, start);
         if (own && !inner) {
             sight.law = FOLD;
         }
@@ -565,7 +571,7 @@ float4 face(uint i, Trait trait, float3 start, float before, float alpha, float 
         Sight sight = unseen();
         uint entry = job.contacts[base + CLOTH_WORD + k];
         if (trait.a.x != 0.0 && entry != NONE) {
-            sight = sight_of_cloth(i, entry, trait.b.z, max(trait.b.z, trait.b.w), contact.y > 0.5 && !tangled, inner_triangles, start, before, alpha);
+            sight = sight_of_cloth(i, entry, trait.b.z, max(trait.b.z, trait.b.w), contact.y > 0.5 && !tangled, inner_triangles, start);
         }
         if (sight.side != UNSEEN) {
             press(out_at, kept, sight.plane, sight.moved, sight.law, step, rise);
@@ -589,7 +595,6 @@ float4 face(uint i, Trait trait, float3 start, float before, float alpha, float 
 void prepare(float before, float alpha, float h) {
     for (uint i = first + lane; i < first + count; i += THREADS) {
         Trait trait = job.traits[i];
-        float3 start = job.starts[i].xyz;
         float3 from = began(i);
         float3 posed_before = target(i, before);
         uint parent = trait.d.z;
@@ -599,7 +604,7 @@ void prepare(float before, float alpha, float h) {
         }
         job.aims[AIM_VECS * i + AIM_LEAN] = float4(lean, trait.e.x);
         job.aims[AIM_VECS * i + AIM_PLACED] = float4(from - posed_before, 0.0);
-        float4 lifted = face(i, trait, start, before, alpha, RISE_SPEED * h);
+        float4 lifted = face(i, trait, from, before, alpha, RISE_SPEED * h);
         job.aims[AIM_VECS * i + AIM_LIFTED] = lifted;
         job.preds[i] = float4(job.preds[i].xyz + lifted.xyz, 0.0);
     }
@@ -693,6 +698,9 @@ void stretch(uint i, uint slot, float h) {
     Drive drive = still();
     drive.force = -inertia * (x - job.preds[i].xyz);
     drive.hessian.diagonal = float3(inertia);
+    float3 began_at = began(i);
+    bool settling = job.figure.w != 0u;
+    float eased = EASED_STRAIN * (1.0 - job.piece_vecs[PIECE_VECS * trait_d.x + PIECE_GRAB].y);
 
     for (uint at = here.x; at < next.x; ++at) {
         Link link = job.links[at];
@@ -702,7 +710,27 @@ void stretch(uint i, uint slot, float h) {
             float3 n = d / span;
             float stretched = span - link.rest();
             float stiffness = 1.0 / link.compliance();
+            float compression = min(trait_f.z * link.reduced_mass(), stiffness);
+            if (!settling) {
+                float strained = distance(began_at, began(link.other())) - link.rest();
+                bool taut = stretched > 0.0;
+                float parted = stretched - (taut ? max(strained, 0.0) : min(strained, 0.0));
+                float resisted = LINK_DAMPING * link.reduced_mass() / (h * h);
+                if (!taut) {
+                    float rubbed = INNER_FRICTION * link.reduced_mass() / max(abs(parted), 1.0e-9);
+                    resisted = min(resisted, rubbed) + 2.0 * sqrt(compression * link.reduced_mass()) / h;
+                }
+                drive.force -= n * (resisted * parted);
+                drive.hessian.add_outer(n, resisted);
+            }
             if (stretched > 0.0) {
+                if (eased > 0.0) {
+                    float give = EASED_STIFFNESS * link.reduced_mass();
+                    drive.force -= n * (give * stretched);
+                    drive.hessian.add_outer(n, give);
+                    stretched = max(stretched - eased * link.rest(), 0.0);
+                    stiffness = stretched > 0.0 ? stiffness : 0.0;
+                }
                 float pull = stiffness * stretched;
                 drive.force -= n * pull;
                 drive.hessian.add_outer(n, stiffness);
@@ -715,7 +743,6 @@ void stretch(uint i, uint slot, float h) {
                     drive.hessian.add_across(n, taut * over / span);
                 }
             } else {
-                float compression = min(trait_f.z * link.reduced_mass(), stiffness);
                 drive.force -= n * (compression * stretched);
                 drive.hessian.add_outer(n, compression);
             }
@@ -783,11 +810,19 @@ void hold(uint i, uint slot, float alpha, float h) {
         drive.spring(x - posed, placed_before, prop / form.y, mass, viscosity, h);
     }
 
+    float seam = fastened(i);
+    if (seam > 0.0) {
+        float3 left = placed_before * max(1.0 - SEAM_PACE * h / max(length(placed_before), 1.0e-9), 0.0);
+        float stiffness = SEAM_STIFFNESS * seam / (1.0 - min(seam, 0.99)) * mass;
+        drive.spring(x - posed - left, placed_before - left, stiffness, mass, 1.0, h);
+    }
+
     for (uint at = here.w; at < next.w; ++at) {
         Tether tether = job.tethers[at];
-        float3 d = x - job.aims[AIM_VECS * tether.anchor].xyz;
+        float4 anchor = job.aims[AIM_VECS * tether.anchor];
+        float3 d = x - anchor.xyz;
         float span = length(d);
-        if (span > tether.longest && span > 1.0e-9) {
+        if (anchor.w == 0.0 && span > tether.longest && span > 1.0e-9) {
             float3 n = d / span;
             float over = span - tether.longest;
             drive.force -= n * (taut * over);
@@ -871,8 +906,11 @@ void sweep(float alpha, float h) {
                 hold(i, item, alpha, h);
             }
         }
-        sync();
+        group_barrier();
         for (uint k = lane; k < size; k += THREADS) {
+            if (sewn(from + k)) {
+                continue;
+            }
             Drive pulled = gathered(2u * k);
             Drive held = gathered(2u * k + 1u);
             pulled.force += held.force;
@@ -880,7 +918,7 @@ void sweep(float alpha, float h) {
             pulled.hessian.off += held.hessian.off;
             place(from + k, position(from + k) + pulled.hessian.solve(pulled.force));
         }
-        sync();
+        Positions.exchange();
     }
 }
 
@@ -912,8 +950,8 @@ void follow() {
             float3 across_posed = offset_posed - heading_posed * along;
             float width = length(across_posed);
             float3 wanted = swung(heading_posed, heading_now, across_posed);
-            float3 heading_then = heading(job.epoch_start[follower.z].xyz, job.epoch_start[follower.w].xyz, heading_now);
-            float3 offset_then = job.epoch_start[follower.x].xyz - job.epoch_start[follower.y].xyz;
+            float3 heading_then = heading(job.step_start[follower.z].xyz, job.step_start[follower.w].xyz, heading_now);
+            float3 offset_then = job.step_start[follower.x].xyz - job.step_start[follower.y].xyz;
             float3 kept = swung(heading_then, heading_now, offset_then - heading_then * dot(offset_then, heading_then));
             kept -= heading_now * dot(kept, heading_now);
             float kept_squared = dot(kept, kept);
@@ -931,9 +969,9 @@ void follow() {
 }
 
 [ForceInline]
-void grip(float alpha, bool firm_only) {
-    float substeps = float(job.steps.z);
-    for (uint at = lane; at < job.flags.w; at += THREADS) {
+void grip(float alpha, float h) {
+    float substeps = float(job.steps.x);
+    for (uint at = lane; at < job.flags.y; at += THREADS) {
         uint4 entry = job.grabbed[at];
         uint i = entry.x;
         if (!mine(i)) {
@@ -942,17 +980,18 @@ void grip(float alpha, bool firm_only) {
         float4 from = job.grabs_from[entry.z];
         float4 to = job.grabs_to[entry.z];
         float strength = clamp(lerp(from.w, to.w, alpha) * asfloat(entry.w), 0.0, 1.0);
-        if (!(strength > 0.0) || (firm_only && strength < 1.0)) {
+        if (!(strength > 0.0)) {
             continue;
         }
         float share = strength >= 1.0 ? 1.0 : 1.0 - pow(1.0 - strength, 1.0 / substeps);
         float3 grabbed = lerp(from.xyz, to.xyz, alpha) + target(i, alpha) - target(entry.y, alpha);
-        place(i, lerp(position(i), grabbed, share));
+        float3 x = position(i);
+        place(i, x + clamp_length((grabbed - x) * share, GRIP_PACE * h));
     }
 }
 
 [ForceInline]
-void finish(float h) {
+void finish(float alpha, float h) {
     float rate = 1.0 / h;
     for (uint i = first + lane; i < first + count; i += THREADS) {
         float3 x = position(i);
@@ -978,6 +1017,8 @@ void finish(float h) {
                 v *= fastest_allowed / speed;
             }
         }
-        job.velocities[i] = float4(v, yielded);
+        bool astray = job.velocities[i].w < 0.0 && distance(x, target(i, alpha)) > SEWN_REACH;
+        bool adrift = is_seam(i) && (fastened(i) < 1.0 || astray);
+        job.velocities[i] = float4(v, adrift ? ADRIFT : yielded);
     }
 }

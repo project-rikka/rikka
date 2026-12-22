@@ -19,6 +19,14 @@ pub(crate) const STRAND: u32 = 1 << 31;
 pub(crate) const LINK_YIELDS: u32 = 1 << 31;
 pub(crate) const UNDER: u8 = 1;
 pub(crate) const FOLLOWER: u8 = 2;
+pub(crate) const SEAM: u8 = 4;
+pub(crate) const PUSH_WORDS: u64 = 4;
+pub(crate) const TANGLE_WORDS: u64 = 6;
+pub(crate) const JUDGED_PER_GROUP: u64 = 128;
+pub(crate) const NOT_A_SURFACE: u32 = u32::MAX;
+const ARM_CODES: [u32; 2] = [3, 4];
+const _: () =
+    assert!(Limb::LeftArm as u32 + 1 == ARM_CODES[0] && Limb::RightArm as u32 + 1 == ARM_CODES[1]);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
@@ -127,7 +135,7 @@ pub(crate) struct ColliderRecord {
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub(crate) struct FigureRecord {
     pub(crate) positions: u64,
-    pub(crate) epoch_start: u64,
+    pub(crate) step_start: u64,
     pub(crate) rest: u64,
     pub(crate) traits: u64,
     pub(crate) triangles: u64,
@@ -137,8 +145,43 @@ pub(crate) struct FigureRecord {
     pub(crate) body_triangles: u64,
     pub(crate) incident_starts: u64,
     pub(crate) incident: u64,
-    pub(crate) epoch_motion: u64,
+    pub(crate) step_motion: u64,
+    pub(crate) substep_start: u64,
+    pub(crate) substep_motion: u64,
     pub(crate) counts: [u32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
+pub(crate) struct SurfaceRecord {
+    pub(crate) triangles: u64,
+    pub(crate) body_triangles: u64,
+    pub(crate) edges: u64,
+    pub(crate) body_edges: u64,
+    pub(crate) borders: u64,
+    pub(crate) rest: u64,
+    pub(crate) body_rest: u64,
+    pub(crate) traits: u64,
+    pub(crate) starts: u64,
+    pub(crate) aims: u64,
+    pub(crate) positions: u64,
+    pub(crate) velocities: u64,
+    pub(crate) held: u64,
+    pub(crate) posed_from: u64,
+    pub(crate) posed_to: u64,
+    pub(crate) contacts: u64,
+    pub(crate) geometry: u64,
+    pub(crate) pieces: u64,
+    pub(crate) step_start: u64,
+    pub(crate) fastest: u64,
+    pub(crate) normals: u64,
+    pub(crate) padding: u64,
+    pub(crate) counts: [u32; 4],
+    pub(crate) bases: [u32; 4],
+    pub(crate) grips: [f32; 4],
+    pub(crate) pivot: [f32; 4],
+    pub(crate) shift: [f32; 4],
+    pub(crate) turn: [f32; 4],
 }
 
 #[repr(C)]
@@ -152,7 +195,7 @@ pub(crate) struct JobRecord {
     pub(crate) planes: u64,
     pub(crate) goals: u64,
     pub(crate) aims: u64,
-    pub(crate) epoch_start: u64,
+    pub(crate) step_start: u64,
     pub(crate) targets_from: u64,
     pub(crate) targets_to: u64,
     pub(crate) rest: u64,
@@ -170,7 +213,7 @@ pub(crate) struct JobRecord {
     pub(crate) normals: u64,
     pub(crate) pieces: u64,
     pub(crate) piece_vecs: u64,
-    pub(crate) stats: u64,
+    pub(crate) padding: u64,
     pub(crate) geometry: u64,
     pub(crate) contacts: u64,
     pub(crate) figures: u64,
@@ -187,7 +230,7 @@ pub(crate) struct JobRecord {
     pub(crate) spheres: u64,
     pub(crate) large: u64,
     pub(crate) nearest: u64,
-    pub(crate) epoch_motion: u64,
+    pub(crate) step_motion: u64,
     pub(crate) grabbed: u64,
     pub(crate) grabs_from: u64,
     pub(crate) grabs_to: u64,

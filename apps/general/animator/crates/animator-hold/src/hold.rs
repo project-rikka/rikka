@@ -10,6 +10,13 @@ pub enum Holder {
     Pin { node: u32, at: Vec3 },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grip {
+    #[default]
+    Grasp,
+    Touch,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct HoldTarget {
     pub figure: Option<String>,
@@ -21,6 +28,8 @@ pub struct HoldTarget {
 pub struct Hold {
     pub holder: Holder,
     pub target: HoldTarget,
+    pub grip: Grip,
+    pub loosens: bool,
     pub from: u32,
     pub until: Option<u32>,
     pub ease: u32,
@@ -32,6 +41,8 @@ impl Hold {
         Self {
             holder,
             target,
+            grip: Grip::default(),
+            loosens: false,
             from,
             until: None,
             ease: EASE,

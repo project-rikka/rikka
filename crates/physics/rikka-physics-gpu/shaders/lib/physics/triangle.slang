@@ -4,6 +4,32 @@ struct Closest {
     bool face;
 };
 
+float2 closest_between_segments(float3 a, float3 b, float3 c, float3 d) {
+    float3 first = b - a;
+    float3 second = d - c;
+    float3 offset = a - c;
+    float along_first = max(dot(first, first), 1.0e-20);
+    float along_second = max(dot(second, second), 1.0e-20);
+    float mutual = dot(first, second);
+    float lean = dot(first, offset);
+    float reach = dot(second, offset);
+    float spread = along_first * along_second - mutual * mutual;
+    bool parallel = spread <= 1.0e-7 * along_first * along_second;
+    float s = 0.5;
+    if (!parallel) {
+        s = clamp((mutual * reach - lean * along_second) / spread, 0.0, 1.0);
+    }
+    float t = (mutual * s + reach) / along_second;
+    if (t < 0.0) {
+        t = 0.0;
+        s = clamp(-lean / along_first, 0.0, 1.0);
+    } else if (t >= 1.0) {
+        t = 1.0;
+        s = clamp((mutual - lean) / along_first, 0.0, 1.0);
+    }
+    return float2(s, t);
+}
+
 Closest closest_on_triangle(float3 p, float3 a, float3 b, float3 c) {
     float3 ab = b - a;
     float3 ac = c - a;
