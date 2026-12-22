@@ -260,13 +260,14 @@ impl<K: Copy + Eq + Hash> Repaint<K> {
             }
             Some(was) if recut => {
                 self.reshaped.clear();
-                let corners = was.look.is_some_and(|look| {
-                    pane.reshaped_from(look, &mut self.reshaped, &mut self.reached)
-                });
+                let corners = was
+                    .look
+                    .is_some_and(|look| pane.reshaped_from(look, &mut self.reshaped));
                 match corners {
                     true => self.changed.extend(
                         self.reshaped
                             .iter()
+                            .chain(stale.iter())
                             .filter_map(|rect| rect.intersection(now.geometry)),
                     ),
                     false => self.changed.push(now.geometry),
@@ -326,10 +327,6 @@ fn filter_of(current: &PaneState) -> Option<Filter> {
         radius: look.material.radius.to_bits(),
         lens: look.material.lens,
         mica: look.material.mica,
-        cut_to: look
-            .material
-            .lens
-            .filter(|lens| lens.refracts())
-            .map(|_| current.geometry),
+        cut_to: look.material.lens.map(|_| current.geometry),
     })
 }

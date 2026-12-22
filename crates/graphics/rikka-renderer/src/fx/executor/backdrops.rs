@@ -1,5 +1,5 @@
 use crate::fx::cache::BackdropCache;
-use crate::fx::recipe::{Plan, StaleCorners};
+use crate::fx::recipe::Plan;
 
 use super::FxExecutor;
 use super::effect_output::{EffectOutput, cached_output};
@@ -20,19 +20,14 @@ impl FxExecutor {
     }
 
     pub(crate) fn matches(&self, plan: &Plan, cache: &BackdropCache) -> bool {
-        cache.stale.is_empty()
-            && self
-                .stale_corners(plan, cache)
-                .is_some_and(|reshaped| reshaped.is_empty())
+        cache.stale.is_empty() && self.holds(plan, cache)
     }
 
-    pub(crate) fn stale_corners(&self, plan: &Plan, cache: &BackdropCache) -> Option<StaleCorners> {
-        let scale = plan.scale()?;
-        let cached = self
-            .cache
-            .get(cache.key)
-            .filter(|cached| cached.matches(plan.region, (scale, plan.signature), self.format))?;
-        Some(plan.reshaped(cached.rounded))
+    pub(crate) fn holds(&self, plan: &Plan, cache: &BackdropCache) -> bool {
+        let (Some(scale), Some(cached)) = (plan.scale(), self.cache.get(cache.key)) else {
+            return false;
+        };
+        cached.matches(plan.region, (scale, plan.signature), self.format)
     }
 
     pub(crate) fn reusable(&mut self, plan: &Plan, cache: &BackdropCache) -> Option<EffectOutput> {

@@ -23,7 +23,7 @@ fn parses_complete_theme_ignoring_unknown_keys() {
     let lens = spec.lens.expect("named lens");
     assert_eq!(lens.bevel(), 20.0);
     assert_eq!(lens.depth(), 50.0);
-    assert_eq!(lens.refraction_strength(), 0.5);
+    assert_eq!(lens.ior(), 2.0);
     assert_eq!(lens.dispersion(), Lens::new().dispersion());
 
     let plain = ThemeSpec::from_toml_str(&theme_toml("sample", "#123456")).expect("valid theme");

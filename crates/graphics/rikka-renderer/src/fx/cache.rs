@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use ash::vk;
-use rikka_types::{Point, Rect, RoundedRect};
+use rikka_types::{Point, Rect};
 use rustc_hash::FxHashMap;
 
 use crate::fx::anchor::Anchor;
@@ -39,7 +39,6 @@ pub(crate) struct CachedBackdrop {
     pub table: TableImage,
     pub anchor: Anchor,
     pub recipe: u64,
-    pub rounded: Option<RoundedRect>,
     pub valid: Rect,
     last_used: Instant,
 }
@@ -176,7 +175,6 @@ impl BackdropStore {
             table,
             anchor,
             recipe,
-            rounded: None,
             valid: Rect::ZERO,
             last_used: now,
         })

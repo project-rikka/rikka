@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rikka_text::{IconSpec, TextPaint};
 use rikka_types::{Color, CornerRadii, Gradient, Lens, Rect, RoundedRect};
 
-use crate::fx::{BackdropCache, Joined, PostEffect};
+use crate::fx::{BackdropCache, Body, PostEffect};
 use crate::scene::audience::Audience;
 use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, KEPT, LAYER, MOVED, ORDER, SHOWN};
 use crate::scene::image_source::ImageSource;
@@ -187,9 +187,9 @@ impl NodeEdit<'_> {
         self.apply(|node| replace_boxed(&mut node.lens, lens))
     }
 
-    pub fn joined(&mut self, joined: impl Into<Option<Joined>>) -> &mut Self {
-        let joined = joined.into();
-        self.apply(|node| replace_boxed(&mut node.joined, joined))
+    pub fn body(&mut self, body: impl Into<Body>) -> &mut Self {
+        let body = Some(body.into()).filter(|body: &Body| !body.is_lone());
+        self.apply(|node| replace_boxed(&mut node.body, body))
     }
 
     pub fn opaque_within(&mut self, opaque: impl Into<Option<Rect>>) -> &mut Self {
@@ -233,6 +233,7 @@ impl NodeEdit<'_> {
         };
         let rect = node.rect;
         let group = node.group;
+        let bevel = node.lens.as_deref().copied().map_or(0.0, Lens::bevel);
         let (current, turned) = match &mut node.shape {
             Shape::RoundedRect { radii: current } => (current, false),
             Shape::Image {
@@ -248,7 +249,8 @@ impl NodeEdit<'_> {
         let was = RoundedRect::new(rect, std::mem::replace(current, radii));
         let corners = RoundedRect::new(rect, radii)
             .changed_corners(&was)
-            .filter(|_| !turned);
+            .filter(|_| !turned)
+            .map(|corners| corners.map(|corner| corner.inflate(bevel)));
         self.repaint_within(corners, group);
         self
     }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use ash::vk;
 use rustc_hash::FxHashMap;
 
+use crate::fx::LensPush;
 use crate::scene::SceneId;
 use rikka_gpu::core::buffer::GpuBuffer;
 use rikka_gpu::core::device::RenderDevice;
@@ -26,33 +27,35 @@ pub(crate) use store::Store;
 #[repr(C)]
 #[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct PrimitivePush {
-    target: [f32; 4],
-    glass: GlassPush,
+    target: [f32; 2],
+    placement: u32,
+    glass: Glass,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
-struct GlassPush {
-    uv: [f32; 4],
-    bounds: [f32; 4],
-    adapt: f32,
-    tex: u32,
-}
-
-const GLASS_OFFSET: u32 = size_of::<[f32; 4]>() as u32;
+const GLASS_OFFSET: u32 = std::mem::offset_of!(PrimitivePush, glass) as u32;
 
 const NO_GLASS: u32 = u32::MAX;
 
-const _: () = assert!(size_of::<PrimitivePush>() == 56);
+const _: () = assert!(size_of::<PrimitivePush>() == 128);
 
 const QUAD: [u16; 6] = [0, 1, 2, 2, 1, 3];
 
-#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Glass {
     pub tex: u32,
     pub uv: [f32; 4],
     pub bounds: [f32; 4],
-    pub adapt: f32,
+    pub lens: LensPush,
+}
+
+impl Glass {
+    fn none() -> Self {
+        Self {
+            tex: NO_GLASS,
+            ..Self::default()
+        }
+    }
 }
 
 pub(crate) struct PrimitivePipeline {
@@ -220,16 +223,14 @@ impl PrimitivePipeline {
         instance_set: vk::DescriptorSet,
         table_set: vk::DescriptorSet,
         target_size: [f32; 2],
-        placement: [f32; 2],
+        placement: u32,
     ) -> Result<()> {
         let handles = self.pipeline_for(format)?;
         self.bound = Some(handles.layout);
         let push = PrimitivePush {
-            target: [target_size[0], target_size[1], placement[0], placement[1]],
-            glass: GlassPush {
-                tex: NO_GLASS,
-                ..GlassPush::default()
-            },
+            target: target_size,
+            placement,
+            glass: Glass::none(),
         };
         let device = self.device.handle();
         unsafe {
@@ -256,18 +257,7 @@ impl PrimitivePipeline {
 
     pub(crate) fn set_glass(&self, cmd: vk::CommandBuffer, glass: Option<Glass>) {
         let layout = self.bound.expect("pipeline bound before draw");
-        let push = match glass {
-            Some(glass) => GlassPush {
-                uv: glass.uv,
-                bounds: glass.bounds,
-                adapt: glass.adapt,
-                tex: glass.tex,
-            },
-            None => GlassPush {
-                tex: NO_GLASS,
-                ..GlassPush::default()
-            },
-        };
+        let push = glass.unwrap_or_else(Glass::none);
         unsafe {
             self.device.handle().cmd_push_constants(
                 cmd,

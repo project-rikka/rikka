@@ -202,7 +202,7 @@ impl Occlusion {
                         continue;
                     };
                     let held_back = reblurred.iter().any(|reblurred| {
-                        reblurred.segment < occluder.position.segment
+                        reblurred.segment <= occluder.position.segment
                             && reblurred.reads.intersects(&covered)
                     });
                     if held_back {

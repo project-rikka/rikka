@@ -50,7 +50,7 @@ pub use gesture::{Gesture, GesturePhase};
 pub use gradient::{Gradient, GradientStop, TooManyStops};
 pub use input::{Key, KeyCode, KeyLocation, Modifiers, PointerButton, SCROLL_LINE};
 pub use keyboard_state::KeyboardState;
-pub use lens::{Lens, RefractionExtent, RefractionProfile};
+pub use lens::{Lens, LensBevel};
 pub use locale::{LocaleCategory, PosixLocale};
 pub use locator::{Locator, Remote};
 pub use media_clock::{ClockReading, ClockSource, MediaClock};

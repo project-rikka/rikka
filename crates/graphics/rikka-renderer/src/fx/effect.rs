@@ -63,7 +63,7 @@ impl BackdropShader {
     }
 }
 
-pub(crate) const PARAMS: usize = 20;
+pub(crate) const PARAMS: usize = 12;
 
 const INPUT_CLAMP: Range<usize> = 4..8;
 
@@ -80,10 +80,7 @@ pub struct BackdropPass {
     pub(crate) params: [f32; PARAMS],
     pub(crate) scale: f32,
     pub(crate) taps: f32,
-    pub(crate) core_taps: f32,
     pub(crate) stale_reach: f32,
-    pub(crate) core_stale_reach: f32,
-    pub(crate) corners_at: Option<usize>,
     pub(crate) encoding_at: Option<usize>,
     pub(crate) extent: PassExtent,
 }
@@ -95,10 +92,7 @@ impl BackdropPass {
             params: [0.0; PARAMS],
             scale: 1.0,
             taps: 0.0,
-            core_taps: 0.0,
             stale_reach: 0.0,
-            core_stale_reach: 0.0,
-            corners_at: None,
             encoding_at: None,
             extent: PassExtent::Input,
         }
@@ -121,17 +115,6 @@ impl BackdropPass {
 
     pub fn taps(mut self, texels: f32) -> Self {
         self.taps = texels.max(0.0);
-        self.core_taps = self.taps;
-        self
-    }
-
-    pub(crate) fn core_taps(mut self, texels: f32) -> Self {
-        self.core_taps = texels.clamp(0.0, self.taps);
-        self
-    }
-
-    pub(crate) fn corners_at(mut self, index: usize) -> Self {
-        self.corners_at = Some(index);
         self
     }
 
@@ -165,16 +148,8 @@ impl BackdropPass {
         }
         params
     }
-
-    pub(crate) fn signed_params(&self) -> impl Iterator<Item = f32> + '_ {
-        let corners = self.corners_at.map_or(0..0, |at| at..at + 4);
-        self.params
-            .iter()
-            .enumerate()
-            .filter(move |(index, _)| !corners.contains(index))
-            .map(|(_, value)| *value)
-    }
 }
+
 #[derive(Debug, Default)]
 pub struct PassList {
     pub(crate) passes: Vec<BackdropPass>,
@@ -194,41 +169,22 @@ fn read_at(passes: &[BackdropPass], index: usize) -> f32 {
 }
 
 pub(crate) fn spread_of(passes: &[BackdropPass]) -> f32 {
-    reached(passes, |pass| pass.taps)
-}
-
-pub(crate) fn core_spread_of(passes: &[BackdropPass]) -> f32 {
-    reached(passes, |pass| pass.core_taps)
-}
-
-pub(crate) fn core_reach(passes: &[BackdropPass]) -> f32 {
-    let first = &passes[0];
-    first.core_taps + first.core_stale_reach + rounding_of(passes)
-}
-
-fn rounding_of(passes: &[BackdropPass]) -> f32 {
-    passes.iter().map(|pass| pass.scale.recip()).sum()
+    (0..passes.len())
+        .map(|index| passes[index].taps / read_at(passes, index))
+        .sum()
 }
 
 pub(crate) fn first_write_rounding(passes: &[BackdropPass]) -> f32 {
     passes.first().map_or(0.0, |pass| pass.scale.recip())
 }
 
-fn reached(passes: &[BackdropPass], taps: impl Fn(&BackdropPass) -> f32) -> f32 {
-    (0..passes.len())
-        .map(|index| taps(&passes[index]) / read_at(passes, index))
-        .sum()
-}
-
 pub(crate) fn accumulate_reach(passes: &mut [BackdropPass]) {
-    let (mut stale_reach, mut core_stale_reach) = (0.0, 0.0);
+    let mut stale_reach = 0.0;
     for index in (0..passes.len()).rev() {
         let at = read_at(passes, index);
         let pass = &mut passes[index];
         pass.stale_reach = stale_reach;
-        pass.core_stale_reach = core_stale_reach;
         stale_reach += pass.taps / at;
-        core_stale_reach += pass.core_taps / at;
     }
 }
 

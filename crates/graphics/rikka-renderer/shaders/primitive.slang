@@ -4,6 +4,7 @@ import canvas.glyph_curves;
 import canvas.color;
 import canvas.gradient;
 import canvas.shadow;
+import canvas.lens;
 
 struct GroupClip {
     float4 clip;
@@ -134,12 +135,13 @@ Varyings vertex(int vertex_index : SV_VulkanVertexID, int instance_index : SV_Vu
                              gradient_along(paint.stroke.line, emitted));
     }
 
-    float2 placed = pos / pc.target.xy;
-    if (pc.target[2] > 0.5) {
+    float2 placed = pos / pc.target;
+    if ((pc.placement & PLACED_SWAPPED) != 0u) {
         placed = placed.yx;
     }
-    uint flips = uint(pc.target[3]);
-    placed = lerp(placed, 1.0 - placed, float2(bool2((flips & 1u) != 0u, (flips & 2u) != 0u)));
+    bool2 mirrored = bool2((pc.placement & PLACED_MIRRORED_X) != 0u,
+                           (pc.placement & PLACED_MIRRORED_Y) != 0u);
+    placed = lerp(placed, 1.0 - placed, float2(mirrored));
     out.position = float4(placed * 2.0 - 1.0, 0.0, 1.0);
     return out;
 }
@@ -184,6 +186,27 @@ float4 painted(Gradient gradient, float t, float opacity, float2 pos, uint encod
         color.rgb += (dither(pos) - 0.5) * color.a * (1.0 / 255.0);
     }
     return color;
+}
+
+float4 glass_tap(float2 uv) {
+    return textures[pc.glass_tex].SampleLevel(clamp(uv, pc.glass_bounds.xy, pc.glass_bounds.zw), 0.0);
+}
+
+float4 glass_through(float2 uv, float2 bend) {
+    float4 centre = glass_tap(uv + bend);
+    float dispersion = lens_pair(pc.ior_dispersion).y;
+    if (dispersion <= 0.0 || all(bend == float2(0.0))) {
+        return centre;
+    }
+    return float4(glass_tap(uv + bend * (1.0 - dispersion)).r,
+                  centre.g,
+                  glass_tap(uv + bend * (1.0 + dispersion)).b,
+                  centre.a);
+}
+
+float3 vivid(float4 seen, float vibrancy, uint encode_mode) {
+    float3 rich = max(lerp(float3(luminance(seen.rgb)), seen.rgb, vibrancy), float3(0.0));
+    return (encode_mode == ENCODE_LINEAR) ? rich : min(rich, float3(seen.a));
 }
 
 float coverage(float sdf) {
@@ -282,20 +305,31 @@ float4 fragment(Varyings in) : SV_Target {
         base = converted(s, decode_mode, color_slot) * fill;
     } else if (kind == KIND_BACKDROP && tex != NO_GLASS) {
         float4 tint = fill;
-        float2 at = clamp(in.uv, pc.glass_bounds.xy, pc.glass_bounds.zw);
-        float4 s = textures[pc.glass_tex].SampleLevel(at, 0.0);
-
-        if ((flags & FLAG_LENS) != 0u) {
-            if (pc.adapt > 0.0 && tint.a > 1.0e-4) {
+        float4 s;
+        float glint = 0.0;
+        if ((flags & FLAG_LENS) == 0u) {
+            s = glass_tap(in.uv);
+        } else {
+            Refracted bent = lens_at(pos);
+            float2 uv_per_pixel = (pc.glass_uv.zw - pc.glass_uv.xy) / max(half_size * 2.0, float2(1.0e-6));
+            glint = bent.glint;
+            s = glass_through(in.uv, bent.shift * uv_per_pixel);
+            float2 tone = lens_pair(pc.adapt_vibrancy);
+            s.rgb = vivid(s, tone.y, encode_mode);
+            if (tone.x > 0.0 && tint.a > 1.0e-4) {
                 float inv_a = 1.0 / tint.a;
                 float clash = clamp(
                     abs(luminance(s.rgb) - luminance(tint.rgb) * inv_a) * 2.0 - 0.35,
                     0.0, 1.0);
-                tint *= min(1.0 + pc.adapt * clash, opacity * inv_a);
+                tint *= min(1.0 + tone.x * clash, opacity * inv_a);
             }
         }
 
         base = tint + s * max(opacity - tint.a, 0.0);
+        if (glint > 0.0) {
+            float3 light = convert(float4(1.0), conversions[0]).rgb;
+            base.rgb = lerp(base.rgb, light * base.a, glint);
+        }
 
         if (encode_mode != ENCODE_LINEAR) {
             base.rgb += (dither(pos) - 0.5) * base.a * (1.0 / 255.0);

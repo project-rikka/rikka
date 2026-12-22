@@ -6,6 +6,7 @@ mod pane_shapes;
 mod panes;
 mod placed;
 mod repaint;
+mod ring;
 
 pub(crate) use frost::{Frost, frost, frosted};
 pub(crate) use hiding::hide;

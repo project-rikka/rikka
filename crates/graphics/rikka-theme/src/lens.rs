@@ -10,7 +10,7 @@ pub(crate) struct LensKey {
     set: fn(Lens, f32) -> Lens,
 }
 
-pub(crate) const KEYS: [LensKey; 7] = [
+pub(crate) const KEYS: [LensKey; 9] = [
     LensKey {
         name: "bevel",
         get: Lens::bevel,
@@ -20,11 +20,6 @@ pub(crate) const KEYS: [LensKey; 7] = [
         name: "depth",
         get: Lens::depth,
         set: Lens::with_depth,
-    },
-    LensKey {
-        name: "bulge",
-        get: Lens::bulge,
-        set: Lens::with_bulge,
     },
     LensKey {
         name: "frost",
@@ -45,6 +40,21 @@ pub(crate) const KEYS: [LensKey; 7] = [
         name: "adapt",
         get: Lens::adapt,
         set: Lens::with_adapt,
+    },
+    LensKey {
+        name: "vibrancy",
+        get: Lens::vibrancy,
+        set: Lens::with_vibrancy,
+    },
+    LensKey {
+        name: "highlight",
+        get: Lens::highlight,
+        set: Lens::with_highlight,
+    },
+    LensKey {
+        name: "rim",
+        get: Lens::rim,
+        set: Lens::with_rim,
     },
 ];
 

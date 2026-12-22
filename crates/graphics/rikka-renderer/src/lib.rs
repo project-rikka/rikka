@@ -8,7 +8,8 @@ mod text;
 mod transform;
 
 pub use fx::{
-    BackdropCache, BackdropPass, BackdropShader, Blur, Joined, PassList, PostEffect, Spread,
+    BackdropCache, BackdropPass, BackdropShader, Blur, Body, Framed, Joined, PassList, PostEffect,
+    Spread,
 };
 pub use present::{Acquired, Buffering, Present, Sizing, SurfaceConfig};
 pub use renderer::{
