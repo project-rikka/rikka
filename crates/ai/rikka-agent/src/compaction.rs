@@ -77,6 +77,8 @@ impl Compaction {
 
     const MARGIN: u64 = 13_000;
 
+    const MAX_FILL_PERCENT: u64 = 90;
+
     const WARNING: u64 = 20_000;
 
     #[must_use]
@@ -113,7 +115,11 @@ impl Compaction {
 
     fn folds_at(window: u64, output: u64) -> u64 {
         let usable = window.saturating_sub(reserve(output));
-        usable.saturating_sub(Compaction::MARGIN).max(usable / 2)
+        let ceiling = window.saturating_mul(Compaction::MAX_FILL_PERCENT) / 100;
+        usable
+            .saturating_sub(Compaction::MARGIN)
+            .max(usable / 2)
+            .min(ceiling)
     }
 
     #[must_use]
