@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use remote_access::clean_file_name;
 use rikka_remote_link::{LinkError, open_clipboard_stream, read_clipboard_data};
 use rikka_remote_wire::{FileHeader, InputEvent, Parsed, ServerMessage, StreamKind};
 use tokio::sync::mpsc;
@@ -138,7 +137,7 @@ async fn upload(mut stream: quinn::RecvStream, writer: ControlWriter, notices: &
             }
         }
     };
-    let name = clean_file_name(&header.name);
+    let name = uploads::shown_name(&header.name);
     match uploads::receive(&name, header.size, &buffer[consumed..], &mut stream).await {
         Ok(received) => {
             notices.received(&received);

@@ -10,6 +10,8 @@ use crate::cancel::{self, CancelToken};
 use crate::error::{Error, Result};
 use crate::status_error::{BODY_LIMIT, StatusError};
 
+const WHOLE_BODY_LIMIT: usize = 64 << 20;
+
 #[derive(Debug)]
 pub struct Response {
     inner: reqwest::Response,
@@ -75,9 +77,9 @@ impl Response {
         Err(StatusError::new(status, url, &headers, body).into())
     }
 
+    /// Reads the whole decompressed body, refusing one over 64 MiB; stream or download larger ones.
     pub async fn bytes(self) -> Result<Bytes> {
-        let Response { inner, cancel } = self;
-        Ok(cancel::until_cancelled(inner.bytes(), cancel.as_ref()).await??)
+        self.bytes_limited(WHOLE_BODY_LIMIT).await
     }
 
     pub async fn bytes_limited(mut self, limit: usize) -> Result<Bytes> {
@@ -87,9 +89,10 @@ impl Response {
         {
             return Err(Error::TooLarge { limit });
         }
-        let mut body = Vec::new();
+        let expected = self.content_length().map_or(0, |length| length as usize);
+        let mut body = Vec::with_capacity(expected);
         while let Some(chunk) = self.chunk().await? {
-            if body.len() + chunk.len() > limit {
+            if chunk.len() > limit - body.len() {
                 return Err(Error::TooLarge { limit });
             }
             body.extend_from_slice(&chunk);
@@ -97,11 +100,13 @@ impl Response {
         Ok(body.into())
     }
 
+    /// Reads the whole body as UTF-8, refusing one over 64 MiB.
     pub async fn text(self) -> Result<String> {
-        let Response { inner, cancel } = self;
-        Ok(cancel::until_cancelled(inner.text(), cancel.as_ref()).await??)
+        let bytes = self.bytes().await?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
+    /// Reads the whole body as JSON, refusing one over 64 MiB.
     pub async fn json<T: DeserializeOwned>(self) -> Result<T> {
         let bytes = self.bytes().await?;
         serde_json::from_slice(&bytes).map_err(|error| Error::Decode {

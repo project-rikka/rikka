@@ -3,8 +3,6 @@ use rikka_app::prelude::*;
 use rikka_ui::Element;
 use rikka_widgets::row;
 
-use crate::conversation::media::open_link;
-
 pub(crate) fn notice_bar(notice: &Notice) -> Element {
     let folder = notice.folder.clone();
     container(
@@ -16,7 +14,9 @@ pub(crate) fn notice_bar(notice: &Notice) -> Element {
                     .small()
                     .ghost()
                     .on_press(move || {
-                        open_link(&folder.to_string_lossy());
+                        if let Err(error) = rikka_open::open(&folder.to_string_lossy()) {
+                            tracing::warn!("failed to open the downloads folder: {error}");
+                        }
                         skip_view();
                     });
             }

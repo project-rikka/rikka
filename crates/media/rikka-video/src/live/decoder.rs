@@ -133,7 +133,7 @@ fn candidates(codec: LiveCodec) -> Vec<*const AVCodec> {
 }
 
 fn open_one(codec: *const AVCodec) -> Result<LiveDecoder> {
-    let context = unsafe { CodecContext::alloc(codec) }?;
+    let context = unsafe { CodecContext::for_decoding(codec) }?;
     let raw = context.as_ptr();
     let name = unsafe {
         std::ffi::CStr::from_ptr((*codec).name)

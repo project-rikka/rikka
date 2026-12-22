@@ -50,6 +50,61 @@ fn png_checksums_bombs_and_giant_headers_are_refused() {
     ));
 }
 
+fn atom(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = (body.len() as u32 + 8).to_be_bytes().to_vec();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(body);
+    out
+}
+
+fn avif_located_by(locations: &[u8], padding: usize) -> Vec<u8> {
+    let entry = [&[2, 0, 0, 0, 0, 1, 0, 0][..], b"av01\0"].concat();
+    let items = [&[0, 0, 0, 0, 0, 1][..], &atom(b"infe", &entry)].concat();
+    let size = [[0u8, 0, 0, 0], [0, 0, 0, 8], [0, 0, 0, 8]].concat();
+    let properties = [atom(b"ispe", &size), atom(b"av1C", &[0x81, 0, 0, 0])].concat();
+    let associations = [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 1, 2];
+    let described = [atom(b"ipco", &properties), atom(b"ipma", &associations)].concat();
+    let meta = [
+        vec![0; 4],
+        atom(b"pitm", &[0, 0, 0, 0, 0, 1]),
+        atom(b"iinf", &items),
+        atom(b"iprp", &described),
+        atom(b"iloc", locations),
+    ]
+    .concat();
+    [
+        atom(b"ftyp", b"avif\0\0\0\0avifmif1"),
+        atom(b"meta", &meta),
+        atom(b"mdat", &vec![0; padding]),
+    ]
+    .concat()
+}
+
+#[test]
+fn heif_items_cannot_claim_more_than_the_file_holds() {
+    const ITEMS: u32 = 200_000;
+    const EXTENTS: u16 = 60_000;
+    let mut unsized_extents = vec![2, 0, 0, 0, 0, 0];
+    unsized_extents.extend_from_slice(&ITEMS.to_be_bytes());
+    for item in 0..ITEMS {
+        unsized_extents.extend_from_slice(&item.to_be_bytes());
+        unsized_extents.extend_from_slice(&[0; 4]);
+        unsized_extents.extend_from_slice(&u16::MAX.to_be_bytes());
+    }
+    let mut overlapping = vec![0, 0, 0, 0, 0x40, 0, 0, 1, 0, 1, 0, 0];
+    overlapping.extend_from_slice(&EXTENTS.to_be_bytes());
+    overlapping.extend(std::iter::repeat_n(0, usize::from(EXTENTS) * 4));
+
+    for (name, locations) in [("unsized", unsized_extents), ("overlapping", overlapping)] {
+        let file = avif_located_by(&locations, 4 << 20);
+        let decoded = read(&file).decode();
+        assert!(
+            matches!(&decoded, Err(Error::Decoding(problem)) if problem.contains("extents")),
+            "{name}: {decoded:?}"
+        );
+    }
+}
+
 fn radiance(width: usize, pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut out = format!("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X {width}\n").into_bytes();
     out.extend(pixels.iter().flatten());

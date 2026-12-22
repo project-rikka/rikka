@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use remote_access::Lobby;
 use rikka_remote_link::{ServerIdentity, server_endpoint};
 use rikka_remote_wire::EndReason;
 use rikka_seam::SeamClient;
@@ -193,6 +194,7 @@ impl Drop for Server {
 }
 
 async fn accept(endpoint: quinn::Endpoint, hub: Arc<Hub>, listening: Listening) {
+    let lobby = Lobby::default();
     while let Some(incoming) = endpoint.accept().await {
         let from = incoming.remote_address();
         if !admits(reach_of(from.ip(), incoming.local_ip()), &listening) {
@@ -200,7 +202,18 @@ async fn accept(endpoint: quinn::Endpoint, hub: Arc<Hub>, listening: Listening) 
             incoming.refuse();
             continue;
         }
-        tokio::spawn(viewer::serve(Arc::clone(&hub), incoming));
+        if lobby.is_crowded() && incoming.may_retry() && !incoming.remote_address_validated() {
+            if let Err(error) = incoming.retry() {
+                tracing::debug!(%from, "cannot ask a viewer to prove its address: {error}");
+            }
+            continue;
+        }
+        let Some(seat) = lobby.enter(from.ip()) else {
+            tracing::debug!(%from, "refused a viewer, too many wait to sign in");
+            incoming.refuse();
+            continue;
+        };
+        tokio::spawn(viewer::serve(Arc::clone(&hub), incoming, seat));
     }
 }
 

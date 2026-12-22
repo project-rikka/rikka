@@ -8,12 +8,19 @@ use crate::retry;
 pub(crate) const BODY_LIMIT: usize = 8 * 1024;
 
 #[derive(Debug, thiserror::Error)]
-#[error("HTTP {status} from {url}")]
+#[error("HTTP {status} from {}", without_query(.url))]
 pub struct StatusError {
     status: StatusCode,
     url: Url,
     body: String,
     retry_after: Option<Duration>,
+}
+
+fn without_query(url: &Url) -> &str {
+    let whole = url.as_str();
+    whole
+        .split_once(['?', '#'])
+        .map_or(whole, |(address, _)| address)
 }
 
 impl StatusError {

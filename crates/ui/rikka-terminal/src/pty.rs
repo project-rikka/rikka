@@ -16,17 +16,38 @@ use rustix::io::Errno;
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use crate::clipboard::{ClipboardAccess, Osc52, Requests, Scanner};
+use crate::combining::bound_marks;
+use crate::palette::Palette;
+use crate::proxy::Proxy;
+use crate::question::Question;
 
 const CHUNK: usize = 64 << 10;
 
 const LOCKED_READ: usize = u16::MAX as usize;
 
+const UNREAD_REPLIES: usize = 64 << 10;
+
+const WAITING_QUESTIONS: usize = 1024;
+
 const THREAD: &str = "rikka-terminal-pty";
 
 enum Message {
     Input(Cow<'static, [u8]>),
+    Reply(Vec<u8>),
     Resize(WindowSize),
+    Recolor(Arc<Palette>),
     Shutdown,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Person,
+    Terminal,
+}
+
+struct Outgoing {
+    bytes: Cow<'static, [u8]>,
+    origin: Origin,
 }
 
 #[derive(Clone)]
@@ -43,8 +64,16 @@ impl PtyWriter {
         }
     }
 
+    fn reply(&self, bytes: Vec<u8>) {
+        self.send(Message::Reply(bytes));
+    }
+
     pub(crate) fn resize(&self, size: WindowSize) {
         self.send(Message::Resize(size));
+    }
+
+    pub(crate) fn recolor(&self, palette: Arc<Palette>) {
+        self.send(Message::Recolor(palette));
     }
 
     pub(crate) fn shut_down(&self) {
@@ -62,11 +91,12 @@ impl PtyWriter {
     }
 }
 
-pub(crate) fn start<L: EventListener + Send + 'static>(
+pub(crate) fn start(
     pty: Pty,
-    term: Arc<FairMutex<Term<L>>>,
-    listener: L,
+    term: Arc<FairMutex<Term<Proxy>>>,
+    proxy: Proxy,
     access: ClipboardAccess,
+    size: WindowSize,
 ) -> io::Result<PtyWriter> {
     let wake = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
     let child = i32::try_from(pty.child().id())
@@ -86,15 +116,19 @@ pub(crate) fn start<L: EventListener + Send + 'static>(
         wake,
         received,
         term,
-        listener,
+        proxy,
         parser: Processor::new(),
         scanner: Scanner::new(access.limit_bytes()),
-        requests: Requests::new(access, Arc::new(move |bytes| replying.write(bytes))),
+        requests: Requests::new(access, Arc::new(move |bytes| replying.reply(bytes))),
         incoming: vec![0; CHUNK],
         output: Vec::with_capacity(CHUNK),
         sequences: Vec::new(),
+        size,
+        palette: None,
+        questions: VecDeque::new(),
         pending: VecDeque::new(),
         written: 0,
+        unread_replies: 0,
         hung_up: false,
     };
     std::thread::Builder::new()
@@ -103,21 +137,25 @@ pub(crate) fn start<L: EventListener + Send + 'static>(
     Ok(writer)
 }
 
-struct Reader<L: EventListener> {
+struct Reader {
     pty: Pty,
     child: OwnedFd,
     wake: Arc<OwnedFd>,
     received: Receiver<Message>,
-    term: Arc<FairMutex<Term<L>>>,
-    listener: L,
+    term: Arc<FairMutex<Term<Proxy>>>,
+    proxy: Proxy,
     parser: Processor,
     scanner: Scanner,
     requests: Requests,
     incoming: Vec<u8>,
     output: Vec<u8>,
     sequences: Vec<Osc52>,
-    pending: VecDeque<Cow<'static, [u8]>>,
+    size: WindowSize,
+    palette: Option<Arc<Palette>>,
+    questions: VecDeque<Question>,
+    pending: VecDeque<Outgoing>,
     written: usize,
+    unread_replies: usize,
     hung_up: bool,
 }
 
@@ -129,14 +167,16 @@ struct Ready {
     writable: bool,
 }
 
-impl<L: EventListener> Reader<L> {
+impl Reader {
     fn run(mut self) {
         loop {
             let ready = match self.wait() {
                 Ok(Some(ready)) => ready,
                 Ok(None) => {
                     self.parser.stop_sync(&mut *self.term.lock());
-                    self.listener.send_event(Event::Wakeup);
+                    self.answer_questions();
+                    self.proxy.announce_title();
+                    self.proxy.send_event(Event::Wakeup);
                     continue;
                 }
                 Err(error) => {
@@ -150,7 +190,7 @@ impl<L: EventListener> Reader<L> {
             if ready.exited {
                 self.read();
                 self.term.lock().exit();
-                self.listener.send_event(Event::Wakeup);
+                self.proxy.send_event(Event::Wakeup);
                 break;
             }
             if ready.readable {
@@ -207,12 +247,53 @@ impl<L: EventListener> Reader<L> {
         let _ = rustix::io::read(&*self.wake, &mut count);
         while let Ok(message) = self.received.try_recv() {
             match message {
-                Message::Input(bytes) => self.pending.push_back(bytes),
-                Message::Resize(size) => self.pty.on_resize(size),
+                Message::Input(bytes) => self.pending.push_back(Outgoing {
+                    bytes,
+                    origin: Origin::Person,
+                }),
+                Message::Reply(bytes) => self.reply(bytes),
+                Message::Resize(size) => {
+                    self.size = size;
+                    self.pty.on_resize(size);
+                }
+                Message::Recolor(palette) => {
+                    self.palette = Some(palette);
+                    self.answer_questions();
+                }
                 Message::Shutdown => return false,
             }
         }
         true
+    }
+
+    fn answer_questions(&mut self) {
+        let room = WAITING_QUESTIONS.saturating_sub(self.questions.len());
+        self.questions
+            .extend(self.proxy.take_questions().into_iter().take(room));
+        if self.questions.is_empty() {
+            return;
+        }
+        let colors = *self.term.lock().colors();
+        while let Some(answer) = self
+            .questions
+            .front()
+            .and_then(|question| question.answer(self.palette.as_deref(), &colors, self.size))
+        {
+            self.questions.pop_front();
+            self.reply(answer.into_bytes());
+        }
+    }
+
+    fn reply(&mut self, bytes: Vec<u8>) {
+        if self.unread_replies >= UNREAD_REPLIES {
+            tracing::debug!("dropping a reply the program does not read");
+            return;
+        }
+        self.unread_replies += bytes.len();
+        self.pending.push_back(Outgoing {
+            bytes: Cow::Owned(bytes),
+            origin: Origin::Terminal,
+        });
     }
 
     fn read(&mut self) {
@@ -238,22 +319,31 @@ impl<L: EventListener> Reader<L> {
             for sequence in self.sequences.drain(..) {
                 self.requests.handle(sequence);
             }
-            self.parser.advance(&mut *self.term.lock(), &self.output);
+            {
+                let mut term = self.term.lock();
+                self.parser.advance(&mut *term, &self.output);
+                bound_marks(&mut term);
+            }
+            self.answer_questions();
             processed += read;
         }
+        self.proxy.announce_title();
         if processed > 0 && self.parser.sync_bytes_count() < processed {
-            self.listener.send_event(Event::Wakeup);
+            self.proxy.send_event(Event::Wakeup);
         }
     }
 
     fn write(&mut self) -> io::Result<()> {
-        while let Some(bytes) = self.pending.front() {
+        while let Some(Outgoing { bytes, origin }) = self.pending.front() {
             let mut master = self.pty.file();
             match master.write(&bytes[self.written..]) {
                 Ok(0) => break,
                 Ok(written) => {
                     self.written += written;
                     if self.written == bytes.len() {
+                        if *origin == Origin::Terminal {
+                            self.unread_replies -= bytes.len();
+                        }
                         self.pending.pop_front();
                         self.written = 0;
                     }

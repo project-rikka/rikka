@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ade_tools::{Change, DevShell, Entered, Environment};
 use rikka_app::prelude::*;
-use rikka_terminal::{Config, Font, Options, Question, Report, Session, screen};
+use rikka_terminal::{Config, Font, Options, Report, Session, screen};
 use rikka_types::{Key, Modifiers};
 use rikka_ui::search::{Action, Search};
 use rikka_widgets::{column, find_bar, find_mark, row};
@@ -214,16 +214,6 @@ impl Terminal {
                 self.ended();
                 self.shown.set(false);
             }
-            Report::Ask(question) => {
-                self.answer(question);
-                skip_view();
-            }
-        }
-    }
-
-    fn answer(&self, question: Question) {
-        if let Some(shell) = self.shell() {
-            shell.session.answer(question);
         }
     }
 }

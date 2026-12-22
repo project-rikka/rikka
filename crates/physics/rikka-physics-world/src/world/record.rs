@@ -16,10 +16,6 @@ impl World {
         self.recorder.take()
     }
 
-    pub fn is_recording(&self) -> bool {
-        self.recorder.is_some()
-    }
-
     pub(crate) fn replay_call(&mut self, call: &Call) -> Result<()> {
         let replaying = std::mem::replace(&mut self.replaying, true);
         let result = self.apply_call(call);

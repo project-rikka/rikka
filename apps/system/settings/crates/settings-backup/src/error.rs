@@ -11,6 +11,8 @@ pub enum Error {
     },
     #[error("{} has a name that is not UTF-8", .0.display())]
     Unnamed(PathBuf),
+    #[error("the backup holds {}, which no backup carries", .0.display())]
+    Foreign(PathBuf),
     #[error(transparent)]
     Backup(#[from] rikka_backup::Error),
     #[error("configuration: {0}")]

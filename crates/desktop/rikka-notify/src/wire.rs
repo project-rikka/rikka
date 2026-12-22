@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use zbus::message::Message;
@@ -14,18 +15,51 @@ const BITS_PER_SAMPLE: i32 = 8;
 
 const CHANNELS: i32 = 4;
 
+const BODY_MARKUP: &str = "body-markup";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BodyFormat {
+    Plain,
+    Markup,
+}
+
+impl BodyFormat {
+    pub(crate) fn from_capabilities(capabilities: &[String]) -> BodyFormat {
+        match capabilities.iter().any(|known| known == BODY_MARKUP) {
+            true => BodyFormat::Markup,
+            false => BodyFormat::Plain,
+        }
+    }
+
+    fn encode(self, text: &str) -> Cow<'_, str> {
+        if self == BodyFormat::Plain || !text.contains(['&', '<', '>']) {
+            return Cow::Borrowed(text);
+        }
+        let mut encoded = String::with_capacity(text.len() + 16);
+        for character in text.chars() {
+            match character {
+                '&' => encoded.push_str("&amp;"),
+                '<' => encoded.push_str("&lt;"),
+                '>' => encoded.push_str("&gt;"),
+                other => encoded.push(other),
+            }
+        }
+        Cow::Owned(encoded)
+    }
+}
+
 pub(crate) type Notify<'a> = (
     &'a str,
     u32,
     &'a str,
     &'a str,
-    &'a str,
+    Cow<'a, str>,
     Vec<&'a str>,
     HashMap<&'static str, Variant<'a>>,
     i32,
 );
 
-pub(crate) fn notify(notification: &Notification) -> Notify<'_> {
+pub(crate) fn notify(notification: &Notification, body: BodyFormat) -> Notify<'_> {
     let app_icon = match &notification.icon {
         Some(Icon::Named(name)) => name.as_str(),
         Some(Icon::Picture(_)) | None => "",
@@ -40,7 +74,7 @@ pub(crate) fn notify(notification: &Notification) -> Notify<'_> {
         notification.replaces.map_or(0, Id::get),
         app_icon,
         &notification.summary,
-        &notification.body,
+        body.encode(&notification.body),
         actions,
         hints(notification),
         notification.timeout.milliseconds(),

@@ -1,7 +1,6 @@
 package sh.rikka.client.resource.legacy.archive;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -44,9 +43,7 @@ final class ZipArchive implements PackArchive {
 		if (zipEntry == null) {
 			throw new IOException("missing pack entry " + entry);
 		}
-		try (InputStream in = this.zip.getInputStream(zipEntry)) {
-			return in.readAllBytes();
-		}
+		return PackArchive.inflate(this.zip, zipEntry);
 	}
 
 	@Override

@@ -43,7 +43,7 @@ impl GpuLiveDecoder {
             )));
         }
         let device = HwDevice::new(handles)?;
-        let context = unsafe { CodecContext::alloc(found) }?;
+        let context = unsafe { CodecContext::for_decoding(found) }?;
         let raw = context.as_ptr();
         let name = unsafe {
             std::ffi::CStr::from_ptr((*found).name)

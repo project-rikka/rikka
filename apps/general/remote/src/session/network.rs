@@ -12,8 +12,8 @@ use rikka_remote_link::{
 };
 use rikka_remote_wire::{
     Chromas, ClientDatagram, ClientMessage, Codec, DecodeError, Decoder, Depths, EndReason,
-    FileHeader, InputEvent, Motion, Refusal, ServerDatagram, ServerMessage, SignIn, StreamKind,
-    VERSION, Viewport,
+    FileHeader, InputEvent, LONGEST_MESSAGE, Motion, Refusal, ServerDatagram, ServerMessage,
+    SignIn, StreamKind, VERSION, Viewport,
 };
 use rikka_ui::Feed;
 use tokio::io::AsyncReadExt;
@@ -326,7 +326,7 @@ fn forward(mut recv: quinn::RecvStream) -> Messages {
     let (messages, received) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
-            let read = match read_message(&mut recv).await {
+            let read = match read_message(&mut recv, LONGEST_MESSAGE).await {
                 Ok(Some((kind, body))) => match ServerMessage::decode(kind, &body) {
                     Ok(message) => Ok(message),
                     Err(DecodeError::UnknownType(kind)) => {

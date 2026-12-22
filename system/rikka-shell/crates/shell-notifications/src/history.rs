@@ -3,10 +3,11 @@ use std::rc::Rc;
 
 use futures_util::Stream;
 use rikka_notifications::{CloseReason, DEFAULT_ACTION};
+use rikka_open::Link;
 use rikka_worker::Observable;
 
 use crate::action_router::ActionRouter;
-use crate::stored::StoredNotification;
+use crate::stored::{StoredNotification, link_at};
 
 const MAX_KEPT: usize = 100;
 
@@ -123,16 +124,9 @@ impl History {
     }
 
     #[must_use]
-    pub fn link(&self, id: u32, at: usize) -> Option<String> {
-        self.one(id, |entries| {
-            entries
-                .notification
-                .body
-                .links
-                .get(at)
-                .map(|link| link.href.clone())
-        })
-        .flatten()
+    pub fn link(&self, id: u32, at: usize) -> Option<Link> {
+        self.one(id, |entry| link_at(&entry.notification, at))
+            .flatten()
     }
 
     #[must_use]

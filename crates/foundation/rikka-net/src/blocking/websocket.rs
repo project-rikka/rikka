@@ -47,13 +47,8 @@ impl BlockingWebSocketBuilder {
     }
 
     #[must_use]
-    pub fn max_message_size(self, bytes: Option<usize>) -> Self {
+    pub fn max_message_size(self, bytes: usize) -> Self {
         self.map(|inner| inner.max_message_size(bytes))
-    }
-
-    #[must_use]
-    pub fn max_frame_size(self, bytes: Option<usize>) -> Self {
-        self.map(|inner| inner.max_frame_size(bytes))
     }
 
     #[must_use]

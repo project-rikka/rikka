@@ -234,10 +234,10 @@ impl Centre {
     }
 
     pub(crate) fn follow(&mut self, id: u32, at: usize) {
-        let Some(href) = self.history().link(id, at) else {
+        let Some(link) = self.history().link(id, at) else {
             return;
         };
-        self.spawn(Spawn::new(rikka_open::opener(&href)));
+        self.spawn(Spawn::new(rikka_open::opener(link.as_str())));
     }
 
     fn spawn(&mut self, spawn: Spawn) {

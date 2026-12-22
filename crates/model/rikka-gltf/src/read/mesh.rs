@@ -224,6 +224,9 @@ fn read_piece(
         unshared: false,
     };
     if piece.vertices.normals.is_empty() {
+        ctx.options()
+            .limits
+            .check(Limit::Vertices, piece.indices.len() as u64)?;
         unshare(&mut piece);
         piece.vertices.normals = flat_normals(&piece.vertices.positions, &piece.indices);
         piece.vertices.tangents.clear();

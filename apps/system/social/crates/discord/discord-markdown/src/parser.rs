@@ -1,13 +1,25 @@
 use discord_core::{Block, Emoji, EmojiId, Inline, Mention, Rich, TimeStyle};
 
 use crate::emoji::split_emoji;
-use crate::rules;
+use crate::rules::{self, LinkTargets};
+
+const DEEPEST_NESTING: usize = 16;
 
 #[derive(Clone, Copy)]
 struct Scope {
     blocks: bool,
     quotes: bool,
     links: bool,
+    depth: usize,
+}
+
+impl Scope {
+    fn deeper(self) -> Scope {
+        Scope {
+            depth: self.depth + 1,
+            ..self
+        }
+    }
 }
 
 enum Node {
@@ -22,6 +34,7 @@ pub(crate) fn document(source: &str) -> Rich {
         blocks: true,
         quotes: true,
         links: true,
+        depth: 0,
     };
     Rich(blocks(nodes(&source, scope)))
 }
@@ -32,6 +45,7 @@ pub(crate) fn line(source: &str) -> Rich {
         blocks: false,
         quotes: false,
         links: true,
+        depth: 0,
     };
     let content = inlines(nodes(&source, scope));
     if content.is_empty() {
@@ -42,19 +56,23 @@ pub(crate) fn line(source: &str) -> Rich {
 }
 
 fn nodes(source: &str, scope: Scope) -> Vec<Node> {
+    if scope.depth > DEEPEST_NESTING {
+        return vec![Node::Inline(Inline::Text(source.to_owned()))];
+    }
+    let mut targets = LinkTargets::default();
     let mut out = Vec::new();
     let mut at = 0;
     while at < source.len() {
         let rest = &source[at..];
         let line_start = at == 0 || source[..at].ends_with('\n');
-        let (consumed, node) = next(rest, line_start, scope);
+        let (consumed, node) = next(rest, line_start, scope, &mut targets);
         out.push(node);
         at += consumed;
     }
     out
 }
 
-fn next(rest: &str, line_start: bool, scope: Scope) -> (usize, Node) {
+fn next(rest: &str, line_start: bool, scope: Scope, targets: &mut LinkTargets) -> (usize, Node) {
     if scope.blocks
         && line_start
         && let Some(hit) = line_block(rest, scope)
@@ -75,7 +93,7 @@ fn next(rest: &str, line_start: bool, scope: Scope) -> (usize, Node) {
     if rest.starts_with('\n') {
         return (1, Node::Newline);
     }
-    if let Some(hit) = inline(rest, scope) {
+    if let Some(hit) = inline(rest, scope, targets) {
         return (hit.0, Node::Inline(hit.1));
     }
     let consumed = rules::text(rest);
@@ -104,7 +122,7 @@ fn line_block(rest: &str, scope: Scope) -> Option<(usize, Node)> {
     {
         let inner = Scope {
             quotes: false,
-            ..scope
+            ..scope.deeper()
         };
         let block = Block::Quote(blocks(nodes(&content, inner)));
         return Some((consumed, Node::Block(block)));
@@ -113,7 +131,7 @@ fn line_block(rest: &str, scope: Scope) -> Option<(usize, Node)> {
         let items = list
             .items
             .iter()
-            .map(|item| blocks(nodes(item, scope)))
+            .map(|item| blocks(nodes(item, scope.deeper())))
             .collect();
         let block = Block::List {
             start: list.start,
@@ -124,7 +142,7 @@ fn line_block(rest: &str, scope: Scope) -> Option<(usize, Node)> {
     None
 }
 
-fn inline(rest: &str, scope: Scope) -> Option<(usize, Inline)> {
+fn inline(rest: &str, scope: Scope, targets: &mut LinkTargets) -> Option<(usize, Inline)> {
     if let Some((consumed, escaped)) = rules::escape(rest) {
         return Some((consumed, Inline::Text(escaped.to_owned())));
     }
@@ -135,7 +153,7 @@ fn inline(rest: &str, scope: Scope) -> Option<(usize, Inline)> {
         if let Some((consumed, url)) = rules::url(rest) {
             return Some((consumed, linked(url)));
         }
-        if let Some((consumed, label, href)) = rules::link(rest) {
+        if let Some((consumed, label, href)) = rules::link(rest, targets) {
             return Some((consumed, masked(&rest[..consumed], label, href, scope)));
         }
     }
@@ -281,7 +299,7 @@ fn nested(source: &str, scope: Scope) -> Vec<Inline> {
     let inner = Scope {
         blocks: false,
         quotes: false,
-        ..scope
+        ..scope.deeper()
     };
     inlines(nodes(source, inner))
 }

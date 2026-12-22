@@ -1,2 +1,2 @@
 mod devices;
-mod names;
+mod lobby;

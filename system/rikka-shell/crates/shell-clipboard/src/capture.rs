@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rikka_clipboard::{Change, Clipboard, PNG, Selection, URI_LIST, text_mime, uri_list};
 use rikka_image::{Format, Image};
+use shell_kit::pictures;
 
 use crate::entry::{Content, Picture};
 use crate::history::MAX_CLIPPING;
@@ -58,13 +59,16 @@ fn picture(clipboard: &Clipboard, mime: &str) -> Option<Content> {
         .ok()?;
     let thumbnail = image.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT).ok()?;
     let (thumbnail_width, thumbnail_height) = thumbnail.dimensions();
+    let thumbnail = pictures::png(&thumbnail)
+        .inspect_err(|error| tracing::debug!("failed to encode clipboard thumbnail: {error}"))
+        .ok()?;
 
     Some(Content::Image(Picture {
         mime: mime.to_owned(),
         data: Arc::from(data),
         thumbnail_width,
         thumbnail_height,
-        thumbnail: Arc::from(thumbnail.into_rgba8()),
+        thumbnail: Arc::from(thumbnail),
     }))
 }
 

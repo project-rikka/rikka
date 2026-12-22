@@ -265,7 +265,7 @@ impl Mail {
     pub(crate) fn follow(&mut self, target: &str) {
         match Link::parse(target) {
             Some(Link::Web(url)) => {
-                if let Err(error) = rikka_open::open(url.as_str()) {
+                if let Err(error) = rikka_open::open_link(url.as_str()) {
                     self.error.set(error);
                 }
             }

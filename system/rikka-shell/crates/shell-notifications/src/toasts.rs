@@ -10,6 +10,7 @@ use shell_kit::launch::{self, Spawn};
 use crate::service::{CAPABILITY, CHANGED};
 use crate::shared::Shared;
 use crate::stack::Stack;
+use crate::stored::link_at;
 
 #[derive(Debug, State)]
 pub(super) struct Toasts {
@@ -149,24 +150,17 @@ impl Toasts {
     }
 
     pub(crate) fn follow(&mut self, id: u32, at: usize) {
-        let href = self
+        let link = self
             .shared
             .stack
-            .one(id, |toast| {
-                toast
-                    .notification
-                    .body
-                    .links
-                    .get(at)
-                    .map(|link| link.href.clone())
-            })
+            .one(id, |toast| link_at(&toast.notification, at))
             .flatten();
-        let Some(href) = href else {
+        let Some(link) = link else {
             return skip_view();
         };
-        let has_default_action = Spawn::new(rikka_open::opener(&href)).request();
+        let opening = Spawn::new(rikka_open::opener(link.as_str())).request();
         spawn(
-            self.shared.seam.call(has_default_action),
+            self.shared.seam.call(opening),
             |reply: Result<Payload, SeamError>| {
                 if let Err(error) = reply {
                     tracing::warn!(

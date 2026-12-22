@@ -376,7 +376,7 @@ impl Music {
         let sender = self.sender.clone();
         let prompt: Prompt = Arc::new(move |step: SignInStep| match step {
             SignInStep::Browse(url) => {
-                if let Err(error) = rikka_open::open(&url) {
+                if let Err(error) = rikka_open::open_link(&url) {
                     tracing::warn!("failed to open sign-in page: {error}");
                 }
                 let _ = sender.send(move |music: &mut Music| music.browse(service, url));

@@ -7,6 +7,7 @@ mod roster;
 mod screen;
 mod settings;
 mod setup;
+mod trust;
 mod vigil;
 mod welcome;
 mod workbench;

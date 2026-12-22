@@ -30,6 +30,14 @@ rikka_library(
 )
 
 rikka_test(
+    name = "idle",
+    srcs = ["tests/idle.rs"],
+    deps = [
+        ":rikka-heap",
+    ],
+)
+
+rikka_test(
     name = "main",
     deps = [
         ":rikka-heap",

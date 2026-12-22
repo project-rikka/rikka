@@ -7,7 +7,7 @@ pub(crate) use view::view;
 
 use rikka_web::{ErrorCode, Hang, LoadError};
 
-use browser_pages::FailureKind;
+use browser_pages::{ErrorAction, FailureKind, OutsideAddress};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ended {
@@ -29,6 +29,7 @@ pub(crate) enum Problem {
         uri: String,
         host: String,
         kind: FailureKind,
+        outside: Option<OutsideAddress>,
     },
     Gone(Ended),
 }
@@ -51,11 +52,17 @@ pub(crate) fn problem_of(error: &LoadError) -> Option<Problem> {
         ErrorCode::SecuritySsl | ErrorCode::SecurityBadCert | ErrorCode::BadHstsCert => {
             Problem::Certificate { host }
         }
-        code => Problem::Network {
-            uri,
-            host,
-            kind: FailureKind::from_code(code),
-        },
+        code => {
+            let kind = FailureKind::from_code(code);
+            let outside =
+                OutsideAddress::parse(&uri).filter(|_| kind.action() == ErrorAction::OpenOutside);
+            Problem::Network {
+                host: outside.as_ref().map_or(host, OutsideAddress::shown),
+                uri,
+                kind,
+                outside,
+            }
+        }
     })
 }
 

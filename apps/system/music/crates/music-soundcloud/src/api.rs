@@ -55,8 +55,7 @@ impl Api {
     }
 
     pub(crate) async fn get_at(&self, url: &str, query: &[(&str, String)]) -> Result<Value> {
-        let url = Url::parse(url).map_err(|error| Error::Unreadable(error.to_string()))?;
-        self.call(Method::GET, &url, query, None).await
+        self.call(Method::GET, &address(url)?, query, None).await
     }
 
     pub(crate) async fn send(
@@ -186,9 +185,19 @@ impl std::fmt::Debug for Api {
 }
 
 fn address(path: &str) -> Result<Url> {
-    Url::parse(API)
-        .and_then(|api| api.join(path))
-        .map_err(|error| Error::Unreadable(error.to_string()))
+    let api = Url::parse(API).map_err(malformed)?;
+    let address = api.join(path).map_err(malformed)?;
+    match address.origin() == api.origin() {
+        true => Ok(address),
+        false => Err(Error::Unreadable(format!(
+            "SoundCloud named an address outside its API: {}",
+            address.origin().ascii_serialization()
+        ))),
+    }
+}
+
+fn malformed(error: impl std::fmt::Display) -> Error {
+    Error::Unreadable(error.to_string())
 }
 
 fn with_query(url: &Url, query: &[(&str, String)], client: &str) -> Url {

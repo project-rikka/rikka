@@ -10,6 +10,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public interface PackArchive extends AutoCloseable {
+	int MAX_ENTRY_BYTES = 64 << 20;
+
 	static PackArchive open(Path path) throws IOException {
 		return Files.isDirectory(path) ? DirectoryArchive.open(path) : ZipArchive.open(path);
 	}
@@ -24,9 +26,17 @@ public interface PackArchive extends AutoCloseable {
 			if (entry == null) {
 				return Optional.empty();
 			}
-			try (InputStream in = zip.getInputStream(entry)) {
-				return Optional.of(in.readAllBytes());
+			return Optional.of(inflate(zip, entry));
+		}
+	}
+
+	static byte[] inflate(ZipFile zip, ZipEntry entry) throws IOException {
+		try (InputStream in = zip.getInputStream(entry)) {
+			byte[] bytes = in.readNBytes(MAX_ENTRY_BYTES + 1);
+			if (bytes.length > MAX_ENTRY_BYTES) {
+				throw new IOException("pack entry " + entry.getName() + " exceeds " + MAX_ENTRY_BYTES + " bytes");
 			}
+			return bytes;
 		}
 	}
 

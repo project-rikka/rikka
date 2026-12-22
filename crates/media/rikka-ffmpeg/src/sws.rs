@@ -139,7 +139,9 @@ impl Default for Sws {
 
 impl Drop for Sws {
     fn drop(&mut self) {
-        unsafe { swscale::sws_freeContext(self.ctx) };
+        if !self.ctx.is_null() {
+            unsafe { swscale::sws_freeContext(self.ctx) };
+        }
     }
 }
 

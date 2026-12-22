@@ -1,21 +1,20 @@
 use std::path::Path;
-use std::ptr;
 use std::time::Duration;
 
-use rikka_ffmpeg::avformat::{self, AVStream};
+use rikka_ffmpeg::avformat::AVStream;
 use rikka_ffmpeg::avutil::{self, AVMediaType};
 use rikka_ffmpeg::{InputContext, Interrupt, OutputContext, Packet};
 use rikka_types::{CancelToken, Locator};
 use rikka_video_core::init;
 
 use crate::convert::CopiedStream;
-use crate::error::{Error, Result, check};
+use crate::error::{Error, Result};
 
 const PICTURE: i32 = 0;
 
 struct Source {
     input: InputContext,
-    stream: i32,
+    stream: usize,
     reached: i64,
     done: bool,
 }
@@ -28,14 +27,7 @@ impl Source {
                 InputContext::open_remote(remote.url(), remote.headers(), interrupt)?
             }
         };
-        let found = unsafe { avformat::avformat_find_stream_info(input.as_ptr(), ptr::null_mut()) };
-        check("avformat_find_stream_info", found)?;
-        let stream = unsafe {
-            avformat::av_find_best_stream(input.as_ptr(), kind, -1, -1, ptr::null_mut(), 0)
-        };
-        if stream < 0 {
-            return Err(Error::NothingToWrite);
-        }
+        let stream = input.best_stream(kind, None).ok_or(Error::NothingToWrite)?;
         Ok(Source {
             input,
             stream,
@@ -45,7 +37,7 @@ impl Source {
     }
 
     fn stream(&self) -> &AVStream {
-        unsafe { &**(*self.input.as_ptr()).streams.add(self.stream as usize) }
+        self.input.stream(self.stream)
     }
 
     fn start(&self) -> i64 {
@@ -58,7 +50,7 @@ impl Source {
                 self.done = true;
                 return Ok(false);
             }
-            if packet.stream_index() == self.stream {
+            if packet.is_from(self.stream) {
                 return Ok(true);
             }
             packet.unref();

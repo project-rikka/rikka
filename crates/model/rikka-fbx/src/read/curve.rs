@@ -91,7 +91,8 @@ impl Curve {
         let count = node
             .child_integer("KeyCount")
             .and_then(|count| usize::try_from(count).ok())
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .min(data.len());
 
         let mut read = Legacy {
             data: &data,

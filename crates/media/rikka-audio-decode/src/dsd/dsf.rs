@@ -4,6 +4,7 @@ use crate::dsd::layout::{Arrangement, Header, Span, read_at};
 
 const HEADER: u64 = 28;
 const RAW_DSD: u32 = 0;
+const LARGEST_BLOCK: u64 = 64 * 1024;
 
 pub(crate) fn header(source: &mut (impl Read + Seek)) -> Option<Header> {
     let header: [u8; 28] = read_at(source, 0)?;
@@ -28,16 +29,22 @@ pub(crate) fn header(source: &mut (impl Read + Seek)) -> Option<Header> {
     };
     let frames = u64_le(&format[36..44]);
     let block = u64::from(u32_le(&format[44..48]));
+    if !(1..=LARGEST_BLOCK).contains(&block) {
+        return None;
+    }
     let data_at = HEADER.checked_add(format_size)?;
     let data: [u8; 12] = read_at(source, data_at)?;
-    if &data[..4] != b"data" || channels == 0 || rate == 0 || block == 0 {
+    if &data[..4] != b"data" || channels == 0 || rate == 0 {
         return None;
     }
     Some(Header {
         rate,
         channels,
         frames,
-        stream: Some((data_at + 12, Arrangement::Blocked { block, lsb_first })),
+        stream: Some((
+            data_at.checked_add(12)?,
+            Arrangement::Blocked { block, lsb_first },
+        )),
         id3: (metadata > 0).then_some(Span {
             at: metadata,
             length: None,

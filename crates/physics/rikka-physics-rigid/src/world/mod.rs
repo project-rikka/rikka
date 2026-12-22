@@ -160,10 +160,6 @@ impl RigidWorld {
         self.config.max_linear_speed
     }
 
-    pub fn body_count(&self) -> usize {
-        self.bodies.len()
-    }
-
     pub fn contact_count(&self) -> usize {
         self.contacts.len()
     }

@@ -37,5 +37,6 @@ rikka_test(
         "//crates/nix/rikka-nix",
         "//crates/session/rikka-backup",
         "@crates//:tempfile",
+        "@crates//:zeroize",
     ],
 )

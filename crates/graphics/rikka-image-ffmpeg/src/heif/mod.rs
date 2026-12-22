@@ -3,8 +3,6 @@ mod playback;
 mod sequence;
 mod still;
 
-use std::borrow::Cow;
-
 use core::ffi::c_int;
 
 use crate::atoms::top_level;
@@ -27,14 +25,14 @@ use meta::Meta;
 use still::{Crop, Plane, Still, Tiling};
 
 enum Container {
-    Image(Meta),
+    Image(Box<Meta>),
     Sequence,
 }
 
 fn container(fetch: &mut Fetch<'_>) -> Result<Container> {
     let spans = top_level(fetch)?;
     if spans.iter().any(|span| span.kind == *b"meta") {
-        return Meta::read(fetch).map(Container::Image);
+        return Meta::read(fetch).map(|meta| Container::Image(Box::new(meta)));
     }
     if spans.iter().any(|span| span.kind == *b"moov") {
         return Ok(Container::Sequence);
@@ -181,7 +179,7 @@ fn decode_plane(
                 (plane.width, plane.height),
             )?;
             let frame = decoder
-                .next(&mut std::iter::once((0, bytes.as_ref())))?
+                .next(&mut std::iter::once(Ok((0, bytes))))?
                 .ok_or_else(missing)?;
             let region = Region::whole(target);
             converter.store(frame, signal(frame, plane.nclx, auxiliary), target, region)
@@ -192,20 +190,16 @@ fn decode_plane(
             tile_height,
             tiles,
         } => {
-            let pieces = tiles
-                .iter()
-                .map(|&tile| meta.item_data(tile, data))
-                .collect::<Result<Vec<Cow<'_, [u8]>>>>()?;
             let mut decoder = Decoder::open(
                 format,
                 decoding,
                 &plane.coding.config,
                 (*tile_width, *tile_height),
             )?;
-            let mut packets = pieces
+            let mut packets = tiles
                 .iter()
                 .enumerate()
-                .map(|(index, piece)| (index as i64, piece.as_ref()));
+                .map(|(index, &tile)| Ok((index as i64, meta.item_data(tile, data)?)));
             let mut placed = vec![false; tiles.len()];
             while let Some(frame) = decoder.next(&mut packets)? {
                 let index = frame

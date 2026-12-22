@@ -6,7 +6,7 @@ use std::ffi::CString;
 use std::ptr;
 use std::time::Duration;
 
-use rikka_ffmpeg::avcodec::{self, AVCodec, AVCodecParameters, AVDISCARD_ALL};
+use rikka_ffmpeg::avcodec::{self, AVCodecParameters};
 use rikka_ffmpeg::avformat::{self, AVStream};
 use rikka_ffmpeg::avutil::{self, AV_NOPTS_VALUE, AVMEDIA_TYPE_AUDIO};
 use rikka_ffmpeg::{CodecContext, Frame, InputContext, Interrupt, Packet};
@@ -82,33 +82,23 @@ struct Demuxed {
 impl Demuxed {
     fn open(location: &Location) -> Result<Demuxed> {
         let sniffed = location.sniffed();
-        let (input, seekable) = location.input()?;
-        let ctx = input.as_ptr();
-        rikka_ffmpeg::check("avformat_find_stream_info", unsafe {
-            avformat::avformat_find_stream_info(ctx, ptr::null_mut())
-        })?;
-        let mut decoder: *const AVCodec = ptr::null();
-        let found = unsafe {
-            avformat::av_find_best_stream(ctx, AVMEDIA_TYPE_AUDIO, -1, -1, &mut decoder, 0)
-        };
-        if found == avutil::AVERROR_DECODER_NOT_FOUND {
-            let stream = first_audio(&input).ok_or(Error::NoAudioTrack)?;
-            let id = unsafe { (*(*stream).codecpar).codec_id };
-            let encoding = codec::encoding(id, 0, sniffed);
-            return Err(Error::NoDecoder(encoding.codec));
-        }
-        if found < 0 || decoder.is_null() {
-            return Err(Error::NoAudioTrack);
-        }
-        let streams =
-            unsafe { std::slice::from_raw_parts((*ctx).streams, (*ctx).nb_streams as usize) };
-        for (index, stream) in streams.iter().enumerate() {
-            if index as c_int != found {
-                unsafe { (**stream).discard = AVDISCARD_ALL };
+        let (mut input, seekable) = location.input()?;
+        let (found, decoder) = match input.best_decodable(AVMEDIA_TYPE_AUDIO) {
+            Ok(found) => found,
+            Err(rikka_ffmpeg::Error::Av {
+                code: avutil::AVERROR_DECODER_NOT_FOUND,
+                ..
+            }) => {
+                let stream = first_audio(&input).ok_or(Error::NoAudioTrack)?;
+                let id = unsafe { (*(*stream).codecpar).codec_id };
+                let encoding = codec::encoding(id, 0, sniffed);
+                return Err(Error::NoDecoder(encoding.codec));
             }
-        }
-        let stream = streams[found as usize];
-        let codec = unsafe { CodecContext::alloc(decoder) }?;
+            Err(_) => return Err(Error::NoAudioTrack),
+        };
+        input.read_only(found);
+        let stream = input.streams()[found];
+        let codec = unsafe { CodecContext::for_decoding(decoder) }?;
         unsafe {
             rikka_ffmpeg::check(
                 "avcodec_parameters_to_context",
@@ -123,14 +113,13 @@ impl Demuxed {
         Ok(Demuxed {
             codec,
             input,
-            stream: found,
+            stream: found as c_int,
             seekable,
         })
     }
 
     fn stream(&self) -> *mut AVStream {
-        let ctx = self.input.as_ptr();
-        unsafe { *(*ctx).streams.add(self.stream as usize) }
+        self.input.streams()[self.stream as usize]
     }
 }
 
@@ -233,17 +222,18 @@ fn describe(
             u64::try_from(frames).ok()
         });
     let duration = frames
-        .map(|frames| Duration::from_secs_f64(frames as f64 / f64::from(rate)))
+        .and_then(|frames| seconds(frames as f64 / f64::from(rate)))
         .or_else(|| {
             let base = unsafe { (*stream).time_base };
-            (span != AV_NOPTS_VALUE && span > 0 && base.den > 0).then(|| {
-                Duration::from_secs_f64(span as f64 * f64::from(base.num) / f64::from(base.den))
-            })
+            (span != AV_NOPTS_VALUE && span > 0 && base.den > 0)
+                .then(|| span as f64 * f64::from(base.num) / f64::from(base.den))
+                .and_then(seconds)
         })
         .or_else(|| {
             let whole = unsafe { (*backend.demuxed.input.as_ptr()).duration };
             (whole != AV_NOPTS_VALUE && whole > 0)
-                .then(|| Duration::from_secs_f64(whole as f64 / f64::from(avutil::AV_TIME_BASE)))
+                .then(|| whole as f64 / f64::from(avutil::AV_TIME_BASE))
+                .and_then(seconds)
         });
     let format_bitrate = unsafe { (*backend.demuxed.input.as_ptr()).bit_rate };
     encoding.bitrate = [stream_bitrate, format_bitrate]
@@ -257,7 +247,9 @@ fn describe(
         });
     let dsd = encoding.codec == Codec::Dsd;
     if dsd {
-        encoding.dsd_rate = u32::try_from(stream_rate).ok().map(|rate| rate * 8);
+        encoding.dsd_rate = u32::try_from(stream_rate)
+            .ok()
+            .and_then(|rate| rate.checked_mul(8));
     }
     let bits = [bits_raw, bits_coded]
         .into_iter()
@@ -277,6 +269,10 @@ fn describe(
     }
 }
 
+fn seconds(seconds: f64) -> Option<Duration> {
+    Duration::try_from_secs_f64(seconds).ok()
+}
+
 fn gapless(backend: &FfmpegBackend) -> Option<u64> {
     let metadata = unsafe { (*backend.demuxed.input.as_ptr()).metadata };
     let entry = unsafe { avutil::av_dict_get(metadata, GAPLESS.as_ptr(), ptr::null(), 0) };
@@ -291,9 +287,8 @@ fn gapless(backend: &FfmpegBackend) -> Option<u64> {
 }
 
 fn first_audio(input: &InputContext) -> Option<*mut AVStream> {
-    let ctx = input.as_ptr();
-    let streams = unsafe { std::slice::from_raw_parts((*ctx).streams, (*ctx).nb_streams as usize) };
-    streams
+    input
+        .streams()
         .iter()
         .copied()
         .find(|stream| unsafe { (*(**stream).codecpar).codec_type } == AVMEDIA_TYPE_AUDIO)

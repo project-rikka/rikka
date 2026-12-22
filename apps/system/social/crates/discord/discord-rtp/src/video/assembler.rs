@@ -128,6 +128,9 @@ impl Assembler {
         }
         self.note_arrival(extended, now);
         self.padding.insert(extended);
+        while self.padding.len() > MAX_PACKETS {
+            self.padding.pop_first();
+        }
         self.drain()
     }
 
@@ -213,6 +216,9 @@ impl Assembler {
                     tries: 0,
                 },
             );
+        }
+        while self.missing.len() > MAX_PACKETS {
+            self.missing.pop_first();
         }
         self.highest = Some(extended);
         true

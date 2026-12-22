@@ -3,6 +3,9 @@ pub enum Error {
     #[error("nothing to open")]
     NothingToOpen,
 
+    #[error("refused to open a link that is not a web or mail address: {link}")]
+    RefusedLink { link: String },
+
     #[error("{program} is not installed")]
     NotInstalled { program: String },
 

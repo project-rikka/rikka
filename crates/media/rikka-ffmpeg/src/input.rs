@@ -2,13 +2,17 @@ use std::ffi::{CStr, CString};
 use std::path::Path;
 use std::ptr;
 
-use crate::avformat::{self, AVFormatContext};
-use crate::avutil::{self, AVDictionary};
-use crate::error::{Error, Result, check};
+use crate::avcodec::AVCodec;
+use crate::avformat::{self, AVFormatContext, AVStream};
+use crate::avutil::{self, AVMediaType};
+use crate::codec_context::MAX_PIXELS;
+use crate::confinement::Confinement;
+use crate::error::{Error, Result, av_err, check};
 use crate::interrupt::Interrupt;
 use crate::io::{ByteSource, CustomIo};
+use crate::options::Options;
 use crate::packet::Packet;
-use crate::path::c_path;
+use crate::path::file_url;
 
 const ARRIVING_PROBE_PACKETS: core::ffi::c_int = 1;
 const NETWORK: &[(&CStr, &CStr)] = &[
@@ -30,17 +34,13 @@ unsafe impl Send for InputContext {}
 
 impl InputContext {
     pub fn open(path: &Path) -> Result<Self> {
-        let path = c_path(path)?;
-        let mut ctx: *mut AVFormatContext = ptr::null_mut();
-        let status = unsafe {
-            avformat::avformat_open_input(&mut ctx, path.as_ptr(), ptr::null(), ptr::null_mut())
-        };
-        check("avformat_open_input", status)?;
-        Ok(Self {
-            ctx,
-            io: None,
-            _interrupt: None,
-        })
+        Self::begin(
+            ptr::null_mut(),
+            Some(&file_url(path)?),
+            Confinement::File.options()?,
+            None,
+            None,
+        )
     }
 
     pub fn open_remote(
@@ -49,38 +49,23 @@ impl InputContext {
         interrupt: &Interrupt,
     ) -> Result<Self> {
         let url = CString::new(url).map_err(|_| Error::Unsupported("url contains NUL".into()))?;
-        let headers = header_block(headers)?;
-        let mut ctx = unsafe { avformat::avformat_alloc_context() };
-        if ctx.is_null() {
-            return Err(Error::Unsupported("avformat_alloc_context failed".into()));
-        }
-        unsafe { (*ctx).interrupt_callback = interrupt.callback() };
-        let mut options: *mut AVDictionary = ptr::null_mut();
+        let mut options = Confinement::Web.options()?;
         for (key, value) in NETWORK {
-            unsafe { avutil::av_dict_set(&mut options, key.as_ptr(), value.as_ptr(), 0) };
+            options.set(key, value)?;
         }
-        if let Some(headers) = &headers {
-            unsafe { avutil::av_dict_set(&mut options, c"headers".as_ptr(), headers.as_ptr(), 0) };
+        if let Some(headers) = header_block(headers)? {
+            options.set(c"headers", &headers)?;
         }
-        let status = unsafe {
-            avformat::avformat_open_input(&mut ctx, url.as_ptr(), ptr::null(), &mut options)
-        };
-        unsafe { avutil::av_dict_free(&mut options) };
-        check("avformat_open_input", status)?;
-        Ok(Self {
-            ctx,
-            io: None,
-            _interrupt: Some(interrupt.clone()),
-        })
+        let ctx = allocated()?;
+        unsafe { (*ctx).interrupt_callback = interrupt.callback() };
+        Self::begin(ctx, Some(&url), options, None, Some(interrupt.clone()))
     }
 
     pub fn open_source(source: Box<dyn ByteSource>, name: Option<&CStr>) -> Result<Self> {
         let arriving = source.byte_len().is_none();
         let io = CustomIo::new(source)?;
-        let mut ctx = unsafe { avformat::avformat_alloc_context() };
-        if ctx.is_null() {
-            return Err(Error::Unsupported("avformat_alloc_context failed".into()));
-        }
+        let options = Confinement::Handed.options()?;
+        let ctx = allocated()?;
         unsafe {
             (*ctx).pb = io.as_ptr();
             (*ctx).flags |= avformat::AVFMT_FLAG_CUSTOM_IO;
@@ -89,19 +74,94 @@ impl InputContext {
                 (*ctx).max_ts_probe = ARRIVING_PROBE_PACKETS;
             }
         }
-        let name = name.map_or(ptr::null(), CStr::as_ptr);
-        let status =
-            unsafe { avformat::avformat_open_input(&mut ctx, name, ptr::null(), ptr::null_mut()) };
+        Self::begin(ctx, name, options, Some(io), None)
+    }
+
+    fn begin(
+        mut ctx: *mut AVFormatContext,
+        url: Option<&CStr>,
+        mut options: Options,
+        io: Option<CustomIo>,
+        interrupt: Option<Interrupt>,
+    ) -> Result<Self> {
+        let url = url.map_or(ptr::null(), CStr::as_ptr);
+        let status = unsafe {
+            avformat::avformat_open_input(&mut ctx, url, ptr::null(), options.as_mut_ptr())
+        };
         check("avformat_open_input", status)?;
-        Ok(Self {
+        let input = Self {
             ctx,
-            io: Some(io),
-            _interrupt: None,
-        })
+            io,
+            _interrupt: interrupt,
+        };
+        input.examine()?;
+        Ok(input)
+    }
+
+    fn examine(&self) -> Result<()> {
+        let mut options = Vec::new();
+        for _ in self.streams() {
+            let mut bounded = Options::new();
+            bounded.set_text(c"max_pixels", MAX_PIXELS.to_string())?;
+            options.push(bounded);
+        }
+        let status = unsafe {
+            avformat::avformat_find_stream_info(self.ctx, Options::slice_as_mut_ptr(&mut options))
+        };
+        check("avformat_find_stream_info", status).map(drop)
     }
 
     pub fn as_ptr(&self) -> *mut AVFormatContext {
         self.ctx
+    }
+
+    pub fn streams(&self) -> &[*mut AVStream] {
+        let (streams, count) = unsafe { ((*self.ctx).streams, (*self.ctx).nb_streams) };
+        match streams.is_null() {
+            true => &[],
+            false => unsafe { std::slice::from_raw_parts(streams, count as usize) },
+        }
+    }
+
+    pub fn stream(&self, index: usize) -> &AVStream {
+        unsafe { &*self.streams()[index] }
+    }
+
+    /// Names the most fitting stream of `kind`, beside the stream `related` when one is given.
+    pub fn best_stream(&self, kind: AVMediaType, related: Option<usize>) -> Option<usize> {
+        let related = related.and_then(|index| i32::try_from(index).ok());
+        let found = unsafe {
+            avformat::av_find_best_stream(
+                self.ctx,
+                kind,
+                -1,
+                related.unwrap_or(-1),
+                ptr::null_mut(),
+                0,
+            )
+        };
+        usize::try_from(found).ok()
+    }
+
+    /// Names the most fitting stream of `kind` that this FFmpeg decodes, with its decoder.
+    pub fn best_decodable(&self, kind: AVMediaType) -> Result<(usize, *const AVCodec)> {
+        let mut decoder = ptr::null();
+        let found =
+            unsafe { avformat::av_find_best_stream(self.ctx, kind, -1, -1, &mut decoder, 0) };
+        let code = match usize::try_from(found) {
+            Ok(index) if !decoder.is_null() => return Ok((index, decoder)),
+            Ok(_) => avutil::AVERROR_DECODER_NOT_FOUND,
+            Err(_) => found,
+        };
+        Err(av_err("av_find_best_stream", code))
+    }
+
+    pub fn read_only(&mut self, index: usize) {
+        for (other, stream) in self.streams().iter().enumerate() {
+            if other != index {
+                unsafe { (**stream).discard = crate::avcodec::AVDISCARD_ALL };
+            }
+        }
     }
 
     /// Reads the next packet of any stream into `packet`, returning `false` at the end of the input.
@@ -112,6 +172,14 @@ impl InputContext {
         }
         check("av_read_frame", result)?;
         Ok(true)
+    }
+}
+
+fn allocated() -> Result<*mut AVFormatContext> {
+    let ctx = unsafe { avformat::avformat_alloc_context() };
+    match ctx.is_null() {
+        true => Err(Error::Unsupported("avformat_alloc_context failed".into())),
+        false => Ok(ctx),
     }
 }
 

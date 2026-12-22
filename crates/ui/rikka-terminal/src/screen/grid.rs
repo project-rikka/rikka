@@ -9,11 +9,11 @@ use alacritty_terminal::term::TermDamage;
 use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::color::{COUNT, Colors};
 
+use crate::proxy::Proxy;
 use crate::screen::layer::{LayerCell, Moved, Sketch};
 use crate::screen::lines::LinesCell;
 use crate::screen::row::{CellStyle, Row, Span};
 use crate::screen::{Frame, paint_row};
-use crate::session::Proxy;
 
 const REBASE: u32 = 1 << 12;
 

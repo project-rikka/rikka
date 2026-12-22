@@ -1,14 +1,9 @@
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use rikka_text_layout::{Family, FontStyle, StyleSpan, Weight};
 use rikka_types::Color;
-
-pub(crate) fn no_spans() -> Arc<[TextSpan]> {
-    static EMPTY: LazyLock<Arc<[TextSpan]>> = LazyLock::new(|| Arc::from(Vec::new()));
-    EMPTY.clone()
-}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]

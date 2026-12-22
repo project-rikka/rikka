@@ -1,4 +1,5 @@
 mod escaping;
+mod hostile;
 mod markdown;
 mod selectors;
 mod text;

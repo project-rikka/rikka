@@ -330,16 +330,21 @@ where
                 entry.unshown = Some(now + pace);
             }
         }
+        let mut rested = false;
         for entry in self.hosted.values_mut() {
             if entry.unshown.is_some_and(|due| due <= now) {
                 entry.frame_answered();
             }
             if entry.resting.is_some_and(|due| due <= now) {
                 entry.resting = None;
+                rested = true;
                 if let Some(surface) = entry.surface.as_mut() {
                     surface.trim();
                 }
             }
+        }
+        if rested {
+            rikka_heap::return_free_rust_memory();
         }
         self.spawn_tasks();
         let resources = self.commit_resources();

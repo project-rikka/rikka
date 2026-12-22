@@ -17,6 +17,7 @@ use rustc_hash::FxHashMap;
 
 use crate::document::Node as Record;
 use crate::{KTIME, KTIME_LATER};
+use rikka_model_core::Limit;
 use rikka_model_core::MaterialId;
 use rikka_model_core::MeshId;
 use rikka_model_core::Model;
@@ -82,6 +83,7 @@ fn draw(
     let mut shapes: FxHashMap<i64, Option<MeshGeometry>> = FxHashMap::default();
     let mut meshes: FxHashMap<(i64, Vec<Option<MaterialId>>), MeshId> = FxHashMap::default();
     let mut blend_shapes: FxHashMap<i64, BlendShapeSlot> = FxHashMap::default();
+    let (mut vertices, mut indices) = (0, 0);
 
     for (index, &model) in scene.models.iter().enumerate() {
         ctx.checkpoint()?;
@@ -121,7 +123,13 @@ fn draw(
         let mesh = match meshes.get(&(geometry.id, slots.clone())) {
             Some(&mesh_id) => mesh_id,
             None => {
-                let mut mesh = mesh_geometry.shape.mesh.clone();
+                let shaped = &mesh_geometry.shape.mesh;
+                vertices += shaped.vertices.len() as u64;
+                indices += shaped.indices.len() as u64;
+                let limits = &ctx.options().limits;
+                limits.check(Limit::Vertices, vertices)?;
+                limits.check(Limit::Indices, indices)?;
+                let mut mesh = shaped.clone();
                 for (submesh, slot) in mesh.submeshes.iter_mut().zip(&mesh_geometry.shape.slots) {
                     submesh.material = slots.get(*slot as usize).copied().flatten();
                 }

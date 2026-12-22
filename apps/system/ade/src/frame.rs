@@ -10,8 +10,9 @@ use rikka_widgets::row;
 use crate::labels;
 use crate::project;
 use crate::roster::Roster;
-use crate::screen::Screen;
+use crate::screen::{Page, Screen};
 use crate::settings::{self, Section};
+use crate::trust;
 use crate::welcome;
 use crate::workbench::{FrameId, Projects, Workbench};
 
@@ -323,24 +324,29 @@ fn view(workbench: &Workbench, frame: FrameId) -> Element {
         return Element::empty();
     };
     let project = shown.shown().filter(|id| workbench.project(*id).is_some());
-    let screen = match shown.screen() {
-        Screen::Work => match project {
-            Some(id) => motion::swap(
+    let (page, content) = match (shown.screen(), workbench.untrusted(frame), project) {
+        (Screen::Settings, _, _) => (Page::Settings, settings::view(workbench.settings()).any()),
+        (Screen::Work, Some(root), _) => (
+            Page::Trust,
+            motion::swap(("ade-trust", root), trust::view(root, frame)),
+        ),
+        (Screen::Work, None, Some(id)) => (
+            Page::Project,
+            motion::swap(
                 ("ade-project", id),
                 scope_keyed(id, Projects::project_of, project::view(frame)),
             ),
-            None => welcome::view(workbench, frame).any(),
-        },
-        Screen::Settings => settings::view(workbench.settings()).any(),
+        ),
+        (Screen::Work, None, None) => (Page::Welcome, welcome::view(workbench, frame).any()),
     };
-    page_stack(shown.screen().at(project.is_some()), screen)
-        .fill()
-        .any()
+    page_stack(page.at(), content).fill().any()
 }
 
 fn bar(workbench: &Workbench, frame: FrameId) -> Option<CaptionBar> {
     let shown = workbench.roster().frame(frame)?;
-    let project = shown.shown().filter(|id| workbench.project(*id).is_some());
+    let project = shown
+        .shown()
+        .filter(|id| workbench.untrusted(frame).is_none() && workbench.project(*id).is_some());
     let bar = match (shown.screen(), project) {
         (Screen::Settings, _) => caption()
             .leading(

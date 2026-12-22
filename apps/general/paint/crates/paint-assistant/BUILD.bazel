@@ -28,6 +28,7 @@ rikka_library(
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool",
         "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-contact-sheet",
         "//crates/graphics/rikka-figure",

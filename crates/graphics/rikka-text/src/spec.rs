@@ -4,7 +4,7 @@ use rikka_text_layout::{Align, Family, FontStyle, Numerals, Weight, Wrap};
 
 use crate::layouts::layout;
 use crate::shaping::TextShape;
-use crate::span::{TextSpan, no_spans};
+use crate::span::TextSpan;
 use crate::text_layout::TextLayout;
 use rikka_types::Text;
 
@@ -39,7 +39,7 @@ impl TextSpec {
             tab_width: 8,
             ellipsize: false,
             letter_spacing: 0.0,
-            spans: no_spans(),
+            spans: Arc::default(),
         }
     }
 

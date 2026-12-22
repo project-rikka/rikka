@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use browser_pages::Cause;
+use browser_pages::{Cause, OutsideAddress};
 use rikka_app::prelude::*;
 use rikka_appearance::Appearance;
 use rikka_web::{CloseReason, Event, Hang, LoadError, RuntimeEvent};
@@ -131,8 +131,8 @@ impl Shell {
         }
     }
 
-    pub(crate) fn open_outside(&mut self, tab: TabId, uri: String) {
-        if let Err(error) = rikka_open::open(&uri) {
+    pub(crate) fn open_outside(&mut self, tab: TabId, address: &OutsideAddress) {
+        if let Err(error) = rikka_open::open(address.as_str()) {
             tracing::warn!(%error, "failed to open address externally");
             return;
         }

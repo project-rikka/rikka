@@ -15,6 +15,12 @@ accept = "打开"
 signed-out = "尚未登录任何模型。"
 sign-in = "登录"
 
+[ade.trust]
+title = "是否信任“{project}”？"
+body = "ADE 会运行此文件夹配置的程序，例如 MCP 服务器、开发 Shell 和 Git 钩子，智能体也会遵循文件中的指令。请仅信任来自可靠来源的文件夹。"
+accept = "信任并打开"
+decline = "不打开"
+
 [ade.machine]
 close = "关闭计算机"
 lost = "与屏幕的连接已断开"

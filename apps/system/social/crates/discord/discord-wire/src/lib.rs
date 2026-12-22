@@ -3,6 +3,7 @@ mod events;
 mod flex;
 mod gateway;
 mod guild;
+mod inflate;
 mod invite;
 mod manage;
 mod message;
@@ -30,6 +31,7 @@ pub use events::{
 };
 pub use gateway::{Closing, Frame, Hello, ReadySession};
 pub use guild::{Emoji, Guild, Incidents, Member, Properties, Role, RoleColors, Sound, Sticker};
+pub use inflate::{InflateError, Inflater};
 pub use invite::Invite;
 pub use manage::{
     ActionMetadata, AuditChange, AuditEntry, AuditLog, AutomodAction, AutomodRule, Ban,

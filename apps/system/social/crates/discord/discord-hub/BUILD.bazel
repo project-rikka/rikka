@@ -24,6 +24,7 @@ rikka_library(
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-emoji",
         "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-net",
         "//crates/graphics/rikka-barcode",

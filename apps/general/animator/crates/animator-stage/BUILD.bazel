@@ -23,6 +23,7 @@ rikka_library(
         "//apps/general/animator/crates/animator-wardrobe",
         "//apps/general/animator/crates/animator-wind",
         "//crates/foundation/rikka-color-lookup",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-gpu",

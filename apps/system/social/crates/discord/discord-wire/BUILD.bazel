@@ -9,9 +9,11 @@ rikka_library(
     deps = [
         "//apps/system/social/crates/discord/discord-core",
         "@crates//:base64",
+        "@crates//:flate2",
         "@crates//:prost",
         "@crates//:serde",
         "@crates//:serde_json",
+        "@crates//:thiserror",
         "@crates//:tracing",
     ],
 )
@@ -21,6 +23,7 @@ rikka_test(
     deps = [
         ":discord-wire",
         "//apps/system/social/crates/discord/discord-core",
+        "@crates//:flate2",
         "@crates//:serde_json",
     ],
 )

@@ -13,7 +13,7 @@ abstract class NamedTagLimiterMixin {
 		method = "read(Lio/netty/buffer/ByteBuf;IZ)Lcom/viaversion/nbt/tag/CompoundTag;",
 		at = @At(value = "INVOKE", target = "Lcom/viaversion/nbt/limiter/TagLimiter;create(II)Lcom/viaversion/nbt/limiter/TagLimiter;")
 	)
-	private static TagLimiter rikka$readUnlimited(int maxBytes, int maxLevels, Operation<TagLimiter> original) {
-		return TagLimiter.noop();
+	private static TagLimiter rikka$readAnySize(int maxBytes, int maxLevels, Operation<TagLimiter> original) {
+		return original.call(Integer.MAX_VALUE, maxLevels);
 	}
 }

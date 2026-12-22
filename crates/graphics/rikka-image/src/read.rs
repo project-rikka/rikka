@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Cursor, ErrorKind, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use rikka_svg::ColorScheme;
@@ -158,10 +158,15 @@ impl<'a> Stored<'a> {
         match self {
             Stored::Bytes(bytes) => Ok(Cow::Borrowed(bytes)),
             Stored::File(file) => {
-                let length = file.metadata()?.len();
-                limits.admit_bytes(length)?;
-                let mut content = Vec::with_capacity(length as usize);
-                file.read_to_end(&mut content)?;
+                let metadata = file.metadata()?;
+                if !metadata.is_file() {
+                    return Err(Error::Io(std::io::Error::from(ErrorKind::InvalidInput)));
+                }
+                limits.admit_bytes(metadata.len())?;
+                let mut content = Vec::with_capacity(metadata.len() as usize);
+                file.by_ref()
+                    .take(metadata.len())
+                    .read_to_end(&mut content)?;
                 Ok(Cow::Owned(content))
             }
         }

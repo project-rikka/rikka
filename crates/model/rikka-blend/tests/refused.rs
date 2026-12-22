@@ -93,3 +93,69 @@ fn faces_naming_missing_vertices_are_dropped() {
         damaged.warnings
     );
 }
+
+struct Written(Vec<u8>);
+
+impl Written {
+    fn new() -> Self {
+        Self(b"BLENDER-v300".to_vec())
+    }
+
+    fn block(&mut self, code: &[u8; 4], address: u64, layout: u32, body: &[u8]) {
+        self.0.extend_from_slice(code);
+        self.0.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        self.0.extend_from_slice(&address.to_le_bytes());
+        self.0.extend_from_slice(&layout.to_le_bytes());
+        self.0.extend_from_slice(&1_u32.to_le_bytes());
+        self.0.extend_from_slice(body);
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        let mut dna = b"SDNA".to_vec();
+        let mut section = |tag: &[u8; 4], entries: &[&str]| {
+            dna.resize(dna.len().next_multiple_of(4), 0);
+            dna.extend_from_slice(tag);
+            if !entries.is_empty() {
+                dna.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+            }
+            for entry in entries {
+                dna.extend_from_slice(entry.as_bytes());
+                dna.push(0);
+            }
+        };
+        section(b"NAME", &["*parent", "type", "transflag"]);
+        section(b"TYPE", &["int", "Object"]);
+        section(b"TLEN", &[]);
+        dna.extend([4_u16, 16].iter().flat_map(|size| size.to_le_bytes()));
+        dna.extend_from_slice(b"STRC");
+        dna.extend_from_slice(&1_u32.to_le_bytes());
+        let object = [1_u16, 3, 1, 0, 0, 1, 0, 2];
+        dna.extend(object.iter().flat_map(|word| word.to_le_bytes()));
+        self.block(b"DNA1", 1, 0, &dna);
+        self.block(b"ENDB", 0, 0, &[]);
+        self.0
+    }
+}
+
+#[test]
+fn objects_parented_in_a_ring_or_a_long_line_are_placed() {
+    const OBJECTS: u64 = 100_000;
+    let address = |object: u64| 0x1000 + object * 0x100;
+    for ring in [true, false] {
+        let mut file = Written::new();
+        for object in 0..OBJECTS {
+            let parent = match object + 1 < OBJECTS {
+                true => address(object + 1),
+                false if ring => address(0),
+                false => 0,
+            };
+            let mut body = parent.to_le_bytes().to_vec();
+            body.extend_from_slice(&[0; 8]);
+            file.block(b"OB\0\0", address(object), 0, &body);
+        }
+        let model = Import::named_bytes("parents.blend", file.finish(), registry())
+            .run()
+            .expect("empties are read");
+        assert_eq!(model.nodes.len() as u64, OBJECTS, "ring: {ring}");
+    }
+}

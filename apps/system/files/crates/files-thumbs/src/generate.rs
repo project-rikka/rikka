@@ -7,6 +7,7 @@ use rikka_mime::MimeType;
 use rikka_thumbnails::{Cache, Size};
 
 use crate::external::Thumbnailers;
+use crate::run;
 
 pub(crate) const APPLICATION: &str = "rikka-files";
 
@@ -39,7 +40,7 @@ pub(crate) fn make(
 
     let made = match Family::from_mime(mime) {
         Family::Image if DRAWING_SUBTYPES.contains(&mime.subtype()) => making.draw(cache),
-        Family::Image => making.store(cache, &making.original),
+        Family::Image => making.picture(cache, thumbnailers),
         _ => making.generate_with(cache, thumbnailers, mime),
     };
 
@@ -58,10 +59,14 @@ struct Generation<'a> {
 
 impl Generation<'_> {
     fn generate_with(&self, cache: &Cache, thumbnailers: &Thumbnailers, mime: &MimeType) -> bool {
+        self.staged(cache, |staging| {
+            thumbnailers.generate(mime, &self.original, self.at, staging, self.size.pixels())
+        })
+    }
+
+    fn staged(&self, cache: &Cache, make: impl FnOnce(&Path) -> bool) -> bool {
         let staging = self.staging();
-        let made =
-            thumbnailers.generate(mime, &self.original, self.at, &staging, self.size.pixels())
-                && self.store(cache, &staging);
+        let made = make(&staging) && self.store(cache, &staging);
         std::fs::remove_file(&staging).ok();
         made
     }
@@ -84,13 +89,26 @@ impl Generation<'_> {
         drawn.is_ok_and(|drawn| self.keep(cache, drawn))
     }
 
-    fn store(&self, cache: &Cache, picture: &Path) -> bool {
-        let Ok(info) = rikka_image::read(picture).probe() else {
+    fn picture(&self, cache: &Cache, thumbnailers: &Thumbnailers) -> bool {
+        let Ok(info) = rikka_image::read(&self.original).probe() else {
             return false;
         };
         if info.pixel_count() > PIXEL_BUDGET {
             return false;
         }
+        match thumbnailers
+            .bundled()
+            .filter(|_| info.format.needs_ffmpeg())
+        {
+            Some(bundled) => self.staged(cache, |staging| {
+                let mut command = bundled.command(&self.original, staging, self.size.pixels());
+                run::succeeded(&mut command, run::PATIENCE)
+            }),
+            None => self.store(cache, &self.original),
+        }
+    }
+
+    fn store(&self, cache: &Cache, picture: &Path) -> bool {
         let Ok(decoded) = rikka_image::read(picture).decode() else {
             return false;
         };

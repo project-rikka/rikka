@@ -129,7 +129,7 @@ impl Decoder {
         hw: Option<&HwDevice>,
         threading: i32,
     ) -> Result<Self> {
-        let ctx = unsafe { CodecContext::alloc(codec) }?;
+        let ctx = unsafe { CodecContext::for_decoding(codec) }?;
         let raw = ctx.as_ptr();
         let applied = unsafe { avcodec::avcodec_parameters_to_context(raw, parameters) };
         check("avcodec_parameters_to_context", applied)?;

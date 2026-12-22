@@ -142,7 +142,7 @@ impl Launcher {
     }
 
     fn open_url(&mut self, url: String) {
-        if let Err(error) = rikka_open::open(&url) {
+        if let Err(error) = rikka_open::open_link(&url) {
             self.fail(error.to_string());
         }
     }

@@ -23,6 +23,12 @@
           "role": "state"
         },
         {
+          "name": "trusted",
+          "default": [],
+          "summary": "Folders whose own programs and instructions ADE may run",
+          "role": "state"
+        },
+        {
           "name": "last",
           "default": "",
           "summary": "The project shown when ADE last opened a window",

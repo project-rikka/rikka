@@ -143,6 +143,7 @@ pub(crate) const ROW_GROUPS: &[&str] = &["tbody", "thead", "tfoot"];
 pub(crate) const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
 const FOREIGN: &[&str] = &["svg", "math"];
 const ITEM_OPENERS: &[&str] = &["address", "div", "p"];
+const DEEPEST_OPEN: usize = 256;
 
 #[derive(Debug)]
 pub struct Document {
@@ -188,6 +189,8 @@ impl Document {
                 content: Content::Root,
             }],
             open: vec![0],
+            foreign: None,
+            flattened: 0,
         };
         for token in tokens(html) {
             match token {
@@ -326,6 +329,8 @@ impl fmt::Debug for Element<'_> {
 struct Builder {
     nodes: Vec<Node>,
     open: Vec<usize>,
+    foreign: Option<usize>,
+    flattened: usize,
 }
 
 impl Builder {
@@ -355,12 +360,17 @@ impl Builder {
     }
 
     fn start(&mut self, tag: Tag<'_>) {
-        let foreign = (1..self.open.len()).any(|depth| FOREIGN.contains(&self.name(depth)));
+        let foreign = self.foreign.is_some();
         if !foreign {
             self.imply_end(tag.name());
         }
         let childless = VOID.contains(&tag.name())
             || (tag.is_self_closing() && (foreign || FOREIGN.contains(&tag.name())));
+        let opens_foreign = FOREIGN.contains(&tag.name());
+        if !childless && self.open.len() >= DEEPEST_OPEN {
+            self.pop_to(DEEPEST_OPEN);
+            self.flattened += 1;
+        }
         let (name, attributes) = tag.into_parts();
         let index = self.leaf(Content::Element {
             name: name.into(),
@@ -369,12 +379,21 @@ impl Builder {
                 .map(|(name, value)| (name.into(), value.into()))
                 .collect(),
         });
-        if !childless {
-            self.open.push(index);
+        if childless {
+            return;
         }
+        if opens_foreign && !foreign {
+            self.foreign = Some(self.open.len());
+        }
+        self.open.push(index);
     }
 
     fn end(&mut self, name: &str) {
+        if self.flattened > 0 {
+            self.pop_to(DEEPEST_OPEN);
+            self.flattened -= 1;
+            return;
+        }
         let special = SPECIAL.contains(&name);
         for depth in (1..self.open.len()).rev() {
             let open = self.name(depth);
@@ -463,6 +482,10 @@ impl Builder {
         let end = self.nodes.len();
         for index in self.open.drain(depth..) {
             self.nodes[index].end = end;
+        }
+        self.foreign = self.foreign.filter(|opened| *opened < depth);
+        if depth < DEEPEST_OPEN {
+            self.flattened = 0;
         }
     }
 }

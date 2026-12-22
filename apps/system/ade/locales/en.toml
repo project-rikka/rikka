@@ -15,6 +15,12 @@ accept = "Open"
 signed-out = "No model is signed in."
 sign-in = "Sign in"
 
+[ade.trust]
+title = "Trust “{project}”?"
+body = "ADE runs programs this folder sets up, such as MCP servers, development shells and Git hooks, and its agent follows instructions found in the files. Only trust folders from people you trust."
+accept = "Trust and open"
+decline = "Don’t open"
+
 [ade.machine]
 close = "Shut down the computer"
 lost = "Lost connection to the screen"

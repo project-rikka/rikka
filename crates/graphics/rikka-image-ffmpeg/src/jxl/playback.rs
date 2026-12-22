@@ -71,7 +71,7 @@ impl<'d> Playback<'d> {
             true => None,
             false => {
                 *sent = true;
-                Some((0, *data))
+                Some(Ok((0, *data)))
             }
         });
         let Some(frame) = decoder.next(&mut packets)? else {

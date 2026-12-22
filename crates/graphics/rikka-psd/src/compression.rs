@@ -9,6 +9,7 @@ use crate::pixels::{Depth, Plane};
 
 const MAX_DEFLATE_RATIO: usize = 1032;
 const MAX_PACK_BITS_RATIO: usize = 64;
+const UNQUESTIONED_BYTES: usize = 64 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Compression {
@@ -390,7 +391,7 @@ impl Encoded {
 
     fn max_decoded_len(&self) -> usize {
         match self {
-            Encoded::Raw(_) => usize::MAX,
+            Encoded::Raw(data) => data.len().max(UNQUESTIONED_BYTES),
             Encoded::Rle { packed, .. } => packed.len().saturating_mul(MAX_PACK_BITS_RATIO),
             Encoded::Zip(data) | Encoded::ZipPredicted(data) => {
                 data.len().saturating_mul(MAX_DEFLATE_RATIO)

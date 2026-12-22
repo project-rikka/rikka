@@ -76,3 +76,26 @@ async fn reconnect_replays_subscriptions() {
     );
     assert!(connections.load(Ordering::SeqCst) >= 3);
 }
+
+#[tokio::test]
+async fn an_oversized_message_ends_the_connection() {
+    let url = spawn_echo().await;
+    let mut socket = Client::new()
+        .websocket(&url)
+        .max_message_size(4)
+        .connect()
+        .await
+        .expect("the handshake succeeds");
+
+    socket.send_text("fits").await.expect("the text is sent");
+    assert_eq!(
+        socket.recv().await.expect("a message").expect("it fits"),
+        Message::text("fits")
+    );
+    socket
+        .send_text("too long")
+        .await
+        .expect("the text is sent");
+    assert!(socket.recv().await.expect("an answer").is_err());
+    assert_eq!(socket.state(), ReadyState::Closed);
+}

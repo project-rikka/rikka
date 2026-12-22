@@ -15,6 +15,7 @@ use crate::websocket::socket::WebSocket;
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(10);
+const MESSAGE_LIMIT: usize = 64 << 20;
 
 #[derive(Debug)]
 pub struct WebSocketBuilder {
@@ -22,8 +23,7 @@ pub struct WebSocketBuilder {
     url: Result<Url>,
     options: RequestOptions,
     protocols: Vec<String>,
-    max_message_size: Option<usize>,
-    max_frame_size: Option<usize>,
+    max_message_size: usize,
     heartbeat: Option<(Duration, Duration)>,
     reconnect: Option<RetryPolicy>,
     on_reconnect: Vec<Message>,
@@ -36,8 +36,7 @@ impl WebSocketBuilder {
             url: url.and_then(websocket_url),
             options: RequestOptions::default(),
             protocols: Vec::new(),
-            max_message_size: None,
-            max_frame_size: None,
+            max_message_size: MESSAGE_LIMIT,
             heartbeat: Some((HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT)),
             reconnect: None,
             on_reconnect: Vec::new(),
@@ -56,15 +55,10 @@ impl WebSocketBuilder {
         self
     }
 
+    /// The most bytes one received message may hold, whole or in frames: 64 MiB unless set.
     #[must_use]
-    pub fn max_message_size(mut self, bytes: Option<usize>) -> Self {
+    pub fn max_message_size(mut self, bytes: usize) -> Self {
         self.max_message_size = bytes;
-        self
-    }
-
-    #[must_use]
-    pub fn max_frame_size(mut self, bytes: Option<usize>) -> Self {
-        self.max_frame_size = bytes;
         self
     }
 
@@ -105,8 +99,8 @@ impl WebSocketBuilder {
         self.options.apply_to_headers(&mut headers)?;
 
         let config = WebSocketConfig::default()
-            .max_message_size(self.max_message_size)
-            .max_frame_size(self.max_frame_size);
+            .max_message_size(Some(self.max_message_size))
+            .max_frame_size(Some(self.max_message_size));
 
         let connector = Connector {
             url,

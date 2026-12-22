@@ -170,7 +170,7 @@ impl Chat {
     }
 
     pub fn open_page(&mut self, url: &str) {
-        if let Err(error) = rikka_open::open(url) {
+        if let Err(error) = rikka_open::open_link(url) {
             self.here_mut().manage.failed(
                 tr!(
                     "discord.manage.open-failed",

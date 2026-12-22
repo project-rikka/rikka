@@ -1,8 +1,8 @@
 use rikka_model_core::glam::{Mat4, Vec3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::transform::{Basis, Rotation, finite, inverse, stored_size};
-use crate::file::Record;
+use crate::file::{Identity, Record};
 
 const BONE_NO_DEFORM: i64 = 1 << 12;
 const BONE_HINGE: i64 = 1 << 9;
@@ -31,14 +31,21 @@ pub(crate) struct Skeleton {
 impl Skeleton {
     pub(crate) fn read(armature: Record<'_>) -> Self {
         let mut skeleton = Self::default();
+        let mut visited = FxHashSet::default();
         for root in armature.list("bonebase") {
-            skeleton.visit(root, None, 0);
+            skeleton.visit(root, None, 0, &mut visited);
         }
         skeleton
     }
 
-    fn visit(&mut self, bone: Record<'_>, parent: Option<usize>, depth: usize) {
-        if depth > 512 {
+    fn visit(
+        &mut self,
+        bone: Record<'_>,
+        parent: Option<usize>,
+        depth: usize,
+        visited: &mut FxHashSet<Identity>,
+    ) {
+        if depth > 512 || !visited.insert(bone.identity()) {
             return;
         }
         let flag = bone.int("flag").unwrap_or(0);
@@ -58,7 +65,7 @@ impl Skeleton {
         });
         self.by_name.entry(name).or_insert(index);
         for child in bone.list("childbase") {
-            self.visit(child, Some(index), depth + 1);
+            self.visit(child, Some(index), depth + 1, visited);
         }
     }
 

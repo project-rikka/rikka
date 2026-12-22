@@ -71,6 +71,7 @@ impl Catalog {
     pub fn new(user_agent: &str) -> Result<Catalog> {
         let downloads = Client::builder()
             .user_agent(user_agent)
+            .https_only(true)
             .build()
             .map_err(|source| Error::Download {
                 file: String::new(),

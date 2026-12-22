@@ -6,3 +6,16 @@ Type=dbus
 BusName=os.rikka.FileAdmin1
 ExecStart=@BINDIR@/rikka-file-admin
 UMask=0022
+
+# The service reaches every file on purpose, so nothing here changes what it sees of the file
+# system. What it never needs is anything but files and the bus: other privileges, other
+# sockets, new namespaces or generated code.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_SETFCAP
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+LimitCORE=0

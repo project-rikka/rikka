@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use rikka_gpu::DmabufPlane;
 use rikka_gpu::{ComputedFrame, Pixels, TextureFormat};
-use rikka_image::{Budget, ColorScheme, Image, ImageLoader, LoadHandle, Reservation};
+use rikka_image::{Budget, ColorScheme, Image, ImageLoader, LoadHandle, LoadRequest, Reservation};
 use rikka_picture::consume::{
     ComputedConsumer, Content, DamageLog, FeedConsumer, ImportedConsumer, announce_arrival,
 };
@@ -16,7 +16,7 @@ use rikka_picture::{Changes, ComputedImage, Feed, ImportedBuffer, ImportedFrame,
 use rikka_renderer::DmabufSpec;
 use rikka_renderer::{TextureId, Uploads};
 use rikka_types::Rect;
-use rikka_ui::{ImageSource, SourceKey, TextureResolver, VectorSource};
+use rikka_ui::{ImageDocument, ImageSource, SourceKey, TextureResolver};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::resources::warn_video_unresolved;
@@ -946,6 +946,13 @@ fn pixel_bytes(image: &Image) -> usize {
     usize::try_from(image.pixel_count()).unwrap_or(usize::MAX) * 4
 }
 
+fn request<'a>(loader: &'a ImageLoader, document: &ImageDocument) -> LoadRequest<'a> {
+    match document {
+        ImageDocument::Path(path) => loader.read(path.to_path_buf()),
+        ImageDocument::Bytes(bytes) => loader.read(Arc::clone(bytes)),
+    }
+}
+
 fn start(loader: &ImageLoader, source: &ImageSource, scheme: ColorScheme) -> State {
     match source {
         ImageSource::Path(path) => State::Loading(loader.load(path.to_path_buf())),
@@ -964,22 +971,19 @@ fn start(loader: &ImageLoader, source: &ImageSource, scheme: ColorScheme) -> Sta
                 State::Failed { at: Instant::now() }
             }
         },
-        ImageSource::Vector(vector) => match (vector.size(), vector.document()) {
-            (Some((width, height)), VectorSource::Path(path)) => State::Loading(
-                loader
-                    .read(path.to_path_buf())
+        ImageSource::Reduced(reduced) => State::Loading(
+            request(loader, reduced.document())
+                .thumbnail(reduced.longest(), reduced.longest())
+                .submit(),
+        ),
+        ImageSource::Vector(vector) => match vector.size() {
+            Some((width, height)) => State::Loading(
+                request(loader, vector.document())
                     .vector(width, height)
                     .color_scheme(scheme)
                     .submit(),
             ),
-            (Some((width, height)), VectorSource::Bytes(bytes)) => State::Loading(
-                loader
-                    .read(Arc::clone(bytes))
-                    .vector(width, height)
-                    .color_scheme(scheme)
-                    .submit(),
-            ),
-            (None, _) => {
+            None => {
                 tracing::warn!("vector image resolved before its size is known");
                 State::Failed { at: Instant::now() }
             }

@@ -132,6 +132,50 @@ fn hidden_images_stay_only_within_the_off_screen_budget() {
 }
 
 #[test]
+fn a_still_feed_keeps_its_texture_exactly_as_long_as_it_is_held() {
+    let renderer = renderer();
+    let mut cache = ImageCache::keeping(0);
+    let source = ImageSource::Feed(Feed::still(2, 2, blue_pixels().to_vec()));
+    let mut settled = Vec::new();
+    let mut updated = Vec::new();
+
+    assert!(cache.resolver().resolve(&source).is_none());
+    cache.commit(&renderer, &mut settled, &mut updated);
+    assert_eq!(settled, vec![source.key()], "upload not reported");
+
+    cache.shown(std::iter::empty());
+    cache.commit(&renderer, &mut settled, &mut updated);
+    assert!(
+        cache.resolver().resolve(&source).is_some(),
+        "a hidden picture whose pixels are gone was evicted"
+    );
+
+    cache.shown(std::iter::empty());
+    drop(source);
+    cache.commit(&renderer, &mut settled, &mut updated);
+    assert!(!cache.has_work(), "a dropped picture kept its texture");
+}
+
+#[test]
+fn a_reduced_picture_uploads_no_larger_than_asked() {
+    let renderer = renderer();
+    let mut cache = ImageCache::new();
+    let mut picture = Vec::from(*b"P6 64 32 255\n");
+    picture.extend([0, 0, 255].repeat(64 * 32));
+    let source = ImageSource::Bytes(Arc::from(picture)).no_larger_than(16);
+    let mut settled = Vec::new();
+    let mut updated = Vec::new();
+
+    assert!(cache.resolver().resolve(&source).is_none());
+    while cache.is_loading() {
+        cache.commit(&renderer, &mut settled, &mut updated);
+    }
+
+    let texture = cache.resolver().resolve(&source).expect("decoded");
+    assert_eq!(renderer.uploads().extent(texture), Some([16, 8]));
+}
+
+#[test]
 fn undecodable_image_settles() {
     let renderer = renderer();
     let mut cache = ImageCache::new();

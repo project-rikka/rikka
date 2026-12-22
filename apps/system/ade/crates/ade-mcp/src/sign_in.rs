@@ -63,7 +63,7 @@ pub(crate) async fn sign_in(
         request = request.scope(scope);
     }
     let authorization = request.build().map_err(|error| error.to_string())?;
-    rikka_open::open(authorization.url())
+    rikka_open::open_link(authorization.url())
         .map_err(|error| format!("the sign-in page did not open: {error}"))?;
 
     let callback = redirect

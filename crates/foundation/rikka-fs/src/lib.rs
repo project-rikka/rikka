@@ -1,3 +1,4 @@
+mod bounded;
 mod create;
 mod extension;
 mod identity;
@@ -9,6 +10,7 @@ mod replace;
 mod staged;
 mod symlinks;
 
+pub use bounded::read_at_most;
 pub use create::create_unused;
 pub use extension::with_extension;
 pub use identity::is_same_file;

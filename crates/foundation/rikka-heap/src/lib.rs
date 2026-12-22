@@ -15,6 +15,20 @@ macro_rules! global_allocator {
     };
 }
 
+/// Hands the pages the Rust heap freed at least a second ago back to the operating system.
+///
+/// The heap otherwise does so only when a later allocation frees another page, which an idle
+/// program never reaches, so call it once work settles.
+pub fn return_free_rust_memory() {
+    #[cfg(not(feature = "system"))]
+    {
+        unsafe extern "C" {
+            fn mi_collect(force: bool);
+        }
+        unsafe { mi_collect(false) };
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub fn return_large_glibc_blocks() {
     unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, LARGEST_POOLED_BLOCK) };

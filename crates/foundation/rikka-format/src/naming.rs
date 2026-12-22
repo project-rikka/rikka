@@ -1,5 +1,13 @@
 use std::path::Path;
 
+const LONGEST_FILE_NAME: usize = 200;
+const LONGEST_EXTENSION: usize = 20;
+
+const WINDOWS_FORBIDDEN: &str = "<>:\"|?*";
+const WINDOWS_DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
+const WINDOWS_PORTS: [&str; 2] = ["com", "lpt"];
+const WINDOWS_PORT_NUMBERS: &str = "0123456789¹²³";
+
 /// The last component of `path` for display, or the whole path when it has none.
 #[must_use]
 pub fn display_file_name(path: &Path) -> String {
@@ -31,15 +39,68 @@ pub fn numbered_names(name: &str) -> impl Iterator<Item = String> + '_ {
     std::iter::once(name.to_owned()).chain((2..).map(|index| numbered_name(name, index)))
 }
 
+/// The name a file someone else named may be saved under, or `None` when nothing usable is left.
+///
+/// It is one path component of at most 200 bytes, cut before its extension, without control
+/// characters or the direction overrides that disguise an extension. On Windows it is also never a
+/// device or a name Windows rewrites.
 #[must_use]
 pub fn safe_file_name(suggested: &str) -> Option<String> {
     let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
     let name: String = last
         .chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_control() && !is_direction_control(*character))
+        .map(
+            |character| match cfg!(windows) && WINDOWS_FORBIDDEN.contains(character) {
+                true => '_',
+                false => character,
+            },
+        )
         .collect();
-    let name = name.trim();
-    (!name.trim_start_matches('.').is_empty()).then(|| name.to_owned())
+    let name = shortened(name.trim());
+    let name = match cfg!(windows) {
+        true => windows_name(&name),
+        false => name,
+    };
+    (!name.trim_start_matches('.').is_empty()).then_some(name)
+}
+
+fn is_direction_control(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x061c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2066..=0x2069
+    )
+}
+
+fn shortened(name: &str) -> String {
+    if name.len() <= LONGEST_FILE_NAME {
+        return name.to_owned();
+    }
+    match split(name) {
+        (stem, Some(extension)) if extension.len() <= LONGEST_EXTENSION => {
+            let room = LONGEST_FILE_NAME - extension.len() - 1;
+            let stem = &stem[..stem.floor_char_boundary(room)];
+            format!("{}.{extension}", stem.trim_end())
+        }
+        _ => name[..name.floor_char_boundary(LONGEST_FILE_NAME)]
+            .trim_end()
+            .to_owned(),
+    }
+}
+
+fn windows_name(name: &str) -> String {
+    let name = name.trim_end_matches(['.', ' ']);
+    let base = name.split('.').next().unwrap_or_default().trim_end();
+    let base = base.to_ascii_lowercase();
+    let is_port = WINDOWS_PORTS.iter().any(|port| {
+        base.strip_prefix(port).is_some_and(|number| {
+            number.chars().count() == 1 && WINDOWS_PORT_NUMBERS.contains(number)
+        })
+    });
+    match is_port || WINDOWS_DEVICES.contains(&base.as_str()) {
+        true => format!("_{name}"),
+        false => name.to_owned(),
+    }
 }
 
 #[must_use]

@@ -28,6 +28,7 @@ impl Releases {
             .user_agent(user_agent)
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(READ_TIMEOUT)
+            .https_only(origin.starts_with("https://"))
             .build()
             .map_err(Error::download(&origin))?;
         Ok(Releases {

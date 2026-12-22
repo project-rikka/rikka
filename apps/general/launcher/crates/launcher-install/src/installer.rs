@@ -39,6 +39,7 @@ impl Installer {
         let http = Client::builder()
             .user_agent(user_agent)
             .timeout(TIMEOUT)
+            .https_only(true)
             .build()
             .map_err(|source| Error::Download {
                 url: String::new(),

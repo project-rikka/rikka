@@ -5,7 +5,9 @@ rikka_binary(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//crates/graphics/rikka-image",
-        "//crates/media/rikka-video",
+        "//crates/media/rikka-media",
+        "@crates//:libc",
+        "@crates//:rustix",
     ],
 )
 
@@ -19,6 +21,7 @@ rikka_test(
     deps = [
         "//crates/graphics/rikka-image",
         "//crates/media/rikka-video",
+        "@crates//:rustix",
         "@crates//:tempfile",
     ],
 )
