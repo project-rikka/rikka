@@ -179,7 +179,7 @@ fn validate_rejects_dangling_ids_and_cycles() {
         builder.attach(root, child);
         builder.finish().expect("a valid model")
     };
-    let broken: [Breakage; 11] = [
+    let broken: [Breakage; 12] = [
         ("an index past the vertices", |model| {
             model.meshes[0].indices = vec![0, 1, 7];
         }),
@@ -230,6 +230,15 @@ fn validate_rejects_dangling_ids_and_cycles() {
                 channels: vec![Channel {
                     target: rikka_model_core::NodeId(0),
                     track: Track::Translation(Curve::linear(vec![f32::NAN], vec![Vec3::ZERO])),
+                }],
+            });
+        }),
+        ("a keyframe beyond any clock", |model| {
+            model.animations.push(Animation {
+                name: "endless".into(),
+                channels: vec![Channel {
+                    target: rikka_model_core::NodeId(0),
+                    track: Track::Translation(Curve::linear(vec![3.0e38], vec![Vec3::ZERO])),
                 }],
             });
         }),

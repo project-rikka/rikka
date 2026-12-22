@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use crate::atoms::{Atom, Atoms, top_level};
 use crate::bytes::Bytes;
@@ -49,7 +50,6 @@ enum Base {
 
 #[derive(Clone, Debug)]
 struct Location {
-    item: u32,
     base: Base,
     extents: Vec<(u64, u64)>,
 }
@@ -65,11 +65,11 @@ pub(crate) struct Reference {
 pub(crate) struct Meta {
     pub(crate) format: Format,
     pub(crate) primary: u32,
-    items: Vec<(u32, [u8; 4])>,
-    locations: Vec<Location>,
+    items: HashMap<u32, [u8; 4]>,
+    locations: HashMap<u32, Location>,
     pub(crate) references: Vec<Reference>,
     properties: Vec<Property>,
-    associations: Vec<(u32, Vec<usize>)>,
+    associations: Associations,
     idat: Vec<u8>,
 }
 
@@ -96,11 +96,11 @@ impl Meta {
         let mut meta = Meta {
             format,
             primary: 0,
-            items: Vec::new(),
-            locations: Vec::new(),
+            items: HashMap::new(),
+            locations: HashMap::new(),
             references: Vec::new(),
             properties: Vec::new(),
-            associations: Vec::new(),
+            associations: HashMap::new(),
             idat: Vec::new(),
         };
         let mut primary = None;
@@ -122,17 +122,14 @@ impl Meta {
     }
 
     pub(crate) fn kind(&self, item: u32) -> Option<[u8; 4]> {
-        self.items
-            .iter()
-            .find(|(id, _)| *id == item)
-            .map(|(_, kind)| *kind)
+        self.items.get(&item).copied()
     }
 
     pub(crate) fn properties(&self, item: u32) -> impl Iterator<Item = &Property> {
         self.associations
-            .iter()
-            .filter(move |(id, _)| *id == item)
-            .flat_map(|(_, indexes)| indexes.iter())
+            .get(&item)
+            .into_iter()
+            .flatten()
             .filter_map(|&index| self.properties.get(index))
     }
 
@@ -152,9 +149,19 @@ impl Meta {
 
     pub(crate) fn item_data<'d>(&'d self, item: u32, data: &'d [u8]) -> Result<Cow<'d, [u8]>> {
         let location = self.location(item)?;
+        let most = match location.base {
+            Base::File => data.len(),
+            Base::Idat => self.idat.len(),
+        };
         let mut pieces = Vec::with_capacity(location.extents.len());
+        let mut total = 0usize;
         for &(offset, length) in &location.extents {
-            pieces.push(self.extent(location.base, offset, length, data)?);
+            let piece = self.extent(location.base, offset, length, data)?;
+            total = total
+                .checked_add(piece.len())
+                .filter(|&total| total <= most)
+                .ok_or_else(|| Error::malformed(self.format, "overlapping item extents"))?;
+            pieces.push(piece);
         }
         Ok(match pieces.as_slice() {
             [single] => Cow::Borrowed(*single),
@@ -183,8 +190,7 @@ impl Meta {
 
     fn location(&self, item: u32) -> Result<&Location> {
         self.locations
-            .iter()
-            .find(|location| location.item == item)
+            .get(&item)
             .ok_or_else(|| Error::malformed(self.format, "item without a location"))
     }
 
@@ -219,7 +225,7 @@ fn primary_item(format: Format, atom: Atom<'_>) -> Result<u32> {
     }
 }
 
-fn locations(format: Format, atom: Atom<'_>) -> Result<Vec<Location>> {
+fn locations(format: Format, atom: Atom<'_>) -> Result<HashMap<u32, Location>> {
     let (version, _, mut bytes) = atom.full(format)?;
     let sizes = bytes.u16_be()?;
     let offset_size = (sizes >> 12) as u8;
@@ -234,7 +240,8 @@ fn locations(format: Format, atom: Atom<'_>) -> Result<Vec<Location>> {
         2 => bytes.u32_be()?,
         _ => return Err(Error::unsupported(format, "item location version")),
     };
-    let mut locations = Vec::new();
+    let unsized_extents = index_size == 0 && offset_size == 0 && length_size == 0;
+    let mut locations = HashMap::new();
     for _ in 0..count {
         let item = match version {
             2 => bytes.u32_be()?,
@@ -247,6 +254,9 @@ fn locations(format: Format, atom: Atom<'_>) -> Result<Vec<Location>> {
         let reference = bytes.u16_be()?;
         let base_offset = bytes.sized_be(base_offset_size)?;
         let extent_count = bytes.u16_be()?;
+        if unsized_extents && extent_count > 1 {
+            return Err(Error::malformed(format, "item extents"));
+        }
         let mut extents = Vec::new();
         for _ in 0..extent_count {
             bytes.sized_be(index_size)?;
@@ -263,22 +273,18 @@ fn locations(format: Format, atom: Atom<'_>) -> Result<Vec<Location>> {
             (0, _) => return Err(Error::unsupported(format, "items stored in other files")),
             _ => return Err(Error::unsupported(format, "items built from other items")),
         };
-        locations.push(Location {
-            item,
-            base,
-            extents,
-        });
+        locations.entry(item).or_insert(Location { base, extents });
     }
     Ok(locations)
 }
 
-fn items(format: Format, atom: Atom<'_>) -> Result<Vec<(u32, [u8; 4])>> {
+fn items(format: Format, atom: Atom<'_>) -> Result<HashMap<u32, [u8; 4]>> {
     let (version, _, mut bytes) = atom.full(format)?;
     match version {
         0 => bytes.skip(2)?,
         _ => bytes.skip(4)?,
     }
-    let mut items = Vec::new();
+    let mut items = HashMap::new();
     for entry in Atoms::new(format, bytes.rest()) {
         let entry = entry?;
         if entry.kind != *b"infe" {
@@ -293,7 +299,8 @@ fn items(format: Format, atom: Atom<'_>) -> Result<Vec<(u32, [u8; 4])>> {
             _ => entry.u32_be()?,
         };
         entry.skip(2)?;
-        items.push((id, entry.fourcc()?));
+        let kind = entry.fourcc()?;
+        items.entry(id).or_insert(kind);
     }
     Ok(items)
 }
@@ -323,7 +330,7 @@ fn references(format: Format, atom: Atom<'_>) -> Result<Vec<Reference>> {
     Ok(references)
 }
 
-type Associations = Vec<(u32, Vec<usize>)>;
+type Associations = HashMap<u32, Vec<usize>>;
 
 fn item_properties(format: Format, atom: Atom<'_>) -> Result<(Vec<Property>, Associations)> {
     let container = Atoms::find(format, atom.body, *b"ipco")?
@@ -332,7 +339,7 @@ fn item_properties(format: Format, atom: Atom<'_>) -> Result<(Vec<Property>, Ass
     for property in Atoms::new(format, container.body) {
         properties.push(property_of(format, property?)?);
     }
-    let mut associations = Vec::new();
+    let mut associations = Associations::new();
     for association in Atoms::new(format, atom.body) {
         let association = association?;
         if association.kind != *b"ipma" {
@@ -346,7 +353,7 @@ fn item_properties(format: Format, atom: Atom<'_>) -> Result<(Vec<Property>, Ass
                 _ => bytes.u32_be()?,
             };
             let entries = bytes.u8()?;
-            let mut indexes = Vec::with_capacity(usize::from(entries));
+            let indexes = associations.entry(item).or_default();
             for _ in 0..entries {
                 let index = match flags & 1 {
                     1 => usize::from(bytes.u16_be()? & 0x7FFF),
@@ -356,7 +363,6 @@ fn item_properties(format: Format, atom: Atom<'_>) -> Result<(Vec<Property>, Ass
                     indexes.push(index - 1);
                 }
             }
-            associations.push((item, indexes));
         }
     }
     Ok((properties, associations))

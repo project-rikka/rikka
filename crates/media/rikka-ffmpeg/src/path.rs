@@ -3,6 +3,8 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 
+const SCHEME: &[u8] = b"file:";
+
 #[cfg(unix)]
 fn path_bytes(path: &Path) -> Result<&[u8]> {
     use std::os::unix::ffi::OsStrExt;
@@ -16,6 +18,7 @@ fn path_bytes(path: &Path) -> Result<&[u8]> {
         .ok_or_else(|| Error::Unsupported("path is not valid Unicode".into()))
 }
 
-pub(crate) fn c_path(path: &Path) -> Result<CString> {
-    CString::new(path_bytes(path)?).map_err(|_| Error::Unsupported("path contains NUL".into()))
+pub(crate) fn file_url(path: &Path) -> Result<CString> {
+    CString::new([SCHEME, path_bytes(path)?].concat())
+        .map_err(|_| Error::Unsupported("path contains NUL".into()))
 }

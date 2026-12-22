@@ -1,9 +1,8 @@
 use std::path::Path;
-use std::ptr;
 
-use crate::error::{Result, av_err, check};
+use crate::error::{Result, check};
 use rikka_ffmpeg::Packet;
-use rikka_ffmpeg::avcodec::{self, AVCodec};
+use rikka_ffmpeg::avcodec::AVCodec;
 use rikka_ffmpeg::avformat::{self, AVStream};
 use rikka_ffmpeg::avutil::{self, AVRational};
 use rikka_ffmpeg::{InputContext, Interrupt};
@@ -19,7 +18,7 @@ fn per_second(rate: AVRational) -> f64 {
 
 pub struct Demuxer {
     ctx: InputContext,
-    stream_index: i32,
+    video: usize,
     decoder: *const AVCodec,
 }
 
@@ -44,27 +43,10 @@ impl Demuxer {
     }
 
     fn from_input(ctx: InputContext) -> Result<Self> {
-        let result = unsafe { avformat::avformat_find_stream_info(ctx.as_ptr(), ptr::null_mut()) };
-        check("avformat_find_stream_info", result)?;
-
-        let mut decoder: *const AVCodec = ptr::null();
-        let stream_index = unsafe {
-            avformat::av_find_best_stream(
-                ctx.as_ptr(),
-                avutil::AVMEDIA_TYPE_VIDEO,
-                -1,
-                -1,
-                &mut decoder,
-                0,
-            )
-        };
-        if stream_index < 0 || decoder.is_null() {
-            return Err(av_err("av_find_best_stream", stream_index));
-        }
-
+        let (video, decoder) = ctx.best_decodable(avutil::AVMEDIA_TYPE_VIDEO)?;
         Ok(Self {
             ctx,
-            stream_index,
+            video,
             decoder,
         })
     }
@@ -74,19 +56,19 @@ impl Demuxer {
     }
 
     pub fn stream(&self) -> &AVStream {
-        self.stream_at(self.stream_index as usize)
+        self.stream_at(self.video)
     }
 
-    pub fn video_index(&self) -> i32 {
-        self.stream_index
+    pub fn video_index(&self) -> usize {
+        self.video
     }
 
     pub fn stream_count(&self) -> usize {
-        unsafe { (*self.ctx.as_ptr()).nb_streams as usize }
+        self.ctx.streams().len()
     }
 
     pub fn stream_at(&self, index: usize) -> &AVStream {
-        unsafe { &**(*self.ctx.as_ptr()).streams.add(index) }
+        self.ctx.stream(index)
     }
 
     pub fn has_audio(&self) -> bool {
@@ -98,13 +80,7 @@ impl Demuxer {
     }
 
     pub fn read_only_video(&mut self) {
-        for index in 0..self.stream_count() {
-            if index as i32 != self.stream_index {
-                unsafe {
-                    (**(*self.ctx.as_ptr()).streams.add(index)).discard = avcodec::AVDISCARD_ALL;
-                }
-            }
-        }
+        self.ctx.read_only(self.video);
     }
 
     pub fn metadata(&self) -> *const avutil::AVDictionary {
@@ -125,7 +101,7 @@ impl Demuxer {
             true => avformat::AVSEEK_FLAG_BACKWARD,
             false => 0,
         };
-        let stream = unsafe { *(*self.ctx.as_ptr()).streams.add(self.stream_index as usize) };
+        let stream = self.ctx.streams()[self.video];
         let entry =
             unsafe { avformat::avformat_index_get_entry_from_timestamp(stream, timestamp, flags) };
         (!entry.is_null()).then(|| unsafe { (*entry).timestamp })
@@ -147,7 +123,7 @@ impl Demuxer {
 
     pub fn read(&mut self, packet: &mut Packet) -> Result<bool> {
         while self.read_any(packet)? {
-            if packet.stream_index() == self.stream_index {
+            if packet.is_from(self.video) {
                 return Ok(true);
             }
             packet.unref();
@@ -171,7 +147,7 @@ impl Demuxer {
         let ts =
             unsafe { avutil::av_rescale_q(target_us, avutil::AV_TIME_BASE_Q, self.time_base()) };
         let result =
-            unsafe { avformat::av_seek_frame(self.ctx.as_ptr(), self.stream_index, ts, flags) };
+            unsafe { avformat::av_seek_frame(self.ctx.as_ptr(), self.video as i32, ts, flags) };
         check("av_seek_frame", result)?;
         Ok(())
     }

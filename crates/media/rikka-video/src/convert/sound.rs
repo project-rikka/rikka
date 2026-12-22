@@ -36,7 +36,7 @@ impl AudioLane {
                 "FFmpeg has no decoder for the audio stream".into(),
             ));
         }
-        let decoder = unsafe { CodecContext::alloc(codec) }?;
+        let decoder = unsafe { CodecContext::for_decoding(codec) }?;
         unsafe {
             let applied = avcodec::avcodec_parameters_to_context(decoder.as_ptr(), stream.codecpar);
             check("avcodec_parameters_to_context(audio)", applied)?;

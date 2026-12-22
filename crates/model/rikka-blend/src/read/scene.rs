@@ -24,6 +24,7 @@ const LAYER_COLLECTION_EXCLUDE: i64 = 1 << 4;
 const LAYER_COLLECTION_HIDE: i64 = 1 << 7;
 const BASE_HIDDEN: i64 = 1 << 8;
 const INSTANCE_DEPTH: usize = 8;
+const MAX_INSTANCES: usize = 1 << 18;
 
 pub(crate) struct ObjectPlacement<'a> {
     pub(crate) object: Record<'a>,
@@ -35,6 +36,7 @@ pub(crate) struct ObjectPlacement<'a> {
 
 pub(crate) struct Stage<'a> {
     pub(crate) scene: Option<Record<'a>>,
+    pub(crate) crowded: bool,
     pub(crate) placements: Vec<ObjectPlacement<'a>>,
     index: FxHashMap<Identity, usize>,
 }
@@ -133,6 +135,7 @@ pub(crate) fn stage<'a>(blend: &'a Blend<'a>, scene: Option<Record<'a>>) -> Stag
     }
     Stage {
         scene,
+        crowded: placer.instances == MAX_INSTANCES,
         placements: placer.placements,
         index: placer.index,
     }
@@ -222,29 +225,34 @@ fn collection<'a>(
     }
 }
 
-pub(crate) fn collection_objects<'a>(
-    collection: Record<'a>,
-    out: &mut Vec<Record<'a>>,
-    depth: usize,
-) {
-    if depth > 64 || collection.int("flag").unwrap_or(0) & COLLECTION_HIDE_VIEWPORT != 0 {
-        return;
-    }
-    for entry in collection.list("gobject") {
-        if let Some(object) = entry.id("ob")
-            && object.int("restrictflag").unwrap_or(0) & OB_HIDE_VIEWPORT == 0
-            && !out
-                .iter()
-                .any(|collected| collected.identity() == object.identity())
+fn collection_objects<'a>(root: Record<'a>) -> Vec<Record<'a>> {
+    let mut objects = Vec::new();
+    let mut collected = FxHashSet::default();
+    let mut entered = FxHashSet::default();
+    let mut pending = vec![root];
+    while let Some(collection) = pending.pop() {
+        if collection.int("flag").unwrap_or(0) & COLLECTION_HIDE_VIEWPORT != 0
+            || !entered.insert(collection.identity())
         {
-            out.push(object);
+            continue;
         }
-    }
-    for child in collection.list("children") {
-        if let Some(inner) = child.id("collection") {
-            collection_objects(inner, out, depth + 1);
+        for entry in collection.list("gobject") {
+            if let Some(object) = entry.id("ob")
+                && object.int("restrictflag").unwrap_or(0) & OB_HIDE_VIEWPORT == 0
+                && collected.insert(object.identity())
+            {
+                objects.push(object);
+            }
         }
+        let children = collection.list("children");
+        pending.extend(
+            children
+                .iter()
+                .rev()
+                .filter_map(|child| child.id("collection")),
+        );
     }
+    objects
 }
 
 #[derive(Default)]
@@ -253,6 +261,7 @@ struct Placer<'a> {
     skeletons: FxHashMap<Identity, (Skeleton, Vec<Mat4>)>,
     placements: Vec<ObjectPlacement<'a>>,
     index: FxHashMap<Identity, usize>,
+    instances: usize,
 }
 
 impl<'a> Placer<'a> {
@@ -263,7 +272,35 @@ impl<'a> Placer<'a> {
             }
             return index;
         }
-        let parent = object.id("parent").map(|parent| self.place(parent, false));
+        for ancestor in self.unplaced(object).into_iter().rev() {
+            self.settle(ancestor, false);
+        }
+        let index = self.settle(object, shown);
+        if shown {
+            self.instance(index, object, self.placements[index].world, 0);
+        }
+        index
+    }
+
+    fn unplaced(&self, object: Record<'a>) -> Vec<Record<'a>> {
+        let mut ancestors = Vec::new();
+        let mut followed = FxHashSet::from_iter([object.identity()]);
+        let mut current = object;
+        while let Some(parent) = current.id("parent") {
+            let identity = parent.identity();
+            if self.index.contains_key(&identity) || !followed.insert(identity) {
+                break;
+            }
+            ancestors.push(parent);
+            current = parent;
+        }
+        ancestors
+    }
+
+    fn settle(&mut self, object: Record<'a>, shown: bool) -> usize {
+        let parent = object
+            .id("parent")
+            .and_then(|parent| self.index.get(&parent.identity()).copied());
         let world = self.world(object, 0);
         let index = self.placements.len();
         self.placements.push(ObjectPlacement {
@@ -274,9 +311,6 @@ impl<'a> Placer<'a> {
             instanced: false,
         });
         self.index.insert(object.identity(), index);
-        if shown {
-            self.instance(index, object, world, 0);
-        }
         index
     }
 
@@ -295,10 +329,12 @@ impl<'a> Placer<'a> {
             .vec3("dupli_ofs")
             .or_else(|| collection.vec3("instance_offset"))
             .unwrap_or(Vec3::ZERO);
-        let mut members = Vec::new();
-        collection_objects(collection, &mut members, 0);
         let base = world * Mat4::from_translation(-offset);
-        for member in members {
+        for member in collection_objects(collection) {
+            if self.instances == MAX_INSTANCES {
+                return;
+            }
+            self.instances += 1;
             let member_world = base * self.world(member, 0);
             let index = self.placements.len();
             self.placements.push(ObjectPlacement {

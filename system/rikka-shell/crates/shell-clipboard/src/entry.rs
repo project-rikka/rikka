@@ -29,13 +29,24 @@ impl Entry {
     }
 
     pub(crate) fn weight(&self) -> usize {
-        self.content.weight() + self.key.as_ref().map_or(0, |key| key.len())
+        let key = match (&self.key, &self.content) {
+            (Some(key), Content::Text(text)) if Arc::ptr_eq(key, text) => 0,
+            (Some(key), _) => key.len(),
+            (None, _) => 0,
+        };
+        self.content.weight() + key
     }
 }
 
 fn key_of(content: &Content) -> Option<Arc<str>> {
     match content {
-        Content::Text(text) => Some(Arc::from(text.to_lowercase().as_str())),
+        Content::Text(text) => {
+            let key = text.to_lowercase();
+            Some(match *key == **text {
+                true => Arc::clone(text),
+                false => Arc::from(key),
+            })
+        }
         Content::Files(uris) => Some(Arc::from(uris.join("\n").to_lowercase().as_str())),
         Content::Image(_) => None,
     }

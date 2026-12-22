@@ -42,7 +42,9 @@ enum Amendment {
         adding: bool,
     },
     Edit {
+        sender: String,
         text: String,
+        verified: Option<bool>,
     },
     Delete,
 }
@@ -97,10 +99,19 @@ impl Message {
                 emoji,
                 adding,
             } => Reaction::apply(&mut self.reactions, sender, emoji, *adding),
-            Amendment::Edit { text } => {
-                if let Body::Contents(contents) = &mut self.body {
+            Amendment::Edit {
+                sender,
+                text,
+                verified,
+            } => {
+                if *sender == self.sender
+                    && let Body::Contents(contents) = &mut self.body
+                {
                     contents.text.clone_from(text);
                     self.edited = true;
+                    if *verified == Some(false) {
+                        self.verified = Some(false);
+                    }
                 }
             }
             Amendment::Delete => {
@@ -235,14 +246,14 @@ impl Thread {
                     adding: false,
                 },
             ),
-            Entry::Edit { target, text } => {
-                let own = self
-                    .messages
-                    .iter()
-                    .find(|message| message.sequence == target)
-                    .is_none_or(|message| message.sender == event.sender);
-                own && self.amend(&target, Amendment::Edit { text })
-            }
+            Entry::Edit { target, text } => self.amend(
+                &target,
+                Amendment::Edit {
+                    sender: event.sender.clone(),
+                    text,
+                    verified,
+                },
+            ),
             Entry::Other => false,
         }
     }

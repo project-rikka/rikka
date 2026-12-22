@@ -185,3 +185,41 @@ fn signed_index_accessor_is_rejected() {
 
     assert!(matches!(error, Error::Damaged(_)), "{error}");
 }
+
+#[test]
+fn channels_sharing_one_accessor_stop_at_the_byte_limit() {
+    let channels =
+        vec![r#"{ "sampler": 0, "target": { "node": 0, "path": "weights" } }"#; 1000].join(",");
+    let document = format!(
+        r#"{{
+          "asset": {{ "version": "2.0" }},
+          "accessors": [
+            {{ "componentType": 5126, "count": 1, "type": "SCALAR" }},
+            {{ "componentType": 5126, "count": 1000, "type": "SCALAR" }}
+          ],
+          "nodes": [{{}}],
+          "animations": [{{
+            "samplers": [{{ "input": 0, "output": 1 }}],
+            "channels": [{channels}]
+          }}]
+        }}"#
+    );
+    let limits = Limits {
+        max_total_bytes: 64 * 1024,
+        ..Limits::default()
+    };
+    let error = Import::named_bytes("model.gltf", document.into_bytes(), registry())
+        .options(ImportOptions::new().limits(limits))
+        .run()
+        .expect_err("a thousand copies of one accessor");
+    assert!(
+        matches!(
+            error,
+            Error::LimitsExceeded {
+                limit: Limit::TotalBytes,
+                ..
+            }
+        ),
+        "{error}"
+    );
+}

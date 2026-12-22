@@ -124,6 +124,25 @@ fn dsd_reader_yields_msb_first_bitstream() {
 }
 
 #[test]
+fn dsf_claiming_more_than_it_holds_reads_only_what_is_there() {
+    const FORMAT: usize = 28;
+    let mut file = dsf(&channels(), true);
+    file[FORMAT + 28..FORMAT + 32].copy_from_slice(&1u32.to_le_bytes());
+    file[FORMAT + 36..FORMAT + 44].copy_from_slice(&u64::MAX.to_le_bytes());
+
+    let info = rikka_audio_decode::DsdInfo::read(file.as_slice()).unwrap();
+    let held = BYTES.div_ceil(BLOCK) * BLOCK * 8;
+    assert_eq!(info.duration(), Duration::from_secs(held as u64));
+    let mut reader = rikka_audio_decode::read(file.as_slice()).dsd().unwrap();
+    let mut stream = Vec::new();
+    while reader.read(&mut stream).unwrap() {}
+    assert_eq!(stream.len(), held / 8 * 2);
+
+    file[FORMAT + 44..FORMAT + 48].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(rikka_audio_decode::read(file.as_slice()).dsd().is_err());
+}
+
+#[test]
 fn dsd_decodes_to_pcm_at_one_eighth_rate() {
     let file = dsf(&channels(), true);
     let info = rikka_audio_decode::read(file.as_slice()).probe().unwrap();

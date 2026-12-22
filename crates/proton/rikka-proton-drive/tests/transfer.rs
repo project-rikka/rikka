@@ -314,7 +314,7 @@ async fn saving_never_overwrites_or_leaves_partial_files() {
 
     let mut saved = [first.unwrap(), second.unwrap()];
     saved.sort();
-    let numbered = FILE_NAME.replacen('.', " (1).", 1);
+    let numbered = FILE_NAME.replacen('.', " (2).", 1);
     assert_eq!(
         saved,
         [folder.path().join(numbered), folder.path().join(FILE_NAME)]

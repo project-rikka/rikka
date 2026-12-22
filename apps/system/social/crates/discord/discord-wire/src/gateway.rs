@@ -9,6 +9,8 @@ const AUTHENTICATION_FAILED: u16 = 4004;
 const INVALID_SEQUENCE: u16 = 4007;
 const SESSION_TIMED_OUT: u16 = 4009;
 const FATAL: RangeInclusive<u16> = 4010..=4014;
+const SECURE: &str = "wss://";
+const GATEWAY_DOMAIN: &str = ".discord.gg";
 
 #[derive(Debug, Deserialize)]
 pub struct Frame<'a> {
@@ -27,7 +29,21 @@ pub struct Hello {
 #[derive(Debug, Deserialize)]
 pub struct ReadySession {
     pub session_id: String,
-    pub resume_gateway_url: Option<String>,
+    resume_gateway_url: Option<String>,
+}
+
+impl ReadySession {
+    /// Where the session resumes. The account's token is sent there, so any address that is not
+    /// Discord's own encrypted gateway is left out.
+    #[must_use]
+    pub fn resume_url(&self) -> Option<&str> {
+        let address = self.resume_gateway_url.as_deref()?.trim_end_matches('/');
+        let host = address.strip_prefix(SECURE)?;
+        let is_host = host
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.'));
+        (is_host && host.ends_with(GATEWAY_DOMAIN)).then_some(address)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

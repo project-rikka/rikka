@@ -3,6 +3,7 @@ use std::fmt::Write;
 use rikka_slang::{Bounds, Hint, Literal, ParameterKind, Preset, Role, TextureKind};
 use serde::{Deserialize, Serialize};
 
+use crate::material::texture_kind;
 use crate::types::ValueType;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -251,15 +252,6 @@ fn numbers(literal: &Literal) -> String {
         Literal::Texture => Vec::new(),
     };
     values.into_iter().map(float).collect::<Vec<_>>().join(", ")
-}
-
-fn texture_kind(kind: TextureKind) -> &'static str {
-    match kind {
-        TextureKind::Colour => "colour",
-        TextureKind::Data => "data",
-        TextureKind::Normal => "normal",
-        TextureKind::Ramp => "ramp",
-    }
 }
 
 fn hint_name(hint: Hint) -> &'static str {

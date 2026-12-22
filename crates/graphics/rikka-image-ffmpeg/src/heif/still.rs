@@ -131,7 +131,7 @@ impl Still {
         let mut crop = None;
         for property in meta.properties(primary) {
             match property {
-                Property::Profile(bytes) => profile = Some(bytes.clone()),
+                Property::Profile(bytes) => profile = Some(bytes),
                 Property::Rotation(quarters) => {
                     orientation = orientation.then(Orientation::counter_clockwise(*quarters));
                 }
@@ -152,7 +152,7 @@ impl Still {
             color,
             alpha,
             premultiplied,
-            profile,
+            profile: profile.cloned(),
             orientation,
             crop,
         })

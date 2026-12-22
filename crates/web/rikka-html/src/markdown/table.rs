@@ -6,6 +6,7 @@ use super::phrasing::{Phrasing, Style};
 use super::walk::{self, Depth, Flow};
 
 const WIDEST_SPAN: usize = 1000;
+const MOST_CELLS: usize = 1 << 15;
 const CELL_SEPARATOR: &str = " · ";
 const COMPLEX: &[&str] = &[
     "blockquote",
@@ -55,9 +56,12 @@ pub(super) fn table(element: Element<'_>, style: &Style, flow: &mut Flow, depth:
     }
     flow.paragraph_break();
     let depth = depth.deeper(2);
-    match is_data(element, &rows, headed) {
-        true => data(&rows, style, flow, depth),
-        false => layout(&rows, style, flow, depth),
+    let grid = is_data(element, &rows, headed)
+        .then(|| data(&rows, style, depth))
+        .flatten();
+    match grid {
+        Some(grid) => flow.push(Block::Table(grid)),
+        None => layout(&rows, style, flow, depth),
     }
 }
 
@@ -84,7 +88,8 @@ fn is_data(table: Element<'_>, rows: &[Element<'_>], headed: bool) -> bool {
         })
 }
 
-fn data(rows: &[Element<'_>], style: &Style, flow: &mut Flow, depth: Depth) {
+fn data(rows: &[Element<'_>], style: &Style, depth: Depth) -> Option<Vec<Vec<Phrasing>>> {
+    let widest = MOST_CELLS / rows.len();
     let mut grid: Vec<Vec<Phrasing>> = Vec::with_capacity(rows.len());
     let mut covered: Vec<usize> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
@@ -107,13 +112,16 @@ fn data(rows: &[Element<'_>], style: &Style, flow: &mut Flow, depth: Depth) {
                 }
                 break;
             };
+            let across = count(cell, "colspan").map_or(1, |span| span.clamp(1, WIDEST_SPAN));
+            if column + across > widest {
+                return None;
+            }
             line.push(Phrasing::joined(
                 walk::contents(cell, style, depth)
                     .into_iter()
                     .filter_map(Block::into_paragraph),
                 " ",
             ));
-            let across = count(cell, "colspan").map_or(1, |span| span.clamp(1, WIDEST_SPAN));
             line.extend((1..across).map(|_| Phrasing::default()));
             let rest = rows.len() - index;
             let down = count(cell, "rowspan").map_or(1, |span| match span {
@@ -135,7 +143,7 @@ fn data(rows: &[Element<'_>], style: &Style, flow: &mut Flow, depth: Depth) {
     for line in &mut grid {
         line.resize_with(columns, Phrasing::default);
     }
-    flow.push(Block::Table(grid));
+    Some(grid)
 }
 
 fn count(cell: Element<'_>, attribute: &str) -> Option<usize> {

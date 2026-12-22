@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
+use remote_access::Seat;
 use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::LinkError;
 use rikka_remote_wire::{
@@ -38,6 +39,7 @@ use streams::Receivers;
 const HANDSHAKE_PATIENCE: Duration = Duration::from_secs(15);
 const SIGN_IN_PATIENCE: Duration = Duration::from_secs(600);
 const MOST_SIGN_INS: u32 = 10;
+const LONGEST_GREETING: u32 = 256 << 10;
 const ENCODING_MOVE: f64 = 0.1;
 
 #[derive(Debug, thiserror::Error)]
@@ -66,7 +68,7 @@ struct Greeting {
     sound: bool,
 }
 
-pub(crate) async fn serve(hub: Arc<Hub>, incoming: quinn::Incoming) {
+pub(crate) async fn serve(hub: Arc<Hub>, incoming: quinn::Incoming, seat: Seat) {
     let from = incoming.remote_address();
     let connection = match incoming.await {
         Ok(connection) => connection,
@@ -75,7 +77,7 @@ pub(crate) async fn serve(hub: Arc<Hub>, incoming: quinn::Incoming) {
             return;
         }
     };
-    match session(&hub, &connection).await {
+    match session(&hub, &connection, seat).await {
         Ok(()) => {}
         Err(SessionError::Link(error)) if error.is_closed() => {
             tracing::debug!(%from, "a viewer session closed");
@@ -85,7 +87,11 @@ pub(crate) async fn serve(hub: Arc<Hub>, incoming: quinn::Incoming) {
     connection.close(0_u32.into(), b"");
 }
 
-async fn session(hub: &Arc<Hub>, connection: &quinn::Connection) -> Result<(), SessionError> {
+async fn session(
+    hub: &Arc<Hub>,
+    connection: &quinn::Connection,
+    seat: Seat,
+) -> Result<(), SessionError> {
     let accepted = tokio::time::timeout(HANDSHAKE_PATIENCE, connection.accept_bi())
         .await
         .map_err(|_| SessionError::Silent)?;
@@ -95,6 +101,7 @@ async fn session(hub: &Arc<Hub>, connection: &quinn::Connection) -> Result<(), S
         part(writer, flush, None).await;
         return Ok(());
     };
+    drop(seat);
     let encodable = match tokio::task::spawn_blocking(codecs).await? {
         Ok(encodable) => encodable,
         Err(error) => {
@@ -136,7 +143,7 @@ async fn next_within(
     recv: &mut quinn::RecvStream,
     patience: Duration,
 ) -> Result<ClientMessage, SessionError> {
-    match tokio::time::timeout(patience, control::next(recv)).await {
+    match tokio::time::timeout(patience, control::next(recv, LONGEST_GREETING)).await {
         Ok(read) => read?.ok_or(SessionError::Gone),
         Err(_) => Err(SessionError::Silent),
     }

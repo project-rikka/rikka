@@ -166,3 +166,45 @@ fn reactions_deletes_and_reads_fold_into_the_thread() {
     assert_eq!(thread.messages()[0].body, Body::Deleted);
     assert!(thread.last().is_none());
 }
+
+fn edit(target: &str, text: &str) -> Vec<u8> {
+    let string = |id: u8, value: &str| {
+        let length = u32::try_from(value.len()).unwrap().to_be_bytes();
+        [&[11, 0, id][..], &length, value.as_bytes()].concat()
+    };
+    let nested = [12, 0, 1, 12, 0, 4];
+    [&nested[..], &string(1, target), &string(2, text), &[0; 3]].concat()
+}
+
+#[test]
+fn only_its_sender_edits_a_message_in_whatever_order_events_arrive() {
+    let (alice, bob, alice_signer, bob_signer) = pair();
+    let hello = alice
+        .compose_text(CONVERSATION, "hello", None)
+        .expect("a message");
+    let forged = bob
+        .compose(CONVERSATION, &edit("10", "forged"))
+        .expect("an edit");
+    let own = alice
+        .compose(CONVERSATION, &edit("10", "hello again"))
+        .expect("an edit");
+    let hello = (delivered(&hello, "10"), &alice_signer);
+    let forged = (delivered(&forged, "11"), &bob_signer);
+    let own = (delivered(&own, "12"), &alice_signer);
+    for order in [[&hello, &forged, &own], [&own, &forged, &hello]] {
+        let mut thread = Thread::new();
+        for (event, signer) in order {
+            thread.absorb(&alice, event, Some(signer));
+        }
+        let message = &thread.messages()[0];
+        assert!(
+            matches!(&message.body, Body::Contents(contents) if contents.text == "hello again")
+        );
+        assert_eq!(message.verified, Some(true));
+    }
+
+    let mut thread = Thread::new();
+    thread.absorb(&alice, &hello.0, Some(&alice_signer));
+    thread.absorb(&alice, &own.0, Some(&bob_signer));
+    assert_eq!(thread.messages()[0].verified, Some(false));
+}

@@ -38,6 +38,10 @@ impl Packet {
         unsafe { (*self.ptr).stream_index }
     }
 
+    pub fn is_from(&self, stream: usize) -> bool {
+        usize::try_from(self.stream_index()) == Ok(stream)
+    }
+
     pub fn set_stream_index(&mut self, index: i32) {
         unsafe { (*self.ptr).stream_index = index };
     }

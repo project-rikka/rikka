@@ -1,6 +1,6 @@
 use std::fmt::{self, Write};
 
-use crate::mime::html_text::html_to_text;
+use crate::mime::html_to_text;
 use crate::mime::parameters::{ContentType, HeaderParameter};
 use crate::mime::transfer;
 

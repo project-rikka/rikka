@@ -37,3 +37,20 @@ fn moved_node_lands_where_its_path_points_after_removal() {
         Err(Error::NoPlace)
     );
 }
+
+#[test]
+fn groups_nested_beyond_any_real_document_are_refused() {
+    let nested_groups = |depth: usize| {
+        let innermost: Node = Layer::new("innermost").into();
+        let mut document = Document::new(4, 4, Depth::Eight, ColorMode::Rgb);
+        document.layers = vec![(0..depth).fold(innermost, |child, _| {
+            Group::new("group").with_children(vec![child]).into()
+        })];
+        document.to_bytes().unwrap()
+    };
+    assert!(Document::read(&nested_groups(16)).is_ok());
+    assert!(matches!(
+        Document::read(&nested_groups(17)),
+        Err(Error::Invalid { .. })
+    ));
+}

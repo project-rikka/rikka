@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use notification_intake::admitted;
 use rikka_notifications::{CloseReason, Notification, Posted};
 use rikka_seam::{Call, EventInfo, Manifest, Method, MethodInfo, Service, ServiceContext, Version};
 use shell_kit::Host;
@@ -46,7 +47,7 @@ impl NotifyService {
     fn arrived(&mut self) {
         for posted in self.shared.action_router.drain() {
             match posted {
-                Posted::Shown(notification) => self.show(*notification),
+                Posted::Shown(notification) => self.show(admitted(*notification)),
                 Posted::Withdrawn(id) => self.withdraw(id),
             }
         }

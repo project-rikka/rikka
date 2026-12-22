@@ -163,7 +163,8 @@ fn atom(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn dsf(dir: &Path, name: &str, rate: u32, samples: u64, id3: &[u8]) -> PathBuf {
-    let data = vec![0x69u8; 4096 * 2];
+    let blocks = samples.div_ceil(4096 * 8);
+    let data = vec![0x69u8; usize::try_from(blocks * 4096 * 2).unwrap()];
     let data_at = 28 + 52;
     let metadata = if id3.is_empty() {
         0

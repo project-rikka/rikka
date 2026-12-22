@@ -155,7 +155,7 @@ impl Output {
 
         for index in 0..input.stream_count() {
             let stream = input.stream_at(index);
-            let carried = output.map_stream(stream, index as i32 == input.video_index())?;
+            let carried = output.map_stream(stream, index == input.video_index())?;
             output.mapped.push(carried);
         }
         if !output.has_video() {

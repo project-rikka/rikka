@@ -103,7 +103,7 @@ impl Decoder {
         if codec.is_null() {
             return Err(Error::NoDecoder(decoding.name()));
         }
-        let ctx = unsafe { CodecContext::alloc(codec) }.map_err(failed)?;
+        let ctx = unsafe { CodecContext::for_decoding(codec) }.map_err(failed)?;
         let raw = ctx.as_ptr();
         let pixels = (u64::from(width) + CODED_ALIGNMENT) * (u64::from(height) + CODED_ALIGNMENT);
         unsafe {
@@ -141,9 +141,9 @@ impl Decoder {
         })
     }
 
-    pub(crate) fn next<'p>(
+    pub(crate) fn next<P: AsRef<[u8]>>(
         &mut self,
-        packets: &mut impl Iterator<Item = (i64, &'p [u8])>,
+        packets: &mut impl Iterator<Item = Result<(i64, P)>>,
     ) -> Result<Option<&Frame>> {
         loop {
             let status = unsafe {
@@ -161,8 +161,8 @@ impl Decoder {
                     ));
                 }
             }
-            match packets.next() {
-                Some((stamp, data)) => self.send(stamp, data)?,
+            match packets.next().transpose()? {
+                Some((stamp, data)) => self.send(stamp, data.as_ref())?,
                 None if !self.flushed => {
                     self.flushed = true;
                     let status =

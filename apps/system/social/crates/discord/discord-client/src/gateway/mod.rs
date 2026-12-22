@@ -1,10 +1,8 @@
-mod inflate;
-
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use discord_core::LinkState;
-use discord_wire::{Closing, Frame, Hello, ReadySession, commands};
+use discord_wire::{Closing, Frame, Hello, Inflater, ReadySession, commands};
 use futures_channel::oneshot;
 use rand::RngExt;
 use rikka_net::{Message, header};
@@ -16,7 +14,6 @@ use tokio::time::Instant;
 
 use crate::identity::{Identity, ORIGIN, USER_AGENT};
 use crate::rest::Token;
-pub(crate) use inflate::Inflater;
 
 const GATEWAY: &str = "wss://gateway.discord.gg";
 const QUERY: &str = "/?encoding=json&v=9&compress=zlib-stream";
@@ -231,8 +228,8 @@ impl Connection {
                             if event == "READY" {
                                 if let Ok(ready) = serde_json::from_str::<ReadySession>(data) {
                                     self.session = Some(Session {
+                                        resume_url: ready.resume_url().map(str::to_owned),
                                         id: ready.session_id,
-                                        resume_url: ready.resume_gateway_url,
                                     });
                                 }
                                 identified = true;

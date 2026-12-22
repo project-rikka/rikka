@@ -38,8 +38,8 @@ pub use paint::{
     text_width,
 };
 pub use picture::{
-    BufferKey, DirectResolver, ImageSource, SourceKey, TextureResolver, Vector, VectorKey,
-    VectorSource,
+    BufferKey, DirectResolver, DocumentKey, ImageDocument, ImageSource, Reduced, SourceKey,
+    TextureResolver, Vector,
 };
 pub use rikka_clipboard_core::{Offer, URI_LIST};
 pub use rikka_input::Command;

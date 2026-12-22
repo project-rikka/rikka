@@ -183,7 +183,9 @@ impl Format {
         !matches!(self, Format::Jpeg | Format::Hdr | Format::Pnm)
     }
 
-    pub(crate) const fn needs_ffmpeg(self) -> bool {
+    /// Whether pictures of this format are coded by FFmpeg's native code rather than in-house.
+    #[must_use]
+    pub const fn needs_ffmpeg(self) -> bool {
         matches!(
             self,
             Format::Avif

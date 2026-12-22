@@ -20,6 +20,7 @@ rikka_library(
         "//crates/session/rikka-settings",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
+        "//system/rikka-shell/crates/notification-intake",
         "//system/rikka-shell/crates/shell-apps",
         "//system/rikka-shell/crates/shell-kit",
         "@crates//:futures-util",

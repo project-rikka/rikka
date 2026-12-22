@@ -5,7 +5,8 @@ use rustix::fs::{CWD, RenameFlags};
 use tokio::io::AsyncWriteExt;
 
 const DOWNLOADS: &str = "Downloads";
-const ATTEMPTS: u32 = 100;
+const UNNAMED: &str = "file";
+const ATTEMPTS: usize = 100;
 const CHUNK: usize = 1 << 20;
 
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +38,12 @@ fn folder() -> Option<PathBuf> {
     let dirs = UserDirs::load();
     dirs.path(UserDir::Downloads)
         .or_else(|| dirs.home().map(|home| home.join(DOWNLOADS)))
+}
+
+pub(crate) fn shown_name(requested: &str) -> String {
+    rikka_format::safe_file_name(requested)
+        .and_then(|name| rikka_format::safe_file_name(name.trim_start_matches('.')))
+        .unwrap_or_else(|| UNNAMED.to_owned())
 }
 
 pub(crate) async fn receive(
@@ -105,16 +112,7 @@ fn ensure_room(folder: &Path, declared: u64) -> Result<(), UploadError> {
 }
 
 fn claim(part: &Path, folder: &Path, name: &str) -> Result<String, UploadError> {
-    let (stem, extension) = match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => (stem, Some(extension)),
-        _ => (name, None),
-    };
-    for attempt in 1..=ATTEMPTS {
-        let candidate = match (attempt, extension) {
-            (1, _) => name.to_owned(),
-            (_, Some(extension)) => format!("{stem} ({attempt}).{extension}"),
-            (_, None) => format!("{stem} ({attempt})"),
-        };
+    for candidate in rikka_format::numbered_names(name).take(ATTEMPTS) {
         let target = folder.join(&candidate);
         match rustix::fs::renameat_with(CWD, part, CWD, &target, RenameFlags::NOREPLACE) {
             Ok(()) => return Ok(candidate),

@@ -1,7 +1,6 @@
 pub mod pictures;
 
 use std::collections::HashSet;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -11,7 +10,7 @@ use rikka_app::prelude::*;
 use rikka_audio::{PlayParams, PlaybackEvent, Track};
 use rikka_dialog::{Chooser, ChooserResponse};
 use rikka_dirs::UserDirs;
-use rikka_format::{safe_file_name, unique_name};
+use rikka_format::{numbered_names, safe_file_name};
 use rikka_movie::{Movie, MovieEvent};
 use rikka_net::DiskCache;
 
@@ -229,17 +228,10 @@ fn cached(url: &str, name: &str) -> Option<PathBuf> {
 
 fn claimed(folder: &Path, name: &str) -> Result<PathBuf, String> {
     let clean = safe_file_name(name).unwrap_or_else(|| UNNAMED.to_owned());
-    loop {
-        let free = unique_name(&clean, |candidate| {
-            folder.join(candidate).symlink_metadata().is_ok()
-        });
-        let path = folder.join(free);
-        match std::fs::File::create_new(&path) {
-            Ok(_) => return Ok(path),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error.to_string()),
-        }
-    }
+    let candidates = numbered_names(&clean).map(|candidate| folder.join(candidate));
+    rikka_fs::create_unused(candidates)
+        .map(|(path, _)| path)
+        .map_err(|error| error.to_string())
 }
 
 fn fetch_download(url: String, folder: PathBuf, path: PathBuf) {

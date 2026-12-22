@@ -362,10 +362,15 @@ struct Span {
     factor: f32,
 }
 
+const LONGEST_SECONDS: f32 = 1.0e9;
+
 pub(crate) fn ascending(times: &[f32], what: &str) -> Result<()> {
-    if times.iter().any(|time| !time.is_finite()) {
+    if times
+        .iter()
+        .any(|time| time.is_nan() || time.abs() > LONGEST_SECONDS)
+    {
         return Err(Error::Invalid(format!(
-            "{what} has a time that is not finite"
+            "{what} has a time outside {LONGEST_SECONDS} seconds"
         )));
     }
     match times.windows(2).all(|pair| pair[0] <= pair[1]) {

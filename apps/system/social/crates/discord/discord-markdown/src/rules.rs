@@ -1,3 +1,15 @@
+use std::collections::HashMap;
+
+#[derive(Default)]
+pub(crate) struct LinkTargets(HashMap<usize, Option<LinkTarget>>);
+
+#[derive(Clone, Copy)]
+struct LinkTarget {
+    href_start: usize,
+    href_end: usize,
+    consumed: usize,
+}
+
 pub(crate) struct List {
     pub(crate) start: Option<u32>,
     pub(crate) items: Vec<String>,
@@ -242,33 +254,51 @@ pub(crate) fn url(src: &str) -> Option<(usize, &str)> {
     (url.len() > scheme + 1).then_some((url.len(), url))
 }
 
-pub(crate) fn link(src: &str) -> Option<(usize, &str, &str)> {
+pub(crate) fn link<'a>(
+    src: &'a str,
+    targets: &mut LinkTargets,
+) -> Option<(usize, &'a str, &'a str)> {
     let rest = src.strip_prefix('[')?;
     link_label_ends(rest)
         .into_iter()
         .rev()
-        .find_map(|label_end| link_target(src, label_end))
+        .find_map(|label_end| {
+            let label = &rest[..label_end];
+            let after = rest[label_end..].strip_prefix("](")?;
+            let target = (*targets
+                .0
+                .entry(after.len())
+                .or_insert_with(|| link_target(after)))?;
+            let href = &after[target.href_start..target.href_end];
+            Some((src.len() - after.len() + target.consumed, label, href))
+        })
 }
 
-fn link_target(src: &str, label_end: usize) -> Option<(usize, &str, &str)> {
-    let label = &src[1..1 + label_end];
-    let after = src[1 + label_end..].strip_prefix("](")?;
-    let mut at = src.len() - after.trim_start().len();
-    if src[at..].starts_with('<') {
+fn link_target(after: &str) -> Option<LinkTarget> {
+    let mut at = after.len() - after.trim_start().len();
+    if after[at..].starts_with('<') {
         at += 1;
     }
     let href_start = at;
+    let mut groups_close = true;
     loop {
-        if let Some(close) = link_tail(&src[at..]) {
-            return Some((at + close, label, &src[href_start..at]));
+        let piece = &after[at..];
+        if let Some(close) = link_tail(piece) {
+            return Some(LinkTarget {
+                href_start,
+                href_end: at,
+                consumed: at + close,
+            });
         }
-        let piece = &src[at..];
         let c = piece.chars().next()?;
-        if c == '('
-            && let Some(group) = piece[1..].find(')')
-        {
-            at += group + 2;
-            continue;
+        if c == '(' && groups_close {
+            match piece[1..].find(')') {
+                Some(group) => {
+                    at += group + 2;
+                    continue;
+                }
+                None => groups_close = false,
+            }
         }
         if c == '\\' {
             at += 1 + piece[1..].chars().next()?.len_utf8();
@@ -465,21 +495,17 @@ pub(crate) fn inline_code(src: &str) -> Option<(usize, String)> {
     if run == 0 {
         return None;
     }
-    for ticks in (1..=run).rev() {
-        let fence = &src[..ticks];
-        let body = &src[ticks..];
-        for (offset, c) in body.char_indices() {
-            let end = ticks + offset + c.len_utf8();
-            if c == '`' {
-                continue;
-            }
-            let after = &src[end..];
-            if after.starts_with(fence) && !after[ticks..].starts_with('`') {
-                return Some((end + ticks, trim_code(&src[ticks..end])));
-            }
+    let mut closing: Option<(usize, usize)> = None;
+    let mut at = run;
+    while let Some(offset) = src[at..].find('`') {
+        let start = at + offset;
+        let ticks = src[start..].len() - src[start..].trim_start_matches('`').len();
+        if ticks <= run && closing.is_none_or(|(longest, _)| ticks > longest) {
+            closing = Some((ticks, start));
         }
+        at = start + ticks;
     }
-    None
+    closing.map(|(ticks, start)| (start + ticks, trim_code(&src[ticks..start])))
 }
 
 fn trim_code(code: &str) -> String {

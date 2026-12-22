@@ -13,6 +13,7 @@ use crate::paint::Paint;
 use crate::wording;
 
 const ICC_MIME: &str = "application/vnd.iccprofile";
+const MAX_ICC_BYTES: u64 = 16 << 20;
 
 const BUILT_IN: [fn() -> Profile; 6] = [
     Profile::srgb,
@@ -149,6 +150,6 @@ fn load() {
 }
 
 fn read(path: &Path) -> Result<Profile, String> {
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let bytes = rikka_fs::read_at_most(path, MAX_ICC_BYTES).map_err(|error| error.to_string())?;
     Profile::from_icc(bytes).map_err(|error| error.to_string())
 }

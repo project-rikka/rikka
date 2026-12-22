@@ -195,16 +195,12 @@ fn body(entry: &Entry) -> Element {
 fn picture_of(picture: &Picture) -> impl View {
     let across = PICTURE_HEIGHT * picture.thumbnail_width.max(1) as f32
         / picture.thumbnail_height.max(1) as f32;
-    image(ImageSource::Rgba {
-        width: picture.thumbnail_width,
-        height: picture.thumbnail_height,
-        pixels: picture.thumbnail.clone(),
-    })
-    .fit(ImageFit::Contain)
-    .radius(Corner::Item)
-    .width(across)
-    .max_width(Length::FILL)
-    .height(PICTURE_HEIGHT)
+    image(ImageSource::Bytes(picture.thumbnail.clone()))
+        .fit(ImageFit::Contain)
+        .radius(Corner::Item)
+        .width(across)
+        .max_width(Length::FILL)
+        .height(PICTURE_HEIGHT)
 }
 
 fn action<Marker>(

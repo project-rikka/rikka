@@ -88,9 +88,13 @@ impl<'a> CellStyle<'a> {
             .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
     }
 
+    fn marks(&self) -> &[char] {
+        self.cell.zerowidth().unwrap_or_default()
+    }
+
     fn joinable(&self) -> bool {
         !self.cell.flags.contains(Flags::WIDE_CHAR)
-            && self.cell.zerowidth().is_none()
+            && self.marks().is_empty()
             && matches!(self.cell.c, ' '..='~')
     }
 
@@ -126,7 +130,7 @@ impl<'a> Row<'a> {
 
     pub(crate) fn is_blank(&self, index: usize) -> bool {
         self.cells.get(index).is_some_and(|painted| {
-            painted.cell.c == ' ' && painted.cell.zerowidth().is_none() && !painted.spacer()
+            painted.cell.c == ' ' && painted.marks().is_empty() && !painted.spacer()
         })
     }
 
@@ -164,7 +168,7 @@ impl<'a> Row<'a> {
             for painted in &self.cells[start..end] {
                 blank &= painted.cell.c == ' ';
                 text.push(painted.cell.c);
-                for mark in painted.cell.zerowidth().unwrap_or_default() {
+                for mark in painted.marks() {
                     blank = false;
                     text.push(*mark);
                 }

@@ -4,7 +4,7 @@ mod unix;
 mod windows;
 
 use rikka_sync::{Mutex, MutexGuard};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -25,6 +25,7 @@ use crate::discovery::stamp::FileStamp;
 const COLLECTION: &[u8; 4] = b"ttcf";
 const DIRECTORY_HEADER: usize = 12;
 const TABLE_RECORD: usize = 16;
+const MOST_READ_PER_BYTE: usize = 8;
 const DESCRIBING_TABLES: [&[u8; 4]; 13] = [
     b"head", b"maxp", b"hhea", b"OS/2", b"name", b"cmap", b"post", b"fvar", b"avar", b"STAT",
     b"GDEF", b"GSUB", b"GPOS",
@@ -133,8 +134,10 @@ fn read_description(path: &Path) -> io::Result<(Box<[u8]>, FileStamp)> {
     let len = font_len(&stamp)?;
     let mut bytes = vec![0u8; len].into_boxed_slice();
     let mut sparse = Sparse {
+        left: len.saturating_mul(MOST_READ_PER_BYTE),
         file: &mut file,
         bytes: &mut bytes,
+        filled: HashSet::new(),
     };
     sparse.fill(0, DIRECTORY_HEADER)?;
     let directories: Vec<usize> = if sparse.bytes.starts_with(COLLECTION) {
@@ -170,6 +173,8 @@ fn read_description(path: &Path) -> io::Result<(Box<[u8]>, FileStamp)> {
 }
 
 struct Sparse<'a> {
+    left: usize,
+    filled: HashSet<(usize, usize)>,
     file: &'a mut File,
     bytes: &'a mut [u8],
 }
@@ -177,9 +182,12 @@ struct Sparse<'a> {
 impl Sparse<'_> {
     fn fill(&mut self, offset: usize, length: usize) -> io::Result<()> {
         let end = offset.saturating_add(length).min(self.bytes.len());
-        if offset >= end {
+        if offset >= end || !self.filled.insert((offset, end)) {
             return Ok(());
         }
+        self.left = self.left.checked_sub(end - offset).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "font tables overlap too often")
+        })?;
         self.file.seek(SeekFrom::Start(offset as u64))?;
         self.file.read_exact(&mut self.bytes[offset..end])
     }

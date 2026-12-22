@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::Path;
 
 use rikka_image_edit::{Intent, Profile, Resampling};
@@ -198,14 +199,13 @@ fn profile(profile_name: &str) -> Parsed<Profile> {
             names(&PROFILES).join(", ")
         ));
     }
-    let size = std::fs::metadata(path)
-        .map_err(|error| format!("{profile_name} cannot be read: {error}"))?
-        .len();
-    if size > MAX_ICC_BYTES {
-        return Err(format!("{profile_name} is too large for a colour profile"));
-    }
     let bytes =
-        std::fs::read(path).map_err(|error| format!("{profile_name} cannot be read: {error}"))?;
+        rikka_fs::read_at_most(path, MAX_ICC_BYTES).map_err(|error| match error.kind() {
+            ErrorKind::FileTooLarge => {
+                format!("{profile_name} is too large for a colour profile")
+            }
+            _ => format!("{profile_name} cannot be read: {error}"),
+        })?;
     Profile::from_icc(bytes)
         .map_err(|error| format!("{profile_name} is no colour profile: {error}"))
 }

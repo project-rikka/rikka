@@ -1,8 +1,7 @@
 use std::path::Path;
-use std::sync::Arc;
 
 use rikka_image::{Compression, Error, Filter, Image, Png};
-use rikka_ui::ImageSource;
+use rikka_ui::{Feed, ImageSource};
 
 const COMPRESSION: Compression = Compression::Fast;
 
@@ -16,22 +15,29 @@ pub enum Within {
 pub struct Developed {
     pub width: u32,
     pub height: u32,
-    pixels: Arc<[u8]>,
+    picture: Feed,
 }
 
 impl Developed {
     #[must_use]
-    pub fn source(&self) -> ImageSource {
-        ImageSource::Rgba {
-            width: self.width,
-            height: self.height,
-            pixels: Arc::clone(&self.pixels),
+    pub fn from_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Developed {
+        Developed {
+            width,
+            height,
+            picture: Feed::still(width, height, pixels),
         }
     }
 
     #[must_use]
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
+    pub fn source(&self) -> ImageSource {
+        ImageSource::Feed(self.picture.clone())
+    }
+}
+
+impl From<Image> for Developed {
+    fn from(image: Image) -> Developed {
+        let (width, height) = image.dimensions();
+        Developed::from_rgba8(width, height, image.into_rgba8())
     }
 }
 
@@ -39,25 +45,15 @@ pub fn png(picture: &Image) -> Result<Vec<u8>, Error> {
     picture.write(Png).compression(COMPRESSION).to_bytes()
 }
 
-pub fn develop(
-    path: &Path,
-    bounds: Option<(u32, u32)>,
-    within: Within,
-) -> Result<Developed, String> {
+pub fn develop(path: &Path, bounds: Option<(u32, u32)>, within: Within) -> Result<Image, String> {
     let failed = |error| format!("{}: {error}", path.display());
     let image = Image::open(path).map_err(failed)?;
-    let image = match bounds.and_then(|bounds| shrunk(image.dimensions(), bounds, within)) {
+    match bounds.and_then(|bounds| shrunk(image.dimensions(), bounds, within)) {
         Some((width, height)) => image
             .resize_exact(width, height, Filter::Lanczos3)
-            .map_err(failed)?,
-        None => image,
-    };
-    let (width, height) = image.dimensions();
-    Ok(Developed {
-        width,
-        height,
-        pixels: Arc::from(image.into_rgba8()),
-    })
+            .map_err(failed),
+        None => Ok(image),
+    }
 }
 
 fn shrunk(

@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::SystemTime;
 
+use rikka_image::Image;
 use rikka_sync::Mutex;
 use rikka_theme_wallpaper::ThemeWallpaper;
 use rikka_ui::VideoController;
@@ -62,7 +63,7 @@ pub(crate) fn glimpse(choice: &Choice) -> Option<Media> {
         .filter(|path| Kind::from_path(path) == Some(Kind::Still))?;
     let thumbnail = Thumbnails::shared()?.made_for(picture)?;
     match pictures::develop(&thumbnail, None, Within::Cover) {
-        Ok(developed) => Some(Media::still(Arc::new(still_of(&developed)))),
+        Ok(image) => Some(Media::still(Arc::new(still_of(image)))),
         Err(error) => {
             tracing::warn!(
                 "failed to read the thumbnail of {}: {error}",
@@ -88,7 +89,7 @@ fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> 
     }
     let (media, cached) =
         if rikka_media_format::kind(path) == Some(rikka_media_format::Kind::Picture) {
-            let still = Arc::new(still_of(&pictures::develop(path, covered, Within::Cover)?));
+            let still = Arc::new(still_of(pictures::develop(path, covered, Within::Cover)?));
             let cached = CachedMedia::Still(Arc::downgrade(&still));
             (Media::still(still), cached)
         } else {
@@ -110,10 +111,13 @@ fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> 
     Ok(media)
 }
 
-fn still_of(developed: &Developed) -> Still {
+fn still_of(image: Image) -> Still {
+    let (width, height) = image.dimensions();
+    let pixels = image.into_rgba8();
+    let luminance = Luminance::from_rgba8(width, height, &pixels);
     Still {
-        picture: Picture::from(developed.source()),
-        luminance: Luminance::from_rgba8(developed.width, developed.height, developed.pixels()),
+        picture: Picture::from(Developed::from_rgba8(width, height, pixels).source()),
+        luminance,
     }
 }
 

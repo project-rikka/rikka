@@ -4,7 +4,7 @@ use rikka_proton_pgp::SignatureStatus;
 
 use crate::attachment::Disposition;
 use crate::mime::headers::Headers;
-use crate::mime::html_text::html_to_text;
+use crate::mime::html_to_text;
 use crate::mime::part::{MimePart, Multipart, PartBody, Protection, normalize_line_endings};
 
 const PROTECTED_HEADERS: &str = "protected-headers";

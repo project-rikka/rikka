@@ -5,10 +5,10 @@ use std::ptr;
 
 use crate::avcodec;
 use crate::avformat::{self, AVFormatContext};
-use crate::avutil;
 use crate::error::{Result, av_err, check};
+use crate::options::Options;
 use crate::packet::Packet;
-use crate::path::c_path;
+use crate::path::file_url;
 
 #[derive(Debug)]
 pub struct OutputContext {
@@ -20,7 +20,7 @@ unsafe impl Send for OutputContext {}
 
 impl OutputContext {
     pub fn create(path: &Path) -> Result<Self> {
-        let path = c_path(path)?;
+        let path = file_url(path)?;
         let mut ctx: *mut AVFormatContext = ptr::null_mut();
         let allocated = unsafe {
             avformat::avformat_alloc_output_context2(
@@ -69,20 +69,11 @@ impl OutputContext {
             };
             check("avio_open", status)?;
         }
-        let mut options = ptr::null_mut();
+        let mut options = Options::new();
         if fast_start && self.is_quicktime() {
-            let set = unsafe {
-                avutil::av_dict_set(
-                    &mut options,
-                    c"movflags".as_ptr(),
-                    c"+faststart".as_ptr(),
-                    0,
-                )
-            };
-            check("av_dict_set(movflags)", set)?;
+            options.set(c"movflags", c"+faststart")?;
         }
-        let status = unsafe { avformat::avformat_write_header(self.ctx, &mut options) };
-        unsafe { avutil::av_dict_free(&mut options) };
+        let status = unsafe { avformat::avformat_write_header(self.ctx, options.as_mut_ptr()) };
         check("avformat_write_header", status)?;
         Ok(())
     }

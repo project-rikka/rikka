@@ -1,9 +1,10 @@
 mod arguments;
+mod confinement;
 
 use std::process::ExitCode;
 
 use rikka_image::Png;
-use rikka_video::PixelSize;
+use rikka_media::PixelSize;
 
 use crate::arguments::Arguments;
 
@@ -14,7 +15,7 @@ fn main() -> ExitCode {
         Ok(arguments) => arguments,
         Err(problem) => {
             eprintln!("{NAME}: {problem}");
-            eprintln!("usage: {NAME} -s <size> <video> <thumbnail.png>");
+            eprintln!("usage: {NAME} -s <size> <video or picture> <thumbnail.png>");
             return ExitCode::from(2);
         }
     };
@@ -28,9 +29,9 @@ fn main() -> ExitCode {
 }
 
 fn thumbnail(arguments: &Arguments) -> Result<(), Box<dyn std::error::Error>> {
-    let picture = rikka_video::poster(&arguments.input)
-        .with_max_size(PixelSize::new(arguments.size, arguments.size))
-        .decode()?;
+    confinement::enter(&arguments.output)?;
+    let size = PixelSize::new(arguments.size, arguments.size);
+    let picture = rikka_media::still_with_max_size(&arguments.input, size)?;
     picture.write(Png).to(&arguments.output)?;
     Ok(())
 }

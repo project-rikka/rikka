@@ -123,8 +123,10 @@ fn socket(port: u16) -> Result<std::net::UdpSocket, LinkError> {
     Ok(socket.into())
 }
 
+/// Reads one control message whose length, as its header gives it, is at most `longest`.
 pub async fn read_message(
     recv: &mut quinn::RecvStream,
+    longest: u32,
 ) -> Result<Option<(u8, Vec<u8>)>, LinkError> {
     let mut header = [0_u8; HEADER_BYTES];
     match recv.read_exact(&mut header).await {
@@ -133,6 +135,9 @@ pub async fn read_message(
         Err(error) => return Err(error.into()),
     }
     let header = Header::parse(header)?;
+    if header.body >= longest as usize {
+        return Err(DecodeError::TooLong(header.body as u64 + 1).into());
+    }
     let mut body = vec![0; header.body];
     recv.read_exact(&mut body).await?;
     Ok(Some((header.kind, body)))

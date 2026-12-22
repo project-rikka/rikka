@@ -39,3 +39,25 @@ fn sent_h264_frames_reassemble() {
     assert!(arrived[0].frame.keyframe);
     assert_eq!(arrived[0].codec, VideoCodec::H264);
 }
+
+#[test]
+fn a_gappy_sender_cannot_grow_the_missing_list() {
+    let start = Instant::now();
+    let mut sender = VideoSender::new(SOURCE, REPAIR);
+    let mut receiver = VideoReceiver::default();
+    let plain = &sender.frame(packetize_h264(&[0, 0, 0, 1, 0x61, 1, 2]), Duration::ZERO)[0];
+    let continuing_fragment = vec![0x7C, 0x01, 9, 9];
+    for step in 0..300u16 {
+        let (mut header, _) = wire(plain);
+        header.sequence = step.wrapping_mul(1000);
+        header.marker = false;
+        let kind = Payload::Video(VideoCodec::H264);
+        receiver.packet(header, kind, continuing_fragment.clone(), start);
+    }
+    let asked: usize = receiver
+        .feedback(1, start, Duration::from_millis(50))
+        .iter()
+        .map(Vec::len)
+        .sum();
+    assert!(asked < 4096, "{asked} bytes of requests");
+}

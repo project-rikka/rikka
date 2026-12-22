@@ -86,3 +86,19 @@ fn bent_spans_count_every_sampled_frame() {
     let straight = read(keys(STRAIGHT), limits).expect("four keys fit");
     assert_eq!(straight.animations.len(), 1);
 }
+
+#[test]
+fn endless_ik_loops_settle() {
+    let mut model = crate::support::miku();
+    let pmx = model
+        .extensions
+        .get_mut::<rikka_mmd::Pmx>()
+        .expect("the sample is a PMX model");
+    for ik in pmx.bones.iter_mut().filter_map(|bone| bone.ik.as_mut()) {
+        ik.loops = u32::MAX;
+        ik.limit_angle = f32::MIN_POSITIVE;
+    }
+    let mut instance = rikka_model_core::Instance::new(Arc::new(model));
+    instance.advance(1.0 / 60.0);
+    assert!(instance.worlds().iter().all(|world| world.is_finite()));
+}

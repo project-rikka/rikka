@@ -15,6 +15,8 @@ use rustc_hash::FxHashMap;
 
 use crate::dressing::wake::Wake;
 
+const MAX_ASSET_BYTES: u64 = 512 << 20;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Wanted {
     Texture { path: Asset, srgb: bool },
@@ -213,7 +215,8 @@ impl Drop for Assets {
 }
 
 fn read(path: &Asset) -> Result<Vec<u8>, String> {
-    std::fs::read(path.as_str()).map_err(|error| format!("cannot read: {error}"))
+    rikka_fs::read_at_most(path.as_str(), MAX_ASSET_BYTES)
+        .map_err(|error| format!("cannot read: {error}"))
 }
 
 fn decode(path: &Asset) -> Result<Image, String> {

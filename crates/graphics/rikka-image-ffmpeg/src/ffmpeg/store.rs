@@ -267,12 +267,22 @@ impl FloatSource {
         }
     }
 
-    fn read(self, bytes: &[u8]) -> f32 {
+    fn read<'v>(self, row: &[u8], step: usize, values: impl Iterator<Item = &'v mut f32>) {
+        let four = |raw: &[u8]| [raw[0], raw[1], raw[2], raw[3]];
+        let samples = row.chunks(step).zip(values);
         match (self.half, self.big_endian) {
-            (true, false) => half(u16::from_le_bytes([bytes[0], bytes[1]])),
-            (true, true) => half(u16::from_be_bytes([bytes[0], bytes[1]])),
-            (false, false) => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
-            (false, true) => f32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+            (true, false) => {
+                samples.for_each(|(raw, value)| *value = half(u16::from_le_bytes([raw[0], raw[1]])))
+            }
+            (true, true) => {
+                samples.for_each(|(raw, value)| *value = half(u16::from_be_bytes([raw[0], raw[1]])))
+            }
+            (false, false) => {
+                samples.for_each(|(raw, value)| *value = f32::from_le_bytes(four(raw)))
+            }
+            (false, true) => {
+                samples.for_each(|(raw, value)| *value = f32::from_be_bytes(four(raw)))
+            }
         }
     }
 
@@ -285,47 +295,59 @@ impl FloatSource {
         stride: usize,
     ) {
         let size = self.sample_bytes();
-        let (count, plane_of): (usize, &[usize]) = match self.channels {
-            Channels::Gray => (1, &[0]),
-            Channels::GrayAlpha => (2, &[0, 0]),
-            Channels::Rgb => (3, &[2, 0, 1]),
-            Channels::Rgba => (4, &[2, 0, 1, 3]),
+        let planes: &[usize] = match self.channels {
+            Channels::Gray => &[0],
+            Channels::GrayAlpha => &[0, 0],
+            Channels::Rgb => &[2, 0, 1],
+            Channels::Rgba => &[2, 0, 1, 3],
+        };
+        let step = match self.planar {
+            true => size,
+            false => planes.len() * size,
         };
         let data = frame.data();
         let lines = frame.linesize();
         let width = width as usize;
+        let mut colors = vec![[0.0, 0.0, 0.0, 1.0]; width];
         for y in 0..height as usize {
-            let row = |plane: usize, length: usize| unsafe {
-                std::slice::from_raw_parts(
-                    data[plane].add(y * lines[plane] as usize).cast_const(),
-                    length,
-                )
-            };
-            let out_row = &mut out[y * stride..y * stride + width * layout.bytes_per_pixel()];
-            for x in 0..width {
-                let mut values = [0.0f32; 4];
-                for (channel, value) in values.iter_mut().enumerate().take(count) {
-                    let at = match self.planar {
-                        true => x * size,
-                        false => (x * count + channel) * size,
-                    };
-                    let plane = match self.planar {
-                        true => plane_of[channel],
-                        false => 0,
-                    };
-                    let length = match self.planar {
-                        true => width * size,
-                        false => width * count * size,
-                    };
-                    *value = self.read(&row(plane, length)[at..at + size]);
-                }
-                let rgba = match self.channels {
-                    Channels::Gray => [values[0], values[0], values[0], 1.0],
-                    Channels::GrayAlpha => [values[0], values[0], values[0], values[1]],
-                    Channels::Rgb => [values[0], values[1], values[2], 1.0],
-                    Channels::Rgba => values,
+            for (channel, &plane) in planes.iter().enumerate() {
+                let (plane, first) = match self.planar {
+                    true => (plane, 0),
+                    false => (0, channel * size),
                 };
-                put(layout, out_row, x, rgba);
+                let row = unsafe {
+                    let start = data[plane].offset(y as isize * lines[plane] as isize);
+                    std::slice::from_raw_parts(start.cast_const(), width * step)
+                };
+                let values = colors.iter_mut().map(|color| &mut color[channel]);
+                self.read(&row[first..], step, values);
+            }
+            match self.channels {
+                Channels::Gray => colors
+                    .iter_mut()
+                    .for_each(|color| *color = [color[0], color[0], color[0], 1.0]),
+                Channels::GrayAlpha => colors
+                    .iter_mut()
+                    .for_each(|color| *color = [color[0], color[0], color[0], color[1]]),
+                Channels::Rgb | Channels::Rgba => {}
+            }
+            let row = &mut out[y * stride..y * stride + width * layout.bytes_per_pixel()];
+            put_row(layout, row, &colors);
+        }
+    }
+}
+
+fn put_row(layout: Layout, row: &mut [u8], colors: &[[f32; 4]]) {
+    match layout {
+        Layout::Rgba32F => row.copy_from_slice(bytemuck::cast_slice(colors)),
+        Layout::Rgb32F => {
+            for (pixel, color) in row.as_chunks_mut::<12>().0.iter_mut().zip(colors) {
+                pixel.copy_from_slice(bytemuck::cast_slice(&color[..3]));
+            }
+        }
+        _ => {
+            for (x, color) in colors.iter().enumerate() {
+                put(layout, row, x, *color);
             }
         }
     }

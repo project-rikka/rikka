@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use rikka_remote_link::{LinkError, read_message};
-use rikka_remote_wire::{ClientMessage, DecodeError, ServerMessage};
+use rikka_remote_wire::{ClientMessage, DecodeError, LONGEST_MESSAGE, ServerMessage};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -44,9 +44,12 @@ impl ControlFlush {
     }
 }
 
-pub(crate) async fn next(recv: &mut quinn::RecvStream) -> Result<Option<ClientMessage>, LinkError> {
+pub(crate) async fn next(
+    recv: &mut quinn::RecvStream,
+    longest: u32,
+) -> Result<Option<ClientMessage>, LinkError> {
     loop {
-        let Some((kind, body)) = read_message(recv).await? else {
+        let Some((kind, body)) = read_message(recv, longest).await? else {
             return Ok(None);
         };
         match ClientMessage::decode(kind, &body) {
@@ -65,7 +68,7 @@ pub(crate) fn forward(
     let (messages, received) = mpsc::unbounded_channel();
     let task = tokio::spawn(async move {
         loop {
-            match next(&mut recv).await {
+            match next(&mut recv, LONGEST_MESSAGE).await {
                 Ok(Some(message)) => {
                     if messages.send(message).is_err() {
                         return;

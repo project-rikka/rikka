@@ -37,6 +37,36 @@ fn close(actual: [u8; 4], expected: [u8; 4]) -> bool {
 }
 
 #[test]
+fn sizes_a_file_makes_up_cost_no_more_than_the_canvas() {
+    let everywhere = Rect::new(i32::MIN / 2, i32::MIN / 2, i32::MAX / 2, i32::MAX / 2);
+    let opaque = || solid("layer", Rect::new(0, 0, 8, 8), [255, 0, 0, 255]);
+
+    let mut masked = opaque();
+    let mut mask = LayerMask::new(everywhere, 255);
+    mask.parameters.user_feather = Some(f64::MAX);
+    masked.mask = Some(mask);
+    let mut shadow = Shadow::new(Color::BLACK);
+    shadow.distance = 1e12;
+    shadow.size = f64::MAX;
+    let mut effects = Effects::new();
+    effects.drop_shadows.push(shadow);
+    let mut shadowed = opaque();
+    shadowed.set_effects(Some(&effects));
+    for layer in [masked, shadowed] {
+        let image = render_rgba(&document(8, 8, vec![layer.into()])).unwrap();
+        assert!(close(pixel(&image, 4, 4), [255, 0, 0, 255]));
+    }
+
+    let mut endless = Layer::new("endless");
+    endless.bounds = everywhere;
+    endless.channels.push(rikka_psd::Channel {
+        id: ChannelId::Color(0),
+        data: rikka_psd::Encoded::Raw(vec![0; 2].into()),
+    });
+    assert!(render_rgba(&document(8, 8, vec![endless.into()])).is_err());
+}
+
+#[test]
 fn separable_blend_modes_follow_their_formulas() {
     let cases: [(BlendMode, [u8; 3]); 8] = [
         (BlendMode::Normal, [64, 128, 191]),

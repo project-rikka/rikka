@@ -6,6 +6,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-net",
         "//crates/foundation/rikka-sync",
@@ -13,7 +14,6 @@ rikka_library(
         "//crates/proton/rikka-proton-account",
         "//crates/proton/rikka-proton-api",
         "//crates/proton/rikka-proton-cache",
-        "//crates/proton/rikka-proton-names",
         "//crates/proton/rikka-proton-pgp",
         "@crates//:bytes",
         "@crates//:futures-util",

@@ -52,6 +52,9 @@ pub(crate) fn assemble<'a>(blend: &'a Blend<'a>, ctx: &mut ImportCtx<'_>) -> Res
         .coordinates(CoordinateSystem::RIGHT_HANDED_Z_UP)
         .unit_scale(unit_scale(current));
     let mut notes = Notes::default();
+    if stage.crowded {
+        notes.unsupported("collection instances beyond the most one scene places".to_owned());
+    }
     let mut assembly = Assembly {
         nodes: vec![None; stage.placements.len()],
         stage,

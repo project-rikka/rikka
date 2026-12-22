@@ -55,6 +55,23 @@ const CARRIED: [Carried; 5] = [
     },
 ];
 
+impl Carried {
+    fn covers(&self, file: &File) -> bool {
+        if file.base() != self.base {
+            return false;
+        }
+        match self.keep {
+            Keep::File => file.path() == Path::new(self.path),
+            Keep::Sealed => file.path().strip_prefix(self.path).is_ok_and(|inside| {
+                let depth = inside.components().count();
+                (1..=SEALED_DEPTH + 1).contains(&depth)
+                    && inside.extension().is_some_and(|ext| ext == SEALED)
+                    && inside.iter().all(|name| name != CACHE)
+            }),
+        }
+    }
+}
+
 pub(crate) fn collect(dirs: &Dirs) -> Result<Vec<File>> {
     let mut files = Vec::new();
     for carried in CARRIED {
@@ -108,6 +125,13 @@ fn sealed(
 }
 
 pub(crate) fn restore(bundle: &Bundle, dirs: &Dirs) -> Result<()> {
+    let foreign = bundle
+        .files
+        .iter()
+        .find(|file| !CARRIED.iter().any(|carried| carried.covers(file)));
+    if let Some(file) = foreign {
+        return Err(Error::Foreign(file.path().to_owned()));
+    }
     for file in &bundle.files {
         let path = dirs.of(file.base()).join(file.path());
         if let Some(parent) = path.parent() {

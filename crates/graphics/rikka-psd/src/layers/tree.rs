@@ -1,4 +1,5 @@
 use crate::blend::BlendMode;
+use crate::error::{Error, Result};
 use crate::geometry::Rect;
 use crate::info::{Info, Section, SectionKind};
 use crate::layers::layer::{Layer, LayerFlags};
@@ -140,10 +141,18 @@ impl From<Group> for Node {
     }
 }
 
-pub(crate) fn build(records: Vec<Layer>) -> Vec<Node> {
+const MAX_NESTING: usize = 16;
+
+pub(crate) fn build(records: Vec<Layer>) -> Result<Vec<Node>> {
     let mut stack: Vec<(Vec<Node>, Option<Layer>)> = vec![(Vec::new(), None)];
     for record in records {
         match record.section_kind() {
+            SectionKind::BoundingDivider if stack.len() > MAX_NESTING => {
+                return Err(Error::Invalid {
+                    what: "layer group nesting",
+                    value: stack.len() as i64,
+                });
+            }
             SectionKind::BoundingDivider => stack.push((Vec::new(), Some(record))),
             SectionKind::OpenFolder | SectionKind::ClosedFolder if stack.len() > 1 => {
                 let (children, end) = stack.pop().expect("stack holds a frame");
@@ -173,7 +182,7 @@ pub(crate) fn build(records: Vec<Layer>) -> Vec<Node> {
         }
         parent.extend(children);
     }
-    stack.pop().map(|(nodes, _)| nodes).unwrap_or_default()
+    Ok(stack.pop().map(|(nodes, _)| nodes).unwrap_or_default())
 }
 
 pub(crate) fn flatten<'a>(nodes: &'a [Node], out: &mut Vec<&'a Layer>) {

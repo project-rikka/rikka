@@ -10,7 +10,6 @@ pub(crate) struct Clock {
     segment_start: f64,
     segment_end: f64,
     exact_end: bool,
-    dropped: f64,
 }
 
 impl Clock {
@@ -24,7 +23,6 @@ impl Clock {
             segment_start: 0.0,
             segment_end: 0.0,
             exact_end: false,
-            dropped: 0.0,
         }
     }
 
@@ -44,10 +42,6 @@ impl Clock {
         (self.accumulator * self.rate).clamp(0.0, 1.0) as f32
     }
 
-    pub(crate) fn dropped(&self) -> f64 {
-        self.dropped
-    }
-
     pub(crate) fn restart(&mut self, time: f64) {
         self.tick = (time * self.rate).round() as i64;
         self.accumulator = 0.0;
@@ -64,7 +58,6 @@ impl Clock {
         let mut ticks = (total * self.rate + TICK_EPSILON).floor() as u32;
         let mut remainder = total - ticks as f64 / self.rate;
         if ticks > max_ticks {
-            self.dropped += (ticks - max_ticks) as f64 / self.rate + remainder;
             ticks = max_ticks;
             remainder = 0.0;
         }

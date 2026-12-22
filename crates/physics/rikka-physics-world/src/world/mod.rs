@@ -95,10 +95,6 @@ impl World {
         self.settings.substeps
     }
 
-    pub fn max_ticks_per_frame(&self) -> u32 {
-        self.settings.max_ticks
-    }
-
     pub fn simd(&self) -> Simd {
         self.settings.simd
     }
@@ -123,10 +119,6 @@ impl World {
         self.clock.alpha()
     }
 
-    pub fn dropped_time(&self) -> f64 {
-        self.clock.dropped()
-    }
-
     pub fn set_profiling(&mut self, enabled: bool) {
         self.profile.set_enabled(enabled);
         self.rigid.profile_mut().set_enabled(enabled);
@@ -141,10 +133,6 @@ impl World {
             .copied()
     }
 
-    pub fn reset_profile(&mut self) {
-        self.profile.reset();
-        self.rigid.profile_mut().reset();
-    }
     pub fn state_hash(&self) -> u64 {
         let mut hasher = Fnv1a::new();
         hasher.u64(self.rigid.state_hash());

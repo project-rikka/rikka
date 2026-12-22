@@ -405,8 +405,8 @@ impl Social {
         match claimed {
             Some(service) => self.open_address(service, Address::new(None, url), beside),
             None => {
-                if let Err(error) = rikka_open::open(url) {
-                    tracing::warn!("failed to open {url}: {error}");
+                if let Err(error) = rikka_open::open_link(url) {
+                    tracing::warn!("failed to open link: {error}");
                 }
                 skip_view();
             }

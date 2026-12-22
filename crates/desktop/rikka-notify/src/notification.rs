@@ -71,6 +71,7 @@ impl Notification {
         }
     }
 
+    /// The body as plain text: markup in it is shown as written, never interpreted.
     #[must_use]
     pub fn body(mut self, body: impl Into<String>) -> Notification {
         self.body = body.into();
