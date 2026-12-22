@@ -29,3 +29,37 @@ rikka_library(
         "@crates//:tracing",
     ],
 )
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-web",
+        "//crates/foundation/rikka-sync",
+        "//crates/graphics/rikka-picture",
+        "//crates/web/rikka-engine-protocol",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:rustix",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+    ],
+)
+
+rikka_test(
+    name = "chromium",
+    chromium = True,
+    deps = [
+        ":rikka-web",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-picture",
+        "//crates/graphics/rikka-renderer",
+        "//crates/graphics/rikka-theme",
+        "//crates/ui/rikka-ui",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+    ],
+)

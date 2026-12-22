@@ -401,7 +401,7 @@ where
         tokio::time::timeout(STARTUP, async {
             while let Some(event) = started.next().await {
                 match event {
-                    RuntimeEvent::Started { .. } => return,
+                    RuntimeEvent::Started => return,
                     RuntimeEvent::Exited(exit) => panic!("engine exited: {exit:?}"),
                     _ => {}
                 }

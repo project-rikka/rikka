@@ -27,12 +27,12 @@ rikka_test(
 )
 
 rikka_test(
-    name = "gecko",
+    name = "chromium",
     compile_data = [
         "tests/fixtures/hostile.html",
         "tests/fixtures/news.html",
     ],
-    gecko = True,
+    chromium = True,
     deps = [
         ":browser-reader",
         "//crates/graphics/rikka-picture",
