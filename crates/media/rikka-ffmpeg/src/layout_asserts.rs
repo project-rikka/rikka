@@ -628,6 +628,8 @@ const _: () = assert!(crate::avutil::AV_PIX_FMT_BGRA as i64 == 28);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_YUV420P10LE as i64 == 62);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_P010LE as i64 == 158);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_P016LE as i64 == 169);
+const _: () = assert!(crate::avutil::AV_PIX_FMT_NV24 as i64 == 188);
+const _: () = assert!(crate::avutil::AV_PIX_FMT_P410LE as i64 == 200);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_VULKAN as i64 == 190);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_GRAY16LE as i64 == 30);
 const _: () = assert!(crate::avutil::AV_PIX_FMT_RGB48LE as i64 == 35);

@@ -10,7 +10,7 @@ back = "桌面列表"
 connecting = "正在连接 {host}…"
 saved = "{name} 已保存到桌面"
 upload-failed = "无法发送文件：{reason}"
-stats = "{codec} {width}×{height} · {megabits} Mbps · {rtt} ms · 丢失 {loss}%"
+stats = "{codec} {chroma} {depth} 位 · {width}×{height} · {fps} fps · {megabits} Mbps · 往返 {rtt} ms · 编码 {encoding} ms · 解码 {decoding} ms · 平滑 {holding} ms · 丢失 {loss}%"
 chords = "Ctrl+Alt+Shift 加 M 捕获鼠标，F 切换全屏，S 显示统计，Q 断开连接"
 stats-toggle = "统计"
 

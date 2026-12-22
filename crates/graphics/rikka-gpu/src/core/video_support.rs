@@ -9,6 +9,7 @@ const VIDEO_QUEUE: &CStr = c"VK_KHR_video_queue";
 const VIDEO_DECODE_QUEUE: &CStr = c"VK_KHR_video_decode_queue";
 const VIDEO_ENCODE_QUEUE: &CStr = c"VK_KHR_video_encode_queue";
 const VIDEO_MAINTENANCE1: &CStr = c"VK_KHR_video_maintenance1";
+const FULL_CHROMA: &CStr = c"VK_EXT_ycbcr_2plane_444_formats";
 const DECODE_CODECS: [&CStr; 3] = [
     c"VK_KHR_video_decode_h264",
     c"VK_KHR_video_decode_h265",
@@ -44,6 +45,7 @@ pub(crate) struct VideoSupport {
     pub extensions: Vec<&'static CStr>,
     pub families: Vec<VideoQueueFamilyInfo>,
     pub video_maintenance1: bool,
+    pub full_chroma: bool,
 }
 
 pub(crate) fn detect(
@@ -62,7 +64,11 @@ pub(crate) fn detect(
     }
 
     let mut features11 = vk::PhysicalDeviceVulkan11Features::default();
+    let mut two_planes = vk::PhysicalDeviceYcbcr2Plane444FormatsFeaturesEXT::default();
     let mut features2 = vk::PhysicalDeviceFeatures2::default().push_next(&mut features11);
+    if has(FULL_CHROMA) {
+        features2 = features2.push_next(&mut two_planes);
+    }
     unsafe {
         instance
             .handle()
@@ -132,10 +138,15 @@ pub(crate) fn detect(
     if video_maintenance1 {
         extensions.push(VIDEO_MAINTENANCE1);
     }
+    let full_chroma = two_planes.ycbcr2plane444_formats == vk::TRUE;
+    if full_chroma {
+        extensions.push(FULL_CHROMA);
+    }
 
     Some(VideoSupport {
         extensions,
         families,
         video_maintenance1,
+        full_chroma,
     })
 }

@@ -7,6 +7,7 @@ use rikka_types::Size;
 
 use crate::consume::FeedConsumer;
 use crate::handoff::Handoff;
+use crate::pulse::Pulse;
 
 #[derive(Clone)]
 pub struct Feed(Arc<Shared>);
@@ -16,6 +17,7 @@ struct Shared {
     device: Mutex<Option<FeedDevice>>,
     attached: Condvar,
     still: bool,
+    pulse: Option<Pulse>,
 }
 
 #[derive(Debug)]
@@ -46,7 +48,15 @@ impl Default for Feed {
 impl Feed {
     #[must_use]
     pub fn new() -> Feed {
-        Feed::showing(false)
+        Feed::showing(false, None)
+    }
+
+    /// A feed that beats `pulse` each time the display took a frame of it.
+    ///
+    /// A producer uses the beats to give its next frame just in time for the display.
+    #[must_use]
+    pub fn pulsing(pulse: Pulse) -> Feed {
+        Feed::showing(false, Some(pulse))
     }
 
     /// One picture that never changes, whose pixels are let go once they are on the GPU.
@@ -55,17 +65,18 @@ impl Feed {
     /// a second copy in memory; the texture lives as long as a clone of the feed does.
     #[must_use]
     pub fn still(width: u32, height: u32, pixels: Vec<u8>) -> Feed {
-        let feed = Feed::showing(true);
+        let feed = Feed::showing(true, None);
         feed.show(width, height, pixels);
         feed
     }
 
-    fn showing(still: bool) -> Feed {
+    fn showing(still: bool, pulse: Option<Pulse>) -> Feed {
         Feed(Arc::new(Shared {
             handoff: Handoff::new(),
             device: Mutex::new(None),
             attached: Condvar::new(),
             still,
+            pulse,
         }))
     }
 
@@ -150,6 +161,10 @@ impl FeedConsumer for Feed {
 
     fn take(&self) -> Option<Arrival> {
         self.0.handoff.take()
+    }
+
+    fn pulse(&self) -> Option<Pulse> {
+        self.0.pulse.clone()
     }
 }
 

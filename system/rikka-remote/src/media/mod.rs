@@ -1,5 +1,6 @@
 mod error;
 mod input;
+mod priority;
 mod sound;
 mod video;
 
@@ -7,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
+use rikka_gpu::VideoFormat;
 use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::VideoFrame;
 use rikka_remote_wire::ServerMessage;
@@ -17,7 +19,11 @@ use video::VideoWorker;
 
 pub(crate) use error::MediaError;
 pub(crate) use input::{InputCommand, InputHandle, InputWorker};
-pub(crate) use video::{Recover, Size, VideoCommand, VideoControl, VideoSetup, codecs};
+pub(crate) use priority::raise;
+pub(crate) use video::{
+    Encodable, Formats, Recover, Size, VideoCommand, VideoControl, VideoSetup, encodable,
+    reserve_priority,
+};
 
 pub(crate) type MediaSink = tokio::sync::mpsc::UnboundedSender<MediaEvent>;
 
@@ -52,6 +58,7 @@ pub(crate) struct DisplayInfo {
 pub(crate) struct StreamInfo {
     pub(crate) stream: u16,
     pub(crate) codec: Codec,
+    pub(crate) format: VideoFormat,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) frame_rate: u32,
@@ -61,6 +68,7 @@ pub(crate) struct StreamInfo {
 #[derive(Debug)]
 pub(crate) struct OutgoingFrame {
     pub(crate) frame: VideoFrame,
+    pub(crate) refinement: bool,
     pub(crate) abandons: Option<u32>,
     pub(crate) supersedes: bool,
     pub(crate) encode: Duration,
@@ -102,13 +110,22 @@ impl Default for Backlog {
 }
 
 impl Backlog {
-    pub(crate) fn queued(&self) -> Duration {
-        Duration::from_micros(self.queued_us.load(Ordering::Relaxed))
+    fn queued(&self) -> Duration {
+        Duration::from_micros(self.queued_us.load(Ordering::SeqCst))
+    }
+
+    pub(crate) fn drains_below(&self, below: Duration) -> bool {
+        if self.queued() <= below {
+            return true;
+        }
+        self.drain_below_us
+            .store((below.as_micros() as u64).max(1), Ordering::SeqCst);
+        self.queued() <= below
     }
 
     pub(crate) fn set_queued(&self, queued: Duration) {
         self.queued_us
-            .store(queued.as_micros() as u64, Ordering::Relaxed);
+            .store(queued.as_micros() as u64, Ordering::SeqCst);
     }
 
     pub(crate) fn holds(&self, frame: u32) -> bool {
@@ -127,18 +144,13 @@ impl Backlog {
             .store(frame.unwrap_or(NO_FRAME), Ordering::Relaxed);
     }
 
-    pub(crate) fn ask_drain(&self, below: Duration) {
-        self.drain_below_us
-            .store((below.as_micros() as u64).max(1), Ordering::Relaxed);
-    }
-
     pub(crate) fn drained(&self, queued: Duration) -> bool {
-        let below = self.drain_below_us.load(Ordering::Relaxed);
+        let below = self.drain_below_us.load(Ordering::SeqCst);
         below != 0
             && queued.as_micros() as u64 <= below
             && self
                 .drain_below_us
-                .compare_exchange(below, 0, Ordering::Relaxed, Ordering::Relaxed)
+                .compare_exchange(below, 0, Ordering::SeqCst, Ordering::Relaxed)
                 .is_ok()
     }
 }

@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use rikka_ffmpeg::avutil::AVRational;
-use rikka_gpu::{DmabufSpec, Gpu};
+use rikka_gpu::{DmabufSpec, Gpu, VideoFormat};
 use rikka_vulkan_video::{
     Codec, Encoded, Encoder, Error as VulkanError, Imported, Pending, Rate, Request,
 };
@@ -29,7 +29,8 @@ pub(crate) struct VulkanCoder {
 
 impl VulkanCoder {
     pub(crate) fn supports(gpu: &Gpu, codec: VideoCodec) -> bool {
-        vulkan_codec(codec).is_some_and(|codec| Encoder::supports(gpu, codec))
+        vulkan_codec(codec)
+            .is_some_and(|codec| Encoder::supports(gpu, codec, VideoFormat::default()))
     }
 
     pub(crate) fn open(spec: &Spec, gpu: Option<&Gpu>) -> Result<VulkanCoder> {

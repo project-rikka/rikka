@@ -66,6 +66,7 @@ struct Run {
     next_feedback: Instant,
     arrivals: VecDeque<(Instant, u32)>,
     probe: Option<(u32, usize, Duration)>,
+    probes: u32,
     demand_bps: Option<f64>,
 }
 
@@ -96,8 +97,26 @@ impl Run {
             next_feedback: now + FEEDBACK_EVERY,
             arrivals: VecDeque::new(),
             probe: None,
+            probes: 0,
             demand_bps: None,
         }
+    }
+
+    fn capped(capacity_bps: f64, highest_bps: u64, ceiling_bps: u64) -> Run {
+        let mut congestion = Congestion::new(Limits {
+            lowest_bps: 500_000,
+            start_bps: 4_000_000,
+            highest_bps,
+        });
+        congestion.seek_capacity(ceiling_bps);
+        Run {
+            congestion,
+            ..Run::new(capacity_bps, None)
+        }
+    }
+
+    fn capacity_mbps(&self) -> f64 {
+        self.congestion.capacity_bps() as f64 / 1e6
     }
 
     fn send(&mut self, probe: Option<u32>) {
@@ -122,6 +141,7 @@ impl Run {
             {
                 let gap = Duration::from_secs_f64(PACKET as f64 * 8.0 / cluster.rate_bps as f64);
                 self.probe = Some((cluster.id, cluster.packets, gap));
+                self.probes += 1;
             }
             if let Some((id, left, gap)) = self.probe {
                 self.send(Some(id));
@@ -210,6 +230,50 @@ fn a_link_that_narrowed_while_idle_is_respected_once_busy() {
     let target = run.target_mbps();
     assert!(target <= 6.6, "still {target} Mbit/s on a 6 Mbit/s link");
     assert!(target >= 2.0, "fell to {target} Mbit/s on a 6 Mbit/s link");
+}
+
+#[test]
+fn capacity_beyond_the_highest_target_is_found_and_forgotten_when_it_goes() {
+    let mut run = Run::capped(400e6, 20_000_000, 80_000_000);
+    run.run_for(Duration::from_secs(5));
+    assert!(run.target_mbps() <= 20.0);
+    assert!(
+        run.capacity_mbps() >= 50.0,
+        "found only {} Mbit/s",
+        run.capacity_mbps()
+    );
+    run.path.capacity_bps = 10e6;
+    run.run_for(Duration::from_secs(3));
+    assert!(
+        run.capacity_mbps() <= 12.0,
+        "still {} Mbit/s on a 10 Mbit/s link",
+        run.capacity_mbps()
+    );
+}
+
+#[test]
+fn a_busy_stream_finds_a_link_that_widened() {
+    let mut run = Run::capped(8e6, 60_000_000, 120_000_000);
+    run.run_for(Duration::from_secs(10));
+    assert!(run.target_mbps() <= 9.0);
+    run.path.capacity_bps = 400e6;
+    run.run_for(Duration::from_secs(12));
+    assert!(
+        run.target_mbps() >= 40.0,
+        "only {} Mbit/s after the link widened",
+        run.target_mbps()
+    );
+}
+
+#[test]
+fn a_link_without_headroom_is_probed_ever_less_often() {
+    let mut run = Run::capped(30e6, 20_000_000, 80_000_000);
+    run.run_for(Duration::from_secs(60));
+    let settled = run.probes;
+    run.run_for(Duration::from_secs(60));
+    let later = run.probes - settled;
+    assert!(later <= 4, "{later} probes in a minute of a full link");
+    assert!(run.target_mbps() >= 14.0);
 }
 
 #[test]

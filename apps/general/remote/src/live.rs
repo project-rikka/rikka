@@ -5,8 +5,8 @@ use rikka_app::prelude::*;
 use rikka_input::cursor::{CursorPicture, define_cursor, forget_cursor};
 use rikka_remote_link::Pin;
 use rikka_remote_wire::{
-    CURSOR_SHAPES, Codec, CursorShape as RemoteCursor, EndReason, HIDDEN_CURSOR, PointerMode,
-    Refusal, Stats, Stream,
+    CURSOR_SHAPES, Chroma, Codec, CursorShape as RemoteCursor, EndReason, HIDDEN_CURSOR,
+    PointerMode, Refusal, Stats, Stream,
 };
 use rikka_types::CursorImage;
 use rikka_ui::Feed;
@@ -14,11 +14,12 @@ use rikka_widgets::{column, row};
 use viewer_hosts::Host;
 
 use crate::screen::{Escape, Sprite, screen};
-use crate::session::{Command, Departure, Link, Refused, Report};
+use crate::session::{Command, Departure, Link, Playing, Refused, Report};
 use crate::viewer::Viewer;
 
 const FORM: f32 = 320.0;
 const MEGABIT: f64 = 1_000_000.0;
+const MILLISECOND_US: f64 = 1000.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
@@ -50,7 +51,7 @@ pub(crate) struct Live {
     user: String,
     display: Option<(u32, u32)>,
     stream: Option<Stream>,
-    stats: Option<Stats>,
+    stats: Option<(Stats, Playing)>,
     stats_shown: bool,
     cursors: HashMap<u32, Remembered>,
     shown_cursors: u64,
@@ -64,10 +65,10 @@ pub(crate) struct Live {
 }
 
 impl Live {
-    pub(crate) fn new(link: Link, feed: Feed, host: Host) -> Live {
+    pub(crate) fn new(link: Link, host: Host) -> Live {
         Live {
+            feed: link.feed(),
             link,
-            feed,
             host,
             phase: Phase::Connecting,
             seen: None,
@@ -119,7 +120,7 @@ impl Live {
             Report::Cursor(serial) => self.show_cursor(serial),
             Report::Pointer { x, y } => self.pointer = Some(Point::new(x as f32, y as f32)),
             Report::PointerMode(mode) => self.pointer_mode = mode,
-            Report::Stats(stats) => self.stats = Some(stats),
+            Report::Stats(stats, playing) => self.stats = Some((stats, playing)),
             Report::FileSaved(name) => {
                 self.notice = Some(tr!("remote.saved", name = name.as_str()).to_string());
             }
@@ -373,7 +374,7 @@ fn bar(live: &Live) -> impl View {
         .stats_shown
         .then(|| live.stats.zip(live.stream.as_ref()))
         .flatten()
-        .map(|(stats, stream)| statistics(&stats, stream));
+        .map(|((stats, playing), stream)| statistics(&stats, playing, stream));
     let mut bar = toolbar()
         .padding(Space::TIGHT)
         .control_size(ControlSize::Medium)
@@ -443,19 +444,31 @@ fn tool<Marker>(
         .on_press(press)
 }
 
-fn statistics(stats: &Stats, stream: &Stream) -> String {
+fn statistics(stats: &Stats, playing: Playing, stream: &Stream) -> String {
     let codec = match stream.codec {
         Codec::H264 => "H.264",
         Codec::H265 => "H.265",
         Codec::Av1 => "AV1",
     };
+    let chroma = match stream.format.chroma {
+        Chroma::Yuv420 => "4:2:0",
+        Chroma::Yuv444 => "4:4:4",
+    };
+    let milliseconds =
+        |microseconds: u32| format!("{:.1}", f64::from(microseconds) / MILLISECOND_US);
     tr!(
         "remote.stats",
         codec = codec,
+        chroma = chroma,
+        depth = u32::from(stream.format.depth.to_wire()),
         width = stream.width,
         height = stream.height,
+        fps = stats.frame_rate_mhz / 1000,
         megabits = format!("{:.1}", stats.target_bps as f64 / MEGABIT).as_str(),
-        rtt = stats.rtt_us / 1000,
+        rtt = milliseconds(stats.rtt_us).as_str(),
+        encoding = milliseconds(stats.encode_us).as_str(),
+        decoding = milliseconds(playing.decoding_us).as_str(),
+        holding = milliseconds(playing.holding_us).as_str(),
         loss = format!("{:.1}", f64::from(stats.loss_permille) / 10.0).as_str()
     )
     .to_string()

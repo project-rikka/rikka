@@ -1,7 +1,3 @@
-use rustix::thread::{
-    CapabilitySet, CapabilitySets, capabilities, clear_ambient_capability_set, set_capabilities,
-};
-
 #[must_use = "CAP_SYS_NICE is dropped from the state thread after output setup"]
 #[derive(Debug)]
 pub(crate) struct NiceCapability {
@@ -10,32 +6,10 @@ pub(crate) struct NiceCapability {
 
 impl NiceCapability {
     pub(crate) fn without_inheritance() -> Self {
-        if let Err(error) = clear_ambient_capability_set() {
-            tracing::warn!("cannot clear ambient capabilities: {error}");
-        }
-        let sets = match capabilities(None) {
-            Ok(sets) => sets,
-            Err(error) => {
-                tracing::debug!("cannot read process capabilities: {error}");
-                return Self {
-                    has_sys_nice: false,
-                };
-            }
-        };
-        let has_sys_nice = sets.permitted.contains(CapabilitySet::SYS_NICE);
-        let reduced = CapabilitySets {
-            effective: match has_sys_nice {
-                true => sets.effective | CapabilitySet::SYS_NICE,
-                false => sets.effective,
-            },
-            inheritable: CapabilitySet::empty(),
-            ..sets
-        };
-        if reduced != sets
-            && let Err(error) = set_capabilities(None, reduced)
-        {
-            tracing::warn!("cannot drop inheritable capabilities: {error}");
-        }
+        let has_sys_nice = rikka_rtkit::keep_sys_nice_to_this_process().unwrap_or_else(|error| {
+            tracing::warn!("cannot keep capabilities to this process: {error}");
+            false
+        });
         Self { has_sys_nice }
     }
 

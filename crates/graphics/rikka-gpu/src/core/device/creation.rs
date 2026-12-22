@@ -38,9 +38,7 @@ impl RenderDevice {
             &plan.queue_infos(candidate.queue_family, video.as_ref()),
             &enabled,
             wants,
-            video
-                .as_ref()
-                .is_some_and(|support| support.video_maintenance1),
+            video.as_ref(),
         )?;
         let queues = plan.take_queues(&device, candidate.queue_family);
         let extensions = enabled
@@ -233,7 +231,7 @@ fn create_device(
     queue_infos: &[vk::DeviceQueueCreateInfo<'_>],
     enabled: &EnabledExtensions,
     wants: FeatureRequest,
-    video_maintenance: bool,
+    video: Option<&VideoSupport>,
 ) -> Result<ash::Device> {
     let required = FeatureChain::required(wants);
     let mut features11 = required.features11;
@@ -241,6 +239,8 @@ fn create_device(
     let mut features13 = required.features13;
     let mut video_maintenance1 =
         vk::PhysicalDeviceVideoMaintenance1FeaturesKHR::default().video_maintenance1(true);
+    let mut full_chroma =
+        vk::PhysicalDeviceYcbcr2Plane444FormatsFeaturesEXT::default().ycbcr2plane444_formats(true);
     let mut memory_priority =
         vk::PhysicalDeviceMemoryPriorityFeaturesEXT::default().memory_priority(true);
     let mut pageable_memory = vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT::default()
@@ -257,8 +257,11 @@ fn create_device(
         .push_next(&mut features11)
         .push_next(&mut features12)
         .push_next(&mut features13);
-    if video_maintenance {
+    if video.is_some_and(|support| support.video_maintenance1) {
         device_info = device_info.push_next(&mut video_maintenance1);
+    }
+    if video.is_some_and(|support| support.full_chroma) {
+        device_info = device_info.push_next(&mut full_chroma);
     }
     if enabled.memory.pageable {
         device_info = device_info

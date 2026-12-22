@@ -1,7 +1,7 @@
 use rikka_remote_wire::{
-    Chroma, Chromas, ClientMessage, ClipboardContent, ClipboardEntry, ClipboardMessage, Codec,
-    CursorShape, DecodeError, Decoder, Depths, Display, EndReason, HEADER_BYTES, Header,
-    LONGEST_MESSAGE, PointerMode, Refusal, ServerMessage, SignIn, Stats, Stream, Viewport,
+    ClientMessage, ClipboardContent, ClipboardEntry, ClipboardMessage, Codec, CursorShape,
+    DecodeError, Decoder, Display, EndReason, HEADER_BYTES, Header, LONGEST_MESSAGE, PictureFormat,
+    PictureFormats, PointerMode, Refusal, ServerMessage, SignIn, Stats, Stream, Viewport,
 };
 use rikka_test_property::{Source, check};
 
@@ -24,8 +24,7 @@ fn viewport(source: &mut Source) -> Viewport {
 fn decoder(source: &mut Source) -> Decoder {
     Decoder {
         codec: source.pick(Codec::ALL),
-        chromas: Chromas::from_bits(source.int(..)),
-        depths: Depths::from_bits(source.int(..)),
+        formats: PictureFormats::from_bits(source.int(..)),
         max_width: source.int(..),
         max_height: source.int(..),
     }
@@ -59,7 +58,7 @@ fn clipboard(source: &mut Source) -> ClipboardMessage {
 }
 
 fn client_message(source: &mut Source) -> ClientMessage {
-    match source.below(9) {
+    match source.below(10) {
         0 => ClientMessage::Hello {
             version: source.int(..),
             device: text(source),
@@ -79,6 +78,7 @@ fn client_message(source: &mut Source) -> ClientMessage {
         5 => ClientMessage::PointerLock(source.bool()),
         6 => ClientMessage::Clipboard(clipboard(source)),
         7 => ClientMessage::Ping(source.int(..)),
+        8 => ClientMessage::Text(text(source)),
         _ => source.pick(&[ClientMessage::Keyframe, ClientMessage::SignOut]),
     }
 }
@@ -107,8 +107,7 @@ fn server_message(source: &mut Source) -> ServerMessage {
         4 => ServerMessage::Stream(Stream {
             stream: source.int(..),
             codec: source.pick(Codec::ALL),
-            chroma: source.pick(Chroma::ALL),
-            depth: source.int(..),
+            format: source.pick(PictureFormat::ALL),
             width: source.int(..),
             height: source.int(..),
             frame_rate_mhz: source.int(..),

@@ -3,6 +3,7 @@ mod chain;
 mod error;
 mod fec;
 mod feedback;
+mod input;
 mod packetize;
 mod quic;
 
@@ -11,6 +12,7 @@ pub use chain::Chain;
 pub use error::LinkError;
 pub use fec::{Cauchy, FecError, MOST_SHARDS};
 pub use feedback::{FeedbackBuilder, FrameReport, acknowledgement};
+pub use input::{InputAction, InputReceiver, InputSender};
 pub use packetize::{MOST_DATA_SHARDS, Packetizer, VideoFrame, parity_for};
 pub use quic::{
     IDLE_TIMEOUT, KEEP_ALIVE, Pin, SERVER_NAME, ServerIdentity, Trust, client_config,

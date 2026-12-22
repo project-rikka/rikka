@@ -1,14 +1,29 @@
 use rikka_remote_wire::{
-    Button, ClipboardHeader, DecodeError, FileHeader, InputEvent, Parsed, Position,
+    Button, ClientDatagram, ClipboardHeader, DecodeError, FileHeader, Input, InputEvent, Parsed,
+    PlacedEvent, Pointing, Position, Travel,
 };
 use rikka_test_property::{Source, check};
+
+fn pointer(source: &mut Source) -> Option<Pointing> {
+    match source.below(3) {
+        0 => None,
+        1 => Some(Pointing::At(Position {
+            x: source.int(..),
+            y: source.int(..),
+        })),
+        _ => Some(Pointing::Travelled(Travel {
+            x: source.int(..),
+            y: source.int(..),
+        })),
+    }
+}
 
 fn event(source: &mut Source) -> InputEvent {
     let float = |source: &mut Source| match source.chance(0.9) {
         true => source.float(-1.0e6..=1.0e6),
         false => source.any_float(),
     };
-    match source.below(7) {
+    match source.below(5) {
         0 => InputEvent::Key {
             code: source.int(..),
             pressed: source.bool(),
@@ -16,10 +31,6 @@ fn event(source: &mut Source) -> InputEvent {
         1 => InputEvent::Button {
             button: source.pick(Button::ALL),
             pressed: source.bool(),
-            at: Position {
-                x: source.int(..),
-                y: source.int(..),
-            },
         },
         2 => InputEvent::Wheel {
             dx: source.int(..),
@@ -29,64 +40,63 @@ fn event(source: &mut Source) -> InputEvent {
             dx: float(source),
             dy: float(source),
         },
-        4 => InputEvent::Relative {
-            dx: float(source),
-            dy: float(source),
-        },
-        5 => InputEvent::Text(source.string(0..=24)),
         _ => InputEvent::ReleaseAll,
     }
 }
 
-fn is_finite(event: &InputEvent) -> bool {
-    match event {
-        InputEvent::Scroll { dx, dy } | InputEvent::Relative { dx, dy } => {
-            dx.is_finite() && dy.is_finite()
-        }
-        _ => true,
+pub(crate) fn input(source: &mut Source) -> Input {
+    Input {
+        seq: source.int(..),
+        pointer: pointer(source),
+        first: source.int(..),
+        events: source.vec(0..=12, |source| PlacedEvent {
+            pointer: pointer(source),
+            event: event(source),
+        }),
     }
 }
 
+fn is_finite(input: &Input) -> bool {
+    input.events.iter().all(|placed| match placed.event {
+        InputEvent::Scroll { dx, dy } => dx.is_finite() && dy.is_finite(),
+        _ => true,
+    })
+}
+
 #[test]
-fn input_events_parse_back_from_any_prefix_of_a_stream() {
-    check(
-        |source| source.vec(0..=12, event),
-        |events| {
-            let mut stream = Vec::new();
-            let mut ends = Vec::new();
-            for event in &events {
-                event.encode(&mut stream);
-                ends.push(stream.len());
-            }
-            let mut start = 0;
-            for (event, end) in events.iter().zip(ends) {
-                for cut in start..end {
-                    let parsed = InputEvent::parse(&stream[start..cut]);
-                    assert!(
-                        parsed == Ok(Parsed::Incomplete)
-                            || (!is_finite(event)
-                                && matches!(parsed, Err(DecodeError::NonFinite(_)))),
-                        "{event:?} cut at {cut} parsed as {parsed:?}"
-                    );
-                }
-                let parsed = InputEvent::parse(&stream[start..]);
-                match is_finite(event) {
-                    true => assert_eq!(
-                        parsed,
-                        Ok(Parsed::Complete {
-                            value: event.clone(),
-                            consumed: end - start
-                        })
-                    ),
-                    false => {
-                        assert!(matches!(parsed, Err(DecodeError::NonFinite(_))));
-                        return;
-                    }
-                }
-                start = end;
-            }
-        },
-    );
+fn input_round_trips_only_whole_and_only_with_finite_distances() {
+    check(input, |input| {
+        let finite = is_finite(&input);
+        let datagram = ClientDatagram::Input(input);
+        let mut bytes = Vec::new();
+        datagram.encode(&mut bytes);
+        match finite {
+            true => assert_eq!(ClientDatagram::decode(&bytes), Ok(datagram)),
+            false => assert!(matches!(
+                ClientDatagram::decode(&bytes),
+                Err(DecodeError::NonFinite(_))
+            )),
+        }
+        for end in 0..bytes.len() {
+            assert!(
+                ClientDatagram::decode(&bytes[..end]).is_err(),
+                "prefix {end}"
+            );
+        }
+    });
+}
+
+#[test]
+fn travel_is_measured_across_the_wrap_of_its_total() {
+    let before = Travel {
+        x: i32::MAX - 127,
+        y: 0,
+    };
+    let after = Travel {
+        x: i32::MIN + 128,
+        y: -512,
+    };
+    assert_eq!(after.since(before), (1.0, -2.0));
 }
 
 #[test]
@@ -136,19 +146,19 @@ fn clipboard_headers_round_trip_in_their_fixed_size() {
 }
 
 #[test]
-fn mutated_input_never_panics_or_overreads() {
+fn mutated_file_headers_never_panic_or_overread() {
     check(
         |source| {
             let mut bytes = Vec::new();
-            for event in source.vec(1..=4, event) {
-                event.encode(&mut bytes);
+            FileHeader {
+                id: source.int(..),
+                name: source.string(0..=24),
+                size: source.int(..),
             }
+            .encode(&mut bytes);
             source.mutate(&bytes)
         },
         |bytes| {
-            if let Ok(Parsed::Complete { consumed, .. }) = InputEvent::parse(&bytes) {
-                assert!(consumed <= bytes.len());
-            }
             if let Ok(Parsed::Complete { consumed, .. }) = FileHeader::parse(&bytes) {
                 assert!(consumed <= bytes.len());
             }

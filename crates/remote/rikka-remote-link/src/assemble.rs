@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use rikka_remote_wire::{FrameFlags, VideoShard};
@@ -38,7 +38,7 @@ pub struct Assembler {
     partial: BTreeMap<u32, Partial>,
     finished_below: Option<u32>,
     finished: BTreeSet<u32>,
-    newest_complete: Option<(u32, Instant)>,
+    begun: VecDeque<(u32, Instant)>,
     coders: HashMap<(usize, usize), Cauchy>,
 }
 
@@ -60,6 +60,7 @@ impl Assembler {
         if shard.frame_bytes > LARGEST_FRAME {
             return None;
         }
+        self.begin(shard.frame, now);
         let blocks = usize::from(shard.blocks);
         let partial = self.partial.entry(shard.frame).or_insert_with(|| Partial {
             reference: shard.reference,
@@ -117,12 +118,6 @@ impl Assembler {
         let frame = shard.frame;
         let done = self.partial.remove(&frame)?;
         self.finish(frame);
-        if self
-            .newest_complete
-            .is_none_or(|(newest, _)| frame > newest)
-        {
-            self.newest_complete = Some((frame, now));
-        }
         Some(VideoFrame {
             stream: shard.stream,
             frame,
@@ -133,6 +128,10 @@ impl Assembler {
         })
     }
 
+    /// Gives up on the frames that cannot complete any more and returns them.
+    ///
+    /// Frames leave the desktop in order, so a frame is lost [`REORDER_GRACE`] after the first
+    /// shard of a later one arrived, however long that later one takes.
     pub fn expire(&mut self, now: Instant) -> Vec<u32> {
         let mut lost: Vec<u32> = self
             .partial
@@ -142,12 +141,15 @@ impl Assembler {
             })
             .map(|(frame, _)| *frame)
             .collect();
-        if let Some((newest, at)) = self.newest_complete
-            && now.saturating_duration_since(at) >= REORDER_GRACE
-            && let Some(below) = self.finished_below
-        {
-            let from = below.max(newest.saturating_sub(LONGEST_GAP));
-            lost.extend((from..newest).filter(|frame| !self.finished.contains(frame)));
+        let overtaken = self
+            .begun
+            .iter()
+            .take_while(|(_, at)| now.saturating_duration_since(*at) >= REORDER_GRACE)
+            .last()
+            .map(|(frame, _)| *frame);
+        if let (Some(later), Some(below)) = (overtaken, self.finished_below) {
+            let from = below.max(later.saturating_sub(LONGEST_GAP));
+            lost.extend((from..later).filter(|frame| !self.finished.contains(frame)));
             if from > below {
                 self.finished_below = Some(from);
             }
@@ -168,10 +170,7 @@ impl Assembler {
             .values()
             .map(|partial| partial.last_shard + SHARD_SILENCE)
             .min();
-        let gap = self.newest_complete.and_then(|(newest, at)| {
-            let below = self.finished_below?;
-            (below < newest).then_some(at + REORDER_GRACE)
-        });
+        let gap = self.begun.front().map(|(_, at)| *at + REORDER_GRACE);
         [silence, gap].into_iter().flatten().min()
     }
 
@@ -190,6 +189,13 @@ impl Assembler {
         }
     }
 
+    fn begin(&mut self, frame: u32, now: Instant) {
+        let overtakes = self.begun.back().is_none_or(|(newest, _)| frame > *newest);
+        if overtakes && self.finished_below.is_some_and(|below| frame > below) {
+            self.begun.push_back((frame, now));
+        }
+    }
+
     fn is_finished(&mut self, frame: u32) -> bool {
         let below = *self.finished_below.get_or_insert(frame);
         frame < below || self.finished.contains(&frame)
@@ -204,6 +210,9 @@ impl Assembler {
             below += 1;
         }
         self.finished_below = Some(below);
+        while self.begun.front().is_some_and(|(frame, _)| *frame <= below) {
+            self.begun.pop_front();
+        }
     }
 }
 

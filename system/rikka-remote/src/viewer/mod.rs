@@ -14,25 +14,25 @@ use remote_access::Seat;
 use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::LinkError;
 use rikka_remote_wire::{
-    Chroma, ClientMessage, Decoder, Display, EndReason, PointerMode, ServerMessage, SignIn, Stream,
-    VERSION,
+    ClientMessage, Decoder, Display, EndReason, PointerMode, ServerMessage, SignIn, Stream, VERSION,
 };
 use rikka_session::pointer;
 use rikka_session::remote::{Encoding, Viewer};
-use rikka_vulkan_video::Codec;
 use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::access::Admission;
 use crate::media::{
     Backlog, InputCommand, InputHandle, InputWorker, Media, MediaError, MediaEvent, MediaSetup,
-    Size, VideoCommand, VideoSetup, Viewport, codecs,
+    VideoCommand, VideoSetup, Viewport, encodable,
 };
 use crate::server::{Claim, Hub};
 use crate::status::StatusChange;
 
 use bulk::BulkLane;
+use codec::Choice;
 use control::{ControlFlush, ControlWriter};
+use datagrams::Report;
 use sender::{Sender, Step};
 use streams::Receivers;
 
@@ -102,7 +102,7 @@ async fn session(
         return Ok(());
     };
     drop(seat);
-    let encodable = match tokio::task::spawn_blocking(codecs).await? {
+    let encodable = match tokio::task::spawn_blocking(encodable).await? {
         Ok(encodable) => encodable,
         Err(error) => {
             hub.status
@@ -111,7 +111,7 @@ async fn session(
             return Err(error.into());
         }
     };
-    let Some(choice) = choose(&greeting.decoders, &encodable) else {
+    let Some(choice) = codec::choose(&greeting.decoders, &encodable) else {
         part(writer, flush, Some(EndReason::Unsupported)).await;
         return Err(MediaError::NoCodec.into());
     };
@@ -218,27 +218,6 @@ async fn greet(
     }
 }
 
-struct Choice {
-    codec: Codec,
-    largest: Size,
-}
-
-fn choose(decoders: &[Decoder], encodable: &[Codec]) -> Option<Choice> {
-    decoders.iter().find_map(|decoder| {
-        let codec = codec::from_wire(decoder.codec)?;
-        (decoder.chromas.contains(Chroma::Yuv420)
-            && decoder.depths.contains(8)
-            && encodable.contains(&codec))
-        .then_some(Choice {
-            codec,
-            largest: Size {
-                width: u32::from(decoder.max_width),
-                height: u32::from(decoder.max_height),
-            },
-        })
-    })
-}
-
 struct Tasks(Vec<JoinHandle<()>>);
 
 impl Drop for Tasks {
@@ -295,10 +274,11 @@ async fn live(
     let setup = MediaSetup {
         video: VideoSetup {
             codec: choice.codec,
+            formats: choice.formats,
             viewport: Viewport::from_wire(greeting.viewport),
             largest: choice.largest,
             display: current.display.clone(),
-            bitrate: Sender::start_bitrate(current.max_bitrate),
+            rates: Sender::start_rates(current.max_bitrate),
         },
         sound: greeting.sound && current.sound,
     };
@@ -324,19 +304,18 @@ async fn live(
         writer.clone(),
         Arc::clone(&bulk),
     );
-    let (feedback, mut reports) = mpsc::unbounded_channel();
+    let (reporting, mut reports) = mpsc::unbounded_channel();
     let (mut messages, reading) = control::forward(recv);
     let tasks = Tasks(vec![
         reading,
         tokio::spawn(datagrams::read(
             connection.clone(),
             input_handle.clone(),
-            feedback,
+            reporting,
         )),
         tokio::spawn(streams::accept(
             connection.clone(),
             Receivers {
-                input: input_handle.clone(),
                 writer: writer.clone(),
                 notices: hub.notices.clone(),
                 clipboard: deliveries,
@@ -394,8 +373,7 @@ async fn live(
                     writer.send(ServerMessage::Stream(Stream {
                         stream: stream.stream,
                         codec: codec::to_wire(stream.codec),
-                        chroma: Chroma::Yuv420,
-                        depth: 8,
+                        format: codec::format_to_wire(stream.format),
                         width: stream.width,
                         height: stream.height,
                         frame_rate_mhz: stream.frame_rate.saturating_mul(1000),
@@ -435,11 +413,12 @@ async fn live(
             Some(mode) = modes.next() => {
                 writer.send(ServerMessage::PointerMode(wire_pointer_mode(mode)));
             }
-            report = reports.recv() => {
-                if let Some(report) = report {
-                    sender.feedback(&report, Instant::now());
+            Some(report) = reports.recv() => match report {
+                Report::Feedback(feedback) => sender.feedback(&feedback, Instant::now()),
+                Report::Input { ack, carried_events } => {
+                    sender.input(ack, carried_events, Instant::now());
                 }
-            }
+            },
             changed = options.changed() => {
                 if changed.is_ok() {
                     let next = options.borrow_and_update().clone();
@@ -502,10 +481,8 @@ fn control(
             media.tell(VideoCommand::Viewport(Viewport::from_wire(viewport)))
         }
         ClientMessage::Keyframe => media.tell(VideoCommand::Keyframe),
-        ClientMessage::PointerLock(locked) => {
-            input.send(InputCommand::PointerLock(locked));
-            media.tell(VideoCommand::PointerLock(locked));
-        }
+        ClientMessage::PointerLock(locked) => media.tell(VideoCommand::PointerLock(locked)),
+        ClientMessage::Text(text) => input.send(InputCommand::Text(text)),
         ClientMessage::Clipboard(message) => match clipboard {
             Some(clipboard) => clipboard.receive(message),
             None => tracing::debug!("ignored the viewer's clipboard without a clipboard"),

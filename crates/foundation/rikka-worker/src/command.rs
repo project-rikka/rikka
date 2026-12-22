@@ -91,6 +91,10 @@ impl<C> CommandReceiver<C> {
         self.event_fd.wait()
     }
 
+    pub fn wait_timeout(&self, timeout: Duration) -> std::io::Result<()> {
+        self.event_fd.wait_timeout(timeout)
+    }
+
     #[must_use]
     pub fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::Acquire)

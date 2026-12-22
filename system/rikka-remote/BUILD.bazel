@@ -4,6 +4,7 @@ rikka_binary(
     name = "rikka-remote",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//crates/daemons/rikka-rtkit",
         "//crates/desktop/rikka-notify",
         "//crates/desktop/rikka-pam",
         "//crates/foundation/rikka-dirs",

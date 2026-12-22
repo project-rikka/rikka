@@ -2,6 +2,7 @@ use std::ptr;
 
 use ash::vk;
 use ash::vk::native;
+use rikka_gpu::{VideoChroma, VideoFormat};
 
 use crate::Codec;
 use crate::capabilities::Capabilities;
@@ -27,9 +28,17 @@ struct Parts {
 unsafe impl Send for Profile {}
 
 impl Profile {
-    pub(crate) fn negotiate(device: &VideoDevice, codec: Codec) -> Result<(Profile, Capabilities)> {
-        match Profile::query(device, codec, PREFERRED_TUNING) {
-            Err(Error::Unsupported(_)) => Profile::query(device, codec, FALLBACK_TUNING),
+    pub(crate) fn negotiate(
+        device: &VideoDevice,
+        codec: Codec,
+        format: VideoFormat,
+    ) -> Result<(Profile, Capabilities)> {
+        let codable = codec == Codec::H265 || format == VideoFormat::default();
+        if !codable || (format.chroma == VideoChroma::Yuv444 && !device.full_chroma) {
+            return Err(Error::Unsupported(format!("{codec} {format}")));
+        }
+        match Profile::query(device, codec, format, PREFERRED_TUNING) {
+            Err(Error::Unsupported(_)) => Profile::query(device, codec, format, FALLBACK_TUNING),
             result => result,
         }
     }
@@ -37,14 +46,15 @@ impl Profile {
     fn query(
         device: &VideoDevice,
         codec: Codec,
+        format: VideoFormat,
         tuning: vk::VideoEncodeTuningModeKHR,
     ) -> Result<(Profile, Capabilities)> {
-        let profile = Profile::new(codec, tuning);
-        let capabilities = Capabilities::query(device, &profile, codec)?;
+        let profile = Profile::new(codec, format, tuning);
+        let capabilities = Capabilities::query(device, &profile, codec, format)?;
         Ok((profile, capabilities))
     }
 
-    fn new(codec: Codec, tuning: vk::VideoEncodeTuningModeKHR) -> Profile {
+    fn new(codec: Codec, format: VideoFormat, tuning: vk::VideoEncodeTuningModeKHR) -> Profile {
         let mut parts = Box::new(Parts {
             usage: vk::VideoEncodeUsageInfoKHR::default()
                 .video_usage_hints(vk::VideoEncodeUsageFlagsKHR::STREAMING)
@@ -53,12 +63,12 @@ impl Profile {
             h264: vk::VideoEncodeH264ProfileInfoKHR::default()
                 .std_profile_idc(native::StdVideoH264ProfileIdc_STD_VIDEO_H264_PROFILE_IDC_HIGH),
             h265: vk::VideoEncodeH265ProfileInfoKHR::default()
-                .std_profile_idc(native::StdVideoH265ProfileIdc_STD_VIDEO_H265_PROFILE_IDC_MAIN),
+                .std_profile_idc(format.h265_profile()),
             info: vk::VideoProfileInfoKHR::default()
                 .video_codec_operation(codec.operation())
-                .chroma_subsampling(vk::VideoChromaSubsamplingFlagsKHR::TYPE_420)
-                .luma_bit_depth(vk::VideoComponentBitDepthFlagsKHR::TYPE_8)
-                .chroma_bit_depth(vk::VideoComponentBitDepthFlagsKHR::TYPE_8),
+                .chroma_subsampling(format.subsampling())
+                .luma_bit_depth(format.component_depth())
+                .chroma_bit_depth(format.component_depth()),
             list: vk::VideoProfileListInfoKHR::default(),
         });
         let codec_profile: *const std::ffi::c_void = match codec {

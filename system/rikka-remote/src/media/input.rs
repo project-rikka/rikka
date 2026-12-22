@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
+use rikka_remote_link::InputAction;
 use rikka_remote_wire::{Button, InputEvent, POSITION_EXTENT, Position};
 use rikka_types::{KeyCode, PointerButton};
 use rikka_virtual_input::{AbsolutePosition, PhysicalKeyboard, Pointer, Seat, TextKeyboard};
 use rikka_worker::{CommandReceiver, CommandSender, Worker, command_channel};
 
-use crate::media::{DisplayInfo, MediaError};
+use crate::media::{DisplayInfo, MediaError, priority};
 
 const THREAD: &str = "rikka-remote-input";
 
 pub(crate) enum InputCommand {
-    Event(InputEvent),
-    Move(Position),
-    PointerLock(bool),
+    Act(InputAction),
+    Text(String),
     Show(DisplayInfo),
     Stop,
 }
@@ -29,6 +29,7 @@ impl InputWorker {
                 error,
             })?;
         let worker = Worker::spawn(THREAD, Arc::new(commands), move || {
+            priority::raise(THREAD);
             let injector = Injector::connect().map_err(MediaError::Input)?;
             Ok(move || serve(injector, &received))
         })
@@ -45,9 +46,8 @@ fn serve(mut injector: Injector, commands: &CommandReceiver<InputCommand>) {
     loop {
         for command in commands.drain() {
             match command {
-                InputCommand::Event(event) => injector.apply(event),
-                InputCommand::Move(at) => injector.move_to(at),
-                InputCommand::PointerLock(locked) => injector.locked = locked,
+                InputCommand::Act(action) => injector.act(action),
+                InputCommand::Text(text) => report(injector.text.type_text(&text)),
                 InputCommand::Show(display) => injector.show(&display),
                 InputCommand::Stop => return,
             }
@@ -77,7 +77,6 @@ struct Injector {
     pointer: Pointer,
     output: Option<String>,
     held: Vec<PointerButton>,
-    locked: bool,
 }
 
 impl Injector {
@@ -90,7 +89,6 @@ impl Injector {
             seat,
             output: None,
             held: Vec::new(),
-            locked: false,
         })
     }
 
@@ -111,7 +109,15 @@ impl Injector {
         }
     }
 
-    pub(crate) fn move_to(&self, at: Position) {
+    fn act(&mut self, action: InputAction) {
+        match action {
+            InputAction::MoveTo(at) => self.move_to(at),
+            InputAction::MoveBy { dx, dy } => report(self.pointer.move_by(dx, dy)),
+            InputAction::Event(event) => self.apply(event),
+        }
+    }
+
+    fn move_to(&self, at: Position) {
         let position = AbsolutePosition::new(
             u32::from(at.x),
             u32::from(at.y),
@@ -121,19 +127,9 @@ impl Injector {
         report(self.pointer.move_to(position));
     }
 
-    pub(crate) fn apply(&mut self, input: InputEvent) {
-        match input {
-            InputEvent::Relative { dx, dy } => {
-                report(self.pointer.move_by(f64::from(dx), f64::from(dy)))
-            }
-            InputEvent::Button {
-                button,
-                pressed,
-                at,
-            } => {
-                if !self.locked {
-                    self.move_to(at);
-                }
+    fn apply(&mut self, event: InputEvent) {
+        match event {
+            InputEvent::Button { button, pressed } => {
                 self.button(pointer_button(button), pressed);
             }
             InputEvent::Wheel { dx, dy } => report(self.pointer.scroll_value120(dx, dy)),
@@ -147,12 +143,11 @@ impl Injector {
                     false => self.keyboard.release(code),
                 });
             }
-            InputEvent::Text(text) => report(self.text.type_text(&text)),
             InputEvent::ReleaseAll => self.release_all(),
         }
     }
 
-    pub(crate) fn release_all(&mut self) {
+    fn release_all(&mut self) {
         report(self.keyboard.release_all());
         self.release_buttons();
     }
