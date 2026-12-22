@@ -228,7 +228,7 @@ impl Tube {
     }
 
     pub(crate) fn play_next(&mut self) {
-        if let Some(next) = self.up_next() {
+        if let Some(next) = self.up_next().cloned() {
             let playlist = self.queue_id();
             self.watch(&next, playlist);
         }

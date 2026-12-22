@@ -5,6 +5,7 @@ use social_kit::{
     Address, Alert, Found, Opening, Presence, Saved, Service, ShareTarget, SharedLink, Thread,
     ViewId,
 };
+use social_playback::{NowPlaying, Order};
 
 pub type Searching = BoxFuture<'static, Vec<Found>>;
 pub type Keeping = BoxFuture<'static, Vec<Saved>>;
@@ -99,6 +100,17 @@ pub trait Surface: State {
 
     fn now(&self) -> Option<Element> {
         None
+    }
+
+    /// What the desktop's media controls show for this service; every change is told through
+    /// `Opener::playback_changed`.
+    fn now_playing(&self) -> NowPlaying {
+        NowPlaying::Nothing
+    }
+
+    /// Carries out an order of the desktop's media controls, outside every view's scope.
+    fn steer(&mut self, order: Order) {
+        let _ = order;
     }
 
     fn forget(&mut self, account: &str);

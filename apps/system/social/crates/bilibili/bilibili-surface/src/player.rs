@@ -25,6 +25,7 @@ const LIVE_ID_BASE: u64 = 1 << 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
+    Changed,
     Ended,
 }
 
@@ -281,6 +282,11 @@ impl Player {
         let picture = movie.video().downgrade();
         let grain = AtomicU64::new(u64::MAX);
         let heard = heard.clone();
+        let tell = move |event: Heard| {
+            if heard.unbounded_send(event).is_err() {
+                tracing::debug!("the window closed as a bilibili video played");
+            }
+        };
         movie.on_change(move |event| match event {
             MovieEvent::Progressed => {
                 let Some(picture) = picture.upgrade() else {
@@ -294,12 +300,11 @@ impl Player {
             MovieEvent::Changed => {
                 seen.changed();
                 clock.changed();
+                tell(Heard::Changed);
             }
             MovieEvent::Ended => {
                 seen.changed();
-                if heard.unbounded_send(Heard::Ended).is_err() {
-                    tracing::debug!("the window closed as a bilibili video ended");
-                }
+                tell(Heard::Ended);
             }
         });
         if !at.is_zero() {
@@ -474,7 +479,16 @@ impl Player {
         }
     }
 
-    fn audible(&self) -> f32 {
+    pub(crate) fn halt(&self) {
+        if let Some(movie) = &self.movie {
+            movie.pause();
+            if !self.is_live() && !self.is_stale() {
+                movie.seek(Duration::ZERO);
+            }
+        }
+    }
+
+    pub(crate) fn audible(&self) -> f32 {
         match self.muted {
             true => 0.0,
             false => self.volume,
@@ -489,6 +503,10 @@ impl Player {
     pub(crate) fn is_playing(&self) -> bool {
         self.seen.read();
         self.movie.as_ref().is_some_and(Movie::is_playing)
+    }
+
+    pub(crate) fn is_mounted(&self) -> bool {
+        self.movie.is_some()
     }
 
     pub(crate) fn is_buffering(&self) -> bool {

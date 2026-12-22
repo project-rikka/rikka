@@ -180,9 +180,7 @@ fn picture(
 
 fn movie(media: &Media, attachment: &Attachment, width: u32, height: u32) -> Element {
     let size = fitted(width, height);
-    let playing = media
-        .playing()
-        .is_some_and(|playing| playing.id == attachment.id && playing.video);
+    let playing = media.is_playing(&attachment.id);
     if let (true, Some(controller)) = (playing, media.video()) {
         let paused = media.is_paused();
         return column_of([
@@ -219,11 +217,7 @@ fn movie(media: &Media, attachment: &Attachment, width: u32, height: u32) -> Ele
             .any(),
     };
     let fetching = media.fetching() == Some(attachment.id.as_str());
-    let (id, url, name) = (
-        attachment.id.clone(),
-        attachment.url.clone(),
-        attachment.name.clone(),
-    );
+    let pressed = attachment.clone();
     let middle = match fetching {
         true => spinner().any(),
         false => container(
@@ -248,14 +242,13 @@ fn movie(media: &Media, attachment: &Attachment, width: u32, height: u32) -> Ele
     .radius(Corner::Item)
     .clip_content()
     .focusless()
-    .on_press(move |chat: &mut Chat| chat.play(&id, &url, &name, true))
+    .on_press(move |chat: &mut Chat| chat.play(&pressed))
     .size(Length::px(size.width), Length::px(size.height))
     .any()
 }
+
 fn sound(media: &Media, attachment: &Attachment, millis: Option<u64>) -> Element {
-    let playing = media
-        .playing()
-        .is_some_and(|playing| playing.id == attachment.id && !playing.video);
+    let playing = media.is_playing(&attachment.id);
     let (elapsed, length) = match playing {
         true => media.progress(),
         false => (Duration::ZERO, millis.map(Duration::from_millis)),
@@ -269,11 +262,7 @@ fn sound(media: &Media, attachment: &Attachment, millis: Option<u64>) -> Element
         (true, false) => MaterialSymbol::PAUSE,
         _ => MaterialSymbol::PLAY_ARROW,
     };
-    let (id, url, name) = (
-        attachment.id.clone(),
-        attachment.url.clone(),
-        attachment.name.clone(),
-    );
+    let pressed = attachment.clone();
     let (saved_url, saved_name) = (attachment.url.clone(), attachment.name.clone());
     container(
         column! {
@@ -302,7 +291,7 @@ fn sound(media: &Media, attachment: &Attachment, millis: Option<u64>) -> Element
                         .icon_only()
                         .secondary()
                         .small()
-                        .on_press(move |chat: &mut Chat| chat.play(&id, &url, &name, false))
+                        .on_press(move |chat: &mut Chat| chat.play(&pressed))
                         .any(),
                 };
                 progress(share).grow(1.0);

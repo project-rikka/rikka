@@ -16,6 +16,7 @@ use std::collections::HashSet;
 
 use discord_core::ChannelId;
 use rikka_app::prelude::*;
+use social_surface::Opener;
 
 use crate::conversation::list::Reading;
 use crate::conversation::sending::Outbox;
@@ -55,7 +56,7 @@ pub struct Conversation {
 }
 
 impl Conversation {
-    pub(crate) fn new() -> Conversation {
+    pub(crate) fn new(opener: Opener) -> Conversation {
         Conversation {
             shown: None,
             loading: HashSet::new(),
@@ -68,7 +69,7 @@ impl Conversation {
             reading: Reading::new(),
             overlay: Overlay::new(),
             forum: Forum::new(),
-            media: Media::new(),
+            media: Media::new(opener),
         }
     }
 
