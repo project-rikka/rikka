@@ -678,7 +678,7 @@ impl Effect for WhiteBalance {
     fn apply(&self, work: &mut Work, frame: &Frame) -> Result<Frame> {
         let matrix = self
             .matrix(Matrix3(frame.space.to_xyz()))
-            .ok_or_else(|| Error::Invalid("colour space matrix is singular".into()))?;
+            .ok_or_else(|| Error::Invalid("color space matrix is singular".into()))?;
         let params: Vec<f32> = matrix
             .rows()
             .iter()

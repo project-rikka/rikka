@@ -81,8 +81,12 @@ impl Thumbnailers {
         command.is_some_and(|mut command| run::succeeded(&mut command, run::PATIENCE))
     }
 
+    pub(crate) fn bundled(&self) -> Option<&Bundled> {
+        self.bundled.as_ref()
+    }
+
     fn bundled_for(&self, mime: &MimeType) -> Option<&Bundled> {
-        self.bundled.as_ref().filter(|_| Bundled::handles(mime))
+        self.bundled().filter(|_| Bundled::handles(mime))
     }
 }
 

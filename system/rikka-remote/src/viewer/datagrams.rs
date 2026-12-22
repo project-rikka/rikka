@@ -1,14 +1,21 @@
-use rikka_remote_wire::{ClientDatagram, Feedback};
+use rikka_remote_link::InputReceiver;
+use rikka_remote_wire::{ClientDatagram, Feedback, InputAck};
 use tokio::sync::mpsc;
 
 use crate::media::{InputCommand, InputHandle};
 
+pub(crate) enum Report {
+    Feedback(Feedback),
+    Input { ack: InputAck, carried_events: bool },
+}
+
 pub(crate) async fn read(
     connection: quinn::Connection,
     input: InputHandle,
-    feedback: mpsc::UnboundedSender<Feedback>,
+    reports: mpsc::UnboundedSender<Report>,
 ) {
-    let mut latest: Option<u16> = None;
+    let mut receiver = InputReceiver::new();
+    let mut actions = Vec::new();
     loop {
         let datagram = match connection.read_datagram().await {
             Ok(datagram) => datagram,
@@ -17,22 +24,25 @@ pub(crate) async fn read(
                 return;
             }
         };
-        match ClientDatagram::decode(&datagram) {
-            Ok(ClientDatagram::Motion(motion)) => {
-                let fresh = latest.is_none_or(|known| {
-                    motion.seq != known && motion.seq.wrapping_sub(known) < 0x8000
-                });
-                if fresh {
-                    latest = Some(motion.seq);
-                    input.send(InputCommand::Move(motion.at));
+        let report = match ClientDatagram::decode(&datagram) {
+            Ok(ClientDatagram::Input(received)) => {
+                let ack = receiver.receive(&received, &mut actions);
+                for action in actions.drain(..) {
+                    input.send(InputCommand::Act(action));
+                }
+                Report::Input {
+                    ack,
+                    carried_events: !received.events.is_empty(),
                 }
             }
-            Ok(ClientDatagram::Feedback(report)) => {
-                if feedback.send(report).is_err() {
-                    return;
-                }
+            Ok(ClientDatagram::Feedback(feedback)) => Report::Feedback(feedback),
+            Err(error) => {
+                tracing::debug!("a malformed datagram from the viewer: {error}");
+                continue;
             }
-            Err(error) => tracing::debug!("a malformed datagram from the viewer: {error}"),
+        };
+        if reports.send(report).is_err() {
+            return;
         }
     }
 }

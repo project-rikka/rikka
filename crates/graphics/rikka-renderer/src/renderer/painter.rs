@@ -215,7 +215,7 @@ impl Painter {
             viewport,
             &mut rects.scene,
             &mut backdrops,
-            &|plan, cache| self.fx.stale_corners(plan, cache),
+            &|plan, cache| self.fx.holds(plan, cache),
         );
         self.fx.keep_alive(scene.kept_blur_keys());
         scene.restage_settling();
@@ -247,7 +247,7 @@ impl Painter {
                 widened,
                 viewport,
                 &mut backdrops,
-                &|plan, cache| self.fx.stale_corners(plan, cache),
+                &|plan, cache| self.fx.holds(plan, cache),
             );
         }
         if let Some(copy) = &copy {

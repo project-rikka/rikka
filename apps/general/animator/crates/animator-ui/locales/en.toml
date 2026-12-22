@@ -3,8 +3,8 @@ locale = "en"
 name = "English"
 
 [animator.tip]
-clear_keys = "Clear Keys"
-add_key = "Set Key"
+clear_keys = "Clear keys"
+add_key = "Set key"
 
 [animator.part]
 root = "Position"
@@ -32,7 +32,7 @@ left_hand = "Left hand"
 right_hand = "Right hand"
 
 [animator.marker]
-centre = "Centre"
+centre = "Center"
 lower_body = "Lower body"
 upper_body = "Upper body"
 head = "Head"
@@ -134,7 +134,7 @@ stretch = "Stretch"
 
 [animator.screen.pick]
 camera = "Camera"
-no_cameras = "No camera items yet"
+no_cameras = "No camera items"
 video = "Video…"
 image = "Picture…"
 mirror = "Mirror"

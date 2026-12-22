@@ -31,26 +31,26 @@ pub fn schema() -> Schema {
         Key::int(name, default).summary(summary).range(MINUTES)
     };
     Schema::new(DOMAIN)
-        .summary("When the screen turns off and the computer sleeps, and how it saves power")
+        .summary("Power and sleep")
         .key(minutes(
             SCREEN_OFF_PLUGGED,
             SCREEN_OFF_PLUGGED_DEFAULT,
-            "Minutes without input before the screen turns off on external power; 0 never turns it off",
+            "Minutes of inactivity before the screen turns off when plugged in; 0 for never",
         ))
         .key(minutes(
             SCREEN_OFF_BATTERY,
             SCREEN_OFF_BATTERY_DEFAULT,
-            "Minutes without input before the screen turns off on battery; 0 never turns it off",
+            "Minutes of inactivity before the screen turns off on battery; 0 for never",
         ))
         .key(minutes(
             SUSPEND_PLUGGED,
             SUSPEND_PLUGGED_DEFAULT,
-            "Minutes without input before the computer sleeps on external power; 0 never sleeps",
+            "Minutes of inactivity before the computer sleeps when plugged in; 0 for never",
         ))
         .key(minutes(
             SUSPEND_BATTERY,
             SUSPEND_BATTERY_DEFAULT,
-            "Minutes without input before the computer sleeps on battery; 0 never sleeps",
+            "Minutes of inactivity before the computer sleeps on battery; 0 for never",
         ))
         .key(
             Key::bool(DIM, DIM_DEFAULT)
@@ -58,14 +58,13 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::bool(SAVER_ON_LOW_BATTERY, SAVER_ON_LOW_BATTERY_DEFAULT)
-                .summary("Whether power saver turns on by itself while the battery is low"),
+                .summary("Whether to turn on power saver when the battery is low"),
         )
         .key(
             Key::bool(BATTERY_PERCENTAGE, BATTERY_PERCENTAGE_DEFAULT)
                 .summary("Whether the taskbar shows the battery charge as a percentage"),
         )
         .key(Key::bool(AWAKE_FOR_AGENTS, AWAKE_FOR_AGENTS_DEFAULT).summary(
-            "Whether the computer stays awake while AI agents work, with the lid closed too; \
-             on battery only until the charge runs low",
+            "Whether to stay awake while AI agents work, even with the lid closed; on battery, until the charge is low",
         ))
 }

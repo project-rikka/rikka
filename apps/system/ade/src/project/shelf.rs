@@ -451,7 +451,7 @@ fn thread(line: &Line<'_>, pin: &Pin, live: Option<ProjectId>) -> ListItem {
     let item = list_item(title(line.thread))
         .keyed(line.thread.id())
         .depth(1)
-        .trailing(labels::time_ago(line.thread.updated()));
+        .trailing(labels::time_ago(line.thread.sent_at()));
     let item = match live {
         Some(id) => {
             let doomed = pin.clone();

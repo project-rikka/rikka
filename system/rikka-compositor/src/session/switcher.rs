@@ -63,7 +63,7 @@ impl Service<Compositor> for SwitcherService {
                 MethodInfo::new(DISMISS).summary("Close switch `serial` without changing focus"),
             )
             .method(MethodInfo::new(ARRANGE).summary(
-                "Report card centres of switch `serial` row by row for vertical navigation",
+                "Report card centers of switch `serial` row by row for vertical navigation",
             ))
             .event(
                 EventInfo::new(CHANGED)

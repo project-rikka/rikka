@@ -1,6 +1,7 @@
 use rikka_llm::wire::{Messages, Transport, endpoint, headers};
 use rikka_llm::{
-    Cache, Content, Event, Hosted, HostedOutcome, HostedPart, Model, ModelInfo, ServerTool, Stop,
+    Cache, Content, Event, Hosted, HostedOutcome, HostedPart, Message, Model, ModelInfo, Response,
+    ServerTool, Stop, Tool, ToolResult,
 };
 use rikka_test_llm::{Exchange, Reply, Server};
 use serde_json::{Value, json};
@@ -18,6 +19,23 @@ fn hosting(server: &Server, tools: &[ServerTool]) -> Model {
     Messages::new(transport, listed.id())
         .listed(&listed)
         .build()
+}
+
+async fn answering(content: Value, stop: &str) -> Response {
+    let body = json!({
+        "id": "msg_3",
+        "model": "claude-opus-5-5",
+        "content": content,
+        "stop_reason": stop,
+        "usage": {},
+    });
+    let server = Server::routed(move |_: &Exchange| Reply::json(200, &body));
+    hosting(&server, &ServerTool::ALL)
+        .chat()
+        .user("what is new in rust?")
+        .send()
+        .await
+        .expect("answer should decode")
 }
 
 #[tokio::test]
@@ -174,24 +192,14 @@ async fn web_search_blocks_stream_and_replay_verbatim() {
 
 #[tokio::test]
 async fn unanswered_server_call_is_dropped_before_new_turn() {
-    let body = json!({
-        "id": "msg_3",
-        "model": "claude-opus-5-5",
-        "content": [
+    let response = answering(
+        json!([
             { "type": "text", "text": "Searching." },
             { "type": "server_tool_use", "id": "srvtoolu_3", "name": "web_search", "input": { "query": "rust" } },
-        ],
-        "stop_reason": "pause_turn",
-        "usage": {},
-    });
-    let paused = Server::routed(move |_: &Exchange| Reply::json(200, &body));
-    let model = hosting(&paused, &ServerTool::ALL);
-    let response = model
-        .chat()
-        .user("what is new in rust?")
-        .send()
-        .await
-        .expect("answer should decode");
+        ]),
+        "pause_turn",
+    )
+    .await;
     assert_eq!(response.stop(), &Stop::Paused);
 
     for (follow, blocks) in [(None, 2), (Some("never mind"), 1)] {
@@ -212,5 +220,93 @@ async fn unanswered_server_call_is_dropped_before_new_turn() {
             .expect("assistant turn should hold blocks");
         assert_eq!(replayed.len(), blocks, "{follow:?}");
         assert_eq!(replayed[0]["text"], json!("Searching."));
+    }
+}
+
+#[tokio::test]
+async fn server_call_beside_client_call_waits_only_for_bare_results() {
+    let tool = |name: &str| {
+        Tool::new(name)
+            .description("Does it")
+            .string("what", "What to act on")
+            .build()
+            .expect("tool should be valid")
+    };
+    let asked = answering(
+        json!([
+            { "type": "server_tool_use", "id": "srvtoolu_4", "name": "web_fetch", "input": { "url": "https://rust-lang.org/" } },
+            { "type": "tool_use", "id": "toolu_1", "name": "load", "input": { "what": "weather" } },
+        ]),
+        "tool_use",
+    )
+    .await
+    .into_message();
+    assert!(asked.awaits_server_tools());
+    let fetched = answering(
+        json!([
+            {
+                "type": "web_fetch_tool_result",
+                "tool_use_id": "srvtoolu_4",
+                "content": { "type": "web_fetch_tool_result_error", "error_code": "unavailable" },
+            },
+            { "type": "text", "text": "It is down." },
+        ]),
+        "end_turn",
+    )
+    .await
+    .into_message();
+
+    let result = || ToolResult::new("toolu_1", "loaded");
+    let results = || Message::tool_results([result()]);
+    let cases = [
+        ("results alone", vec![results()], true),
+        (
+            "a notice beside the results",
+            vec![results().with(Content::text("a job ended"))],
+            false,
+        ),
+        (
+            "output pushed out by a loaded tool",
+            vec![Message::tool_results([result().reference("weather")])],
+            false,
+        ),
+        (
+            "a message after the results",
+            vec![results(), Message::user("continue")],
+            false,
+        ),
+        (
+            "a result in the next answer",
+            vec![results(), fetched, Message::user("thanks")],
+            true,
+        ),
+    ];
+    for (follow, messages, kept) in cases {
+        let server = Server::streaming(&[]);
+        let model = hosting(&server, &ServerTool::ALL);
+        let chat = model
+            .chat()
+            .server_tools(ServerTool::ALL)
+            .tool(tool("load"))
+            .tool(tool("weather").deferred())
+            .user("what is new in rust?")
+            .message(asked.clone());
+        let request = messages
+            .into_iter()
+            .fold(chat, |chat, message| chat.message(message))
+            .build();
+        let body = sent(&model, &request, &server).await;
+
+        let replayed: Vec<&Value> = body["messages"][1]["content"]
+            .as_array()
+            .expect("assistant turn should hold blocks")
+            .iter()
+            .map(|block| &block["type"])
+            .collect();
+        let expected: &[&str] = match kept {
+            true => &["server_tool_use", "tool_use"],
+            false => &["tool_use"],
+        };
+        assert_eq!(replayed, expected, "{follow}");
     }
 }

@@ -34,12 +34,27 @@ rikka_heap::global_allocator!();
 fn main() -> ExitCode {
     rikka_heap::return_large_glibc_blocks();
     rikka_log::install("info");
+    keep_priority();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn keep_priority() {
+    match rikka_rtkit::keep_sys_nice_to_this_process() {
+        Ok(true) => media::raise("main"),
+        Ok(false) => return,
+        Err(error) => tracing::warn!("cannot keep capabilities to this process: {error}"),
+    }
+    if let Err(error) = media::reserve_priority() {
+        tracing::warn!("the GPU will work at normal priority: {error}");
+    }
+    if let Err(error) = rikka_rtkit::drop_sys_nice() {
+        tracing::warn!("cannot drop CAP_SYS_NICE: {error}");
     }
 }
 

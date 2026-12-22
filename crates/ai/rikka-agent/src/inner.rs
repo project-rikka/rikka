@@ -119,6 +119,7 @@ impl Inner {
 
             let answer = response.into_message();
             let calls = answer.tool_calls().cloned().collect::<Vec<_>>();
+            let awaits_server_tools = answer.awaits_server_tools();
             let responded = self.observer.is_some().then(|| answer.clone());
             request.push(answer);
             *gauge = Gauge::counted(turn_usage.total(), request.messages().len());
@@ -156,6 +157,10 @@ impl Inner {
                 let (results, ran) = self.run_tools(calls).await;
                 usage += ran;
                 let mut results_message = Message::tool_results(results);
+                if awaits_server_tools {
+                    request.push(results_message);
+                    continue;
+                }
                 if let Some((text, notice_usage)) = self.notice(self.notices.take()) {
                     usage += notice_usage;
                     results_message = results_message.with(Content::text(text));

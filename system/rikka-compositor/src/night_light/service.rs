@@ -10,12 +10,14 @@ impl Service<Compositor> for NightLightService {
     fn manifest(&self) -> Manifest {
         Manifest::new(CAPABILITY, VERSION)
             .summary("Night light")
-            .method(MethodInfo::new(STATE).summary(
-                "The colour temperature now, tonight's span and the displays that cannot warm",
-            ))
+            .method(
+                MethodInfo::new(STATE).summary(
+                    "Current color temperature, tonight's schedule and unsupported displays",
+                ),
+            )
             .event(
                 EventInfo::new(CHANGED)
-                    .summary("The night light warmed, cooled or changed its plan")
+                    .summary("Color temperature or schedule changed")
                     .latest(),
             )
     }

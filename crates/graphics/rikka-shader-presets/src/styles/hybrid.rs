@@ -45,7 +45,7 @@ pub const SHADING_CONTROLS: &[Control] = &[
     Control::number("rim_width", "Width (pixels)", 3.0)
         .soft(0.0, 12.0)
         .group("rim"),
-    Control::color("rim_color", "Colour", [1.0, 1.0, 1.0]).group("rim"),
+    Control::color("rim_color", "Color", [1.0, 1.0, 1.0]).group("rim"),
     Control::number("rim_strength", "Strength", 0.0)
         .soft(0.0, 4.0)
         .group("rim"),

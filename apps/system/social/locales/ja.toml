@@ -6,7 +6,7 @@ name = "日本語"
 title = "Social"
 
 [social.places]
-inbox = "受信箱"
+inbox = "受信トレイ"
 alerts = "通知"
 saved = "保存済み"
 settings = "設定"
@@ -14,25 +14,25 @@ start = "新しいペイン"
 
 [social.pane]
 back = "戻る"
-save = "保存します"
-unsave = "保存から外します"
-share = "共有します"
-split-right = "右に分割します"
-split-down = "下に分割します"
-close = "ペインを閉じます"
-pop-out = "新しいウィンドウで開きます"
-dock = "メインウィンドウに戻します"
+save = "保存"
+unsave = "保存を解除"
+share = "共有"
+split-right = "右に分割"
+split-down = "下に分割"
+close = "ペインを閉じる"
+pop-out = "新しいウィンドウで開く"
+dock = "メインウィンドウに戻す"
 
 [social.rail]
-open-beside = "隣に開きます"
-sign-out = "サインアウトします"
-sign-in = "サインインします"
-add-guest = "サインインせずに使います"
-remove-guest = "サイドバーから外します"
-add-account = "アカウントを追加します"
-quiet-on = "通知を一時停止します"
-quiet-off = "通知を再開します"
-settings = "設定を開きます"
+open-beside = "横に並べて開く"
+sign-out = "サインアウト"
+sign-in = "サインイン"
+add-guest = "サインインせずに使用"
+remove-guest = "サイドバーから外す"
+add-account = "アカウントを追加"
+quiet-on = "通知を一時停止"
+quiet-off = "通知を再開"
+settings = "設定"
 
 [social.settings]
 translation = "翻訳"
@@ -43,32 +43,32 @@ service = "翻訳サービス"
 automatic = "自動で翻訳"
 
 [social.start]
-title = "ここに開くものを選びます"
-add = "アカウントを追加します"
-add-guest = "サインインせずに使います"
+title = "開くものを選択"
+add = "アカウントを追加"
+add-guest = "サインインせずに使用"
 
 [social.inbox]
-empty = "会話はまだありません。"
-pick = "会話を選んでください。"
+empty = "会話はありません。"
+pick = "会話を選択してください。"
 
 [social.alerts]
-empty = "新しいものはありません。"
+empty = "新着はありません。"
 
 [social.saved]
-empty = "保存したものはまだありません。"
+empty = "保存した項目はありません。"
 
 [social.finder]
 placeholder = "すべてを検索"
-nothing = "一致するものはありません。"
+nothing = "一致する項目はありません。"
 
 [social.share]
 title = "共有"
-copy = "リンクをコピーします"
-search = "チャットやチャンネルを探します"
-nothing = "共有できる場所はありません。"
+copy = "リンクをコピー"
+search = "チャットやチャンネルを検索"
+nothing = "共有先がありません。"
 
 [social.time]
 now = "たった今"
-minutes = "{count}分"
-hours = "{count}時間"
-days = "{count}日"
+minutes = "{count} 分"
+hours = "{count} 時間"
+days = "{count} 日"

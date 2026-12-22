@@ -115,7 +115,7 @@ pub struct DiscordView {
 }
 
 impl DiscordView {
-    pub(crate) fn new(current: Option<String>) -> DiscordView {
+    pub(crate) fn new(current: Option<String>, opener: Opener) -> DiscordView {
         DiscordView {
             current: Tracked::new(current),
             pending_account: Tracked::new(None),
@@ -128,7 +128,7 @@ impl DiscordView {
             members_place: Place::new(),
             signing: Signing::new(),
             sidebar: Sidebar::new(),
-            conversation: Conversation::new(),
+            conversation: Conversation::new(opener),
             profiles: Profiles::new(),
             member_menu: MemberMenu::new(),
             friends: Friends::new(),

@@ -1,5 +1,5 @@
-use rikka_model_core::glam::Mat4;
-use rustc_hash::FxHashMap;
+use rikka_model_core::glam::{Mat4, Vec3};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::document::Node;
 use crate::read::geometry::{Shape, triples};
@@ -11,6 +11,8 @@ use rikka_model_core::Result;
 use rikka_model_core::Warning;
 use rikka_model_core::{MorphTarget, Repeats};
 use rikka_model_core::{Skin, SkinId};
+
+const DELTA_BYTES: usize = size_of::<u32>() + 2 * size_of::<Vec3>();
 
 pub(crate) struct Bound<'a> {
     pub nodes: &'a FxHashMap<i64, NodeId>,
@@ -38,10 +40,11 @@ pub(crate) fn skin(
     let mut joints: Vec<NodeId> = Vec::new();
     let mut inverse_bind: Vec<Mat4> = Vec::new();
     let mut found: Vec<(u32, (u16, f32))> = Vec::new();
+    let mut bound_clusters = FxHashSet::default();
 
     for (cluster, _) in graph.sources(deformer.id) {
         ctx.checkpoint()?;
-        if !cluster.is("Deformer", "Cluster") {
+        if !cluster.is("Deformer", "Cluster") || !bound_clusters.insert(cluster.id) {
             continue;
         }
         let Some((bone, &joint)) = graph
@@ -144,13 +147,14 @@ pub(crate) fn morphs(
     ctx: &mut ImportCtx<'_>,
 ) -> Result<Vec<(i64, f32)>> {
     let mut weights = Vec::new();
+    let mut read_channels = FxHashSet::default();
     for (deformer, _) in graph.sources(geometry.id) {
         if !deformer.is("Deformer", "BlendShape") {
             continue;
         }
         for (channel, _) in graph.sources(deformer.id) {
             ctx.checkpoint()?;
-            if !channel.is("Deformer", "BlendShapeChannel") {
+            if !channel.is("Deformer", "BlendShapeChannel") || !read_channels.insert(channel.id) {
                 continue;
             }
             let shapes: Vec<&Object<'_>> = graph
@@ -171,6 +175,7 @@ pub(crate) fn morphs(
             let Some(target) = target(last, &channel.name, shape) else {
                 continue;
             };
+            ctx.charge((target.vertices.len() * DELTA_BYTES) as u64)?;
             shape.mesh.morph_targets.push(target);
             let percent = channel
                 .props

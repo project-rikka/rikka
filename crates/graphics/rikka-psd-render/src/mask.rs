@@ -1,9 +1,13 @@
 use std::borrow::Borrow;
 use std::ops::Range;
 
-use rikka_psd::Rect;
+use rikka_psd::{ChannelRows, Rect};
 
 use crate::table::sample;
+
+const MAX_SIGMA: f32 = 10_000.0;
+const MAX_OFFSET: f32 = (1 << 24) as f32;
+const READ_VALUES: usize = 1 << 18;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Mask {
@@ -42,6 +46,30 @@ impl Mask {
             return self.outside;
         }
         self.data[(y - self.bounds.top) as usize * self.width() + (x - self.bounds.left) as usize]
+    }
+
+    pub(crate) fn read(&mut self, rows: &ChannelRows<'_>, stored: Rect) {
+        let width = self.width();
+        if width == 0 {
+            return;
+        }
+        let stored_width = stored.width() as usize;
+        let band = (READ_VALUES / stored_width).clamp(1, self.height());
+        let left = (self.bounds.left - stored.left) as usize;
+        let top = (self.bounds.top - stored.top) as usize;
+        let mut values = vec![0.0; band * stored_width];
+        for (index, out) in self.data.chunks_mut(band * width).enumerate() {
+            let first = top + index * band;
+            let count = out.len() / width;
+            let values = &mut values[..count * stored_width];
+            rows.normalized_into(first as u32..(first + count) as u32, values);
+            for (out, row) in out
+                .chunks_exact_mut(width)
+                .zip(values.chunks_exact(stored_width))
+            {
+                out.copy_from_slice(&row[left..left + width]);
+            }
+        }
     }
 
     pub(crate) fn resized(&self, bounds: Rect) -> Mask {
@@ -145,9 +173,10 @@ impl Mask {
     }
 
     pub(crate) fn blurred(&self, sigma: f32) -> Mask {
-        if sigma < 0.3 {
+        if sigma.is_nan() || sigma < 0.3 {
             return self.clone();
         }
+        let sigma = sigma.min(MAX_SIGMA);
         let mut out = self.clone();
         let (width, height) = (self.width(), self.height());
         let mut scratch = vec![0.0f32; width];
@@ -236,8 +265,8 @@ pub(crate) fn coverage_row(
 }
 
 fn whole_and_fraction(offset: f32) -> (i32, f32) {
-    let whole = offset.floor();
-    (whole as i32, offset - whole)
+    let whole = offset.floor().clamp(-MAX_OFFSET, MAX_OFFSET);
+    (whole as i32, (offset - whole).clamp(0.0, 1.0))
 }
 
 fn box_sizes(sigma: f32) -> [usize; 3] {

@@ -7,6 +7,7 @@ const HEADER: u64 = 8;
 const LARGE_HEADER: u64 = 16;
 const UUID: [u8; 4] = *b"uuid";
 const UUID_BYTES: usize = 16;
+const MOST_TOP_LEVEL: usize = 1 << 16;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Atom<'d> {
@@ -114,6 +115,9 @@ pub(crate) fn top_level(fetch: &mut Fetch<'_>) -> Result<Vec<Span>> {
             .checked_add(size)
             .filter(|&end| end <= fetch.len())
             .ok_or(Error::Truncated(format))?;
+        if spans.len() == MOST_TOP_LEVEL {
+            return Err(Error::malformed(format, "box count"));
+        }
         spans.push(Span {
             kind,
             at: at + header,

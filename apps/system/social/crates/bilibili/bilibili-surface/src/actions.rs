@@ -108,6 +108,7 @@ impl Bili {
             _ => {}
         }
         self.settle_fullscreen();
+        self.announce();
     }
 
     pub(crate) fn load_feed(&mut self, source: Source, loading: Loading) {
@@ -175,13 +176,16 @@ impl Bili {
     }
 
     fn video_landed(&mut self, bvid: &Bvid, detail: bilibili_api::Result<Arc<VideoDetail>>) {
-        if let Ok(detail) = &detail {
-            self.here_mut()
-                .feeds
-                .follows
-                .entry(detail.video.owner.mid)
-                .or_insert(detail.following);
-            self.adopt_detail(detail);
+        match &detail {
+            Ok(detail) => {
+                self.here_mut()
+                    .feeds
+                    .follows
+                    .entry(detail.video.owner.mid)
+                    .or_insert(detail.following);
+                self.adopt_detail(detail);
+            }
+            Err(error) => self.detail_failed(bvid, error),
         }
         self.here_mut().feeds.videos.land(bvid, detail);
         self.here_mut().feeds.changed();

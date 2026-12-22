@@ -20,6 +20,8 @@ const HEADER_REACH: u64 = 256;
 const MATERIAL_EXTENSIONS: &[&str] = &["mat"];
 pub(crate) const PREFAB_EXTENSIONS: &[&str] = &["prefab"];
 const KEPT_INDEXES: usize = 4;
+const INDEX_LIMIT: u64 = 512 << 20;
+const ENTRY_COST: u64 = 512;
 
 static INDEXES: LazyLock<Mutex<VecDeque<Indexed>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
 
@@ -49,6 +51,22 @@ struct Packed {
     text: Option<String>,
     size: u64,
     digest: u32,
+}
+
+impl Packed {
+    fn is_read_as_text(&self) -> bool {
+        self.path.as_deref().is_some_and(|path| {
+            has_extension(path, MATERIAL_EXTENSIONS) || has_extension(path, PREFAB_EXTENSIONS)
+        })
+    }
+
+    fn text_bytes(&self) -> u64 {
+        [&self.path, &self.meta, &self.text]
+            .into_iter()
+            .flatten()
+            .map(|text| text.len() as u64)
+            .sum()
+    }
 }
 
 #[derive(Default)]
@@ -228,6 +246,7 @@ impl Index {
         let mut index = Self::default();
         let mut archive = open(file)?;
         let mut chunk = vec![0; 64 * 1024];
+        let mut held = 0;
         for entry in archive.entries()? {
             checkpoint()?;
             let mut entry = entry?;
@@ -235,6 +254,7 @@ impl Index {
                 continue;
             };
             let packed = index.assets.entry(guid).or_default();
+            held -= packed.text_bytes();
             match part {
                 Part::Pathname => {
                     packed.path = text(&mut entry)?
@@ -264,12 +284,14 @@ impl Index {
                     packed.text = kept.and_then(|bytes| String::from_utf8(bytes).ok());
                 }
             }
+            if packed.path.is_some() && !packed.is_read_as_text() {
+                packed.text = None;
+            }
+            held += packed.text_bytes() + ENTRY_COST;
+            Limit::TotalBytes.check(held, INDEX_LIMIT)?;
         }
         for packed in index.assets.values_mut() {
-            let read_as_text = packed.path.as_deref().is_some_and(|path| {
-                has_extension(path, MATERIAL_EXTENSIONS) || has_extension(path, PREFAB_EXTENSIONS)
-            });
-            if !read_as_text {
+            if !packed.is_read_as_text() {
                 packed.text = None;
             }
         }

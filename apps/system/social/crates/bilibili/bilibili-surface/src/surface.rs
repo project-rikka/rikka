@@ -6,6 +6,7 @@ use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
 use social_kit::{
     Address, Alert, Connection, Found, Opening, Presence, Saved, Service, Thread, Unread, ViewId,
 };
+use social_playback::{NowPlaying, Order};
 use social_surface::{Keeping, Room, Searching, Surface};
 
 use crate::brand;
@@ -183,6 +184,7 @@ impl Surface for Bili {
         }
         if self.views.remove(&view).is_some() {
             self.shown.changed();
+            self.announce();
         }
     }
 
@@ -451,6 +453,14 @@ impl Surface for Bili {
 
     fn now(&self) -> Option<Element> {
         mini_player(self)
+    }
+
+    fn now_playing(&self) -> NowPlaying {
+        Bili::now_playing(self)
+    }
+
+    fn steer(&mut self, order: Order) {
+        Bili::steer(self, order);
     }
 
     fn forget(&mut self, account: &str) {

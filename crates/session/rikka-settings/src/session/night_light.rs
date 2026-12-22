@@ -112,13 +112,13 @@ impl Place {
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("When the displays warm their colour at night, and how warm they get")
+        .summary("Night light")
         .key(Key::choice::<Schedule>(SCHEDULE).summary(
             "When night light is on: off, from sunset to sunrise, between custom times, or always",
         ))
         .key(
             Key::int(TEMPERATURE, TEMPERATURE_DEFAULT)
-                .summary("Colour temperature at night in kelvin; lower is warmer")
+                .summary("Color temperature at night, in kelvin; lower is warmer")
                 .range(TEMPERATURES),
         )
         .key(clock(
@@ -134,9 +134,7 @@ pub fn schema() -> Schema {
         .key(
             Key::table(PLACE, Values::new())
                 .summary(
-                    "Where sunset and sunrise are reckoned for: name, region, country, latitude \
-                     and longitude. Empty uses the time zone's principal city, and nothing is \
-                     located automatically",
+                    "Location for sunset and sunrise: name, region, country, latitude and longitude; empty for the time zone's main city",
                 )
                 .checked_with(|value| match value {
                     Value::Table(table) if table.is_empty() => Ok(()),

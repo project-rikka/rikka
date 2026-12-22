@@ -50,6 +50,14 @@ pub(crate) struct Header {
 }
 
 impl Header {
+    pub(crate) fn held_in(mut self, file_bytes: u64) -> Header {
+        if let Some((data, _)) = self.stream {
+            let held = file_bytes.saturating_sub(data) / u64::from(self.channels);
+            self.frames = self.frames.min(held.saturating_mul(8));
+        }
+        self
+    }
+
     pub(crate) fn layout(&self) -> Option<Layout> {
         let (data, arrangement) = self.stream?;
         Some(Layout {

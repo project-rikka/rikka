@@ -5,6 +5,7 @@ mod plain;
 use std::ffi::c_void;
 
 use ash::vk;
+use rikka_gpu::VideoFormat;
 
 use crate::Codec;
 use crate::capabilities::{Capabilities, CodecLimits};
@@ -30,6 +31,7 @@ pub(crate) struct Layout {
     pub(crate) coded: vk::Extent2D,
     pub(crate) references: u8,
     pub(crate) frame_rate: u32,
+    pub(crate) format: VideoFormat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

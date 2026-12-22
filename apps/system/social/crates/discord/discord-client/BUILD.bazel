@@ -18,7 +18,6 @@ rikka_library(
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "@crates//:base64",
-        "@crates//:flate2",
         "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:jiff",

@@ -111,7 +111,9 @@ fn still(tweet: &Arc<Tweet>, index: usize, media: &Media, width: f32, height: f3
         .size(Length::px(width), Length::px(height))
         .on_press(move |twitter: &mut Twitter| match pressed.kind {
             MediaKind::Photo => twitter.view_media(Arc::clone(&tweet), index),
-            MediaKind::Video { .. } | MediaKind::Gif { .. } => twitter.play(pressed.clone()),
+            MediaKind::Video { .. } | MediaKind::Gif { .. } => {
+                twitter.play(Arc::clone(&tweet), pressed.clone());
+            }
         })
         .any();
     if let Some(alt) = alt {

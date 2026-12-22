@@ -275,13 +275,13 @@ const GOD_RAYS: &[Control] = &[
         .soft(0.0, 4.0)
         .primary(),
     Control::unit("length", "Length", 0.5).primary(),
-    Control::plane("center", "Centre", [0.5, 0.3]).primary(),
+    Control::plane("center", "Center", [0.5, 0.3]).primary(),
     Control::number("threshold", "Threshold", 1.0).soft(0.0, 8.0),
     Control::color("tint", "Tint", [1.0, 0.92, 0.78]),
 ];
 
 const LIGHT_LEAK: &[Control] = &[
-    Control::color("color", "Colour", [1.0, 0.45, 0.15]).primary(),
+    Control::color("color", "Color", [1.0, 0.45, 0.15]).primary(),
     Control::unit("amount", "Amount", 0.5).primary(),
     Control::number("drift", "Drift", 0.2)
         .soft(0.0, 1.0)
@@ -365,7 +365,7 @@ const NIGHT_VISION: &[Control] = &[
 ];
 
 const PAPER: &[Control] = &[
-    Control::color("color", "Paper colour", [0.97, 0.94, 0.86]).primary(),
+    Control::color("color", "Paper color", [0.97, 0.94, 0.86]).primary(),
     Control::unit("amount", "Amount", 0.5).primary(),
     Control::number("grain", "Grain", 6.0)
         .soft(1.0, 20.0)

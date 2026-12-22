@@ -22,26 +22,11 @@ const SHARE: f32 = 0.02;
 pub struct Split {
     axis: Axis,
     ratio: SplitRatios,
-    least: Least,
+    least_first: f32,
     first: Option<Element>,
     second: Option<Element>,
     on_resize: Action<(f32,)>,
     style: Style,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Least {
-    first: f32,
-    second: f32,
-}
-
-impl Least {
-    fn of(self, first: bool) -> f32 {
-        match first {
-            true => self.first,
-            false => self.second,
-        }
-    }
 }
 
 pub fn split(
@@ -53,7 +38,7 @@ pub fn split(
     Split {
         axis,
         ratio: ratio.into(),
-        least: Least::default(),
+        least_first: 0.0,
         first: Some(first.build()),
         second: Some(second.build()),
         on_resize: Action::default(),
@@ -68,12 +53,7 @@ impl Split {
     }
 
     pub fn min_first(mut self, length: f32) -> Self {
-        self.least.first = length.max(0.0);
-        self
-    }
-
-    pub fn min_second(mut self, length: f32) -> Self {
-        self.least.second = length.max(0.0);
+        self.least_first = length.max(0.0);
         self
     }
 
@@ -82,11 +62,7 @@ impl Split {
     }
 
     fn first_length(&self, room: f32) -> f32 {
-        let Least { first, second } = self.least;
-        if room < first + second {
-            return first;
-        }
-        (room * self.ratio()).clamp(first, room - second)
+        (room * self.ratio()).max(self.least_first)
     }
 
     fn along(&self, bounds: Rect) -> (f32, f32) {
@@ -120,8 +96,8 @@ impl Split {
         }
         let travelled = self.reached(point) - start - SPLIT_GUTTER / 2.0;
         let least = LEAST.min(room / 2.0);
-        let lower = self.least.first.max(least);
-        let upper = room - self.least.second.max(least);
+        let lower = self.least_first.max(least);
+        let upper = room - least;
         if lower > upper {
             return self.ratio();
         }
@@ -276,7 +252,10 @@ impl Part {
         Part {
             share: split.ratio.clone(),
             axis: split.axis,
-            least: split.least.of(first),
+            least: match first {
+                true => split.least_first,
+                false => 0.0,
+            },
             first,
         }
     }

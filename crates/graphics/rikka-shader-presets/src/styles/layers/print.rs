@@ -8,7 +8,7 @@ use crate::styles::{kit, looks};
 pub(super) const LAYERS: &[Layer] = &[
     Layer {
         key: "color",
-        title: "Colour adjust",
+        title: "Color adjust",
         controls: COLOR,
         build: color,
     },

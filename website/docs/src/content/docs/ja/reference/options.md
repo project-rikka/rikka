@@ -1,9 +1,9 @@
 ---
 title: モジュールのオプション
-description: Rikka の NixOS モジュールのすべてのオプションと、その型、既定値、例。
+description: Rikka の NixOS モジュールのオプション。
 ---
 
-NixOS モジュール `rikka.nixosModules.default` は次のオプションを宣言します。
+NixOS モジュール `rikka.nixosModules.default` のオプションです。
 
 ## `rikka.enable`
 
@@ -14,8 +14,8 @@ Rikka デスクトップをインストールして有効にします。
 
 ## `rikka.apps.<id>.enable`
 
-オプションのアプリ `<id>` をインストールします。Rikka のカタログにあるオプションの
-アプリごとに 1 つずつあります。[アプリの選び方](/ja/configuration/apps/)を参照します。
+オプションのアプリ `<id>` をインストールします。アプリの一覧は、
+[アプリの選び方](/ja/configuration/apps/)を参照してください。
 
 - **型:** 真偽値
 - **既定値:** `false`
@@ -23,8 +23,8 @@ Rikka デスクトップをインストールして有効にします。
 
 ## `rikka.autologin.user`
 
-起動時にログイン画面を出さず、指定したユーザーで tty1 に Rikka を立ち上げます。
-ほかのディスプレイマネージャーとは併用できません。
+ログイン画面を表示せず、指定したユーザーで tty1 に Rikka を起動します。ほかの
+ディスプレイマネージャーとは併用できません。
 
 - **型:** null または文字列
 - **既定値:** `null`
@@ -32,10 +32,9 @@ Rikka デスクトップをインストールして有効にします。
 
 ## `rikka.autologin.kiosk`
 
-デスクトップの代わりに、シンプルなセッション（壁紙とワークスペース 1 つだけで、
-タスクバーやロック画面はありません）でこのプログラムだけを引数付きで起動します。
-プログラムが終了するとセッションも終わります。`rikka.autologin.user` が必要です。
-RikkaOS の USB イメージはこの方法でインストーラーを動かしています。
+デスクトップの代わりに、指定したプログラムと引数だけを起動します。セッションの
+ワークスペースは 1 つで、タスクバーとロック画面はありません。プログラムを終了すると
+セッションも終了します。`rikka.autologin.user` が必要です。
 
 - **型:** null または空でない文字列のリスト
 - **既定値:** `null`
@@ -43,21 +42,21 @@ RikkaOS の USB イメージはこの方法でインストーラーを動かし�
 
 ## `rikka.fetch.enable`
 
-RikkaOS と Rikka の絵を表示する fastfetch をインストールします。個人の
-`~/.config/fastfetch/config.jsonc` があればシステムの設定の代わりにそれを使います。
+RikkaOS 用に設定した fastfetch をインストールします。`~/.config/fastfetch/config.jsonc` が
+ある場合は、そちらが優先されます。
 
 - **型:** 真偽値
 - **既定値:** `true`
 - **例:** `false`
 
-このモジュールはシステムの名前を RikkaOS にします（`/etc/os-release` と起動メニューの
-`system.nixos.distroName` と `distroId`）。変えるにはそれらのオプションを設定します。
+`/etc/os-release` と起動メニューのシステム名も RikkaOS に変更されます。別の名前にするには、
+`system.nixos.distroName` と `system.nixos.distroId` を設定してください。
 
 ## `rikka.configuration.flake`
 
-このシステムをビルドする flake。Rikka の「設定」アプリ、「パッケージ」アプリ、システムの更新は
-`rikka.configuration.modules` 内のモジュールを編集し、この flake を root 権限で
-リビルドします。`null` にするとこれらの機能を無効にします。
+システムのビルドに使用する flake です。「設定」アプリ、「パッケージ」アプリ、システムの更新では、
+`rikka.configuration.modules` 内のモジュールが編集され、この flake が root 権限でリビルド
+されます。`null` を指定すると、これらの機能が無効になります。
 
 - **型:** null または絶対パス
 - **既定値:** `"/etc/nixos"`
@@ -65,9 +64,9 @@ RikkaOS と Rikka の絵を表示する fastfetch をインストールします
 
 ## `rikka.configuration.modules`
 
-Rikka が書き込むモジュールを置く flake 内のディレクトリで、この設定が import します。
-その中で `nix flake init -t github:project-rikka/rikka#modules` を実行すると
-モジュールが作成されます。
+Rikka が書き込むモジュールを保存する、flake 内のディレクトリです。設定から import してください。
+モジュールを作成するには、このディレクトリで
+`nix flake init -t github:project-rikka/rikka#modules` を実行します。
 
 - **型:** null または絶対パス
 - **既定値:** `"<flake>/rikka"`。`rikka.configuration.flake` が `null` なら `null`

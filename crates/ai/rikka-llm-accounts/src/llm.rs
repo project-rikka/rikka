@@ -514,27 +514,22 @@ impl Llm {
     #[must_use]
     pub fn schema() -> Schema {
         Schema::new(DOMAIN)
-            .summary("The models this desktop answers with")
-            .key(Key::list(BACKENDS, []).summary("The model each backend answers with"))
+            .summary("AI models")
+            .key(Key::list(BACKENDS, []).summary("Model selected for each backend"))
             .key(
                 Key::list(LISTINGS, [])
                     .role(Role::State)
-                    .summary("The models each backend offered when it was last asked"),
-            )
-            .key(Key::list(ENDPOINTS, []).summary(
-                "The OpenAI- or Anthropic-compatible endpoints the person added, and their models",
-            ))
-            .key(
-                Key::string(CHOSEN, "")
-                    .summary("Which of them answers when nothing else is asked for"),
+                    .summary("Models last listed by each backend"),
             )
             .key(
-                Key::string(EFFORT, Effort::default().id())
-                    .summary("How hard a model is asked to think before it answers"),
+                Key::list(ENDPOINTS, [])
+                    .summary("Custom OpenAI- or Anthropic-compatible endpoints and their models"),
             )
+            .key(Key::string(CHOSEN, "").summary("Default backend"))
+            .key(Key::string(EFFORT, Effort::default().id()).summary("Reasoning effort"))
             .key(
                 Key::string(LANGUAGE, "")
-                    .summary("The language an agent answers in, or nothing for the person's own"),
+                    .summary("Reply language; empty to match the user's messages"),
             )
     }
 }

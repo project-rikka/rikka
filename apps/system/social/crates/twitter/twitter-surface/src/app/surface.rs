@@ -6,6 +6,7 @@ use social_kit::{
     Address, Alert, AlertKind, Connection, Found, Opening, Presence, Saved, Service, ShareTarget,
     SharedLink, Thread, Unread, ViewId,
 };
+use social_playback::{NowPlaying, Order, leading};
 use social_surface::{Keeping, Room, Searching, Surface};
 use twitter_chat::Message;
 use twitter_client::{Address as XAddress, ChatConversation, ChatSnapshot, Client};
@@ -318,6 +319,14 @@ impl Twitter {
     fn view_route(view: &XView) -> &Route {
         view.nav.top()
     }
+
+    fn leading_view(&self) -> Option<ViewId> {
+        leading(
+            self.views
+                .iter()
+                .filter_map(|(id, view)| view.gallery.contender(*id)),
+        )
+    }
 }
 
 impl Surface for Twitter {
@@ -377,7 +386,7 @@ impl Surface for Twitter {
         let entry = self
             .views
             .entry(view)
-            .or_insert_with(|| XView::new(account.clone()));
+            .or_insert_with(|| XView::new(account.clone(), self.opener.clone()));
         if known && *entry.current != account {
             entry.current.set(account);
             entry.feeds.clear();
@@ -738,6 +747,21 @@ impl Surface for Twitter {
                 }) as Keeping
             })
             .collect()
+    }
+
+    fn now_playing(&self) -> NowPlaying {
+        self.leading_view()
+            .and_then(|view| self.views.get(&view)?.gallery.clip())
+            .map(NowPlaying::from)
+            .unwrap_or_default()
+    }
+
+    fn steer(&mut self, order: Order) {
+        if let Some(leading) = self.leading_view()
+            && let Some(view) = self.views.get_mut(&leading)
+        {
+            view.gallery.steer(order);
+        }
     }
 
     fn forget(&mut self, account: &str) {

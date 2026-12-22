@@ -56,76 +56,78 @@ pub const AV1: &str = "av1";
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("How the desktop saves screenshots and screen recordings")
+        .summary("Screenshots and screen recording")
         .key(
             Key::string(PICTURE_FORMAT, PICTURE_FORMAT_DEFAULT)
-                .summary("What a screenshot is written as")
+                .summary("Screenshot file format")
                 .choices(PICTURE_FORMATS),
         )
         .key(
             Key::int(PICTURE_QUALITY, PICTURE_QUALITY_DEFAULT)
-                .summary("How good a screenshot looks in a lossy format")
+                .summary("Screenshot quality in lossy formats")
                 .range(QUALITY),
         )
         .key(
             Key::bool(PICTURE_SAVE, PICTURE_SAVE_DEFAULT)
-                .summary("Whether a screenshot is written to a file"),
+                .summary("Whether to save screenshots to a file"),
         )
         .key(
             Key::bool(PICTURE_COPY, PICTURE_COPY_DEFAULT)
-                .summary("Whether a screenshot is put on the clipboard"),
+                .summary("Whether to copy screenshots to the clipboard"),
         )
-        .key(Key::string(PICTURE_FOLDER, UNSET).summary(
-            "Where screenshots are written; empty for a Screenshots folder in this session's own pictures",
-        ))
+        .key(
+            Key::string(PICTURE_FOLDER, UNSET)
+                .summary("Screenshot folder; empty for Screenshots in the Pictures folder"),
+        )
         .key(
             Key::bool(PICTURE_CURSOR, PICTURE_CURSOR_DEFAULT)
-                .summary("Whether the pointer is in the picture"),
+                .summary("Whether screenshots include the pointer"),
         )
         .key(
             Key::string(VIDEO_CONTAINER, VIDEO_CONTAINER_DEFAULT)
-                .summary("What a recording is written as; WebM holds AV1 and nothing else")
+                .summary("Recording file format; WebM only supports AV1")
                 .choices(CONTAINERS),
         )
         .key(
             Key::string(VIDEO_CODEC, VIDEO_CODEC_DEFAULT)
-                .summary("What a recording is encoded with; H.264 is the one everything plays")
+                .summary("Recording video codec; H.264 is the most compatible")
                 .choices(CODECS),
         )
         .key(
             Key::string(VIDEO_ENCODER, VIDEO_ENCODER_DEFAULT)
-                .summary("The encoder; automatic uses the GPU's own where there is one")
+                .summary("Video encoder; automatic uses the GPU encoder when available")
                 .choices(ENCODERS),
         )
         .key(
             Key::int(VIDEO_QUALITY, VIDEO_QUALITY_DEFAULT)
-                .summary("How good a recording looks; the quality is constant, so a still screen costs almost nothing")
+                .summary("Recording quality, held constant; a still screen takes almost no space")
                 .range(QUALITY),
         )
         .key(
             Key::string(VIDEO_EFFORT, VIDEO_EFFORT_DEFAULT)
-                .summary("How much of the machine the encoder may spend making the file smaller")
+                .summary("Encoding effort; more effort makes smaller files")
                 .choices(EFFORTS),
         )
         .key(
             Key::int(VIDEO_FPS, VIDEO_FPS_DEFAULT)
-                .summary("Frames a second")
+                .summary("Frames per second")
                 .range(FPS),
         )
         .key(
             Key::string(VIDEO_AUDIO, VIDEO_AUDIO_DEFAULT)
-                .summary("Which sound a recording captures")
+                .summary("Audio source of recordings")
                 .choices(AUDIO),
         )
         .key(
             Key::string(VIDEO_AUDIO_DEVICE, UNSET)
-                .summary("The device to record sound from; empty for the default one"),
+                .summary("Audio input device; empty for the default"),
         )
         .key(
             Key::bool(VIDEO_CURSOR, VIDEO_CURSOR_DEFAULT)
-                .summary("Whether the pointer is in the recording"),
+                .summary("Whether recordings include the pointer"),
         )
-        .key(Key::string(VIDEO_FOLDER, UNSET).summary(
-            "Where recordings are written; empty for a Screencasts folder in this session's own videos",
-        ))
+        .key(
+            Key::string(VIDEO_FOLDER, UNSET)
+                .summary("Recording folder; empty for Screencasts in the Videos folder"),
+        )
 }

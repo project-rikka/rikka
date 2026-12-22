@@ -325,7 +325,7 @@ fn skin() -> NodeSpec {
     closure(
         "bsdf.skin",
         "Skin BSDF",
-        "Skin over the OpenPBR model: screen-space subsurface scattering with radii in metres, a dual specular lobe, cavity and optional fuzz; subsurface_color is usually the albedo.",
+        "Skin over the OpenPBR model: screen-space subsurface scattering with radii in meters, a dual specular lobe, cavity and optional fuzz; subsurface_color is usually the albedo.",
         inputs,
         ClosureCode {
             model: "RikkaOpenPbrModel",

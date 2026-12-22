@@ -3,7 +3,7 @@ locale = "ja"
 name = "日本語"
 
 [animator.sound]
-empty = "ここに音声ファイルをドロップするか、トラックを追加します"
+empty = "音声ファイルをドロップするか、トラックを追加してください"
 add_track = "トラックを追加"
 snapping = "スナップ"
 mute = "ミュート"
@@ -52,7 +52,7 @@ linear = "リニア"
 equal_power = "等パワー"
 logarithmic = "対数"
 exponential = "指数"
-s_curve = "S字カーブ"
+s_curve = "S 字カーブ"
 
 [animator.sound.model]
 inverse = "逆数"

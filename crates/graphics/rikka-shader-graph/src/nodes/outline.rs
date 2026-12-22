@@ -10,7 +10,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.outline_width",
             "Outline width",
-            "Hull width in metres for the outline_width output: world width × scale, pixels width pixels on screen, distance width × scale × a scale piecewise-linear over the eye distance (depth / scale, normalized to a 45° field of view when fov is on) through near, middle and far, or screen width × depth / focal (a share of half the screen height, MToon's screen coordinates and MMD edges); times the vertex colour channel and multiplier, then clamped to min_pixels…max_pixels on screen where those are above 0.",
+            "Hull width in meters for the outline_width output: world width × scale, pixels width pixels on screen, distance width × scale × a scale piecewise-linear over the eye distance (depth / scale, normalized to a 45° field of view when fov is on) through near, middle and far, or screen width × depth / focal (a share of half the screen height, MToon's screen coordinates and MMD edges); times the vertex color channel and multiplier, then clamped to min_pixels…max_pixels on screen where those are above 0.",
         )
         .value(
             &[
@@ -37,7 +37,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.outline_direction",
             "Outline direction",
-            "The direction the hull grows for the outline_direction output: the baked smoothed normal, the normal, the tangent (smoothed normals baked into tangents), a tangent-space normal in the vertex colour (rgb × 2 - 1) or custom; flatten sets its view-space z to flatten_z and renormalizes x and y, so the outline grows across the screen.",
+            "The direction the hull grows for the outline_direction output: the baked smoothed normal, the normal, the tangent (smoothed normals baked into tangents), a tangent-space normal in the vertex color (rgb × 2 - 1) or custom; flatten sets its view-space z to flatten_z and renormalizes x and y, so the outline grows across the screen.",
         )
         .value(
             &[
@@ -64,7 +64,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.outline_depth",
             "Outline depth push",
-            "How far the hull moves away from the camera for the outline_depth output, in metres: metres offset × scale, or relative depth × lerp(0.1 × offset, offset, saturate(1 - eye distance)) × scale (Genshin, eye distance as for outline width); times mask.",
+            "How far the hull moves away from the camera for the outline_depth output, in meters: meters offset × scale, or relative depth × lerp(0.1 × offset, offset, saturate(1 - eye distance)) × scale (Genshin, eye distance as for outline width); times mask.",
         )
         .value(
             &[
@@ -95,7 +95,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.flatten",
             "Perspective flatten",
-            "A displacement that scales each point's view-space x and y by lerp(1, z / pivot z, amount), so the figure projects as if all of it stood at the pivot depth (the head, the draw's centre or center); it moves the geometry itself, lighting included.",
+            "A displacement that scales each point's view-space x and y by lerp(1, z / pivot z, amount), so the figure projects as if all of it stood at the pivot depth (the head, the draw's center or center); it moves the geometry itself, lighting included.",
         )
         .value(
             &[

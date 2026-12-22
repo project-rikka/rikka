@@ -1,21 +1,20 @@
 use std::hash::{Hash, Hasher};
 
-use rikka_types::{Lens, Rect, RefractionExtent, RefractionProfile, RoundedRect};
+use rikka_types::{Lens, Rect, RoundedRect};
 
+use crate::fx::body::Body;
 use crate::fx::effect::{
-    BackdropPass, PassList, PostEffect, accumulate_reach, core_reach, core_spread_of,
-    first_write_rounding, spread_of,
+    BackdropPass, PassList, PostEffect, accumulate_reach, first_write_rounding, spread_of,
 };
-use crate::fx::field::{Insets, RefractionField};
-use crate::fx::joined::Joined;
-use crate::fx::refract;
+use crate::fx::executor::copy_pass;
+use crate::fx::refraction::{Refraction, Rim};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Recipe<'a> {
     pub effect: &'a dyn PostEffect,
     pub shape: RoundedRect,
     pub lens: Option<Lens>,
-    pub joined: Option<Joined>,
+    pub body: Body,
 }
 
 impl<'a> Recipe<'a> {
@@ -24,12 +23,16 @@ impl<'a> Recipe<'a> {
             effect,
             shape: RoundedRect::rect(region),
             lens: None,
-            joined: None,
+            body: Body::default(),
         }
     }
 
     pub(crate) fn plan(&self, viewport: Rect) -> Plan {
         self.optics().plan(viewport)
+    }
+
+    pub(crate) fn refraction(&self) -> Option<Refraction> {
+        Some(Refraction::new(self.lens?, self.shape, self.body))
     }
 
     pub(crate) fn optics(&self) -> Optics {
@@ -39,51 +42,25 @@ impl<'a> Recipe<'a> {
     pub(crate) fn optics_in(&self, mut passes: Vec<BackdropPass>) -> Optics {
         passes.clear();
         let mut list = PassList { passes };
-        let size = self.shape.rect.size;
-        self.effect.passes(size, &mut list);
-        let softened = spread_of(&list.passes);
-        let lens = self.lens.filter(|lens| lens.refracts());
-        let joined = self.joined.filter(|_| lens.is_some());
-        let (extent, profile) = match (lens, joined) {
-            (Some(lens), Some(joined)) => {
-                let (glass, pane) = (joined.host().rect, self.shape.rect);
-                (
-                    lens.extent_within(glass, pane),
-                    lens.profile_within(glass, pane),
-                )
-            }
-            (Some(lens), None) => (lens.extent_for_size(size), lens.profile_for_size(size)),
-            (None, _) => (RefractionExtent::NONE, RefractionProfile::NONE),
-        };
-        let mut passes = std::mem::take(&mut list.passes);
-        if let Some(lens) = lens {
-            refract::bend(lens, self.shape, joined, profile, &mut passes);
+        let pane = self.shape.rect;
+        self.effect.passes(pane.size, &mut list);
+        let refraction = self.refraction();
+        if refraction.is_some() && list.passes.is_empty() {
+            list.push(copy_pass());
         }
+        let mut passes = list.passes;
+        let softened = spread_of(&passes);
         accumulate_reach(&mut passes);
-        let rounding = lens.filter(|_| joined.is_none()).map(|_| Rounding {
-            shape: self.shape,
-            reach: core_reach(&passes),
-        });
-        let refraction = lens.and_then(|lens| {
-            let field = match joined {
-                Some(_) => RefractionField::isotropic(self.shape, lens, profile),
-                None => RefractionField::directional(self.shape, lens, profile),
-            };
-            Some(Refraction {
-                field: field?,
-                after: passes[0].stale_reach,
-            })
-        });
-        let reads = match joined {
-            Some(_) => softened + extent.sample_margin,
-            None => softened.max(extent.sample_margin),
-        };
+        let region = refraction.map_or_else(
+            || pane.inflate(softened),
+            |refraction| refraction.region(softened),
+        );
         Optics {
-            pane: self.shape.rect,
-            rounding,
-            reads,
-            near: softened + profile.bulge_displacement,
-            refraction,
+            pane,
+            region,
+            confined: refraction.is_some(),
+            softened,
+            rim: refraction.and_then(|refraction| refraction.rim()),
             passes,
         }
     }
@@ -91,52 +68,24 @@ impl<'a> Recipe<'a> {
 
 pub(crate) struct Optics {
     pub(crate) pane: Rect,
-    pub(crate) rounding: Option<Rounding>,
+    pub(crate) region: Rect,
+    pub(crate) softened: f32,
+    pub(crate) rim: Option<Rim>,
     pub(crate) passes: Vec<BackdropPass>,
-    pub(crate) reads: f32,
-    pub(crate) near: f32,
-    pub(crate) refraction: Option<Refraction>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Refraction {
-    pub(crate) after: f32,
-    pub(crate) field: RefractionField,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Rounding {
-    pub(crate) shape: RoundedRect,
-    reach: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct StaleCorners([Option<Rect>; 4]);
-
-impl StaleCorners {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.0.iter().all(Option::is_none)
-    }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &Rect> {
-        self.0.iter().flatten()
-    }
+    confined: bool,
 }
 
 impl Optics {
     pub(crate) fn plan(self, viewport: Rect) -> Plan {
-        let source_reach = core_spread_of(&self.passes) + first_write_rounding(&self.passes);
+        let region = self
+            .region
+            .round_out()
+            .intersection(&viewport)
+            .unwrap_or(self.pane);
         Plan {
-            region: self
-                .pane
-                .inflate(self.reads)
-                .round_out()
-                .intersection(&viewport)
-                .unwrap_or(self.pane),
-            signature: signature_of(&self.passes),
-            rounding: self.rounding,
-            source_reach,
-            refraction: self.refraction,
+            region,
+            signature: signature_of(&self.passes, self.confined.then_some(region)),
+            source_reach: self.softened + first_write_rounding(&self.passes),
             passes: self.passes,
         }
     }
@@ -146,86 +95,38 @@ pub(crate) struct Plan {
     pub(crate) passes: Vec<BackdropPass>,
     pub(crate) region: Rect,
     pub(crate) signature: u64,
-    pub(crate) rounding: Option<Rounding>,
     source_reach: f32,
-    refraction: Option<Refraction>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct StaleRegion {
-    pub(crate) rect: Rect,
-    displacement: Insets,
-}
-
-impl StaleRegion {
-    pub(crate) fn whole(rect: Rect) -> StaleRegion {
-        StaleRegion {
-            rect,
-            displacement: Insets::default(),
-        }
-    }
 }
 
 impl Plan {
-    pub(crate) fn reshaped(&self, cached_shape: Option<RoundedRect>) -> StaleCorners {
-        let mut reshaped = StaleCorners::default();
-        let Some((rounding, was)) = self.rounding.zip(cached_shape) else {
-            return reshaped;
-        };
-        let corners = rounding.shape.changed_corners(&was).into_iter().flatten();
-        let stale = corners.filter_map(|corner| {
-            corner
-                .inflate(rounding.reach)
-                .round_out()
-                .intersection(&self.region)
-        });
-        for (slot, rect) in reshaped.0.iter_mut().zip(stale) {
-            *slot = Some(rect);
-        }
-        reshaped
-    }
-
     pub(crate) fn scale(&self) -> Option<f32> {
         Some(self.passes.last()?.scale)
     }
 
-    pub(crate) fn stale_region(&self, rect: Rect) -> StaleRegion {
-        StaleRegion {
-            rect,
-            displacement: self.refraction.map_or_else(Insets::default, |refraction| {
-                refraction
-                    .field
-                    .outward_reach(rect.inflate(refraction.after))
-            }),
-        }
-    }
-
-    pub(crate) fn lift_of(&self, stale: &StaleRegion) -> Rect {
+    pub(crate) fn source_of(&self, stale: Rect) -> Option<Rect> {
         stale
-            .displacement
-            .expand(stale.rect.inflate(self.source_reach))
-    }
-
-    pub(crate) fn stale_zone(&self, rect: Rect) -> Option<Rect> {
-        self.lift_of(&self.stale_region(rect))
+            .inflate(self.source_reach)
             .round_out()
             .intersection(&self.region)
     }
 
-    pub(crate) fn writes(&self, stale: &StaleRegion, index: usize) -> Rect {
-        stale.rect.inflate(self.passes[index].core_stale_reach)
+    pub(crate) fn writes(&self, stale: Rect, index: usize) -> Rect {
+        stale.inflate(self.passes[index].stale_reach)
     }
 }
 
-fn signature_of(passes: &[BackdropPass]) -> u64 {
+fn signature_of(passes: &[BackdropPass], confined_to: Option<Rect>) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     for pass in passes {
         pass.shader.hash().hash(&mut hasher);
         pass.scale.to_bits().hash(&mut hasher);
         pass.extent.hash(&mut hasher);
-        for value in pass.signed_params() {
+        for value in pass.params {
             value.to_bits().hash(&mut hasher);
         }
     }
+    confined_to
+        .map(|region| [region.x(), region.y(), region.width(), region.height()].map(f32::to_bits))
+        .hash(&mut hasher);
     hasher.finish()
 }

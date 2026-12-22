@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use rikka_types::{Point, Rect};
 use rustc_hash::FxHashMap;
 
@@ -20,6 +22,29 @@ use rikka_gpu::texture::TextureId;
 pub(crate) const UNPLACED: u32 = u32::MAX;
 
 const MEMBERS_IN_DETAIL: u32 = 64;
+
+pub(crate) fn glass_run(scene: &Scene, segments: &[Segment], at: usize) -> Range<usize> {
+    let body_at = |index: usize| {
+        let Segment::Backdrop { node, .. } = *segments.get(index)? else {
+            return None;
+        };
+        let node = scene.get(node)?;
+        Some(node.recipe(scene.offset_of(node.group))?.body)
+    };
+    let continues = |index: usize| {
+        body_at(index)
+            .zip(body_at(index + 1))
+            .is_some_and(|(body, next)| body.shares_glass(&next))
+    };
+    let mut run = at..at + 1;
+    while run.start > 0 && continues(run.start - 1) {
+        run.start -= 1;
+    }
+    while continues(run.end - 1) {
+        run.end += 1;
+    }
+    run
+}
 
 pub(crate) enum Reclaimed {
     Glyphs(Vec<AtlasKey>),
@@ -348,7 +373,7 @@ impl RetainedBatch {
             .map(|at| *at as usize)
     }
 
-    pub(crate) fn painted_above(
+    pub(crate) fn painted_from(
         &self,
         scene: &Scene,
         backdrop: NodeId,
@@ -359,7 +384,7 @@ impl RetainedBatch {
         ) else {
             return false;
         };
-        for segment in &self.segments[at + 1..] {
+        for segment in &self.segments[glass_run(scene, &self.segments, at).start..] {
             match *segment {
                 Segment::Draw { first, count } => {
                     for chunk in &self.chunks[first as usize..(first + count) as usize] {

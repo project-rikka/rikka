@@ -1,13 +1,12 @@
 use std::ffi::CStr;
 use std::path::Path;
-use std::ptr;
 
 use rikka_ffmpeg::avcodec;
 use rikka_ffmpeg::avformat::{self, AVStream};
 use rikka_ffmpeg::avutil::{self, AVMediaType};
 use rikka_ffmpeg::{InputContext, Packet};
 
-use crate::error::{Result, check};
+use crate::error::Result;
 
 pub(crate) struct Source {
     ctx: InputContext,
@@ -20,8 +19,6 @@ pub(crate) struct Source {
 impl Source {
     pub(crate) fn open(path: &Path) -> Result<Source> {
         let ctx = InputContext::open(path)?;
-        let found = unsafe { avformat::avformat_find_stream_info(ctx.as_ptr(), ptr::null_mut()) };
-        check("avformat_find_stream_info", found)?;
         let (start, duration) = unsafe { ((*ctx.as_ptr()).start_time, (*ctx.as_ptr()).duration) };
         let mut source = Source {
             ctx,
@@ -34,21 +31,21 @@ impl Source {
             duration_us: (duration != avutil::AV_NOPTS_VALUE && duration > 0).then_some(duration),
         };
         source.video = source
-            .best(avutil::AVMEDIA_TYPE_VIDEO, -1)
+            .ctx
+            .best_stream(avutil::AVMEDIA_TYPE_VIDEO, None)
             .filter(|index| !source.stream(*index).is_picture());
-        source.audio = source.best(
-            avutil::AVMEDIA_TYPE_AUDIO,
-            source.video.map_or(-1, |index| index as i32),
-        );
+        source.audio = source
+            .ctx
+            .best_stream(avutil::AVMEDIA_TYPE_AUDIO, source.video);
         Ok(source)
     }
 
     pub(crate) fn streams(&self) -> usize {
-        unsafe { (*self.ctx.as_ptr()).nb_streams as usize }
+        self.ctx.streams().len()
     }
 
     pub(crate) fn stream(&self, index: usize) -> &AVStream {
-        unsafe { &**(*self.ctx.as_ptr()).streams.add(index) }
+        self.ctx.stream(index)
     }
 
     pub(crate) fn metadata(&self) -> *const avutil::AVDictionary {
@@ -57,13 +54,6 @@ impl Source {
 
     pub(crate) fn read(&mut self, packet: &mut Packet) -> Result<bool> {
         Ok(self.ctx.read_packet(packet)?)
-    }
-
-    fn best(&self, kind: AVMediaType, related: i32) -> Option<usize> {
-        let found = unsafe {
-            avformat::av_find_best_stream(self.ctx.as_ptr(), kind, -1, related, ptr::null_mut(), 0)
-        };
-        usize::try_from(found).ok()
     }
 }
 

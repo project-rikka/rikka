@@ -6,7 +6,7 @@ use crate::limits::Limits;
 
 const LOSS_WINDOW: Duration = Duration::from_secs(1);
 const LEAST_COUNTED: usize = 10;
-const LOW_LOSS: f64 = 0.02;
+pub(crate) const LOW_LOSS: f64 = 0.02;
 const HIGH_LOSS: f64 = 0.10;
 const LOSS_BACKOFF: f64 = 0.5;
 const DECREASE_PAUSE: Duration = Duration::from_millis(300);

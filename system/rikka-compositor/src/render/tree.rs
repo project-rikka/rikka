@@ -276,6 +276,7 @@ impl SurfaceTree {
     ) {
         let mut next_drawn = std::mem::take(&mut self.spare);
         next_drawn.clear();
+        self.drawn.reverse();
         let clipped = placement.clip.is_some();
         if let Some(clip) = placement.clip {
             interior_into(clip, &mut self.scratch.interior);
@@ -304,8 +305,8 @@ impl SurfaceTree {
             let mut previous = self
                 .drawn
                 .iter()
-                .position(|drawn| drawn.surface == placed.surface)
-                .map(|index| self.drawn.swap_remove(index));
+                .rposition(|drawn| drawn.surface == placed.surface)
+                .map(|index| self.drawn.remove(index));
             let mut opaque = previous
                 .as_mut()
                 .map(|previous| std::mem::take(&mut previous.opaque))

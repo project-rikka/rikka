@@ -62,7 +62,6 @@ pub use message_ids::MessageIds;
 pub use mime::{
     ContentDisposition, ContentType, HeaderField, Headers, MULTIPART_MIXED, MimeContent, MimeFile,
     MimeMessage, MimePart, MimeType, Multipart, Parameters, PartBody, TEXT_HTML, TEXT_PLAIN,
-    html_to_text,
 };
 pub use opened_message::OpenedMessage;
 pub use outcome::BatchOutcome;

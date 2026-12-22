@@ -59,12 +59,11 @@ impl Threads {
             .filter(|summary| !self.is_listed(summary.id()))
             .collect();
         self.listed.splice(..0, known);
-        self.listed
-            .sort_by_key(|summary| std::cmp::Reverse(summary.updated()));
+        self.listed.sort_by(Summary::listing_order);
     }
 
     pub(crate) fn begin(&mut self, thread: Thread) {
-        self.listed.insert(0, thread.summary());
+        self.list(thread.summary());
         self.loaded.insert(thread.id().to_owned(), thread);
     }
 
@@ -108,9 +107,7 @@ impl Threads {
         }
         let to = self
             .listed
-            .iter()
-            .position(|listed| listed.updated() <= summary.updated())
-            .unwrap_or(self.listed.len());
+            .partition_point(|listed| listed.listing_order(&summary).is_lt());
         self.listed.insert(to, summary);
     }
 

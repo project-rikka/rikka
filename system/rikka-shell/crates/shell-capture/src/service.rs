@@ -537,10 +537,7 @@ impl Service<Host> for CaptureService {
             )
             .method(MethodInfo::new(CANCEL).summary("Cancels the capture picker"))
             .method(MethodInfo::new(STOP).summary("Stops the running recording"))
-            .method(
-                MethodInfo::new(CLOSED)
-                    .summary("The picker is gone; runs the captures that waited for it"),
-            )
+            .method(MethodInfo::new(CLOSED).summary("The picker closed; runs pending captures"))
             .method(MethodInfo::new(SETTLE).summary("The recording ended on its own"))
             .method(
                 MethodInfo::new(SCANNED).summary("Delivers codes decoded from the frozen screen"),

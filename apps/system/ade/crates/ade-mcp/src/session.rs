@@ -12,7 +12,7 @@ use rikka_mcp::protocol::{
     NotificationFilter, ReadResourceParams, ReadResourceResult, method,
 };
 use rikka_mcp::{Body, Client, Contents, Failure, Greeting, Part};
-use rikka_net::{HeaderMap, HeaderName, HeaderValue, header};
+use rikka_net::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Map;
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{ChildStderr, Command};
@@ -377,7 +377,7 @@ fn headers(http: &Http) -> HeaderMap {
             tracing::warn!("skipping invalid header \"{name}\"");
             continue;
         };
-        value.set_sensitive(name == header::AUTHORIZATION);
+        value.set_sensitive(true);
         headers.insert(name, value);
     }
     headers

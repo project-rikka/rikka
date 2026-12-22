@@ -310,7 +310,7 @@ pub(super) fn restored_color(color: [f32; 4]) -> Result<Color, String> {
         .all(|channel| channel.is_finite() && (0.0..=1.0).contains(channel))
     {
         true => Ok(Color::rgba(color[0], color[1], color[2], color[3])),
-        false => Err(format!("{color:?} is not a colour")),
+        false => Err(format!("{color:?} is not a color")),
     }
 }
 

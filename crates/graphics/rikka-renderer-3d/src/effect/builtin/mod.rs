@@ -116,7 +116,7 @@ builtins! {
         family: Lens,
         referred: Scene,
         build: vignette,
-        doc: "Darkens or tints the frame towards its edges around a movable centre, with size, softness and roundness.",
+        doc: "Darkens or tints the frame towards its edges around a movable center, with size, softness and roundness.",
     },
     FilmGrain {
         name: "film_grain",
@@ -132,7 +132,7 @@ builtins! {
         family: Lens,
         referred: Scene,
         build: chromatic_aberration,
-        doc: "Spreads the colours apart towards the frame edges like a lens's lateral chromatic aberration.",
+        doc: "Spreads the colors apart towards the frame edges like a lens's lateral chromatic aberration.",
     },
     LensDirt {
         name: "lens_dirt",
@@ -160,7 +160,7 @@ builtins! {
     },
     ColorLookup {
         name: "color_lookup",
-        title: "Colour lookup",
+        title: "Color lookup",
         family: Color,
         referred: Display,
         build: color_lookup,
@@ -172,7 +172,7 @@ builtins! {
         family: Color,
         referred: Scene,
         build: channel_mixer,
-        doc: "Rebuilds each colour channel as a weighted sum of red, green and blue, or mixes to monochrome.",
+        doc: "Rebuilds each color channel as a weighted sum of red, green and blue, or mixes to monochrome.",
     },
     Hsl {
         name: "hsl",
@@ -188,7 +188,7 @@ builtins! {
         family: Color,
         referred: Display,
         build: split_toning,
-        doc: "Tints the shadows and the highlights with two colours around a balance point.",
+        doc: "Tints the shadows and the highlights with two colors around a balance point.",
     },
     Posterize {
         name: "posterize",
@@ -200,11 +200,11 @@ builtins! {
     },
     ColorKey {
         name: "color_key",
-        title: "Colour key",
+        title: "Color key",
         family: Color,
         referred: Display,
         build: color_key,
-        doc: "Keeps, replaces or removes one colour with tolerance, softness and spill suppression.",
+        doc: "Keeps, replaces or removes one color with tolerance, softness and spill suppression.",
     },
     Panini {
         name: "panini",
@@ -212,7 +212,7 @@ builtins! {
         family: Distort,
         referred: Scene,
         build: panini,
-        doc: "Reprojects a wide field of view so verticals stay straight and the centre keeps its proportions.",
+        doc: "Reprojects a wide field of view so verticals stay straight and the center keeps its proportions.",
     },
     LensDistortion {
         name: "lens_distortion",
@@ -236,7 +236,7 @@ builtins! {
         family: Blur,
         referred: Scene,
         build: radial_blur,
-        doc: "Blurs along zoom rays or spin circles around a centre, keeping an inner area sharp.",
+        doc: "Blurs along zoom rays or spin circles around a center, keeping an inner area sharp.",
     },
     HeatDistortion {
         name: "heat_distortion",
@@ -292,7 +292,7 @@ builtins! {
         family: Stylize,
         referred: Display,
         build: speed_lines,
-        doc: "Draws animated manga speed lines converging on a centre.",
+        doc: "Draws animated manga speed lines converging on a center.",
     },
     Pixelate {
         name: "pixelate",
@@ -372,7 +372,7 @@ builtins! {
         family: Blur,
         referred: Scene,
         build: directional_blur,
-        doc: "Smears the image along one direction by a length, centred or trailing.",
+        doc: "Smears the image along one direction by a length, centered or trailing.",
     },
     BokehBlur {
         name: "bokeh_blur",
@@ -412,7 +412,7 @@ builtins! {
         family: Detail,
         referred: Display,
         build: bilateral,
-        doc: "Smooths while keeping edges of colour, depth and normals, for skin smoothing and denoising.",
+        doc: "Smooths while keeping edges of color, depth and normals, for skin smoothing and denoising.",
     },
     EdgeDetect {
         name: "edge_detect",
@@ -420,7 +420,7 @@ builtins! {
         family: Detail,
         referred: Display,
         build: edge_detect,
-        doc: "Outputs edge strength from colour, luminance, depth or normals with Sobel, Prewitt, Kirsch or Laplacian kernels.",
+        doc: "Outputs edge strength from color, luminance, depth or normals with Sobel, Prewitt, Kirsch or Laplacian kernels.",
     },
     Streaks {
         name: "streaks",
@@ -428,7 +428,7 @@ builtins! {
         family: Glare,
         referred: Scene,
         build: streaks,
-        doc: "Draws star streaks from bright light in any number of directions, with fade and colour shift.",
+        doc: "Draws star streaks from bright light in any number of directions, with fade and color shift.",
     },
     FogGlow {
         name: "fog_glow",
@@ -468,7 +468,7 @@ builtins! {
         family: Color,
         referred: Scene,
         build: cdl,
-        doc: "Applies an ASC colour decision list: slope, offset, power and saturation, linear or in ACEScct.",
+        doc: "Applies an ASC color decision list: slope, offset, power and saturation, linear or in ACEScct.",
     },
     WhiteBalance {
         name: "white_balance",
@@ -476,7 +476,7 @@ builtins! {
         family: Color,
         referred: Scene,
         build: white_balance,
-        doc: "Neutralizes light of a colour temperature and tint with a Bradford chromatic adaptation to D65.",
+        doc: "Neutralizes light of a color temperature and tint with a Bradford chromatic adaptation to D65.",
     },
     Trails {
         name: "trails",

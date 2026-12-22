@@ -31,33 +31,33 @@ pub const ALLOW_TEARING_DEFAULT: bool = true;
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("How the session arranges and presents its windows")
+        .summary("Window management")
         .key(
             Key::string(LAYOUT, LAYOUT_DEFAULT)
-                .summary("Whether windows overlap freely or share the display")
+                .summary("Window layout: floating or tiling")
                 .choices(LAYOUTS),
         )
         .key(
             Key::int(GAP_INNER, GAP_DEFAULT)
-                .summary("Pixels left between two tiled windows")
+                .summary("Gap between tiled windows, in pixels")
                 .range(0..=GAP_MAX),
         )
         .key(
             Key::int(GAP_OUTER, GAP_DEFAULT)
-                .summary("Pixels left between a tiled window and the edge of the display")
+                .summary("Gap between tiled windows and the display edge, in pixels")
                 .range(0..=GAP_MAX),
         )
         .key(
             Key::bool(RESIZE_ON_BORDER, RESIZE_ON_BORDER_DEFAULT)
                 .summary("Whether dragging the edge of a tiled window resizes it"),
         )
-        .key(Key::bool(SCROLLING, SCROLLING_DEFAULT).summary(
-            "Whether tiled windows stand in columns on a strip that scrolls sideways \
-                 instead of sharing out the display",
-        ))
+        .key(
+            Key::bool(SCROLLING, SCROLLING_DEFAULT)
+                .summary("Whether tiled windows are arranged in horizontally scrolling columns"),
+        )
         .key(
             Key::bool(FOCUS_OUTLINE, FOCUS_OUTLINE_DEFAULT)
-                .summary("Whether the focused tiled window is framed in the accent colour"),
+                .summary("Whether to outline the focused tiled window in the accent color"),
         )
         .key(Key::bool(SNAP, SNAP_DEFAULT).summary(
             "Whether dragging a floating window to an edge or a snap zone arranges it there",
@@ -67,15 +67,14 @@ pub fn schema() -> Schema {
         ))
         .key(
             Key::bool(SNAP_ASSIST, SNAP_DEFAULT).summary(
-                "Whether snapping a window offers the other windows for the zones left over",
+                "Whether snapping a window suggests other windows for the remaining space",
             ),
         )
         .key(
             Key::bool(SNAP_TOGETHER, SNAP_DEFAULT)
-                .summary("Whether resizing a snapped window resizes the ones beside it"),
+                .summary("Whether resizing a snapped window also resizes adjacent ones"),
         )
         .key(Key::bool(ALLOW_TEARING, ALLOW_TEARING_DEFAULT).summary(
-            "Whether a fullscreen window that asks for it shows each frame at once, \
-                 tearing, instead of waiting for the display's refresh",
+            "Whether fullscreen windows can tear instead of waiting for the display's refresh",
         ))
 }

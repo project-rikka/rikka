@@ -131,15 +131,15 @@ impl Preferences {
         .key(Key::choice::<CacheSize>(CACHE).summary("Played music cache size"))
         .key(
             Key::list(ORDER, std::iter::empty::<Value>())
-                .summary("Services tried first for songs another service cannot play"),
+                .summary("Preferred services for songs another service cannot play"),
         )
         .key(Key::string(OUTPUT, SHARED).summary(
-            "Where music plays: shared, sink:<PipeWire sink> or an exclusive hw:CARD=<card>,DEV=<n>",
+            "Output device: shared, sink:<PipeWire sink> or an exclusive hw:CARD=<card>,DEV=<n>",
         ))
         .key(
             Key::string(REPLAY_GAIN, gain_slug(ReplayGainMode::Off))
                 .choices(GAIN_MODES.map(gain_slug))
-                .summary("ReplayGain loudness levelling"),
+                .summary("ReplayGain volume leveling"),
         )
         .key(
             Key::float(PREAMP, 0.0)
@@ -148,7 +148,7 @@ impl Preferences {
         )
         .key(
             Key::bool(PREVENT_CLIPPING, true)
-                .summary("Lower ReplayGain so the peak never clips"),
+                .summary("Reduce ReplayGain to prevent clipping"),
         )
     }
 }

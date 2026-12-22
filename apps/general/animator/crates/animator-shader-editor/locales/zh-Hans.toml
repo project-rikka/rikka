@@ -12,7 +12,7 @@ make_unique = "设为独立材质"
 reset_slots = "恢复为导入"
 assigned_material = "{name}（{count}）"
 slot_values = "{slot} 的值"
-no_materials = "还没有材质图"
+no_materials = "没有材质图"
 back_to_effects = "全部效果"
 details = "高级设置"
 new_material = "新建材质"
@@ -21,7 +21,7 @@ duplicate_material = "复制"
 remove_material = "删除"
 materials = "材质图"
 used_by = "{count} 个槽位"
-no_stack = "还没有外观"
+no_stack = "没有外观"
 start_stack = "从明暗开始"
 stack_users = "{count} 个槽位在使用"
 use_for_figure = "用于整个 {figure}"
@@ -29,7 +29,7 @@ add_effect = "添加效果"
 add_layer = "添加图层"
 add_point_light = "点光源"
 add_spot_light = "聚光灯"
-find_effect = "查找效果"
+find_effect = "搜索效果"
 all_families = "全部"
 rename = "重命名"
 remove = "删除"
@@ -39,7 +39,7 @@ failed = "{count} 个问题"
 dismiss = "关闭"
 search = "搜索节点"
 duplicate = "复制"
-copy = "拷贝"
+copy = "复制"
 cut = "剪切"
 paste = "粘贴"
 delete = "删除"
@@ -57,7 +57,7 @@ called_group = "组"
 add_group = "添加组"
 rename_group = "重命名组"
 remove_group = "删除组"
-no_groups = "还没有组"
+no_groups = "没有组"
 add_input = "添加输入"
 add_output = "添加输出"
 remove_port = "删除端口"
@@ -77,7 +77,7 @@ clear_file = "清除"
 no_file = "无文件"
 value = "值"
 colour = "颜色"
-mask = "掩码"
+mask = "遮罩"
 texture_kind = "纹理类型"
 noise = "噪波"
 noise_value = "值"
@@ -96,7 +96,7 @@ interpolation_constant = "常量"
 parameters = "参数"
 add_parameter = "添加参数"
 remove_parameter = "删除参数"
-no_parameters = "还没有参数"
+no_parameters = "没有参数"
 kind = "类型"
 default = "默认值"
 range = "范围"
@@ -206,7 +206,7 @@ other = "其他"
 
 [animator.shader.section]
 scene = "光与色彩"
-display = "画面收尾"
+display = "最终输出"
 layers = "图层"
 
 [animator.shader.card]
@@ -234,7 +234,7 @@ transparent = { title = "透明", doc = "透出后方的景物。" }
 mix_shader = { title = "混合着色器" }
 add_shader = { title = "相加着色器" }
 shader_to_rgb = { title = "着色器转颜色", doc = "把受光结果作为颜色。" }
-sample = { title = "采样图像", doc = "在任意 uv 读取图像。" }
+sample = { title = "采样图像", doc = "在指定 UV 读取图像。" }
 output = { title = "输出" }
 
 [animator.node.constant]
@@ -243,7 +243,7 @@ vector = { title = "向量 {width}" }
 
 [animator.node.blend]
 title = "混合：{mode}"
-doc = "按图层模式合成两种颜色。"
+doc = "用混合模式合成两种颜色。"
 
 [animator.node.blend.mode]
 normal = "正常"
@@ -269,19 +269,19 @@ value = "明度"
 [animator.node.input]
 position_world = { title = "位置（世界）" }
 position_object = { title = "位置（物体）", doc = "网格自身空间中的位置。" }
-position_view = { title = "位置（视图）", doc = "相对相机的位置。" }
+position_view = { title = "位置（视图）", doc = "相对摄像机的位置。" }
 normal_world = { title = "法线（世界）" }
 normal_view = { title = "法线（视图）" }
 tangent_world = { title = "切线（世界）" }
 tangent_view = { title = "切线（视图）" }
-view_direction_world = { title = "视线方向（世界）", doc = "指向相机的方向。" }
-view_direction_view = { title = "视线方向（视图）", doc = "指向相机的方向。" }
-view_direction_tangent = { title = "视线方向（切线空间）", doc = "指向相机的方向。" }
+view_direction_world = { title = "视线方向（世界）", doc = "指向摄像机的方向。" }
+view_direction_view = { title = "视线方向（视图）", doc = "指向摄像机的方向。" }
+view_direction_tangent = { title = "视线方向（切线空间）", doc = "指向摄像机的方向。" }
 uv = { title = "UV", doc = "纹理坐标。" }
 vertex_color = { title = "顶点颜色" }
 time = { title = "时间", doc = "以秒为单位的时间。" }
 screen_position = { title = "屏幕位置" }
-view_depth = { title = "视线深度", doc = "离相机的距离。" }
+view_depth = { title = "视线深度", doc = "离摄像机的距离。" }
 vertex_index = { title = "顶点编号" }
 front_facing = { title = "正面", doc = "正面为 1，背面为 0。" }
 smoothed_normal = { title = "平滑法线", doc = "用于干净描边的法线。" }
@@ -363,7 +363,7 @@ rotate = { title = "旋转", doc = "绕中心旋转 uv。" }
 polar = { title = "极坐标", doc = "把 uv 变为半径和角度。" }
 parallax = { title = "视差", doc = "偏移 uv 模拟深度。" }
 value_noise = { title = "值噪波", doc = "平滑的随机值。" }
-gradient_noise = { title = "梯度噪波", doc = "Perlin 风格的平滑噪波。" }
+gradient_noise = { title = "梯度噪波", doc = "平滑的 Perlin 噪波。" }
 voronoi = { title = "Voronoi", doc = "细胞图案。" }
 fresnel = { title = "菲涅尔", doc = "视角越斜越亮。" }
 normal_map = { title = "法线贴图" }
@@ -394,7 +394,7 @@ blackbody = { title = "黑体", doc = "温度对应的颜色。" }
 wavelength = { title = "波长", doc = "光波长对应的颜色。" }
 
 [animator.node.bsdf]
-principled = { title = "原理化 BSDF", doc = "万能的写实表面。" }
+principled = { title = "原理化 BSDF", doc = "通用的写实表面。" }
 standard = { title = "标准 BSDF", doc = "简单的写实表面。" }
 hair = { title = "头发 BSDF", doc = "有光泽的发丝。" }
 eye = { title = "眼睛 BSDF", doc = "带角膜的眼球。" }
@@ -411,7 +411,7 @@ saturated_shade = { title = "保持饱和度的阴影", doc = "保持阴影鲜�
 tone_curve = { title = "色调曲线", doc = "胶片风格的色调曲线。" }
 
 [animator.node.light]
-sample = { title = "光源采样", doc = "正在叠加的光。" }
+sample = { title = "光源采样", doc = "正在计算的光。" }
 shadow = { title = "光源阴影" }
 indirect = { title = "间接光", doc = "来自周围的光。" }
 environment = { title = "环境色调", doc = "游戏风格的环境光。" }
@@ -486,7 +486,7 @@ uv_transform = { title = "UV 变换", doc = "移动、旋转和缩放 uv。" }
 view_transform = { title = "视图变换", doc = "在世界与视图空间之间转换。" }
 
 [animator.node.screen]
-display = { title = "屏幕", doc = "显示相机、视频、图片或镜像。" }
+display = { title = "屏幕", doc = "显示摄像机、视频、图片或镜像。" }
 
 [animator.node.texture]
 bound = { title = "纹理已设置", doc = "设置了纹理时为 1。" }

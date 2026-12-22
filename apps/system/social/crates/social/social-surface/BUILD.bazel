@@ -9,6 +9,7 @@ rikka_library(
     deps = [
         "//apps/system/social/crates/social/social-download",
         "//apps/system/social/crates/social/social-kit",
+        "//apps/system/social/crates/social/social-playback",
         "//apps/system/social/crates/social/social-translate",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-dirs",

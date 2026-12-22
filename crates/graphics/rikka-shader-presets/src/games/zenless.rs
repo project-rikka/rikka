@@ -38,7 +38,7 @@ pub(super) fn presets() -> Vec<Preset> {
         Preset {
             key: "zenless_body",
             title: "Zenless Zone Zero body",
-            summary: "Analytic three-band shadow (lit, shallow, deep) with a coloured terminator fringe and saturation-preserving shade colours, up to five matcaps chosen by material ID, a near-step toon GGX highlight, an upward depth rim and coloured lit outlines.",
+            summary: "Analytic three-band shadow (lit, shallow, deep) with a colored terminator fringe and saturation-preserving shade colors, up to five matcaps chosen by material ID, a near-step toon GGX highlight, an upward depth rim and colored lit outlines.",
             family: Family::Game,
             build: body,
         },
@@ -52,7 +52,7 @@ pub(super) fn presets() -> Vec<Preset> {
         Preset {
             key: "zenless_face",
             title: "Zenless Zone Zero face",
-            summary: "SDF face shadow re-banded by the three-band shade, cheek and nose highlight, nose line near the frontal view, chin occlusion and coloured lit outline.",
+            summary: "SDF face shadow re-banded by the three-band shade, cheek and nose highlight, nose line near the frontal view, chin occlusion and colored lit outline.",
             family: Family::Game,
             build: face,
         },
@@ -199,7 +199,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         BANDS,
-        "ZZZ's three-band shade multiplier from a shadow value: 1 above +1/3, shallow between ±1/3, deep below, each edge feathered over smoothness; fringe × the lit edge's weight (feathered over fringe_width) adds the coloured terminator; the sum is pushed to its hue keeping brightness (0.4372 c + 0.5628 saturate(c / mean c)) by saturation.",
+        "ZZZ's three-band shade multiplier from a shadow value: 1 above +1/3, shallow between ±1/3, deep below, each edge feathered over smoothness; fringe × the lit edge's weight (feathered over fringe_width) adds the colored terminator; the sum is pushed to its hue keeping brightness (0.4372 c + 0.5628 saturate(c / mean c)) by saturation.",
         &[
             ("value", ValueType::Float, scalar(0.0)),
             ("smoothness", ValueType::Float, scalar(0.05)),
@@ -339,7 +339,7 @@ fn groups(b: &mut Builder<'_>) {
     group(
         b,
         DEPTH_RIM,
-        "ZZZ's rim: where the scene depth width pixels out along the normal's screen direction lies behind (0…0.4 head-scaled metres), on the lit side (N·L 0…0.5), favouring upward-facing normals; times color × strength × 1.5.",
+        "ZZZ's rim: where the scene depth width pixels out along the normal's screen direction lies behind (0…0.4 head-scaled meters), on the lit side (N·L 0…0.5), favouring upward-facing normals; times color × strength × 1.5.",
         &[
             ("normal", ValueType::Float3, None),
             ("color", ValueType::Float3, white),
@@ -533,13 +533,13 @@ fn shading(b: &mut Builder<'_>, smoothness: f32) -> Shading {
             "deep_color",
             [0.58, 0.5, 0.66],
             SHADE,
-            "Deep shadow colour",
+            "Deep shadow color",
         )),
         fringe: b.parameter(color(
             "fringe_color",
             [0.22, 0.05, 0.04],
             SHADE,
-            "Terminator fringe colour",
+            "Terminator fringe color",
         )),
         fringe_width: b.parameter(float(
             "fringe_width",
@@ -729,7 +729,7 @@ fn build(library: &Library, part: Part) -> Result<Graph, Error> {
 
     let light = b.frame("Lights", |b| {
         let incoming = incoming(b);
-        let rim_color = b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim colour"));
+        let rim_color = b.parameter(color("rim_color", [1.0, 1.0, 1.0], RIM, "Rim color"));
         let rim_strength = b.parameter(float("rim_strength", 0.5, (0.0, 4.0), RIM, "Rim strength"));
         let rim_width = b.parameter(float("rim_width", 4.0, (0.0, 16.0), RIM, "Rim width (px)"));
         let rim = call(
@@ -777,7 +777,7 @@ fn build(library: &Library, part: Part) -> Result<Graph, Error> {
                     &format!("outline_color_{index}"),
                     DEFAULTS.outline,
                     OUTLINE,
-                    &format!("Outline colour, material {index}"),
+                    &format!("Outline color, material {index}"),
                 ))
             })
             .collect();
@@ -847,7 +847,7 @@ fn specular(b: &mut Builder<'_>, albedo: &Wire, surface: &Surface) -> Wire {
         "specular_color",
         [1.0, 1.0, 1.0],
         SPECULAR,
-        "Specular colour",
+        "Specular color",
     ));
     let strength = b.parameter(float(
         "specular_strength",
@@ -886,7 +886,7 @@ fn hair_band(b: &mut Builder<'_>, albedo: &Wire, mask: &Wire) -> Wire {
         "hair_band_color",
         [1.0, 1.0, 1.0],
         HAIR_GROUP,
-        "Highlight colour",
+        "Highlight color",
     ));
     let strength = b.parameter(float(
         "hair_band_strength",

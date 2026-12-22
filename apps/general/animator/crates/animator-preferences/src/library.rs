@@ -71,7 +71,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
         )
         .key(
             Key::choice::<Shelf>(SHELF)
-                .summary("The library shelf shown last")
+                .summary("Last open library shelf")
                 .role(Role::State),
         )
         .key(Key::choice::<ThumbnailSize>(THUMBNAIL_SIZE).summary("Size of library thumbnails"))

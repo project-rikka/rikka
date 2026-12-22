@@ -178,6 +178,8 @@ fn suggested_file_names_cannot_leave_their_folder() {
         ("..", None),
         ("dir/", None),
         ("a/..", None),
+        ("invoice\u{202e}fdp.exe", Some("invoicefdp.exe")),
+        ("\u{2066}\u{200f}", None),
     ];
     for (suggested, expected) in cases {
         assert_eq!(
@@ -185,6 +187,24 @@ fn suggested_file_names_cannot_leave_their_folder() {
             expected,
             "{suggested:?}"
         );
+    }
+}
+
+#[test]
+fn long_suggested_names_keep_their_extension() {
+    let cases = [
+        (
+            format!("{}.png", "あ".repeat(100)),
+            format!("{}.png", "あ".repeat(65)),
+        ),
+        ("a".repeat(300), "a".repeat(200)),
+        (
+            format!("a.{}", "b".repeat(300)),
+            format!("a.{}", "b".repeat(198)),
+        ),
+    ];
+    for (suggested, expected) in cases {
+        assert_eq!(safe_file_name(&suggested), Some(expected));
     }
 }
 

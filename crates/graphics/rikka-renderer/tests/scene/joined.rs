@@ -32,7 +32,7 @@ fn glass(shape: RoundedRect, joined: Option<Joined>) -> Node {
         .backdrop(Blur::with_radius(4.0))
         .lens(Lens::new());
     match joined {
-        Some(joined) => node.joined(joined),
+        Some(joined) => node.body(joined),
         None => node,
     }
 }

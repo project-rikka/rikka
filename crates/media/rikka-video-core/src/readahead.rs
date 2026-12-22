@@ -12,6 +12,7 @@ use crate::error::{Error, Result};
 use crate::reaper::{self, Reaped};
 
 const READER: &str = "rikka-video-read";
+const PACKET_OVERHEAD: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reach {
@@ -278,7 +279,7 @@ impl Shared {
             at_us: self.to_us(packet.dts().or_else(|| packet.pts())),
             pts_us: self.to_us(packet.pts().or_else(|| packet.dts())),
             key: packet.is_key(),
-            bytes: packet.size(),
+            bytes: packet.size() + PACKET_OVERHEAD,
             packet,
         };
         queue.ahead_bytes += held.bytes;

@@ -1,3 +1,4 @@
+mod display;
 mod network;
 mod sound;
 mod video;
@@ -14,6 +15,10 @@ use rikka_ui::Feed;
 use rikka_worker::{Stop, Worker};
 use tokio::sync::{mpsc, watch};
 use zeroize::Zeroizing;
+
+use display::DisplayClock;
+
+pub(crate) use video::Playing;
 
 const THREAD: &str = "rikka-remote-viewer-link";
 const DEPARTURE_THREAD: &str = "rikka-remote-viewer-departure";
@@ -35,6 +40,10 @@ pub(crate) enum Command {
     Viewport(Viewport),
     Input(InputEvent),
     Motion(Position),
+    Travel {
+        dx: f64,
+        dy: f64,
+    },
     PointerLock(bool),
     Keyframe,
     Upload(PathBuf),
@@ -69,7 +78,7 @@ pub(crate) enum Report {
         y: i32,
     },
     PointerMode(PointerMode),
-    Stats(Stats),
+    Stats(Stats, Playing),
     FileSaved(String),
     FileFailed(String),
     PinChanged {
@@ -90,6 +99,7 @@ impl Stop for Leave {
 pub(crate) struct Link {
     worker: Option<Worker<Leave>>,
     commands: mpsc::UnboundedSender<Command>,
+    feed: Feed,
 }
 
 pub(crate) struct Departure(Worker<Leave>);
@@ -100,21 +110,29 @@ pub(crate) struct Departures(Vec<JoinHandle<()>>);
 impl Link {
     pub(crate) fn start(
         target: Target,
-        feed: Feed,
         reports: impl Fn(Report) + Send + Sync + 'static,
     ) -> Result<Link, rikka_worker::Error<std::io::Error>> {
         let (commands, received) = mpsc::unbounded_channel();
         let (leave, left) = watch::channel(false);
+        let clock = DisplayClock::default();
+        let feed = clock.feed();
+        let shown = feed.clone();
         let worker = Worker::spawn(THREAD, Leave(leave), move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            Ok(move || network::run(runtime, target, feed, received, left, reports))
+            let screen = network::Screen { feed, clock };
+            Ok(move || network::run(runtime, target, screen, received, left, reports))
         })?;
         Ok(Link {
             worker: Some(worker),
             commands,
+            feed: shown,
         })
+    }
+
+    pub(crate) fn feed(&self) -> Feed {
+        self.feed.clone()
     }
 
     pub(crate) fn depart(&mut self) -> Option<Departure> {

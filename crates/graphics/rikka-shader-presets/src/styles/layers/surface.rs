@@ -54,7 +54,7 @@ pub(super) const LAYERS: &[Layer] = &[
 const MATCAP_MODES: &[&str] = &["add", "multiply", "mix", "overlay", "screen"];
 
 const GLOW: &[Control] = &[
-    Control::color("color", "Colour", [1.0, 0.55, 0.25]).primary(),
+    Control::color("color", "Color", [1.0, 0.55, 0.25]).primary(),
     Control::number("strength", "Strength", 2.0)
         .soft(0.0, 16.0)
         .primary(),
@@ -90,13 +90,13 @@ const DISSOLVE: &[Control] = &[
     Control::number("scale", "Patch size", 10.0)
         .soft(1.0, 40.0)
         .primary(),
-    Control::color("edge_color", "Edge colour", [1.0, 0.35, 0.08]).primary(),
+    Control::color("edge_color", "Edge color", [1.0, 0.35, 0.08]).primary(),
     Control::number("edge_glow", "Edge glow", 4.0).soft(0.0, 16.0),
     Control::number("edge", "Edge width", 0.04).soft(0.0, 0.2),
 ];
 
 const HOLOGRAM: &[Control] = &[
-    Control::color("color", "Colour", [0.25, 0.85, 1.0]).primary(),
+    Control::color("color", "Color", [0.25, 0.85, 1.0]).primary(),
     Control::number("strength", "Strength", 1.5)
         .soft(0.0, 4.0)
         .primary(),
@@ -109,7 +109,7 @@ const HOLOGRAM: &[Control] = &[
 ];
 
 const GRIME: &[Control] = &[
-    Control::color("color", "Colour", [0.45, 0.33, 0.22]).primary(),
+    Control::color("color", "Color", [0.45, 0.33, 0.22]).primary(),
     Control::unit("amount", "Amount", 0.4).primary(),
     Control::number("scale", "Patch size", 14.0)
         .soft(1.0, 60.0)

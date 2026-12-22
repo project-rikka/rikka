@@ -1,21 +1,27 @@
+use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use rikka_gpu::ash::vk;
+use rikka_gpu::{ExternalVideoFrame, VideoChroma, VideoDepth, VideoFormat};
 use rikka_picture::{Feed, FeedDevice};
 use rikka_remote_link::{Chain, VideoFrame};
-use rikka_remote_wire::{Codec, Stream};
+use rikka_remote_wire::{Chroma, Codec, Depth, PictureFormat, PictureFormats, Stream};
 use rikka_video::{GpuLiveDecoder, LiveCodec, LiveDecoder};
 use rikka_worker::{CommandReceiver, CommandSender, Worker, command_channel};
 use tokio::sync::mpsc::UnboundedSender;
+use viewer_pacing::Smoother;
+
+use crate::session::display::DisplayClock;
 
 const THREAD: &str = "rikka-remote-viewer-picture";
 const DEVICE_PATIENCE: Duration = Duration::from_secs(5);
 const MOST_QUEUED_FRAMES: usize = 3;
 const DECODING_SMOOTHING: u32 = 8;
 const TICKS_PER_MICROSECOND: u32 = 16;
+const MILLIHERTZ: f64 = 1000.0;
+const SLOWEST_MHZ: u32 = 1000;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum VideoError {
@@ -41,9 +47,15 @@ pub(crate) struct Undecoded {
     pub(crate) frame: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Playing {
+    pub(crate) decoding_us: u32,
+    pub(crate) holding_us: u32,
+}
+
 enum Picture {
     Stream(Stream),
-    Frame(VideoFrame),
+    Frame { frame: VideoFrame, arrived: Instant },
     Stop,
 }
 
@@ -51,6 +63,7 @@ enum Picture {
 struct Load {
     queued: AtomicUsize,
     decoding_ticks: AtomicU32,
+    holding_us: AtomicU32,
 }
 
 impl Load {
@@ -69,6 +82,11 @@ impl Load {
         };
         self.decoding_ticks.store(smoothed, Ordering::Relaxed);
     }
+
+    fn held(&self, hold: Duration) {
+        self.holding_us
+            .store(hold.as_micros() as u32, Ordering::Relaxed);
+    }
 }
 
 pub(crate) struct VideoWorker {
@@ -79,13 +97,24 @@ pub(crate) struct VideoWorker {
 impl VideoWorker {
     pub(crate) fn start(
         feed: Feed,
+        clock: DisplayClock,
         failures: UnboundedSender<Undecoded>,
     ) -> Result<VideoWorker, VideoError> {
         let (pictures, received) = command_channel(|| Picture::Stop)?;
         let load = Arc::new(Load::default());
-        let measured = Arc::clone(&load);
+        let player = Player {
+            feed,
+            clock,
+            load: Arc::clone(&load),
+            failures,
+            decoding: None,
+            shown: Chain::new(),
+            smoother: Smoother::new(Instant::now()),
+            interval: Duration::ZERO,
+            ready: VecDeque::new(),
+        };
         let worker = Worker::spawn(THREAD, pictures, move || {
-            Ok::<_, Infallible>(move || decode(&feed, &received, &measured, &failures))
+            Ok::<_, Infallible>(move || player.run(&received))
         })?;
         Ok(VideoWorker { worker, load })
     }
@@ -98,14 +127,19 @@ impl VideoWorker {
         self.load.queued.load(Ordering::Acquire) < MOST_QUEUED_FRAMES
     }
 
-    pub(crate) fn decoding_us(&self) -> u16 {
-        let ticks = self.load.decoding_ticks.load(Ordering::Relaxed);
-        (ticks / TICKS_PER_MICROSECOND).min(u32::from(u16::MAX)) as u16
+    pub(crate) fn playing(&self) -> Playing {
+        Playing {
+            decoding_us: self.load.decoding_ticks.load(Ordering::Relaxed) / TICKS_PER_MICROSECOND,
+            holding_us: self.load.holding_us.load(Ordering::Relaxed),
+        }
     }
 
     pub(crate) fn push(&self, frame: VideoFrame) {
         self.load.queued.fetch_add(1, Ordering::AcqRel);
-        self.send(Picture::Frame(frame));
+        self.send(Picture::Frame {
+            frame,
+            arrived: Instant::now(),
+        });
     }
 
     fn send(&self, picture: Picture) {
@@ -120,108 +154,190 @@ enum Decoding {
     Cpu(LiveDecoder),
 }
 
-pub(crate) fn gpu_codecs(device: Option<&FeedDevice>) -> Vec<Codec> {
-    let Some(FeedDevice::Video(handles)) = device else {
-        return Vec::new();
-    };
-    let operations = handles
-        .queue_families
-        .iter()
-        .fold(vk::VideoCodecOperationFlagsKHR::NONE, |all, family| {
-            all | family.video_ops
-        });
-    [
-        (Codec::H265, vk::VideoCodecOperationFlagsKHR::DECODE_H265),
-        (Codec::H264, vk::VideoCodecOperationFlagsKHR::DECODE_H264),
-    ]
-    .into_iter()
-    .filter(|(_, operation)| operations.contains(*operation))
-    .map(|(codec, _)| codec)
-    .collect()
+enum Decoded {
+    Gpu(ExternalVideoFrame),
+    Cpu(Vec<u8>),
 }
 
-fn decode(
-    feed: &Feed,
-    pictures: &CommandReceiver<Picture>,
-    load: &Load,
-    failures: &UnboundedSender<Undecoded>,
-) {
-    let mut decoding: Option<Decoding> = None;
-    let mut shown = Chain::new();
-    loop {
-        for picture in pictures.drain() {
-            match picture {
-                Picture::Stream(stream) => {
-                    decoding = open(feed, stream.codec);
-                    if decoding.is_none() {
-                        let unopened = Undecoded {
-                            stream: stream.stream,
-                            frame: 0,
-                        };
-                        if failures.send(unopened).is_err() {
-                            return;
-                        }
-                    }
+struct Ready {
+    at: Instant,
+    width: u32,
+    height: u32,
+    picture: Decoded,
+}
+
+struct Gone;
+
+struct Player {
+    feed: Feed,
+    clock: DisplayClock,
+    load: Arc<Load>,
+    failures: UnboundedSender<Undecoded>,
+    decoding: Option<Decoding>,
+    shown: Chain,
+    smoother: Smoother,
+    interval: Duration,
+    ready: VecDeque<Ready>,
+}
+
+impl Player {
+    fn run(mut self, pictures: &CommandReceiver<Picture>) {
+        loop {
+            for picture in pictures.drain() {
+                let handled = match picture {
+                    Picture::Stream(stream) => self.begin(&stream),
+                    Picture::Frame { frame, arrived } => self.frame(&frame, arrived),
+                    Picture::Stop => return,
+                };
+                if let Err(Gone) = handled {
+                    return;
                 }
-                Picture::Frame(frame) => {
-                    load.queued.fetch_sub(1, Ordering::AcqRel);
-                    let Some(decoder) = &mut decoding else {
-                        continue;
-                    };
-                    if !shown.decodable(&frame) {
-                        continue;
-                    }
-                    let started = Instant::now();
-                    match show(feed, decoder, &frame) {
-                        Ok(()) => {
-                            load.decoded(started.elapsed());
-                            shown.decoded(&frame);
-                        }
-                        Err(error) => {
-                            tracing::warn!(frame = frame.frame, "cannot decode a frame: {error}");
-                            let failed = Undecoded {
-                                stream: frame.stream,
-                                frame: frame.frame,
-                            };
-                            if failures.send(failed).is_err() {
-                                return;
-                            }
-                        }
-                    }
+                self.show_due();
+            }
+            self.show_due();
+            let waited = match self.ready.front() {
+                Some(next) => {
+                    pictures.wait_timeout(next.at.saturating_duration_since(Instant::now()))
                 }
-                Picture::Stop => return,
+                None => pictures.wait(),
+            };
+            if let Err(error) = waited {
+                tracing::warn!("the pictures stopped: {error}");
+                return;
             }
         }
-        if let Err(error) = pictures.wait() {
-            tracing::warn!("the pictures stopped: {error}");
-            return;
+    }
+
+    fn begin(&mut self, stream: &Stream) -> Result<(), Gone> {
+        self.interval =
+            Duration::from_secs_f64(MILLIHERTZ / f64::from(stream.frame_rate_mhz.max(SLOWEST_MHZ)));
+        self.decoding = open(&self.feed, stream.codec);
+        match self.decoding {
+            Some(_) => Ok(()),
+            None => self.fail(stream.stream, 0),
         }
+    }
+
+    fn frame(&mut self, frame: &VideoFrame, arrived: Instant) -> Result<(), Gone> {
+        self.load.queued.fetch_sub(1, Ordering::AcqRel);
+        let Some(decoder) = &mut self.decoding else {
+            return Ok(());
+        };
+        if !self.shown.decodable(frame) {
+            return Ok(());
+        }
+        let started = Instant::now();
+        let decoded = match decode(decoder, frame) {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                tracing::warn!(frame = frame.frame, "cannot decode a frame: {error}");
+                return self.fail(frame.stream, frame.frame);
+            }
+        };
+        self.load.decoded(started.elapsed());
+        self.shown.decoded(frame);
+        let at = match frame.flags.repeat {
+            true => {
+                self.ready.clear();
+                arrived
+            }
+            false => {
+                self.smoother
+                    .show_at(frame.capture_us, arrived, self.interval, self.clock.latch())
+            }
+        };
+        self.load.held(self.smoother.hold());
+        self.ready
+            .extend(decoded.into_iter().map(|(width, height, picture)| Ready {
+                at,
+                width,
+                height,
+                picture,
+            }));
+        Ok(())
+    }
+
+    fn show_due(&mut self) {
+        let now = Instant::now();
+        let mut due = None;
+        while self.ready.front().is_some_and(|next| next.at <= now) {
+            due = self.ready.pop_front();
+        }
+        let Some(Ready {
+            width,
+            height,
+            picture,
+            ..
+        }) = due
+        else {
+            return;
+        };
+        match picture {
+            Decoded::Gpu(frame) => self.feed.show_video(width, height, frame),
+            Decoded::Cpu(rgba) => self.feed.show(width, height, rgba),
+        }
+    }
+
+    fn fail(&self, stream: u16, frame: u32) -> Result<(), Gone> {
+        self.failures
+            .send(Undecoded { stream, frame })
+            .map_err(|_| Gone)
     }
 }
 
-fn show(feed: &Feed, decoder: &mut Decoding, frame: &VideoFrame) -> rikka_video::Result<()> {
-    match decoder {
-        Decoding::Gpu(decoder) => decoder.decode(&frame.data).map(|frames| {
-            for decoded in frames {
-                feed.show_video(decoded.width, decoded.height, decoded.frame);
-            }
-        }),
-        Decoding::Cpu(decoder) => decoder.decode(&frame.data, None).map(|pictures| {
-            for picture in pictures {
-                feed.show(picture.width, picture.height, picture.rgba);
-            }
-        }),
+fn decode(
+    decoder: &mut Decoding,
+    frame: &VideoFrame,
+) -> rikka_video::Result<Vec<(u32, u32, Decoded)>> {
+    Ok(match decoder {
+        Decoding::Gpu(decoder) => decoder
+            .decode(&frame.data)?
+            .into_iter()
+            .map(|decoded| (decoded.width, decoded.height, Decoded::Gpu(decoded.frame)))
+            .collect(),
+        Decoding::Cpu(decoder) => decoder
+            .decode(&frame.data, None)?
+            .into_iter()
+            .map(|picture| (picture.width, picture.height, Decoded::Cpu(picture.rgba)))
+            .collect(),
+    })
+}
+
+pub(crate) fn gpu_formats(device: Option<&FeedDevice>, codec: Codec) -> PictureFormats {
+    let Some(FeedDevice::Video(handles)) = device else {
+        return PictureFormats::default();
+    };
+    PictureFormat::ALL
+        .iter()
+        .copied()
+        .filter(|format| GpuLiveDecoder::supports(handles, live(codec), video_format(*format)))
+        .collect()
+}
+
+fn video_format(format: PictureFormat) -> VideoFormat {
+    VideoFormat {
+        chroma: match format.chroma {
+            Chroma::Yuv420 => VideoChroma::Yuv420,
+            Chroma::Yuv444 => VideoChroma::Yuv444,
+        },
+        depth: match format.depth {
+            Depth::Eight => VideoDepth::Eight,
+            Depth::Ten => VideoDepth::Ten,
+        },
+    }
+}
+
+fn live(codec: Codec) -> LiveCodec {
+    match codec {
+        Codec::H264 => LiveCodec::H264,
+        Codec::H265 => LiveCodec::Hevc,
+        Codec::Av1 => LiveCodec::Av1,
     }
 }
 
 fn open(feed: &Feed, codec: Codec) -> Option<Decoding> {
-    let live = match codec {
-        Codec::H264 => LiveCodec::H264,
-        Codec::H265 => LiveCodec::Hevc,
-        Codec::Av1 => LiveCodec::Av1,
-    };
     if let Some(FeedDevice::Video(handles)) = feed.wait_for_device(DEVICE_PATIENCE) {
-        match GpuLiveDecoder::open(live, &handles) {
+        match GpuLiveDecoder::open(live(codec), &handles) {
             Ok(decoder) => {
                 tracing::info!(decoder = decoder.name(), "decoding on the GPU");
                 return Some(Decoding::Gpu(decoder));
@@ -229,7 +345,7 @@ fn open(feed: &Feed, codec: Codec) -> Option<Decoding> {
             Err(error) => tracing::warn!("cannot decode {codec:?} on the GPU: {error}"),
         }
     }
-    match LiveDecoder::open(live) {
+    match LiveDecoder::open(live(codec)) {
         Ok(decoder) => {
             tracing::info!(decoder = decoder.name(), "decoding in software");
             Some(Decoding::Cpu(decoder))

@@ -227,12 +227,9 @@ struct ManifestParams {
 
 fn builtin_manifest() -> Manifest {
     Manifest::new(SEAM_CAPABILITY, Version::new(1, 0))
-        .summary("The seam's account of itself")
-        .method(
-            MethodInfo::new(CAPABILITIES)
-                .summary("Every capability the desktop currently provides"),
-        )
-        .method(MethodInfo::new("manifest").summary("The manifest of one named capability"))
+        .summary("Available capabilities")
+        .method(MethodInfo::new(CAPABILITIES).summary("Lists the available capabilities"))
+        .method(MethodInfo::new("manifest").summary("Returns the manifest of a capability"))
 }
 
 fn busy(call: Call) {

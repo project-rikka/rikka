@@ -4,10 +4,11 @@ use std::time::{Duration, Instant};
 use crate::acked::Acked;
 use crate::aimd::Aimd;
 use crate::alr::Alr;
+use crate::headroom::Headroom;
 use crate::history::{Acknowledgement, Arrival, History, Sent};
 use crate::inter_arrival::InterArrival;
 use crate::limits::Limits;
-use crate::loss::LossBased;
+use crate::loss::{LOW_LOSS, LossBased};
 use crate::probe::{LEAST_PROBE_PACKETS, ProbeCluster, ProbeResults};
 use crate::trendline::{Trendline, Usage};
 
@@ -68,6 +69,7 @@ pub struct Congestion {
     dropped_from: Option<Mark>,
     drop_probed: Option<Instant>,
     requested: Option<f64>,
+    headroom: Headroom,
     usage: Usage,
     target: f64,
 }
@@ -94,9 +96,24 @@ impl Congestion {
             dropped_from: None,
             drop_probed: None,
             requested: None,
+            headroom: Headroom::default(),
             usage: Usage::Normal,
             target: rates.start,
         }
+    }
+
+    /// Lets probes look for capacity up to `ceiling_bps`, beyond the highest target.
+    ///
+    /// The target stays within its limits; [`Congestion::capacity_bps`] tells how fast a
+    /// single frame may leave.
+    pub fn seek_capacity(&mut self, ceiling_bps: u64) {
+        self.headroom.set_ceiling(ceiling_bps as f64);
+    }
+
+    /// The fastest rate the path recently proved to carry, at least the target.
+    #[must_use]
+    pub fn capacity_bps(&self) -> u64 {
+        self.headroom.proven().max(self.target) as u64
     }
 
     pub fn set_limits(&mut self, limits: Limits) {
@@ -164,6 +181,9 @@ impl Congestion {
             rtt,
         );
         self.target = delay.min(loss);
+        if self.usage == Usage::Over || self.loss.loss() >= LOW_LOSS {
+            self.headroom.congested(now);
+        }
         if let Some(probed) = self.probes.add(&results) {
             self.probed(probed, now);
         }
@@ -184,6 +204,7 @@ impl Congestion {
                 return None;
             }
             self.planner = Planner::Idle { last: Some(since) };
+            self.headroom.fail(now);
         }
         let rate = match (self.requested.take(), self.planner) {
             (Some(rate), _) => rate,
@@ -194,13 +215,13 @@ impl Congestion {
                 let due =
                     last.is_none_or(|last| now.saturating_duration_since(last) >= PROBE_EVERY);
                 let quiet = self.alr.limited_for(now) >= LIMITED_FOR;
-                if !(due && quiet && self.target < rates.highest) {
-                    return None;
+                match due && quiet && self.target < rates.highest {
+                    true => NEXT_PROBE * self.target,
+                    false => self.headroom.wants(self.target, now)?,
                 }
-                NEXT_PROBE * self.target
             }
         };
-        let rate = rate.min(rates.highest);
+        let rate = rate.min(rates.highest.max(self.headroom.ceiling()));
         if rate <= self.target {
             self.planner = Planner::Idle { last: Some(now) };
             return None;
@@ -289,7 +310,8 @@ impl Congestion {
             self.loss.raise(estimate);
             self.target = self.aimd.rate().min(self.loss.rate());
         }
-        let highest = self.limits.rates().highest;
+        self.headroom.probed(estimate, now);
+        let highest = self.limits.rates().highest.max(self.headroom.ceiling());
         self.planner = match self.planner {
             Planner::Waiting { rate, .. } if estimate >= PROBE_SUCCESS * rate && rate < highest => {
                 Planner::Next {

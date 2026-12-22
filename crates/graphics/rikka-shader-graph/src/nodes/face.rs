@@ -10,7 +10,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.head",
             "Head frame",
-            "The figure's head in world space: centre, radius in metres, forward, up and right (up × forward); present is 0 for draws without a head (then the draw's bounding sphere and world axes); scale = radius / 0.1 m, the figure's size relative to a standard head.",
+            "The figure's head in world space: center, radius in meters, forward, up and right (up × forward); present is 0 for draws without a head (then the draw's bounding sphere and world axes); scale = radius / 0.1 m, the figure's size relative to a standard head.",
         )
         .packed(
             &[],
@@ -147,7 +147,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.see_through",
             "See-through mask",
-            "1 where this face part lies within reach metres behind the frontmost hair and is the frontmost face part (the eye-through-hair test of the see-through pass), fading over the last 40 % of reach; 0 without hair and face depth layers.",
+            "1 where this face part lies within reach meters behind the frontmost hair and is the frontmost face part (the eye-through-hair test of the see-through pass), fading over the last 40 % of reach; 0 without hair and face depth layers.",
         )
         .value(
             &[PortSpec::number("reach", 0.05).soft(0.0, 0.5)],
@@ -168,7 +168,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.hair_shadow",
             "Screen-space hair shadow",
-            "How much front hair shadows this pixel from the light: the hair depth layer is read along the light's screen direction distance metres away with softness-wide taps, shadowing where hair lies 0…reach metres in front; lit = 1 - shadow.",
+            "How much front hair shadows this pixel from the light: the hair depth layer is read along the light's screen direction distance meters away with softness-wide taps, shadowing where hair lies 0…reach meters in front; lit = 1 - shadow.",
         )
         .packed(
             &[

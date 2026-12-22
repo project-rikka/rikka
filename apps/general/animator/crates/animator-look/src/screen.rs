@@ -39,7 +39,7 @@ const LONGEST_TRIM: f32 = 600.0;
 
 const CODE: &str = "(rikka_screen_soft($context.frame, uint(max({slot}, 0.0) + 0.5), {uv}, {position}, {softness}) * float4(float3({brightness}), 1.0))";
 
-const DOC: &str = "Shows a live picture on the surface: another camera item's view, a video file in step with the timeline, a picture, or a mirror reflection of the scene. Animator renders the source each frame and fills the slot; brightness scales the shown colour and softness blurs it slightly (a frosted mirror). Video start is the timeline frame of its first frame, speed and loop set how it plays, trim in and out cut it in seconds (out 0 plays to the end), and fit chooses how a source of another shape covers the surface.";
+const DOC: &str = "Shows a live picture on the surface: another camera item's view, a video file in step with the timeline, a picture, or a mirror reflection of the scene. Animator renders the source each frame and fills the slot; brightness scales the shown color and softness blurs it slightly (a frosted mirror). Video start is the timeline frame of its first frame, speed and loop set how it plays, trim in and out cut it in seconds (out 0 plays to the end), and fit chooses how a source of another shape covers the surface.";
 
 fn text(name: &'static str) -> PortSpec {
     PortSpec::empty(name, ValueType::Texture).hint(Hint::Text)

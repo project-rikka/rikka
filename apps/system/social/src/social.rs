@@ -12,6 +12,7 @@ use social_workspace::{
 };
 
 use crate::finder::Finder;
+use crate::mpris::Broadcasts;
 use crate::sharing::Sharing;
 
 const SAVING: &str = "social-save-layouts";
@@ -62,7 +63,7 @@ pub(crate) struct Social {
     #[state]
     pub(crate) services: Vec<Box<dyn Surface>>,
     #[untracked]
-    opener: Opener,
+    pub(crate) opener: Opener,
     #[untracked]
     requests: Option<UnboundedReceiver<Request>>,
     #[untracked]
@@ -90,6 +91,8 @@ pub(crate) struct Social {
     focused_before: Option<PaneId>,
     #[untracked]
     pub(crate) translations: Translations,
+    #[untracked]
+    pub(crate) broadcasts: Broadcasts,
     #[state]
     pub(crate) finder: Finder,
     #[state]
@@ -136,6 +139,7 @@ impl Social {
             size: Size::new(crate::WIDTH, crate::HEIGHT),
             focused_before: None,
             translations,
+            broadcasts: Broadcasts::new(),
             finder: Finder::new(),
             sharing: Sharing::new(),
         }
@@ -187,6 +191,7 @@ impl Social {
                 self.open_service(pane, service, opening);
             }
             Request::Follow(url) => self.follow(&url, false),
+            Request::PlaybackChanged(service) => self.playback_changed(service),
         }
     }
 
@@ -405,8 +410,8 @@ impl Social {
         match claimed {
             Some(service) => self.open_address(service, Address::new(None, url), beside),
             None => {
-                if let Err(error) = rikka_open::open(url) {
-                    tracing::warn!("failed to open {url}: {error}");
+                if let Err(error) = rikka_open::open_link(url) {
+                    tracing::warn!("failed to open link: {error}");
                 }
                 skip_view();
             }

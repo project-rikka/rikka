@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use rikka_backup::Base;
+use rikka_backup::{Base, File};
+use settings_backup::Error;
+use zeroize::Zeroizing;
 
 use crate::support::{bundle, dirs, write};
 
@@ -48,4 +50,34 @@ fn carries_account_records_and_sealed_sessions_but_not_caches() {
         "[]"
     );
     assert!(!to.state.join("discord/accounts/1").exists());
+}
+
+#[test]
+fn a_forged_backup_plants_no_other_files() {
+    for (base, path) in [
+        (Base::Config, "settings.json"),
+        (Base::Data, "discord/accounts.json"),
+        (Base::State, "remote/devices"),
+        (Base::State, "proton/0123/run.sh"),
+        (Base::State, "proton/0123/cache/cache.sealed"),
+        (Base::State, "proton-other/a.sealed"),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let to = dirs(home.path());
+        let contents = |text: &str| Zeroizing::new(text.as_bytes().to_vec());
+        let mut forged = bundle(home.path());
+        forged.files = vec![
+            File::new(Base::State, "discord/accounts.json", contents("{}")).unwrap(),
+            File::new(base, path, contents("planted")).unwrap(),
+        ];
+        assert!(
+            matches!(
+                settings_backup::restore(&forged, &to),
+                Err(Error::Foreign(_))
+            ),
+            "{path}"
+        );
+        assert!(!to.of(base).join(path).exists(), "{path}");
+        assert!(!to.state.join("discord/accounts.json").exists(), "{path}");
+    }
 }

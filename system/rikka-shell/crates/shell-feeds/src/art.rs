@@ -5,6 +5,8 @@ use rikka_widgets::{ImageFit, container, icon, image};
 
 pub const BLANK_SYMBOL: f32 = 0.55;
 
+const LONGEST_SIDE: u32 = 1024;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cover {
     Picture(ImageSource),
@@ -14,7 +16,9 @@ pub enum Cover {
 #[must_use]
 pub fn cover(track: Option<&Track>) -> Cover {
     match track.and_then(|track| track.art.as_ref()) {
-        Some(Art::File(path)) => Cover::Picture(ImageSource::file(path.as_path())),
+        Some(Art::File(path)) => {
+            Cover::Picture(ImageSource::file(path.as_path()).no_larger_than(LONGEST_SIDE))
+        }
         Some(Art::Web(_)) | None => Cover::Blank,
     }
 }

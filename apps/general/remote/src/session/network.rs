@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::{
-    Assembler, Chain, FeedbackBuilder, FrameReport, LinkError, SERVER_NAME, Trust, VideoFrame,
-    client_config, client_endpoint, open_clipboard_stream, read_clipboard_data, read_message,
+    Assembler, Chain, FeedbackBuilder, FrameReport, InputSender, LinkError, SERVER_NAME, Trust,
+    VideoFrame, client_config, client_endpoint, open_clipboard_stream, read_clipboard_data,
+    read_message,
 };
 use rikka_remote_wire::{
-    Chromas, ClientDatagram, ClientMessage, Codec, DecodeError, Decoder, Depths, EndReason,
-    FileHeader, InputEvent, Motion, Refusal, ServerDatagram, ServerMessage, SignIn, StreamKind,
-    VERSION, Viewport,
+    Chroma, ClientDatagram, ClientMessage, Codec, DecodeError, Decoder, Depth, EndReason,
+    FileHeader, LONGEST_MESSAGE, PictureFormat, PictureFormats, Refusal, ServerDatagram,
+    ServerMessage, SignIn, StreamKind, VERSION, Viewport,
 };
 use rikka_ui::Feed;
 use tokio::io::AsyncReadExt;
@@ -21,8 +22,9 @@ use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use crate::session::display::DisplayClock;
 use crate::session::sound::SoundWorker;
-use crate::session::video::{Undecoded, VideoError, VideoWorker};
+use crate::session::video::{Undecoded, VideoError, VideoWorker, gpu_formats};
 use crate::session::{Command, Refused, Report, Target};
 
 const CONNECT_PATIENCE: Duration = Duration::from_secs(10);
@@ -31,6 +33,7 @@ const DEVICE_PATIENCE: Duration = Duration::from_secs(5);
 const FEEDBACK_EVERY: Duration = Duration::from_millis(25);
 const FEEDBACK_MARGIN: usize = 64;
 const FALLBACK_DATAGRAM: usize = 1200;
+const INPUT_DATAGRAM: usize = 64;
 const UPLOAD_CHUNK: usize = 256 * 1024;
 const SETTLE_PATIENCE: Duration = Duration::from_secs(10);
 const LARGEST_SIDE: u16 = 8192;
@@ -62,10 +65,15 @@ enum SessionError {
 type Reports = Arc<dyn Fn(Report) + Send + Sync>;
 type Messages = mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>>;
 
+pub(super) struct Screen {
+    pub(super) feed: Feed,
+    pub(super) clock: DisplayClock,
+}
+
 pub(super) fn run(
     runtime: Runtime,
     target: Target,
-    feed: Feed,
+    screen: Screen,
     mut commands: mpsc::UnboundedReceiver<Command>,
     mut left: watch::Receiver<bool>,
     reports: impl Fn(Report) + Send + Sync + 'static,
@@ -76,7 +84,7 @@ pub(super) fn run(
         let opened = tokio::select! {
             biased;
             () = departed(&mut left) => Ok(None),
-            opened = open(&endpoint, target, feed, &mut commands, Arc::clone(&reports)) => opened,
+            opened = open(&endpoint, target, screen, &mut commands, Arc::clone(&reports)) => opened,
         };
         let result = match opened {
             Ok(Some((live, messages))) => live.run(messages, commands, left).await,
@@ -108,6 +116,13 @@ async fn departed(left: &mut watch::Receiver<bool>) {
     }
 }
 
+async fn sleep_until(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn finished(settling: &mut Option<JoinHandle<()>>) {
     match settling {
         Some(task) => {
@@ -122,7 +137,7 @@ async fn finished(settling: &mut Option<JoinHandle<()>>) {
 async fn open(
     endpoint: &quinn::Endpoint,
     target: Target,
-    feed: Feed,
+    screen: Screen,
     commands: &mut mpsc::UnboundedReceiver<Command>,
     reports: Reports,
 ) -> Result<Option<(Live, Messages)>, SessionError> {
@@ -214,14 +229,14 @@ async fn open(
             _ => return Err(SessionError::OutOfTurn),
         }
     }
-    let decoders = decoders(&feed).await;
+    let decoders = decoders(&screen.feed).await;
     writer.send(ClientMessage::Start {
         viewport,
         decoders,
         sound: true,
     });
     Ok(Some((
-        Live::start(connection, writer, feed, reports)?,
+        Live::start(connection, writer, screen, reports)?,
         messages,
     )))
 }
@@ -259,25 +274,23 @@ async fn decoders(feed: &Feed) -> Vec<Decoder> {
         .await
         .ok()
         .flatten();
-    let gpu = crate::session::video::gpu_codecs(device.as_ref());
-    let decoder = |codec| Decoder {
+    let decoder = |codec, formats| Decoder {
         codec,
-        chromas: Chromas::YUV420,
-        depths: Depths::EIGHT,
+        formats,
         max_width: LARGEST_SIDE,
         max_height: LARGEST_SIDE,
     };
-    let mut listed: Vec<Decoder> = [Codec::H265, Codec::H264]
+    let in_software =
+        PictureFormats::default().with(PictureFormat::new(Chroma::Yuv420, Depth::Eight));
+    let (on_gpu, on_cpu): (Vec<_>, Vec<_>) = [Codec::H265, Codec::H264]
         .into_iter()
-        .filter(|codec| gpu.contains(codec))
-        .map(decoder)
-        .collect();
-    for codec in [Codec::H265, Codec::H264] {
-        if !gpu.contains(&codec) {
-            listed.push(decoder(codec));
-        }
-    }
-    listed
+        .map(|codec| (codec, gpu_formats(device.as_ref(), codec)))
+        .partition(|(_, formats)| *formats != PictureFormats::default());
+    on_gpu
+        .into_iter()
+        .chain(on_cpu.into_iter().map(|(codec, _)| (codec, in_software)))
+        .map(|(codec, formats)| decoder(codec, formats))
+        .collect()
 }
 
 struct Writer {
@@ -326,7 +339,7 @@ fn forward(mut recv: quinn::RecvStream) -> Messages {
     let (messages, received) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
-            let read = match read_message(&mut recv).await {
+            let read = match read_message(&mut recv, LONGEST_MESSAGE).await {
                 Ok(Some((kind, body))) => match ServerMessage::decode(kind, &body) {
                     Ok(message) => Ok(message),
                     Err(DecodeError::UnknownType(kind)) => {
@@ -371,8 +384,7 @@ struct Live {
     clipboard_deliveries: mpsc::UnboundedReceiver<(u32, Vec<u8>)>,
     _streams: Aborting,
     decode_failures: mpsc::UnboundedReceiver<Undecoded>,
-    input: Option<mpsc::UnboundedSender<InputEvent>>,
-    motion: u16,
+    input: InputSender,
     uploads: u32,
 }
 
@@ -380,11 +392,11 @@ impl Live {
     fn start(
         connection: quinn::Connection,
         writer: Writer,
-        feed: Feed,
+        screen: Screen,
         reports: Reports,
     ) -> Result<Live, SessionError> {
         let (failures, decode_failures) = mpsc::unbounded_channel();
-        let video = VideoWorker::start(feed, failures)?;
+        let video = VideoWorker::start(screen.feed, screen.clock, failures)?;
         let sound = SoundWorker::start()
             .inspect_err(|error| tracing::warn!("no sound: {error}"))
             .ok();
@@ -414,8 +426,7 @@ impl Live {
             clipboard_deliveries,
             _streams: streams,
             decode_failures,
-            input: None,
-            motion: 0,
+            input: InputSender::new(),
             uploads: 0,
         })
     }
@@ -434,6 +445,7 @@ impl Live {
                 .assembler
                 .next_deadline()
                 .map(tokio::time::Instant::from_std);
+            let repeat = self.input.wake_at().map(tokio::time::Instant::from_std);
             tokio::select! {
                 biased;
                 () = departed(&mut left), if settling.is_none() => {
@@ -449,10 +461,31 @@ impl Live {
                     self.connection.close(0_u32.into(), b"");
                     return Ok(());
                 }
-                _ = async { tokio::time::sleep_until(expiry.unwrap_or_else(tokio::time::Instant::now)).await }, if expiry.is_some() => {
-                    self.expire();
+                command = commands.recv(), if settling.is_none() => {
+                    let mut next = command;
+                    let gone = next.is_none();
+                    while let Some(command) = next {
+                        if self.command(command) {
+                            let connection = self.connection.clone();
+                            self.writer.flush().await;
+                            connection.close(0_u32.into(), b"");
+                            return Ok(());
+                        }
+                        next = commands.try_recv().ok();
+                    }
+                    if gone {
+                        self.connection.close(0_u32.into(), b"");
+                        return Ok(());
+                    }
+                    self.send_input();
                 }
-                _ = ticks.tick() => self.send_feedback(),
+                () = sleep_until(repeat), if repeat.is_some() => self.send_input(),
+                () = sleep_until(expiry), if expiry.is_some() => self.expire(),
+                _ = ticks.tick() => {
+                    if self.feedback.is_due() {
+                        self.send_feedback();
+                    }
+                }
                 datagram = self.connection.read_datagram() => match datagram {
                     Ok(datagram) => self.datagram(&datagram),
                     Err(error) => {
@@ -469,20 +502,6 @@ impl Live {
                     Some(Err(error)) => return Err(error.into()),
                     None => {
                         (self.reports)(Report::Ended(EndReason::Disconnected));
-                        return Ok(());
-                    }
-                },
-                command = commands.recv(), if settling.is_none() => match command {
-                    Some(command) => {
-                        if self.command(command) {
-                            let connection = self.connection.clone();
-                            self.writer.flush().await;
-                            connection.close(0_u32.into(), b"");
-                            return Ok(());
-                        }
-                    }
-                    None => {
-                        self.connection.close(0_u32.into(), b"");
                         return Ok(());
                     }
                 },
@@ -554,6 +573,7 @@ impl Live {
                 }
             }
             ServerDatagram::Pointer { x, y, .. } => (self.reports)(Report::Pointer { x, y }),
+            ServerDatagram::InputAck { ack, .. } => self.input.acknowledge(ack),
             ServerDatagram::Padding { .. } => {}
         }
     }
@@ -614,7 +634,7 @@ impl Live {
         let report = FrameReport {
             stream: self.stream.unwrap_or_default(),
             good: self.chain.newest_good(),
-            decoding_us: self.video.decoding_us(),
+            decoding_us: u16::try_from(self.video.playing().decoding_us).unwrap_or(u16::MAX),
         };
         for feedback in self.feedback.build(report, budget) {
             let mut bytes = Vec::with_capacity(budget);
@@ -647,7 +667,9 @@ impl Live {
                     clipboard.receive(message);
                 }
             }
-            ServerMessage::Stats(stats) => (self.reports)(Report::Stats(stats)),
+            ServerMessage::Stats(stats) => {
+                (self.reports)(Report::Stats(stats, self.video.playing()));
+            }
             ServerMessage::FileSaved { name, .. } => (self.reports)(Report::FileSaved(name)),
             ServerMessage::FileFailed { reason, .. } => (self.reports)(Report::FileFailed(reason)),
             ServerMessage::Ended(reason) => {
@@ -665,20 +687,15 @@ impl Live {
     fn command(&mut self, command: Command) -> bool {
         match command {
             Command::Viewport(viewport) => self.writer.send(ClientMessage::Viewport(viewport)),
-            Command::Input(event) => self.input(event),
-            Command::Motion(at) => {
-                self.motion = self.motion.wrapping_add(1);
-                let mut bytes = Vec::with_capacity(8);
-                ClientDatagram::Motion(Motion {
-                    seq: self.motion,
-                    at,
-                })
-                .encode(&mut bytes);
-                if let Err(error) = self.connection.send_datagram(Bytes::from(bytes)) {
-                    tracing::debug!("cannot send motion: {error}");
+            Command::Input(event) => self.input.push(event),
+            Command::Motion(at) => self.input.move_to(at),
+            Command::Travel { dx, dy } => self.input.move_by(dx, dy),
+            Command::PointerLock(locked) => {
+                if locked {
+                    self.input.move_by(0.0, 0.0);
                 }
+                self.writer.send(ClientMessage::PointerLock(locked));
             }
-            Command::PointerLock(locked) => self.writer.send(ClientMessage::PointerLock(locked)),
             Command::Keyframe => self.writer.send(ClientMessage::Keyframe),
             Command::Upload(path) => self.upload(path),
             Command::SignOut => {
@@ -690,35 +707,13 @@ impl Live {
         false
     }
 
-    fn input(&mut self, event: InputEvent) {
-        let input = self.input.get_or_insert_with(|| {
-            let (events, mut queued) = mpsc::unbounded_channel::<InputEvent>();
-            let connection = self.connection.clone();
-            tokio::spawn(async move {
-                let mut stream = match connection.open_uni().await {
-                    Ok(stream) => stream,
-                    Err(error) => {
-                        tracing::warn!("cannot open the input stream: {error}");
-                        return;
-                    }
-                };
-                let mut bytes = vec![StreamKind::Input.to_wire()];
-                while let Some(event) = queued.recv().await {
-                    event.encode(&mut bytes);
-                    while let Ok(more) = queued.try_recv() {
-                        more.encode(&mut bytes);
-                    }
-                    if let Err(error) = stream.write_all(&bytes).await {
-                        tracing::debug!("the input stream closed: {error}");
-                        return;
-                    }
-                    bytes.clear();
-                }
-            });
-            events
-        });
-        if input.send(event).is_err() {
-            tracing::debug!("the input stream is gone");
+    fn send_input(&mut self) {
+        while let Some(input) = self.input.poll(Instant::now()) {
+            let mut bytes = Vec::with_capacity(INPUT_DATAGRAM);
+            ClientDatagram::Input(input).encode(&mut bytes);
+            if let Err(error) = self.connection.send_datagram(Bytes::from(bytes)) {
+                tracing::debug!("cannot send input: {error}");
+            }
         }
     }
 

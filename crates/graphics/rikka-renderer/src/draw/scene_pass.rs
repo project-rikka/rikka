@@ -1,13 +1,17 @@
+use std::ops::Range;
+
 use ash::vk;
 use rikka_colorimetry::{Description, Intent, Mapping};
-use rikka_types::{Lens, Rect};
+use rikka_types::Rect;
+use smallvec::SmallVec;
 
 use crate::draw::batcher::Batch;
 use crate::draw::chunks::{Chunk, Segment};
 use crate::draw::occlusion::{Occluder, Occlusion, Piece, Position, ReblurRegion, cores_of};
 use crate::draw::primitive_pipeline::{Glass, PrimitivePipeline};
-use crate::draw::retained::{RetainedBatch, UNPLACED};
-use crate::fx::executor::{Capture, FxExecutor};
+use crate::draw::retained::{RetainedBatch, UNPLACED, glass_run};
+use crate::fx::Recipe;
+use crate::fx::executor::{Capture, EffectOutput, FxExecutor};
 use crate::fx::frame_target::FrameTarget;
 use crate::scene::{FrameBackdrops, NodeId, Scene, Viewer};
 use crate::transform::placement;
@@ -65,26 +69,20 @@ impl<'a> ScenePass<'a> {
             pieces: &pieces,
             render_area,
         };
-        for (at, segment) in batch.segments.iter().enumerate() {
+        let mut next = 0;
+        while let Some(segment) = batch.segments.get(next) {
+            let at = next;
+            next += 1;
             match *segment {
                 Segment::Draw { first, count } => {
                     let chunks = &batch.chunks[first as usize..(first + count) as usize];
                     self.draw_pieces(ctx, aside.scissor, (at, first), chunks, &pieces);
                 }
-                Segment::Backdrop {
-                    node,
-                    instance,
-                    region,
-                } => self.draw_backdrop(
-                    ctx,
-                    &mut aside,
-                    Backdrop {
-                        node,
-                        instance,
-                        region,
-                        at,
-                    },
-                )?,
+                Segment::Backdrop { .. } => {
+                    let run = glass_run(self.scene, batch.segments, at);
+                    next = run.end;
+                    self.draw_backdrops(ctx, &mut aside, run)?;
+                }
                 Segment::Capture { region } => {
                     let taken = self.capture(ctx, &mut aside, region)?;
                     retained.push(taken);
@@ -269,77 +267,127 @@ impl<'a> ScenePass<'a> {
         }
     }
 
-    fn draw_backdrop(
+    fn draw_backdrops(
         &mut self,
         ctx: &mut GpuFrameCtx<'_>,
         aside: &mut ScissorPieces<'_>,
-        backdrop: Backdrop,
+        run: Range<usize>,
     ) -> Result<()> {
-        let scene: &'a Scene = self.scene;
-        let Some(node) = scene.get(backdrop.node) else {
-            return Ok(());
-        };
-        let painted = scene.bounds_of(node);
-        let at = Position::segment(backdrop.at);
-        let shown = |piece: &&Piece| piece.draws(at) && piece.rect.intersects(&painted);
-        let prepared = self.backdrops.get(backdrop.node);
-        let cache = scene.backdrop_cache(self.viewer, backdrop.node);
-        if !aside.pieces.iter().any(|piece| shown(&piece)) {
-            if let Some(cache) = cache {
-                let pending = !cache.stale.is_empty()
-                    || prepared
-                        .and_then(|entry| entry.reshaped)
-                        .is_some_and(|corners| !corners.is_empty());
-                if pending {
-                    self.fx.invalidate(cache.key);
-                }
+        let segments = self.batch.segments;
+        let mut drawing = true;
+        let mut blurred: SmallVec<[(Backdrop, Option<EffectOutput>); 4]> = SmallVec::new();
+        for at in run {
+            let Segment::Backdrop {
+                node,
+                instance,
+                region,
+            } = segments[at]
+            else {
+                continue;
+            };
+            let backdrop = Backdrop {
+                node,
+                instance,
+                region,
+                at,
+            };
+            if self.is_shown(aside, backdrop) {
+                let output = self.blur(ctx, backdrop, &mut drawing)?;
+                blurred.push((backdrop, output));
+            } else {
+                self.skip(backdrop);
             }
-            return Ok(());
         }
+        if !drawing {
+            self.take_up(ctx, aside)?;
+        }
+        for (backdrop, output) in blurred {
+            self.draw_backdrop(ctx, aside, backdrop, output);
+            if let Some(output) = output {
+                self.fx.release_output(output);
+            }
+        }
+        Ok(())
+    }
+
+    fn is_shown(&self, aside: &ScissorPieces<'_>, backdrop: Backdrop) -> bool {
+        self.scene.get(backdrop.node).is_some_and(|node| {
+            let painted = self.scene.bounds_of(node);
+            aside.shown(backdrop.at, painted).next().is_some()
+        })
+    }
+
+    fn skip(&mut self, backdrop: Backdrop) {
+        if let Some(cache) = self.scene.backdrop_cache(self.viewer, backdrop.node)
+            && !cache.stale.is_empty()
+        {
+            self.fx.invalidate(cache.key);
+        }
+    }
+
+    fn blur(
+        &mut self,
+        ctx: &mut GpuFrameCtx<'_>,
+        backdrop: Backdrop,
+        drawing: &mut bool,
+    ) -> Result<Option<EffectOutput>> {
+        let cache = self.scene.backdrop_cache(self.viewer, backdrop.node);
         let fallback_plan;
-        let plan = match prepared {
+        let plan = match self.backdrops.get(backdrop.node) {
             Some(entry) => &entry.plan,
             None => {
-                let recipe = node
-                    .recipe(scene.offset_of(node.group))
-                    .expect("backdrop segment refers to a backdrop node");
-                fallback_plan = recipe.plan(self.frame_target.scene);
+                fallback_plan = self.recipe_of(backdrop).plan(self.frame_target.scene);
                 &fallback_plan
             }
         };
+        if let Some(output) = cache.and_then(|cache| self.fx.reusable(plan, cache)) {
+            return Ok(Some(output));
+        }
+        if std::mem::take(drawing) {
+            self.end(ctx);
+        }
+        ctx.begin_pass("rikka.scene.backdrop");
+        let frame_target = self.frame_target;
+        let output = self.fx.run_effect(ctx, plan, &frame_target, cache)?;
+        ctx.end_pass();
+        Ok(output)
+    }
 
-        let retained = cache.and_then(|cache| self.fx.reusable(plan, cache));
-        let output = match retained {
-            Some(output) => Some(output),
-            None => {
-                self.end(ctx);
-                ctx.begin_pass("rikka.scene.backdrop");
-                let frame_target = self.frame_target;
-                let output = self.fx.run_effect(ctx, plan, &frame_target, cache)?;
-                ctx.end_pass();
-                self.take_up(ctx, aside)?;
-                output
-            }
-        };
-
-        let glass = output.as_ref().map(|out| Glass {
+    fn draw_backdrop(
+        &mut self,
+        ctx: &GpuFrameCtx<'_>,
+        aside: &mut ScissorPieces<'_>,
+        backdrop: Backdrop,
+        output: Option<EffectOutput>,
+    ) {
+        let glass = output.map(|out| Glass {
             tex: out.tex,
             uv: out.uv_of(backdrop.region),
             bounds: out.uv_bounds(),
-            adapt: node.lens.as_deref().copied().map_or(0.0, Lens::adapt),
+            lens: self
+                .recipe_of(backdrop)
+                .refraction()
+                .map(|refraction| refraction.push(self.frame_target.scene))
+                .unwrap_or_default(),
         });
         self.primitive.set_glass(ctx.cmd, glass);
 
-        for piece in aside.pieces.iter().filter(shown) {
-            if let Some(clip) = piece.rect.intersection(&painted) {
-                aside.scissor.set(ctx, clip);
-                self.primitive.draw(ctx.cmd, backdrop.instance, 1);
-            }
+        let Some(node) = self.scene.get(backdrop.node) else {
+            return;
+        };
+        let painted = self.scene.bounds_of(node);
+        for clip in aside.shown(backdrop.at, painted) {
+            aside.scissor.set(ctx, clip);
+            self.primitive.draw(ctx.cmd, backdrop.instance, 1);
         }
-        if let Some(out) = output {
-            self.fx.release_output(out);
-        }
-        Ok(())
+    }
+
+    fn recipe_of(&self, backdrop: Backdrop) -> Recipe<'a> {
+        let scene: &'a Scene = self.scene;
+        scene
+            .get(backdrop.node)
+            .and_then(|node| node.recipe(scene.offset_of(node.group)))
+            .expect("backdrop segment refers to a backdrop node")
     }
 
     fn capture(
@@ -457,8 +505,8 @@ fn gather(occlusion: &mut Occlusion, gathering: OccluderQuery<'_>) {
                 let cache = scene.backdrop_cache(viewer, id);
                 let (reads, reused) = match backdrops.get(id) {
                     Some(entry) => {
-                        let reused = cache.is_some_and(|cache| cache.stale.is_empty())
-                            && entry.reshaped.is_some_and(|reshaped| reshaped.is_empty());
+                        let reused =
+                            cache.is_some_and(|cache| cache.stale.is_empty()) && entry.held;
                         (entry.plan.region, reused)
                     }
                     None => {
@@ -474,7 +522,7 @@ fn gather(occlusion: &mut Occlusion, gathering: OccluderQuery<'_>) {
                 };
                 if !reused {
                     occlusion.reblurred.push(ReblurRegion {
-                        segment: at as u32,
+                        segment: glass_run(scene, segments, at).start as u32,
                         reads,
                     });
                     continue;
@@ -537,6 +585,17 @@ struct ScissorPieces<'a> {
     damage: &'a [Rect],
     pieces: &'a [Piece],
     render_area: Rect,
+}
+
+impl<'a> ScissorPieces<'a> {
+    fn shown(&self, segment: usize, painted: Rect) -> impl Iterator<Item = Rect> + use<'a> {
+        let at = Position::segment(segment);
+        let pieces: &'a [Piece] = self.pieces;
+        pieces
+            .iter()
+            .filter(move |piece| piece.draws(at))
+            .filter_map(move |piece| piece.rect.intersection(&painted))
+    }
 }
 
 #[derive(Clone, Copy)]

@@ -2,7 +2,7 @@ struct FxPush {
     float4 src_rect;
     float2 src_texel;
     float2 src_per_dst;
-    float4 params[5];
+    float4 params[3];
     float2 src_origin;
     float src_scale;
     uint src;
@@ -18,10 +18,6 @@ float4 fx_sample_level(float2 uv, float level) {
 
 float2 fx_src_uv(float2 uv) {
     return lerp(fx.src_rect.xy, fx.src_rect.zw, uv);
-}
-
-float2 fx_clamp_src(float2 uv) {
-    return clamp(uv, fx.src_rect.xy + 0.5 * fx.src_texel, fx.src_rect.zw - 0.5 * fx.src_texel);
 }
 
 float4 fx_clamp_bounds() {

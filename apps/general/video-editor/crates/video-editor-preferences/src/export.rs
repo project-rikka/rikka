@@ -134,7 +134,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
     let video = settings.video;
     let audio = settings.audio;
     schema
-        .key(choice(TARGET, &TARGETS, settings.target).summary("What File → Export makes"))
+        .key(choice(TARGET, &TARGETS, settings.target).summary("Export target"))
         .key(
             Key::string(FOLDER, "")
                 .summary("Folder of the last export")
@@ -178,7 +178,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 RateMode::ALL.map(RateMode::name),
                 video.compression.name(),
             )
-            .summary("Whether videos hold a quality or a bitrate"),
+            .summary("Rate control of videos: constant quality or bitrate"),
         )
         .key(
             Key::int(QUALITY, i64::from(video.quality))
@@ -193,14 +193,14 @@ pub(super) fn keys(schema: Schema) -> Schema {
         .key(
             Key::string(RESOLUTION, resolution_name(video.resolution))
                 .choices(resolution_names())
-                .summary("Picture size of videos: project or the short side in pixels"),
+                .summary("Resolution of videos: project or the short side in pixels"),
         )
         .key(
             Key::string(FRAME_RATE, frame_rate_name(video.frame_rate))
                 .choices(FrameRate::offered().map(frame_rate_name))
                 .summary("Frames per second of videos: project or a rate"),
         )
-        .key(Key::bool(SOUND, video.sound).summary("Whether videos carry the sound"))
+        .key(Key::bool(SOUND, video.sound).summary("Whether videos include sound"))
         .key(
             Key::int(SOUND_BITRATE, i64::from(video.sound_bitrate))
                 .choices(AAC_BITRATES.map(i64::from))
@@ -232,7 +232,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
         .key(
             Key::string(STILL_RESOLUTION, resolution_name(settings.still.resolution))
                 .choices(resolution_names())
-                .summary("Picture size of frame exports"),
+                .summary("Resolution of frame exports"),
         )
 }
 

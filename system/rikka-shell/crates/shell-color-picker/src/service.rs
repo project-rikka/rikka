@@ -17,9 +17,9 @@ pub(crate) const CHOSE: &str = "chose";
 
 pub(crate) const CANCEL: &str = "cancel";
 
-const SUMMARY: &str = "Colour picker and colour editor";
+const SUMMARY: &str = "Color picker and editor";
 
-const SUBJECT: &str = "the colour editor";
+const SUBJECT: &str = "the color editor";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub(crate) struct Chosen {
@@ -71,7 +71,7 @@ impl ColorPickerService {
                 call.done();
             }
             Err(error) => {
-                tracing::warn!("failed to freeze screen for colour picking: {error}");
+                tracing::warn!("failed to freeze screen for color picking: {error}");
                 call.fail(SeamError::Unavailable(error.to_string()));
             }
         }
@@ -115,12 +115,11 @@ impl Service<Host> for ColorPickerService {
                 MethodInfo::new(ACTIVATE)
                     .summary("Runs the configured shortcut action: pick or open the editor"),
             )
-            .method(MethodInfo::new(PICK).summary("Freezes the screen and opens the colour loupe"))
+            .method(MethodInfo::new(PICK).summary("Freezes the screen and opens the color picker"))
             .method(MethodInfo::new(CHOSE).summary(
-                "Picks `color` (`rrggbb`) with the mouse `button` (`primary`, `middle` or \
-                 `secondary`), doing what that button is set to do",
+                "Picks `color` (`rrggbb`) and runs the action of the mouse `button` (`primary`, `middle` or `secondary`)",
             ))
-            .method(MethodInfo::new(CANCEL).summary("Cancels the colour picker"))
+            .method(MethodInfo::new(CANCEL).summary("Cancels the color picker"))
     }
 
     fn attach(&mut self, seam: ServiceContext) {

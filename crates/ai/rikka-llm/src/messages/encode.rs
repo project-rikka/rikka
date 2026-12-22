@@ -269,19 +269,18 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Ven
         .iter()
         .enumerate()
         .map(|(index, message)| {
-            let resumed = request
-                .messages
-                .get(index + 1)
-                .is_none_or(|next| next.content().iter().any(is_tool_result));
-            let content = match resumed {
-                true => Cow::Borrowed(message.content()),
-                false => answered.settled(message.content()),
-            };
             let turning = Turning {
                 mark_last: plan.marks(index),
                 ttl: request.ttl,
                 deferral,
                 vendor,
+            };
+            let content = message.content();
+            let is_abandoned = answered.leaves_waiting(content)
+                && !runs_waiting_tools(&request.messages[index + 1..], turning);
+            let content = match is_abandoned {
+                true => Cow::Owned(answered.settled(content)),
+                false => Cow::Borrowed(content),
             };
             turn(message, &content, turning)
         })
@@ -291,8 +290,14 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Ven
     Value::Array(messages)
 }
 
-fn is_tool_result(content: &Content) -> bool {
-    matches!(content, Content::ToolResult(_))
+fn runs_waiting_tools(following: &[Message], turning: Turning<'_, '_>) -> bool {
+    match following {
+        [] => true,
+        [results] => turn(results, results.content(), turning)["content"]
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().all(|block| block["type"] == "tool_result")),
+        _ => false,
+    }
 }
 
 fn is_empty(turn: &Value) -> bool {

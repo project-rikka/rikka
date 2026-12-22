@@ -206,7 +206,7 @@ fn link(page: String) -> impl View {
 }
 
 fn browse(page: &str) {
-    if let Err(error) = rikka_open::open(page) {
+    if let Err(error) = rikka_open::open_link(page) {
         tracing::warn!(%error, page, "failed to open homepage");
     }
 }

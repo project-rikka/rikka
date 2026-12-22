@@ -1,11 +1,10 @@
 use std::ptr;
 
-use rikka_gpu::ExternalVideoFrame;
-use rikka_gpu::VideoDeviceHandles;
+use rikka_gpu::{ExternalVideoFrame, VideoDeviceHandles, VideoFormat};
 
 use crate::error::{Error, Result, check};
 use crate::live::decoder::LiveCodec;
-use crate::live::exchange;
+use crate::live::{exchange, support};
 use rikka_ffmpeg::CodecContext;
 use rikka_ffmpeg::Frame;
 use rikka_ffmpeg::Packet;
@@ -34,6 +33,12 @@ pub struct GpuLiveDecoder {
 }
 
 impl GpuLiveDecoder {
+    /// Whether the device decodes `codec` with samples stored as `format`.
+    #[must_use]
+    pub fn supports(handles: &VideoDeviceHandles, codec: LiveCodec, format: VideoFormat) -> bool {
+        support::decodes(handles, codec, format)
+    }
+
     pub fn open(codec: LiveCodec, handles: &VideoDeviceHandles) -> Result<GpuLiveDecoder> {
         init::ensure()?;
         let found = unsafe { avcodec::avcodec_find_decoder(codec.id()) };
@@ -43,7 +48,7 @@ impl GpuLiveDecoder {
             )));
         }
         let device = HwDevice::new(handles)?;
-        let context = unsafe { CodecContext::alloc(found) }?;
+        let context = unsafe { CodecContext::for_decoding(found) }?;
         let raw = context.as_ptr();
         let name = unsafe {
             std::ffi::CStr::from_ptr((*found).name)

@@ -196,6 +196,7 @@ impl From<url::ParseError> for Error {
 
 impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
+        let error = error.without_url();
         if error.is_timeout() {
             return Error::Timeout;
         }

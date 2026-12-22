@@ -6,7 +6,7 @@ name = "English"
 title = "Calculator"
 
 [calculator.error]
-division-by-zero = "Cannot divide by zero"
+division-by-zero = "Can’t divide by zero"
 undefined = "Result is undefined"
 invalid-input = "Invalid input"
 overflow = "Overflow"

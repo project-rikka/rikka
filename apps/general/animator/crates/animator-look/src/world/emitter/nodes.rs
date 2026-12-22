@@ -36,7 +36,7 @@ macro_rules! preset_doc {
     ($lead:literal) => {
         concat!(
             $lead,
-            " Placed at position and turned by yaw, pitch and roll; amount scales how many, wind drifts them, tint multiplies their colours and seed varies the pattern. They are born from start until end (an end at or before start never ends) where the emitter is at that moment, so driven or keyed placement leaves trails."
+            " Placed at position and turned by yaw, pitch and roll; amount scales how many, wind drifts them, tint multiplies their colors and seed varies the pattern. They are born from start until end (an end at or before start never ends) where the emitter is at that moment, so driven or keyed placement leaves trails."
         )
     };
 }
@@ -47,7 +47,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.rain",
         title: "Rain",
         doc: preset_doc!(
-            "Rain streaking down from a slab area.y metres above position, area.x by area.z metres to either side, dying on the ground at height 0."
+            "Rain streaking down from a slab area.y meters above position, area.x by area.z meters to either side, dying on the ground at height 0."
         ),
         spread: Spread::Area(Vec3::new(5.0, 5.0, 5.0)),
     },
@@ -56,7 +56,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.snow",
         title: "Snow",
         doc: preset_doc!(
-            "Snow drifting down from a slab area.y metres above position, area.x by area.z metres to either side, settling on the ground at height 0 and melting away."
+            "Snow drifting down from a slab area.y meters above position, area.x by area.z meters to either side, settling on the ground at height 0 and melting away."
         ),
         spread: Spread::Area(Vec3::new(5.0, 5.0, 5.0)),
     },
@@ -65,7 +65,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.sparks",
         title: "Sparks",
         doc: preset_doc!(
-            "Hot glowing sparks shot up a narrow cone at speed metres per second, falling, bouncing on the ground at height 0 and cooling."
+            "Hot glowing sparks shot up a narrow cone at speed meters per second, falling, bouncing on the ground at height 0 and cooling."
         ),
         spread: Spread::Speed(4.0),
     },
@@ -74,7 +74,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.embers",
         title: "Embers",
         doc: preset_doc!(
-            "Glowing embers rising from a disc of radius metres, swirling and dimming."
+            "Glowing embers rising from a disc of radius meters, swirling and dimming."
         ),
         spread: Spread::Radius(0.5),
     },
@@ -83,7 +83,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.petals",
         title: "Petals",
         doc: preset_doc!(
-            "Blossom petals tumbling down from a slab area.y metres above position, area.x by area.z metres to either side, settling on the ground at height 0."
+            "Blossom petals tumbling down from a slab area.y meters above position, area.x by area.z meters to either side, settling on the ground at height 0."
         ),
         spread: Spread::Area(Vec3::new(4.0, 4.0, 4.0)),
     },
@@ -92,7 +92,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.fireflies",
         title: "Fireflies",
         doc: preset_doc!(
-            "Twinkling fireflies wandering in a box centred area.y metres above position with half sizes area."
+            "Twinkling fireflies wandering in a box centered area.y meters above position with half sizes area."
         ),
         spread: Spread::Area(Vec3::new(4.0, 1.0, 4.0)),
     },
@@ -101,7 +101,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.dust",
         title: "Dust",
         doc: preset_doc!(
-            "Soft dust puffs blown out of a wide cone of radius metres, growing as they fade."
+            "Soft dust puffs blown out of a wide cone of radius meters, growing as they fade."
         ),
         spread: Spread::Radius(0.5),
     },
@@ -109,7 +109,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         preset: EmitterPreset::Magic,
         id: "world.emitter.magic",
         title: "Magic",
-        doc: preset_doc!("Twinkling star sparkles rising from a sphere of radius metres."),
+        doc: preset_doc!("Twinkling star sparkles rising from a sphere of radius meters."),
         spread: Spread::Radius(0.5),
     },
     PresetSpec {
@@ -117,7 +117,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.confetti",
         title: "Confetti",
         doc: preset_doc!(
-            "Coloured confetti fluttering down from a slab area.y metres above position, area.x by area.z metres to either side, settling on the ground at height 0."
+            "Colored confetti fluttering down from a slab area.y meters above position, area.x by area.z meters to either side, settling on the ground at height 0."
         ),
         spread: Spread::Area(Vec3::new(3.0, 4.0, 3.0)),
     },
@@ -126,7 +126,7 @@ pub(crate) const PRESETS: [PresetSpec; 10] = [
         id: "world.emitter.leaves",
         title: "Leaves",
         doc: preset_doc!(
-            "Autumn leaves tumbling down from a slab area.y metres above position, area.x by area.z metres to either side, settling on the ground at height 0."
+            "Autumn leaves tumbling down from a slab area.y meters above position, area.x by area.z meters to either side, settling on the ground at height 0."
         ),
         spread: Spread::Area(Vec3::new(4.0, 4.0, 4.0)),
     },
@@ -271,7 +271,7 @@ fn custom_node() -> NodeSpec {
         EMITTER_NODE,
         "Particle emitter",
         Category::Environment,
-        "A particle emitter described in full. Particles are born on its shape (a point; a sphere, disc or cone of radius, the cone opening by angle; a box of half sizes extent; a line of length along x) at rate per second, plus burst_count at once at burst_time, spread over burst_spread seconds and repeated burst_repeats more times every burst_interval, from start until end (an end at or before start never ends). Each lives lifetime seconds (lifetime_variance shortens some), leaves at speed along the shape's direction plus velocity, keeps inherit of the emitter's own motion, falls by gravity, drags toward wind, swirls by turbulence, is pulled to attractor_position when attractor is on and meets the ground at ground_height when ground is on, bouncing or dying by contact. Over its life size grows to size_end times, opacity fades in and out by the fade shares, colour runs through four colours (early and late are where the middle two sit) or picks one per particle, and emission (nits) goes to emission_end times. sprite draws a picture cut into columns by rows frames played at frame_rate. Placed at position, turned by yaw, pitch and roll and scaled by scale; particles are born where the emitter is at that moment, so driven or keyed placement leaves trails.",
+        "A particle emitter described in full. Particles are born on its shape (a point; a sphere, disc or cone of radius, the cone opening by angle; a box of half sizes extent; a line of length along x) at rate per second, plus burst_count at once at burst_time, spread over burst_spread seconds and repeated burst_repeats more times every burst_interval, from start until end (an end at or before start never ends). Each lives lifetime seconds (lifetime_variance shortens some), leaves at speed along the shape's direction plus velocity, keeps inherit of the emitter's own motion, falls by gravity, drags toward wind, swirls by turbulence, is pulled to attractor_position when attractor is on and meets the ground at ground_height when ground is on, bouncing or dying by contact. Over its life size grows to size_end times, opacity fades in and out by the fade shares, color runs through four colors (early and late are where the middle two sit) or picks one per particle, and emission (nits) goes to emission_end times. sprite draws a picture cut into columns by rows frames played at frame_rate. Placed at position, turned by yaw, pitch and roll and scaled by scale; particles are born where the emitter is at that moment, so driven or keyed placement leaves trails.",
         EMITTER,
         inputs,
     )

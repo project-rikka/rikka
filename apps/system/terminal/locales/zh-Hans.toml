@@ -19,7 +19,7 @@ title-bar = "标题栏"
 
 [terminal.settings.tab-bar]
 always = "始终显示"
-with-several = "多个时显示"
+with-several = "有多个标签页时"
 never = "从不显示"
 
 [ui.find]

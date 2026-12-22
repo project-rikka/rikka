@@ -42,7 +42,7 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Decoded> {
     limits.admit(width, height, layout)?;
     let mut decoder = open(&image)?;
     let frame = decoder
-        .next(&mut std::iter::once((0, data)))?
+        .next(&mut std::iter::once(Ok((0, data))))?
         .ok_or_else(|| Error::Decoding {
             format: FORMAT,
             message: "no picture".to_owned(),

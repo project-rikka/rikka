@@ -2,13 +2,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use rikka_net::Url;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::error::{Error, Result};
 
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 const REQUEST_LINE_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_LINE_LIMIT: u64 = 64 * 1024;
 
 #[must_use]
 #[derive(Debug, Clone)]
@@ -195,7 +196,7 @@ impl Callback {
 }
 
 async fn request_target(stream: TcpStream) -> Option<(String, TcpStream)> {
-    let mut reader = BufReader::new(stream);
+    let mut reader = BufReader::new(stream.take(REQUEST_LINE_LIMIT));
     let mut line = String::new();
 
     let read = tokio::time::timeout(REQUEST_LINE_TIMEOUT, reader.read_line(&mut line))
@@ -207,7 +208,7 @@ async fn request_target(stream: TcpStream) -> Option<(String, TcpStream)> {
     }
 
     let target = line.split_whitespace().nth(1).unwrap_or("/").to_owned();
-    Some((target, reader.into_inner()))
+    Some((target, reader.into_inner().into_inner()))
 }
 
 async fn respond(stream: &mut TcpStream, status: &str, body: &str) {

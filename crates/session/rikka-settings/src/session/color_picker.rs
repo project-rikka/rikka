@@ -195,44 +195,41 @@ pub fn schema() -> Schema {
             .summary(summary)
     };
     Schema::new(DOMAIN)
-        .summary("What the desktop's colour picker does, and how it writes the colours it picks")
+        .summary("Color picker")
         .key(Key::choice::<Activation>(ACTIVATION).summary(
-            "What its shortcut brings up: the picker over the screen, or the editor of the \
-             colours picked before",
+            "What the shortcut opens: the picker or the editor",
         ))
         .key(click(
             Button::Primary,
-            "What a left click does while picking: pick and open the editor, pick and close, \
-             or close",
+            "Left click action while picking: pick and open the editor, pick and close, or close",
         ))
         .key(click(
             Button::Middle,
-            "What a middle click does while picking",
+            "Middle click action while picking",
         ))
         .key(click(
             Button::Secondary,
-            "What a right click does while picking",
+            "Right click action while picking",
         ))
         .key(
             Key::string(COPIED_FORMAT, HEX).summary(
-                "The name of the colour format a picked colour is copied to the clipboard in",
+                "Name of the format used to copy picked colors",
             ),
         )
         .key(
             Key::bool(SHOW_NAME, SHOW_NAME_DEFAULT).summary(
-                "Whether the picker names the colour under the pointer, like `Light green`",
+                "Whether to show the name of the color under the pointer, such as `Light green`",
             ),
         )
         .key(
             Key::list(FORMATS, built_in())
                 .summary(
-                    "The colour formats the editor shows, in order: each a table of `name`, \
-                     `format` (with `%Re`, `%Gr`, `%Bl` and the other parameters) and `shown`",
+                    "Color formats shown in the editor, in order, each a table of `name`, `format` (with `%Re`, `%Gr`, `%Bl` and the other parameters) and `shown`",
                 )
                 .checked_with(|value| {
                     let read: Vec<Format> = value
                         .get()
-                        .map_err(|error| format!("not a list of colour formats: {error}"))?;
+                        .map_err(|error| format!("not a list of color formats: {error}"))?;
                     validate_formats(&read).map_err(|trouble| trouble.to_string())
                 }),
         )

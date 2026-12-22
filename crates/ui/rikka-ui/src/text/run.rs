@@ -1,4 +1,4 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use rikka_text::{Align, Family, FontStyle, Numerals, Weight, Wrap};
 use rikka_text::{Text, TextShape, TextSpan};
@@ -89,7 +89,7 @@ impl TextRun {
             tab_width: 8,
             ellipsize: false,
             letter_spacing: 0.0,
-            spans: no_spans(),
+            spans: Arc::default(),
         }
     }
 
@@ -110,9 +110,4 @@ impl TextRun {
             letter_spacing: self.letter_spacing,
         }
     }
-}
-
-fn no_spans() -> Arc<[TextSpan]> {
-    static EMPTY: LazyLock<Arc<[TextSpan]>> = LazyLock::new(|| Arc::from(Vec::new()));
-    EMPTY.clone()
 }

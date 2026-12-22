@@ -18,7 +18,7 @@ liked = "Liked videos"
 downloads = "Downloads"
 explore = "Explore"
 settings = "Settings"
-sign-in-hint = "Sign in to like videos, comment and subscribe."
+sign-in-hint = "Sign in to rate videos, comment and subscribe."
 
 [youtube.explore]
 music = "Music"
@@ -31,7 +31,7 @@ sports = "Sports"
 all = "All"
 for-you = "For you"
 popular = "Popular"
-empty = "Nothing to watch here yet"
+empty = "No videos"
 
 [youtube.search]
 placeholder = "Search"
@@ -42,7 +42,7 @@ none = "No results for “{query}”"
 showing = "Showing results for “{query}”"
 
 [youtube.page]
-failed = "This page could not be loaded"
+failed = "This page couldn’t be loaded"
 retry = "Try again"
 
 [youtube.video]
@@ -61,7 +61,7 @@ chapters = "Chapters"
 [youtube.channel]
 subscribe = "Subscribe"
 subscribed = "Subscribed"
-empty = "This channel has nothing here"
+empty = "This channel has no content"
 
 [youtube.playlist]
 play-all = "Play all"
@@ -73,7 +73,7 @@ replies = "{count} replies"
 more-replies = "Show more replies"
 pinned = "Pinned"
 none = "No comments yet"
-failed = "Comments could not be loaded: {reason}"
+failed = "Couldn’t load comments: {reason}"
 
 [youtube.shorts]
 previous = "Previous Short"
@@ -98,12 +98,12 @@ audio-track = "Audio track"
 theater = "Theater mode"
 fullscreen = "Full screen"
 close = "Close player"
-failed = "This video cannot be played"
+failed = "This video can’t be played"
 no-stream = "This video has no playable stream"
 
 [youtube.sponsorblock]
 sponsor = "Sponsor"
-selfpromo = "Unpaid/self promotion"
+selfpromo = "Unpaid or self-promotion"
 interaction = "Interaction reminder"
 intro = "Intermission/intro"
 outro = "Endcards/credits"
@@ -124,15 +124,15 @@ saved = "Saved “{title}”"
 subscriptions-prompt = "Sign in to see the latest videos from your subscriptions"
 subscriptions-empty = "No new videos from your subscriptions"
 playlists-prompt = "Sign in to see your playlists"
-playlists-empty = "You have no playlists yet"
+playlists-empty = "No playlists"
 history-empty = "Videos you watch appear here"
 clear-history = "Clear watch history"
 forget = "Remove from history"
 
 [youtube.bell]
 title = "Notifications"
-empty = "No notifications yet"
-failed = "Couldn't load notifications"
+empty = "No notifications"
+failed = "Couldn’t load notifications"
 more = "Show more"
 
 [youtube.account]
@@ -142,19 +142,19 @@ guest = "Not signed in"
 page = "Sign in with your Google account"
 cancel = "Cancel"
 page-closed = "The sign-in page closed unexpectedly."
-failed = "Signing in failed: {reason}"
-expired = "Your YouTube sign-in has expired. Sign in again."
+failed = "Couldn’t sign in: {reason}"
+expired = "Your YouTube session has expired. Sign in again."
 switch = "Switch account"
 channels = "Channels on this Google account"
 switched = "Now using {name}"
-switch-failed = "Switching accounts failed: {reason}"
-channel-unavailable = "The channel you chose is unavailable, so your Google account's own channel is used."
+switch-failed = "Couldn’t switch accounts: {reason}"
+channel-unavailable = "The selected channel is unavailable. Using your Google account’s channel instead."
 
 [youtube.notice]
 sign-in = "Sign in to do this"
 copied = "Link copied"
-rating-failed = "The rating was not saved: {reason}"
-subscribe-failed = "The subscription was not changed: {reason}"
+rating-failed = "Couldn’t save the rating: {reason}"
+subscribe-failed = "Couldn’t update the subscription: {reason}"
 
 [youtube.settings]
 account = "Account"
@@ -165,10 +165,10 @@ autoplay = "Play the next video automatically"
 captions = "Show subtitles"
 theater = "Theater mode"
 sponsorblock = "SponsorBlock"
-sponsorblock-on = "Mark segments submitted by the SponsorBlock community"
-sponsorblock-about = "Switched-on categories are skipped automatically. The others are only marked on the seek bar."
+sponsorblock-on = "Show segments from the SponsorBlock community"
+sponsorblock-about = "Enabled categories are skipped automatically. Others are only marked on the seek bar."
 history = "History"
-history-on = "Remember watched videos and searches on this computer"
+history-on = "Save watch and search history on this computer"
 clear-searches = "Clear search history"
 cleared = "Cleared"
 downloads = "Download folder"

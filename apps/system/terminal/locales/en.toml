@@ -9,7 +9,7 @@ title = "Terminal"
 untitled = "Terminal"
 
 [terminal.settings]
-title = "Terminal Settings"
+title = "Terminal settings"
 appearance = "Appearance"
 font = "Font"
 font-default = "System monospace"
@@ -19,11 +19,11 @@ title-bar = "Title bar"
 
 [terminal.settings.tab-bar]
 always = "Always"
-with-several = "With several"
+with-several = "With multiple tabs"
 never = "Never"
 
 [ui.find]
 pattern = "Find"
 replacement = "Replace"
 nothing = "No results"
-broken = "Bad pattern"
+broken = "Invalid pattern"

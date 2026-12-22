@@ -218,7 +218,7 @@ impl FindBar {
 
     fn said_tally(&self, query: &Query) -> Label {
         if query.is_broken() {
-            return Label::translated_or("ui.find.broken", "Bad pattern");
+            return Label::translated_or("ui.find.broken", "Invalid pattern");
         }
         if query.is_empty() {
             return Label::default();

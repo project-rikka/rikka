@@ -5,6 +5,8 @@ use crate::avcodec::{self, AVCodec, AVCodecContext, AVSampleFormat};
 use crate::avutil::{AVChannelLayout, AVPixelFormat};
 use crate::error::{Error, Result};
 
+pub const MAX_PIXELS: i64 = 16_384 * 9_216;
+
 #[derive(Debug)]
 pub struct CodecContext(*mut AVCodecContext);
 
@@ -17,6 +19,12 @@ impl CodecContext {
             true => Err(Error::Unsupported("avcodec_alloc_context3 failed".into())),
             false => Ok(Self(ctx)),
         }
+    }
+
+    pub unsafe fn for_decoding(codec: *const AVCodec) -> Result<Self> {
+        let ctx = unsafe { Self::alloc(codec) }?;
+        unsafe { (*ctx.0).max_pixels = MAX_PIXELS };
+        Ok(ctx)
     }
 
     pub fn as_ptr(&self) -> *mut AVCodecContext {

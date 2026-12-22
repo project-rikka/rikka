@@ -1,5 +1,7 @@
-use rikka_gpu::{Compute, DmabufSpec};
-use rikka_gpu::{Dispatch, ImageFormat, Kernel, VideoTarget};
+use rikka_gpu::{
+    Compute, Dispatch, DmabufSpec, ImageFormat, Kernel, VideoChroma, VideoDepth, VideoFormat,
+    VideoTarget,
+};
 
 use crate::error::{Error, Result};
 use crate::fitted::Fitted;
@@ -7,6 +9,8 @@ use crate::imported::Imported;
 use crate::preview::{self, Preview};
 
 const BLOCKS_PER_GROUP: u32 = 8;
+const FULL_CHROMA: u32 = 1;
+const TEN_BIT: u32 = 2;
 const PREVIEW_GROUP: u32 = 8;
 
 pub struct Converter {
@@ -74,6 +78,7 @@ impl Converter {
         &self,
         source: &Imported,
         target: VideoTarget,
+        format: VideoFormat,
         (width, height): (u32, u32),
     ) -> Result<()> {
         let [surface_width, surface_height] = target.extent;
@@ -88,7 +93,7 @@ impl Converter {
             source.image.slot(),
             luma,
             chroma,
-            0,
+            storing(format),
             width,
             height,
             source_width,
@@ -105,9 +110,13 @@ impl Converter {
         .into_iter()
         .flat_map(u32::to_ne_bytes)
         .collect();
+        let block = match format.chroma {
+            VideoChroma::Yuv420 => 2,
+            VideoChroma::Yuv444 => 1,
+        };
         let groups = [
-            surface_width.div_ceil(2).div_ceil(BLOCKS_PER_GROUP),
-            surface_height.div_ceil(2).div_ceil(BLOCKS_PER_GROUP),
+            surface_width.div_ceil(block).div_ceil(BLOCKS_PER_GROUP),
+            surface_height.div_ceil(block).div_ceil(BLOCKS_PER_GROUP),
             1,
         ];
         let mut batch = self.compute.batch();
@@ -121,6 +130,18 @@ impl Converter {
         source.read_by(batch.submit()?);
         Ok(())
     }
+}
+
+fn storing(format: VideoFormat) -> u32 {
+    let chroma = match format.chroma {
+        VideoChroma::Yuv420 => 0,
+        VideoChroma::Yuv444 => FULL_CHROMA,
+    };
+    let depth = match format.depth {
+        VideoDepth::Eight => 0,
+        VideoDepth::Ten => TEN_BIT,
+    };
+    chroma | depth
 }
 
 impl std::fmt::Debug for Converter {

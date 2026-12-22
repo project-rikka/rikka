@@ -1,3 +1,4 @@
+use std::cmp;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,7 +31,8 @@ pub struct Summary {
     #[serde(default)]
     title: String,
     created: u64,
-    updated: u64,
+    #[serde(rename = "updated")]
+    sent_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -55,8 +57,13 @@ impl Summary {
     }
 
     #[must_use]
-    pub fn updated(&self) -> u64 {
-        self.updated
+    pub fn sent_at(&self) -> u64 {
+        self.sent_at
+    }
+
+    #[must_use]
+    pub fn listing_order(&self, other: &Summary) -> cmp::Ordering {
+        (other.sent_at, &other.id).cmp(&(self.sent_at, &self.id))
     }
 
     #[must_use]
@@ -93,6 +100,7 @@ impl Summary {
         self.id == other.id
             && self.title == other.title
             && self.created == other.created
+            && self.sent_at == other.sent_at
             && self.worktree == other.worktree
             && self.selection == other.selection
             && self.turns == other.turns
@@ -105,7 +113,7 @@ pub struct Thread {
     id: String,
     title: String,
     created: u64,
-    updated: u64,
+    sent_at: u64,
     worktree: Option<PathBuf>,
     selection: Option<Selection>,
     turns: Vec<Arc<Turn>>,
@@ -125,7 +133,7 @@ impl Thread {
             ),
             title: String::new(),
             created: at,
-            updated: at,
+            sent_at: at,
             worktree: None,
             selection: None,
             turns: Vec::new(),
@@ -194,8 +202,12 @@ impl Thread {
     }
 
     #[must_use]
-    pub fn updated(&self) -> u64 {
-        self.updated
+    pub fn sent_at(&self) -> u64 {
+        self.sent_at
+    }
+
+    pub(crate) fn mark_sent(&mut self, at: u64) {
+        self.sent_at = self.sent_at.max(at);
     }
 
     #[must_use]
@@ -222,7 +234,7 @@ impl Thread {
             id: self.id.clone(),
             title: self.title.clone(),
             created: self.created,
-            updated: self.updated,
+            sent_at: self.sent_at,
             worktree: self.worktree.clone(),
             selection: self.selection.clone(),
             filled: self.filled,
@@ -237,7 +249,7 @@ impl Thread {
             id: summary.id,
             title: summary.title,
             created: summary.created,
-            updated: summary.updated,
+            sent_at: summary.sent_at,
             worktree: summary.worktree,
             selection: summary.selection,
             turns,
@@ -276,9 +288,13 @@ impl Thread {
         instructions: Option<Vec<String>>,
         at: u64,
     ) -> u64 {
+        let sent_at = ask.sent_at();
         let (text, attachments) = ask.into_turn_text(instructions);
-        if speaker == Speaker::User && self.title.is_empty() {
-            self.title = title_of(text.text(), &attachments);
+        if speaker == Speaker::User {
+            self.mark_sent(sent_at);
+            if self.title.is_empty() {
+                self.title = title_of(text.text(), &attachments);
+            }
         }
         self.add_at(speaker, text, attachments, Vec::new(), at);
         at
@@ -319,7 +335,6 @@ impl Thread {
             self.title.clear();
         }
         self.filled = 0;
-        self.updated = rikka_types::unix_millis();
         true
     }
 
@@ -435,7 +450,6 @@ impl Thread {
         self.shed();
         self.turns
             .push(Arc::new(Turn::new(speaker, text, attachments, rounds, at)));
-        self.updated = self.updated.max(at);
     }
 
     fn shed(&mut self) {

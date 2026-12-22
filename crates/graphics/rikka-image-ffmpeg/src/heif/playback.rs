@@ -46,7 +46,7 @@ impl TrackDecoder {
             let stamp = *next as i64;
             *next += 1;
             let start = sample.offset as usize;
-            Some((stamp, &data[start..start + sample.size as usize]))
+            Some(Ok((stamp, &data[start..start + sample.size as usize])))
         });
         let frame = decoder.next(&mut packets)?;
         Ok((frame, track))

@@ -1,4 +1,5 @@
 mod error;
+mod link;
 mod open;
 mod program;
 #[cfg(unix)]
@@ -9,6 +10,7 @@ mod spawn;
 mod uri;
 
 pub use error::{Error, Result};
+pub use link::{Link, open_link};
 #[cfg(unix)]
 pub use open::opener;
 pub use open::{open, reveal};

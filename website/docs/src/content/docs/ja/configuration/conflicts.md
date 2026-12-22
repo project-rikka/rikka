@@ -1,11 +1,12 @@
 ---
 title: 競合するサービス
-description: Rikka と併用できないサービスや設定と、その対処。
+description: Rikka と競合するサービスと設定。
 ---
 
 ## PulseAudio
 
-Rikka は PipeWire を使い、NixOS は両方が有効だとビルドを拒否します。次の行を削除します。
+Rikka は PipeWire を使用します。NixOS では PulseAudio と同時に有効にできないため、次の行を
+削除してください。
 
 ```nix del={1}
 services.pulseaudio.enable = true;
@@ -13,12 +14,12 @@ services.pulseaudio.enable = true;
 
 ## TLP と auto-cpufreq
 
-Rikka は、どちらも有効でない場合にのみ `power-profiles-daemon` を有効にします。
-いずれかが動作している間は、Rikka の電源プロファイル操作は利用できません。
+どちらも無効の場合にのみ、`power-profiles-daemon` が有効になります。いずれかを使用している
+場合、Rikka で電源モードを切り替えることはできません。
 
 ## 自動ログインとほかのディスプレイマネージャー
 
-`rikka.autologin.user` はディスプレイマネージャーの代わりに Rikka を起動するため、
-ほかのディスプレイマネージャーも有効だと NixOS がビルドを中止します。どちらか一方だけを
-使います。[インストールの手順 4](/ja/installation/existing-nixos/#4-rikka-を有効にして起動方法を選ぶ)
-を参照します。
+`rikka.autologin.user` は、ディスプレイマネージャーを使わずに Rikka を起動します。
+ディスプレイマネージャーと同時に有効にするとビルドに失敗するため、どちらか一方だけを使用して
+ください。詳しくは、[インストールの手順 4](/ja/installation/existing-nixos/#4-rikka-を有効にして起動方法を選ぶ)
+を参照してください。

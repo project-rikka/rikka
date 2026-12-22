@@ -155,7 +155,7 @@ impl NodeKind {
             Self::Input(input) => capitalized(&input.title()),
             Self::Swizzle(mask) => format!("Swizzle {mask}"),
             Self::Texture(kind) => match kind {
-                TextureKind::Colour => "Colour texture",
+                TextureKind::Colour => "Color texture",
                 TextureKind::Data => "Data texture",
                 TextureKind::Normal => "Normal texture",
                 TextureKind::Ramp => "Ramp texture",
@@ -167,14 +167,14 @@ impl NodeKind {
             }
             .to_owned(),
             Self::Blend(mode) => format!("Blend {}", blend_name(*mode)),
-            Self::ColorRamp(_) => "Colour ramp".to_owned(),
+            Self::ColorRamp(_) => "Color ramp".to_owned(),
             Self::Curve(_) => "Curve".to_owned(),
             Self::Lighting => "Custom lighting".to_owned(),
             Self::Emission => "Emission".to_owned(),
             Self::Transparent => "Transparent".to_owned(),
             Self::MixShader => "Mix shader".to_owned(),
             Self::AddShader => "Add shader".to_owned(),
-            Self::ShaderToRgb => "Shader to colour".to_owned(),
+            Self::ShaderToRgb => "Shader to color".to_owned(),
             Self::Layer(layer) => format!("Render layer {}", layer.name()),
             Self::Sample => "Sample image".to_owned(),
             Self::Extern(id) => library
@@ -225,7 +225,7 @@ impl NodeKind {
                 "Picks and reorders components by a mask of xyzw or rgba.".to_owned()
             }
             Self::Texture(kind) => match kind {
-                TextureKind::Colour => "A colour texture sampled at uv.",
+                TextureKind::Colour => "A color texture sampled at uv.",
                 TextureKind::Data => {
                     "A data texture (masks, roughness) sampled at uv, unconverted."
                 }
@@ -246,7 +246,7 @@ impl NodeKind {
                 "base and blend combined like the {} layer mode, mixed in by opacity.",
                 blend_name(*mode)
             ),
-            Self::ColorRamp(_) => "Colour stops looked up by position.".to_owned(),
+            Self::ColorRamp(_) => "Color stops looked up by position.".to_owned(),
             Self::Curve(_) => "A value remapped through curve points.".to_owned(),
             Self::Lighting => {
                 "Lighting you compute yourself: light is added once per light, ambient once from the surroundings."
@@ -257,7 +257,7 @@ impl NodeKind {
             Self::MixShader => "Blends two shaders by factor.".to_owned(),
             Self::AddShader => "Adds the light of two shaders.".to_owned(),
             Self::ShaderToRgb => {
-                "The lit result of a shader as a colour, to restyle it with ramps and maths."
+                "The lit result of a shader as a color, to restyle it with ramps and maths."
                     .to_owned()
             }
             Self::Layer(layer) => layer.doc().to_owned(),

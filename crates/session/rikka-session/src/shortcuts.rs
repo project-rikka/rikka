@@ -331,8 +331,7 @@ impl Shortcut {
             Self::StopDesktop => (
                 "stop-desktop",
                 "Ctrl+Alt+R",
-                "Stops the desktop (the wallpaper, taskbar and launcher) and leaves every \
-                 window where it is",
+                "Stops the desktop (wallpaper, taskbar and launcher) and keeps windows open",
             ),
             Self::SpawnTerminal => ("spawn-terminal", "Super+Return", "Starts $TERMINAL"),
             Self::CloseWindow => (
@@ -524,12 +523,12 @@ impl Shortcut {
             Self::ScreenshotScreen => (
                 "screenshot-screen",
                 "Super+S",
-                "Takes a picture of the whole screen",
+                "Takes a screenshot of the whole screen",
             ),
             Self::ScreenshotRegion => (
                 "screenshot-region",
                 "Super+Shift+S",
-                "Asks which rectangle or window to take a picture of",
+                "Takes a screenshot of a selected area or window",
             ),
             Self::RecordScreen => (
                 "record-screen",
@@ -539,34 +538,29 @@ impl Shortcut {
             Self::RecordRegion => (
                 "record-region",
                 "Super+Shift+R",
-                "Asks which rectangle or window to record",
+                "Records a selected area or window",
             ),
             Self::SaveReplay => (
                 "save-replay",
                 "Super+Alt+G",
-                "Saves the instant replay of what is in front: the focused window or the \
-                 display it is on",
+                "Saves the instant replay of the focused window or its display",
             ),
             Self::ChooseReplay => (
                 "choose-replay",
                 "Super+G",
-                "Shows what the instant replay kept, to cut and save a part",
+                "Opens the instant replay for trimming",
             ),
             Self::ColorPicker => (
                 "color-picker",
                 "Super+Shift+C",
-                "Picks a colour from the screen and copies it, or opens the colour editor",
+                "Picks a color from the screen, or opens the color editor",
             ),
             Self::ScanCode => (
                 "scan-code",
                 "Super+Shift+Q",
                 "Freezes the screen and reads the QR codes and barcodes on it",
             ),
-            Self::LockScreen => (
-                "lock-screen",
-                "Super+L",
-                "Locks the screen until the password is typed again",
-            ),
+            Self::LockScreen => ("lock-screen", "Super+L", "Locks the screen"),
             Self::RaiseVolume => (
                 "raise-volume",
                 "VolumeUp",

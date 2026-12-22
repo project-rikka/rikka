@@ -708,41 +708,73 @@ fn tiled(image: &Image, from: Window) -> Image {
     out
 }
 
+struct Morph {
+    dilate: bool,
+    forward: Vec<[u8; 4]>,
+    backward: Vec<[u8; 4]>,
+}
+
+impl Morph {
+    fn pick(&self, one: [u8; 4], other: [u8; 4]) -> [u8; 4] {
+        std::array::from_fn(|channel| match self.dilate {
+            true => one[channel].max(other[channel]),
+            false => one[channel].min(other[channel]),
+        })
+    }
+
+    fn slide(&mut self, line: impl ExactSizeIterator<Item = [u8; 4]>, radius: usize) -> &[[u8; 4]] {
+        let length = line.len();
+        let seed = [if self.dilate { 0 } else { u8::MAX }; 4];
+        let mut forward = std::mem::take(&mut self.forward);
+        forward.clear();
+        forward.resize(radius, seed);
+        forward.extend(line);
+        forward.resize(length + 2 * radius, seed);
+        let mut backward = std::mem::take(&mut self.backward);
+        backward.clone_from(&forward);
+        let window = 2 * radius + 1;
+        for block in forward.chunks_mut(window) {
+            for at in 1..block.len() {
+                block[at] = self.pick(block[at - 1], block[at]);
+            }
+        }
+        for block in backward.chunks_mut(window) {
+            for at in (1..block.len()).rev() {
+                block[at - 1] = self.pick(block[at - 1], block[at]);
+            }
+        }
+        for at in 0..length {
+            let overhangs = at < radius || at + radius >= length;
+            backward[at] = match !self.dilate && overhangs {
+                true => [0; 4],
+                false => self.pick(backward[at], forward[at + 2 * radius]),
+            };
+        }
+        self.forward = forward;
+        self.backward = backward;
+        &self.backward[..length]
+    }
+}
+
 fn morphed(image: &Image, rx: usize, ry: usize, dilate: bool) -> Image {
-    let pick = |one: u8, other: u8| match dilate {
-        true => one.max(other),
-        false => one.min(other),
-    };
-    let seed = if dilate { 0u8 } else { 255u8 };
     let (width, height) = (image.width, image.height);
     let (rx, ry) = (rx.min(width), ry.min(height));
-    let source = image.pixels();
-    let mut across = vec![[0u8; 4]; width * height];
-    for y in 0..height {
-        for x in 0..width {
-            let mut best = [seed; 4];
-            for near in x.saturating_sub(rx)..(x + rx + 1).min(width) {
-                let pixel = source[y * width + near];
-                best = std::array::from_fn(|channel| pick(best[channel], pixel[channel]));
-            }
-            if !dilate && (x < rx || x + rx >= width) {
-                best = [0; 4];
-            }
-            across[y * width + x] = best;
-        }
+    let mut morph = Morph {
+        dilate,
+        forward: Vec::new(),
+        backward: Vec::new(),
+    };
+    let mut across = Vec::with_capacity(width * height);
+    for row in image.pixels().chunks_exact(width) {
+        across.extend_from_slice(morph.slide(row.iter().copied(), rx));
     }
     let mut out = Image::blank(width, height, image.linear);
-    for (index, pixel) in out.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (index % width, index / width);
-        let mut best = [seed; 4];
-        for near in y.saturating_sub(ry)..(y + ry + 1).min(height) {
-            let value = across[near * width + x];
-            best = std::array::from_fn(|channel| pick(best[channel], value[channel]));
+    let pixels = out.data.as_chunks_mut::<4>().0;
+    for x in 0..width {
+        let column = (0..height).map(|y| across[y * width + x]);
+        for (y, pixel) in morph.slide(column, ry).iter().enumerate() {
+            pixels[y * width + x] = *pixel;
         }
-        if !dilate && (y < ry || y + ry >= height) {
-            best = [0; 4];
-        }
-        *pixel = best;
     }
     out
 }

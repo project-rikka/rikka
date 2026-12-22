@@ -5,7 +5,7 @@ name = "English"
 [animator.track]
 parts = "All parts"
 switches = "Display · IK"
-unlisted = "Not on a display frame"
+unlisted = "Not in a display frame"
 unmatched = "Not in this model"
 camera = "Camera"
 wind = "Wind"

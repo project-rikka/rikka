@@ -21,6 +21,7 @@ const REACHED: f32 = 1e-7;
 const SHORTEST: f32 = 1.192_092_9e-7;
 
 const MAX_PASSES: f32 = 360.0;
+const MAX_LOOPS: u32 = 1024;
 
 const UNMOVED: u32 = u32::MAX;
 
@@ -477,7 +478,7 @@ fn reach(
 }
 
 fn passes(ik: &PmxIk, step: f32) -> usize {
-    let mut passes = ik.loops as f32;
+    let mut passes = ik.loops.min(MAX_LOOPS) as f32;
     if step != 0.0 {
         passes = passes.max((std::f32::consts::PI / step).min(MAX_PASSES));
     }

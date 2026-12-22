@@ -1,4 +1,5 @@
 use jiff::civil::Date;
+use notification_intake::LONGEST_SIDE;
 use rikka_notifications::{Image, Notification};
 use rikka_ui::{IconSource, ImageSource};
 use rikka_xdg::Catalog;
@@ -52,7 +53,9 @@ fn icon(notification: &Notification, apps: &Apps) -> IconSource {
             height: picture.height,
             pixels: picture.pixels.clone(),
         }),
-        Some(Image::File(path)) => IconSource::from(ImageSource::file(path.as_path())),
+        Some(Image::File(path)) => {
+            IconSource::from(ImageSource::file(path.as_path()).no_larger_than(LONGEST_SIDE))
+        }
         Some(Image::Named(name)) => apps
             .icons()
             .named(name)

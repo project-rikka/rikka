@@ -139,7 +139,7 @@ impl<'a> Record<'a> {
         if !field.pointer {
             return None;
         }
-        let address = address(&bytes[..self.blend.pointer_size()], self.blend.endian());
+        let address = address(bytes.get(..self.blend.pointer_size())?, self.blend.endian());
         (address != 0).then_some(address)
     }
 
@@ -243,7 +243,7 @@ impl<'a> Record<'a> {
         let mut seen = FxHashSet::default();
         let mut next = base.pointer("first");
         while let Some(old) = next {
-            if !seen.insert(old) {
+            if !seen.insert(old) || !self.blend.follows() {
                 break;
             }
             let Some(item) = self.data_at(old) else {

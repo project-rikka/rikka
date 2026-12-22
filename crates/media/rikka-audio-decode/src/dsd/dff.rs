@@ -55,7 +55,7 @@ pub(crate) fn header(source: &mut (impl Read + Seek)) -> Option<Header> {
     let channels = found.channels.filter(|channels| *channels > 0)?;
     let stream = found.sound.filter(|_| !found.compressed);
     let frames = match (stream, found.dst_frames) {
-        (Some((_, bytes)), _) => bytes / u64::from(channels) * 8,
+        (Some((_, bytes)), _) => (bytes / u64::from(channels)).saturating_mul(8),
         (None, Some((count, per_second))) if per_second > 0 => {
             u64::from(count) * u64::from(rate) / u64::from(per_second)
         }

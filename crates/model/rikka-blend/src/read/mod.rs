@@ -15,7 +15,7 @@ pub(crate) mod transform;
 
 use std::path::Path;
 
-use rikka_model_core::{ImportCtx, Input, Model, Result, Stage};
+use rikka_model_core::{Error, ImportCtx, Input, Model, Result, Stage};
 
 use crate::file::{Blend, Source};
 
@@ -40,5 +40,11 @@ pub(crate) fn read(input: &Input<'_>, ctx: &mut ImportCtx<'_>) -> Result<Model> 
         blend.link(world);
     }
     ctx.report(Stage::Parsing, 0.2);
-    assemble::assemble(&world[0], ctx)
+    let model = assemble::assemble(&world[0], ctx)?;
+    match world.iter().any(Blend::is_endless) {
+        true => Err(Error::Damaged(
+            "data blocks refer to each other without end".to_owned(),
+        )),
+        false => Ok(model),
+    }
 }

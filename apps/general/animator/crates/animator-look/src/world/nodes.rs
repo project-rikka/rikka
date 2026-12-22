@@ -195,7 +195,7 @@ fn environment_nodes() -> Vec<NodeSpec> {
             BACKDROP,
             "Backdrop",
             Category::Environment,
-            "A flat background behind the stage, as in MMD: a colour, or a video playing with the timeline from frame start at speed (looping when loop is on, else holding its last frame), shown by fit to fill, fit inside or stretch over the frame with the colour around it. Before start only the colour shows. With no environment wired the background is black.",
+            "A flat background behind the stage, as in MMD: a color, or a video playing with the timeline from frame start at speed (looping when loop is on, else holding its last frame), shown by fit to fill, fit inside or stretch over the frame with the color around it. Before start only the color shows. With no environment wired the background is black.",
             ENVIRONMENT,
             vec![
                 color("color", Vec3::ONE),
@@ -234,7 +234,7 @@ fn light_nodes() -> Vec<NodeSpec> {
             LIGHT_NODE,
             "Light",
             Category::Light,
-            "A light placed by azimuth, elevation and distance around the focused figure, turning with the camera when anchor is camera, or, when anchor is placed, standing at position (metres) and aimed by yaw and pitch (yaw 0 and pitch 0 shine along -z, pitch below 0 aims down), in the world or, when follows is figure or item, in the frame of the figure bone or item (and optional item bone) named by holder and bone, moving with it; a placed IES profile turns with the aim. Spot, directional and area lights shine along their aim; point and sphere lights shine all around. intensity is in unit: lux for directional, candela for point and spot, nits for area lights, lumens for any local light, relative for any; a unit that does not measure the kind counts as relative. figures lists the figure names it lights, separated by commas; empty lights everyone.",
+            "A light placed by azimuth, elevation and distance around the focused figure, turning with the camera when anchor is camera, or, when anchor is placed, standing at position (meters) and aimed by yaw and pitch (yaw 0 and pitch 0 shine along -z, pitch below 0 aims down), in the world or, when follows is figure or item, in the frame of the figure bone or item (and optional item bone) named by holder and bone, moving with it; a placed IES profile turns with the aim. Spot, directional and area lights shine along their aim; point and sphere lights shine all around. intensity is in unit: lux for directional, candela for point and spot, nits for area lights, lumens for any local light, relative for any; a unit that does not measure the kind counts as relative. figures lists the figure names it lights, separated by commas; empty lights everyone.",
             "light",
             vec![
                 PortSpec::toggle("enabled", light.enabled),
@@ -270,7 +270,7 @@ fn light_nodes() -> Vec<NodeSpec> {
             RIG_NODE,
             "Figure key light",
             Category::Light,
-            "Replaces the leading light for one figure, named by figure: its direction when turns is on, its colour when tints is on and its intensity when brightens is on, with its own shadow map of shadow quality.",
+            "Replaces the leading light for one figure, named by figure: its direction when turns is on, its color when tints is on and its intensity when brightens is on, with its own shadow map of shadow quality.",
             "rig",
             {
                 let rig = Rig::default();
@@ -361,7 +361,7 @@ fn render_nodes() -> Vec<NodeSpec> {
             ILLUMINATION_NODE,
             "Bounced light",
             Category::Render,
-            "Light bounced between surfaces within reach metres, resampled over frames and neighbours. Unwired, it is off.",
+            "Light bounced between surfaces within reach meters, resampled over frames and neighbours. Unwired, it is off.",
             ILLUMINATION,
             vec![
                 options("tier", illumination.tier),

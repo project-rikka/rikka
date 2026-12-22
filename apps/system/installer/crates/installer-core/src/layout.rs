@@ -34,32 +34,32 @@ pub enum LayoutError {
     #[error("Choose a disk.")]
     NoDisk,
 
-    #[error("{disk} is in use or read-only; it may be the medium you booted from.")]
+    #[error("{disk} is in use or read-only. It may be the USB drive you started from.")]
     Busy { disk: String },
 
-    #[error("{disk} has no GPT partition table. Erase it to make one first.")]
+    #[error("{disk} has no GPT partition table. Create a new partition table first.")]
     NotGpt { disk: String, table: Table },
 
-    #[error("{disk} is {size}; this layout needs at least {needed}.")]
+    #[error("{disk} is {size}, but this layout needs at least {needed}.")]
     TooSmall {
         disk: String,
         size: ByteSize,
         needed: ByteSize,
     },
 
-    #[error("Only {free} is free there.")]
+    #[error("Not enough free space ({free}).")]
     NoRoom { free: ByteSize },
 
     #[error("A partition needs at least 1 MiB.")]
     Tiny,
 
-    #[error("{disk} has no partition number left.")]
+    #[error("{disk} has no free partition numbers.")]
     Full { disk: String },
 
-    #[error("That partition is not on the disk.")]
+    #[error("This partition is not on the disk.")]
     Missing,
 
-    #[error("A new partition has nothing to keep. Choose a filesystem.")]
+    #[error("A new partition has no data to keep. Choose a file system.")]
     NothingToKeep,
 
     #[error("{0}")]
@@ -68,7 +68,7 @@ pub enum LayoutError {
 
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum AmountIssue {
-    #[error("A percentage runs from 1% to 100%.")]
+    #[error("Enter a percentage from 1% to 100%.")]
     Percent,
 
     #[error("Enter a size such as 20G, 512M, 50% or all.")]
@@ -77,7 +77,7 @@ pub enum AmountIssue {
     #[error("Add a unit: M, G or T.")]
     NoUnit,
 
-    #[error("Use the units M, G or T.")]
+    #[error("Use M, G or T as the unit.")]
     Unit,
 }
 

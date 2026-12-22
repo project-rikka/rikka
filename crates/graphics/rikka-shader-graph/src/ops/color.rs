@@ -50,18 +50,18 @@ pub(crate) fn info(op: Op) -> OpInfo {
         Op::Blackbody => OpInfo::new(
             "Blackbody",
             Category::Color,
-            "The linear Rec. 709 colour of a black body at temperature kelvin (Planckian locus, 1667-25000 K) at luminance 1.",
+            "The linear Rec. 709 color of a black body at temperature kelvin (Planckian locus, 1667-25000 K) at luminance 1.",
             &[PortSpec::number("temperature", 6500.0).soft(1000.0, 12000.0)],
             &color,
         ),
         Op::Wavelength => OpInfo::new(
             "Wavelength",
             Category::Color,
-            "The linear Rec. 709 colour of monochromatic light of wavelength nanometres (CIE 1931 fit), negative channels clipped.",
+            "The linear Rec. 709 color of monochromatic light of wavelength nanometers (CIE 1931 fit), negative channels clipped.",
             &[PortSpec::number("wavelength", 500.0).soft(380.0, 780.0)],
             &color,
         ),
-        _ => unreachable!("{op:?} is not a colour op"),
+        _ => unreachable!("{op:?} is not a color op"),
     }
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn expression(op: Op, args: &[String]) -> String {
         Op::Invert => format!("lerp({0}, 1.0 - {0}, {1})", args[0], args[1]),
         Op::Blackbody => call("rikka_graph_blackbody"),
         Op::Wavelength => call("rikka_graph_wavelength"),
-        _ => unreachable!("{op:?} is not a colour op"),
+        _ => unreachable!("{op:?} is not a color op"),
     }
 }
 
@@ -143,7 +143,7 @@ pub(crate) fn compute(op: Op, args: &[Constant]) -> Vec<Constant> {
         Op::Invert => rgb(&args[0]).map(|channel| channel + (1.0 - channel - channel) * s(1)),
         Op::Blackbody => blackbody(s(0)),
         Op::Wavelength => wavelength(s(0)),
-        _ => unreachable!("{op:?} is not a colour op"),
+        _ => unreachable!("{op:?} is not a color op"),
     };
     vec![Constant::vec3(color[0], color[1], color[2])]
 }

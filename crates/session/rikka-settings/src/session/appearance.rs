@@ -290,32 +290,31 @@ pub const ICON_THEME_DEFAULT: &str = "Adwaita";
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("What the desktop looks like")
-        .key(Key::string(THEME, UNSET).summary("The theme's slug, or nothing for the built-in one"))
+        .summary("Desktop appearance")
+        .key(Key::string(THEME, UNSET).summary("Theme ID; empty for the default theme"))
         .key(Key::string(ACCENT, UNSET).summary(
-            "The accent worn over the theme's own: nothing, a preset (blue, teal, green, yellow, \
-             orange, red, pink, purple, slate) or `#rrggbb`",
+            "Accent color override: empty, a preset (blue, teal, green, yellow, orange, red, pink, purple, slate) or `#rrggbb`",
         ))
         .key(
             Key::string(THEME_PREVIEW, UNSET)
-                .summary("A theme being tried on, as theme TOML, worn instead of the chosen one")
+                .summary("Theme being previewed, as theme TOML")
                 .role(Role::State),
         )
         .key(
             Key::int(THEME_REVISION, 0)
-                .summary("Counts writes of theme files, so programs reread the worn theme")
+                .summary("Revision of the theme files; a change makes apps reload the theme")
                 .role(Role::State),
         )
         .key(Key::string(WALLPAPER, UNSET).summary(
-            "The name of a wallpaper in the session's library, or nothing for the theme wallpaper",
+            "Wallpaper name in the library; empty for the theme wallpaper",
         ))
         .key(
             Key::bool(TASKBAR, TASKBAR_DEFAULT)
-                .summary("Whether the taskbar is up on every display"),
+                .summary("Whether the taskbar is shown on all displays"),
         )
         .key(
             Key::choice::<TaskbarPosition>(TASKBAR_POSITION)
-                .summary("Which display edge the taskbar stands on: top, bottom, left or right"),
+                .summary("Taskbar position: top, bottom, left or right"),
         )
         .key(
             Key::list(
@@ -323,17 +322,16 @@ pub fn schema() -> Schema {
                 Indicator::DEFAULT.map(|indicator| Value::String(indicator.slug().to_owned())),
             )
             .summary(
-                "What the taskbar shows beside its status, by indicator name; `volume` adds the \
-                 level beside the speaker",
+                "Taskbar indicators to show, by name; `volume` shows the level next to the speaker icon",
             ),
         )
         .key(
             Key::string(MATERIAL_SOURCE, UNSET)
-                .summary("The colour a dynamic theme is generated from, as `#rrggbb`"),
+                .summary("Source color of a dynamic theme, as `#rrggbb`"),
         )
         .key(
             Key::string(MATERIAL_STYLE, MATERIAL_STYLE_DEFAULT)
-                .summary("The Material You scheme a dynamic theme uses"),
+                .summary("Material You scheme of a dynamic theme"),
         )
         .key(
             Key::float(MATERIAL_CONTRAST, MATERIAL_CONTRAST_DEFAULT)
@@ -342,11 +340,11 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(ICON_THEME, ICON_THEME_DEFAULT)
-                .summary("The icon theme an application's own icon is taken from"),
+                .summary("Icon theme for application icons"),
         )
         .key(
             Key::choice::<Background>(BACKGROUND).summary(
-                "What a surface's background is made of: solid colour, glass, liquid glass, Mica or Mica Alt",
+                "Surface background: solid color, glass, liquid glass, Mica or Mica Alt",
             ),
         )
         .key(
@@ -356,12 +354,12 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::bool(BLUR, BLUR_DEFAULT)
-                .summary("Whether what shows through a translucent surface is blurred"),
+                .summary("Whether to blur the background behind translucent surfaces"),
         )
         .key(
             Key::float(BLUR_RADIUS, BLUR_RADIUS_DEFAULT)
                 .range(0.0..=BLUR_RADIUS_MAX)
-                .summary("How far that blur reaches, in logical pixels"),
+                .summary("Blur radius, in logical pixels"),
         )
         .key(Key::bool(SHADOWS, SHADOWS_DEFAULT).summary(
             "Whether windows, the taskbar, panels, widgets and popups cast drop shadows",
@@ -369,35 +367,35 @@ pub fn schema() -> Schema {
         .key(
             Key::float(SHADOW_SOFTNESS, SHADOW_SOFTNESS_DEFAULT)
                 .range(0.0..=SHADOW_SOFTNESS_MAX)
-                .summary("How far a shadow's edge blurs, in logical pixels"),
+                .summary("Shadow blur radius, in logical pixels"),
         )
         .key(
             Key::float(SHADOW_SPREAD, SHADOW_SPREAD_DEFAULT)
                 .range(SHADOW_SPREAD_MIN..=SHADOW_SPREAD_MAX)
-                .summary("How far a shadow grows past its surface before blurring, in logical pixels"),
+                .summary("Shadow spread before blurring, in logical pixels"),
         )
         .key(
             Key::float(SHADOW_OFFSET_X, SHADOW_OFFSET_X_DEFAULT)
                 .range(-SHADOW_OFFSET_MAX..=SHADOW_OFFSET_MAX)
-                .summary("How far a shadow falls to the right, in logical pixels"),
+                .summary("Horizontal shadow offset, in logical pixels"),
         )
         .key(
             Key::float(SHADOW_OFFSET_Y, SHADOW_OFFSET_Y_DEFAULT)
                 .range(-SHADOW_OFFSET_MAX..=SHADOW_OFFSET_MAX)
-                .summary("How far a shadow falls downwards, in logical pixels"),
+                .summary("Vertical shadow offset, in logical pixels"),
         )
         .key(
             Key::string(SHADOW_COLOR, SHADOW_COLOR_DEFAULT)
-                .summary("The colour of shadows, as `#rrggbb`"),
+                .summary("Shadow color, as `#rrggbb`"),
         )
         .key(
             Key::float(SHADOW_OPACITY, SHADOW_OPACITY_DEFAULT)
                 .range(0.0..=1.0)
-                .summary("Opacity of the focused window's shadow and of every other shadow"),
+                .summary("Shadow opacity, except for unfocused windows"),
         )
         .key(
             Key::float(SHADOW_UNFOCUSED_OPACITY, SHADOW_UNFOCUSED_OPACITY_DEFAULT)
                 .range(0.0..=1.0)
-                .summary("Opacity of the shadows of windows without focus"),
+                .summary("Shadow opacity of unfocused windows"),
         )
 }

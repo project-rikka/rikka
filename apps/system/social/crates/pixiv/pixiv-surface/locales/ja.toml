@@ -9,40 +9,40 @@ dismiss = "閉じる"
 retry = "再試行"
 refresh = "更新"
 copied = "リンクをコピーしました"
-connecting = "{name} に接続しています…"
+connecting = "{name} に接続中…"
 
 [pixiv.nav]
 home = "ホーム"
-following = "フォロー新着"
+following = "フォロー中"
 ranking = "ランキング"
-discover = "見つける"
+discover = "探す"
 bookmarks = "ブックマーク"
 notifications = "通知"
 profile = "プロフィール"
 
 [pixiv.accounts]
 add = "アカウントを追加"
-sign-out = "@{name} からログアウト"
-expired = "{name} はログアウトされました。もう一度ログインしてください。"
+sign-out = "@{name} からサインアウト"
+expired = "{name} はサインアウトされました。もう一度サインインしてください。"
 fanbox = "FANBOX に接続"
 
 [pixiv.signing]
-title = "pixiv にログイン"
-lead = "pixiv 自身のページでログインします。Rikka はログイン用のトークンだけをキーリングに保管します。"
-start = "pixiv でログイン"
-verifying = "アカウントを確認しています…"
-page-closed = "ログインページが予期せず閉じました。"
+title = "pixiv にサインイン"
+lead = "pixiv の Web サイトでサインインします。保存されるのはサインイン用のトークンだけで、キーリングに保管されます。"
+start = "pixiv でサインイン"
+verifying = "アカウントを確認中…"
+page-closed = "サインインページが予期せず閉じました。"
 fanbox-title = "FANBOX に接続"
-fanbox-lead = "同じ pixiv アカウントで続けると FANBOX も使えます。"
+fanbox-lead = "同じ pixiv アカウントで FANBOX にもサインインできます。"
 skip = "スキップ"
 
 [pixiv.home]
 ranking = "今日のランキング"
-picked = "あなたへのおすすめ"
+picked = "おすすめ作品"
 
 [pixiv.feed]
-empty = "まだ何もありません"
-following-empty = "フォローしたユーザーの作品がここに表示されます"
+empty = "何もありません"
+following-empty = "フォロー中のユーザーの作品がここに表示されます"
 bookmarks-empty = "ブックマークした作品がここに表示されます"
 
 [pixiv.work]
@@ -53,7 +53,7 @@ novels = "小説"
 ai = "AI"
 original = "オリジナル"
 reveal = "センシティブな内容です。クリックで表示"
-show-all = "全 {count} ページを見る"
+show-all = "全 {count} ページを表示"
 related = "関連作品"
 
 [pixiv.novel]
@@ -104,12 +104,12 @@ rookie = "ルーキー"
 original = "オリジナル"
 male = "男子に人気"
 female = "女子に人気"
-ai = "AI生成"
+ai = "AI 生成"
 daily-adult = "デイリー R-18"
 weekly-adult = "ウィークリー R-18"
 male-adult = "男子に人気 R-18"
 female-adult = "女子に人気 R-18"
-ai-adult = "AI生成 R-18"
+ai-adult = "AI 生成 R-18"
 grotesque = "R-18G"
 
 [pixiv.ranking]
@@ -132,22 +132,22 @@ newest = "新しい順"
 oldest = "古い順"
 popular = "人気順（プレミアム）"
 any-time = "すべての期間"
-day = "1日以内"
-week = "1週間以内"
-month = "1か月以内"
-hide-ai = "AI作品を隠す"
+day = "1 日以内"
+week = "1 週間以内"
+month = "1 か月以内"
+hide-ai = "AI 作品を隠す"
 
 [pixiv.find]
 search = "pixiv で「{query}」を検索"
 
 [pixiv.user]
 title = "ユーザー"
-follow = "フォローする"
+follow = "フォロー"
 following = "フォロー中"
-follow-public = "フォローする"
+follow-public = "フォロー"
 follow-private = "非公開でフォロー"
-unfollow = "フォローを解除"
-followed = "フォロー"
+unfollow = "フォロー解除"
+followed = "フォロー中"
 counts-illusts = "イラスト {count}"
 counts-manga = "マンガ {count}"
 counts-novels = "小説 {count}"
@@ -155,15 +155,15 @@ counts-following = "フォロー {count}"
 
 [pixiv.comments]
 title = "コメント（{count}）"
-placeholder = "コメントする"
+placeholder = "コメントを追加"
 send = "送信"
 stamps = "スタンプ"
 reply = "返信"
-replies = "返信を見る"
+replies = "返信を表示"
 replying = "{name} さんに返信"
 delete = "削除"
-more = "さらにコメントを見る"
-none = "まだコメントはありません"
+more = "コメントをさらに表示"
+none = "コメントはまだありません"
 
 [pixiv.notifications]
 empty = "通知はありません"
@@ -171,23 +171,23 @@ more = "以前の通知"
 
 [pixiv.save]
 title = "保存"
-first = "1ページ目を保存"
+first = "1 ページ目を保存"
 all = "全 {count} ページを保存"
-gif = "GIF で保存"
-text = "テキストで保存"
-started = "保存しています…"
+gif = "GIF として保存"
+text = "テキストとして保存"
+started = "保存中…"
 done = "{count} 個のファイルを {folder} に保存しました"
-nothing = "保存したものはありません"
+nothing = "保存するものがありません"
 novel = "{path} に保存しました"
 
 [pixiv.share]
 title = "共有"
 copy = "リンクをコピー"
-browser = "ブラウザで開く"
+browser = "ブラウザーで開く"
 
 [pixiv.viewer]
-open = "原寸で見る"
+open = "原寸で表示"
 
 [pixiv.preferences]
 reveal-adult = "センシティブな作品を常に表示"
-folder = "保存先フォルダーを選ぶ"
+folder = "保存先フォルダーを選択"

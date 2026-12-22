@@ -33,7 +33,7 @@ pub(super) const LAYERS: &[Layer] = &[
 ];
 
 const RIM_LIGHT: &[Control] = &[
-    Control::color("color", "Colour", [1.0, 0.92, 0.85]).primary(),
+    Control::color("color", "Color", [1.0, 0.92, 0.85]).primary(),
     Control::number("strength", "Strength", 1.0)
         .soft(0.0, 4.0)
         .primary(),
@@ -42,7 +42,7 @@ const RIM_LIGHT: &[Control] = &[
 ];
 
 const SCREEN_RIM: &[Control] = &[
-    Control::color("color", "Colour", [1.0, 1.0, 1.0]).primary(),
+    Control::color("color", "Color", [1.0, 1.0, 1.0]).primary(),
     Control::number("strength", "Strength", 1.0)
         .soft(0.0, 4.0)
         .primary(),
@@ -52,7 +52,7 @@ const SCREEN_RIM: &[Control] = &[
 ];
 
 const HIGHLIGHT: &[Control] = &[
-    Control::color("color", "Colour", [1.0, 1.0, 1.0]).primary(),
+    Control::color("color", "Color", [1.0, 1.0, 1.0]).primary(),
     Control::number("strength", "Strength", 1.0)
         .soft(0.0, 4.0)
         .primary(),

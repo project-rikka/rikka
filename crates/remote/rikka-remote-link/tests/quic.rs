@@ -4,7 +4,10 @@ use rikka_remote_link::{
     LinkError, SERVER_NAME, ServerIdentity, Trust, client_config, client_endpoint, read_message,
     server_endpoint,
 };
-use rikka_remote_wire::{ClientMessage, ServerMessage};
+use rikka_remote_wire::{ClientMessage, LONGEST_MESSAGE, ServerMessage};
+
+const HELLO_LIMIT: u32 = 64;
+const TOO_LONG: u32 = 7;
 
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
@@ -40,7 +43,7 @@ fn clients_trust_on_first_use_and_refuse_a_changed_server() {
                     continue;
                 };
                 let (mut send, mut recv) = connection.accept_bi().await.unwrap();
-                let (kind, body) = read_message(&mut recv).await.unwrap().unwrap();
+                let (kind, body) = read_message(&mut recv, HELLO_LIMIT).await.unwrap().unwrap();
                 let hello = ClientMessage::decode(kind, &body).unwrap();
                 assert!(matches!(hello, ClientMessage::Hello { .. }));
                 let welcome = ServerMessage::Welcome {
@@ -50,6 +53,9 @@ fn clients_trust_on_first_use_and_refuse_a_changed_server() {
                 };
                 send.write_all(&welcome.encode()).await.unwrap();
                 send.finish().unwrap();
+                if let Err(LinkError::Decode(_)) = read_message(&mut recv, HELLO_LIMIT).await {
+                    connection.close(TOO_LONG.into(), b"");
+                }
                 connection.closed().await;
             }
         });
@@ -69,12 +75,22 @@ fn clients_trust_on_first_use_and_refuse_a_changed_server() {
             platform: "linux".into(),
         };
         send.write_all(&hello.encode()).await.unwrap();
-        let (kind, body) = read_message(&mut recv).await.unwrap().unwrap();
+        let (kind, body) = read_message(&mut recv, LONGEST_MESSAGE)
+            .await
+            .unwrap()
+            .unwrap();
         assert!(matches!(
             ServerMessage::decode(kind, &body).unwrap(),
             ServerMessage::Welcome { .. }
         ));
-        connection.close(0_u32.into(), b"");
+        let mut oversized = (HELLO_LIMIT + 1).to_le_bytes().to_vec();
+        oversized.push(0x01);
+        send.write_all(&oversized).await.unwrap();
+        assert!(matches!(
+            connection.closed().await,
+            quinn::ConnectionError::ApplicationClosed(closed)
+                if closed.error_code == TOO_LONG.into()
+        ));
 
         let wrong = Trust::pinned(impostor.pin());
         let refused = client

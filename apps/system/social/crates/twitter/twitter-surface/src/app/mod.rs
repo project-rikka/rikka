@@ -100,7 +100,7 @@ pub(crate) struct XView {
 }
 
 impl XView {
-    fn new(current: Option<String>) -> XView {
+    fn new(current: Option<String>, opener: Opener) -> XView {
         XView {
             current: Tracked::new(current),
             breadth: Tracked::new(Breadth::Wide),
@@ -111,7 +111,7 @@ impl XView {
             nav: Navigation::new(),
             feeds: Feeds::new(),
             composers: Composers::new(),
-            gallery: Gallery::new(),
+            gallery: Gallery::new(opener),
             chats: Chats::new(),
             search: Search::new(),
         }

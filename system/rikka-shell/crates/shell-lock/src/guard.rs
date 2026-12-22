@@ -14,6 +14,8 @@ use crate::who;
 const SHAKING: &str = "lock.shaking";
 const SHAKE_HELD: Duration = Duration::from_millis(70);
 
+const LONGEST_FACE_SIDE: u32 = 512;
+
 #[derive(Debug)]
 pub(crate) struct Sources {
     pub(super) gate: Gate,
@@ -85,7 +87,10 @@ impl Guard {
             |guard: &mut Guard, read: Option<Result<Vec<u8>, (PathBuf, std::io::Error)>>| match read
             {
                 None => {}
-                Some(Ok(bytes)) => guard.face = Some(ImageSource::Bytes(Arc::from(bytes))),
+                Some(Ok(bytes)) => {
+                    let face = ImageSource::Bytes(Arc::from(bytes));
+                    guard.face = Some(face.no_larger_than(LONGEST_FACE_SIDE));
+                }
                 Some(Err((face, error))) => {
                     tracing::warn!("failed to read {}: {error}", face.display());
                 }

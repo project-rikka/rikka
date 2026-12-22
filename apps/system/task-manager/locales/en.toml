@@ -21,9 +21,9 @@ yes = "Yes"
 no = "No"
 
 [tasks.end-error]
-no-such-process = "That process has already ended."
-permission-denied = "Not allowed to end this process."
-failed = "The process could not be ended."
+no-such-process = "This process has already ended."
+permission-denied = "You don’t have permission to end this process."
+failed = "The process couldn’t be ended."
 
 [tasks.tab]
 processes = "Processes"

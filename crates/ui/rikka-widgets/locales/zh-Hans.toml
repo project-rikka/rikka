@@ -50,7 +50,7 @@ clear = "清除"
 
 [widgets.unsaved]
 title = "要保存对“{name}”的更改吗？"
-body = "如果不保存，更改将会丢失。"
+body = "未保存的更改将会丢失。"
 discard = "不保存"
 cancel = "取消"
 save = "保存"

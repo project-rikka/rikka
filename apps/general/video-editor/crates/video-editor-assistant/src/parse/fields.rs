@@ -341,5 +341,5 @@ pub(crate) fn color(value: &Json) -> Parsed<Color> {
         6 | 8 => Color::parse_hex(text),
         _ => None,
     }
-    .ok_or_else(|| format!("{value} is no colour; give #rrggbb or #rrggbbaa"))
+    .ok_or_else(|| format!("{value} is no color; give #rrggbb or #rrggbbaa"))
 }

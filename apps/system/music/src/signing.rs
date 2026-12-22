@@ -78,7 +78,7 @@ fn current(music: &Music) -> Element {
                     button(text(tr!("music.signing.again")))
                         .secondary()
                         .on_press(move || {
-                            if let Err(error) = rikka_open::open(&again) {
+                            if let Err(error) = rikka_open::open_link(&again) {
                                 tracing::warn!("failed to open sign-in page: {error}");
                             }
                             skip_view();

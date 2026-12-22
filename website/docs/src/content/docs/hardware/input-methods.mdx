@@ -5,9 +5,8 @@ description: Type Japanese, Chinese, Korean or Vietnamese in Rikka with fcitx5.
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
 
-Rikka runs fcitx5 itself and shows its candidate window. To type Japanese, Chinese,
-Korean or Vietnamese, enable fcitx5 with the addon for your language, and disable
-fcitx5's autostart service so it does not start twice.
+Enable fcitx5 with the addon for your language. Rikka starts fcitx5 and shows its
+candidate window, so disable the fcitx5 autostart service.
 
 <Tabs syncKey="language">
   <TabItem label="Japanese">
@@ -56,4 +55,4 @@ fcitx5's autostart service so it does not start twice.
   </TabItem>
 </Tabs>
 
-Add more fcitx5 addons later in Settings, under **Keyboard**.
+You can add more fcitx5 addons in Settings under **Keyboard**.

@@ -5,7 +5,7 @@ use rikka_types::{Color, Rect};
 use rustc_hash::FxHashMap;
 
 use crate::draw::SceneCache;
-use crate::fx::{BackdropCache, Plan, PostEffect, Recipe, Spread, StaleCorners};
+use crate::fx::{BackdropCache, Plan, PostEffect, Recipe, Spread};
 use crate::scene::audience::Viewer;
 use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBackdrop};
 use crate::scene::damage::ViewerDamage;
@@ -442,7 +442,7 @@ impl Scene {
         damage: &[Rect],
         viewport: Rect,
         backdrops: &mut FrameBackdrops,
-        stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
         backdrops.clear();
         for index in 0..self.backdrops.len() {
@@ -464,13 +464,13 @@ impl Scene {
                     .and_then(|node| node.backdrop_cache.as_deref())
                     .expect("owner-kept backdrop has a cache"),
             };
-            let reshaped = stale_corners(&plan, cache);
+            let held = holds(&plan, cache);
             let entry = backdrops.entries.len();
-            match reshaped {
-                None => backdrops.add_zone(entry, plan.region),
-                Some(corners) => {
-                    for stale in cache.stale.iter().chain(corners.iter()) {
-                        if let Some(zone) = plan.stale_zone(*stale) {
+            match held {
+                false => backdrops.add_zone(entry, plan.region),
+                true => {
+                    for stale in &cache.stale {
+                        if let Some(zone) = plan.source_of(*stale) {
                             backdrops.add_zone(entry, zone);
                         }
                     }
@@ -480,7 +480,7 @@ impl Scene {
                 node: id,
                 plan,
                 spread,
-                reshaped,
+                held,
             });
         }
     }
@@ -556,12 +556,12 @@ impl Scene {
             }
             self.backdrop_caches
                 .extend_stale(viewer, other_id, &backdrops.extra_stale);
-            if backdrops.entries[other].reshaped.is_none() {
+            if !backdrops.entries[other].held {
                 continue;
             }
             for index in 0..backdrops.extra_stale.len() {
                 let stale = backdrops.extra_stale[index];
-                let Some(zone) = backdrops.entries[other].plan.stale_zone(stale) else {
+                let Some(zone) = backdrops.entries[other].plan.source_of(stale) else {
                     continue;
                 };
                 let covered = backdrops
@@ -581,14 +581,14 @@ impl Scene {
         damage: &mut Vec<Rect>,
         viewport: Rect,
         backdrops: &mut FrameBackdrops,
-        stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
         backdrops.clear();
         self.backdrop_caches.begin(viewer);
         if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
-        self.prepare_backdrops(viewer, damage, viewport, backdrops, stale_corners);
+        self.prepare_backdrops(viewer, damage, viewport, backdrops, holds);
         self.propagate_backdrop_damage(viewer, damage, viewport, backdrops, true);
     }
 
@@ -598,13 +598,13 @@ impl Scene {
         damage: &mut Vec<Rect>,
         viewport: Rect,
         backdrops: &mut FrameBackdrops,
-        stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
         if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
         if backdrops.is_empty() {
-            self.prepare_backdrops(viewer, &[], viewport, backdrops, stale_corners);
+            self.prepare_backdrops(viewer, &[], viewport, backdrops, holds);
         } else {
             backdrops.untake_zones();
         }
@@ -617,15 +617,10 @@ impl Scene {
             .cache
             .as_ref()
             .and_then(|cache| cache.retained.as_ref());
-        let (Some(node), Some(retained)) = (self.get(id), retained) else {
-            into.push(zone);
-            return;
-        };
-        if !retained.painted_above(self, id, above) {
+        if !retained.is_some_and(|retained| retained.painted_from(self, id, above)) {
             into.push(zone);
             return;
         }
-        above.push(self.bounds_of(node));
         into.extend(above.iter().filter_map(|rect| rect.intersection(&zone)));
     }
 
@@ -661,11 +656,11 @@ impl Scene {
         viewport: Rect,
         damage: &mut Vec<Rect>,
         backdrops: &mut FrameBackdrops,
-        stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
         self.settle_order();
         self.damage.take_into(viewer, viewport, damage);
-        self.expand_damage_for_backdrops(viewer, damage, viewport, backdrops, stale_corners);
+        self.expand_damage_for_backdrops(viewer, damage, viewport, backdrops, holds);
     }
 
     pub(crate) fn take_changes(&mut self, into: &mut Changes) {

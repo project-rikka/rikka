@@ -345,7 +345,7 @@ pub(super) fn blend_shape_master(
     }
     if matcap > 0 {
         ctx.warn(Warning::Unsupported(format!(
-            "MToon 0.x has no matcap colour, dropping {matcap} expression binds"
+            "MToon 0.x has no matcap color, dropping {matcap} expression binds"
         )));
     }
     raw::BlendShapeMaster {

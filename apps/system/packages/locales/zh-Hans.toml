@@ -9,7 +9,7 @@ found = "{count} 个"
 channel = "nixpkgs {name}"
 
 [packages.index]
-locating = "正在查找适用于本系统的软件包索引…"
+locating = "正在查找软件包索引…"
 downloading = "正在下载软件包索引… {received} / {total}"
 receiving = "正在下载软件包索引… {received}"
 indexing = "正在准备软件包列表…"
@@ -21,11 +21,11 @@ generations = "世代"
 apps = "Rikka 应用"
 
 [packages.empty]
-catalog = "软件包索引中没有软件包。"
+catalog = "软件包索引为空。"
 search = "没有与“{query}”匹配的软件包。"
 installed = "没有已安装的软件包。"
 generations = "没有系统世代。"
-apps = "此系统没有 Rikka 应用列表。从 Rikka 发行版安装后即会显示。"
+apps = "此系统无法使用 Rikka 应用。安装 Rikka 发行版后即可使用。"
 
 [packages.state]
 installed = "已安装"
@@ -60,10 +60,10 @@ running = "正在应用…"
 not-started = "无法开始：{reason}"
 
 [packages.generation]
-current = "正在运行"
+current = "正在使用"
 
 [packages.detail]
-unknown = "nixpkgs 中没有此属性。下次构建将失败。"
+unknown = "nixpkgs 中没有此软件包，下次构建将失败。"
 name = "名称"
 licences = "许可证"
 main-program = "命令"

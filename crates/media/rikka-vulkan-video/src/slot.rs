@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ash::vk;
+use rikka_gpu::VideoFormat;
 
 use crate::capabilities::Capabilities;
 use crate::device::VideoDevice;
@@ -41,6 +42,7 @@ pub(crate) struct Slot {
 pub(crate) struct SlotRequest<'a> {
     pub(crate) profile: &'a Profile,
     pub(crate) capabilities: &'a Capabilities,
+    pub(crate) format: VideoFormat,
     pub(crate) coded: vk::Extent2D,
     pub(crate) command: vk::CommandBuffer,
     pub(crate) query: u32,
@@ -61,7 +63,9 @@ impl Slot {
                 shared: true,
             },
         )?;
-        let raw = u64::from(request.coded.width) * u64::from(request.coded.height) * 3 / 2;
+        let largest = request
+            .format
+            .samples(request.coded.width, request.coded.height);
         let mut slot = Slot {
             device: Arc::clone(device),
             input,
@@ -70,7 +74,7 @@ impl Slot {
             query: request.query,
             flight: None,
             bitstream: vk::Buffer::null(),
-            bitstream_size: (raw + SPARE_BITSTREAM)
+            bitstream_size: (largest + SPARE_BITSTREAM)
                 .next_multiple_of(request.capabilities.size_alignment),
             memory: vk::DeviceMemory::null(),
             mapped: ptr::null(),

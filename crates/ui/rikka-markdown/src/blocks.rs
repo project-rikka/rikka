@@ -21,6 +21,7 @@ use rikka_widgets::{
 };
 
 const IMAGE_HEIGHT: f32 = 200.0;
+const IMAGE_LONGEST_SIDE: u32 = 2048;
 
 const HEADING_LEADING: f32 = 1.25;
 
@@ -432,7 +433,7 @@ impl Builder<'_> {
                 .italic()
                 .build();
         };
-        image(ImageSource::Path(Arc::from(path)))
+        image(ImageSource::Path(Arc::from(path)).no_larger_than(IMAGE_LONGEST_SIDE))
             .fit(ImageFit::Contain)
             .width(Length::FILL)
             .height(Length::px(IMAGE_HEIGHT))

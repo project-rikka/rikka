@@ -426,7 +426,7 @@ fn report_texture(
     let texture_transform = transform.map(uv_transform).unwrap_or_default();
     if texture_transform != placement {
         ctx.warn(Warning::Unsupported(
-            "KHR_texture_transform differs between textures of one material, using the base colour transform"
+            "KHR_texture_transform differs between textures of one material, using the base color transform"
                 .to_owned(),
         ));
     }

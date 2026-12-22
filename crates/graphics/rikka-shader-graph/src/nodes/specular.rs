@@ -181,7 +181,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.sphere_band",
             "Head-sphere band",
-            "ZZZ hair highlight: the normal bent towards the head sphere's (blend 1 - saturate(falloff × (distance - radius)) in metres), band = saturate((mask - (1 - √HL(L·N) × HL(N·H))) / softness) reveals the painted mask; normal is the bent normal.",
+            "ZZZ hair highlight: the normal bent towards the head sphere's (blend 1 - saturate(falloff × (distance - radius)) in meters), band = saturate((mask - (1 - √HL(L·N) × HL(N·H))) / softness) reveals the painted mask; normal is the bent normal.",
         )
         .packed(
             &[

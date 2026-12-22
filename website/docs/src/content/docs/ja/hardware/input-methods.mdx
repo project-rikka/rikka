@@ -1,13 +1,12 @@
 ---
 title: 入力メソッド
-description: Rikka で fcitx5 を使って日本語、中国語、韓国語、ベトナム語を入力します。
+description: fcitx5 で日本語、中国語、韓国語、ベトナム語を入力します。
 ---
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
 
-Rikka は fcitx5 を自ら起動し、変換候補のウィンドウを表示します。日本語、中国語、韓国語、
-ベトナム語を入力するには、言語に合ったアドオンとともに fcitx5 を有効にし、二重に起動
-しないよう fcitx5 の自動起動サービスを無効にします。
+使用する言語のアドオンを指定して fcitx5 を有効にします。fcitx5 の起動と変換候補の表示は Rikka が
+行うため、fcitx5 の自動起動サービスは無効にしてください。
 
 <Tabs syncKey="language">
   <TabItem label="日本語">
@@ -56,4 +55,4 @@ Rikka は fcitx5 を自ら起動し、変換候補のウィンドウを表示し
   </TabItem>
 </Tabs>
 
-ほかの fcitx5 アドオンは、あとから「設定」アプリの**キーボード**で追加できます。
+fcitx5 のアドオンは、「設定」アプリの**キーボード**でも追加できます。

@@ -395,12 +395,12 @@ impl Preferences {
             )
             .key(
                 Key::bool(DEAFENED, false)
-                    .summary("Keep other people silenced")
+                    .summary("Keep incoming audio muted")
                     .role(Role::State),
             )
             .key(
                 Key::table(COLLAPSED, Values::new())
-                    .summary("Channel categories folded in the sidebar, per account")
+                    .summary("Channel categories collapsed in the sidebar, per account")
                     .role(Role::State),
             )
             .key(Key::string(INPUT, "").summary("Microphone, empty for the default"))
@@ -418,33 +418,33 @@ impl Preferences {
             .key(
                 Key::string(MODE, VOICE_ACTIVITY)
                     .choices([VOICE_ACTIVITY, PUSH_TO_TALK])
-                    .summary("How the microphone opens"),
+                    .summary("Microphone activation: voice activity or push to talk"),
             )
             .key(
                 Key::float(SENSITIVITY, DEFAULT_SENSITIVITY)
                     .range(-100.0..=0.0)
                     .summary("Voice activity threshold in dB"),
             )
-            .key(Key::bool(AUTOMATIC, true).summary("Find the voice activity threshold by itself"))
+            .key(Key::bool(AUTOMATIC, true).summary("Set the voice activity threshold automatically"))
             .key(
                 Key::string(
                     TALK_KEY,
                     hotkey::encode(DEFAULT_TALK_KEY).unwrap_or_default(),
                 )
-                .summary("Key held to talk"),
+                .summary("Push-to-talk key"),
             )
             .key(
                 Key::int(TALK_RELEASE, DEFAULT_RELEASE_MS)
                     .range(0..=2000)
-                    .summary("Milliseconds the microphone stays open after the key is let go"),
+                    .summary("Delay before the microphone closes after the key is released, in milliseconds"),
             )
             .key(
                 Key::string(SUPPRESSION, suppression_name(NoiseSuppression::default()))
                     .choices(NoiseSuppression::ALL.map(suppression_name))
                     .summary("Noise suppression: off, standard (WebRTC) or Krisp"),
             )
-            .key(Key::bool(ECHO, true).summary("Cancel the echo of the speakers in the microphone"))
-            .key(Key::bool(GAIN, true).summary("Keep the microphone at a steady loudness"))
+            .key(Key::bool(ECHO, true).summary("Echo cancellation"))
+            .key(Key::bool(GAIN, true).summary("Automatic gain control"))
             .key(
                 Key::table(USER_VOLUMES, Values::new())
                     .summary("Volume of other people in calls, per account")
@@ -452,7 +452,7 @@ impl Preferences {
             )
             .key(Key::bool(NOTIFICATIONS, true).summary("Show desktop notifications"))
             .key(Key::bool(NOTIFY_DIRECTS, true).summary("Notify about direct messages"))
-            .key(Key::bool(NOTIFY_MENTIONS, true).summary("Notify about mentions in spaces"))
+            .key(Key::bool(NOTIFY_MENTIONS, true).summary("Notify about mentions in servers"))
             .key(
                 Key::string(DISPLAY, COZY)
                     .choices([COZY, COMPACT])
@@ -463,7 +463,7 @@ impl Preferences {
             .key(
                 Key::string(STREAM_RESOLUTION, resolution_name(Resolution::default()))
                     .choices(Resolution::ALL.map(resolution_name))
-                    .summary("Picture size of a shared screen"),
+                    .summary("Resolution of a shared screen"),
             )
             .key(
                 Key::int(
@@ -475,7 +475,7 @@ impl Preferences {
             )
             .key(
                 Key::bool(STREAM_SOUND, false)
-                    .summary("Whether a shared screen carries the whole desktop's sound"),
+                    .summary("Whether screen sharing includes desktop audio"),
             )
             .key(
                 Key::table(FORUM_SORTS, Values::new())

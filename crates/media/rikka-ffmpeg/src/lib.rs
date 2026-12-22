@@ -5,6 +5,7 @@ pub mod swscale;
 
 mod buffer_ref;
 mod codec_context;
+mod confinement;
 mod error;
 mod frame;
 mod input;
@@ -12,6 +13,7 @@ mod interrupt;
 mod io;
 mod layout_asserts;
 mod load;
+mod options;
 mod output;
 mod packet;
 mod path;
@@ -19,7 +21,7 @@ mod sws;
 mod symbols;
 
 pub use buffer_ref::BufferRef;
-pub use codec_context::CodecContext;
+pub use codec_context::{CodecContext, MAX_PIXELS};
 pub use error::{Error, Result, av_err, check, describe};
 pub use frame::Frame;
 pub use input::InputContext;

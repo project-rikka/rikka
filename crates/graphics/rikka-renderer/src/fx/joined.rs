@@ -1,6 +1,6 @@
-use rikka_types::{CornerRadii, Point, Rect, RoundedRect};
+use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size};
 
-const TOUCH: f32 = 1.0;
+use crate::fx::sides::{Sides, TOUCH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Side {
@@ -13,12 +13,12 @@ enum Side {
 impl Side {
     const ALL: [Side; 4] = [Side::Below, Side::Above, Side::Right, Side::Left];
 
-    fn code(self) -> f32 {
+    fn code(self) -> u32 {
         match self {
-            Side::Below => 0.0,
-            Side::Above => 1.0,
-            Side::Right => 2.0,
-            Side::Left => 3.0,
+            Side::Below => 0,
+            Side::Above => 1,
+            Side::Right => 2,
+            Side::Left => 3,
         }
     }
 
@@ -137,20 +137,47 @@ impl Joined {
         }
     }
 
+    pub(crate) fn inward(&self, pane: Rect, by: f32) -> Rect {
+        let (host, limb) = (self.host.rect, self.limb.rect);
+        let part = self.canonical_rect(pane);
+        let sides = match part.min_y() < host.max_y() - TOUCH {
+            true => Sides {
+                bottom: true,
+                ..Sides::default()
+            },
+            false => Sides {
+                left: part.min_x() >= limb.max_x() - TOUCH,
+                top: true,
+                right: part.max_x() <= limb.min_x() + TOUCH,
+                bottom: false,
+            },
+        };
+        let reached = sides
+            .stretch(part, by)
+            .intersection(&host.union(&limb))
+            .unwrap_or(part);
+        mapped(RoundedRect::rect(reached), |c| self.side.world(c)).rect
+    }
+
+    pub(crate) fn slenderest(&self) -> Size {
+        let host = self.host.rect;
+        Size::new(host.width().min(self.limb.rect.width()), host.height())
+    }
+
+    pub(crate) fn side_code(&self) -> u32 {
+        self.side.code()
+    }
+
+    pub(crate) fn canonical_rect(&self, rect: Rect) -> Rect {
+        mapped(RoundedRect::rect(rect), |p| self.side.canon(p)).rect
+    }
+
     pub(crate) fn canonical_host(&self) -> RoundedRect {
         self.host
     }
 
-    pub(crate) fn canonical_limb(&self) -> [f32; 6] {
-        let limb = self.limb;
-        [
-            self.side.code(),
-            limb.rect.min_x(),
-            limb.rect.max_x(),
-            limb.rect.height(),
-            limb.radii.bottom_left,
-            limb.radii.bottom_right,
-        ]
+    pub(crate) fn canonical_limb(&self) -> RoundedRect {
+        self.limb
     }
 }
 

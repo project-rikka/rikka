@@ -5,9 +5,7 @@ use rikka_model_core::{Alpha, Import, MemoryResolver, Model, Shading, TextureCha
 
 use crate::support::{TEXTURE, read, registry, written};
 
-#[test]
-fn legacy_document_reads_like_current() {
-    let text = "; FBX 6.1.0 project file\n\
+const LEGACY: &str = "; FBX 6.1.0 project file\n\
         FBXHeaderExtension:  {\n\
         \tFBXHeaderVersion: 1003\n\
         \tFBXVersion: 6100\n\
@@ -65,7 +63,9 @@ fn legacy_document_reads_like_current() {
         \t}\n\
         }\n";
 
-    let model = read("body.fbx", text.as_bytes().to_vec());
+#[test]
+fn legacy_document_reads_like_current() {
+    let model = read("body.fbx", LEGACY.as_bytes().to_vec());
 
     assert_eq!(model.meshes.len(), 1);
     assert_eq!(model.meshes[0].triangle_count(), 1);
@@ -82,6 +82,48 @@ fn legacy_document_reads_like_current() {
         panic!("a movement");
     };
     assert_eq!(curve.sample(1.0), Some(Vec3::new(4.0, 1.0, 0.0)));
+}
+
+#[test]
+fn declared_key_count_reserves_only_what_the_keys_hold() {
+    let text = LEGACY.replace("KeyCount: 2", "KeyCount: 9223372036854775807");
+    let model = read("body.fbx", text.into_bytes());
+    let Track::Translation(curve) = &model.animations[0].channels[0].track else {
+        panic!("a movement");
+    };
+    assert_eq!(curve.sample(1.0), Some(Vec3::new(4.0, 1.0, 0.0)));
+}
+
+#[test]
+fn repeated_connections_add_a_morph_target_once() {
+    let connections = "\tC: \"OO\",60,50\n".repeat(64);
+    let text = format!(
+        "; FBX 7.4.0 project file\n\
+        FBXHeaderExtension:  {{\n\
+        \tFBXVersion: 7400\n\
+        }}\n\
+        Objects:  {{\n\
+        \tGeometry: 10, \"Geometry::body\", \"Mesh\" {{\n\
+        \t\tVertices: *9 {{\n\t\t\ta: 0,0,0,1,0,0,0,1,0\n\t\t}}\n\
+        \t\tPolygonVertexIndex: *3 {{\n\t\t\ta: 0,1,-3\n\t\t}}\n\
+        \t}}\n\
+        \tModel: 20, \"Model::body\", \"Mesh\" {{\n\t}}\n\
+        \tDeformer: 50, \"Deformer::face\", \"BlendShape\" {{\n\t}}\n\
+        \tDeformer: 60, \"SubDeformer::smile\", \"BlendShapeChannel\" {{\n\t}}\n\
+        \tGeometry: 70, \"Geometry::smile\", \"Shape\" {{\n\
+        \t\tIndexes: *1 {{\n\t\t\ta: 1\n\t\t}}\n\
+        \t\tVertices: *3 {{\n\t\t\ta: 0,0,1\n\t\t}}\n\
+        \t}}\n\
+        }}\n\
+        Connections:  {{\n\
+        \tC: \"OO\",10,20\n\
+        \tC: \"OO\",50,10\n\
+        {connections}\
+        \tC: \"OO\",70,60\n\
+        }}\n"
+    );
+    let model = read("face.fbx", text.into_bytes());
+    assert_eq!(model.meshes[0].morph_targets.len(), 1);
 }
 
 #[test]

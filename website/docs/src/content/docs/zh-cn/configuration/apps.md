@@ -1,9 +1,9 @@
 ---
 title: 选择应用
-description: Rikka 始终安装哪些应用，以及如何添加可选应用。
+description: 安装 Rikka 的可选应用。
 ---
 
-Rikka 模块始终会安装桌面及其核心应用，其他应用均为可选。
+Rikka 模块始终会安装桌面和核心应用，其他应用均为可选。
 
 ## 列出可选应用
 
@@ -11,19 +11,19 @@ Rikka 模块始终会安装桌面及其核心应用，其他应用均为可选�
 nix eval --json github:project-rikka/rikka#catalog
 ```
 
-凡是 `offer` 不为 `required` 的条目都是可选应用。
+`offer` 不为 `required` 的条目是可选应用。
 
 ## 启用应用
 
-对每个应用，从以下方式中任选其一：
+对每个应用，使用以下任一方式：
 
-- 在「软件包」应用的 **Rikka 应用**中勾选。你的选择会写入 `rikka/apps.nix` 并重新构建。
-- 在你自己的配置中启用，例如：
+- 在“软件包”应用的 **Rikka 应用**中选择。选择会保存到 `rikka/apps.nix`，然后重新构建系统。
+- 在你自己的配置中启用：
 
   ```nix title="configuration.nix"
   rikka.apps.music.enable = true;
   ```
 
 :::caution
-同一个应用不要同时用两种方式启用：两处定义优先级相同，取值不同时 NixOS 会报告冲突。
+请勿对同一个应用同时使用两种方式。两处定义的优先级相同，取值不同时 NixOS 会报告冲突。
 :::

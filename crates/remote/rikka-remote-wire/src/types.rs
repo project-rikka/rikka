@@ -31,6 +31,7 @@ macro_rules! wire_enum {
 
 wire_enum!(Codec as "codec" { H264 = 1, H265 = 2, Av1 = 3 });
 wire_enum!(Chroma as "chroma" { Yuv420 = 1, Yuv444 = 2 });
+wire_enum!(Depth as "depth" { Eight = 8, Ten = 10 });
 wire_enum!(Refusal as "refusal" { WrongPassword = 1, UnknownToken = 2, Throttled = 3, Unavailable = 4 });
 wire_enum!(EndReason as "end reason" {
     Replaced = 1,
@@ -39,61 +40,67 @@ wire_enum!(EndReason as "end reason" {
     Disconnected = 4,
     Unsupported = 5,
 });
-wire_enum!(StreamKind as "stream kind" { Input = 1, File = 2, Clipboard = 3 });
+wire_enum!(StreamKind as "stream kind" { File = 1, Clipboard = 2 });
 wire_enum!(Button as "button" { Primary = 0, Middle = 1, Secondary = 2, Back = 3, Forward = 4 });
 wire_enum!(PointerMode as "pointer mode" { Absolute = 0, Relative = 1 });
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Chromas(u8);
+/// How a stream stores its samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PictureFormat {
+    pub chroma: Chroma,
+    pub depth: Depth,
+}
 
-impl Chromas {
-    pub const YUV420: Chromas = Chromas(0b01);
-    pub const YUV444: Chromas = Chromas(0b10);
+impl PictureFormat {
+    /// Every format, in the order of the bits of [`PictureFormats`].
+    pub const ALL: &[PictureFormat] = &[
+        PictureFormat::new(Chroma::Yuv420, Depth::Eight),
+        PictureFormat::new(Chroma::Yuv420, Depth::Ten),
+        PictureFormat::new(Chroma::Yuv444, Depth::Eight),
+        PictureFormat::new(Chroma::Yuv444, Depth::Ten),
+    ];
 
     #[must_use]
-    pub const fn with(self, other: Chromas) -> Chromas {
-        Chromas(self.0 | other.0)
+    pub const fn new(chroma: Chroma, depth: Depth) -> PictureFormat {
+        PictureFormat { chroma, depth }
     }
 
-    #[must_use]
-    pub const fn contains(self, chroma: Chroma) -> bool {
-        let bit = match chroma {
-            Chroma::Yuv420 => Self::YUV420.0,
-            Chroma::Yuv444 => Self::YUV444.0,
+    const fn bit(self) -> u8 {
+        let chroma = match self.chroma {
+            Chroma::Yuv420 => 0,
+            Chroma::Yuv444 => 2,
         };
-        self.0 & bit != 0
+        let depth = match self.depth {
+            Depth::Eight => 0,
+            Depth::Ten => 1,
+        };
+        1 << (chroma + depth)
     }
 
-    #[must_use]
-    pub const fn bits(self) -> u8 {
-        self.0
+    pub(crate) fn write(self, writer: &mut Writer<'_>) {
+        writer.u8(self.chroma.to_wire()).u8(self.depth.to_wire());
     }
 
-    #[must_use]
-    pub const fn from_bits(bits: u8) -> Chromas {
-        Chromas(bits)
+    pub(crate) fn read(reader: &mut Reader<'_>) -> Result<PictureFormat, DecodeError> {
+        Ok(PictureFormat {
+            chroma: Chroma::from_wire(reader.u8()?)?,
+            depth: Depth::from_wire(reader.u8()?)?,
+        })
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Depths(u8);
+pub struct PictureFormats(u8);
 
-impl Depths {
-    pub const EIGHT: Depths = Depths(0b01);
-    pub const TEN: Depths = Depths(0b10);
-
+impl PictureFormats {
     #[must_use]
-    pub const fn with(self, other: Depths) -> Depths {
-        Depths(self.0 | other.0)
+    pub const fn with(self, format: PictureFormat) -> PictureFormats {
+        PictureFormats(self.0 | format.bit())
     }
 
     #[must_use]
-    pub const fn contains(self, depth: u8) -> bool {
-        match depth {
-            8 => self.0 & Self::EIGHT.0 != 0,
-            10 => self.0 & Self::TEN.0 != 0,
-            _ => false,
-        }
+    pub const fn contains(self, format: PictureFormat) -> bool {
+        self.0 & format.bit() != 0
     }
 
     #[must_use]
@@ -102,8 +109,16 @@ impl Depths {
     }
 
     #[must_use]
-    pub const fn from_bits(bits: u8) -> Depths {
-        Depths(bits)
+    pub const fn from_bits(bits: u8) -> PictureFormats {
+        PictureFormats(bits)
+    }
+}
+
+impl FromIterator<PictureFormat> for PictureFormats {
+    fn from_iter<I: IntoIterator<Item = PictureFormat>>(formats: I) -> PictureFormats {
+        formats
+            .into_iter()
+            .fold(PictureFormats::default(), PictureFormats::with)
     }
 }
 
@@ -134,8 +149,7 @@ impl Viewport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Decoder {
     pub codec: Codec,
-    pub chromas: Chromas,
-    pub depths: Depths,
+    pub formats: PictureFormats,
     pub max_width: u16,
     pub max_height: u16,
 }
@@ -144,22 +158,15 @@ impl Decoder {
     pub(crate) fn write(&self, writer: &mut Writer<'_>) {
         writer
             .u8(self.codec.to_wire())
-            .u8(self.chromas.bits())
-            .u8(self.depths.bits())
-            .u8(0)
+            .u8(self.formats.bits())
             .u16(self.max_width)
             .u16(self.max_height);
     }
 
     pub(crate) fn read(reader: &mut Reader<'_>) -> Result<Decoder, DecodeError> {
-        let codec = Codec::from_wire(reader.u8()?)?;
-        let chromas = Chromas::from_bits(reader.u8()?);
-        let depths = Depths::from_bits(reader.u8()?);
-        reader.u8()?;
         Ok(Decoder {
-            codec,
-            chromas,
-            depths,
+            codec: Codec::from_wire(reader.u8()?)?,
+            formats: PictureFormats::from_bits(reader.u8()?),
             max_width: reader.u16()?,
             max_height: reader.u16()?,
         })
@@ -178,8 +185,7 @@ pub struct Display {
 pub struct Stream {
     pub stream: u16,
     pub codec: Codec,
-    pub chroma: Chroma,
-    pub depth: u8,
+    pub format: PictureFormat,
     pub width: u32,
     pub height: u32,
     pub frame_rate_mhz: u32,

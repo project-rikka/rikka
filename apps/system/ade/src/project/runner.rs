@@ -313,7 +313,7 @@ impl Runner {
         &self.waiting
     }
 
-    pub(crate) fn interject(&mut self, ask: Ask) -> Result<u64, Ask> {
+    pub(crate) fn interject(&mut self, ask: Ask) -> Result<u64, Box<Ask>> {
         let id = self.desk.interject(ask);
         self.mirror_desk();
         id

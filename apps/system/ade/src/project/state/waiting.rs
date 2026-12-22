@@ -14,10 +14,10 @@ impl Project {
             return Err(StartError::Silent);
         };
         let ask = runner.connecting(&pointed, ask);
-        runner
-            .interject(ask)
-            .map(|_| ())
-            .map_err(|_| StartError::Silent)
+        runner.interject(ask).map_err(|_| StartError::Silent)?;
+        let open = self.open.to_string();
+        self.list(&open);
+        Ok(())
     }
 
     pub(in crate::project) fn recall(&mut self, id: u64) {
@@ -73,8 +73,8 @@ impl Project {
             return;
         };
         if runner.is_running() {
-            if let Err(ask) = runner.interject(ask) {
-                self.redraft_in(thread, vec![ask]);
+            if let Err(refused) = runner.interject(ask) {
+                self.redraft_in(thread, vec![*refused]);
             }
             return;
         }

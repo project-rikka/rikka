@@ -1,10 +1,34 @@
 use std::borrow::Borrow;
 use std::ops::Range;
 
-use rikka_psd::Rect;
+use rikka_psd::{Error, Rect, Result};
 
 use crate::mask::{Mask, coverage_row};
 use crate::rows::Rows;
+
+const MAX_RASTER_BYTES: u64 = 4 << 30;
+const ROOMY_PIXELS: u64 = 1 << 24;
+const MAX_GROWTH: u64 = 4;
+
+pub(crate) fn admit(bounds: Rect, channels: usize) -> Result<()> {
+    let pixel_bytes = ((channels + 1) * size_of::<f32>()) as u64;
+    let needed = bounds.area().saturating_mul(pixel_bytes);
+    match needed <= MAX_RASTER_BYTES {
+        true => Ok(()),
+        false => Err(Error::MemoryLimit {
+            needed,
+            limit: MAX_RASTER_BYTES,
+        }),
+    }
+}
+
+pub(crate) fn affordable_reach(around: Rect, reach: i32) -> i32 {
+    let area = around.area() as f64;
+    let most = (area * MAX_GROWTH as f64).max(ROOMY_PIXELS as f64);
+    let sides = f64::from(around.width()) + f64::from(around.height());
+    let widest = ((sides * sides + 4.0 * (most - area)).sqrt() - sides) / 4.0;
+    reach.min(widest as i32)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Raster {

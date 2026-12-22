@@ -9,7 +9,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.depth_rim",
             "Depth rim",
-            "1 where the depth layer width pixels away (at 1080p, along the screen direction of the normal, only its horizontal side, or of toward) lies at least low…high metres behind this pixel, both divided by scale; scaling depth or sqrt_depth also shrinks the width with distance relative to scale and grows it with focal length; gap is that depth difference / scale.",
+            "1 where the depth layer width pixels away (at 1080p, along the screen direction of the normal, only its horizontal side, or of toward) lies at least low…high meters behind this pixel, both divided by scale; scaling depth or sqrt_depth also shrinks the width with distance relative to scale and grows it with focal length; gap is that depth difference / scale.",
         )
         .packed(
             &[
@@ -116,7 +116,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.screen",
             "Screen position",
-            "This pixel on screen: uv 0…1 from the top left, pixel coordinates, depth in metres along the view, focal = projection scale ÷ 2.414 (1 at a 45° vertical field of view), height in pixels and aspect width/height.",
+            "This pixel on screen: uv 0…1 from the top left, pixel coordinates, depth in meters along the view, focal = projection scale ÷ 2.414 (1 at a 45° vertical field of view), height in pixels and aspect width/height.",
         )
         .packed(
             &[],
@@ -134,7 +134,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "npr.scene_depth",
             "Scene depth",
-            "The linear depth in metres of the scene, hair or face depth layer offset pixels away (1e6 where empty or unavailable), and gap = that depth - this pixel's depth.",
+            "The linear depth in meters of the scene, hair or face depth layer offset pixels away (1e6 where empty or unavailable), and gap = that depth - this pixel's depth.",
         )
         .packed(
             &[plane("offset", 0.0, 0.0), PortSpec::options("source", DEPTHS, 0)],

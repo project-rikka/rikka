@@ -97,53 +97,52 @@ pub fn apps(value: &Value) -> Vec<String> {
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
         .summary(
-            "The instant replay: the last minutes of the screen, kept in memory until they are saved",
+            "Instant replay",
         )
         .key(Key::bool(ENABLED, ENABLED_DEFAULT).summary(
-            "Whether the desktop keeps the last minutes in memory; nothing reaches the disk until a replay is saved",
+            "Whether to keep the last few minutes in memory; nothing is written to disk until a replay is saved",
         ))
         .key(Key::choice::<Subject>(SUBJECT).summary(
-            "What is kept: every display, the windows of the chosen applications, or every window \
-             each on its own, also behind others and on other workspaces",
+            "What to record: all displays, the windows of selected apps, or every window separately, including hidden ones",
         ))
         .key(Key::list(APPS, []).summary(
-            "The application ids whose windows are kept when the subject is `apps`",
+            "App IDs to record when the subject is `apps`",
         ))
         .key(
             Key::int(LENGTH, LENGTH_DEFAULT)
-                .summary("Seconds kept back")
+                .summary("Seconds to keep")
                 .range(LENGTHS),
         )
         .key(
             Key::int(MEMORY, MEMORY_DEFAULT)
                 .summary(
-                    "Mebibytes of memory the replay may hold; past it the oldest seconds go first",
+                    "Memory limit, in MiB; the oldest footage is dropped first",
                 )
                 .range(MEMORIES),
         )
         .key(
             Key::int(FPS, FPS_DEFAULT)
-                .summary("Frames a second at most; a still screen costs nothing")
+                .summary("Maximum frames per second")
                 .range(FPSES),
         )
         .key(
             Key::int(QUALITY, QUALITY_DEFAULT)
-                .summary("How good the replay looks, at a constant quality")
+                .summary("Replay quality, held constant")
                 .range(QUALITIES),
         )
         .key(Key::choice::<Codec>(CODEC).summary(
-            "What the replay is encoded with; automatic takes H.265 where the GPU encodes it, else H.264",
+            "Video codec; automatic uses H.265 if the GPU can encode it, otherwise H.264",
         ))
-        .key(Key::bool(SOUND, SOUND_DEFAULT).summary("Whether the desktop's sound is kept"))
+        .key(Key::bool(SOUND, SOUND_DEFAULT).summary("Whether to record desktop audio"))
         .key(Key::bool(MICROPHONE, MICROPHONE_DEFAULT).summary(
-            "Whether the microphone is kept too, as a track of its own",
+            "Whether to record the microphone on a separate track",
         ))
         .key(
             Key::string(MICROPHONE_DEVICE, UNSET)
-                .summary("The microphone to keep; empty for the usual one"),
+                .summary("Microphone to record; empty for the default"),
         )
-        .key(Key::bool(CURSOR, CURSOR_DEFAULT).summary("Whether the pointer is in the replay"))
+        .key(Key::bool(CURSOR, CURSOR_DEFAULT).summary("Whether replays include the pointer"))
         .key(Key::string(FOLDER, UNSET).summary(
-            "Where saved replays go; empty for a Replays folder in this session's own videos",
+            "Folder for saved replays; empty for Replays in the Videos folder",
         ))
 }

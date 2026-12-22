@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Point as GridPoint, Side};
 use alacritty_terminal::selection::{Selection as Highlight, SelectionType};
@@ -25,8 +24,10 @@ use crate::mouse::{self, Button, Motion};
 use crate::movement::{self, Movement};
 use crate::options::Options;
 use crate::palette::Palette;
+use crate::pasting;
+use crate::proxy::Proxy;
 use crate::pty::{self, PtyWriter};
-use crate::report::{Question, Report};
+use crate::report::Report;
 use crate::words;
 
 const WINDOW_ID: u64 = 1;
@@ -63,7 +64,7 @@ pub struct Session {
     child: u32,
     layout: Cell<Layout>,
     composition: RefCell<Composition>,
-    palette: RefCell<Palette>,
+    palette: RefCell<Arc<Palette>>,
     colored: Cell<Option<Ansi>>,
     generation: Arc<AtomicU64>,
     watchers: Watchers,
@@ -78,11 +79,7 @@ impl Session {
         let layout = Layout::DEFAULT;
         let generation = Arc::new(AtomicU64::new(0));
         let watchers = Watchers::new();
-        let proxy = Proxy {
-            report: Arc::new(report),
-            generation: Arc::clone(&generation),
-            watchers: watchers.clone(),
-        };
+        let proxy = Proxy::new(report, Arc::clone(&generation), watchers.clone());
         let config = Config {
             scrolling_history: options.scrollback_lines(),
             kitty_keyboard: false,
@@ -94,7 +91,13 @@ impl Session {
 
         let pty = tty::new(&options.to_pty(), layout.window_size(), WINDOW_ID)?;
         let child = pty.child().id();
-        let writer = pty::start(pty, Arc::clone(&term), proxy, options.access())?;
+        let writer = pty::start(
+            pty,
+            Arc::clone(&term),
+            proxy,
+            options.access(),
+            layout.window_size(),
+        )?;
 
         Ok(Self {
             term,
@@ -102,7 +105,7 @@ impl Session {
             child,
             layout: Cell::new(layout),
             composition: RefCell::new(Composition::default()),
-            palette: RefCell::new(Palette::from_theme(&Theme::default())),
+            palette: RefCell::new(Arc::new(Palette::from_theme(&Theme::default()))),
             colored: Cell::new(None),
             generation,
             watchers,
@@ -123,12 +126,14 @@ impl Session {
         if self.colored.replace(Some(colors)) == Some(colors) {
             return false;
         }
-        *self.palette.borrow_mut() = Palette::from_theme(theme);
+        let palette = Arc::new(Palette::from_theme(theme));
+        self.writer.recolor(Arc::clone(&palette));
+        self.palette.replace(palette);
         true
     }
 
-    pub(crate) fn palette(&self) -> Ref<'_, Palette> {
-        self.palette.borrow()
+    pub(crate) fn palette(&self) -> Arc<Palette> {
+        Arc::clone(&self.palette.borrow())
     }
 
     pub(crate) fn term(&self) -> &Arc<FairMutex<Term<Proxy>>> {
@@ -221,7 +226,7 @@ impl Session {
 
     pub(crate) fn commit(&self, text: &str) {
         self.composition.borrow_mut().clear();
-        let typed = typed(text);
+        let typed = pasting::typed(text);
         if typed.is_empty() {
             return;
         }
@@ -410,22 +415,6 @@ impl Session {
     pub fn alternate_screen(&self) -> bool {
         self.mode().contains(TermMode::ALT_SCREEN)
     }
-
-    pub fn answer(&self, question: Question) {
-        match question.0 {
-            Event::PtyWrite(text) => self.send(text.into_bytes()),
-            Event::ColorRequest(index, format) => {
-                let term = self.term.lock();
-                let color = self.palette.borrow().report(index, term.colors());
-                drop(term);
-                self.send(format(color).into_bytes());
-            }
-            Event::TextAreaSizeRequest(format) => {
-                self.send(format(self.layout.get().window_size()).into_bytes());
-            }
-            _ => {}
-        }
-    }
 }
 
 fn spanning(cells: RangeInclusive<GridPoint>) -> Highlight {
@@ -499,10 +488,6 @@ pub(crate) struct Typing {
 }
 
 impl Typing {
-    fn send(&self, bytes: Vec<u8>) {
-        self.writer.write(bytes);
-    }
-
     fn paste(&self, text: &str) {
         if text.is_empty() {
             return;
@@ -511,13 +496,11 @@ impl Typing {
         let bracketed = term.mode().contains(TermMode::BRACKETED_PASTE);
         term.scroll_display(Scroll::Bottom);
         drop(term);
-        if bracketed {
-            self.send(b"\x1b[200~".to_vec());
-            self.send(text.replace(['\x1b', '\x03'], "").into_bytes());
-            self.send(b"\x1b[201~".to_vec());
-            return;
-        }
-        self.send(typed(text).into_bytes());
+        let pasted = match bracketed {
+            true => pasting::bracketed(text),
+            false => pasting::typed(text),
+        };
+        self.writer.write(pasted.into_bytes());
     }
 }
 
@@ -535,46 +518,6 @@ impl std::fmt::Debug for Session {
     }
 }
 
-fn typed(text: &str) -> String {
-    let mut typed = String::with_capacity(text.len());
-    let mut after_return = false;
-    for character in text.chars() {
-        let ends_pair = after_return && character == '\n';
-        after_return = character == '\r';
-        match character {
-            '\n' if ends_pair => {}
-            '\n' | '\r' => typed.push('\r'),
-            '\t' => typed.push('\t'),
-            control if control.is_control() => {}
-            other => typed.push(other),
-        }
-    }
-    typed
-}
-
 fn point_of(column: usize, line: usize) -> GridPoint<usize> {
     GridPoint::new(line, Column(column))
-}
-
-#[derive(Clone)]
-pub(crate) struct Proxy {
-    report: Arc<dyn Fn(Report) + Send + Sync>,
-    generation: Arc<AtomicU64>,
-    watchers: Watchers,
-}
-
-impl EventListener for Proxy {
-    fn send_event(&self, event: Event) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
-        match Report::from_event(event) {
-            Some(report) => (self.report)(report),
-            None => self.watchers.repaint(),
-        }
-    }
-}
-
-impl std::fmt::Debug for Proxy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Proxy").finish_non_exhaustive()
-    }
 }

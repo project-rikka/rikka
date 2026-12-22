@@ -13,7 +13,7 @@
         {
           "name": "folded",
           "default": [],
-          "summary": "Projects whose threads are folded away in the sidebar",
+          "summary": "Projects collapsed in the sidebar",
           "role": "state"
         },
         {
@@ -23,9 +23,15 @@
           "role": "state"
         },
         {
+          "name": "trusted",
+          "default": [],
+          "summary": "Folders trusted to run their own programs and instructions",
+          "role": "state"
+        },
+        {
           "name": "last",
           "default": "",
-          "summary": "The project shown when ADE last opened a window",
+          "summary": "Project shown when ADE last opened a window",
           "role": "state"
         }
       ]
@@ -37,7 +43,7 @@
         {
           "name": "enabled",
           "default": true,
-          "summary": "Animate window open, close and resize"
+          "summary": "Animate windows when they open, close or resize"
         }
       ]
     },
@@ -139,7 +145,7 @@
         {
           "name": "export-rate",
           "default": "quality",
-          "summary": "Whether exports hold a quality or a bitrate",
+          "summary": "Rate control of exported videos: constant quality or bitrate",
           "constraint": {
             "choices": [
               "quality",
@@ -172,7 +178,7 @@
         {
           "name": "export-sound",
           "default": true,
-          "summary": "Whether exported videos carry the sound mix"
+          "summary": "Whether exported videos include sound"
         },
         {
           "name": "export-sound-bitrate",
@@ -190,7 +196,7 @@
         {
           "name": "export-target",
           "default": "video",
-          "summary": "Whether exports write a video or only the sound mix",
+          "summary": "Export target: video or sound only",
           "constraint": {
             "choices": [
               "video",
@@ -248,7 +254,7 @@
         {
           "name": "export-eye-distance",
           "default": 64,
-          "summary": "Distance between the eyes of stereoscopic VR videos in millimetres",
+          "summary": "Eye distance of stereoscopic VR videos, in millimeters",
           "constraint": {
             "range": {
               "min": 50,
@@ -259,7 +265,7 @@
         {
           "name": "liquid-particle-size",
           "default": 0.004000000189989805,
-          "summary": "Diameter of one liquid particle in metres",
+          "summary": "Diameter of a liquid particle, in meters",
           "constraint": {
             "range": {
               "min": 0.0020000000949949026,
@@ -270,7 +276,7 @@
         {
           "name": "liquid-capacity",
           "default": 500000,
-          "summary": "Most liquid particles one scene holds",
+          "summary": "Maximum number of liquid particles in a scene",
           "constraint": {
             "range": {
               "min": 10000,
@@ -281,7 +287,7 @@
         {
           "name": "liquid-gravity",
           "default": 9.8100004196167,
-          "summary": "Downward pull on liquids in m/s²",
+          "summary": "Gravity applied to liquids, in m/s²",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -297,7 +303,7 @@
         {
           "name": "liquid-drying",
           "default": 30.0,
-          "summary": "Seconds a wet figure takes to dry",
+          "summary": "Drying time of wet figures, in seconds",
           "constraint": {
             "range": {
               "min": 1.0,
@@ -331,7 +337,7 @@
         {
           "name": "library-shelf",
           "default": "models",
-          "summary": "The library shelf shown last",
+          "summary": "Last open library shelf",
           "constraint": {
             "choices": [
               "models",
@@ -359,7 +365,7 @@
         {
           "name": "layout",
           "default": "studio",
-          "summary": "Window layout: Animator's own studio or the MikuMikuDance-compatible one",
+          "summary": "Window layout: standard or MikuMikuDance-compatible",
           "constraint": {
             "choices": [
               "studio",
@@ -372,44 +378,44 @@
     },
     {
       "domain": "rikka.appearance",
-      "summary": "What the desktop looks like",
+      "summary": "Desktop appearance",
       "keys": [
         {
           "name": "theme",
           "default": "",
-          "summary": "The theme's slug, or nothing for the built-in one"
+          "summary": "Theme ID; empty for the default theme"
         },
         {
           "name": "accent",
           "default": "",
-          "summary": "The accent worn over the theme's own: nothing, a preset (blue, teal, green, yellow, orange, red, pink, purple, slate) or `#rrggbb`"
+          "summary": "Accent color override: empty, a preset (blue, teal, green, yellow, orange, red, pink, purple, slate) or `#rrggbb`"
         },
         {
           "name": "theme-preview",
           "default": "",
-          "summary": "A theme being tried on, as theme TOML, worn instead of the chosen one",
+          "summary": "Theme being previewed, as theme TOML",
           "role": "state"
         },
         {
           "name": "theme-revision",
           "default": 0,
-          "summary": "Counts writes of theme files, so programs reread the worn theme",
+          "summary": "Revision of the theme files; a change makes apps reload the theme",
           "role": "state"
         },
         {
           "name": "wallpaper",
           "default": "",
-          "summary": "The name of a wallpaper in the session's library, or nothing for the theme wallpaper"
+          "summary": "Wallpaper name in the library; empty for the theme wallpaper"
         },
         {
           "name": "taskbar",
           "default": true,
-          "summary": "Whether the taskbar is up on every display"
+          "summary": "Whether the taskbar is shown on all displays"
         },
         {
           "name": "taskbar-position",
           "default": "top",
-          "summary": "Which display edge the taskbar stands on: top, bottom, left or right",
+          "summary": "Taskbar position: top, bottom, left or right",
           "constraint": {
             "choices": [
               "top",
@@ -425,17 +431,17 @@
             "input-method",
             "ai-usage"
           ],
-          "summary": "What the taskbar shows beside its status, by indicator name; `volume` adds the level beside the speaker"
+          "summary": "Taskbar indicators to show, by name; `volume` shows the level next to the speaker icon"
         },
         {
           "name": "material-source",
           "default": "",
-          "summary": "The colour a dynamic theme is generated from, as `#rrggbb`"
+          "summary": "Source color of a dynamic theme, as `#rrggbb`"
         },
         {
           "name": "material-style",
           "default": "tonal-spot",
-          "summary": "The Material You scheme a dynamic theme uses"
+          "summary": "Material You scheme of a dynamic theme"
         },
         {
           "name": "material-contrast",
@@ -451,12 +457,12 @@
         {
           "name": "icon-theme",
           "default": "Adwaita",
-          "summary": "The icon theme an application's own icon is taken from"
+          "summary": "Icon theme for application icons"
         },
         {
           "name": "background",
           "default": "solid",
-          "summary": "What a surface's background is made of: solid colour, glass, liquid glass, Mica or Mica Alt",
+          "summary": "Surface background: solid color, glass, liquid glass, Mica or Mica Alt",
           "constraint": {
             "choices": [
               "solid",
@@ -481,12 +487,12 @@
         {
           "name": "blur",
           "default": true,
-          "summary": "Whether what shows through a translucent surface is blurred"
+          "summary": "Whether to blur the background behind translucent surfaces"
         },
         {
           "name": "blur-radius",
           "default": 32.0,
-          "summary": "How far that blur reaches, in logical pixels",
+          "summary": "Blur radius, in logical pixels",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -502,7 +508,7 @@
         {
           "name": "shadow-softness",
           "default": 30.0,
-          "summary": "How far a shadow's edge blurs, in logical pixels",
+          "summary": "Shadow blur radius, in logical pixels",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -513,7 +519,7 @@
         {
           "name": "shadow-spread",
           "default": 4.0,
-          "summary": "How far a shadow grows past its surface before blurring, in logical pixels",
+          "summary": "Shadow spread before blurring, in logical pixels",
           "constraint": {
             "range": {
               "min": -32.0,
@@ -524,7 +530,7 @@
         {
           "name": "shadow-offset-x",
           "default": 0.0,
-          "summary": "How far a shadow falls to the right, in logical pixels",
+          "summary": "Horizontal shadow offset, in logical pixels",
           "constraint": {
             "range": {
               "min": -64.0,
@@ -535,7 +541,7 @@
         {
           "name": "shadow-offset-y",
           "default": 6.0,
-          "summary": "How far a shadow falls downwards, in logical pixels",
+          "summary": "Vertical shadow offset, in logical pixels",
           "constraint": {
             "range": {
               "min": -64.0,
@@ -546,12 +552,12 @@
         {
           "name": "shadow-color",
           "default": "#000000",
-          "summary": "The colour of shadows, as `#rrggbb`"
+          "summary": "Shadow color, as `#rrggbb`"
         },
         {
           "name": "shadow-opacity",
           "default": 0.45,
-          "summary": "Opacity of the focused window's shadow and of every other shadow",
+          "summary": "Shadow opacity, except for unfocused windows",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -562,7 +568,7 @@
         {
           "name": "shadow-unfocused-opacity",
           "default": 0.25,
-          "summary": "Opacity of the shadows of windows without focus",
+          "summary": "Shadow opacity of unfocused windows",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -663,7 +669,7 @@
         {
           "name": "reader-theme",
           "default": "auto",
-          "summary": "Reader colours",
+          "summary": "Reader colors",
           "constraint": {
             "choices": [
               "auto",
@@ -805,96 +811,6 @@
           "summary": "Find in page matches letter case"
         },
         {
-          "name": "find-whole-word",
-          "default": false,
-          "summary": "Find in page matches whole words only"
-        },
-        {
-          "name": "find-match-diacritics",
-          "default": false,
-          "summary": "Find in page tells accented letters apart"
-        },
-        {
-          "name": "find-links-only",
-          "default": false,
-          "summary": "Find in page searches link text only"
-        },
-        {
-          "name": "devtools-placement",
-          "default": "bottom",
-          "summary": "Where the developer tools open",
-          "constraint": {
-            "choices": [
-              "bottom",
-              "right",
-              "left",
-              "window"
-            ]
-          }
-        },
-        {
-          "name": "devtools-panel",
-          "default": "inspector",
-          "summary": "Developer tool shown when the toolbox opens",
-          "constraint": {
-            "choices": [
-              "inspector",
-              "console",
-              "debugger",
-              "network",
-              "style-editor",
-              "performance",
-              "memory",
-              "storage",
-              "accessibility",
-              "application"
-            ]
-          }
-        },
-        {
-          "name": "devtools-size",
-          "default": 40,
-          "summary": "Docked developer tools size in percent of the page",
-          "constraint": {
-            "range": {
-              "min": 10,
-              "max": 90
-            }
-          }
-        },
-        {
-          "name": "devtools-split-console",
-          "default": false,
-          "summary": "Show the console below other developer tools"
-        },
-        {
-          "name": "devtools-persist-logs",
-          "default": false,
-          "summary": "Keep console and network logs across navigations"
-        },
-        {
-          "name": "devtools-disable-cache",
-          "default": true,
-          "summary": "Disable the HTTP cache while the developer tools are open"
-        },
-        {
-          "name": "devtools-timestamps",
-          "default": false,
-          "summary": "Show timestamps in the console"
-        },
-        {
-          "name": "devtools-indent",
-          "default": 2,
-          "summary": "Indent size of the developer tools editors",
-          "constraint": {
-            "choices": [
-              2,
-              4,
-              8
-            ]
-          }
-        },
-        {
           "name": "sidebar-expanded",
           "default": true,
           "summary": "Show the sidebar expanded with titles"
@@ -960,12 +876,12 @@
     },
     {
       "domain": "rikka.capture",
-      "summary": "How the desktop saves screenshots and screen recordings",
+      "summary": "Screenshots and screen recording",
       "keys": [
         {
           "name": "picture-format",
           "default": "png",
-          "summary": "What a screenshot is written as",
+          "summary": "Screenshot file format",
           "constraint": {
             "choices": [
               "png",
@@ -978,7 +894,7 @@
         {
           "name": "picture-quality",
           "default": 92,
-          "summary": "How good a screenshot looks in a lossy format",
+          "summary": "Screenshot quality in lossy formats",
           "constraint": {
             "range": {
               "min": 1,
@@ -989,27 +905,27 @@
         {
           "name": "picture-save",
           "default": true,
-          "summary": "Whether a screenshot is written to a file"
+          "summary": "Whether to save screenshots to a file"
         },
         {
           "name": "picture-copy",
           "default": true,
-          "summary": "Whether a screenshot is put on the clipboard"
+          "summary": "Whether to copy screenshots to the clipboard"
         },
         {
           "name": "picture-folder",
           "default": "",
-          "summary": "Where screenshots are written; empty for a Screenshots folder in this session's own pictures"
+          "summary": "Screenshot folder; empty for Screenshots in the Pictures folder"
         },
         {
           "name": "picture-cursor",
           "default": false,
-          "summary": "Whether the pointer is in the picture"
+          "summary": "Whether screenshots include the pointer"
         },
         {
           "name": "video-container",
           "default": "mp4",
-          "summary": "What a recording is written as; WebM holds AV1 and nothing else",
+          "summary": "Recording file format; WebM only supports AV1",
           "constraint": {
             "choices": [
               "mp4",
@@ -1021,7 +937,7 @@
         {
           "name": "video-codec",
           "default": "h264",
-          "summary": "What a recording is encoded with; H.264 is the one everything plays",
+          "summary": "Recording video codec; H.264 is the most compatible",
           "constraint": {
             "choices": [
               "h264",
@@ -1033,7 +949,7 @@
         {
           "name": "video-encoder",
           "default": "auto",
-          "summary": "The encoder; automatic uses the GPU's own where there is one",
+          "summary": "Video encoder; automatic uses the GPU encoder when available",
           "constraint": {
             "choices": [
               "auto",
@@ -1049,7 +965,7 @@
         {
           "name": "video-quality",
           "default": 70,
-          "summary": "How good a recording looks; the quality is constant, so a still screen costs almost nothing",
+          "summary": "Recording quality, held constant; a still screen takes almost no space",
           "constraint": {
             "range": {
               "min": 1,
@@ -1060,7 +976,7 @@
         {
           "name": "video-effort",
           "default": "balanced",
-          "summary": "How much of the machine the encoder may spend making the file smaller",
+          "summary": "Encoding effort; more effort makes smaller files",
           "constraint": {
             "choices": [
               "fastest",
@@ -1073,7 +989,7 @@
         {
           "name": "video-fps",
           "default": 60,
-          "summary": "Frames a second",
+          "summary": "Frames per second",
           "constraint": {
             "range": {
               "min": 1,
@@ -1084,7 +1000,7 @@
         {
           "name": "video-audio",
           "default": "none",
-          "summary": "Which sound a recording captures",
+          "summary": "Audio source of recordings",
           "constraint": {
             "choices": [
               "none",
@@ -1096,17 +1012,17 @@
         {
           "name": "video-audio-device",
           "default": "",
-          "summary": "The device to record sound from; empty for the default one"
+          "summary": "Audio input device; empty for the default"
         },
         {
           "name": "video-cursor",
           "default": true,
-          "summary": "Whether the pointer is in the recording"
+          "summary": "Whether recordings include the pointer"
         },
         {
           "name": "video-folder",
           "default": "",
-          "summary": "Where recordings are written; empty for a Screencasts folder in this session's own videos"
+          "summary": "Recording folder; empty for Screencasts in the Videos folder"
         }
       ]
     },
@@ -1117,7 +1033,7 @@
         {
           "name": "history",
           "default": 100,
-          "summary": "How many clippings are kept; pinned ones are kept beyond it",
+          "summary": "Number of items to keep, not counting pinned items",
           "constraint": {
             "range": {
               "min": 1,
@@ -1128,18 +1044,18 @@
         {
           "name": "paste",
           "default": true,
-          "summary": "Whether choosing a clipping pastes it into the window that had the keyboard"
+          "summary": "Whether choosing an item pastes it into the focused window"
         }
       ]
     },
     {
       "domain": "rikka.color-picker",
-      "summary": "What the desktop's colour picker does, and how it writes the colours it picks",
+      "summary": "Color picker",
       "keys": [
         {
           "name": "activation",
           "default": "pick",
-          "summary": "What its shortcut brings up: the picker over the screen, or the editor of the colours picked before",
+          "summary": "What the shortcut opens: the picker or the editor",
           "constraint": {
             "choices": [
               "pick",
@@ -1150,7 +1066,7 @@
         {
           "name": "primary-click",
           "default": "pick-then-editor",
-          "summary": "What a left click does while picking: pick and open the editor, pick and close, or close",
+          "summary": "Left click action while picking: pick and open the editor, pick and close, or close",
           "constraint": {
             "choices": [
               "pick-then-editor",
@@ -1162,7 +1078,7 @@
         {
           "name": "middle-click",
           "default": "pick-and-close",
-          "summary": "What a middle click does while picking",
+          "summary": "Middle click action while picking",
           "constraint": {
             "choices": [
               "pick-then-editor",
@@ -1174,7 +1090,7 @@
         {
           "name": "secondary-click",
           "default": "close",
-          "summary": "What a right click does while picking",
+          "summary": "Right click action while picking",
           "constraint": {
             "choices": [
               "pick-then-editor",
@@ -1186,12 +1102,12 @@
         {
           "name": "copied-format",
           "default": "HEX",
-          "summary": "The name of the colour format a picked colour is copied to the clipboard in"
+          "summary": "Name of the format used to copy picked colors"
         },
         {
           "name": "show-color-name",
           "default": false,
-          "summary": "Whether the picker names the colour under the pointer, like `Light green`"
+          "summary": "Whether to show the name of the color under the pointer, such as `Light green`"
         },
         {
           "name": "formats",
@@ -1277,7 +1193,7 @@
               "shown": false
             }
           ],
-          "summary": "The colour formats the editor shows, in order: each a table of `name`, `format` (with `%Re`, `%Gr`, `%Bl` and the other parameters) and `shown`"
+          "summary": "Color formats shown in the editor, in order, each a table of `name`, `format` (with `%Re`, `%Gr`, `%Bl` and the other parameters) and `shown`"
         }
       ]
     },
@@ -1294,13 +1210,13 @@
         {
           "name": "deafened",
           "default": false,
-          "summary": "Keep other people silenced",
+          "summary": "Keep incoming audio muted",
           "role": "state"
         },
         {
           "name": "collapsed-categories",
           "default": {},
-          "summary": "Channel categories folded in the sidebar, per account",
+          "summary": "Channel categories collapsed in the sidebar, per account",
           "role": "state"
         },
         {
@@ -1338,7 +1254,7 @@
         {
           "name": "input-mode",
           "default": "voice-activity",
-          "summary": "How the microphone opens",
+          "summary": "Microphone activation: voice activity or push to talk",
           "constraint": {
             "choices": [
               "voice-activity",
@@ -1360,17 +1276,17 @@
         {
           "name": "automatic-sensitivity",
           "default": true,
-          "summary": "Find the voice activity threshold by itself"
+          "summary": "Set the voice activity threshold automatically"
         },
         {
           "name": "push-to-talk-key",
           "default": "F8",
-          "summary": "Key held to talk"
+          "summary": "Push-to-talk key"
         },
         {
           "name": "push-to-talk-release",
           "default": 200,
-          "summary": "Milliseconds the microphone stays open after the key is let go",
+          "summary": "Delay before the microphone closes after the key is released, in milliseconds",
           "constraint": {
             "range": {
               "min": 0,
@@ -1393,12 +1309,12 @@
         {
           "name": "echo-cancellation",
           "default": true,
-          "summary": "Cancel the echo of the speakers in the microphone"
+          "summary": "Echo cancellation"
         },
         {
           "name": "automatic-gain",
           "default": true,
-          "summary": "Keep the microphone at a steady loudness"
+          "summary": "Automatic gain control"
         },
         {
           "name": "user-volumes",
@@ -1419,7 +1335,7 @@
         {
           "name": "notify-mentions",
           "default": true,
-          "summary": "Notify about mentions in spaces"
+          "summary": "Notify about mentions in servers"
         },
         {
           "name": "message-display",
@@ -1445,7 +1361,7 @@
         {
           "name": "stream-resolution",
           "default": "1080p",
-          "summary": "Picture size of a shared screen",
+          "summary": "Resolution of a shared screen",
           "constraint": {
             "choices": [
               "720p",
@@ -1470,7 +1386,7 @@
         {
           "name": "stream-sound",
           "default": false,
-          "summary": "Whether a shared screen carries the whole desktop's sound"
+          "summary": "Whether screen sharing includes desktop audio"
         },
         {
           "name": "forum-sorts",
@@ -1548,7 +1464,7 @@
         {
           "name": "hdr",
           "default": false,
-          "summary": "High dynamic range and wide colour output, on displays capable of it"
+          "summary": "High dynamic range and wide color output, on supported displays"
         },
         {
           "name": "sdr-brightness",
@@ -1566,17 +1482,17 @@
     },
     {
       "domain": "rikka.emoji",
-      "summary": "How the desktop's emoji picker inserts an emoji",
+      "summary": "Emoji picker",
       "keys": [
         {
           "name": "type",
           "default": true,
-          "summary": "Whether choosing an emoji types it into the window that had the keyboard; when it is off the emoji is copied to the clipboard instead"
+          "summary": "Whether choosing an emoji types it into the focused window; otherwise it is copied to the clipboard"
         },
         {
           "name": "skin-tone",
           "default": "plain",
-          "summary": "The skin tone used to show and insert emoji that have one",
+          "summary": "Skin tone for emoji that support it",
           "constraint": {
             "choices": [
               "plain",
@@ -1656,7 +1572,7 @@
     },
     {
       "domain": "rikka.ime",
-      "summary": "What the keyboard types, and what composes on top of it",
+      "summary": "Keyboard layouts and input methods",
       "keys": [
         {
           "name": "sources",
@@ -1665,17 +1581,17 @@
               "layout": "us"
             }
           ],
-          "summary": "The keyboard layouts the seat types in, and their input methods"
+          "summary": "Keyboard layouts and their input methods"
         },
         {
           "name": "keyboard-model",
           "default": "pc105",
-          "summary": "The keyboard's xkb model"
+          "summary": "XKB keyboard model"
         },
         {
           "name": "keyboard-options",
           "default": "",
-          "summary": "Comma-separated xkb options, such as `caps:escape`"
+          "summary": "Comma-separated XKB options, such as `caps:escape`"
         },
         {
           "name": "screen-keyboard-in-tablet-mode",
@@ -1696,7 +1612,7 @@
         {
           "name": "stop-desktop",
           "default": "Ctrl+Alt+R",
-          "summary": "Stops the desktop (the wallpaper, taskbar and launcher) and leaves every window where it is"
+          "summary": "Stops the desktop (wallpaper, taskbar and launcher) and keeps windows open"
         },
         {
           "name": "spawn-terminal",
@@ -1881,12 +1797,12 @@
         {
           "name": "screenshot-screen",
           "default": "Super+S",
-          "summary": "Takes a picture of the whole screen"
+          "summary": "Takes a screenshot of the whole screen"
         },
         {
           "name": "screenshot-region",
           "default": "Super+Shift+S",
-          "summary": "Asks which rectangle or window to take a picture of"
+          "summary": "Takes a screenshot of a selected area or window"
         },
         {
           "name": "record-screen",
@@ -1896,22 +1812,22 @@
         {
           "name": "record-region",
           "default": "Super+Shift+R",
-          "summary": "Asks which rectangle or window to record"
+          "summary": "Records a selected area or window"
         },
         {
           "name": "save-replay",
           "default": "Super+Alt+G",
-          "summary": "Saves the instant replay of what is in front: the focused window or the display it is on"
+          "summary": "Saves the instant replay of the focused window or its display"
         },
         {
           "name": "choose-replay",
           "default": "Super+G",
-          "summary": "Shows what the instant replay kept, to cut and save a part"
+          "summary": "Opens the instant replay for trimming"
         },
         {
           "name": "color-picker",
           "default": "Super+Shift+C",
-          "summary": "Picks a colour from the screen and copies it, or opens the colour editor"
+          "summary": "Picks a color from the screen, or opens the color editor"
         },
         {
           "name": "scan-code",
@@ -1921,7 +1837,7 @@
         {
           "name": "lock-screen",
           "default": "Super+L",
-          "summary": "Locks the screen until the password is typed again"
+          "summary": "Locks the screen"
         },
         {
           "name": "raise-volume",
@@ -2132,55 +2048,55 @@
         {
           "name": "language",
           "default": "",
-          "summary": "A BCP 47 language tag, or nothing to follow the system's own language"
+          "summary": "BCP 47 language tag; empty to follow the system language"
         }
       ]
     },
     {
       "domain": "rikka.llm",
-      "summary": "The models this desktop answers with",
+      "summary": "AI models",
       "keys": [
         {
           "name": "backends",
           "default": [],
-          "summary": "The model each backend answers with"
+          "summary": "Model selected for each backend"
         },
         {
           "name": "listings",
           "default": [],
-          "summary": "The models each backend offered when it was last asked",
+          "summary": "Models last listed by each backend",
           "role": "state"
         },
         {
           "name": "endpoints",
           "default": [],
-          "summary": "The OpenAI- or Anthropic-compatible endpoints the person added, and their models"
+          "summary": "Custom OpenAI- or Anthropic-compatible endpoints and their models"
         },
         {
           "name": "backend",
           "default": "",
-          "summary": "Which of them answers when nothing else is asked for"
+          "summary": "Default backend"
         },
         {
           "name": "effort",
           "default": "medium",
-          "summary": "How hard a model is asked to think before it answers"
+          "summary": "Reasoning effort"
         },
         {
           "name": "language",
           "default": "",
-          "summary": "The language an agent answers in, or nothing for the person's own"
+          "summary": "Reply language; empty to match the user's messages"
         }
       ]
     },
     {
       "domain": "rikka.lock",
-      "summary": "When the screen locks by itself",
+      "summary": "Automatic screen lock",
       "keys": [
         {
           "name": "idle",
           "default": 10,
-          "summary": "Minutes without input before the screen locks; 0 never locks it",
+          "summary": "Minutes of inactivity before the screen locks; 0 for never",
           "constraint": {
             "range": {
               "min": 0,
@@ -2191,23 +2107,23 @@
         {
           "name": "before-sleep",
           "default": true,
-          "summary": "Whether the screen locks before the computer goes to sleep"
+          "summary": "Whether to lock the screen before sleep"
         },
         {
           "name": "at-login",
           "default": true,
-          "summary": "Whether a session started on the console begins at the lock screen"
+          "summary": "Whether sessions started on the console begin at the lock screen"
         }
       ]
     },
     {
       "domain": "rikka.media-keys",
-      "summary": "How far the volume and brightness keys move each press",
+      "summary": "Volume and brightness key increments",
       "keys": [
         {
           "name": "volume-step",
           "default": 5,
-          "summary": "Percent the volume keys raise or lower the sound output per press",
+          "summary": "Volume change per key press, in percent",
           "constraint": {
             "range": {
               "min": 1,
@@ -2218,7 +2134,7 @@
         {
           "name": "brightness-step",
           "default": 5,
-          "summary": "Percent the brightness keys raise or lower the display per press",
+          "summary": "Brightness change per key press, in percent",
           "constraint": {
             "range": {
               "min": 1,
@@ -2272,17 +2188,17 @@
         {
           "name": "service-order",
           "default": [],
-          "summary": "Services tried first for songs another service cannot play"
+          "summary": "Preferred services for songs another service cannot play"
         },
         {
           "name": "output",
           "default": "shared",
-          "summary": "Where music plays: shared, sink:<PipeWire sink> or an exclusive hw:CARD=<card>,DEV=<n>"
+          "summary": "Output device: shared, sink:<PipeWire sink> or an exclusive hw:CARD=<card>,DEV=<n>"
         },
         {
           "name": "replay-gain",
           "default": "off",
-          "summary": "ReplayGain loudness levelling",
+          "summary": "ReplayGain volume leveling",
           "constraint": {
             "choices": [
               "off",
@@ -2305,7 +2221,7 @@
         {
           "name": "prevent-clipping",
           "default": true,
-          "summary": "Lower ReplayGain so the peak never clips"
+          "summary": "Reduce ReplayGain to prevent clipping"
         }
       ]
     },
@@ -2408,7 +2324,7 @@
     },
     {
       "domain": "rikka.night-light",
-      "summary": "When the displays warm their colour at night, and how warm they get",
+      "summary": "Night light",
       "keys": [
         {
           "name": "schedule",
@@ -2426,7 +2342,7 @@
         {
           "name": "temperature",
           "default": 4000,
-          "summary": "Colour temperature at night in kelvin; lower is warmer",
+          "summary": "Color temperature at night, in kelvin; lower is warmer",
           "constraint": {
             "range": {
               "min": 1700,
@@ -2447,7 +2363,7 @@
         {
           "name": "place",
           "default": {},
-          "summary": "Where sunset and sunrise are reckoned for: name, region, country, latitude and longitude. Empty uses the time zone's principal city, and nothing is located automatically"
+          "summary": "Location for sunset and sunrise: name, region, country, latitude and longitude; empty for the time zone's main city"
         }
       ]
     },
@@ -2480,17 +2396,17 @@
     },
     {
       "domain": "rikka.notifications",
-      "summary": "How the desktop shows notifications",
+      "summary": "Notifications",
       "keys": [
         {
           "name": "do-not-disturb",
           "default": false,
-          "summary": "Whether notifications are kept off the screen; urgent ones come through anyway"
+          "summary": "Whether to hide notifications, except urgent ones"
         },
         {
           "name": "timeout",
           "default": 5,
-          "summary": "Seconds a notification stays when the application sets no timeout",
+          "summary": "Seconds a notification stays on screen when the app sets no timeout",
           "constraint": {
             "range": {
               "min": 1,
@@ -2501,7 +2417,7 @@
         {
           "name": "visible",
           "default": 3,
-          "summary": "How many notifications are on screen at once; the rest wait their turn",
+          "summary": "Maximum number of notifications on screen; the rest are queued",
           "constraint": {
             "range": {
               "min": 1,
@@ -2513,17 +2429,17 @@
     },
     {
       "domain": "rikka.pointer",
-      "summary": "How the session's pointers behave, and what its cursor looks like",
+      "summary": "Mouse, touchpad and cursor",
       "keys": [
         {
           "name": "mouse-enabled",
           "default": true,
-          "summary": "Whether a mouse or trackball is used at all"
+          "summary": "Whether mice and trackballs are enabled"
         },
         {
           "name": "mouse-speed",
           "default": 0.0,
-          "summary": "How far the pointer travels for a given movement, from -1 to 1",
+          "summary": "Pointer speed, from -1 to 1",
           "constraint": {
             "range": {
               "min": -1.0,
@@ -2534,7 +2450,7 @@
         {
           "name": "mouse-acceleration",
           "default": "adaptive",
-          "summary": "Whether pointer travel depends on how fast the mouse is moved",
+          "summary": "Whether the pointer accelerates with mouse speed",
           "constraint": {
             "choices": [
               "adaptive",
@@ -2545,7 +2461,7 @@
         {
           "name": "mouse-natural-scroll",
           "default": false,
-          "summary": "Whether the page follows the wheel rather than the scrollbar"
+          "summary": "Whether the mouse wheel uses natural scrolling"
         },
         {
           "name": "mouse-left-handed",
@@ -2555,12 +2471,12 @@
         {
           "name": "mouse-middle-emulation",
           "default": false,
-          "summary": "Whether pressing both buttons at once is a middle click"
+          "summary": "Whether pressing both buttons emulates a middle click"
         },
         {
           "name": "mouse-scroll-method",
           "default": "wheel",
-          "summary": "Whether the wheel scrolls, or moving the mouse with a button held does",
+          "summary": "Mouse scroll method: the wheel, or moving the mouse while holding a button",
           "constraint": {
             "choices": [
               "wheel",
@@ -2571,7 +2487,7 @@
         {
           "name": "mouse-scroll-button",
           "default": 274,
-          "summary": "The evdev button held to scroll by moving the mouse",
+          "summary": "evdev button to hold for button scrolling",
           "constraint": {
             "choices": [
               273,
@@ -2587,12 +2503,12 @@
         {
           "name": "mouse-scroll-button-lock",
           "default": false,
-          "summary": "Whether the scroll button latches instead of being held down"
+          "summary": "Whether the scroll button toggles instead of being held"
         },
         {
           "name": "mouse-scroll-factor",
           "default": 1.0,
-          "summary": "What one notch of the wheel is multiplied by",
+          "summary": "Mouse scroll speed multiplier",
           "constraint": {
             "range": {
               "min": 0.1,
@@ -2603,7 +2519,7 @@
         {
           "name": "mouse-rotation",
           "default": 0,
-          "summary": "How far the device is turned from upright, in degrees",
+          "summary": "Rotation of the device, in degrees",
           "constraint": {
             "range": {
               "min": 0,
@@ -2614,7 +2530,7 @@
         {
           "name": "touchpad-used",
           "default": "always",
-          "summary": "When the touchpad is used: always, never, or only with no mouse plugged in",
+          "summary": "When the touchpad is enabled: always, never, or only without a mouse",
           "constraint": {
             "choices": [
               "always",
@@ -2626,7 +2542,7 @@
         {
           "name": "touchpad-speed",
           "default": 0.0,
-          "summary": "How far the pointer travels for a given movement, from -1 to 1",
+          "summary": "Pointer speed, from -1 to 1",
           "constraint": {
             "range": {
               "min": -1.0,
@@ -2637,7 +2553,7 @@
         {
           "name": "touchpad-acceleration",
           "default": "adaptive",
-          "summary": "Whether pointer travel depends on how fast the finger moves",
+          "summary": "Whether the pointer accelerates with finger speed",
           "constraint": {
             "choices": [
               "adaptive",
@@ -2648,7 +2564,7 @@
         {
           "name": "touchpad-natural-scroll",
           "default": true,
-          "summary": "Whether the page follows the fingers rather than the scrollbar"
+          "summary": "Whether the touchpad uses natural scrolling"
         },
         {
           "name": "touchpad-left-handed",
@@ -2658,22 +2574,22 @@
         {
           "name": "touchpad-tap",
           "default": true,
-          "summary": "Whether a tap is a click"
+          "summary": "Whether tapping clicks"
         },
         {
           "name": "touchpad-tap-drag",
           "default": true,
-          "summary": "Whether a tap followed by a drag moves what was tapped"
+          "summary": "Whether tapping and dragging moves items"
         },
         {
           "name": "touchpad-tap-drag-lock",
           "default": false,
-          "summary": "Whether a drag survives lifting the finger for a moment"
+          "summary": "Whether a drag continues after briefly lifting the finger"
         },
         {
           "name": "touchpad-tap-buttons",
           "default": "left-right-middle",
-          "summary": "Which button a two- or three-finger tap is",
+          "summary": "Buttons for two- and three-finger taps",
           "constraint": {
             "choices": [
               "left-right-middle",
@@ -2684,7 +2600,7 @@
         {
           "name": "touchpad-click-method",
           "default": "areas",
-          "summary": "Whether where the pad is pressed decides the button, or how many fingers are down",
+          "summary": "Click method: button areas or finger count",
           "constraint": {
             "choices": [
               "areas",
@@ -2695,7 +2611,7 @@
         {
           "name": "touchpad-scroll-method",
           "default": "two-finger",
-          "summary": "What scrolls: two fingers, the edge of the pad, or nothing",
+          "summary": "Touchpad scroll method: two fingers, edge or none",
           "constraint": {
             "choices": [
               "two-finger",
@@ -2707,22 +2623,22 @@
         {
           "name": "touchpad-disable-while-typing",
           "default": true,
-          "summary": "Whether the touchpad is ignored while the keyboard is in use"
+          "summary": "Whether to disable the touchpad while typing"
         },
         {
           "name": "touchpad-disable-while-pointing",
           "default": true,
-          "summary": "Whether the touchpad is ignored while the trackpoint is in use"
+          "summary": "Whether to disable the touchpad while using the trackpoint"
         },
         {
           "name": "touchpad-middle-emulation",
           "default": false,
-          "summary": "Whether pressing both buttons at once is a middle click"
+          "summary": "Whether pressing both buttons emulates a middle click"
         },
         {
           "name": "touchpad-scroll-factor",
           "default": 1.0,
-          "summary": "What a finger's worth of scrolling is multiplied by",
+          "summary": "Touchpad scroll speed multiplier",
           "constraint": {
             "range": {
               "min": 0.1,
@@ -2733,12 +2649,12 @@
         {
           "name": "cursor-theme",
           "default": "",
-          "summary": "The XCursor theme to draw the pointer from; empty follows the machine"
+          "summary": "XCursor theme; empty for the system default"
         },
         {
           "name": "cursor-size",
           "default": 24,
-          "summary": "How large the pointer is drawn, in logical pixels",
+          "summary": "Cursor size, in logical pixels",
           "constraint": {
             "range": {
               "min": 8,
@@ -2750,12 +2666,12 @@
     },
     {
       "domain": "rikka.power",
-      "summary": "When the screen turns off and the computer sleeps, and how it saves power",
+      "summary": "Power and sleep",
       "keys": [
         {
           "name": "screen-off-plugged",
           "default": 10,
-          "summary": "Minutes without input before the screen turns off on external power; 0 never turns it off",
+          "summary": "Minutes of inactivity before the screen turns off when plugged in; 0 for never",
           "constraint": {
             "range": {
               "min": 0,
@@ -2766,7 +2682,7 @@
         {
           "name": "screen-off-battery",
           "default": 5,
-          "summary": "Minutes without input before the screen turns off on battery; 0 never turns it off",
+          "summary": "Minutes of inactivity before the screen turns off on battery; 0 for never",
           "constraint": {
             "range": {
               "min": 0,
@@ -2777,7 +2693,7 @@
         {
           "name": "suspend-plugged",
           "default": 30,
-          "summary": "Minutes without input before the computer sleeps on external power; 0 never sleeps",
+          "summary": "Minutes of inactivity before the computer sleeps when plugged in; 0 for never",
           "constraint": {
             "range": {
               "min": 0,
@@ -2788,7 +2704,7 @@
         {
           "name": "suspend-battery",
           "default": 15,
-          "summary": "Minutes without input before the computer sleeps on battery; 0 never sleeps",
+          "summary": "Minutes of inactivity before the computer sleeps on battery; 0 for never",
           "constraint": {
             "range": {
               "min": 0,
@@ -2804,7 +2720,7 @@
         {
           "name": "saver-on-low-battery",
           "default": true,
-          "summary": "Whether power saver turns on by itself while the battery is low"
+          "summary": "Whether to turn on power saver when the battery is low"
         },
         {
           "name": "battery-percentage",
@@ -2814,7 +2730,7 @@
         {
           "name": "awake-for-agents",
           "default": true,
-          "summary": "Whether the computer stays awake while AI agents work, with the lid closed too; on battery only until the charge runs low"
+          "summary": "Whether to stay awake while AI agents work, even with the lid closed; on battery, until the charge is low"
         }
       ]
     },
@@ -2841,12 +2757,12 @@
     },
     {
       "domain": "rikka.remote",
-      "summary": "Remote desktop: this session in the Rikka Remote viewer, over QUIC",
+      "summary": "Remote desktop",
       "keys": [
         {
           "name": "enabled",
           "default": false,
-          "summary": "Whether this session can be reached by a remote viewer; signing in takes the account password"
+          "summary": "Whether to allow remote viewers, which sign in with the account password"
         },
         {
           "name": "port",
@@ -2862,17 +2778,17 @@
         {
           "name": "network",
           "default": false,
-          "summary": "Whether viewers anywhere on the network may connect; this computer and the tailnet are governed separately"
+          "summary": "Whether viewers on the network can connect; this computer and the tailnet are controlled separately"
         },
         {
           "name": "tailscale",
           "default": true,
-          "summary": "Whether viewers on the tailnet may connect"
+          "summary": "Whether viewers on the tailnet can connect"
         },
         {
           "name": "max-bitrate",
           "default": 60,
-          "summary": "Megabits a second the picture may take at most; less is used when the link is slower",
+          "summary": "Maximum video bitrate, in Mbit/s; lower on slow connections",
           "constraint": {
             "range": {
               "min": 5,
@@ -2883,28 +2799,28 @@
         {
           "name": "sound",
           "default": true,
-          "summary": "Whether the desktop's sound is sent too"
+          "summary": "Whether to send desktop audio"
         },
         {
           "name": "display",
           "default": "",
-          "summary": "The display that is shown, by connector name; empty for the first one"
+          "summary": "Display to share, by connector name; empty for the first display"
         }
       ]
     },
     {
       "domain": "rikka.replay",
-      "summary": "The instant replay: the last minutes of the screen, kept in memory until they are saved",
+      "summary": "Instant replay",
       "keys": [
         {
           "name": "enabled",
           "default": false,
-          "summary": "Whether the desktop keeps the last minutes in memory; nothing reaches the disk until a replay is saved"
+          "summary": "Whether to keep the last few minutes in memory; nothing is written to disk until a replay is saved"
         },
         {
           "name": "subject",
           "default": "screen",
-          "summary": "What is kept: every display, the windows of the chosen applications, or every window each on its own, also behind others and on other workspaces",
+          "summary": "What to record: all displays, the windows of selected apps, or every window separately, including hidden ones",
           "constraint": {
             "choices": [
               "screen",
@@ -2916,12 +2832,12 @@
         {
           "name": "apps",
           "default": [],
-          "summary": "The application ids whose windows are kept when the subject is `apps`"
+          "summary": "App IDs to record when the subject is `apps`"
         },
         {
           "name": "length",
           "default": 120,
-          "summary": "Seconds kept back",
+          "summary": "Seconds to keep",
           "constraint": {
             "range": {
               "min": 30,
@@ -2932,7 +2848,7 @@
         {
           "name": "memory",
           "default": 1024,
-          "summary": "Mebibytes of memory the replay may hold; past it the oldest seconds go first",
+          "summary": "Memory limit, in MiB; the oldest footage is dropped first",
           "constraint": {
             "range": {
               "min": 128,
@@ -2943,7 +2859,7 @@
         {
           "name": "fps",
           "default": 60,
-          "summary": "Frames a second at most; a still screen costs nothing",
+          "summary": "Maximum frames per second",
           "constraint": {
             "range": {
               "min": 10,
@@ -2954,7 +2870,7 @@
         {
           "name": "quality",
           "default": 70,
-          "summary": "How good the replay looks, at a constant quality",
+          "summary": "Replay quality, held constant",
           "constraint": {
             "range": {
               "min": 1,
@@ -2965,7 +2881,7 @@
         {
           "name": "codec",
           "default": "auto",
-          "summary": "What the replay is encoded with; automatic takes H.265 where the GPU encodes it, else H.264",
+          "summary": "Video codec; automatic uses H.265 if the GPU can encode it, otherwise H.264",
           "constraint": {
             "choices": [
               "auto",
@@ -2977,27 +2893,27 @@
         {
           "name": "sound",
           "default": true,
-          "summary": "Whether the desktop's sound is kept"
+          "summary": "Whether to record desktop audio"
         },
         {
           "name": "microphone",
           "default": false,
-          "summary": "Whether the microphone is kept too, as a track of its own"
+          "summary": "Whether to record the microphone on a separate track"
         },
         {
           "name": "microphone-device",
           "default": "",
-          "summary": "The microphone to keep; empty for the usual one"
+          "summary": "Microphone to record; empty for the default"
         },
         {
           "name": "cursor",
           "default": true,
-          "summary": "Whether the pointer is in the replay"
+          "summary": "Whether replays include the pointer"
         },
         {
           "name": "folder",
           "default": "",
-          "summary": "Where saved replays go; empty for a Replays folder in this session's own videos"
+          "summary": "Folder for saved replays; empty for Replays in the Videos folder"
         }
       ]
     },
@@ -3037,12 +2953,12 @@
         {
           "name": "font-family",
           "default": "monospace",
-          "summary": "The fixed-pitch family the grid is drawn in"
+          "summary": "Monospace font family"
         },
         {
           "name": "font-size",
           "default": 13,
-          "summary": "How big the text is, in logical pixels",
+          "summary": "Font size, in logical pixels",
           "constraint": {
             "range": {
               "min": 6,
@@ -3053,7 +2969,7 @@
         {
           "name": "scrollback",
           "default": 10000,
-          "summary": "How many lines that have scrolled off the top are kept",
+          "summary": "Number of scrollback lines",
           "constraint": {
             "range": {
               "min": 0,
@@ -3064,17 +2980,17 @@
         {
           "name": "clipboard-read",
           "default": false,
-          "summary": "Whether a program may read what the selections hold"
+          "summary": "Whether programs can read the clipboard"
         },
         {
           "name": "clipboard-write",
           "default": true,
-          "summary": "Whether a program may put anything on the selections"
+          "summary": "Whether programs can write to the clipboard"
         },
         {
           "name": "clipboard-max-size",
           "default": 16,
-          "summary": "How much one clipboard sequence may carry, in mebibytes; 0 is any amount",
+          "summary": "Maximum size of a clipboard sequence, in MiB; 0 for no limit",
           "constraint": {
             "range": {
               "min": 0,
@@ -3085,7 +3001,7 @@
         {
           "name": "tab-bar",
           "default": "always",
-          "summary": "When each pane shows its tabs: always, only while it holds several, or never",
+          "summary": "When to show the tab bar: always, with multiple tabs, or never",
           "constraint": {
             "choices": [
               "always",
@@ -3097,7 +3013,7 @@
         {
           "name": "title-bar",
           "default": true,
-          "summary": "Whether windows draw a title bar; without one, only the grid shows"
+          "summary": "Whether to show the title bar"
         }
       ]
     },
@@ -3108,7 +3024,7 @@
         {
           "name": "export-target",
           "default": "video",
-          "summary": "What File → Export makes",
+          "summary": "Export target",
           "constraint": {
             "choices": [
               "video",
@@ -3178,7 +3094,7 @@
         {
           "name": "video-compression",
           "default": "quality",
-          "summary": "Whether videos hold a quality or a bitrate",
+          "summary": "Rate control of videos: constant quality or bitrate",
           "constraint": {
             "choices": [
               "quality",
@@ -3211,7 +3127,7 @@
         {
           "name": "video-resolution",
           "default": "project",
-          "summary": "Picture size of videos: project or the short side in pixels",
+          "summary": "Resolution of videos: project or the short side in pixels",
           "constraint": {
             "choices": [
               "project",
@@ -3245,7 +3161,7 @@
         {
           "name": "video-sound",
           "default": true,
-          "summary": "Whether videos carry the sound"
+          "summary": "Whether videos include sound"
         },
         {
           "name": "video-sound-bitrate",
@@ -3321,7 +3237,7 @@
         {
           "name": "still-resolution",
           "default": "project",
-          "summary": "Picture size of frame exports",
+          "summary": "Resolution of frame exports",
           "constraint": {
             "choices": [
               "project",
@@ -3362,22 +3278,22 @@
     },
     {
       "domain": "rikka.weather",
-      "summary": "Where the desktop forecasts the weather for, and in which units",
+      "summary": "Weather locations and units",
       "keys": [
         {
           "name": "place",
           "default": {},
-          "summary": "The place forecasts are for: name, region, country, country_code, latitude and longitude. Empty until one is chosen, and nothing is located automatically"
+          "summary": "Current location: name, region, country, country_code, latitude and longitude; empty until one is chosen"
         },
         {
           "name": "places",
           "default": [],
-          "summary": "Saved places to switch between, each a table like the chosen place"
+          "summary": "Saved locations, each a table like `place`"
         },
         {
           "name": "temperature-unit",
           "default": "auto",
-          "summary": "How temperatures are given; automatic follows the measurement locale",
+          "summary": "Temperature unit; automatic follows the measurement locale",
           "constraint": {
             "choices": [
               "auto",
@@ -3389,7 +3305,7 @@
         {
           "name": "speed-unit",
           "default": "auto",
-          "summary": "How wind speeds are given",
+          "summary": "Wind speed unit",
           "constraint": {
             "choices": [
               "auto",
@@ -3403,7 +3319,7 @@
         {
           "name": "precipitation-unit",
           "default": "auto",
-          "summary": "How rain and snow are measured",
+          "summary": "Precipitation unit",
           "constraint": {
             "choices": [
               "auto",
@@ -3415,7 +3331,7 @@
         {
           "name": "pressure-unit",
           "default": "auto",
-          "summary": "How air pressure is given",
+          "summary": "Air pressure unit",
           "constraint": {
             "choices": [
               "auto",
@@ -3428,7 +3344,7 @@
         {
           "name": "distance-unit",
           "default": "auto",
-          "summary": "How visibility is given",
+          "summary": "Visibility unit",
           "constraint": {
             "choices": [
               "auto",
@@ -3441,12 +3357,12 @@
     },
     {
       "domain": "rikka.windows",
-      "summary": "How the session arranges and presents its windows",
+      "summary": "Window management",
       "keys": [
         {
           "name": "layout",
           "default": "floating",
-          "summary": "Whether windows overlap freely or share the display",
+          "summary": "Window layout: floating or tiling",
           "constraint": {
             "choices": [
               "floating",
@@ -3457,7 +3373,7 @@
         {
           "name": "gap-inner",
           "default": 8,
-          "summary": "Pixels left between two tiled windows",
+          "summary": "Gap between tiled windows, in pixels",
           "constraint": {
             "range": {
               "min": 0,
@@ -3468,7 +3384,7 @@
         {
           "name": "gap-outer",
           "default": 8,
-          "summary": "Pixels left between a tiled window and the edge of the display",
+          "summary": "Gap between tiled windows and the display edge, in pixels",
           "constraint": {
             "range": {
               "min": 0,
@@ -3484,12 +3400,12 @@
         {
           "name": "scrolling",
           "default": false,
-          "summary": "Whether tiled windows stand in columns on a strip that scrolls sideways instead of sharing out the display"
+          "summary": "Whether tiled windows are arranged in horizontally scrolling columns"
         },
         {
           "name": "focus-outline",
           "default": true,
-          "summary": "Whether the focused tiled window is framed in the accent colour"
+          "summary": "Whether to outline the focused tiled window in the accent color"
         },
         {
           "name": "snap",
@@ -3504,17 +3420,17 @@
         {
           "name": "snap-assist",
           "default": true,
-          "summary": "Whether snapping a window offers the other windows for the zones left over"
+          "summary": "Whether snapping a window suggests other windows for the remaining space"
         },
         {
           "name": "snap-resize-together",
           "default": true,
-          "summary": "Whether resizing a snapped window resizes the ones beside it"
+          "summary": "Whether resizing a snapped window also resizes adjacent ones"
         },
         {
           "name": "allow-tearing",
           "default": true,
-          "summary": "Whether a fullscreen window that asks for it shows each frame at once, tearing, instead of waiting for the display's refresh"
+          "summary": "Whether fullscreen windows can tear instead of waiting for the display's refresh"
         }
       ]
     },
@@ -3525,7 +3441,7 @@
         {
           "name": "quality",
           "default": "1080p",
-          "summary": "Highest video quality played",
+          "summary": "Maximum video quality",
           "constraint": {
             "choices": [
               "highest",
@@ -3542,7 +3458,7 @@
         {
           "name": "autoplay",
           "default": true,
-          "summary": "Play the next video when one ends"
+          "summary": "Play the next video automatically"
         },
         {
           "name": "captions",
@@ -3568,7 +3484,7 @@
         {
           "name": "history",
           "default": true,
-          "summary": "Remember watched videos and searches"
+          "summary": "Save watch and search history"
         },
         {
           "name": "sponsorblock",
@@ -3587,12 +3503,12 @@
         {
           "name": "downloads",
           "default": "",
-          "summary": "Folder downloads are saved to; empty uses the Videos folder"
+          "summary": "Download folder; empty for the Videos folder"
         },
         {
           "name": "theater",
           "default": false,
-          "summary": "Show the player across the whole window width"
+          "summary": "Show the player across the full window width"
         }
       ]
     }

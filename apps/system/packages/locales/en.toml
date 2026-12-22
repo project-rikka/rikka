@@ -9,7 +9,7 @@ found = "{count} packages"
 channel = "nixpkgs {name}"
 
 [packages.index]
-locating = "Finding the package index for this system…"
+locating = "Finding the package index…"
 downloading = "Downloading the package index… {received} of {total}"
 receiving = "Downloading the package index… {received}"
 indexing = "Preparing the package list…"
@@ -21,11 +21,11 @@ generations = "Generations"
 apps = "Rikka apps"
 
 [packages.empty]
-catalog = "The package index lists no packages."
+catalog = "The package index is empty."
 search = "No packages match “{query}”."
 installed = "No packages installed."
 generations = "No system generations."
-apps = "This system does not list Rikka’s apps. They appear once Rikka is installed from its distribution."
+apps = "Rikka apps aren’t available on this system. Install the Rikka distribution to use them."
 
 [packages.state]
 installed = "Installed"
@@ -57,15 +57,15 @@ unfree = "Allow unfree packages"
 [packages.work]
 authorising = "Waiting for authorization…"
 running = "Applying…"
-not-started = "Couldn't start: {reason}"
+not-started = "Couldn’t start: {reason}"
 
 [packages.generation]
-current = "Running now"
+current = "In use"
 
 [packages.detail]
 unknown = "Not in nixpkgs. The next build will fail."
 name = "Name"
-licences = "Licences"
+licences = "Licenses"
 main-program = "Command"
 outputs = "Outputs"
 platforms = "Platforms"

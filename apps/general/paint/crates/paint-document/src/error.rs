@@ -101,13 +101,13 @@ pub enum Error {
     #[error("no pixel layer below to merge into")]
     NothingBelow,
 
-    #[error("only RGB documents change their colour profile")]
+    #[error("only RGB documents change their color profile")]
     ProfileNeedsRgb,
 
-    #[error("32-bit documents cannot change their colour profile")]
+    #[error("32-bit documents cannot change their color profile")]
     ProfileOnFloat,
 
-    #[error("RGB documents cannot take a grey colour profile")]
+    #[error("RGB documents cannot take a gray color profile")]
     GreyProfile,
 
     #[error("nothing to add")]

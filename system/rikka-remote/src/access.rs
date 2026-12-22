@@ -51,6 +51,45 @@ impl Access {
     }
 
     pub(crate) async fn admit(&self, request: SignIn, device: &str, from: &str) -> Admission {
+        match request {
+            SignIn::Token(token) => self.resume(&token, device, from).await,
+            SignIn::Password { password, remember } => {
+                self.authenticate(password, remember, device, from).await
+            }
+        }
+    }
+
+    async fn resume(&self, token: &[u8], device: &str, from: &str) -> Admission {
+        let (known, changed) = {
+            let mut devices = self.devices.lock();
+            let before = devices.len();
+            let known = devices.recall(token, rikka_types::unix_seconds());
+            let changed = known.is_some() || devices.len() != before;
+            (known, changed)
+        };
+        if changed {
+            self.store().await;
+        }
+        match known {
+            Some(_) => {
+                tracing::info!(from, device, "remote viewer resumed");
+                Admission::Granted { token: Vec::new() }
+            }
+            None => Admission::Refused {
+                reason: Refusal::UnknownToken,
+                retry_after: Duration::ZERO,
+                detail: String::new(),
+            },
+        }
+    }
+
+    async fn authenticate(
+        &self,
+        password: String,
+        remember: bool,
+        device: &str,
+        from: &str,
+    ) -> Admission {
         let _serial = self.serial.lock().await;
         if let Some(wait) = self.throttle.lock().wait(Instant::now()) {
             return Admission::Refused {
@@ -59,71 +98,44 @@ impl Access {
                 detail: String::new(),
             };
         }
-        match request {
-            SignIn::Token(token) => {
-                let (known, changed) = {
-                    let mut devices = self.devices.lock();
-                    let before = devices.len();
-                    let known = devices.recall(&token, rikka_types::unix_seconds());
-                    let changed = known.is_some() || devices.len() != before;
-                    (known, changed)
-                };
-                if changed {
-                    self.store().await;
+        match pam::verify(&self.user, password).await {
+            Verdict::Granted => {
+                self.throttle.lock().succeeded();
+                tracing::info!(from, device, "remote sign-in");
+                if !remember {
+                    return Admission::Granted { token: Vec::new() };
                 }
-                match known {
-                    Some(_) => {
-                        tracing::info!(from, device, "remote viewer resumed");
+                let made = self
+                    .devices
+                    .lock()
+                    .remember(device, rikka_types::unix_seconds());
+                self.store().await;
+                match made {
+                    Ok(token) => Admission::Granted {
+                        token: token.as_bytes().to_vec(),
+                    },
+                    Err(error) => {
+                        tracing::warn!("cannot remember the device: {error}");
                         Admission::Granted { token: Vec::new() }
                     }
-                    None => Admission::Refused {
-                        reason: Refusal::UnknownToken,
-                        retry_after: Duration::ZERO,
-                        detail: String::new(),
-                    },
                 }
             }
-            SignIn::Password { password, remember } => {
-                match pam::verify(&self.user, password).await {
-                    Verdict::Granted => {
-                        self.throttle.lock().succeeded();
-                        tracing::info!(from, device, "remote sign-in");
-                        if !remember {
-                            return Admission::Granted { token: Vec::new() };
-                        }
-                        let made = self
-                            .devices
-                            .lock()
-                            .remember(device, rikka_types::unix_seconds());
-                        self.store().await;
-                        match made {
-                            Ok(token) => Admission::Granted {
-                                token: token.as_bytes().to_vec(),
-                            },
-                            Err(error) => {
-                                tracing::warn!("cannot remember the device: {error}");
-                                Admission::Granted { token: Vec::new() }
-                            }
-                        }
-                    }
-                    Verdict::Denied(reason) => {
-                        tracing::warn!(from, reason, "remote sign-in refused");
-                        self.throttle.lock().failed(Instant::now());
-                        self.notices.refused(from);
-                        Admission::Refused {
-                            reason: Refusal::WrongPassword,
-                            retry_after: Duration::ZERO,
-                            detail: reason,
-                        }
-                    }
-                    Verdict::Unavailable(reason) => {
-                        tracing::error!(reason, "cannot check the password");
-                        Admission::Refused {
-                            reason: Refusal::Unavailable,
-                            retry_after: Duration::ZERO,
-                            detail: reason,
-                        }
-                    }
+            Verdict::Denied(reason) => {
+                tracing::warn!(from, reason, "remote sign-in refused");
+                self.throttle.lock().failed(Instant::now());
+                self.notices.refused(from);
+                Admission::Refused {
+                    reason: Refusal::WrongPassword,
+                    retry_after: Duration::ZERO,
+                    detail: reason,
+                }
+            }
+            Verdict::Unavailable(reason) => {
+                tracing::error!(reason, "cannot check the password");
+                Admission::Refused {
+                    reason: Refusal::Unavailable,
+                    retry_after: Duration::ZERO,
+                    detail: reason,
                 }
             }
         }

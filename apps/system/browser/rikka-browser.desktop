@@ -2,18 +2,18 @@
 Type=Application
 Version=1.5
 Name=Browser
-Name[ja]=ブラウザ
+Name[ja]=ブラウザー
 GenericName=Web Browser
-GenericName[ja]=ウェブブラウザ
+GenericName[ja]=Web ブラウザー
 Comment=Browse the web
-Comment[ja]=ウェブを閲覧します
+Comment[ja]=Web を閲覧します
 Exec=rikka-browser %U
 Icon=web-browser
 Terminal=false
 Categories=Network;WebBrowser;
 MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 Keywords=web;internet;browser;
-Keywords[ja]=ウェブ;インターネット;ブラウザ;
+Keywords[ja]=ウェブ;Web;インターネット;ブラウザ;ブラウザー;
 StartupNotify=true
 Actions=new-window;private-window;
 

@@ -1,4 +1,5 @@
 use rikka_notifications::Notification;
+use rikka_open::Link;
 
 use crate::look::Look;
 
@@ -18,4 +19,10 @@ impl StoredNotification {
     pub fn id(&self) -> u32 {
         self.notification.id
     }
+}
+
+#[must_use]
+pub(crate) fn link_at(notification: &Notification, at: usize) -> Option<Link> {
+    let link = notification.body.links.get(at)?;
+    Link::parse(&link.href).ok()
 }

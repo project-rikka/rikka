@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::budget::Budget;
+use crate::budget::{Budget, Rates};
 use crate::model::{Class, Model};
 
 const FINEST_FRESH: u8 = 22;
@@ -9,6 +9,7 @@ const REFINED: u8 = 18;
 const COARSEST: u8 = 46;
 const SMALLEST_STEP: u8 = 2;
 const INTRA_BORROW: Duration = Duration::from_millis(150);
+const INTRA_DELIVERY: Duration = Duration::from_millis(50);
 const LEAST_SHARE: f64 = 0.25;
 const AIM: f64 = 0.85;
 const LIMIT_SLACK: f64 = 1.3;
@@ -54,26 +55,34 @@ pub struct Planner {
 
 impl Planner {
     #[must_use]
-    pub fn new(pixels: u32, bitrate: u64, now: Instant) -> Planner {
+    pub fn new(pixels: u32, rates: Rates, now: Instant) -> Planner {
         Planner {
-            budget: Budget::new(bitrate, now),
+            budget: Budget::new(rates, now),
             model: Model::new(pixels),
             coarsest_shown: None,
             history: VecDeque::new(),
         }
     }
 
-    pub fn set_bitrate(&mut self, bitrate: u64, now: Instant) {
-        self.budget.set_bitrate(bitrate, now);
+    pub fn set_rates(&mut self, rates: Rates, now: Instant) {
+        self.budget.set_rates(rates, now);
     }
 
+    /// Plans a picture of new content.
+    ///
+    /// However much was saved up, a predicted picture is no larger than what leaves before the
+    /// next one is due: a larger one would arrive late and hold the next ones up.
     pub fn fresh(&mut self, kind: Kind, interval: Duration, now: Instant) -> Plan {
         let tokens = self.budget.tokens(now);
         let share = self.budget.over(interval);
-        let allowance = match kind {
-            Kind::Intra => (tokens + self.budget.over(INTRA_BORROW)).max(share),
-            Kind::Predicted => (tokens + share).max(share * LEAST_SHARE),
+        let (afforded, delivery) = match kind {
+            Kind::Intra => (
+                (tokens + self.budget.over(INTRA_BORROW)).max(share),
+                INTRA_DELIVERY.max(interval),
+            ),
+            Kind::Predicted => ((tokens + share).max(share * LEAST_SHARE), interval),
         };
+        let allowance = afforded.min(self.budget.deliverable(delivery) / LIMIT_SLACK);
         let class = match kind {
             Kind::Intra => Class::Intra,
             Kind::Predicted => Class::Predicted,

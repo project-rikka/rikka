@@ -222,16 +222,22 @@ impl From<Cell> for Element {
 }
 
 pub(crate) fn link(url: &str) -> Element {
-    let target = url.to_owned();
+    let target = rikka_open::Link::parse(url).ok();
     container(
         row! {
             icon(MaterialSymbol::LINK).extent(Length::px(ICON)).color(palette().accent);
             text(url.to_owned()).label().no_wrap().grow(1.0);
-            button(icon(MaterialSymbol::OPEN_IN_NEW).extent(Length::px(ACTION)))
-                .ghost()
-                .small()
-                .icon_only()
-                .on_press(move || drop(rikka_open::open(&target)));
+            target.map(|target| {
+                button(icon(MaterialSymbol::OPEN_IN_NEW).extent(Length::px(ACTION)))
+                    .ghost()
+                    .small()
+                    .icon_only()
+                    .on_press(move |vault: &mut Pass| {
+                        if let Err(error) = target.open() {
+                            vault.error.set(error);
+                        }
+                    })
+            });
             copy_button(url.to_owned()).on_copy(|vault: &mut Pass| vault.used());
         }
         .gap(Space::SNUG)

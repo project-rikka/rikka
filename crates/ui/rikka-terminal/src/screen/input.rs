@@ -395,12 +395,12 @@ impl Screen {
             return;
         }
 
-        if button == PointerButton::Primary
-            && modifiers.control
-            && let Some(link) = link_under(&self.session.term().lock(), at)
-        {
-            link.open();
-            return;
+        if button == PointerButton::Primary && modifiers.control {
+            let link = link_under(&self.session.term().lock(), at);
+            if let Some(link) = link {
+                link.open();
+                return;
+            }
         }
 
         match button {

@@ -49,6 +49,8 @@ pub struct VideoQueueFamily {
 pub struct VideoDeviceFeatures {
     pub sampler_ycbcr_conversion: bool,
     pub video_maintenance1: bool,
+    /// Whether images may hold 4:4:4 video in two planes.
+    pub full_chroma: bool,
 }
 
 #[derive(Clone)]
@@ -126,6 +128,7 @@ pub fn video_handles(device: &Arc<RenderDevice>) -> Option<VideoDeviceHandles> {
         features: VideoDeviceFeatures {
             sampler_ycbcr_conversion: true,
             video_maintenance1: support.video_maintenance1,
+            full_chroma: support.full_chroma,
         },
         queue_lock: QueueLock::new(device.graphics_queue().lock().clone()),
         releaser: Arc::new(VideoReleaser::new(device.clone())),

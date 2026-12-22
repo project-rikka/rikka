@@ -171,7 +171,7 @@ impl<'d> GifReader<'d> {
         let packed = self.bytes.u8()?;
         let palette = color_table(&mut self.bytes, packed)?
             .or(self.palette)
-            .ok_or_else(|| malformed("frame without a colour table"))?;
+            .ok_or_else(|| malformed("frame without a color table"))?;
         let min_bits = self.bytes.u8()?;
         if !(1..=MAX_MIN_BITS).contains(&min_bits) {
             return Err(malformed("invalid code size"));

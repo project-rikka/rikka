@@ -46,6 +46,6 @@ fn described(primaries: i32, transfer: i32) -> Result<Option<Vec<u8>>> {
     }
     profile.encode().map(Some).map_err(|error| Error::Decoding {
         format: Format::JpegXl,
-        message: format!("colour profile: {error}"),
+        message: format!("color profile: {error}"),
     })
 }

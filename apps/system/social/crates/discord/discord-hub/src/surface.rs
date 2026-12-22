@@ -5,6 +5,7 @@ use social_kit::{
     Address, Alert, Connection, Found, Opening, Presence, Saved, Service, ShareTarget, SharedLink,
     Thread, Unread, ViewId,
 };
+use social_playback::{NowPlaying, Order, leading};
 use social_surface::{Room, Surface};
 
 use crate::account::{LinkedAccount, Location, Scope};
@@ -126,6 +127,14 @@ impl Chat {
         Some((key.to_owned(), location))
     }
 
+    fn leading_view(&self) -> Option<ViewId> {
+        leading(
+            self.views
+                .iter()
+                .filter_map(|(id, view)| view.conversation.media.contender(*id)),
+        )
+    }
+
     fn threads_of(&self, linked: &LinkedAccount) -> Vec<Thread> {
         linked
             .directs()
@@ -226,7 +235,7 @@ impl Surface for Chat {
         let shown = account.clone().or(linked);
         let signing = matches!(opening, Opening::SignIn);
         let entry = self.views.entry(view).or_insert_with(|| {
-            let mut fresh = DiscordView::new(shown.clone());
+            let mut fresh = DiscordView::new(shown.clone(), self.opener.clone());
             if shown.is_none() && !signing {
                 fresh.pending_account.set(waiting);
             }
@@ -246,6 +255,7 @@ impl Surface for Chat {
     fn close(&mut self, view: ViewId) {
         if self.views.remove(&view).is_some() {
             self.shown.changed();
+            self.opener.playback_changed(SERVICE.slug);
         }
     }
 
@@ -464,6 +474,21 @@ impl Surface for Chat {
 
     fn now(&self) -> Option<Element> {
         (self.rendering.call_strip)(self)
+    }
+
+    fn now_playing(&self) -> NowPlaying {
+        self.leading_view()
+            .and_then(|view| self.views.get(&view)?.conversation.media.clip())
+            .map(NowPlaying::from)
+            .unwrap_or_default()
+    }
+
+    fn steer(&mut self, order: Order) {
+        if let Some(leading) = self.leading_view()
+            && let Some(view) = self.views.get_mut(&leading)
+        {
+            view.conversation.media.steer(order);
+        }
     }
 
     fn takes_over(&self) -> Option<ViewId> {

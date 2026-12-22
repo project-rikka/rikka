@@ -24,7 +24,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "color.saturated_shade",
             "Saturation-preserving shade",
-            "ZZZ's colour normalization lerp(c, 0.4372 c + 0.5628 saturate(c / mean(c)), amount): keeps a shade's brightness while pushing its hue.",
+            "ZZZ's color normalization lerp(c, 0.4372 c + 0.5628 saturate(c / mean(c)), amount): keeps a shade's brightness while pushing its hue.",
         )
         .gated("amount", Bypass::Input("color"))
         .category(Category::Color)
@@ -53,7 +53,7 @@ pub(super) fn specs() -> Vec<NodeSpec> {
         Function::new(
             "vector.bump",
             "Bump",
-            "The normal tilted by the screen-space slope of height × distance metres (inverted when invert is on), blended in by strength.",
+            "The normal tilted by the screen-space slope of height × distance meters (inverted when invert is on), blended in by strength.",
         )
         .category(Category::Vector)
         .value(

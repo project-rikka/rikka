@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use ash::vk;
 use rikka_annexb::NalSyntax;
 use rikka_dmabuf_convert::{Converter, Imported};
-use rikka_gpu::{DmabufSpec, Gpu};
+use rikka_gpu::{DmabufSpec, Gpu, VideoFormat};
 
 use crate::Codec;
 use crate::capabilities::Capabilities;
@@ -20,7 +20,7 @@ use crate::session::{Session, SessionRequest};
 use crate::slot::{Flight, Slot, SlotRequest};
 use crate::syntax::{Layout, Plan, RateChain, RateSettings, Syntax};
 
-const HEAVY_PIXEL_RATE: u64 = 2560 * 1440 * 60;
+const HEAVY_SAMPLE_RATE: u64 = 2560 * 1440 * 60 * 3 / 2;
 const QP_PER_OCTAVE: f64 = 6.0;
 const SMALLEST_RAISE: u8 = 2;
 const MOST_RETRIES: u32 = 2;
@@ -46,6 +46,16 @@ impl Default for Rate {
             predicted_burst: Duration::from_millis(50),
         }
     }
+}
+
+/// What the encoder spends its time on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Effort {
+    /// Smaller pictures, for as long as the frame rate allows.
+    #[default]
+    Thorough,
+    /// Every picture done as soon as possible, for a few percent more bytes.
+    Quick,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,15 +149,26 @@ impl std::fmt::Debug for Encoded {
 pub struct EncoderBuilder<'a> {
     gpu: &'a Gpu,
     codec: Codec,
+    format: VideoFormat,
     width: u32,
     height: u32,
     frame_rate: u32,
     references: u8,
     in_flight: u8,
     rate: Rate,
+    effort: Effort,
 }
 
 impl EncoderBuilder<'_> {
+    pub fn effort(self, effort: Effort) -> Self {
+        EncoderBuilder { effort, ..self }
+    }
+
+    /// How the coded pictures store their samples; 4:2:0 8-bit unless told otherwise.
+    pub fn format(self, format: VideoFormat) -> Self {
+        EncoderBuilder { format, ..self }
+    }
+
     pub fn in_flight(self, pictures: u8) -> Self {
         EncoderBuilder {
             in_flight: pictures.max(1),
@@ -187,6 +208,7 @@ struct Applied {
 
 pub struct Encoder {
     codec: Codec,
+    format: VideoFormat,
     picture: vk::Extent2D,
     coded: vk::Extent2D,
     frame_rate: u32,
@@ -220,25 +242,27 @@ impl Encoder {
         EncoderBuilder {
             gpu,
             codec,
+            format: VideoFormat::default(),
             width,
             height,
             frame_rate: 60,
             references: Syntax::most_references(codec),
             in_flight: 1,
             rate: Rate::default(),
+            effort: Effort::default(),
         }
     }
 
-    pub fn supports(gpu: &Gpu, codec: Codec) -> bool {
+    pub fn supports(gpu: &Gpu, codec: Codec, format: VideoFormat) -> bool {
         let Ok(device) = VideoDevice::open(gpu) else {
             return false;
         };
-        Profile::negotiate(&device, codec).is_ok()
+        Profile::negotiate(&device, codec, format).is_ok()
     }
 
     fn open(builder: EncoderBuilder<'_>) -> Result<Encoder> {
         let device = VideoDevice::open(builder.gpu)?;
-        let (profile, capabilities) = Profile::negotiate(&device, builder.codec)?;
+        let (profile, capabilities) = Profile::negotiate(&device, builder.codec, builder.format)?;
         let picture = vk::Extent2D {
             width: builder.width & !1,
             height: builder.height & !1,
@@ -263,13 +287,17 @@ impl Encoder {
             coded,
             references,
             frame_rate: builder.frame_rate,
+            format: builder.format,
         };
         let syntax = Syntax::new(layout, &capabilities);
-        let pixel_rate =
-            u64::from(coded.width) * u64::from(coded.height) * u64::from(builder.frame_rate);
-        let quality = match pixel_rate > HEAVY_PIXEL_RATE {
-            true => (capabilities.quality_levels - 1) / 3,
-            false => (capabilities.quality_levels - 1) / 2,
+        let sample_rate =
+            builder.format.samples(coded.width, coded.height) * u64::from(builder.frame_rate);
+        let quality = match builder.effort {
+            Effort::Quick => 0,
+            Effort::Thorough if sample_rate > HEAVY_SAMPLE_RATE => {
+                (capabilities.quality_levels - 1) / 3
+            }
+            Effort::Thorough => (capabilities.quality_levels - 1) / 2,
         };
         let session = Session::new(
             &device,
@@ -300,6 +328,7 @@ impl Encoder {
         let name = format!("{} (Vulkan Video {})", device.name, builder.codec);
         let mut encoder = Encoder {
             codec: builder.codec,
+            format: builder.format,
             picture,
             coded,
             frame_rate: builder.frame_rate,
@@ -328,6 +357,7 @@ impl Encoder {
         encoder.create_objects(u32::from(builder.in_flight))?;
         tracing::info!(
             encoder = encoder.name,
+            format = %builder.format,
             width = picture.width,
             height = picture.height,
             frame_rate = builder.frame_rate,
@@ -372,6 +402,7 @@ impl Encoder {
                 &SlotRequest {
                     profile: &self.profile,
                     capabilities: &self.capabilities,
+                    format: self.format,
                     coded: self.coded,
                     command,
                     query,
@@ -390,6 +421,11 @@ impl Encoder {
     #[must_use]
     pub fn codec(&self) -> Codec {
         self.codec
+    }
+
+    #[must_use]
+    pub fn format(&self) -> VideoFormat {
+        self.format
     }
 
     #[must_use]
@@ -549,12 +585,14 @@ impl Encoder {
         self.timeline_value += 1;
         let target = Target {
             image: self.slots[index].input.image,
+            format: self.format,
             surface: (self.coded.width, self.coded.height),
             signal: (self.timeline, self.timeline_value),
         };
         self.converter.convert(
             source,
             target.written(),
+            self.format,
             (self.picture.width, self.picture.height),
         )?;
         Ok(())

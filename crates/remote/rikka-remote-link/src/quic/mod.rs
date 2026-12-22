@@ -1,5 +1,7 @@
 mod controller;
 mod identity;
+#[cfg(target_os = "linux")]
+mod marked;
 mod verify;
 
 use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
@@ -8,7 +10,10 @@ use std::time::Duration;
 
 use quinn::congestion::BbrConfig;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
-use quinn::{Endpoint, EndpointConfig, IdleTimeout, TransportConfig, VarInt};
+use quinn::{
+    AckFrequencyConfig, AsyncUdpSocket, Endpoint, EndpointConfig, IdleTimeout, TransportConfig,
+    VarInt,
+};
 use rikka_remote_wire::{
     ALPN, ClipboardHeader, DecodeError, HEADER_BYTES, Header, LONGEST_CLIPBOARD_DATA, StreamKind,
 };
@@ -27,11 +32,11 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 pub const KEEP_ALIVE: Duration = Duration::from_secs(1);
 const DATAGRAM_BUFFER: usize = 8 << 20;
 const SOCKET_BUFFER: usize = 8 << 20;
-#[cfg(unix)]
-const MEDIA_CLASS: u32 = 0x88;
 const INITIAL_RTT: Duration = Duration::from_millis(30);
 const UPLOAD_STREAMS: u32 = 16;
 const CLIPBOARD_STREAMS: u32 = 4;
+const PACKETS_PER_ACK: u32 = 32;
+const LONGEST_ACK_DELAY: Duration = Duration::from_millis(25);
 
 pub fn server_endpoint(identity: &ServerIdentity, port: u16) -> Result<Endpoint, LinkError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
@@ -49,24 +54,32 @@ pub fn server_endpoint(identity: &ServerIdentity, port: u16) -> Result<Endpoint,
         .max_concurrent_bidi_streams(VarInt::from_u32(1))
         .max_concurrent_uni_streams(VarInt::from_u32(UPLOAD_STREAMS));
     config.transport_config(Arc::new(transport));
-    let socket = socket(port)?;
-    Endpoint::new(
+    endpoint(Some(config), port)
+}
+
+pub fn client_endpoint() -> Result<Endpoint, LinkError> {
+    endpoint(None, 0)
+}
+
+fn endpoint(server: Option<quinn::ServerConfig>, port: u16) -> Result<Endpoint, LinkError> {
+    let socket = asynchronous(socket(port)?).map_err(LinkError::Endpoint)?;
+    Endpoint::new_with_abstract_socket(
         EndpointConfig::default(),
-        Some(config),
+        server,
         socket,
         Arc::new(quinn::TokioRuntime),
     )
     .map_err(LinkError::Endpoint)
 }
 
-pub fn client_endpoint() -> Result<Endpoint, LinkError> {
-    Endpoint::new(
-        EndpointConfig::default(),
-        None,
-        socket(0)?,
-        Arc::new(quinn::TokioRuntime),
-    )
-    .map_err(LinkError::Endpoint)
+#[cfg(target_os = "linux")]
+fn asynchronous(socket: std::net::UdpSocket) -> std::io::Result<Arc<dyn AsyncUdpSocket>> {
+    Ok(marked::MarkedSocket::new(socket)?)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn asynchronous(socket: std::net::UdpSocket) -> std::io::Result<Arc<dyn AsyncUdpSocket>> {
+    quinn::Runtime::wrap_udp_socket(&quinn::TokioRuntime, socket)
 }
 
 pub fn client_config(trust: &Trust) -> Result<quinn::ClientConfig, LinkError> {
@@ -95,7 +108,13 @@ fn transport() -> Result<TransportConfig, LinkError> {
     let mut transport = TransportConfig::default();
     let idle =
         IdleTimeout::try_from(IDLE_TIMEOUT).map_err(|error| LinkError::Quic(error.to_string()))?;
+    let mut acknowledging = AckFrequencyConfig::default();
+    acknowledging
+        .ack_eliciting_threshold(VarInt::from_u32(PACKETS_PER_ACK))
+        .max_ack_delay(Some(LONGEST_ACK_DELAY))
+        .reordering_threshold(VarInt::from_u32(0));
     transport
+        .ack_frequency_config(Some(acknowledging))
         .max_idle_timeout(Some(idle))
         .datagram_receive_buffer_size(Some(DATAGRAM_BUFFER))
         .datagram_send_buffer_size(DATAGRAM_BUFFER)
@@ -110,8 +129,6 @@ fn socket(port: u16) -> Result<std::net::UdpSocket, LinkError> {
     let tuned = [
         ("send buffer", socket.set_send_buffer_size(SOCKET_BUFFER)),
         ("receive buffer", socket.set_recv_buffer_size(SOCKET_BUFFER)),
-        #[cfg(unix)]
-        ("traffic class", socket.set_tclass_v6(MEDIA_CLASS)),
     ];
     for (what, result) in tuned {
         if let Err(error) = result {
@@ -123,8 +140,10 @@ fn socket(port: u16) -> Result<std::net::UdpSocket, LinkError> {
     Ok(socket.into())
 }
 
+/// Reads one control message whose length, as its header gives it, is at most `longest`.
 pub async fn read_message(
     recv: &mut quinn::RecvStream,
+    longest: u32,
 ) -> Result<Option<(u8, Vec<u8>)>, LinkError> {
     let mut header = [0_u8; HEADER_BYTES];
     match recv.read_exact(&mut header).await {
@@ -133,6 +152,9 @@ pub async fn read_message(
         Err(error) => return Err(error.into()),
     }
     let header = Header::parse(header)?;
+    if header.body >= longest as usize {
+        return Err(DecodeError::TooLong(header.body as u64 + 1).into());
+    }
     let mut body = vec![0; header.body];
     recv.read_exact(&mut body).await?;
     Ok(Some((header.kind, body)))

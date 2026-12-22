@@ -142,6 +142,7 @@ impl Player {
                     if let Some(player) = tube.player_of(&landing) {
                         player.resolved(streams, &heard, &youtube);
                     }
+                    tube.announce();
                 },
             );
         });
@@ -200,12 +201,23 @@ impl Player {
             .cloned()
     }
 
-    pub(crate) fn refresh_if_stale(&mut self, at: Duration, youtube: &YouTube) -> bool {
-        if !self
-            .streams
+    fn is_stale(&self) -> bool {
+        self.streams
             .as_ref()
             .is_some_and(|streams| streams.is_stale())
-        {
+    }
+
+    pub(crate) fn halt(&self) {
+        if let Some(movie) = &self.movie {
+            movie.pause();
+            if !self.is_live() && !self.is_stale() {
+                movie.seek(Duration::ZERO);
+            }
+        }
+    }
+
+    pub(crate) fn refresh_if_stale(&mut self, at: Duration, youtube: &YouTube) -> bool {
+        if !self.is_stale() {
             return false;
         }
         if let Some(movie) = self.movie.take() {
@@ -239,25 +251,33 @@ impl Player {
         let picture = movie.video().downgrade();
         let grain = AtomicU64::new(u64::MAX);
         let heard = heard.clone();
+        let tell = move |event: Heard| {
+            if heard.unbounded_send(event).is_err() {
+                tracing::debug!("the window closed as a video played");
+            }
+        };
         movie.on_change(move |event| match event {
             MovieEvent::Progressed => {
                 let Some(picture) = picture.upgrade() else {
                     return;
                 };
                 let step = (picture.position().as_millis() / CLOCK_GRAIN_MS) as u64;
-                if grain.swap(step, Ordering::Relaxed) != step {
+                let before = grain.swap(step, Ordering::Relaxed);
+                if before != step {
                     clock.changed();
+                }
+                if before != u64::MAX && step < before {
+                    tell(Heard::Changed);
                 }
             }
             MovieEvent::Changed => {
                 seen.changed();
                 clock.changed();
+                tell(Heard::Changed);
             }
             MovieEvent::Ended => {
                 seen.changed();
-                if heard.unbounded_send(Heard::Ended).is_err() {
-                    tracing::debug!("the window closed as a video ended");
-                }
+                tell(Heard::Ended);
             }
         });
         if !at.is_zero() && !streams.live {
@@ -271,7 +291,7 @@ impl Player {
         self.clock.changed();
     }
 
-    fn audible(&self) -> f32 {
+    pub(crate) fn audible(&self) -> f32 {
         match self.muted {
             true => 0.0,
             false => self.volume,
@@ -454,6 +474,14 @@ impl Player {
     pub(crate) fn is_playing(&self) -> bool {
         self.seen.read();
         self.movie.as_ref().is_some_and(Movie::is_playing)
+    }
+
+    pub(crate) fn is_resolving(&self) -> bool {
+        matches!(self.status, Status::Resolving)
+    }
+
+    pub(crate) fn is_mounted(&self) -> bool {
+        self.movie.is_some()
     }
 
     pub(crate) fn is_buffering(&self) -> bool {

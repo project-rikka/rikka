@@ -334,7 +334,7 @@ fn spring_bone(
                 .collect(),
             center: spring
                 .center
-                .and_then(|center| resolved.node(center, "spring bone centre", ctx)),
+                .and_then(|center| resolved.node(center, "spring bone center", ctx)),
         })
         .filter(|spring| !spring.joints.is_empty())
         .collect();

@@ -6,6 +6,7 @@ use crate::document::Node;
 use crate::read::graph::Object;
 use rikka_model_core::ControlVertices;
 use rikka_model_core::ImportCtx;
+use rikka_model_core::Limit;
 use rikka_model_core::Mesh;
 use rikka_model_core::Result;
 use rikka_model_core::Warning;
@@ -35,6 +36,9 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
     warn_about_extras(node, &object.name, ctx);
 
     let corners = corners.ints();
+    ctx.options()
+        .limits
+        .check(Limit::Indices, corners.len() as u64)?;
     let mut builder = Builder {
         points: &points,
         layers: &layers,

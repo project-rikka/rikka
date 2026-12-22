@@ -389,7 +389,7 @@ impl Pixiv {
     }
 
     pub(crate) fn open_in_browser(&mut self, url: String) {
-        if let Err(error) = rikka_open::open(&url) {
+        if let Err(error) = rikka_open::open_link(&url) {
             self.show_toast(error.to_string());
         }
     }

@@ -278,12 +278,6 @@ impl Terminal {
                     self.close_tab(group, index);
                 }
             }
-            Report::Ask(question) => {
-                if let Some(open_tab) = self.panes.tab_mut(tab) {
-                    open_tab.session().answer(question);
-                }
-                skip_view();
-            }
         }
     }
 

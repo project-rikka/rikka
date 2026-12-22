@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use rikka_types::Rect;
 use rustc_hash::{FxHashMap, FxHasher};
 
-use crate::fx::{BackdropCache, BackdropPass, Plan, Spread, StaleCorners};
+use crate::fx::{BackdropCache, BackdropPass, Plan, Spread};
 use crate::scene::audience::Viewer;
 use crate::scene::damage::DamageTracker;
 use crate::scene::node::NodeId;
@@ -132,7 +132,7 @@ pub(crate) struct PreparedBackdrop {
     pub(crate) node: NodeId,
     pub(crate) plan: Plan,
     pub(crate) spread: Option<Spread>,
-    pub(crate) reshaped: Option<StaleCorners>,
+    pub(crate) held: bool,
 }
 
 #[derive(Clone, Copy)]

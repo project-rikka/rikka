@@ -78,7 +78,7 @@ entertainment = "娱乐"
 film = "影视"
 
 [bilibili.feed]
-empty = "这里还什么都没有"
+empty = "暂无内容"
 
 [bilibili.search]
 placeholder = "搜索哔哩哔哩或粘贴链接"
@@ -90,7 +90,7 @@ views = "最多播放"
 newest = "最新发布"
 danmaku = "最多弹幕"
 favorites = "最多收藏"
-nothing = "没有结果"
+nothing = "无结果"
 
 [bilibili.find]
 search = "在哔哩哔哩搜索“{query}”"
@@ -145,7 +145,7 @@ codec-newest = "最新（AV1）"
 subtitles = "字幕"
 subtitles-off = "关闭"
 automatic = "{name}（自动生成）"
-no-stream = "此视频没有可以在这里播放的流"
+no-stream = "此视频没有可播放的流"
 failed = "视频无法播放"
 
 [bilibili.danmaku]
@@ -213,7 +213,7 @@ comments = "评论"
 like = "点赞"
 pinned = "置顶"
 empty = "你关注的人的动态会显示在这里"
-unsupported = "这里无法显示此类动态"
+unsupported = "不支持此类动态"
 
 [bilibili.live]
 badge = "直播中"
@@ -232,7 +232,7 @@ send = "发送"
 older = "更早的消息"
 picture = "[图片]"
 withdrawn = "消息已撤回"
-unsupported = "这里无法显示此消息"
+unsupported = "不支持此类消息"
 
 [bilibili.notices]
 replies = "回复我的"
@@ -253,7 +253,7 @@ empty = "稍后再看是空的"
 
 [bilibili.favorites]
 count = "{count} 个内容"
-empty = "这个收藏夹是空的"
+empty = "此收藏夹为空"
 none = "没有收藏夹"
 
 [bilibili.downloads]

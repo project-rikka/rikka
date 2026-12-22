@@ -16,7 +16,7 @@ fn frame(number: u32, reference: u32, bytes: usize) -> VideoFrame {
         reference,
         flags: FrameFlags {
             intra: number == reference,
-            refinement: false,
+            repeat: false,
         },
         capture_us: number * 16_667,
         data: (0..bytes)
@@ -76,11 +76,45 @@ fn unrecoverable_frames_are_reported_lost() {
     assert_eq!(assembler.expire(start + REORDER_GRACE), vec![0, 1]);
     assert_eq!(assembler.next_deadline(), None);
 
+    let mut overtaken = Assembler::new();
+    for datagram in shards(&frame(0, 0, 20_000), 0.0).iter().skip(1) {
+        push(&mut overtaken, datagram, start);
+    }
+    let later = shards(&frame(1, 0, 20_000), 0.0);
+    assert_eq!(push(&mut overtaken, &later[0], start), None);
+    assert_eq!(overtaken.next_deadline(), Some(start + REORDER_GRACE));
+    assert_eq!(
+        overtaken.expire(start + REORDER_GRACE),
+        vec![0],
+        "the first shard of the next frame gives a frame up, not its last"
+    );
+    let completed = later[1..]
+        .iter()
+        .find_map(|datagram| push(&mut overtaken, datagram, start + REORDER_GRACE));
+    assert_eq!(completed.map(|frame| frame.frame), Some(1));
+    assert_eq!(overtaken.next_deadline(), None);
+
     let mut silent = Assembler::new();
     for datagram in shards(&frame(5, 5, 20_000), 0.0).iter().skip(1) {
         push(&mut silent, datagram, start);
     }
     assert_eq!(silent.expire(start + SHARD_SILENCE), vec![5]);
+}
+
+#[test]
+fn feedback_falls_silent_once_the_last_state_was_repeated() {
+    let start = Instant::now();
+    let mut builder = FeedbackBuilder::new(start);
+    let mut reports = 0;
+    builder.received(7, start);
+    while builder.is_due() {
+        builder.build(FrameReport::default(), 1100);
+        reports += 1;
+        assert!(reports < 10, "an idle viewer keeps talking");
+    }
+    assert!(reports > 1, "one lost report must not hide the last state");
+    builder.lost_frame(0, 3);
+    assert!(builder.is_due());
 }
 
 #[test]

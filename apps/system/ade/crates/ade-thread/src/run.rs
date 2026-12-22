@@ -87,12 +87,12 @@ impl Run {
         &self.waiting
     }
 
-    pub(crate) fn interject(&mut self, ask: Ask) -> Result<u64, Ask> {
+    pub(crate) fn interject(&mut self, ask: Ask) -> Result<u64, Box<Ask>> {
         let Phase::Answering { cancel, .. } = &self.phase else {
-            return Err(ask);
+            return Err(Box::new(ask));
         };
         if cancel.is_cancelled() {
-            return Err(ask);
+            return Err(Box::new(ask));
         }
         self.next_id += 1;
         let id = self.next_id;

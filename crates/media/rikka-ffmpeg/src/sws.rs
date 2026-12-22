@@ -101,7 +101,7 @@ impl Sws {
         };
         match described < 0 {
             true => Err(Error::Unsupported(format!(
-                "swscale refused the colour matrix {} ({} range) to {} ({} range)",
+                "swscale refused the color matrix {} ({} range) to {} ({} range)",
                 from.matrix,
                 range_name(from.full_range),
                 to.matrix,
@@ -139,7 +139,9 @@ impl Default for Sws {
 
 impl Drop for Sws {
     fn drop(&mut self) {
-        unsafe { swscale::sws_freeContext(self.ctx) };
+        if !self.ctx.is_null() {
+            unsafe { swscale::sws_freeContext(self.ctx) };
+        }
     }
 }
 

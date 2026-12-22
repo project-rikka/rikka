@@ -9,14 +9,14 @@ resets = "リセットまで {left}"
 resets-now = "まもなくリセット"
 
 [usage.window]
-session = "セッション（5時間）"
-daily = "1日"
-weekly = "1週間"
-monthly = "1か月"
-annual = "1年"
+session = "セッション（5 時間）"
+daily = "1 日"
+weekly = "1 週間"
+monthly = "1 か月"
+annual = "1 年"
 unnamed = "使用量"
 
 [usage.left]
-minutes = "{count}分"
-hours = "{count}時間"
-days = "{count}日"
+minutes = "{count} 分"
+hours = "{count} 時間"
+days = "{count} 日"

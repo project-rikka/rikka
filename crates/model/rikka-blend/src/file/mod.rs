@@ -4,7 +4,7 @@ mod record;
 mod sdna;
 mod source;
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 use rustc_hash::FxHashMap;
 
@@ -22,6 +22,8 @@ const NO_OWNER: u32 = u32::MAX;
 const PLACEHOLDER: [u8; 4] = *b"ID\0\0";
 const LIBRARY: [u8; 4] = *b"LI\0\0";
 const LINK_DEPTH: usize = 16;
+const FOLLOWED_AT_LEAST: usize = 1 << 24;
+const FOLLOWED_PER_BLOCK: usize = 16;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Block {
@@ -65,6 +67,7 @@ pub(crate) struct Blend<'a> {
     libraries: FxHashMap<u32, u32>,
     names: OnceCell<FxHashMap<String, u32>>,
     links: OnceCell<&'a [Blend<'a>]>,
+    left_to_follow: Cell<usize>,
 }
 
 impl<'a> Blend<'a> {
@@ -122,6 +125,7 @@ impl<'a> Blend<'a> {
             }
             owners.push(owner);
         }
+        let followed = FOLLOWED_AT_LEAST + blocks.len() * FOLLOWED_PER_BLOCK;
         Ok(Self {
             bytes,
             header,
@@ -136,6 +140,7 @@ impl<'a> Blend<'a> {
             libraries,
             names: OnceCell::new(),
             links: OnceCell::new(),
+            left_to_follow: Cell::new(followed),
         })
     }
 
@@ -150,6 +155,16 @@ impl<'a> Blend<'a> {
 
     pub(crate) fn link(&self, world: &'a [Blend<'a>]) {
         let _ = self.links.set(world);
+    }
+
+    pub(super) fn follows(&self) -> bool {
+        let left = self.left_to_follow.get();
+        self.left_to_follow.set(left.saturating_sub(1));
+        left > 0
+    }
+
+    pub(crate) fn is_endless(&self) -> bool {
+        self.left_to_follow.get() == 0
     }
 
     pub(crate) fn folder(&self) -> &str {

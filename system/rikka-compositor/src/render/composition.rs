@@ -168,6 +168,19 @@ impl Composition {
         self.preselections.begin();
         if let Some(view) = view {
             self.staged.mark_seen(view);
+            let layers = composed.drawn.iter().filter_map(|item| match *item {
+                Drawn::Surface {
+                    target: target @ Target::Layer(_),
+                    root,
+                    location,
+                } if !staging.hidden.contains(&target) && !staging.moved.contains_key(&target) => {
+                    Some((root, location))
+                }
+                _ => None,
+            });
+            if decor.glass.draws() {
+                self.panes.enclose(surfaces, view, layers);
+            }
             let mut brush = Brush {
                 view,
                 decor,

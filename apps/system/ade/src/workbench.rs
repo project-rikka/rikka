@@ -135,6 +135,19 @@ impl std::fmt::Debug for Core {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Entrance {
+    Resumed,
+    Fresh,
+    Thread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Untrusted {
+    root: PathBuf,
+    entrance: Entrance,
+}
+
 #[derive(State)]
 pub(crate) struct Workbench {
     #[state]
@@ -144,6 +157,7 @@ pub(crate) struct Workbench {
     #[state]
     settings: Settings,
     glances: Tracked<BTreeMap<PathBuf, Rc<[Summary]>>>,
+    untrusted: Tracked<BTreeMap<FrameId, Untrusted>>,
     #[untracked]
     doors: Doors,
     #[untracked]
@@ -160,6 +174,7 @@ impl Workbench {
             roster: Roster::default(),
             settings: Settings::default(),
             glances: Tracked::default(),
+            untrusted: Tracked::default(),
             doors,
             next_frame: FrameId::FIRST.0 + 1,
         }
@@ -266,11 +281,60 @@ impl Workbench {
         self.glances.insert(root, listed.into());
     }
 
-    pub(crate) fn show(&mut self, frame: FrameId, root: PathBuf) -> Option<ProjectId> {
+    pub(crate) fn show(&mut self, frame: FrameId, root: PathBuf) {
+        self.open(frame, root, Entrance::Resumed);
+    }
+
+    pub(crate) fn begin_in(&mut self, frame: FrameId, root: PathBuf) {
+        self.open(frame, root, Entrance::Fresh);
+    }
+
+    pub(crate) fn choose_in(&mut self, frame: FrameId, root: PathBuf, thread: String) {
+        self.open(frame, root, Entrance::Thread(thread));
+    }
+
+    pub(crate) fn untrusted(&self, frame: FrameId) -> Option<&Path> {
+        self.untrusted
+            .get(&frame)
+            .map(|untrusted| untrusted.root.as_path())
+    }
+
+    pub(crate) fn trust(&mut self, frame: FrameId) {
+        let Some(Untrusted { root, entrance }) = self.untrusted.remove(&frame) else {
+            return;
+        };
+        self.setup_mut().config.trust(&root);
+        self.open(frame, root, entrance);
+    }
+
+    pub(crate) fn decline(&mut self, frame: FrameId) {
+        self.untrusted.remove(&frame);
+    }
+
+    fn open(&mut self, frame: FrameId, root: PathBuf, entrance: Entrance) {
+        self.untrusted.remove(&frame);
         if !root.is_dir() {
             self.forget(&root);
-            return None;
+            return;
         }
+        if !self.setup().config.is_trusted(&root) {
+            self.roster.set_screen(frame, Screen::Work);
+            self.untrusted.insert(frame, Untrusted { root, entrance });
+            return;
+        }
+        let Some(id) = self.enter(frame, root) else {
+            return;
+        };
+        match entrance {
+            Entrance::Resumed => {}
+            Entrance::Fresh => within(id, |project, setup| project.begin(setup)),
+            Entrance::Thread(thread) => within(id, move |project, setup| {
+                project.choose(thread.clone(), setup);
+            }),
+        }
+    }
+
+    fn enter(&mut self, frame: FrameId, root: PathBuf) -> Option<ProjectId> {
         let config = &mut self.setup_mut().config;
         config.add_project(&root);
         config.set_last(&root);
@@ -299,20 +363,6 @@ impl Workbench {
             self.roster.show(other, None);
         }
         self.show(frame, root);
-    }
-
-    pub(crate) fn begin_in(&mut self, frame: FrameId, root: PathBuf) {
-        if let Some(id) = self.show(frame, root) {
-            within(id, |project, setup| project.begin(setup));
-        }
-    }
-
-    pub(crate) fn choose_in(&mut self, frame: FrameId, root: PathBuf, thread: String) {
-        if let Some(id) = self.show(frame, root) {
-            within(id, move |project, setup| {
-                project.choose(thread.clone(), setup)
-            });
-        }
     }
 
     fn revive(&mut self, frame: FrameId, root: PathBuf) -> Option<ProjectId> {
@@ -372,6 +422,7 @@ impl Workbench {
     }
 
     pub(crate) fn hide(&mut self, frame: FrameId) {
+        self.untrusted.remove(&frame);
         if self.roster.frame(frame).map(|shown| shown.screen()) == Some(Screen::Settings) {
             self.settings.leave();
         }

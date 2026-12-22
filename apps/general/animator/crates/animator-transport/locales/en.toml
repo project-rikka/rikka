@@ -3,6 +3,6 @@ locale = "en"
 name = "English"
 
 [animator.transport]
-undecodable = "Cannot play {file}: {reason}"
-binaural_unavailable = "Binaural sound is not installed, so headphone tracks play as speaker tracks."
+undecodable = "Couldn’t play {file}: {reason}"
+binaural_unavailable = "Binaural audio isn’t installed. Headphone tracks will play as speaker tracks."
 output_failed = "Sound output stopped: {reason}"

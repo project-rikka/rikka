@@ -581,7 +581,7 @@ impl Op {
             Self::Saturation => info(
                 "Saturation",
                 Category::Color,
-                "color pushed towards grey (0) or beyond (above 1).",
+                "color pushed towards gray (0) or beyond (above 1).",
                 &[
                     COLOR,
                     value("amount", ValueType::Float, Constant::scalar(1.0)),

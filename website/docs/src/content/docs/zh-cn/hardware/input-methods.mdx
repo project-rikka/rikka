@@ -5,8 +5,8 @@ description: 在 Rikka 中使用 fcitx5 输入中文、日语、韩语或越南�
 
 import { TabItem, Tabs } from "@astrojs/starlight/components";
 
-Rikka 会自行启动 fcitx5 并显示其候选窗口。如需输入中文、日语、韩语或越南语，请启用 fcitx5
-及对应语言的插件，并禁用 fcitx5 的自启动服务，以免启动两次。
+请启用 fcitx5 及对应语言的插件。Rikka 会启动 fcitx5 并显示候选窗口，因此请禁用 fcitx5 的
+自启动服务。
 
 <Tabs syncKey="language">
   <TabItem label="中文">
@@ -55,4 +55,4 @@ Rikka 会自行启动 fcitx5 并显示其候选窗口。如需输入中文、日
   </TabItem>
 </Tabs>
 
-之后可以在「设置」的**键盘**中添加更多 fcitx5 插件。
+也可以在“设置”的**键盘**中添加 fcitx5 插件。

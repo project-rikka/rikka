@@ -45,7 +45,7 @@ async fn start(backend: Backend, cancel: CancelToken) -> (Step, Stage) {
     }
 
     let prompt = login.prompt().clone();
-    if let Err(error) = rikka_open::open(prompt.url()) {
+    if let Err(error) = rikka_open::open_link(prompt.url()) {
         tracing::warn!("failed to open sign-in page: {error}");
     }
     (

@@ -44,7 +44,7 @@ impl Document {
             ));
         }
         if planes.len() < self.color_mode.color_channels() {
-            return Err(Error::Planes("the composite lacks colour channels"));
+            return Err(Error::Planes("the composite lacks color channels"));
         }
         let compression = match compression {
             Compression::Raw => Compression::Raw,
@@ -110,7 +110,7 @@ impl Document {
             .map(|plane| plane.decode(self.width, self.height, self.depth))
             .collect::<Result<Vec<_>>>()?;
         if color.len() < converter.channels() {
-            return Err(Error::Planes("the composite lacks colour channels"));
+            return Err(Error::Planes("the composite lacks color channels"));
         }
         let alpha = match self.composite_alpha_index() {
             Some(index) => self.composite_plane(index)?,

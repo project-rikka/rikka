@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::event::Id;
 use crate::hub::{Events, Hub};
 use crate::notification::Notification;
-use crate::wire;
+use crate::wire::{self, BodyFormat};
 
 const METHOD_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -29,6 +29,7 @@ struct Inner {
 #[derive(Debug)]
 struct Link {
     proxy: Proxy<'static>,
+    body: BodyFormat,
     _listening: oneshot::Sender<()>,
 }
 
@@ -42,7 +43,7 @@ impl Notifications {
         let link = self.link().await?;
         let raw: u32 = link
             .proxy
-            .call("Notify", &wire::notify(notification))
+            .call("Notify", &wire::notify(notification, link.body))
             .await
             .map_err(Error::from_call)?;
         let id = Id::new(raw)
@@ -80,6 +81,10 @@ impl Link {
             .await
             .map_err(Error::NoSession)?;
         let proxy = proxy(&connection).await.map_err(Error::from_call)?;
+        let capabilities: Vec<String> = proxy
+            .call("GetCapabilities", &())
+            .await
+            .map_err(Error::from_call)?;
         let signals = proxy
             .receive_all_signals()
             .await
@@ -91,6 +96,7 @@ impl Link {
             .map_err(Error::Spawn)?;
         Ok(Link {
             proxy,
+            body: BodyFormat::from_capabilities(&capabilities),
             _listening: listening,
         })
     }

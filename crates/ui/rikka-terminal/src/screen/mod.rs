@@ -28,9 +28,10 @@ use crate::font::{Faces, Font};
 use crate::layout::Layout;
 use crate::link::Link;
 use crate::palette::Palette;
+use crate::proxy::Proxy;
 use crate::screen::glyph::{Glyph, Special};
 use crate::screen::row::{CellStyle, Decoration, Ink, Row, Span};
-use crate::session::{Proxy, Session};
+use crate::session::Session;
 
 use crate::composition::PreeditLayout;
 use crate::screen::cursor::{Cursor, Mark};

@@ -24,10 +24,6 @@ fn develop_shrinks_to_the_bounds() {
     ];
     for (bounds, within, expected) in cases {
         let developed = pictures::develop(&path, bounds, within).expect("developed");
-        assert_eq!(
-            (developed.width, developed.height),
-            expected,
-            "{bounds:?} {within:?}"
-        );
+        assert_eq!(developed.dimensions(), expected, "{bounds:?} {within:?}");
     }
 }

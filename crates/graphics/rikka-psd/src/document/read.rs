@@ -98,7 +98,7 @@ impl Document {
             color_mode,
             color_mode_data,
             resources,
-            layers: tree::build(layer_info.layers),
+            layers: tree::build(layer_info.layers)?,
             merged_alpha: layer_info.merged_alpha,
             global_mask,
             info: document_info,

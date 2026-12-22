@@ -6,6 +6,7 @@ const RAW_TEXT: [&str; 7] = [
     "script", "style", "iframe", "noembed", "noframes", "noscript", "xmp",
 ];
 const ESCAPABLE_RAW_TEXT: [&str; 2] = ["textarea", "title"];
+const MOST_UNFINISHED_TAGS: usize = 16;
 
 type Attributes<'a> = Vec<(Cow<'a, str>, Cow<'a, str>)>;
 
@@ -58,6 +59,7 @@ pub struct Tokens<'a> {
     html: &'a str,
     at: usize,
     raw: Option<Raw>,
+    unfinished_tags: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +74,7 @@ pub fn tokens(html: &str) -> Tokens<'_> {
         html,
         at: 0,
         raw: None,
+        unfinished_tags: 0,
     }
 }
 
@@ -112,12 +115,17 @@ impl<'a> Iterator for Tokens<'a> {
 }
 
 impl<'a> Tokens<'a> {
-    fn next_markup(&self) -> (usize, Option<(Markup<'a>, usize)>) {
+    fn next_markup(&mut self) -> (usize, Option<(Markup<'a>, usize)>) {
         let mut from = self.at;
-        while let Some(offset) = self.html[from..].find('<') {
+        while self.unfinished_tags < MOST_UNFINISHED_TAGS
+            && let Some(offset) = self.html[from..].find('<')
+        {
             let start = from + offset;
             if let Some(markup) = markup_at(self.html, start) {
                 return (start, Some(markup));
+            }
+            if names_tag(&self.html[start + 1..]) {
+                self.unfinished_tags += 1;
             }
             from = start + 1;
         }
@@ -172,6 +180,13 @@ fn closing(text: &str, name: &str) -> Option<usize> {
         from = start + 2;
     }
     None
+}
+
+fn names_tag(markup: &str) -> bool {
+    markup
+        .strip_prefix('/')
+        .unwrap_or(markup)
+        .starts_with(|character: char| character.is_ascii_alphabetic())
 }
 
 fn markup_at(html: &str, start: usize) -> Option<(Markup<'_>, usize)> {

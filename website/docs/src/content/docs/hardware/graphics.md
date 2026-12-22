@@ -5,9 +5,8 @@ description: Set up Intel, AMD and NVIDIA graphics for Rikka.
 
 ## Intel and AMD
 
-These GPUs work out of the box with NixOS defaults. Rikka enables
-`hardware.graphics.enable` for you and draws with its own Mesa. See
-[Choosing nixpkgs](/configuration/nixpkgs/).
+No configuration is required. Rikka sets `hardware.graphics.enable` and uses its own
+Mesa. See [Choosing nixpkgs](/configuration/nixpkgs/).
 
 ## NVIDIA
 
@@ -23,5 +22,4 @@ hardware.nvidia = {
 nixpkgs.config.allowUnfree = true;
 ```
 
-NVIDIA cards from the Turing generation (GTX 16xx / RTX 20xx) onwards are
-supported.
+Rikka supports NVIDIA Turing (GTX 16xx / RTX 20xx) and newer GPUs.

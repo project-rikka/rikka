@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 const ESCAPE: u8 = 0x1b;
 const BELL: u8 = 0x07;
 const CANCEL: u8 = 0x18;
@@ -7,6 +9,9 @@ const STRING_END: &[u8] = b"\x1b\\";
 
 const ID: &[u8] = b"52";
 const ID_DIGITS: usize = 8;
+
+const LONGEST_STRING: usize = 64 << 10;
+const NOT_UTF8: u8 = 0xff;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Osc52 {
@@ -21,6 +26,7 @@ pub(crate) struct Scanner {
     id: Vec<u8>,
     body: Vec<u8>,
     limit: Option<usize>,
+    passed: usize,
     closing: bool,
     dropped: bool,
 }
@@ -47,6 +53,7 @@ impl Scanner {
             id: Vec::new(),
             body: Vec::new(),
             limit,
+            passed: 0,
             closing: false,
             dropped: false,
         }
@@ -201,8 +208,9 @@ impl Scanner {
             }
             _ => {
                 self.flush(output);
-                output.push(byte);
+                self.passed = 0;
                 self.state = State::Other;
+                self.pass_string(byte, output);
             }
         }
     }
@@ -244,8 +252,17 @@ impl Scanner {
                 output.push(byte);
                 self.state = State::Ground;
             }
-            _ => output.push(byte),
+            _ => self.pass_string(byte, output),
         }
+    }
+
+    fn pass_string(&mut self, byte: u8, output: &mut Vec<u8>) {
+        match self.passed.cmp(&LONGEST_STRING) {
+            Ordering::Less => output.push(byte),
+            Ordering::Equal => output.push(NOT_UTF8),
+            Ordering::Greater => return,
+        }
+        self.passed += 1;
     }
 
     fn gather(&mut self, byte: u8) {

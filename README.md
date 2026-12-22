@@ -1,7 +1,7 @@
 <h1 align="center">Rikka</h1>
 
 <p align="center">
-  Wayland compositor and desktop on NixOS, built for clean UI and usability.
+  A Wayland desktop for NixOS with its own compositor.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 
 ## Themes
 
-Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours from your wallpaper. Glass makes any theme translucent.
+Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colors from your wallpaper. Every theme supports a translucent glass background.
 
 <table>
   <tr>
@@ -48,21 +48,21 @@ Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours from yo
   <tr>
     <td width="50%" valign="top">
       <img src="website/home/src/assets/desktop/launcher.webp" alt="The launcher listing Files, ADE, Task Manager, Packages and Proton.">
-      <p><b>Launcher</b><br>Launch apps, run commands, do quick maths and search the web.</p>
+      <p><b>Launcher</b><br>Launch apps, run commands, calculate and search the web.</p>
     </td>
     <td width="50%" valign="top">
       <img src="website/home/src/assets/desktop/overview.webp" alt="The overview with workspace thumbnails above the current workspace.">
-      <p><b>Overview</b><br>All workspaces and windows at a glance. Also opens with a three-finger swipe.</p>
+      <p><b>Overview</b><br>See all workspaces and windows. Open it with a shortcut or a three-finger swipe.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="website/home/src/assets/desktop/widgets.webp" alt="The widget editor with a wallpaper gallery and a widget list.">
-      <p><b>Desktop widgets</b><br>Calendar, weather, media and system widgets, laid out per wallpaper.</p>
+      <p><b>Desktop widgets</b><br>Calendar, weather, media and system widgets, with a separate layout for each wallpaper.</p>
     </td>
     <td width="50%" valign="top">
       <img src="website/home/src/assets/desktop/windows.webp" alt="Files and Task Manager snapped side by side.">
-      <p><b>Floating and tiling</b><br>Float and snap windows, or let them tile, with an optional scrolling layout.</p>
+      <p><b>Floating and tiling</b><br>Use floating windows with snapping, automatic tiling or scrolling columns.</p>
     </td>
   </tr>
 </table>
@@ -71,15 +71,15 @@ Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours from yo
   <tr>
     <td width="33%" align="center" valign="top">
       <img src="website/home/src/assets/desktop/clipboard.webp" alt="The clipboard history listing three copied screenshots." width="260">
-      <p><b>Clipboard history</b><br>Search and pin past copies. Kept in memory only.</p>
+      <p><b>Clipboard history</b><br>Search and pin copied items. Stored only in memory.</p>
     </td>
     <td width="33%" align="center" valign="top">
       <img src="website/home/src/assets/desktop/emoji.webp" alt="The emoji picker." width="260">
-      <p><b>Emoji</b><br>Search in your language and type straight into the focused app.</p>
+      <p><b>Emoji</b><br>Search in your language and insert into the focused app.</p>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="website/home/src/assets/desktop/color-picker.webp" alt="The colour picker's loupe above the picked value, edf4ff." width="200">
-      <p><b>Colour picker</b><br>Pick any pixel on screen and copy it in your format.</p>
+      <img src="website/home/src/assets/desktop/color-picker.webp" alt="The color picker's loupe above the picked value, edf4ff." width="200">
+      <p><b>Color picker</b><br>Pick a color anywhere on screen and copy it in any format.</p>
     </td>
   </tr>
   <tr>
@@ -90,7 +90,7 @@ Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours from yo
   </tr>
 </table>
 
-Also built in: screenshots, screen recording, instant replay, QR code scanning and notifications.
+Rikka also includes screenshots, screen recording, instant replay, QR code scanning and notifications.
 
 ## Installation
 

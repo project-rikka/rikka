@@ -91,7 +91,7 @@ impl Sdna {
             let members = reader.u16()? as usize;
             let owner = kinds.get(kind).ok_or_else(damaged)?;
             let mut fields: FxHashMap<String, Field> = FxHashMap::default();
-            let mut offset = 0;
+            let mut offset = 0_usize;
             let mut previous: Option<String> = None;
             for _ in 0..members {
                 let member_kind = reader.u16()? as usize;
@@ -101,8 +101,8 @@ impl Sdna {
                 let pointer = declared.starts_with('*') || declared.starts_with('(');
                 let count = array_length(declared);
                 let size = match pointer {
-                    true => pointer_size * count,
-                    false => member.size * count,
+                    true => pointer_size.saturating_mul(count),
+                    false => member.size.saturating_mul(count),
                 };
                 let mut name = bare(declared).to_owned();
                 if name.is_empty()
@@ -121,7 +121,7 @@ impl Sdna {
                     pointer,
                 });
                 previous = Some(name);
-                offset += size;
+                offset = offset.saturating_add(size);
             }
             let sound = offset == owner.size || owner.size == 0;
             by_name.entry(owner.name.clone()).or_insert(index);
@@ -198,8 +198,8 @@ fn array_length(declared: &str) -> usize {
     if declared.starts_with('(') {
         return 1;
     }
-    let mut length = 1;
-    let mut current = 0;
+    let mut length = 1_usize;
+    let mut current = 0_usize;
     let mut inside = false;
     for character in declared.chars() {
         match character {
@@ -208,12 +208,12 @@ fn array_length(declared: &str) -> usize {
                 current = 0;
             }
             ']' if inside => {
-                length *= current;
+                length = length.saturating_mul(current);
                 inside = false;
             }
             digit if inside && digit.is_ascii_digit() => {
-                current =
-                    current * 10 + digit.to_digit(10).expect("tokens start with a digit") as usize;
+                let digit = digit.to_digit(10).expect("tokens start with a digit") as usize;
+                current = usize::saturating_mul(current, 10).saturating_add(digit);
             }
             _ => {}
         }

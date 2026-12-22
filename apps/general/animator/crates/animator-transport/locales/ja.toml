@@ -3,6 +3,6 @@ locale = "ja"
 name = "日本語"
 
 [animator.transport]
-undecodable = "{file} を再生できません: {reason}"
-binaural_unavailable = "バイノーラル音響がインストールされていないため、ヘッドホン用のトラックはスピーカー用として再生されます。"
+undecodable = "{file} を再生できませんでした: {reason}"
+binaural_unavailable = "バイノーラル音声がインストールされていないため、ヘッドホン用のトラックはスピーカー用として再生されます。"
 output_failed = "音声出力が停止しました: {reason}"

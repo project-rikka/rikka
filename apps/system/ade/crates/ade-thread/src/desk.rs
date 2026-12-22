@@ -198,8 +198,12 @@ impl Desk {
         Ok(self.begin(conversation))
     }
 
-    pub fn interject(&mut self, ask: Ask) -> std::result::Result<u64, Ask> {
-        self.run.interject(ask)
+    pub fn interject(&mut self, ask: Ask) -> std::result::Result<u64, Box<Ask>> {
+        let sent_at = ask.sent_at();
+        let id = self.run.interject(ask)?;
+        self.thread_mut().mark_sent(sent_at);
+        self.keep();
+        Ok(id)
     }
 
     #[must_use]

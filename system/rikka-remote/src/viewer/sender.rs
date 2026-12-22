@@ -2,10 +2,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use remote_quality::Rates;
 use rikka_rate_control::{Congestion, Limits, Pacer, Sent};
 use rikka_remote_link::{Packetizer, acknowledgement, stamp};
 use rikka_remote_wire::{
-    AudioPacket, Feedback, ServerMessage, Stats, encode_padding, encode_pointer,
+    AudioPacket, Feedback, InputAck, ServerMessage, Stats, encode_input_ack, encode_padding,
+    encode_pointer,
 };
 
 use crate::media::{Backlog, OutgoingFrame, SoundPacket, VideoCommand, VideoControl};
@@ -14,6 +16,8 @@ use crate::viewer::control::ControlWriter;
 use crate::viewer::recovery::Recovery;
 
 const PACING_FACTOR: f64 = 2.5;
+const HEADROOM: u64 = 4;
+const MOTION_ACK_DELAY: Duration = Duration::from_millis(20);
 const SOUND_BPS: u64 = 150_000;
 const LOWEST_VIDEO_BPS: u64 = 300_000;
 const LOWEST_BPS: u64 = 500_000;
@@ -53,7 +57,8 @@ pub(crate) struct Sender {
     bulk: Arc<BulkLane>,
     bulk_busy: bool,
     seq: u32,
-    video_bitrate: u64,
+    rates: Rates,
+    input_ack: Option<(InputAck, Instant)>,
     acked_bps: Option<u64>,
     decoding_us: u16,
     protection: f64,
@@ -74,12 +79,13 @@ impl Sender {
         bulk: Arc<BulkLane>,
     ) -> Sender {
         let now = Instant::now();
-        let congestion = Congestion::new(limits(highest_bps));
-        let target = congestion.target_bps();
-        bulk.set_rate(bulk_share(target));
+        let mut congestion = Congestion::new(limits(highest_bps));
+        congestion.seek_capacity(highest_bps.saturating_mul(HEADROOM));
+        bulk.set_rate(bulk_share(congestion.target_bps()));
+        let rates = Self::start_rates(highest_bps);
         Sender {
             connection,
-            pacer: Pacer::new((target as f64 * PACING_FACTOR) as u64),
+            pacer: Pacer::new(rates.peak_bps),
             congestion,
             packetizer: Packetizer::new(),
             recovery: Recovery::default(),
@@ -89,7 +95,8 @@ impl Sender {
             bulk,
             bulk_busy: false,
             seq: 0,
-            video_bitrate: Self::start_bitrate(highest_bps),
+            rates,
+            input_ack: None,
             acked_bps: None,
             decoding_us: 0,
             protection: BASE_PROTECTION,
@@ -101,16 +108,22 @@ impl Sender {
         }
     }
 
-    pub(crate) fn start_bitrate(highest_bps: u64) -> u64 {
-        video_share(START_BPS.min(highest_bps), BASE_PROTECTION)
+    pub(crate) fn start_rates(highest_bps: u64) -> Rates {
+        let target = START_BPS.min(highest_bps);
+        Rates {
+            average_bps: video_share(target, BASE_PROTECTION),
+            peak_bps: pace(target, target),
+        }
     }
 
     pub(crate) fn video_bitrate(&self) -> u64 {
-        self.video_bitrate
+        self.rates.average_bps
     }
 
     pub(crate) fn set_highest(&mut self, highest_bps: u64) {
         self.congestion.set_limits(limits(highest_bps));
+        self.congestion
+            .seek_capacity(highest_bps.saturating_mul(HEADROOM));
         self.retarget(true);
     }
 
@@ -153,7 +166,7 @@ impl Sender {
         for shard in self.shards.drain(..) {
             self.pacer.push_video(frame.frame, shard);
         }
-        if frame.flags.refinement {
+        if outgoing.refinement {
             self.backlog.set_refinement(Some(frame.frame));
         }
         self.recovery
@@ -182,6 +195,17 @@ impl Sender {
         self.pacer.push_urgent(datagram);
     }
 
+    pub(crate) fn input(&mut self, ack: InputAck, carried_events: bool, now: Instant) {
+        let delay = match carried_events {
+            true => Duration::ZERO,
+            false => MOTION_ACK_DELAY,
+        };
+        let due = self
+            .input_ack
+            .map_or(now + delay, |(_, due)| due.min(now + delay));
+        self.input_ack = Some((ack, due));
+    }
+
     pub(crate) fn feedback(&mut self, feedback: &Feedback, now: Instant) {
         let update =
             self.congestion
@@ -199,6 +223,11 @@ impl Sender {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        if let Some((ack, _)) = self.input_ack.take_if(|(_, due)| *due <= now) {
+            let mut datagram = Vec::with_capacity(16);
+            encode_input_ack(0, ack, &mut datagram);
+            self.pacer.push_urgent(datagram);
+        }
         if self.bulk.is_busy() != self.bulk_busy {
             self.retarget(false);
         }
@@ -265,6 +294,7 @@ impl Sender {
             self.pacer.wake_at(now),
             Some(self.next_stats),
             Some(self.next_probe),
+            self.input_ack.map(|(_, due)| due),
             stall,
         ]
         .into_iter()
@@ -275,7 +305,8 @@ impl Sender {
 
     fn retarget(&mut self, force: bool) {
         let target = self.congestion.target_bps();
-        self.pacer.set_rate((target as f64 * PACING_FACTOR) as u64);
+        let peak_bps = pace(target, self.congestion.capacity_bps());
+        self.pacer.set_rate(peak_bps);
         let loss = self.congestion.loss();
         self.protection = (BASE_PROTECTION + loss * LOSS_PROTECTION).min(MOST_PROTECTION);
         let bulk = bulk_share(target);
@@ -285,13 +316,16 @@ impl Sender {
             true => target.saturating_sub(bulk),
             false => target,
         };
-        let video = video_share(media, self.protection);
-        let moved =
-            (video as f64 - self.video_bitrate as f64).abs() / self.video_bitrate.max(1) as f64;
+        let rates = Rates {
+            average_bps: video_share(media, self.protection),
+            peak_bps,
+        };
+        let moved = shift(self.rates.average_bps, rates.average_bps)
+            .max(shift(self.rates.peak_bps, rates.peak_bps));
         let lane_changed = std::mem::replace(&mut self.bulk_busy, busy) != busy;
         if force || lane_changed || moved >= RETARGET {
-            self.video_bitrate = video;
-            self.video.send_or_log(VideoCommand::Bitrate(video));
+            self.rates = rates;
+            self.video.send_or_log(VideoCommand::Rates(rates));
         }
     }
 
@@ -332,6 +366,14 @@ fn limits(highest_bps: u64) -> Limits {
         start_bps: START_BPS.min(highest_bps),
         highest_bps,
     }
+}
+
+fn pace(target: u64, capacity: u64) -> u64 {
+    ((target as f64 * PACING_FACTOR) as u64).max(capacity)
+}
+
+fn shift(from: u64, to: u64) -> f64 {
+    (to as f64 - from as f64).abs() / from.max(1) as f64
 }
 
 fn bulk_share(target: u64) -> u64 {

@@ -85,7 +85,7 @@ in
       default = true;
       internal = true;
       description = ''
-        Adds xdg-desktop-portal-gtk for the portal interfaces Rikka does not serve itself.
+        Adds xdg-desktop-portal-gtk for portal interfaces that Rikka does not provide.
       '';
     };
 
@@ -98,8 +98,8 @@ in
       };
       default = { };
       description = ''
-        Rikka's optional apps to install. Settings for apps Rikka no longer offers
-        separately are ignored with a warning.
+        Optional Rikka apps to install. Settings for apps that are no longer optional
+        are ignored with a warning.
       '';
     };
 
@@ -107,7 +107,7 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "alice";
-      description = "Starts Rikka on tty1 as this user at boot, without a greeter.";
+      description = "Starts Rikka on tty1 as this user at boot, without a login screen.";
     };
 
     autologin.kiosk = lib.mkOption {
@@ -115,9 +115,9 @@ in
       default = null;
       example = [ "rikka-terminal" ];
       description = ''
-        Starts only this program, with its arguments, in a simple session (the wallpaper and
-        one workspace, without the taskbar or a lock screen) in place of the desktop. The
-        session ends when the program exits. The live medium's installer runs this way.
+        Starts only this program, with its arguments, instead of the desktop. The session has
+        one workspace and no taskbar or lock screen, and ends when the program exits. Requires
+        {option}`rikka.autologin.user`.
       '';
     };
 
@@ -126,8 +126,8 @@ in
       default = true;
       example = false;
       description = ''
-        Installs fastfetch, which shows RikkaOS and Rikka's picture. A personal
-        {file}`~/.config/fastfetch/config.jsonc` replaces the system's.
+        Installs fastfetch with a RikkaOS configuration.
+        {file}`~/.config/fastfetch/config.jsonc` takes precedence.
       '';
     };
 
@@ -137,9 +137,9 @@ in
         default = "/etc/nixos";
         example = "/home/alice/nixos";
         description = ''
-          The flake this system is built from. Rikka's Settings, Packages and system updates
-          edit the modules in {option}`rikka.configuration.modules` and rebuild this flake as
-          root. `null` turns those features off.
+          The flake this system is built from. Rikka's Settings and Packages apps and system
+          updates edit the modules in {option}`rikka.configuration.modules` and rebuild this
+          flake as root. Set to `null` to turn off these features.
         '';
       };
 
@@ -151,9 +151,9 @@ in
         '';
         example = "/home/alice/nixos/hosts/laptop/rikka";
         description = ''
-          The directory inside the flake holding the modules Rikka writes, which this
-          configuration imports. `nix flake init -t github:project-rikka/rikka#modules`
-          run inside it creates them.
+          The directory in the flake for the modules Rikka writes. Your configuration must
+          import it. To create the modules, run
+          `nix flake init -t github:project-rikka/rikka#modules` in the directory.
         '';
       };
     };
@@ -174,16 +174,16 @@ in
           }
           {
             assertion = cfg.autologin.kiosk == null || cfg.autologin.user != null;
-            message = "rikka.autologin.kiosk starts its program in the session rikka.autologin.user logs in to; set rikka.autologin.user.";
+            message = "rikka.autologin.kiosk requires rikka.autologin.user.";
           }
         ];
 
         warnings = map (
           id:
           if offered ? ${id} then
-            "rikka.apps.${id} does nothing: Rikka always installs ${offered.${id}.name}."
+            "rikka.apps.${id} has no effect: ${offered.${id}.name} is always installed."
           else
-            "rikka.apps.${id} does nothing: Rikka no longer includes this app."
+            "rikka.apps.${id} has no effect: this app is no longer available."
         ) unoffered;
 
         system.nixos = {
@@ -309,6 +309,24 @@ in
         };
       }
 
+      (lib.mkIf (lib.elem "remote" chosen) {
+        security.wrappers.rikka-remote = {
+          source = lib.getExe' packages.remote "rikka-remote";
+          owner = "root";
+          group = "root";
+          capabilities = "cap_sys_nice+ep";
+        };
+
+        systemd.user.services.rikka-remote = {
+          overrideStrategy = "asDropin";
+          enableDefaultPath = false;
+          serviceConfig.ExecStart = [
+            ""
+            "${config.security.wrapperDir}/rikka-remote"
+          ];
+        };
+      })
+
       (lib.mkIf cfg.fetch.enable {
         environment.systemPackages = [ pkgs.fastfetch ];
         environment.etc."xdg/fastfetch/config.jsonc".source = branding.fastfetch;
@@ -318,7 +336,7 @@ in
         assertions = [
           {
             assertion = config.users.mutableUsers || lib.hasAttr cfg.autologin.user config.users.users;
-            message = "rikka.autologin.user names ${cfg.autologin.user}, who is not in users.users, and users.mutableUsers is off.";
+            message = "rikka.autologin.user is set to ${cfg.autologin.user}, which is not in users.users while users.mutableUsers is off.";
           }
           {
             assertion = otherDisplayManagers == [ ];

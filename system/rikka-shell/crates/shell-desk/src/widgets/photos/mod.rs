@@ -112,7 +112,7 @@ fn developed(picture: &Path, within: (u32, u32), covering: bool) -> Fetch<Develo
                 true => Within::Cover,
                 false => Within::Contain,
             };
-            pictures::develop(&owned, Some(within), fit)
+            pictures::develop(&owned, Some(within), fit).map(Developed::from)
         },
     )
 }

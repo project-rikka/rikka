@@ -33,6 +33,11 @@ impl Shaping {
                 false => (across, down),
             });
         let (out_width, out_height) = fitted(shown, bounds);
+        if i64::from(out_width) * i64::from(out_height) > rikka_ffmpeg::MAX_PIXELS {
+            return Err(Error::Unsupported(format!(
+                "a {out_width}x{out_height} picture"
+            )));
+        }
 
         let mut rgba = Vec::new();
         converter.rgba_sized(frame, (out_width, out_height), &mut rgba)?;

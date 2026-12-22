@@ -7,21 +7,22 @@ use rikka_types::Size;
 
 use rikka_picture::{ComputedImage, Feed, ImportedBuffer, VideoController};
 
+/// An encoded picture, in a file or in memory.
 #[derive(Clone, Debug)]
-pub enum VectorSource {
+pub enum ImageDocument {
     Path(Arc<Path>),
     Bytes(Arc<[u8]>),
 }
 
 #[derive(Clone, Debug)]
 pub struct Vector {
-    document: VectorSource,
+    document: ImageDocument,
     size: Option<(u32, u32)>,
 }
 
 impl Vector {
     #[must_use]
-    pub fn new(document: VectorSource) -> Vector {
+    pub fn new(document: ImageDocument) -> Vector {
         Vector {
             document,
             size: None,
@@ -29,7 +30,7 @@ impl Vector {
     }
 
     #[must_use]
-    pub fn document(&self) -> &VectorSource {
+    pub fn document(&self) -> &ImageDocument {
         &self.document
     }
 
@@ -49,12 +50,32 @@ impl Vector {
     }
 }
 
-impl VectorSource {
-    fn key(&self) -> VectorKey {
+impl ImageDocument {
+    fn key(&self) -> DocumentKey {
         match self {
-            VectorSource::Path(path) => VectorKey::Path(Arc::clone(path)),
-            VectorSource::Bytes(bytes) => VectorKey::Bytes(BufferKey::from_buffer(bytes)),
+            ImageDocument::Path(path) => DocumentKey::Path(Arc::clone(path)),
+            ImageDocument::Bytes(bytes) => DocumentKey::Bytes(BufferKey::from_buffer(bytes)),
         }
+    }
+}
+
+/// A picture kept no larger than it is needed; see [`ImageSource::no_larger_than`].
+#[derive(Clone, Debug)]
+pub struct Reduced {
+    document: ImageDocument,
+    longest: u32,
+}
+
+impl Reduced {
+    #[must_use]
+    pub fn document(&self) -> &ImageDocument {
+        &self.document
+    }
+
+    /// The most pixels the picture may keep along its longer side.
+    #[must_use]
+    pub fn longest(&self) -> u32 {
+        self.longest
     }
 }
 
@@ -70,6 +91,7 @@ const MAX_EXTENT: u32 = 16_384;
 pub enum ImageSource {
     Path(Arc<Path>),
     Bytes(Arc<[u8]>),
+    Reduced(Reduced),
     Vector(Vector),
     Rgba {
         width: u32,
@@ -99,14 +121,26 @@ impl ImageSource {
                     .any(|known| extension.eq_ignore_ascii_case(known))
             });
         match vector {
-            true => ImageSource::Vector(Vector::new(VectorSource::Path(path))),
+            true => ImageSource::Vector(Vector::new(ImageDocument::Path(path))),
             false => ImageSource::Path(path),
         }
     }
 
     #[must_use]
     pub fn vector(document: impl Into<Arc<[u8]>>) -> ImageSource {
-        ImageSource::Vector(Vector::new(VectorSource::Bytes(document.into())))
+        ImageSource::Vector(Vector::new(ImageDocument::Bytes(document.into())))
+    }
+
+    /// Keeps a picture file at most `longest` pixels along its longer side once decoded, for
+    /// pictures of any size shown small; other sources stay as they are.
+    #[must_use]
+    pub fn no_larger_than(self, longest: u32) -> ImageSource {
+        let document = match self {
+            ImageSource::Path(path) => ImageDocument::Path(path),
+            ImageSource::Bytes(bytes) => ImageDocument::Bytes(bytes),
+            settled => return settled,
+        };
+        ImageSource::Reduced(Reduced { document, longest })
     }
 
     #[must_use]
@@ -118,19 +152,27 @@ impl ImageSource {
     }
 
     pub(crate) fn is_still(&self) -> bool {
-        matches!(
-            self,
+        match self {
             ImageSource::Path(_)
-                | ImageSource::Bytes(_)
-                | ImageSource::Vector(_)
-                | ImageSource::Rgba { .. }
-        )
+            | ImageSource::Bytes(_)
+            | ImageSource::Reduced(_)
+            | ImageSource::Vector(_)
+            | ImageSource::Rgba { .. } => true,
+            ImageSource::Feed(feed) => feed.is_still(),
+            ImageSource::Computed(_)
+            | ImageSource::Imported(_)
+            | ImageSource::Texture { .. }
+            | ImageSource::Video(_) => false,
+        }
     }
 
     #[must_use]
     pub fn natural_size(&self) -> Option<Size> {
         match self {
-            ImageSource::Path(_) | ImageSource::Bytes(_) | ImageSource::Vector(_) => None,
+            ImageSource::Path(_)
+            | ImageSource::Bytes(_)
+            | ImageSource::Reduced(_)
+            | ImageSource::Vector(_) => None,
             ImageSource::Rgba { width, height, .. } => {
                 Some(Size::new(*width as f32, *height as f32))
             }
@@ -147,6 +189,10 @@ impl ImageSource {
         match self {
             ImageSource::Path(path) => SourceKey::Path(Arc::clone(path)),
             ImageSource::Bytes(bytes) => SourceKey::Bytes(BufferKey::from_buffer(bytes)),
+            ImageSource::Reduced(reduced) => SourceKey::Reduced {
+                document: reduced.document.key(),
+                longest: reduced.longest,
+            },
             ImageSource::Rgba {
                 width,
                 height,
@@ -218,7 +264,7 @@ impl Hash for BufferKey {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum VectorKey {
+pub enum DocumentKey {
     Path(Arc<Path>),
     Bytes(BufferKey),
 }
@@ -227,13 +273,17 @@ pub enum VectorKey {
 pub enum SourceKey {
     Path(Arc<Path>),
     Bytes(BufferKey),
+    Reduced {
+        document: DocumentKey,
+        longest: u32,
+    },
     Rgba {
         pixels: BufferKey,
         width: u32,
         height: u32,
     },
     Vector {
-        document: VectorKey,
+        document: DocumentKey,
         size: Option<(u32, u32)>,
     },
     Feed(u64),
@@ -258,13 +308,21 @@ impl SourceKey {
         match self {
             SourceKey::Bytes(buffer)
             | SourceKey::Rgba { pixels: buffer, .. }
+            | SourceKey::Reduced {
+                document: DocumentKey::Bytes(buffer),
+                ..
+            }
             | SourceKey::Vector {
-                document: VectorKey::Bytes(buffer),
+                document: DocumentKey::Bytes(buffer),
                 ..
             } => Some(buffer),
             SourceKey::Path(_)
+            | SourceKey::Reduced {
+                document: DocumentKey::Path(_),
+                ..
+            }
             | SourceKey::Vector {
-                document: VectorKey::Path(_),
+                document: DocumentKey::Path(_),
                 ..
             }
             | SourceKey::Feed(_)

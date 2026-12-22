@@ -16,7 +16,7 @@ use crate::effects::{self, EffectInputs, Light};
 use crate::mask::{Mask, coverage_row};
 use crate::paint::PaintContext;
 use crate::planar::Planar;
-use crate::raster::{Raster, lerp_row};
+use crate::raster::{Raster, admit, affordable_reach, lerp_row};
 use crate::rows::Rows;
 use crate::space::Space;
 use crate::vector;
@@ -27,6 +27,8 @@ pub use backdrop::Backdrop;
 const BAND: usize = 64;
 
 const COVERAGE_PIXELS_PER_WORKER: usize = 1 << 18;
+
+const MAX_FEATHER: f64 = 1000.0;
 
 const DEFAULT_GLOBAL_ANGLE: i32 = 120;
 
@@ -495,6 +497,7 @@ impl<'a> Renderer<'a> {
             0.0
         };
         let bounds = layer.bounds;
+        admit(bounds, channels)?;
         let mut raster = self.reused(bounds, channels);
         let stride = raster.stride();
         let rows = bounds.top..bounds.bottom;
@@ -551,7 +554,7 @@ impl<'a> Renderer<'a> {
         let reach = stroke
             .as_ref()
             .map_or(0, |stroke| effects::margin(stroke.width));
-        let area = document_bounds.expanded(reach);
+        let area = document_bounds.expanded(affordable_reach(document_bounds, reach));
         let mut raster = Raster::new(area, self.paint.space.channels());
         let Some(vector) = vector else {
             let painted = self.paint.paint(fill, area, reference);
@@ -625,7 +628,7 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn user_mask(&self, mask: &LayerMask, layer: &Layer) -> Result<Option<Mask>> {
+    fn user_mask(&self, mask: &LayerMask, layer: &Layer, area: Rect) -> Result<Option<Mask>> {
         let derived = mask.flags.from_other_data() && layer.vector_mask().is_some();
         let (bounds, default_color, flags, channel) = if derived {
             match mask.real {
@@ -649,9 +652,16 @@ impl<'a> Renderer<'a> {
             return Ok(None);
         }
         let outside = f32::from(default_color) / 255.0;
-        let mut result = Mask::filled(bounds, outside, outside);
-        if let Some(plane) = layer.decode_channel(channel, self.document.depth)? {
-            result.data = plane.to_normalized();
+        let feather = mask
+            .parameters
+            .user_feather
+            .filter(|feather| *feather > 0.0)
+            .map(|feather| feather.min(MAX_FEATHER));
+        let reach = feather.map_or(0, |feather| (feather * 3.0).ceil() as i32);
+        let seen = bounds.intersection(&area.expanded(reach));
+        let mut result = Mask::filled(seen, outside, outside);
+        if let Some(rows) = layer.channel_rows(channel, self.document.depth)? {
+            result.read(&rows, bounds);
         }
         if flags.inverted() {
             result = result.inverted();
@@ -660,13 +670,8 @@ impl<'a> Renderer<'a> {
             let density = f32::from(density) / 255.0;
             result.map(|value| 1.0 - density * (1.0 - value));
         }
-        if let Some(feather) = mask
-            .parameters
-            .user_feather
-            .filter(|feather| *feather > 0.0)
-        {
-            let grown = result.resized(bounds.expanded((feather * 3.0).ceil() as i32));
-            result = grown.blurred(feather as f32);
+        if let Some(feather) = feather {
+            result = result.resized(seen.expanded(reach)).blurred(feather as f32);
         }
         Ok(Some(result))
     }
@@ -695,7 +700,7 @@ impl<'a> Renderer<'a> {
 
     fn combined_mask(&self, layer: &Layer, area: Rect) -> Result<Option<Mask>> {
         let user = match &layer.mask {
-            Some(mask) => self.user_mask(mask, layer)?,
+            Some(mask) => self.user_mask(mask, layer, area)?,
             None => None,
         };
         let vector = self.vector_mask(layer, area);
@@ -795,6 +800,7 @@ impl<'a> Renderer<'a> {
         let space = self.paint.space;
         let effects = self.effects(layer);
         let reach = effects.as_ref().map_or(0, effects::reach);
+        let reach = affordable_reach(canvas.bounds, reach);
         let content_bounds =
             raster_coverage(&content.raster, self.paint.rows).unwrap_or(Rect::EMPTY);
         let area = content_bounds
@@ -804,7 +810,7 @@ impl<'a> Renderer<'a> {
             return Ok(());
         }
         let user = match &layer.mask {
-            Some(mask) => self.user_mask(mask, layer)?,
+            Some(mask) => self.user_mask(mask, layer, content.raster.bounds.union(&area))?,
             None => None,
         };
         let vector = if content.vector_consumed {

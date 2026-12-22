@@ -194,7 +194,7 @@ impl Pattern {
     ) -> Result<Self> {
         let first = color
             .first()
-            .ok_or(Error::Planes("a pattern needs a colour plane"))?;
+            .ok_or(Error::Planes("a pattern needs a color plane"))?;
         let (width, height) = (first.width(), first.height());
         if color
             .iter()
@@ -251,7 +251,7 @@ impl Pattern {
             .map(VirtualChannel::plane)
             .collect::<Result<Vec<_>>>()?;
         if planes.len() < color_count {
-            return Err(Error::Planes("the pattern lacks colour channels"));
+            return Err(Error::Planes("the pattern lacks color channels"));
         }
         if planes
             .iter()
@@ -274,7 +274,7 @@ impl Pattern {
         let mode_code = reader.u32()?;
         let mode = ColorMode::from_code(u16::try_from(mode_code).unwrap_or(u16::MAX)).ok_or(
             Error::Invalid {
-                what: "pattern colour mode",
+                what: "pattern color mode",
                 value: i64::from(mode_code),
             },
         )?;

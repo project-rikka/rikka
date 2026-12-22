@@ -44,7 +44,7 @@ pub(super) fn keys(schema: Schema) -> Schema {
     schema.key(
         Key::string(LAYOUT, STUDIO)
             .choices([STUDIO.to_owned(), MMD.to_owned()])
-            .summary("Window layout: Animator's own studio or the MikuMikuDance-compatible one")
+            .summary("Window layout: standard or MikuMikuDance-compatible")
             .role(Role::State),
     )
 }

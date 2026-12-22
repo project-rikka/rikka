@@ -4,6 +4,7 @@ use rikka_gpu::{ComputedFrame, VideoDeviceHandles};
 use rikka_types::Size;
 
 use crate::imported::ImportedFrame;
+use crate::pulse::Pulse;
 use crate::video::VideoState;
 
 pub use crate::feed::{Arrival, Content};
@@ -19,6 +20,8 @@ pub trait FeedConsumer {
     fn is_abandoned(&self) -> bool;
 
     fn take(&self) -> Option<Arrival>;
+
+    fn pulse(&self) -> Option<Pulse>;
 }
 
 pub trait ImportedConsumer {

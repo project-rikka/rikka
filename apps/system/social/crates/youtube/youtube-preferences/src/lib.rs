@@ -90,8 +90,8 @@ impl Preferences {
     pub fn schema() -> Schema {
         Schema::new(DOMAIN)
             .summary("YouTube")
-            .key(Key::choice::<Quality>(QUALITY).summary("Highest video quality played"))
-            .key(Key::bool(AUTOPLAY, true).summary("Play the next video when one ends"))
+            .key(Key::choice::<Quality>(QUALITY).summary("Maximum video quality"))
+            .key(Key::bool(AUTOPLAY, true).summary("Play the next video automatically"))
             .key(Key::bool(CAPTIONS, false).summary("Show captions when a video has them"))
             .key(
                 Key::string(CAPTION_LANGUAGE, "")
@@ -102,7 +102,7 @@ impl Preferences {
                     .range(0.0..=1.0)
                     .summary("Player volume"),
             )
-            .key(Key::bool(HISTORY, true).summary("Remember watched videos and searches"))
+            .key(Key::bool(HISTORY, true).summary("Save watch and search history"))
             .key(
                 Key::bool(SPONSORBLOCK, true)
                     .summary("Mark community-submitted segments with SponsorBlock"),
@@ -114,11 +114,8 @@ impl Preferences {
                 )
                 .summary("SponsorBlock categories skipped automatically"),
             )
-            .key(
-                Key::string(DOWNLOADS, "")
-                    .summary("Folder downloads are saved to; empty uses the Videos folder"),
-            )
-            .key(Key::bool(THEATER, false).summary("Show the player across the whole window width"))
+            .key(Key::string(DOWNLOADS, "").summary("Download folder; empty for the Videos folder"))
+            .key(Key::bool(THEATER, false).summary("Show the player across the full window width"))
     }
 
     #[must_use]

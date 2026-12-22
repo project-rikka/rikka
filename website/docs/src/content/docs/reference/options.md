@@ -1,9 +1,9 @@
 ---
 title: Module options
-description: Every option of the Rikka NixOS module, with its type, default and an example.
+description: Options of the Rikka NixOS module.
 ---
 
-The NixOS module `rikka.nixosModules.default` declares these options.
+The NixOS module `rikka.nixosModules.default` provides these options.
 
 ## `rikka.enable`
 
@@ -14,8 +14,8 @@ Installs and enables the Rikka desktop.
 
 ## `rikka.apps.<id>.enable`
 
-Installs the optional app `<id>`. There is one such option for every optional app
-in Rikka's catalog. See [Choosing apps](/configuration/apps/).
+Installs the optional app `<id>`. See [Choosing apps](/configuration/apps/) for the
+list of apps.
 
 - **Type:** boolean
 - **Default:** `false`
@@ -23,8 +23,8 @@ in Rikka's catalog. See [Choosing apps](/configuration/apps/).
 
 ## `rikka.autologin.user`
 
-Starts Rikka on tty1 as this user at boot, without a login screen. It cannot be
-combined with another display manager.
+Starts Rikka on tty1 as this user at boot, without a login screen. Cannot be used with
+another display manager.
 
 - **Type:** null or string
 - **Default:** `null`
@@ -32,10 +32,9 @@ combined with another display manager.
 
 ## `rikka.autologin.kiosk`
 
-Starts only this program, with its arguments, in a simple session (the wallpaper and
-one workspace, without the taskbar or a lock screen) in place of the desktop. The
-session ends when the program exits. It needs `rikka.autologin.user`. The RikkaOS
-USB image runs its installer this way.
+Starts only this program, with its arguments, instead of the desktop. The session has
+one workspace and no taskbar or lock screen, and ends when the program exits. Requires
+`rikka.autologin.user`.
 
 - **Type:** null or non-empty list of strings
 - **Default:** `null`
@@ -43,21 +42,21 @@ USB image runs its installer this way.
 
 ## `rikka.fetch.enable`
 
-Installs fastfetch, which shows RikkaOS and Rikka's picture. A personal
-`~/.config/fastfetch/config.jsonc` replaces the system's.
+Installs fastfetch with a RikkaOS configuration. `~/.config/fastfetch/config.jsonc`
+takes precedence.
 
 - **Type:** boolean
 - **Default:** `true`
 - **Example:** `false`
 
-The module also names the system RikkaOS (`system.nixos.distroName` and
-`distroId`, in `/etc/os-release` and the boot menu); set those options to change it.
+The module also sets the system name to RikkaOS in `/etc/os-release` and the boot menu.
+To change it, set `system.nixos.distroName` and `system.nixos.distroId`.
 
 ## `rikka.configuration.flake`
 
-The flake this system is built from. Rikka's Settings, Packages and system updates
-edit the modules in `rikka.configuration.modules` and rebuild this flake as root.
-`null` turns those features off.
+The flake this system is built from. Rikka's Settings and Packages apps and system
+updates edit the modules in `rikka.configuration.modules` and rebuild this flake as
+root. Set to `null` to turn off these features.
 
 - **Type:** null or absolute path
 - **Default:** `"/etc/nixos"`
@@ -65,9 +64,9 @@ edit the modules in `rikka.configuration.modules` and rebuild this flake as root
 
 ## `rikka.configuration.modules`
 
-The directory inside the flake holding the modules Rikka writes, which this
-configuration imports. Running
-`nix flake init -t github:project-rikka/rikka#modules` inside it creates them.
+The directory in the flake for the modules Rikka writes. Your configuration must import
+it. To create the modules, run `nix flake init -t github:project-rikka/rikka#modules`
+in the directory.
 
 - **Type:** null or absolute path
 - **Default:** `"<flake>/rikka"`, or `null` when `rikka.configuration.flake` is

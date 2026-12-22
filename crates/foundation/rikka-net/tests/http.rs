@@ -190,3 +190,60 @@ async fn bounded_read_rejects_oversized_body() {
         assert_eq!(&read[..], b"0123456789");
     }
 }
+
+#[tokio::test]
+async fn whole_reads_refuse_an_endless_body() {
+    const PAST_THE_LIMIT: usize = (64 << 20) + 1;
+    let url = spawn(|_| {
+        let mut answer = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        answer.resize(answer.len() + PAST_THE_LIMIT, b' ');
+        Some(answer)
+    })
+    .await;
+    let client = Client::new();
+
+    assert!(matches!(
+        client.get_bytes(&url).await,
+        Err(Error::TooLarge { .. })
+    ));
+    assert!(matches!(
+        client.get_json::<Greeting>(&url).await,
+        Err(Error::TooLarge { .. })
+    ));
+}
+
+#[tokio::test]
+async fn errors_and_debug_output_keep_secrets_out() {
+    let url = spawn(|_| Some(response(404, &[], b""))).await;
+    let request = Client::new()
+        .get(format!("{url}/file?signature=hidden"))
+        .header("cookie", "session=hidden")
+        .header("authorization", "hidden");
+    let shown = format!("{request:?}").replace("signature=hidden", "");
+    assert!(!shown.contains("hidden"), "{shown}");
+
+    let error = request
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("HTTP 404 Not Found from {url}/file")
+    );
+
+    let unreachable = Client::builder()
+        .retry(RetryPolicy::never())
+        .build()
+        .unwrap()
+        .get("http://127.0.0.1:1/?token=hidden")
+        .send()
+        .await
+        .unwrap_err();
+    assert!(
+        !format!("{unreachable:?}").contains("hidden"),
+        "{unreachable:?}"
+    );
+}

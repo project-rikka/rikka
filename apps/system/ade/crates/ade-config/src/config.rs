@@ -8,6 +8,9 @@ const PROJECTS: &str = "projects";
 const FOLDED: &str = "folded";
 const PINNED: &str = "pinned";
 const LAST: &str = "last";
+const TRUSTED: &str = "trusted";
+
+const WORKTREES: &str = ".rikka/worktrees";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pin {
@@ -21,6 +24,7 @@ pub struct Config {
     projects: Vec<PathBuf>,
     folded: Vec<PathBuf>,
     pinned: Vec<Pin>,
+    trusted: Vec<PathBuf>,
     last: Option<PathBuf>,
 }
 
@@ -40,6 +44,7 @@ impl Config {
         Config {
             projects: paths(PROJECTS),
             folded: paths(FOLDED),
+            trusted: paths(TRUSTED),
             pinned: read_setting(settings.as_ref(), PINNED),
             last: (!last.is_empty()).then(|| PathBuf::from(last)),
             settings,
@@ -57,7 +62,7 @@ impl Config {
             )
             .key(
                 Key::list(FOLDED, [])
-                    .summary("Projects whose threads are folded away in the sidebar")
+                    .summary("Projects collapsed in the sidebar")
                     .role(Role::State),
             )
             .key(
@@ -66,8 +71,13 @@ impl Config {
                     .role(Role::State),
             )
             .key(
+                Key::list(TRUSTED, [])
+                    .summary("Folders trusted to run their own programs and instructions")
+                    .role(Role::State),
+            )
+            .key(
                 Key::string(LAST, "")
-                    .summary("The project shown when ADE last opened a window")
+                    .summary("Project shown when ADE last opened a window")
                     .role(Role::State),
             )
     }
@@ -102,6 +112,7 @@ impl Config {
             store_paths(self.settings.as_mut(), PROJECTS, &self.projects);
         }
         self.set_folded(project, false);
+        self.distrust(project);
         let pins = self.pinned.len();
         self.pinned.retain(|pin| pin.project != project);
         if self.pinned.len() != pins {
@@ -110,6 +121,46 @@ impl Config {
         if self.last.as_deref() == Some(project) {
             self.last = None;
             write_setting(self.settings.as_mut(), LAST, &String::new());
+        }
+    }
+
+    /// Whether the person trusts `project`, either itself or as a worktree ADE made for a
+    /// trusted project.
+    #[must_use]
+    pub fn is_trusted(&self, project: &Path) -> bool {
+        let Ok(project) = project.canonicalize() else {
+            return false;
+        };
+        self.trusted.iter().any(|trusted| {
+            project == *trusted
+                || project
+                    .strip_prefix(trusted.join(WORKTREES))
+                    .is_ok_and(|inside| inside.components().next().is_some())
+        })
+    }
+
+    pub fn trust(&mut self, project: &Path) {
+        if self.is_trusted(project) {
+            return;
+        }
+        match project.canonicalize() {
+            Ok(project) => {
+                self.trusted.push(project);
+                store_paths(self.settings.as_mut(), TRUSTED, &self.trusted);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "failed to trust {}", project.display());
+            }
+        }
+    }
+
+    fn distrust(&mut self, project: &Path) {
+        let canonical = project.canonicalize().ok();
+        let before = self.trusted.len();
+        self.trusted
+            .retain(|trusted| trusted != project && Some(trusted) != canonical.as_ref());
+        if self.trusted.len() != before {
+            store_paths(self.settings.as_mut(), TRUSTED, &self.trusted);
         }
     }
 

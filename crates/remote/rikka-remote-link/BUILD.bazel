@@ -22,7 +22,13 @@ rikka_library(
         "@crates//:socket2",
         "@crates//:thiserror",
         "@crates//:tracing",
-    ],
+    ] + select({
+        "@platforms//os:linux": [
+            "@crates//:libc",
+            "@crates//:tokio",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 rikka_test(
@@ -31,6 +37,7 @@ rikka_test(
         ":rikka-remote-link",
         "//crates/media/rikka-rate-control",
         "//crates/remote/rikka-remote-wire",
+        "@crates//:quinn",
         "@crates//:tempfile",
         "@crates//:tokio",
     ],

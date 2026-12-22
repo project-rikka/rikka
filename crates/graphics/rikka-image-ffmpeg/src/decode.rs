@@ -33,7 +33,7 @@ fn whole(format: Format, decoding: Decoding, data: &[u8], limits: &Limits) -> Re
     limits.admit(header.width, header.height, header.layout)?;
     let mut decoder = Decoder::open(format, decoding, &[], (header.width, header.height))?;
     let frame = decoder
-        .next(&mut std::iter::once((0, data)))?
+        .next(&mut std::iter::once(Ok((0, data))))?
         .ok_or_else(|| Error::Decoding {
             format,
             message: "no picture".to_owned(),

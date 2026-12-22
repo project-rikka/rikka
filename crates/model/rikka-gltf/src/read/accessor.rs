@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use rikka_model_core::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 
 use crate::document::{
@@ -5,7 +7,11 @@ use crate::document::{
 };
 use crate::read::buffers::Buffers;
 use rikka_model_core::ImportCtx;
+use rikka_model_core::Limit;
 use rikka_model_core::{Error, Result};
+
+const VALUE_BYTES: u64 = 4;
+const DECODED_PER_STORED: u64 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Component {
@@ -189,6 +195,8 @@ impl<'a> Source<'a> {
 pub(crate) struct Accessors<'a> {
     document: &'a Document,
     buffers: &'a Buffers<'a>,
+    decoded: AtomicU64,
+    allowed: u64,
 }
 
 impl<'a> Accessors<'a> {
@@ -203,7 +211,13 @@ impl<'a> Accessors<'a> {
                 ctx.charge((values as u64).saturating_mul(4))?;
             }
         }
-        Ok(Self { document, buffers })
+        let allowed = ctx.options().limits.allowed(Limit::TotalBytes);
+        Ok(Self {
+            document,
+            buffers,
+            decoded: AtomicU64::new(0),
+            allowed: allowed.saturating_mul(DECODED_PER_STORED),
+        })
     }
 
     pub(crate) fn count(&self, index: Index) -> Result<usize> {
@@ -221,7 +235,7 @@ impl<'a> Accessors<'a> {
             Some(view) => Some(self.source(accessor, view, index)?),
             None => None,
         };
-        let mut values = vec![0.0; length(accessor, index)?];
+        let mut values = vec![0.0; self.admitted(accessor, index)?];
         if let Some(source) = source {
             source.floats(&mut values);
         }
@@ -236,11 +250,19 @@ impl<'a> Accessors<'a> {
             Some(view) => Some(self.source(accessor, view, index)?),
             None => None,
         };
-        let mut values = vec![0; length(accessor, index)?];
+        let mut values = vec![0; self.admitted(accessor, index)?];
         if let Some(source) = source {
             source.integers(&mut values);
         }
         self.replace_sparse(accessor, index, &mut values, Source::integers)?;
+        Ok(values)
+    }
+
+    fn admitted(&self, accessor: &Accessor, index: Index) -> Result<usize> {
+        let values = length(accessor, index)?;
+        let bytes = (values as u64).saturating_mul(VALUE_BYTES);
+        let decoded = self.decoded.fetch_add(bytes, Ordering::Relaxed);
+        Limit::TotalBytes.check(decoded.saturating_add(bytes), self.allowed)?;
         Ok(values)
     }
 

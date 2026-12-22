@@ -1,11 +1,11 @@
 ---
 title: Conflicting services
-description: Services and settings that do not work alongside Rikka, and what to do about them.
+description: Services and settings that conflict with Rikka.
 ---
 
 ## PulseAudio
 
-Rikka uses PipeWire, and NixOS refuses to build with both. Remove:
+Rikka uses PipeWire, which conflicts with PulseAudio in NixOS. Remove this line:
 
 ```nix del={1}
 services.pulseaudio.enable = true;
@@ -13,11 +13,11 @@ services.pulseaudio.enable = true;
 
 ## TLP and auto-cpufreq
 
-Rikka enables `power-profiles-daemon` only when neither is active. While either
-runs, Rikka's power profile controls stay unavailable.
+Rikka enables `power-profiles-daemon` only when neither service is enabled. If either
+is running, power profiles are not available in Rikka.
 
 ## Another display manager with automatic login
 
-`rikka.autologin.user` starts Rikka in place of a display manager, so NixOS aborts
-the build when another one is enabled too. Use one or the other. See
+`rikka.autologin.user` starts Rikka without a display manager, so the build fails if a
+display manager is also enabled. Use only one of them. See
 [step 4 of the installation](/installation/existing-nixos/#4-enable-rikka-and-choose-how-it-starts).

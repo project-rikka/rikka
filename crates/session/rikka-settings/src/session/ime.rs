@@ -39,15 +39,15 @@ pub fn default_sources() -> Vec<Value> {
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("What the keyboard types, and what composes on top of it")
+        .summary("Keyboard layouts and input methods")
         .key(
             Key::list(SOURCES, default_sources())
-                .summary("The keyboard layouts the seat types in, and their input methods"),
+                .summary("Keyboard layouts and their input methods"),
         )
-        .key(Key::string(MODEL, MODEL_DEFAULT).summary("The keyboard's xkb model"))
+        .key(Key::string(MODEL, MODEL_DEFAULT).summary("XKB keyboard model"))
         .key(
             Key::string(OPTIONS, UNSET)
-                .summary("Comma-separated xkb options, such as `caps:escape`"),
+                .summary("Comma-separated XKB options, such as `caps:escape`"),
         )
         .key(
             Key::bool(

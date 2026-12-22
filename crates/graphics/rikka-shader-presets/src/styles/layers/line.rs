@@ -11,7 +11,7 @@ pub(super) const LAYERS: &[Layer] = &[Layer {
 }];
 
 const OUTLINE: &[Control] = &[
-    Control::color("color", "Colour", [0.04, 0.035, 0.05]).primary(),
+    Control::color("color", "Color", [0.04, 0.035, 0.05]).primary(),
     Control::number("thickness", "Thickness (mm)", 1.5)
         .soft(0.0, 8.0)
         .primary(),

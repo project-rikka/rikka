@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use rikka_renderer::Scene;
 use rikka_terminal::{Config, Font, Options, Report, Session, screen};
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_types::{CursorShape, Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
 use rikka_ui::{Event, Job, JobResult, Rendering, State, Styled, TypedUi, Work};
 
 const VIEW: Size = Size::new(640.0, 400.0);
@@ -88,6 +88,13 @@ impl Running {
 
     pub(crate) fn hover(&mut self, at: Point) {
         self.ui.handle_event(Event::PointerMoved(at));
+    }
+
+    pub(crate) fn offers_link(&mut self, at: Point) -> bool {
+        self.chord(Key::ControlLeft, Modifiers::CONTROL);
+        self.hover(at);
+        self.settle();
+        self.ui.cursor() == CursorShape::Pointer
     }
 
     pub(crate) fn click(&mut self, at: Point, modifiers: Modifiers) {

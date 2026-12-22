@@ -1,8 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rikka_format::{numbered_names, safe_file_name};
 use rikka_proton_api::offload;
-use rikka_proton_names::numbered_name;
 use tokio::fs::{File, OpenOptions};
 use tokio::io::AsyncWriteExt as _;
 
@@ -10,7 +10,6 @@ const PARTIAL_PREFIX: &str = ".rikka-drive-";
 const PARTIAL_SUFFIX: &str = ".part";
 const PARTIAL_TOKEN_LEN: usize = 8;
 const FALLBACK_NAME: &str = "file";
-const MAX_NAME_NUMBER: u32 = 10_000;
 
 pub(crate) struct PartialFile {
     file: File,
@@ -45,7 +44,8 @@ impl PartialFile {
         self.file.flush().await?;
         self.file.sync_all().await?;
 
-        let (from, folder, name) = (self.path.clone(), self.folder.clone(), local_name(name));
+        let name = safe_file_name(name).unwrap_or_else(|| FALLBACK_NAME.to_owned());
+        let (from, folder) = (self.path.clone(), self.folder.clone());
         let placed = offload(move || move_to_free_name(&from, &folder, &name)).await?;
         self.placed = true;
         Ok(placed)
@@ -60,18 +60,8 @@ impl Drop for PartialFile {
     }
 }
 
-fn local_name(name: &str) -> String {
-    Path::new(name)
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| FALLBACK_NAME.to_owned())
-}
-
 fn move_to_free_name(from: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
-    let numbered_names = (1..MAX_NAME_NUMBER).map(|number| numbered_name(name, number));
-
-    for candidate in std::iter::once(name.to_owned()).chain(numbered_names) {
+    for candidate in numbered_names(name) {
         let target = folder.join(candidate);
         match rikka_fs::rename_new(from, &target) {
             Ok(()) => return Ok(target),
