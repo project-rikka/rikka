@@ -5,6 +5,7 @@ rikka_binary(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//apps/system/browser/crates/browser-engine-settings",
+        "//apps/system/browser/crates/browser-filters",
         "//apps/system/browser/crates/browser-model",
         "//apps/system/browser/crates/browser-pages",
         "//apps/system/browser/crates/browser-preferences",

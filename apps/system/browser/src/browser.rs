@@ -101,6 +101,7 @@ impl Browser {
         self.services
             .page_services
             .attach_runtime(profile, &runtime);
+        self.hand_over_filters(profile, &runtime);
         Ok(runtime)
     }
 

@@ -244,6 +244,7 @@ impl Shell {
         self.changed();
         self.start_autosave();
         self.watch_memory();
+        self.watch_filters();
         self.attend_default_browser();
     }
 

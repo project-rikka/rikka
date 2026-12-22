@@ -29,9 +29,11 @@ impl Choice for ColorScheme {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EngineSettings {
+    pub block_ads: bool,
+    pub unblocked_sites: Vec<String>,
     pub cookies: CookiePolicy,
     pub dns_over_https: DnsOverHttps,
     pub proxy: Proxy,
@@ -59,13 +61,35 @@ impl Default for Spellcheck {
     }
 }
 
+impl Default for EngineSettings {
+    fn default() -> EngineSettings {
+        EngineSettings {
+            block_ads: true,
+            unblocked_sites: Vec::new(),
+            cookies: CookiePolicy::default(),
+            dns_over_https: DnsOverHttps::default(),
+            proxy: Proxy::default(),
+            page_languages: Vec::new(),
+            autoplay: Autoplay::default(),
+            color_scheme: ColorScheme::default(),
+            spellcheck: Spellcheck::default(),
+            user_style: String::new(),
+            blocked_permissions: Vec::new(),
+        }
+    }
+}
+
 impl EngineSettings {
+    #[must_use]
+    pub fn languages(&self, interface: &str) -> Vec<String> {
+        match self.page_languages.is_empty() {
+            true => vec![interface.to_owned()],
+            false => self.page_languages.clone(),
+        }
+    }
+
     pub fn preferences(&self, interface: &str, system_dark: bool) -> Preferences {
-        let interface = [interface.to_owned()];
-        let languages = match self.page_languages.is_empty() {
-            true => &interface[..],
-            false => &self.page_languages,
-        };
+        let languages = &self.languages(interface);
         let dictionaries = match self.spellcheck.dictionaries.is_empty() {
             true => languages,
             false => &self.spellcheck.dictionaries,

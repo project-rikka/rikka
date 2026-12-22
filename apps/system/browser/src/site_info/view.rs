@@ -98,6 +98,7 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
         text(host).label().semibold().no_wrap();
         connection(&security, shell.overlays.site.certificate_open());
         capture_row(tab, capture).map(|row| motion::unfold("capture", row));
+        blocking_row(shell, tab, &url).map(|row| motion::unfold("blocking", row));
         permissions(shell, tab);
         data_row(shell, tab, clearing);
         ((zoom - 1.0).abs() > 0.001).then(|| motion::unfold("zoom", zoom_row(zoom)));
@@ -245,6 +246,44 @@ fn capture_row(tab: TabId, capture: Capture) -> Option<Element> {
                         view.stop_capture();
                     }
                 });
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width()
+        .any(),
+    )
+}
+
+fn blocking_row(shell: &Shell, tab: TabId, url: &str) -> Option<Element> {
+    let site = browser_pages::registrable_site(url)?;
+    let (key, blocked) = {
+        let model = shell.model();
+        let tab_entry = model.tab(tab)?;
+        (tab_entry.profile, *tab_entry.meta.blocked)
+    };
+    let settings = shell.browser().engine_settings(key);
+    if !settings.block_ads {
+        return None;
+    }
+    let blocks = !settings.unblocked_sites.contains(&site);
+    let summary = match blocks {
+        true => tr!("browser.site.blocked", count = i64::from(blocked)),
+        false => tr!("browser.site.unblocked"),
+    };
+    Some(
+        row! {
+            column! {
+                text(tr!("browser.protection.blocking"));
+                motion::roll(
+                    summary.as_str().to_owned(),
+                    text(summary).caption().muted(),
+                );
+            }
+            .gap(Space::HAIR)
+            .grow(1.0)
+            .min_width(0.0);
+            switch(blocks)
+                .on_toggle(move |shell: &mut Shell, on: bool| shell.block_on_site(tab, on));
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)

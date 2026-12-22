@@ -7,6 +7,8 @@ use serde_json::json;
 #[test]
 fn stored_document_keeps_its_names() {
     let document = json!({
+        "block_ads": false,
+        "unblocked_sites": ["example.com"],
         "cookies": "reject-all",
         "dns_over_https": {"preferred": "https://dns.quad9.net/dns-query"},
         "proxy": {"manual": {
@@ -23,6 +25,8 @@ fn stored_document_keeps_its_names() {
         "blocked_permissions": ["location", "notifications"]
     });
     let expected = EngineSettings {
+        block_ads: false,
+        unblocked_sites: vec!["example.com".into()],
         cookies: CookiePolicy::RejectAll,
         dns_over_https: DnsOverHttps::Preferred("https://dns.quad9.net/dns-query".into()),
         proxy: Proxy::Manual(ManualProxy {

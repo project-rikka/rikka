@@ -22,6 +22,8 @@ pub enum Error {
     Write(io::Error),
     #[error("{0} is not an absolute path")]
     RelativePath(PathBuf),
+    #[error("failed to share data with the engine: {0}")]
+    Memory(io::Error),
     #[error("time precedes the Unix epoch")]
     BeforeEpoch,
 }

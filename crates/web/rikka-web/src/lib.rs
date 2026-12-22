@@ -1,3 +1,4 @@
+mod blocking;
 mod cdp;
 mod display;
 mod downloads;
@@ -13,6 +14,7 @@ mod storage;
 mod surface;
 mod threads;
 
+pub use blocking::{Blocking, FilterList};
 pub use downloads::{Download, DownloadCommand, DownloadState};
 pub use error::{Error, Result};
 pub use extensions::{Extension, ExtensionAction, ExtensionCommand};

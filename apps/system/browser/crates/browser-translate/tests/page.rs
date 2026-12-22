@@ -239,11 +239,9 @@ async fn serve(mut events: impl Stream<Item = Event> + Unpin, host: Rc<RefCell<H
     while let Some(event) = events.next().await {
         match event {
             Event::PageStarted(_) => host.borrow_mut().pending.clear(),
+            Event::PageStopped { success: false } => panic!("the page did not load"),
             Event::Changed | Event::PageStopped { .. } => host.borrow().navigated.notify_waiters(),
             Event::Closed(reason) => panic!("session closed: {reason:?}"),
-            Event::LoadError(failure) => {
-                panic!("{:?} did not load: {:?}", failure.uri, failure.error)
-            }
             Event::ScriptMessage(message) if message.name == HANDLER => {
                 host.borrow_mut().receive(message)
             }

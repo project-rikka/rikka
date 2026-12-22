@@ -98,4 +98,4 @@ See the [installation guide](https://docs.rikka.sh/).
 
 ## License
 
-[GPL-3.0](LICENSE). The Gecko sources in [`engine/gecko`](engine/gecko) are MPL-2.0.
+[GPL-3.0](LICENSE). The Chromium engine comes from [rikka-chromium](https://github.com/project-rikka/rikka-chromium) under the BSD-3-Clause license.

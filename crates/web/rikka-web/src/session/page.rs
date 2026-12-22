@@ -19,6 +19,7 @@ pub struct PageState {
     pub muted: bool,
     pub playback: Playback,
     pub capture: Capture,
+    pub blocked: u32,
     pub security: Arc<Security>,
     pub history: Arc<[HistoryEntry]>,
     pub history_index: Option<usize>,
@@ -42,6 +43,7 @@ impl Default for PageState {
             muted: false,
             playback: Playback::None,
             capture: Capture::default(),
+            blocked: 0,
             security: Arc::default(),
             history: Arc::default(),
             history_index: None,
@@ -123,6 +125,7 @@ impl PageState {
             .collect();
         self.audible = state.audible;
         self.muted = state.muted;
+        self.blocked = state.blocked;
         self.capture = Capture {
             camera: state.captures_camera,
             microphone: state.captures_microphone,

@@ -14,7 +14,6 @@ mod environment;
 mod ffmpeg_layout;
 mod host;
 mod ltc;
-mod mirror;
 mod nix;
 mod public_suffix;
 mod release;

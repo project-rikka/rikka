@@ -484,6 +484,8 @@ stop-capture = "Stop"
 no-data = "No data stored"
 data-amount = "{cookies, plural, one {# cookie} other {# cookies}} · {size}"
 clipboard = "Clipboard"
+blocked = "{count, plural, one {# request blocked} other {# requests blocked}}"
+unblocked = "Off on this site"
 
 [browser.sites]
 title = "Site Settings"
@@ -528,6 +530,7 @@ permissions = "Permissions"
 ask = "Ask"
 block = "Block"
 https = "Always use HTTPS"
+blocking = "Block ads and trackers"
 
 [browser.content]
 title = "Content"

@@ -1,3 +1,4 @@
+use crate::blocking::Filters;
 use crate::default_browser::DefaultBrowser;
 use crate::engine_settings::EngineBook;
 use crate::extensions::Extensions;
@@ -13,4 +14,5 @@ pub(crate) struct Services {
     pub(crate) default_browser: DefaultBrowser,
     pub(crate) extensions: Extensions,
     pub(crate) engine_settings: EngineBook,
+    pub(crate) filters: Filters,
 }

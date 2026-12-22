@@ -75,9 +75,7 @@ impl Browser {
     }
 
     pub(crate) fn engine_settings(&self, key: ProfileKey) -> EngineSettings {
-        self.services()
-            .engine_settings
-            .get(self.settings_profile(key))
+        self.profile_settings(self.settings_profile(key))
     }
 
     pub(crate) fn prepare_engine(
@@ -90,11 +88,18 @@ impl Browser {
             .preferences(self.web_preferences(profile))
     }
 
+    pub(crate) fn profile_settings(&self, profile: ProfileId) -> EngineSettings {
+        self.services().engine_settings.get(profile)
+    }
+
+    pub(crate) fn languages(&self, profile: ProfileId) -> Vec<String> {
+        self.profile_settings(profile)
+            .languages(&interface_locale())
+    }
+
     fn web_preferences(&self, profile: ProfileId) -> Preferences {
         let preferences = self.preferences();
-        self.services()
-            .engine_settings
-            .get(profile)
+        self.profile_settings(profile)
             .preferences(&interface_locale(), self.pages_dark())
             .https_only(preferences.https_only())
             .download_folder(&preferences.download_folder())
@@ -137,6 +142,10 @@ impl Browser {
         book.set(profile, after.clone());
         if let Some(runtime) = self.running_engine(ProfileKey::Persistent(profile)) {
             runtime.set_preferences(&self.web_preferences(profile));
+            match after.page_languages == before.page_languages {
+                true => runtime.configure_blocking(&self.blocking(profile)),
+                false => self.hand_over_filters(profile, &runtime),
+            }
         }
         if after.user_style == before.user_style {
             return;

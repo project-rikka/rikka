@@ -66,6 +66,7 @@ pub struct Meta {
     pub progress: Tracked<f32>,
     pub sound: Tracked<Sound>,
     pub capture: Tracked<Capture>,
+    pub blocked: Tracked<u32>,
     pub security: Tracked<Security>,
     pub zoom: Tracked<f64>,
     pub back: Tracked<bool>,
@@ -84,6 +85,7 @@ impl Meta {
             progress: Tracked::new(0.0),
             sound: Tracked::new(Sound::Silent),
             capture: Tracked::new(Capture::default()),
+            blocked: Tracked::new(0),
             security: Tracked::new(Security::Unknown),
             zoom: Tracked::new(1.0),
             back: Tracked::new(false),
@@ -106,6 +108,7 @@ impl Meta {
             (false, false) => Sound::Silent,
         });
         self.capture.set(page.capture);
+        self.blocked.set(page.blocked);
         let seen = (page.uri.clone(), page.security.clone());
         if self.seen_security.as_ref() != Some(&seen) {
             self.security.set(Security::new(&seen.0, &seen.1));

@@ -1,5 +1,6 @@
 mod address;
 mod alerts;
+mod blocking;
 mod boot;
 mod browser;
 mod command;
