@@ -5,13 +5,14 @@ use crate::turn::{TurnText, asked_amid};
 
 const BETWEEN: &str = "\n\n";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
     text: String,
     expanded: Option<String>,
     context: Vec<String>,
     connected: Vec<String>,
     attachments: Vec<Attachment>,
+    sent_at: u64,
 }
 
 impl Ask {
@@ -19,7 +20,11 @@ impl Ask {
     pub fn new(text: impl Into<String>) -> Ask {
         Ask {
             text: text.into(),
-            ..Ask::default()
+            expanded: None,
+            context: Vec::new(),
+            connected: Vec::new(),
+            attachments: Vec::new(),
+            sent_at: rikka_types::unix_millis(),
         }
     }
 
@@ -29,7 +34,10 @@ impl Ask {
         if asks.len() <= 1 {
             return asks.pop();
         }
-        let mut joined = Ask::new(joined(asks.iter().map(Ask::sent_text)));
+        let mut joined = Ask {
+            sent_at: asks.iter().map(Ask::sent_at).max()?,
+            ..Ask::new(joined(asks.iter().map(Ask::sent_text)))
+        };
         for ask in asks {
             joined.context.extend(ask.context);
             joined.connected.extend(ask.connected);
@@ -78,6 +86,11 @@ impl Ask {
     }
 
     #[must_use]
+    pub fn sent_at(&self) -> u64 {
+        self.sent_at
+    }
+
+    #[must_use]
     pub fn attachments(&self) -> &[Attachment] {
         &self.attachments
     }
@@ -117,6 +130,7 @@ impl Ask {
         self.sent_text().trim().is_empty() && self.context.is_empty() && self.attachments.is_empty()
     }
 }
+
 impl<T: Into<String>> From<T> for Ask {
     fn from(text: T) -> Ask {
         Ask::new(text)

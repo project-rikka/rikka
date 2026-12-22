@@ -680,7 +680,7 @@ impl Project {
         }
     }
 
-    fn list(&mut self, id: &str) {
+    pub(super) fn list(&mut self, id: &str) {
         if let Some(runner) = self.runners.get(id) {
             let summary = runner.thread().summary();
             self.threads.list(summary);
