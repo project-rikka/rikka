@@ -31,7 +31,7 @@ use reorder::{LiftFn, Reordering};
 use ride::{DriftState, Ride, Riders};
 use rider::Rider;
 use rikka_ui::scroll::{Following, Place, ScrollPosition, Viewing, bar};
-use shuffle::{Shuffle, Stage};
+use shuffle::{Change, Shuffle, Stage};
 use std::sync::atomic::{AtomicU64, Ordering};
 use sweep::Sweeping;
 
@@ -386,13 +386,14 @@ impl Collection {
                 position,
                 modifiers,
             } => {
-                state.lifting = self
-                    .surface(state, body)
+                let surface = self.surface(state, body);
+                state.lifting = surface
                     .at(position)
                     .filter(|index| self.reaches(*index))
                     .map(|index| Lifting {
                         index,
                         from: position,
+                        rect: surface.drawn_cell(index),
                         modifiers,
                         deferred: self.lift_at(index).is_some(),
                     });
@@ -406,7 +407,7 @@ impl Collection {
                     return false;
                 }
                 state.lifting = None;
-                if self.lift_from(state, lifting.index, lifting.from, body, ctx) {
+                if self.lift_from(state, lifting, ctx) {
                     return true;
                 }
                 let Some(drag) = self
@@ -436,9 +437,19 @@ impl Collection {
         }
     }
 
+    fn hovered_at(&self, state: &CollectionState, body: Rect, at: Point) -> Option<Hovered> {
+        self.surface(state, body)
+            .at(at)
+            .filter(|index| self.reaches(*index))
+            .map(|index| Hovered { index, at })
+    }
+
     fn surface<'a>(&self, state: &'a CollectionState, body: Rect) -> Surface<'a> {
         let across = self.across(state).max(1);
-        self.surface_at(&state.spans, across, body, state.viewing.scroll.rendered())
+        Surface {
+            ride: state.ride.as_ref(),
+            ..self.surface_at(&state.spans, across, body, state.viewing.scroll.rendered())
+        }
     }
 
     fn surface_at<'a>(
@@ -453,10 +464,13 @@ impl Collection {
             lines: self.lines,
             offset,
             across,
-            breadth: self.lines.breadth(body.width(), across, self.props.gap),
+            breadth: self
+                .lines
+                .breadth(self.along().across().room(body), across, self.props.gap),
             gap: self.props.gap,
             count: self.count,
             spans,
+            ride: None,
         }
     }
 
@@ -665,9 +679,16 @@ impl Collection {
 }
 
 #[derive(Clone, Copy, Debug)]
+struct Hovered {
+    index: usize,
+    at: Point,
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Lifting {
     index: usize,
     from: Point,
+    rect: Rect,
     modifiers: Modifiers,
     deferred: bool,
 }
@@ -734,7 +755,7 @@ pub struct CollectionState {
     revealed: Option<Seat>,
     reported: Option<(u64, Range<usize>)>,
     approached: Approaches,
-    hovered: Option<usize>,
+    hovered: Option<Hovered>,
     fills: Highlights,
     reported_content: f32,
     laid: Option<u64>,
@@ -742,6 +763,7 @@ pub struct CollectionState {
     standing: FxHashSet<u64>,
     arrivals: FxHashSet<u64>,
     names: Vec<u64>,
+    edges: Option<(u64, u64)>,
     previous: Option<Cells>,
     pending: Option<Shuffle>,
     ride: Option<Ride>,
@@ -798,10 +820,25 @@ impl CollectionState {
         self.viewing.scroll.publish(place, stand);
     }
 
+    fn is_riding(&self) -> bool {
+        self.pending.is_none() && self.ride.is_some()
+    }
+
+    fn is_pressed_in_flight(&self, seat: Seat) -> bool {
+        seat.name.is_some_and(|name| {
+            self.riders.is_pressed(name)
+                && self
+                    .riders
+                    .shown(name)
+                    .is_some_and(|shown| !shown.is_at_rest())
+        })
+    }
+
     fn settle(&mut self) {
         self.pending = None;
         self.ride = None;
         self.riders.clear();
+        self.riders.forget_press();
     }
 
     fn hold(&mut self, point: AnchorPoint) {
@@ -953,6 +990,10 @@ impl Collection {
             &built,
             rikka_ui::prefetch_deadline().is_some(),
         );
+        let window = match state.is_riding() {
+            true => reached(state.window.clone(), window),
+            false => window,
+        };
         let known = std::mem::replace(&mut state.window, window.clone());
         let known = match state.built.replace(self.props.subject) == Some(self.props.subject) {
             true => known,
@@ -960,6 +1001,11 @@ impl Collection {
         };
         self.choreograph(state);
         self.remember_names(state, across);
+        if state.is_riding()
+            && let Some(ride) = &mut state.ride
+        {
+            ride.admit(state.window.clone(), &state.names, &state.spans);
+        }
         let built = self.cells();
         let cells = (window.start * across)..(window.end * across).min(self.count);
         state.keys.adopt(self.made, cells.clone());
@@ -1032,15 +1078,6 @@ impl Collection {
         state.adopt(self.props.place.as_ref(), self.props.subject);
         state.pending = None;
         state.arrivals.clear();
-        if let Some(ride) = state.ride.as_mut() {
-            match state.riders.ride(ride, ctx.now(), &state.spans) {
-                true => ctx.request_frame(),
-                false => {
-                    state.ride = None;
-                    ctx.request_build();
-                }
-            }
-        }
         state
             .viewing
             .swallows_next_reveal(std::mem::take(&mut state.placing));
@@ -1057,7 +1094,9 @@ impl Collection {
             (None, _) => false,
         };
         state.revealed = revealing;
-        if reveal_pending && let Some(seat) = revealing {
+        if reveal_pending
+            && let Some(seat) = revealing.filter(|seat| !state.is_pressed_in_flight(*seat))
+        {
             match state.furthest(state.room) > 0.0 {
                 true => self.aim_at_band(state, seat.index / state.across.max(1), state.room),
                 false if arriving => {}
@@ -1090,6 +1129,18 @@ impl Collection {
         }
         state.shift = ctx.snap(state.spans.top(state.window.start) - offset);
         state.anchor_at(offset);
+        if let Some(ride) = state.ride.as_mut() {
+            match state.riders.ride(ride, ctx.now(), &state.spans, offset) {
+                true => ctx.request_frame(),
+                false => {
+                    state.ride = None;
+                    state.hovered = state
+                        .hovered
+                        .and_then(|hovered| self.hovered_at(state, body, hovered.at));
+                    ctx.request_build();
+                }
+            }
+        }
 
         if self.props.lit {
             self.light(state, ctx, body, offset);
@@ -1131,6 +1182,9 @@ impl Collection {
         if *event == Event::Settled {
             return;
         }
+        if let Event::KeyPressed { .. } = event {
+            state.riders.forget_press();
+        }
         let halted = state.viewing.halts_on(event);
         if halted {
             ctx.request_paint();
@@ -1168,12 +1222,9 @@ impl Collection {
             Event::PointerPressed { .. } => self.pressed(state, event, ctx),
             Event::KeyPressed { .. } => self.keyed(state, event, ctx),
             Event::PointerMoved(position) if self.props.lit => {
-                let under = self
-                    .surface(state, body)
-                    .at(*position)
-                    .filter(|index| self.reaches(*index));
-                if state.hovered != under {
-                    state.hovered = under;
+                let under = self.hovered_at(state, body, *position);
+                let was = std::mem::replace(&mut state.hovered, under);
+                if was.map(|was| was.index) != under.map(|under| under.index) {
                     ctx.request_paint();
                 }
             }
@@ -1201,6 +1252,7 @@ impl Collection {
 struct Sight {
     visible: Range<usize>,
     ahead: Ahead,
+    riding: bool,
 }
 
 impl Sight {
@@ -1208,7 +1260,7 @@ impl Sight {
         let allowed = self.ahead.around(&self.visible);
         window.start <= self.visible.start
             && window.end >= self.visible.end
-            && window.len() <= allowed.len().saturating_mul(SPARE)
+            && (self.riding || window.len() <= allowed.len().saturating_mul(SPARE))
     }
 
     fn lacks_ahead(&self, window: &Range<usize>) -> bool {
@@ -1222,7 +1274,11 @@ impl Collection {
         let aimed = state.viewing.scroll.ready_for().clamp(0.0, furthest);
         let visible = state.spans.visible_range(aimed, state.room);
         let ahead = self.ahead(state, &visible, state.room);
-        Sight { visible, ahead }
+        Sight {
+            visible,
+            ahead,
+            riding: state.is_riding(),
+        }
     }
 
     fn ahead(&self, state: &CollectionState, visible_range: &Range<usize>, room: f32) -> Ahead {
@@ -1256,7 +1312,14 @@ impl Collection {
         if !changed {
             return false;
         }
-        match state.reshuffle(bands, &name, self.props.follow, self.props.gravity) {
+        let change = Change {
+            bands,
+            name: &name,
+            focused: self.selected_index().map(|index| index / across),
+            follow: self.props.follow,
+            gravity: self.props.gravity,
+        };
+        match state.reshuffle(&change) {
             Some(shuffle)
                 if self.rides(state)
                     && self.rearrangement(state) == Rearrange::Ride
@@ -1448,12 +1511,22 @@ impl Collection {
             ..
         } = state;
         let surface = self.surface_at(spans, across, body, offset);
+        let hovered = hovered
+            .map(|hovered| hovered.index)
+            .filter(|index| *index < self.count);
         let (Some(ride), Some(named)) = (ride.as_ref(), &self.props.named) else {
-            let hovered = hovered.filter(|index| *index < self.count);
             fills.paint(ctx, along, |cell| surface.cell(cell), chosen, hovered);
             return;
         };
-        fills.clear(ctx);
+        let resting = hovered
+            .filter(|index| chosen != Some(*index))
+            .map(|index| (index, surface.cell(index)))
+            .filter(|(index, cell)| {
+                riders
+                    .shown(named(*index))
+                    .is_none_or(|shown| shown.is_whole_at_rest(along.room(*cell)))
+            });
+        fills.paint_riding(ctx, along, resting);
         let mut pills: Vec<(Rect, DriftState)> = Vec::new();
         if let Some(index) = chosen.filter(|index| window.contains(index))
             && let Some(shown) = riders.shown(named(index))
@@ -1482,11 +1555,11 @@ impl Collection {
             along.coord(bounds.origin) + along.room(bounds),
         );
         for (rect, shown) in pills {
-            let from = (along.coord(rect.origin) + shown.from).max(near);
+            let until = (along.coord(rect.origin) + shown.until).min(far);
             let clip = along.rect(
                 bounds.origin,
-                from - near,
-                (far - from).max(0.0),
+                0.0,
+                (until - near).max(0.0),
                 0.0,
                 along.across().room(bounds),
             );
@@ -1500,6 +1573,12 @@ impl Collection {
             let window = state.window.clone();
             state.names.extend(window.map(|band| named(band * across)));
         }
+        state.edges = self
+            .props
+            .named
+            .as_ref()
+            .filter(|_| self.count > 0)
+            .map(|named| (named(0), named(self.count - 1)));
     }
 
     fn measure(&self, state: &mut CollectionState, arranged: &Arranged<'_>) -> bool {

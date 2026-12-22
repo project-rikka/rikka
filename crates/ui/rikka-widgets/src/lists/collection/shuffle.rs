@@ -2,14 +2,23 @@ use std::ops::Range;
 use std::time::Instant;
 
 use rikka_ui::hash_of;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
-use crate::lists::collection::cells::Cells;
-use crate::lists::collection::ride::{DriftState, Ghost, Leg, Order, Rest, Ride, rests};
+use crate::lists::collection::ride::{DriftState, Ghost, Leg, Moving, Order, Rest, Ride};
 use crate::lists::collection::spans::{Moved, Spans};
 use crate::lists::collection::{AnchorPoint, CollectionState, Gravity, NUDGE};
 
 const LEFT: &str = "left";
+
+const MOMENTUM_REACH: f32 = 0.25;
+
+pub(crate) struct Change<'a> {
+    pub(crate) bands: usize,
+    pub(crate) name: &'a dyn Fn(usize) -> u64,
+    pub(crate) focused: Option<usize>,
+    pub(crate) follow: bool,
+    pub(crate) gravity: Gravity,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Pair {
@@ -32,43 +41,53 @@ enum Anchor {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Carry {
-    shown: DriftState,
-    velocity: f32,
-}
-
-impl Carry {
-    const STILL: Carry = Carry {
-        shown: DriftState {
-            drift: 0.0,
-            from: f32::NEG_INFINITY,
-        },
-        velocity: 0.0,
-    };
+struct Resting {
+    band: usize,
+    top: f32,
 }
 
 #[derive(Clone, Debug)]
-struct MovingRow {
+struct Drawn {
     ghost: Ghost,
     order: Order,
-    visible_extent: f32,
+    resting: Option<Resting>,
+    top: f32,
     extent: f32,
-    shown: Option<(f32, f32)>,
+    foot: f32,
     velocity: f32,
+}
+
+impl Drawn {
+    fn is_seen(&self, room: f32) -> bool {
+        visible(self.top, self.foot, room) > NUDGE
+    }
+
+    fn is_within(&self, room: f32, margin: f32) -> bool {
+        self.top + self.extent > NUDGE - margin && self.top < room + margin - NUDGE
+    }
+
+    fn is_in_flight(&self) -> bool {
+        self.resting
+            .is_none_or(|resting| (resting.top - self.top).abs() > NUDGE)
+    }
+
+    fn resting_view(&self, room: f32) -> f32 {
+        self.resting.map_or(0.0, |resting| {
+            visible(resting.top, resting.top + self.extent, room)
+        })
+    }
 }
 
 #[derive(Debug)]
 pub(crate) struct Shuffle {
     pairs: Vec<Pair>,
+    drawn: Vec<Drawn>,
+    end: Moving,
     window: Range<usize>,
     count: usize,
-    tops: Vec<f32>,
-    names: Vec<u64>,
+    edges: Option<(u64, u64)>,
     offset: f32,
     anchor: Anchor,
-    carry: FxHashMap<u64, Carry>,
-    moving: Vec<MovingRow>,
-    previous: Option<Cells>,
     generation: u64,
     since: Option<Instant>,
 }
@@ -80,35 +99,15 @@ pub(crate) struct Stage<'a> {
     pub(crate) window: Range<usize>,
 }
 
-struct ExitingRow {
-    ghost: Ghost,
-    visible_extent: f32,
-    extent: f32,
-    head: f32,
-    foot: f32,
-    velocity: f32,
-}
+impl Stage<'_> {
+    fn top(&self, band: usize) -> f32 {
+        self.spans.top(band) - self.offset
+    }
 
-struct Gap {
-    above: Option<usize>,
-    inserted: Range<usize>,
-    leaving: Vec<ExitingRow>,
-    floor: Option<f32>,
-    anchor_offset: f32,
-    came: f32,
-}
-
-struct Deltas {
-    rows: Vec<f32>,
-    top: f32,
-    bottom: f32,
-}
-
-impl Deltas {
-    fn before(&self, gap: usize) -> f32 {
-        match gap.checked_sub(1) {
-            Some(row) => self.rows[row],
-            None => self.top,
+    fn holds(&self, band: usize) -> bool {
+        match band == self.spans.count() {
+            true => self.window.end == band,
+            false => self.window.contains(&band),
         }
     }
 }
@@ -117,28 +116,21 @@ fn visible(from: f32, to: f32, room: f32) -> f32 {
     (to.min(room) - from.max(0.0)).max(0.0)
 }
 
-fn visible_extent(at: f32, extent: f32, room: f32) -> bool {
-    at + extent > NUDGE && at < room - NUDGE
-}
-
 fn matched(
-    window: &Range<usize>,
-    names: &[u64],
+    drawn: &[Drawn],
+    reach: usize,
     before: usize,
     after: usize,
     name: &dyn Fn(usize) -> u64,
 ) -> Vec<Pair> {
     let mut seats: FxHashMap<u64, usize> = FxHashMap::default();
-    for (band, was) in window.clone().zip(names) {
-        seats.entry(*was).or_insert(band);
+    let (rows, ghosts): (Vec<usize>, Vec<usize>) =
+        (0..drawn.len()).partition(|at| drawn[*at].resting.is_some());
+    for at in rows.into_iter().chain(ghosts) {
+        seats.entry(drawn[at].ghost.name).or_insert(at);
     }
-    let reach = window.len();
-    let from = window
-        .start
-        .saturating_sub(reach + before.saturating_sub(after));
-    let to = (window.end + reach + after.saturating_sub(before)).min(after);
     let mut pairs = Vec::with_capacity(seats.len());
-    for now in from..to {
+    for now in searched(drawn, reach, before, after).into_iter().flatten() {
         if seats.is_empty() {
             break;
         }
@@ -155,10 +147,18 @@ fn matched(
     pairs
 }
 
-fn steady_ends(pairs: &[Pair]) -> Option<(Pair, Pair)> {
-    let first = pairs.iter().find(|pair| pair.steady)?;
-    let last = pairs.iter().rev().find(|pair| pair.steady)?;
-    Some((*first, *last))
+fn searched(drawn: &[Drawn], reach: usize, before: usize, after: usize) -> Vec<Range<usize>> {
+    let up = reach + before.saturating_sub(after);
+    let down = reach + after.saturating_sub(before);
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for band in drawn.iter().filter_map(|row| row.order.band()) {
+        let around = band.saturating_sub(up)..(band + 1 + down).min(after);
+        match ranges.last_mut() {
+            Some(last) if around.start <= last.end => last.end = last.end.max(around.end),
+            _ => ranges.push(around),
+        }
+    }
+    ranges
 }
 
 fn steady(pairs: &mut [Pair]) {
@@ -180,77 +180,147 @@ fn steady(pairs: &mut [Pair]) {
 }
 
 impl CollectionState {
-    pub(crate) fn reshuffle(
-        &mut self,
-        bands: usize,
-        name: &dyn Fn(usize) -> u64,
-        follow: bool,
-        gravity: Gravity,
-    ) -> Option<Shuffle> {
+    pub(crate) fn reshuffle(&mut self, change: &Change<'_>) -> Option<Shuffle> {
         let window = self.window.clone();
         let count = self.spans.count();
         let ride = self.ride.take();
         if window.is_empty() || window.end > count || self.names.len() != window.len() {
             return None;
         }
-        let offset = self.viewing.scroll.rendered();
-        let tops: Vec<f32> = (window.start..=window.end)
-            .map(|band| self.spans.top(band))
-            .collect();
-        let mut shuffle = Shuffle {
-            pairs: Vec::new(),
-            window: window.clone(),
-            count,
-            tops,
-            names: self.names.clone(),
-            offset,
-            anchor: Anchor::Loose,
-            carry: FxHashMap::default(),
-            moving: Vec::new(),
-            previous: self.previous.clone(),
-            generation: 0,
-            since: None,
-        };
-        if let Some(ride) = ride {
-            shuffle.carry_from(ride, &self.spans, self.frame);
-        }
+        let since = ride.as_ref().and_then(Ride::clock);
+        let (drawn, end) = self.picture(ride);
+        let pairs = matched(&drawn, window.len(), count, change.bands, change.name);
 
-        shuffle.pairs = matched(&window, &self.names, count, bands, name);
-        let ends = steady_ends(&shuffle.pairs);
-        let moved = |pair: Pair| Moved {
-            was: pair.was,
-            now: pair.now,
+        let moved = |pair: &Pair| {
+            let was = drawn[pair.was].resting?.band;
+            Some(Moved { was, now: pair.now })
         };
-        self.spans.remap(
-            bands,
-            &window,
-            ends.map(|(first, last)| (moved(first), moved(last))),
-            shuffle.pairs.iter().copied().map(moved),
-        );
-        shuffle.anchor = self.anchor_shuffled(&shuffle, follow, gravity);
+        let mut kept = pairs.iter().filter(|pair| pair.steady).filter_map(moved);
+        let first = kept.next();
+        let ends = first.map(|first| (first, kept.next_back().unwrap_or(first)));
+        self.spans
+            .remap(change.bands, &window, ends, pairs.iter().filter_map(moved));
+        if self.across == 1
+            && let Some(hovered) = &mut self.hovered
+            && let Some(row) = pairs
+                .iter()
+                .filter_map(moved)
+                .find(|row| row.was == hovered.index)
+        {
+            hovered.index = row.now;
+        }
         self.window = match ends {
             Some((first, last)) => first.now..last.now + 1,
             None => 0..0,
         };
         self.generation += 1;
-        shuffle.generation = self.generation;
+
+        let mut shuffle = Shuffle {
+            pairs,
+            drawn,
+            end,
+            window,
+            count,
+            edges: self.edges,
+            offset: self.viewing.scroll.rendered(),
+            anchor: Anchor::Loose,
+            generation: self.generation,
+            since,
+        };
+        let pressed = self.riders.take_pressed();
+        let caught = pressed.and_then(|name| shuffle.catch(name, self.room));
+        shuffle.anchor = self.anchor_shuffled(&shuffle, change, pressed, caught);
         Some(shuffle)
     }
 
-    fn anchor_shuffled(&mut self, shuffle: &Shuffle, follow: bool, gravity: Gravity) -> Anchor {
+    fn picture(&self, ride: Option<Ride>) -> (Vec<Drawn>, Moving) {
+        let offset = self.viewing.scroll.rendered();
+        let mut drawn: Vec<Drawn> = Vec::with_capacity(self.names.len());
+        let mut riding: FxHashMap<u64, (DriftState, f32)> = FxHashMap::default();
+        let mut end = Moving {
+            top: self.spans.content() - offset,
+            velocity: 0.0,
+        };
+        if let Some(mut ride) = ride {
+            let mut ghosts: FxHashMap<u64, Ghost> = std::mem::take(&mut ride.ghosts)
+                .into_iter()
+                .map(|ghost| (ghost.id, ghost))
+                .collect();
+            let last = ride.last_end(&self.spans);
+            end = Moving {
+                top: last.top - offset,
+                ..last
+            };
+            for row in ride.last_rows(&self.spans) {
+                let Some(ghost) = ghosts.remove(&row.id) else {
+                    riding.insert(row.id, (row.state, row.velocity));
+                    continue;
+                };
+                let top = row.top - offset;
+                drawn.push(Drawn {
+                    ghost: Ghost {
+                        cells: ghost.cells.or_else(|| self.previous.clone()),
+                        ..ghost
+                    },
+                    order: row.order,
+                    resting: None,
+                    top: top + row.state.drift,
+                    extent: row.extent,
+                    foot: row.state.foot(top, row.extent),
+                    velocity: row.velocity,
+                });
+            }
+        }
+        for (band, name) in self.window.clone().zip(&self.names) {
+            let top = self.spans.top(band) - offset;
+            let extent = self.spans.height(band);
+            let (state, velocity) = riding
+                .get(name)
+                .copied()
+                .unwrap_or((DriftState::AT_REST, 0.0));
+            drawn.push(Drawn {
+                ghost: Ghost {
+                    id: *name,
+                    name: *name,
+                    index: band,
+                    cells: self.previous.clone(),
+                },
+                order: Order::row(band),
+                resting: Some(Resting { band, top }),
+                top: top + state.drift,
+                extent,
+                foot: state.foot(top, extent),
+                velocity,
+            });
+        }
+        drawn.sort_by_key(|row| row.order);
+        (drawn, end)
+    }
+
+    fn anchor_shuffled(
+        &mut self,
+        shuffle: &Shuffle,
+        change: &Change<'_>,
+        pressed: Option<u64>,
+        caught: Option<Pair>,
+    ) -> Anchor {
         let room = self.room;
         let offset = shuffle.offset;
-        if room <= 0.0 || (follow && self.viewing.holds_end()) {
+        if room <= 0.0 || (change.follow && self.viewing.holds_end()) {
             return Anchor::Loose;
         }
-        let anchor = match offset <= NUDGE && gravity == Gravity::Start {
-            true => Anchor::Top,
-            false => shuffle.reading_row(room).map_or(Anchor::Loose, Anchor::Row),
+        let anchor = match caught {
+            Some(pair) => Anchor::Row(pair),
+            None if offset <= NUDGE && change.gravity == Gravity::Start => Anchor::Top,
+            None => shuffle
+                .held_row(pressed, change.focused, room)
+                .or_else(|| shuffle.reading_row(room))
+                .map_or(Anchor::Loose, Anchor::Row),
         };
         let furthest = (self.spans.content() - room).max(0.0);
         let target = match anchor {
             Anchor::Top => 0.0,
-            Anchor::Row(pair) => self.spans.top(pair.now) - shuffle.previous_span(pair.was).0,
+            Anchor::Row(pair) => self.spans.top(pair.now) - shuffle.resting_top(pair),
             Anchor::Loose => offset,
         }
         .clamp(0.0, furthest);
@@ -276,54 +346,48 @@ impl CollectionState {
 }
 
 impl Shuffle {
-    fn carry_from(&mut self, mut ride: Ride, spans: &Spans, at: Option<Instant>) {
-        self.since = at;
-        let mut ghosts: FxHashMap<u64, Ghost> = std::mem::take(&mut ride.ghosts)
-            .into_iter()
-            .map(|ghost| (ghost.id, ghost))
-            .collect();
-        for (id, leg, shown, velocity) in ride.shown_at(at, spans) {
-            match leg.rest {
-                Rest::Band(_) => {
-                    self.carry.insert(id, Carry { shown, velocity });
-                }
-                Rest::Below { .. } => {
-                    let Some(ghost) = ghosts.remove(&id) else {
-                        continue;
-                    };
-                    let top = leg.top(spans) - self.offset;
-                    let extent = leg.extent(spans);
-                    self.moving.push(MovingRow {
-                        ghost: Ghost {
-                            cells: ghost.cells.or_else(|| self.previous.clone()),
-                            ..ghost
-                        },
-                        order: leg.order,
-                        visible_extent: top + shown.drift,
-                        extent,
-                        shown: shown.reveals(top, extent),
-                        velocity,
-                    });
-                }
-            }
+    fn catch(&mut self, name: u64, room: f32) -> Option<Pair> {
+        let pair = self.pairs.iter().copied().find(|pair| {
+            let row = &self.drawn[pair.was];
+            pair.steady && row.ghost.name == name && row.is_in_flight() && row.is_seen(room)
+        })?;
+        self.drawn[pair.was].resting = None;
+        for row in &mut self.drawn {
+            row.velocity = 0.0;
         }
-        self.moving.sort_unstable_by_key(|moving| moving.order);
+        self.end.velocity = 0.0;
+        Some(pair)
+    }
+
+    fn resting_top(&self, pair: Pair) -> f32 {
+        let row = &self.drawn[pair.was];
+        row.resting.map_or(row.top, |resting| resting.top)
+    }
+
+    fn readable(&self, room: f32) -> impl Iterator<Item = (Pair, f32)> + '_ {
+        self.pairs
+            .iter()
+            .filter(|pair| pair.steady)
+            .map(move |pair| (*pair, self.drawn[pair.was].resting_view(room)))
+            .filter(|(_, shown)| *shown > NUDGE)
+    }
+
+    fn held_row(&self, pressed: Option<u64>, focused: Option<usize>, room: f32) -> Option<Pair> {
+        let rows = || self.readable(room).map(|(pair, _)| pair);
+        pressed
+            .and_then(|name| rows().find(|pair| self.drawn[pair.was].ghost.name == name))
+            .or_else(|| focused.and_then(|index| rows().find(|pair| pair.now == index)))
     }
 
     fn reading_row(&self, room: f32) -> Option<Pair> {
         let mut groups: Vec<Shifted> = Vec::new();
-        for pair in self.pairs.iter().filter(|pair| pair.steady) {
-            let (at, extent) = self.previous_span(pair.was);
-            let shown = visible(at, at + extent, room);
-            if shown <= NUDGE {
-                continue;
-            }
-            let moved = pair.now as isize - pair.was as isize;
+        for (pair, shown) in self.readable(room) {
+            let moved = pair.now as isize - self.drawn[pair.was].ghost.index as isize;
             match groups.iter_mut().find(|group| group.moved == moved) {
                 Some(group) => group.shown += shown,
                 None => groups.push(Shifted {
                     moved,
-                    first: *pair,
+                    first: pair,
                     shown,
                 }),
             }
@@ -337,10 +401,9 @@ impl Shuffle {
             .map(|group| group.first)
     }
 
-    fn previous_span(&self, band: usize) -> (f32, f32) {
-        let at = band - self.window.start;
-        let top = self.tops[at];
-        (top - self.offset, self.tops[at + 1] - top)
+    fn is_same_list(&self, count: usize, name: &dyn Fn(usize) -> u64) -> bool {
+        self.edges
+            .is_some_and(|(first, last)| count > 0 && (name(0) == first || name(count - 1) == last))
     }
 
     pub(crate) fn ride(&self, stage: &Stage<'_>, name: &dyn Fn(usize) -> u64) -> Option<Ride> {
@@ -350,339 +413,395 @@ impl Shuffle {
             .copied()
             .filter(|pair| pair.steady)
             .collect();
-        if steady.is_empty() || stage.room <= 0.0 {
+        if stage.room <= 0.0 || (steady.is_empty() && !self.is_same_list(stage.spans.count(), name))
+        {
             return None;
         }
-        let present: FxHashSet<u64> = stage.window.clone().map(name).collect();
-        let (returning, departing): (Vec<&MovingRow>, Vec<&MovingRow>) = self
-            .moving
-            .iter()
-            .partition(|moving| present.contains(&moving.ghost.name));
-        let mut plan = Plan {
-            shuffle: self,
-            stage,
-            name,
-            returning: returning
-                .into_iter()
-                .map(|moving| (moving.ghost.name, moving))
-                .collect(),
-            departing,
-            legs: FxHashMap::default(),
-            ghosts: Vec::new(),
-        };
-        let gaps: Vec<Gap> = (0..=steady.len()).map(|at| plan.gap(&steady, at)).collect();
-        let deltas = plan.deltas(&steady, &gaps);
-        plan.steady(&steady, &deltas);
-        plan.entering(&steady, &gaps, &deltas);
-        for (at, gap) in gaps.into_iter().enumerate() {
-            plan.opened(gap, deltas.before(at));
-        }
-        plan.finished()
+        Plan::new(self, stage, name, steady).ride()
     }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Course {
+    shift: f32,
+    velocity: f32,
+}
+
+impl Course {
+    fn still(shift: f32) -> Course {
+        Course {
+            shift,
+            velocity: 0.0,
+        }
+    }
+
+    fn below(self, gap: &Gap) -> Course {
+        Course {
+            shift: self.shift + gap.closing - gap.opening,
+            ..self
+        }
+    }
+
+    fn above(self, gap: &Gap) -> Course {
+        Course {
+            shift: self.shift - gap.closing + gap.opening,
+            ..self
+        }
+    }
+}
+
+struct Gap {
+    inserted: Range<usize>,
+    leaving: Vec<usize>,
+    head: Option<f32>,
+    closing: f32,
+    opening: f32,
+}
+
+struct Courses {
+    top: Course,
+    rows: Vec<Course>,
+    bottom: Course,
+}
+
+impl Courses {
+    fn above(&self, gap: usize) -> Course {
+        gap.checked_sub(1).map_or(self.top, |row| self.rows[row])
+    }
+}
+
+enum Seed {
+    Row(usize, Course),
+    AboveGap(usize, Course),
+}
+
+struct Walk {
+    rows_below: usize,
+    down: Course,
+    rows_above: usize,
+    up: Course,
 }
 
 struct Plan<'a, 'b> {
     shuffle: &'a Shuffle,
     stage: &'a Stage<'b>,
     name: &'a dyn Fn(usize) -> u64,
-    returning: FxHashMap<u64, &'a MovingRow>,
-    departing: Vec<&'a MovingRow>,
+    steady: Vec<Pair>,
+    gaps: Vec<Gap>,
+    seen_until: Vec<f32>,
     legs: FxHashMap<u64, Leg>,
     ghosts: Vec<Ghost>,
 }
 
-impl Plan<'_, '_> {
-    fn now_at(&self, band: usize) -> (f32, f32) {
-        let spans = self.stage.spans;
-        (spans.top(band) - self.stage.offset, spans.height(band))
-    }
-
-    fn before_named(&self, band: usize) -> u64 {
-        self.shuffle.names[band - self.shuffle.window.start]
-    }
-
-    fn carried_of(&self, id: u64) -> Carry {
-        self.shuffle.carry.get(&id).copied().unwrap_or(Carry::STILL)
-    }
-
-    fn leaving(
-        &self,
-        left: Range<usize>,
-        after: Option<Order>,
-        until: Option<Order>,
-    ) -> Vec<ExitingRow> {
-        let room = self.stage.room;
-        let Some(previous) = &self.shuffle.previous else {
-            return Vec::new();
+impl<'a, 'b> Plan<'a, 'b> {
+    fn new(
+        shuffle: &'a Shuffle,
+        stage: &'a Stage<'b>,
+        name: &'a dyn Fn(usize) -> u64,
+        steady: Vec<Pair>,
+    ) -> Plan<'a, 'b> {
+        let mut seen_until = vec![f32::NEG_INFINITY];
+        let mut reached = f32::NEG_INFINITY;
+        for row in &shuffle.drawn {
+            if row.is_seen(stage.room) {
+                reached = reached.max(row.foot.min(stage.room));
+            }
+            seen_until.push(reached);
+        }
+        let mut plan = Plan {
+            shuffle,
+            stage,
+            name,
+            steady,
+            gaps: Vec::new(),
+            seen_until,
+            legs: FxHashMap::default(),
+            ghosts: Vec::new(),
         };
-        let shows = |(head, foot): (f32, f32)| visible(head, foot, room) > NUDGE;
-        let generation = self.shuffle.generation;
-        let rows = left.filter_map(|band| {
-            let named = self.before_named(band);
-            let carry = self.carried_of(named);
-            let (at, extent) = self.shuffle.previous_span(band);
-            let (head, foot) = carry
-                .shown
-                .reveals(at, extent)
-                .filter(|visible_extent| shows(*visible_extent))?;
-            let leaving = ExitingRow {
-                ghost: Ghost {
-                    id: hash_of((LEFT, named, generation)),
-                    name: named,
-                    index: band,
-                    cells: Some(previous.clone()),
-                },
-                visible_extent: at + carry.shown.drift,
-                extent,
-                head,
-                foot,
-                velocity: carry.velocity,
-            };
-            Some((Order::row(band), leaving))
-        });
-        let departing = &self.departing;
-        let from = after.map_or(0, |after| {
-            departing.partition_point(|moving| moving.order <= after)
-        });
-        let to = until.map_or(departing.len(), |until| {
-            departing.partition_point(|moving| moving.order < until)
-        });
-        let ghosts = departing[from..to.max(from)].iter().filter_map(|moving| {
-            let (head, foot) = moving
-                .shown
-                .filter(|visible_extent| shows(*visible_extent))?;
-            let leaving = ExitingRow {
-                ghost: moving.ghost.clone(),
-                visible_extent: moving.visible_extent,
-                extent: moving.extent,
-                head,
-                foot,
-                velocity: moving.velocity,
-            };
-            Some((moving.order, leaving))
-        });
-        let mut leaving: Vec<(Order, ExitingRow)> = rows.chain(ghosts).collect();
-        leaving.sort_unstable_by_key(|(order, _)| *order);
-        leaving.into_iter().map(|(_, leaving)| leaving).collect()
+        plan.gaps = (0..=plan.steady.len()).map(|at| plan.gap(at)).collect();
+        plan
     }
 
-    fn gap(&self, steady: &[Pair], at: usize) -> Gap {
-        let window = &self.shuffle.window;
+    fn gap(&self, at: usize) -> Gap {
+        let room = self.stage.room;
         let bands = self.stage.spans.count();
-        let room = self.stage.room;
-        let above = at.checked_sub(1).map(|at| steady[at]);
-        let below = steady.get(at).copied();
-        let left = above.map_or(window.start, |pair| pair.was + 1)
-            ..below.map_or(window.end, |pair| pair.was);
-        let inserted = match (above, below) {
-            (Some(above), Some(below)) => above.now + 1..below.now,
-            (None, Some(below)) => {
-                let from = match window.start {
-                    0 => 0,
-                    start => (below.now + start).saturating_sub(below.was).min(below.now),
-                };
-                from..below.now
-            }
-            (Some(above), None) => {
-                let to = match window.end >= self.shuffle.count {
-                    true => bands,
-                    false => (above.now + 1 + left.len()).min(bands),
-                };
-                above.now + 1..to.max(above.now + 1)
-            }
-            (None, None) => 0..0,
-        };
-        let leaving = self.leaving(
-            left,
-            above.map(|pair| Order::row(pair.was)),
-            below.map(|pair| Order::row(pair.was)),
+        let above = at.checked_sub(1).map(|at| self.steady[at]);
+        let below = self.steady.get(at).copied();
+
+        let end = below.map_or_else(
+            || bands.saturating_sub(self.shuffle.count - self.shuffle.window.end),
+            |pair| pair.now,
         );
-        let floor = leaving.iter().map(|leaving| leaving.foot).reduce(f32::max);
-        let anchor_offset = match (leaving.first(), floor) {
-            (Some(first), Some(floor)) => visible(first.head, floor, room),
-            _ => 0.0,
-        };
-        let came = match inserted.is_empty() {
+        let start = above.map_or_else(
+            || {
+                let limit = below.map_or(bands, |pair| pair.now);
+                self.shuffle.window.start.min(limit)
+            },
+            |pair| pair.now + 1,
+        );
+        let inserted = start..end.max(start);
+        let opening = match inserted.is_empty() {
             true => 0.0,
             false => visible(
-                self.now_at(inserted.start).0,
-                self.stage.spans.top(inserted.end) - self.stage.offset,
+                self.stage.top(inserted.start),
+                self.stage.top(inserted.end),
                 room,
             ),
         };
+
+        let left = above.map_or(0, |pair| pair.was + 1)
+            ..below.map_or(self.shuffle.drawn.len(), |pair| pair.was);
+        let leaving: Vec<usize> = left
+            .filter(|was| self.shuffle.drawn[*was].is_within(room, room * MOMENTUM_REACH))
+            .collect();
+        let seen = || {
+            let rows = leaving.iter().map(|was| &self.shuffle.drawn[*was]);
+            rows.filter(|row| row.is_seen(room))
+        };
+        let head = seen().next().map(|row| row.top);
+        let foot = seen().map(|row| row.foot.min(room)).reduce(f32::max);
+        let closing = match (head, foot) {
+            (Some(head), Some(foot)) => (foot - head).max(0.0),
+            _ => 0.0,
+        };
         Gap {
-            above: above.map(|pair| pair.now).or(inserted.start.checked_sub(1)),
             inserted,
             leaving,
-            floor,
-            anchor_offset,
-            came,
+            head,
+            closing,
+            opening,
         }
     }
 
-    fn deltas(&self, steady: &[Pair], gaps: &[Gap]) -> Deltas {
+    fn seed(&self) -> Option<Seed> {
         let room = self.stage.room;
-        let moved = |pair: Pair| self.shuffle.previous_span(pair.was).0 - self.now_at(pair.now).0;
-        let (anchor, anchored) = match self.shuffle.anchor {
-            Anchor::Top => (
-                0,
-                self.stage.offset - self.shuffle.offset + gaps[0].anchor_offset - gaps[0].came,
-            ),
-            Anchor::Row(pair) => (
-                steady
-                    .iter()
-                    .position(|steady| steady.was == pair.was)
-                    .unwrap_or(0),
-                moved(pair),
-            ),
-            Anchor::Loose => (0, moved(steady[0])),
-        };
-        let mut rows = vec![0.0; steady.len()];
-        rows[anchor] = anchored.clamp(-room, room);
-        for at in anchor + 1..rows.len() {
-            rows[at] = rows[at - 1] + gaps[at].anchor_offset - gaps[at].came;
-        }
-        for at in (0..anchor).rev() {
-            rows[at] = rows[at + 1] - gaps[at + 1].anchor_offset + gaps[at + 1].came;
-        }
-        let last = rows.len() - 1;
-        Deltas {
-            top: rows[0] - gaps[0].anchor_offset + gaps[0].came,
-            bottom: rows[last] + gaps[last + 1].anchor_offset - gaps[last + 1].came,
-            rows,
+        let resting_shift = |pair: Pair| self.shuffle.resting_top(pair) - self.stage.top(pair.now);
+        match self.shuffle.anchor {
+            Anchor::Top => {
+                let shift = self.stage.offset - self.shuffle.offset;
+                Some(Seed::AboveGap(0, Course::still(shift)))
+            }
+            Anchor::Row(anchor) => {
+                let at = self.steady.iter().position(|pair| pair.was == anchor.was)?;
+                Some(Seed::Row(at, Course::still(resting_shift(anchor))))
+            }
+            Anchor::Loose => {
+                let leaving = self.gaps.iter().enumerate().find_map(|(at, gap)| {
+                    Some((at, gap.head? - self.stage.top(gap.inserted.start)))
+                });
+                match (leaving, self.steady.first()) {
+                    (Some((at, shift)), _) => Some(Seed::AboveGap(at, Course::still(shift))),
+                    (None, Some(first)) => {
+                        let shift = resting_shift(*first).clamp(-room, room);
+                        Some(Seed::Row(0, Course::still(shift)))
+                    }
+                    (None, None) => None,
+                }
+            }
         }
     }
 
-    fn steady(&mut self, steady: &[Pair], deltas: &Deltas) {
-        let room = self.stage.room;
-        for (at, pair) in steady.iter().enumerate() {
-            let id = self.before_named(pair.was);
-            let delta = deltas.rows[at];
-            let carry = self.carried_of(id);
-            let (drift, velocity) = (carry.shown.drift, carry.velocity);
-            let (was, was_extent) = self.shuffle.previous_span(pair.was);
-            let (now, extent) = self.now_at(pair.now);
-            let was_seen = visible_extent(was + drift, was_extent, room);
-            let start = match was_seen {
-                true => was + drift,
-                false => now + delta + drift,
-            };
-            let end = match visible_extent(now, extent, room) || !was_seen {
-                true => now,
-                false => was - delta,
-            };
-            if self.stage.window.contains(&pair.now) || !was_seen {
-                let leg = Leg {
-                    settle: end - now,
-                    ..Leg::band(pair.now, start - end, velocity)
+    fn steer(&self, seen: Option<Moving>, seen_until: f32, now: usize, along: Course) -> Course {
+        let rest = self.stage.top(now);
+        match (seen, self.stage.holds(now)) {
+            (Some(Moving { top, velocity }), true) => Course {
+                shift: top - rest,
+                velocity,
+            },
+            (Some(Moving { top, velocity }), false) => {
+                let end = match now >= self.stage.window.end {
+                    true => (top - along.shift).max(self.stage.room),
+                    false => (top - along.shift).min(-self.stage.spans.height(now)),
                 };
-                self.legs.insert(id, leg);
+                Course {
+                    shift: top - end,
+                    velocity,
+                }
+            }
+            (None, true) => Course {
+                shift: along.shift.max(seen_until - rest),
+                ..along
+            },
+            (None, false) => along,
+        }
+    }
+
+    fn seen(&self, pair: Pair) -> Option<Moving> {
+        let row = &self.shuffle.drawn[pair.was];
+        let room = self.stage.room;
+        let margin = match self.stage.holds(pair.now) {
+            true => 0.0,
+            false => room * MOMENTUM_REACH,
+        };
+        row.is_within(room, margin).then_some(Moving {
+            top: row.top,
+            velocity: row.velocity,
+        })
+    }
+
+    fn steer_row(&self, at: usize, along: Course) -> Course {
+        let pair = self.steady[at];
+        self.steer(self.seen(pair), self.seen_until[pair.was], pair.now, along)
+    }
+
+    fn courses(&self) -> Option<Courses> {
+        let mut rows = vec![Course::default(); self.steady.len()];
+        let mut walk = match self.seed()? {
+            Seed::Row(at, along) => {
+                rows[at] = self.steer_row(at, along);
+                Walk {
+                    rows_below: at + 1,
+                    down: rows[at].below(&self.gaps[at + 1]),
+                    rows_above: at,
+                    up: rows[at].above(&self.gaps[at]),
+                }
+            }
+            Seed::AboveGap(at, along) => Walk {
+                rows_below: at,
+                down: along.below(&self.gaps[at]),
+                rows_above: at,
+                up: along,
+            },
+        };
+        for at in walk.rows_below..rows.len() {
+            rows[at] = self.steer_row(at, walk.down);
+            walk.down = rows[at].below(&self.gaps[at + 1]);
+        }
+        for at in (0..walk.rows_above).rev() {
+            rows[at] = self.steer_row(at, walk.up);
+            walk.up = rows[at].above(&self.gaps[at]);
+        }
+        let tail = self.gaps[self.gaps.len() - 1].inserted.end;
+        Some(Courses {
+            top: walk.up,
+            rows,
+            bottom: self.steer(None, self.seen_to_the_end(), tail, walk.down),
+        })
+    }
+
+    fn seen_above(&self, gap: usize) -> f32 {
+        let above = gap.checked_sub(1).map(|at| self.steady[at].was + 1);
+        self.seen_until[above.unwrap_or(0)]
+    }
+
+    fn seen_to_the_end(&self) -> f32 {
+        self.seen_until[self.shuffle.drawn.len()]
+    }
+
+    fn ride(mut self) -> Option<Ride> {
+        let courses = self.courses()?;
+        self.arriving(&courses);
+        self.steady_rows(&courses);
+        self.leaving(&courses);
+        let end = self.content_end(&courses);
+        let still = self.ghosts.is_empty() && end.rests() && self.legs.values().all(Leg::rests);
+        (!still).then(|| {
+            Ride::new(
+                self.legs,
+                self.ghosts,
+                end,
+                self.stage.offset,
+                self.shuffle.since,
+            )
+        })
+    }
+
+    fn arriving(&mut self, courses: &Courses) {
+        let mut gap = 0;
+        let mut arrival: Option<(usize, Course)> = None;
+        for band in self.stage.window.clone() {
+            while gap < self.steady.len() && self.steady[gap].now <= band {
+                gap += 1;
+            }
+            if gap > 0 && self.steady[gap - 1].now == band {
                 continue;
             }
-            let rest = Rest::Below {
-                anchor: None,
-                by: end + self.stage.offset,
-                extent,
+            let last = gap == self.steady.len();
+            let course = match last && band >= self.gaps[gap].inserted.end {
+                true => courses.bottom,
+                false => match arrival {
+                    Some((opened, course)) if opened == gap => course,
+                    _ => {
+                        let course =
+                            self.steer(None, self.seen_above(gap), band, courses.above(gap));
+                        arrival = Some((gap, course));
+                        course
+                    }
+                },
             };
-            let leg = Leg::new(rest, Order::row(pair.now), start - end, velocity);
-            self.legs.insert(id, leg);
+            let leg = Leg::band(band, course.shift, course.velocity);
+            self.legs.insert((self.name)(band), leg);
+        }
+    }
+
+    fn steady_rows(&mut self, courses: &Courses) {
+        for (pair, course) in self.steady.iter().zip(&courses.rows) {
+            let row = &self.shuffle.drawn[pair.was];
+            let name = row.ghost.name;
+            if self.stage.holds(pair.now) {
+                let leg = Leg::band(pair.now, course.shift, course.velocity);
+                self.legs.insert(name, leg);
+                continue;
+            }
+            if self.seen(*pair).is_none() {
+                continue;
+            }
+            let rest = Rest::OutOfView {
+                top: row.top - course.shift + self.stage.offset,
+                extent: row.extent,
+            };
+            let leg = Leg::new(rest, Order::row(pair.now), course.shift, course.velocity);
+            self.legs.insert(name, leg);
             self.ghosts.push(Ghost {
-                id,
-                name: id,
+                id: name,
+                name,
                 index: pair.now,
                 cells: None,
             });
         }
     }
 
-    fn entering(&mut self, steady: &[Pair], gaps: &[Gap], deltas: &Deltas) {
-        let (first, last) = (steady[0].now, steady[steady.len() - 1].now);
-        let (head, tail) = (&gaps[0].inserted, &gaps[gaps.len() - 1].inserted);
-        for band in self.stage.window.clone() {
-            if (first..=last).contains(&band) || head.contains(&band) || tail.contains(&band) {
-                continue;
-            }
-            let delta = match band < first {
-                true => deltas.top,
-                false => deltas.bottom,
-            };
-            self.enter(band, delta);
-        }
-    }
-
-    fn returned(&self, band: usize, id: u64) -> Option<Leg> {
-        let moving = self.returning.get(&id)?;
-        Some(Leg::band(
-            band,
-            moving.visible_extent - self.now_at(band).0,
-            moving.velocity,
-        ))
-    }
-
-    fn enter(&mut self, band: usize, delta: f32) {
-        let id = (self.name)(band);
-        let leg = self.returned(band, id).unwrap_or_else(|| {
-            let carry = self.carried_of(id);
-            Leg::band(band, delta + carry.shown.drift, carry.velocity)
-        });
-        self.legs.insert(id, leg);
-    }
-
-    fn opened(&mut self, gap: Gap, before: f32) {
-        if gap.inserted.is_empty() && gap.leaving.is_empty() {
-            return;
-        }
-        let above = gap.above.map(|band| (band, (self.name)(band)));
-        if let Some((band, id)) = above
-            && !self.legs.contains_key(&id)
-        {
-            self.enter(band, before);
-        }
-        let (lead, pace) = match above {
-            Some((_, id)) => {
-                let leg = &self.legs[&id];
-                (leg.settle + leg.amplitude, leg.velocity)
-            }
-            None => (before, 0.0),
-        };
-        let rising = lead - gap.came;
-        for band in gap.inserted.clone() {
-            if self.stage.window.contains(&band) {
-                let id = (self.name)(band);
-                let leg = self
-                    .returned(band, id)
-                    .unwrap_or_else(|| Leg::band(band, rising, pace));
+    fn leaving(&mut self, courses: &Courses) {
+        for (at, gap) in self.gaps.iter().enumerate() {
+            let shift = courses.above(at).shift - gap.opening;
+            let ceiling = self.stage.spans.top(gap.inserted.start);
+            for (step, was) in gap.leaving.iter().enumerate() {
+                let row = &self.shuffle.drawn[*was];
+                let Ghost { name, index, .. } = row.ghost;
+                let id = match row.resting {
+                    None if row.ghost.id != name => row.ghost.id,
+                    _ => hash_of((LEFT, name, index, self.shuffle.generation)),
+                };
+                let rest = Rest::Below {
+                    anchor: gap.inserted.start.checked_sub(1),
+                    by: row.top - shift + self.stage.offset - ceiling,
+                    extent: row.extent,
+                };
+                let order = Order::leaving(gap.inserted.end, step);
+                let leg = Leg::new(rest, order, shift, row.velocity);
                 self.legs.insert(id, leg);
+                self.ghosts.push(Ghost {
+                    id,
+                    ..row.ghost.clone()
+                });
             }
-        }
-        let Some(floor) = gap.floor else {
-            return;
-        };
-        let floor = floor.min(self.stage.room);
-        let ceiling = gap.above.map_or(0.0, |band| self.stage.spans.top(band + 1));
-        let shift = ceiling - self.stage.offset + gap.came - floor;
-        for (step, leaving) in gap.leaving.into_iter().enumerate() {
-            let end = leaving.visible_extent + shift;
-            let rest = Rest::Below {
-                anchor: gap.above,
-                by: end + self.stage.offset - ceiling,
-                extent: leaving.extent,
-            };
-            let order = Order::leaving(gap.inserted.end, step);
-            let leg = Leg::new(rest, order, leaving.visible_extent - end, leaving.velocity);
-            self.legs.insert(leaving.ghost.id, leg);
-            self.ghosts.push(leaving.ghost);
         }
     }
 
-    fn finished(self) -> Option<Ride> {
-        let still = self
-            .legs
-            .values()
-            .all(|leg| rests(leg.amplitude, leg.velocity) && leg.settle.abs() < NUDGE);
-        match still && self.ghosts.is_empty() {
-            true => None,
-            false => Some(Ride::new(self.legs, self.ghosts, self.shuffle.since)),
+    fn content_end(&self, courses: &Courses) -> Leg {
+        let count = self.stage.spans.count();
+        let end = self.shuffle.end;
+        let seen = (end.top < self.stage.room).then_some(end);
+        let course = self.steer(seen, self.seen_to_the_end(), count, courses.bottom);
+        match seen {
+            Some(end) if !self.stage.holds(count) => {
+                let rest = Rest::OutOfView {
+                    top: end.top - course.shift + self.stage.offset,
+                    extent: 0.0,
+                };
+                Leg::new(rest, Order::row(count), course.shift, course.velocity)
+            }
+            _ => Leg::band(count, course.shift, course.velocity),
         }
     }
 }
