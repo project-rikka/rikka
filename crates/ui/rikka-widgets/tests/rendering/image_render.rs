@@ -1,10 +1,11 @@
 use crate::common;
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::common::{UNCOVERED, renderer};
 use rikka_renderer::Scene;
+use rikka_test_renderer::TestRenderer;
 use rikka_theme::Theme;
 use rikka_types::Size;
 use rikka_ui::*;
@@ -98,6 +99,89 @@ fn committed_image_draws_then_stays_cached() {
     );
     let out = renderer.draw(&mut scene, &mut target).unwrap();
     assert!(!out.rendered(), "unchanged image damaged scene");
+}
+
+#[derive(State)]
+struct Profile {
+    picture: Option<ImageSource>,
+}
+
+fn profile_view(profile: &Profile) -> Element {
+    avatar("Yaji")
+        .extent(VIEW as f32)
+        .picture(profile.picture.clone())
+        .build()
+}
+
+#[test]
+fn an_avatar_shows_its_initials_only_while_it_has_no_picture() {
+    let transparent = ImageSource::Rgba {
+        width: 2,
+        height: 2,
+        pixels: Arc::from([0; 16]),
+    };
+    let broken = ImageSource::Bytes(Arc::from(b"not a picture at all".to_vec()));
+    for (picture, covers) in [(transparent, true), (broken, false)] {
+        let mut renderer = renderer();
+        let mut target = renderer.create_target(VIEW, VIEW).unwrap();
+        let mut scene = Scene::new();
+        let mut cache = ImageCache::new();
+        let mut ui = TypedUi::new(
+            Profile {
+                picture: Some(picture),
+            },
+            profile_view,
+            Theme::dark(),
+        );
+        ui.set_background(Some(UNCOVERED));
+        ui.set_viewport(Size::new(VIEW as f32, VIEW as f32), 1.0);
+        let start = Instant::now();
+        let mut bare_after = |renderer: &mut TestRenderer,
+                              ui: &mut TypedUi<Profile>,
+                              cache: &mut ImageCache,
+                              seconds: u64| {
+            ui.render(
+                Rendering::new(&mut scene)
+                    .with_time(start + Duration::from_secs(seconds))
+                    .resolving(&mut cache.resolver()),
+            );
+            renderer.draw(&mut scene, &mut target).unwrap();
+            renderer
+                .read_pixels(&mut target)
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| *pixel == [255, 0, 0, 255])
+        };
+
+        assert!(
+            !bare_after(&mut renderer, &mut ui, &mut cache, 0),
+            "no initials at first"
+        );
+
+        let mut settled = Vec::new();
+        let mut updated = Vec::new();
+        while cache.is_loading() {
+            cache.commit(&renderer, &mut settled, &mut updated);
+        }
+        ui.images_arrived(&settled, false);
+        assert!(
+            !bare_after(&mut renderer, &mut ui, &mut cache, 1),
+            "initials left before the picture faded in"
+        );
+        assert_eq!(
+            bare_after(&mut renderer, &mut ui, &mut cache, 3),
+            covers,
+            "initials behind a settled picture"
+        );
+
+        ui.update(|profile| profile.picture = None);
+        assert!(
+            !bare_after(&mut renderer, &mut ui, &mut cache, 4),
+            "initials did not return with the picture gone"
+        );
+    }
 }
 
 #[test]

@@ -50,6 +50,22 @@ impl Image {
             .or_else(|| self.source.natural_size())
             .unwrap_or(Size::ZERO)
     }
+
+    pub(crate) fn draw(&self, ctx: &mut PaintCtx<'_>) {
+        let bounds = ctx.bounds();
+        if bounds.is_empty() {
+            return;
+        }
+
+        let content = self.fit.place(bounds, self.natural());
+        if content == bounds && self.radii == CornerRadii::ZERO {
+            ctx.draw_image(bounds, self.source.clone());
+            return;
+        }
+
+        let clip = RoundedRect::new(bounds, self.radii.clamp_for_size(bounds.size));
+        ctx.clipped(clip, |ctx| ctx.draw_image(content, self.source.clone()));
+    }
 }
 
 impl Widget for Image {
@@ -65,13 +81,7 @@ impl Widget for Image {
     }
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
-        draw_fitted(
-            ctx,
-            self.fit,
-            self.radii,
-            self.natural(),
-            self.source.clone(),
-        );
+        self.draw(ctx);
     }
 
     fn same(&self, other: &Self) -> bool {
@@ -82,26 +92,4 @@ impl Widget for Image {
             && self.radii == other.radii
             && self.style == other.style
     }
-}
-
-fn draw_fitted(
-    ctx: &mut PaintCtx<'_>,
-    fit: ImageFit,
-    radii: CornerRadii,
-    natural: Size,
-    source: ImageSource,
-) {
-    let bounds = ctx.bounds();
-    if bounds.is_empty() {
-        return;
-    }
-
-    let content = fit.place(bounds, natural);
-    if content == bounds && radii == CornerRadii::ZERO {
-        ctx.draw_image(bounds, source);
-        return;
-    }
-
-    let clip = RoundedRect::new(bounds, radii.clamp_for_size(bounds.size));
-    ctx.clipped(clip, |ctx| ctx.draw_image(content, source));
 }
