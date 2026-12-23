@@ -22,6 +22,8 @@ const SWITCHES: [&str; 7] = [
     "--disable-features=OptimizationHints,OptimizationGuideModelExecution,OptimizationTargetPrediction",
 ];
 
+const NVIDIA_PLANES_SHARE_BUFFER: (&str, &str) = ("NVD_SINGLE_BUFFER", "1");
+
 static SPAWNING: Mutex<()> = Mutex::new(());
 
 pub(crate) struct Launch<'a> {
@@ -44,6 +46,7 @@ pub(crate) fn launch(launch: &Launch<'_>) -> Result<Child> {
         })
         .args(SWITCHES)
         .env(SOCKET_VARIABLE, launch.socket.as_raw_fd().to_string())
+        .env(NVIDIA_PLANES_SHARE_BUFFER.0, NVIDIA_PLANES_SHARE_BUFFER.1)
         .stdin(Stdio::null());
     if let Some(language) = launch.language {
         command.arg(format!("--lang={language}"));
