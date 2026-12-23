@@ -19,6 +19,7 @@ pub(crate) enum Bundle {
     Core,
     Cross,
     Graphics,
+    Hrtf,
     Sandbox,
     Programs,
 }
@@ -32,6 +33,7 @@ impl Bundle {
             Self::Core => "core",
             Self::Cross => "cross",
             Self::Graphics => "graphics",
+            Self::Hrtf => "hrtf",
             Self::Sandbox => "sandbox",
             Self::Programs => "programs",
         }

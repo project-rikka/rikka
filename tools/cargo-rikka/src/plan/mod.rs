@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 
+use crate::store::Store;
 use crate::toolchain::{Linkage, Toolchain};
 use crate::tree::{Blobs, File, Folder};
 
@@ -19,6 +20,7 @@ pub(crate) use cargo::{
 pub use directives::Directives;
 pub(crate) use layers::violations;
 pub(crate) use sources::Sources;
+use sources::unchanging_folder;
 
 const REGISTRY: &str = "registry";
 const TEST_FOLDERS: [&str; 3] = ["tests", "benches", "examples"];
@@ -63,6 +65,7 @@ pub(crate) struct Plan {
     pub(crate) closures: Vec<Vec<usize>>,
     pub(crate) objects: HashSet<usize>,
     pub(crate) bitcode_only: HashSet<usize>,
+    pub(crate) hrtf: Option<Arc<Folder>>,
     pub(crate) variant: Variant,
     pub(crate) lints: Vec<String>,
     pub(crate) metadata: Arc<Metadata>,
@@ -95,6 +98,15 @@ pub(crate) enum Node {
 }
 
 impl Goal {
+    pub(crate) fn runs_tests(&self) -> bool {
+        matches!(
+            self,
+            Self::Test {
+                compile_only: false
+            }
+        )
+    }
+
     fn command(
         &self,
         variant: &Variant,
@@ -240,6 +252,14 @@ impl Plan {
             closures: vec![Vec::new(); units.len()],
             objects: HashSet::new(),
             bitcode_only: HashSet::new(),
+            hrtf: match goal.runs_tests() {
+                true => Some(Arc::new(unchanging_folder(
+                    cargo.store,
+                    Path::new(&toolchain.hrtf),
+                    HRTF,
+                )?)),
+                false => None,
+            },
             roots,
             lints: lint_flags(cargo.workspace)?,
             units,
@@ -475,7 +495,7 @@ fn place_packages(
                                 cargo.root,
                                 package.is_ours(),
                                 tested.contains(id),
-                                Path::new(&cargo.toolchain.hrtf),
+                                cargo.store,
                                 sources,
                             )?;
                             Ok((id.to_owned(), placed))
@@ -499,7 +519,7 @@ fn place(
     workspace: &Path,
     member: bool,
     tested: bool,
-    hrtf: &Path,
+    store: &Store,
     sources: &Sources<'_>,
 ) -> Result<Placed> {
     let root = package.root()?;
@@ -508,7 +528,7 @@ fn place(
         return Ok(Placed {
             name: package.name.clone(),
             index,
-            code: Arc::new(sources.unchanging_folder(root, &folder)?),
+            code: Arc::new(unchanging_folder(store, root, &folder)?),
             folder,
             member,
             tests: None,
@@ -551,16 +571,7 @@ fn place(
         true => declared
             .test
             .iter()
-            .map(|(name, test)| {
-                let mut borrowed = borrow_all(&test.inputs)?;
-                if test.hrtf {
-                    borrowed.push(Borrowed {
-                        path: HRTF.to_owned(),
-                        node: Node::Folder(Arc::new(sources.unchanging_folder(hrtf, HRTF)?)),
-                    });
-                }
-                Ok((name.clone(), borrowed))
-            })
+            .map(|(name, test)| Ok((name.clone(), borrow_all(&test.inputs)?)))
             .collect::<Result<_>>()?,
         false => HashMap::new(),
     };

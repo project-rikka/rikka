@@ -121,27 +121,6 @@ impl<'a> Sources<'a> {
         Ok(Folder { digest, blobs })
     }
 
-    pub(crate) fn unchanging_folder(&self, root: &Path, name: &str) -> Result<Folder> {
-        let key = format!(
-            "package-{}",
-            &blake3::hash(format!("{name} {}", root.display()).as_bytes()).to_hex()[..32]
-        );
-        if let Some(folder) = self
-            .store
-            .plan(&key)
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .and_then(|text| restore(root, &text))
-        {
-            return Ok(folder);
-        }
-        let mut blobs = Blobs::new();
-        let mut listing = String::new();
-        let tree = list(root, root, &mut blobs, &mut listing)?;
-        let digest = tree.seal(&mut blobs);
-        self.store.remember_plan(&key, listing.as_bytes())?;
-        Ok(Folder { digest, blobs })
-    }
-
     pub(crate) fn file(&self, path: &Path, blobs: &mut Blobs) -> Result<File> {
         let file = self
             .found(path)?
@@ -172,6 +151,26 @@ impl<'a> Sources<'a> {
             executable: is_executable(&metadata),
         }))
     }
+}
+
+pub(crate) fn unchanging_folder(store: &Store, root: &Path, name: &str) -> Result<Folder> {
+    let key = format!(
+        "package-{}",
+        &blake3::hash(format!("{name} {}", root.display()).as_bytes()).to_hex()[..32]
+    );
+    if let Some(folder) = store
+        .plan(&key)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| restore(root, &text))
+    {
+        return Ok(folder);
+    }
+    let mut blobs = Blobs::new();
+    let mut listing = String::new();
+    let tree = list(root, root, &mut blobs, &mut listing)?;
+    let digest = tree.seal(&mut blobs);
+    store.remember_plan(&key, listing.as_bytes())?;
+    Ok(Folder { digest, blobs })
 }
 
 fn tracked(root: &Path) -> Result<BTreeSet<PathBuf>> {

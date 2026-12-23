@@ -150,15 +150,15 @@ impl Workshop {
             if variant.platform == Platform::Windows {
                 checkout.realise(&[Bundle::Cross], &checkout.toolchain.cross_paths())?;
             }
-            if matches!(goal, Goal::Test { .. }) {
+            if goal.runs_tests() {
                 checkout.realise(&[Bundle::Graphics], &checkout.toolchain.graphics_paths())?;
             }
         } else if options.system_gpu {
             bail!("BuildBuddy cannot use this machine's GPU; turn remote builds off to test on it");
         }
-        if matches!(goal, Goal::Test { .. }) {
+        if goal.runs_tests() {
             let hrtf = PathBuf::from(&checkout.toolchain.hrtf);
-            checkout.realise(&[Bundle::Programs], &[hrtf])?;
+            checkout.realise(&[Bundle::Hrtf], &[hrtf])?;
         }
         let done = self
             .recovering(async || {

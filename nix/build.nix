@@ -255,6 +255,7 @@ rec {
     core = toolchain;
     inherit cross graphics;
     sandbox = bundle "sandbox" sandbox;
+    hrtf = bundle "hrtf" env.shipped.hrtf;
     programs = bundle "programs" {
       inherit (env.shipped)
         grammars

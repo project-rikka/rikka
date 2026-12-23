@@ -139,7 +139,8 @@ pub(crate) fn run(
     action
         .environment
         .extend(owned([("PACKAGE_FOLDER", &placed.folder)]));
-    if declared.hrtf {
+    if let Some(hrtf) = plan.hrtf.as_ref().filter(|_| declared.hrtf) {
+        action.lend(HRTF, hrtf)?;
         action
             .environment
             .retain(|(name, _)| name != "RIKKA_HRTF_PATH");
