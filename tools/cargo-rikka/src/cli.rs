@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{ArgAction, Args, Parser, Subcommand};
 
-use crate::commands::{self, Workshop};
+use crate::commands::{self, Checkout, Workshop};
 use crate::plan::{Platform, Variant};
 use crate::toolchain::Linkage;
 
@@ -32,6 +32,22 @@ struct Arguments {
 
 #[derive(Debug, Subcommand)]
 enum Task {
+    #[command(flatten)]
+    Shop(ShopTask),
+    #[command(about = "format the Rust sources")]
+    Fmt {
+        #[arg(long, help = "only list the files that need formatting")]
+        check: bool,
+    },
+    #[command(about = "remove cached results and files that no recent build used")]
+    Clean {
+        #[arg(long, help = "remove everything, shared by every worktree")]
+        all: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ShopTask {
     #[command(about = "compile libraries and programs", visible_alias = "b")]
     Build {
         #[command(flatten)]
@@ -106,11 +122,6 @@ enum Task {
         #[command(flatten)]
         packages: Packages,
     },
-    #[command(about = "format the Rust sources")]
-    Fmt {
-        #[arg(long, help = "only list the files that need formatting")]
-        check: bool,
-    },
     #[command(
         about = "put the Chromium engine's development launcher into a folder",
         hide = true
@@ -121,11 +132,6 @@ enum Task {
         hide = true
     )]
     Conform,
-    #[command(about = "remove cached results and files that no recent build used")]
-    Clean {
-        #[arg(long, help = "remove everything, shared by every worktree")]
-        all: bool,
-    },
 }
 
 #[derive(Debug, Args)]
@@ -200,9 +206,15 @@ pub fn main() -> ExitCode {
 
 #[tokio::main]
 async fn run(arguments: Arguments) -> Result<bool> {
-    let shop = Workshop::open(arguments.toolchain.as_deref(), arguments.timings)?;
-    match arguments.task {
-        Task::Build {
+    let checkout = Checkout::find(arguments.toolchain.as_deref())?;
+    let task = match arguments.task {
+        Task::Fmt { check } => return commands::format(&checkout, check),
+        Task::Clean { all } => return commands::clean(&checkout, all),
+        Task::Shop(task) => task,
+    };
+    let shop = Workshop::open(checkout, arguments.timings)?;
+    match task {
+        ShopTask::Build {
             packages,
             variant,
             programs,
@@ -217,10 +229,10 @@ async fn run(arguments: Arguments) -> Result<bool> {
             )
             .await
         }
-        Task::Check { packages, variant } => {
+        ShopTask::Check { packages, variant } => {
             commands::check(&shop, &packages.packages, variant.variant()).await
         }
-        Task::Test {
+        ShopTask::Test {
             packages,
             large,
             no_run,
@@ -246,15 +258,13 @@ async fn run(arguments: Arguments) -> Result<bool> {
             )
             .await
         }
-        Task::Run {
+        ShopTask::Run {
             program,
             variant,
             arguments,
         } => commands::run(&shop, &program, variant.variant(), &arguments).await,
-        Task::Doc { packages } => commands::document(&shop, &packages.packages).await,
-        Task::Fmt { check } => commands::format(&shop, check),
-        Task::Engine { out } => commands::engine(&shop, &out).await,
-        Task::Conform => commands::conform(&shop),
-        Task::Clean { all } => commands::clean(&shop, all),
+        ShopTask::Doc { packages } => commands::document(&shop, &packages.packages).await,
+        ShopTask::Engine { out } => commands::engine(&shop, &out).await,
+        ShopTask::Conform => commands::conform(&shop),
     }
 }

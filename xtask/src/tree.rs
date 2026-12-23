@@ -83,24 +83,18 @@ pub(crate) fn development_paths<'s>(
 pub(crate) fn lay(
     workspace: &Path,
     built: &Built,
+    symbols: &Symbols,
     parts: &[Contents],
     prefix: &Path,
     root: &Path,
 ) -> Result<Laid> {
     let mut laid = Laid::default();
-    let symbols = if parts.iter().any(|part| !part.icons.is_empty()) {
-        Some(Symbols::realise(workspace)?)
-    } else {
-        None
-    };
     for part in parts {
         laid.programs.extend(programs_of(part, built, root)?);
         laid.data.extend(data_of(part, workspace, root)?);
         laid.templates
             .extend(templates_of(part, workspace, prefix, root)?);
-        if let Some(symbols) = &symbols {
-            laid.data.extend(icons_of(part, symbols, root)?);
-        }
+        laid.data.extend(icons_of(part, symbols, root)?);
         laid.data.extend(completions_of(part, root)?);
     }
     Ok(laid)
@@ -114,13 +108,13 @@ pub(crate) fn link_shared(root: &Path, trees: &[(&Shared, PathBuf)]) -> Result<(
 }
 
 #[derive(Debug)]
-struct Symbols {
+pub(crate) struct Symbols {
     listing: PathBuf,
     font: PathBuf,
 }
 
 impl Symbols {
-    fn realise(workspace: &Path) -> Result<Self> {
+    pub(crate) fn realise(workspace: &Path) -> Result<Self> {
         let trees = nix::shipped(workspace, &[MATERIAL_LISTING.tree, MATERIAL_FONT.tree])?;
         let file = |supplied: Supplied| {
             trees

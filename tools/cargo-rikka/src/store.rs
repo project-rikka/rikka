@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs::{File as Handle, OpenOptions, Permissions};
-use std::io::{ErrorKind, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::io::{ErrorKind, Seek, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, bail};
 use prost::Message;
 use rustix::fs::{FlockOperation, flock, ioctl_ficlone};
+use rustix::io::Errno;
 
 use crate::protocol::reapi;
 use crate::tree::{Digest, File, Source};
@@ -17,6 +18,7 @@ const BLOBS: &str = "blobs";
 const PLANS: &str = "plans";
 const PASSED: &str = "passed";
 const PRESENT: &str = "present";
+const DOWNLOADS: &str = "downloads";
 const LOCKS: &str = "locks";
 const WORK: &str = "work";
 const INCREMENTAL: &str = "incremental";
@@ -28,7 +30,6 @@ const READ_ONLY_EXECUTABLE: u32 = 0o555;
 const PRESENT_LIMIT: u64 = 64 << 20;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const KEPT_BYTES: u64 = 64 << 30;
-const KEPT_UNUSED: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 const IN_USE: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -56,6 +57,24 @@ pub struct Store {
 #[derive(Debug)]
 pub(crate) struct Lock(#[expect(dead_code, reason = "closing the file releases the lock")] Handle);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub bytes: u64,
+    pub unused: Duration,
+}
+
+impl Limits {
+    pub const DAILY: Self = Self {
+        bytes: KEPT_BYTES,
+        unused: Duration::from_secs(14 * 24 * 60 * 60),
+    };
+
+    pub const RECENT: Self = Self {
+        bytes: KEPT_BYTES,
+        unused: DAY,
+    };
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Swept {
     pub files: u64,
@@ -68,6 +87,7 @@ impl Store {
             BLOBS,
             PLANS,
             PASSED,
+            DOWNLOADS,
             LOCKS,
             WORK,
             INCREMENTAL,
@@ -112,31 +132,30 @@ impl Store {
     }
 
     pub(crate) fn keep(&self, file: &File, bytes: &[u8]) -> Result<()> {
-        let path = self.blob_path(file);
-        if self.has(file) {
+        if self.renew(file) {
             return Ok(());
         }
-        self.place_new(&path, file.executable, |target| {
+        self.place_new(&self.blob_path(file), file.executable, |target| {
             target.write_all(bytes)?;
             Ok(())
         })
     }
 
     pub(crate) fn take_in(&self, file: &File, source: &Source) -> Result<()> {
-        if self.has(file) {
+        if self.renew(file) {
             return Ok(());
         }
         match source {
             Source::Bytes(bytes) => self.keep(file, bytes),
             Source::File(path) => {
-                let place = self.blob_path(file);
-                self.place_new(&place, file.executable, |target| clone_into(path, target))?;
-                let kept = Digest::of_file(&place)?;
-                if kept != file.digest {
-                    std::fs::remove_file(&place)?;
-                    bail!("{} changed during the build", path.display());
-                }
-                Ok(())
+                self.place_new(&self.blob_path(file), file.executable, |target| {
+                    clone_into(path, target)?;
+                    target.rewind()?;
+                    if Digest::of_reader(target)? != file.digest {
+                        bail!("{} changed during the build", path.display());
+                    }
+                    Ok(())
+                })
             }
         }
     }
@@ -146,11 +165,38 @@ impl Store {
             digest: Digest::of_file(path)?,
             executable,
         };
-        if !self.has(&file) {
+        if !self.renew(&file) {
             let place = self.blob_path(&file);
             self.place_new(&place, executable, |target| clone_into(path, target))?;
         }
         Ok(file)
+    }
+
+    pub(crate) fn lend(&self, file: &File, target: &Path) -> Result<()> {
+        let kept = self.blob_path(file);
+        let source =
+            Handle::open(&kept).with_context(|| format!("failed to read {}", kept.display()))?;
+        let copy = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode(file.executable))
+            .open(target)
+            .with_context(|| format!("failed to create {}", target.display()))?;
+        if ioctl_ficlone(&copy, &source).is_ok() {
+            return Ok(());
+        }
+        remove(target)?;
+        std::fs::hard_link(&kept, target)
+            .or_else(|_| std::fs::copy(&kept, target).map(drop))
+            .with_context(|| format!("failed to place {}", target.display()))
+    }
+
+    fn renew(&self, file: &File) -> bool {
+        let kept = self.has(file);
+        if kept {
+            touch(&self.blob_path(file));
+        }
+        kept
     }
 
     pub fn copy_out(&self, file: &File, path: &Path) -> Result<()> {
@@ -188,10 +234,7 @@ impl Store {
         fill(staged.as_file_mut())?;
         staged
             .as_file()
-            .set_permissions(Permissions::from_mode(match executable {
-                true => READ_ONLY_EXECUTABLE,
-                false => READ_ONLY,
-            }))?;
+            .set_permissions(Permissions::from_mode(mode(executable)))?;
         staged
             .persist(path)
             .with_context(|| format!("failed to write {}", path.display()))?;
@@ -215,6 +258,24 @@ impl Store {
 
     pub(crate) fn remember(&self, action: &Digest, result: &reapi::ActionResult) -> Result<()> {
         write_whole(&self.result_path(action), &result.encode_to_vec())
+    }
+
+    pub(crate) fn holds(&self, result: &reapi::ActionResult) -> bool {
+        self.referenced(result).iter().all(|file| self.has(file))
+    }
+
+    pub(crate) fn downloaded(&self, sha256: &str) -> Option<Digest> {
+        let path = self.root.join(DOWNLOADS).join(sha256);
+        let size = std::fs::read_to_string(&path).ok()?.parse().ok()?;
+        touch(&path);
+        Digest::parse(sha256, size)
+    }
+
+    pub(crate) fn remember_download(&self, digest: &Digest) -> Result<()> {
+        write_whole(
+            &self.root.join(DOWNLOADS).join(digest.hash()),
+            digest.size.to_string().as_bytes(),
+        )
     }
 
     pub(crate) fn passed(&self, action: &Digest) -> Vec<String> {
@@ -298,19 +359,31 @@ impl Store {
     }
 
     pub(crate) fn lock(&self, action: &Digest) -> Result<Lock> {
-        let path = self.root.join(LOCKS).join(&action.hash()[..3]);
-        self.lock_file(&path, FlockOperation::LockExclusive)
+        let file = self.lock_file(action)?;
+        flock(&file, FlockOperation::LockExclusive)
+            .with_context(|| format!("failed to lock the result of {action}"))?;
+        Ok(Lock(file))
     }
 
-    fn lock_file(&self, path: &Path, operation: FlockOperation) -> Result<Lock> {
-        let file = OpenOptions::new()
+    pub(crate) fn try_lock(&self, action: &Digest) -> Result<Option<Lock>> {
+        let file = self.lock_file(action)?;
+        match flock(&file, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => Ok(Some(Lock(file))),
+            Err(Errno::WOULDBLOCK) => Ok(None),
+            Err(error) => {
+                Err(error).with_context(|| format!("failed to lock the result of {action}"))
+            }
+        }
+    }
+
+    fn lock_file(&self, action: &Digest) -> Result<Handle> {
+        let path = self.root.join(LOCKS).join(action.hash());
+        OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(path)
-            .with_context(|| format!("failed to open {}", path.display()))?;
-        flock(&file, operation).with_context(|| format!("failed to lock {}", path.display()))?;
-        Ok(Lock(file))
+            .open(&path)
+            .with_context(|| format!("failed to open {}", path.display()))
     }
 
     pub(crate) fn work_folder(&self) -> Result<tempfile::TempDir> {
@@ -335,11 +408,20 @@ impl Store {
                 Some((used, state))
             })
             .max();
-        match donor {
-            Some((_, donor)) => clone_folder(&donor, &own)?,
-            None => make_folder(&own)?,
+        let seeded = self.work_folder()?;
+        let seed = seeded.path().join(unit);
+        let copied = donor.is_some_and(|(_, donor)| clone_folder(&donor, &seed).is_ok());
+        if !copied {
+            remove(&seed)?;
+            make_folder(&seed)?;
         }
-        Ok(own)
+        make_folder(&states.join(&tree[..16]))?;
+        match std::fs::rename(&seed, &own) {
+            Err(_) if own.is_dir() => Ok(own),
+            renamed => renamed
+                .map(|()| own)
+                .with_context(|| format!("failed to seed the incremental state of {unit}")),
+        }
     }
 
     pub fn sweep_daily(&self) -> Result<Option<Swept>> {
@@ -348,10 +430,10 @@ impl Store {
             return Ok(None);
         }
         write_whole(&stamp, &[])?;
-        self.sweep(KEPT_BYTES).map(Some)
+        self.sweep(Limits::DAILY).map(Some)
     }
 
-    pub fn sweep(&self, kept: u64) -> Result<Swept> {
+    pub fn sweep(&self, limits: Limits) -> Result<Swept> {
         let mut results = Vec::new();
         for realm in [Realm::Local, Realm::Remote] {
             for path in files_under(&self.root.join(realm.folder()))? {
@@ -362,8 +444,8 @@ impl Store {
         }
         results.sort();
         let mut swept = Swept::default();
-        let mut used = HashSet::new();
-        let mut total = 0;
+        let mut used = self.sweep_downloads(limits, &mut swept)?;
+        let mut total = used.iter().map(|file| file.digest.size).sum::<u64>();
         for (age, realm, path) in results {
             let referenced = std::fs::read(&path)
                 .ok()
@@ -375,8 +457,8 @@ impl Store {
                 .filter(|file| !used.contains(*file) && self.has(file))
                 .map(|file| file.digest.size)
                 .sum();
-            let fits = realm == Realm::Remote || total + new <= kept;
-            if age > KEPT_UNUSED || !fits {
+            let fits = realm == Realm::Remote || total + new <= limits.bytes;
+            if age > limits.unused || !fits {
                 swept.discard(&path)?;
                 continue;
             }
@@ -395,16 +477,16 @@ impl Store {
                 swept.discard(&path)?;
             }
         }
-        for folder in [PLANS, PASSED] {
+        for folder in [PLANS, PASSED, LOCKS] {
             for path in files_under(&self.root.join(folder))? {
-                if age(&path).is_some_and(|age| age > KEPT_UNUSED) {
+                if age(&path).is_some_and(|age| age > limits.unused) {
                     swept.discard(&path)?;
                 }
             }
         }
         for tree in folders_in(&self.root.join(INCREMENTAL))? {
             for state in folders_in(&tree)? {
-                if age(&state).is_some_and(|age| age > KEPT_UNUSED) {
+                if age(&state).is_some_and(|age| age > limits.unused) {
                     swept.discard_folder(&state)?;
                 }
             }
@@ -415,6 +497,25 @@ impl Store {
             }
         }
         Ok(swept)
+    }
+
+    fn sweep_downloads(&self, limits: Limits, swept: &mut Swept) -> Result<HashSet<File>> {
+        let mut used = HashSet::new();
+        for path in files_under(&self.root.join(DOWNLOADS))? {
+            let digest = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .zip(std::fs::read_to_string(&path).ok())
+                .and_then(|(sha256, size)| Digest::parse(sha256, size.parse().ok()?));
+            match digest.filter(|_| age(&path).is_some_and(|age| age <= limits.unused)) {
+                Some(digest) => {
+                    used.insert(File::plain(digest));
+                }
+                None => swept.discard(&path)?,
+            }
+        }
+        used.retain(|file| self.has(file));
+        Ok(used)
     }
 
     fn referenced(&self, result: &reapi::ActionResult) -> HashSet<File> {
@@ -522,6 +623,13 @@ fn clone_folder(source: &Path, target: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn mode(executable: bool) -> u32 {
+    match executable {
+        true => READ_ONLY_EXECUTABLE,
+        false => READ_ONLY,
+    }
 }
 
 fn touch(path: &Path) {

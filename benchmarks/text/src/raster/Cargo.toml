@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
+test-only = true
 inputs = ["benchmarks/text/native"]
 
 [package.metadata.rikka.archives.freetype]

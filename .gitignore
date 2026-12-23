@@ -1,7 +1,5 @@
 /reference/
 /.claude/worktrees/
-/installer/dist/
-/installer/test/vm/
 /result
 /result-*
 /.rikka/
@@ -13,4 +11,3 @@
 /tools/cargo-rikka/target/
 /benchmarks/target/
 __pycache__/
-/.bazel/

@@ -3,6 +3,9 @@ name = "text_parsers"
 version.workspace = true
 edition.workspace = true
 
+[package.metadata.rikka]
+test-only = true
+
 [lints]
 workspace = true
 

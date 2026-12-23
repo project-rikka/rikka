@@ -10,13 +10,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use prost::Message;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::{Semaphore, oneshot};
+use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 
 use super::sandbox::Sandbox;
 use super::{Blobbed, Finished, Origin, finish};
 use crate::actions::{Action, Devices, ROOT, Sealed};
 use crate::protocol::reapi;
-use crate::store::{Store, make_folder};
+use crate::store::{Lock, Store, make_folder};
 use crate::tree::{Blobs, Digest, File, Source, Visitor, store};
 
 const INCREMENTAL: &str = "incremental";
@@ -37,6 +37,11 @@ struct Ran {
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     took: Duration,
+}
+
+struct Claim<'a> {
+    _cpus: SemaphorePermit<'a>,
+    _lock: Lock,
 }
 
 struct Prepared {
@@ -65,11 +70,10 @@ impl Local {
         if let Some(result) = self.remembered(&sealed.digest) {
             return self.finish(result, Origin::Remembered).await;
         }
-        let _lock = self.lock(sealed.digest).await?;
+        let _claim = self.claim(action, &sealed.digest).await?;
         if let Some(result) = self.remembered(&sealed.digest) {
             return self.finish(result, Origin::Cached).await;
         }
-        let _cpus = self.reserve(action).await?;
         let mut prepared = self.prepare(action, &sealed).await?;
         let started = Instant::now();
         let output = prepared
@@ -97,17 +101,17 @@ impl Local {
         let interface_digest = interface.seal(&platform).digest;
         let sealed = object.seal(&platform);
         let mut ready = Some(ready);
-        if let Some(result) = self.remembered(&interface_digest) {
-            let finished = self.finish(result, Origin::Remembered).await?;
-            send(&mut ready, finished);
-        }
-        if ready.is_none()
-            && let Some(result) = self.remembered(&sealed.digest)
+        let digests = (&interface_digest, &sealed.digest);
+        if let Some(finished) = self
+            .hand_over(digests, &mut ready, Origin::Remembered)
+            .await?
         {
-            return self.finish(result, Origin::Remembered).await;
+            return Ok(finished);
         }
-        let _lock = self.lock(sealed.digest).await?;
-        let _cpus = self.reserve(object).await?;
+        let _claim = self.claim(object, &sealed.digest).await?;
+        if let Some(finished) = self.hand_over(digests, &mut ready, Origin::Cached).await? {
+            return Ok(finished);
+        }
         let mut prepared = self.prepare(object, &sealed).await?;
         let root = prepared.folder.path().to_owned();
         let started = Instant::now();
@@ -148,14 +152,10 @@ impl Local {
     }
 
     pub(crate) async fn download(&self, url: &str, sha256: &str) -> Result<File> {
-        let key = format!("download-{sha256}");
-        if let Some(bytes) = self.store.plan(&key)
-            && let Ok(message) = reapi::Digest::decode(bytes.as_slice())
+        if let Some(file) = self.store.downloaded(sha256).map(File::plain)
+            && self.store.has(&file)
         {
-            let file = File::plain(Digest::from_message(&message)?);
-            if self.store.has(&file) {
-                return Ok(file);
-            }
+            return Ok(file);
         }
         let folder = self.store.work_folder()?;
         let path = folder.path().join("download");
@@ -180,39 +180,56 @@ impl Local {
                 bail!("{source} has the SHA-256 {found} instead of {expected}");
             }
             let file = store.adopt(&path, false)?;
-            store.remember_plan(&key, &file.digest.to_message().encode_to_vec())?;
+            store.remember_download(&file.digest)?;
             drop(folder);
             Ok(file)
         })
         .await?
     }
 
-    async fn lock(&self, digest: Digest) -> Result<crate::store::Lock> {
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || store.lock(&digest)).await?
+    async fn hand_over(
+        &self,
+        (interface, object): (&Digest, &Digest),
+        ready: &mut Option<oneshot::Sender<Finished>>,
+        origin: Origin,
+    ) -> Result<Option<Finished>> {
+        if ready.is_some()
+            && let Some(result) = self.remembered(interface)
+        {
+            send(ready, self.finish(result, origin).await?);
+        }
+        match self.remembered(object).filter(|_| ready.is_none()) {
+            Some(result) => self.finish(result, origin).await.map(Some),
+            None => Ok(None),
+        }
     }
 
-    async fn reserve(&self, action: &Action) -> Result<tokio::sync::SemaphorePermit<'_>> {
+    async fn claim(&self, action: &Action, digest: &Digest) -> Result<Claim<'_>> {
+        let cpus = self.reserve(action).await?;
+        if let Some(lock) = self.store.try_lock(digest)? {
+            return Ok(Claim {
+                _cpus: cpus,
+                _lock: lock,
+            });
+        }
+        drop(cpus);
+        let (store, digest) = (self.store.clone(), *digest);
+        let lock = tokio::task::spawn_blocking(move || store.lock(&digest)).await??;
+        Ok(Claim {
+            _cpus: self.reserve(action).await?,
+            _lock: lock,
+        })
+    }
+
+    async fn reserve(&self, action: &Action) -> Result<SemaphorePermit<'_>> {
         let wanted = action.cpus.clamp(1, self.count);
         Ok(self.cpus.acquire_many(u32::try_from(wanted)?).await?)
     }
 
     fn remembered(&self, digest: &Digest) -> Option<reapi::ActionResult> {
-        let result = self.store.result(digest)?;
-        let kept = |digest: Option<&reapi::Digest>, executable| {
-            digest
-                .and_then(|digest| Digest::from_message(digest).ok())
-                .is_some_and(|digest| self.store.has(&File { digest, executable }))
-        };
-        let whole = result
-            .output_files
-            .iter()
-            .all(|file| kept(file.digest.as_ref(), file.is_executable))
-            && result
-                .output_directories
-                .iter()
-                .all(|folder| kept(folder.tree_digest.as_ref(), false));
-        whole.then_some(result)
+        self.store
+            .result(digest)
+            .filter(|result| self.store.holds(result))
     }
 
     async fn finish(&self, result: reapi::ActionResult, origin: Origin) -> Result<Finished> {
@@ -256,7 +273,10 @@ impl Local {
         let state = match &action.incremental {
             Some(unit) => {
                 make_folder(&folder.path().join(INCREMENTAL))?;
-                Some(self.store.incremental(&self.worktree, unit)?)
+                let (store, worktree) = (self.store.clone(), self.worktree.clone());
+                let unit = unit.clone();
+                let seeded = move || store.incremental(&worktree, &unit);
+                Some(tokio::task::spawn_blocking(seeded).await??)
             }
             None => None,
         };
@@ -362,15 +382,14 @@ impl Visitor for Place<'_> {
     }
 
     fn file(&mut self, name: &str, file: &File) -> Result<()> {
-        let kept = self.store.blob_path(file);
         let target = self.folder.join(name);
-        if std::fs::hard_link(&kept, &target).is_ok() {
-            return Ok(());
+        if self.store.has(file) {
+            return self.store.lend(file, &target);
         }
         let source = self.sources.get(&file.digest).copied();
         match source {
             Some(source) => self.store.take_in(file, source)?,
-            None if !self.store.has(file) => {
+            None => {
                 let other = File {
                     executable: !file.executable,
                     ..*file
@@ -381,10 +400,8 @@ impl Visitor for Place<'_> {
                 self.store
                     .take_in(file, &Source::File(self.store.blob_path(&other)))?;
             }
-            None => {}
         }
-        std::fs::hard_link(&kept, &target).or_else(|_| std::fs::copy(&kept, &target).map(drop))?;
-        Ok(())
+        self.store.lend(file, &target)
     }
 }
 

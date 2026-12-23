@@ -142,6 +142,24 @@ pub fn modules(library: &Path) -> Result<Vec<Module>> {
         .collect())
 }
 
+/// The name and the text of every module in the folder `library`.
+///
+/// # Errors
+///
+/// Returns an error if a module cannot be read.
+pub fn module_sources(library: &Path) -> Result<Vec<(String, String)>> {
+    modules(library)?
+        .into_iter()
+        .map(|module| {
+            let text = std::fs::read_to_string(&module.path).map_err(|source| Error::Read {
+                path: module.path,
+                source,
+            })?;
+            Ok((module.bundled.name, text))
+        })
+        .collect()
+}
+
 /// Runs this build script's share of `items`, whose `work` leaves its results in `$OUT_DIR`.
 ///
 /// Cargo runs a build script once, with every item. `cargo rikka` runs one that declares

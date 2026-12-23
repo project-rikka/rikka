@@ -1,8 +1,9 @@
+use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use prost::Message;
@@ -46,7 +47,8 @@ const EXECUTION_LIMIT: Duration = Duration::from_secs(1800);
 const CONNECT_LIMIT: Duration = Duration::from_secs(20);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const PING_LIMIT: Duration = Duration::from_secs(20);
-const ATTEMPTS: usize = 4;
+const ATTEMPTS: u32 = 5;
+const FIRST_PAUSE: Duration = Duration::from_millis(200);
 const METADATA_HEADER: &str = "build.bazel.remote.execution.v2.requestmetadata-bin";
 const TOOL: &str = "cargo-rikka";
 const CANNOT_START: std::ops::RangeInclusive<i32> = 126..=127;
@@ -183,8 +185,9 @@ impl Remote {
         if !eager {
             self.provide(&missing).await?;
         }
-        for attempt in 1.. {
-            match self.execute(&sealed.digest).await {
+        let mut resent = false;
+        loop {
+            match self.persist(|| self.execute(&sealed.digest)).await {
                 Ok(result) => {
                     let took = worker_time(&result);
                     if result.exit_code == 0 {
@@ -192,25 +195,38 @@ impl Remote {
                     }
                     return self.finish(result, Origin::Executed(took)).await;
                 }
-                Err(status) if attempt == 1 && is_missing_input(&status) => {
+                Err(status) if is_missing_blob(&status) && !resent => {
+                    resent = true;
                     missing = everything(&sealed, &action.lent);
                     self.send_missing(&missing).await?;
                 }
-                Err(status) if is_missing_input(&status) => {
-                    return Err(
-                        anyhow!(LostInputs(status.message().to_owned())).context(format!(
-                            "BuildBuddy no longer holds the inputs of {}",
-                            action.label
-                        )),
-                    );
+                Err(status) if is_missing_blob(&status) => {
+                    bail!(LostBlobs(format!(
+                        "the inputs of {}: {}",
+                        action.label,
+                        status.message()
+                    )));
                 }
-                Err(status) if attempt < ATTEMPTS && is_transient(&status) => {}
                 Err(status) => {
-                    return Err(anyhow!(status).context(format!("failed to run {}", action.label)));
+                    return Err(status).with_context(|| format!("failed to run {}", action.label));
                 }
             }
         }
-        unreachable!("the last attempt returns")
+    }
+
+    async fn persist<T, F>(&self, mut call: impl FnMut() -> F) -> Result<T, tonic::Status>
+    where
+        F: Future<Output = Result<T, tonic::Status>>,
+    {
+        let mut pause = FIRST_PAUSE;
+        for _ in 1..ATTEMPTS {
+            match call().await {
+                Err(status) if is_transient(&status) => tokio::time::sleep(pause).await,
+                answer => return answer,
+            }
+            pause *= 2;
+        }
+        call().await
     }
 
     pub(crate) async fn provide(&self, blobs: &Blobs) -> Result<()> {
@@ -238,14 +254,18 @@ impl Remote {
     }
 
     async fn read_chunks(&self, digest: &Digest) -> Result<Vec<u8>> {
-        let split = ContentAddressableStorageClient::new(self.channel())
-            .max_decoding_message_size(usize::MAX)
-            .split_blob(self.request(SplitBlobRequest {
-                blob_digest: Some(digest.to_message()),
-                digest_function: SHA256,
-                chunking_function: chunking_function::Value::FastCdc2020.into(),
-                ..Default::default()
-            }))
+        let split = self
+            .persist(async || {
+                ContentAddressableStorageClient::new(self.channel())
+                    .max_decoding_message_size(usize::MAX)
+                    .split_blob(self.request(SplitBlobRequest {
+                        blob_digest: Some(digest.to_message()),
+                        digest_function: SHA256,
+                        chunking_function: chunking_function::Value::FastCdc2020.into(),
+                        ..Default::default()
+                    }))
+                    .await
+            })
             .await;
         let Ok(split) = split else {
             return self.read(digest).await;
@@ -269,40 +289,46 @@ impl Remote {
     }
 
     pub(crate) async fn download(&self, url: &str, sha256: &str) -> Result<File> {
-        let key = format!("remote-download-{sha256}");
-        if let Some(bytes) = self.store.plan(&key)
-            && let Ok(message) = reapi::Digest::decode(bytes.as_slice())
-            && let Ok(digest) = Digest::from_message(&message)
-            && self.store.is_present(&digest)
+        if let Some(digest) = self
+            .store
+            .downloaded(sha256)
+            .filter(|digest| self.store.is_present(digest))
         {
             return Ok(File::plain(digest));
         }
-        let integrity = sri(sha256)?;
-        let answer = FetchClient::new(self.channel())
-            .fetch_blob(self.request(FetchBlobRequest {
-                uris: vec![url.to_owned()],
-                qualifiers: vec![Qualifier {
-                    name: "checksum.sri".to_owned(),
-                    value: integrity,
-                }],
-                digest_function: SHA256,
-                ..Default::default()
-            }))
+        let integrity = Digest::parse(sha256, 0)
+            .with_context(|| format!("{sha256} is not a SHA-256 hash"))?
+            .sri();
+        let request = FetchBlobRequest {
+            uris: vec![url.to_owned()],
+            qualifiers: vec![Qualifier {
+                name: "checksum.sri".to_owned(),
+                value: integrity,
+            }],
+            digest_function: SHA256,
+            ..Default::default()
+        };
+        let answer = self
+            .persist(async || {
+                FetchClient::new(self.channel())
+                    .fetch_blob(self.request(request.clone()))
+                    .await
+            })
             .await
             .with_context(|| format!("BuildBuddy failed to download {url}"))?
             .into_inner();
         if let Some(status) = answer.status.filter(|status| status.code != 0) {
             bail!("BuildBuddy failed to download {url}: {}", status.message);
         }
-        let message = answer.blob_digest.context("a download has no digest")?;
-        let digest = Digest::from_message(&message)?;
+        let digest =
+            Digest::from_message(&answer.blob_digest.context("a download has no digest")?)?;
         if !self.missing(&[digest]).await?.is_empty() {
             let bytes = Bytes::from(self.read(&digest).await?);
             self.upload(&Blobs::from([(digest, Source::Bytes(bytes))]))
                 .await?;
         }
         self.store.remember_present(&[digest])?;
-        self.store.remember_plan(&key, &message.encode_to_vec())?;
+        self.store.remember_download(&digest)?;
         Ok(File::plain(digest))
     }
 
@@ -324,21 +350,19 @@ impl Remote {
             digest_function: SHA256,
             ..Default::default()
         };
-        for attempt in 1.. {
-            let answer = ActionCacheClient::new(self.channel())
-                .max_decoding_message_size(usize::MAX)
-                .get_action_result(self.request(request.clone()))
-                .await;
-            match answer {
-                Ok(result) => return Ok(Some(result.into_inner())),
-                Err(status) if status.code() == Code::NotFound => return Ok(None),
-                Err(status) if attempt < ATTEMPTS && is_transient(&status) => {}
-                Err(status) => {
-                    return Err(anyhow!(status).context("failed to ask for a cached result"));
-                }
-            }
+        let answer = self
+            .persist(async || {
+                ActionCacheClient::new(self.channel())
+                    .max_decoding_message_size(usize::MAX)
+                    .get_action_result(self.request(request.clone()))
+                    .await
+            })
+            .await;
+        match answer {
+            Ok(result) => Ok(Some(result.into_inner())),
+            Err(status) if status.code() == Code::NotFound => Ok(None),
+            Err(status) => Err(status).context("failed to ask for a cached result"),
         }
-        unreachable!("the last attempt returns")
     }
 
     async fn execute(&self, action: &Digest) -> Result<reapi::ActionResult, tonic::Status> {
@@ -398,46 +422,61 @@ impl Remote {
             return Ok(Vec::new());
         }
         let name = format!("compressed-blobs/zstd/{}/{}", digest.hash(), digest.size);
-        let parts: Vec<Bytes> = ByteStreamClient::new(self.channel())
-            .max_decoding_message_size(usize::MAX)
-            .read(self.request(ReadRequest {
-                resource_name: name,
-                read_offset: 0,
-                read_limit: 0,
-            }))
-            .await
-            .with_context(|| format!("failed to fetch {digest}"))?
-            .into_inner()
-            .map_ok(|part| part.data)
-            .try_collect()
-            .await
-            .with_context(|| format!("failed to fetch {digest}"))?;
-        let packed = parts.concat();
-        self.received
-            .fetch_add(packed.len() as u64, Ordering::Relaxed);
-        let bytes = zstd::decode_all(packed.as_slice())
-            .with_context(|| format!("failed to unpack {digest}"))?;
-        if Digest::of(&bytes) != *digest {
-            bail!("the service answered other bytes for {digest}");
-        }
-        Ok(bytes)
+        let received = self
+            .persist(async || {
+                ByteStreamClient::new(self.channel())
+                    .max_decoding_message_size(usize::MAX)
+                    .read(self.request(ReadRequest {
+                        resource_name: name.clone(),
+                        read_offset: 0,
+                        read_limit: 0,
+                    }))
+                    .await?
+                    .into_inner()
+                    .map_ok(|part| part.data)
+                    .try_collect::<Vec<Bytes>>()
+                    .await
+            })
+            .await;
+        let parts = match received {
+            Err(status) if is_missing_blob(&status) => {
+                bail!(LostBlobs(format!("{digest}: {}", status.message())))
+            }
+            received => received.with_context(|| format!("failed to fetch {digest}"))?,
+        };
+        let size = parts.iter().map(Bytes::len).sum::<usize>();
+        self.received.fetch_add(size as u64, Ordering::Relaxed);
+        let digest = *digest;
+        tokio::task::spawn_blocking(move || {
+            let bytes = zstd::decode_all(parts.concat().as_slice())
+                .with_context(|| format!("failed to unpack {digest}"))?;
+            if Digest::of(&bytes) != digest {
+                bail!("the service answered other bytes for {digest}");
+            }
+            Ok(bytes)
+        })
+        .await?
     }
 
     async fn missing(&self, digests: &[Digest]) -> Result<Vec<Digest>> {
-        ContentAddressableStorageClient::new(self.channel())
-            .max_decoding_message_size(usize::MAX)
-            .find_missing_blobs(self.request(FindMissingBlobsRequest {
-                blob_digests: digests.iter().map(|digest| digest.to_message()).collect(),
-                digest_function: SHA256,
-                ..Default::default()
-            }))
-            .await
-            .context("failed to ask which inputs are missing")?
-            .into_inner()
-            .missing_blob_digests
-            .iter()
-            .map(Digest::from_message)
-            .collect()
+        let request = FindMissingBlobsRequest {
+            blob_digests: digests.iter().map(|digest| digest.to_message()).collect(),
+            digest_function: SHA256,
+            ..Default::default()
+        };
+        self.persist(async || {
+            ContentAddressableStorageClient::new(self.channel())
+                .max_decoding_message_size(usize::MAX)
+                .find_missing_blobs(self.request(request.clone()))
+                .await
+        })
+        .await
+        .context("failed to ask which inputs are missing")?
+        .into_inner()
+        .missing_blob_digests
+        .iter()
+        .map(Digest::from_message)
+        .collect()
     }
 
     async fn send_missing(&self, blobs: &Blobs) -> Result<()> {
@@ -487,65 +526,73 @@ impl Remote {
     }
 
     async fn upload_batch(&self, batch: Vec<(Digest, Source)>) -> Result<()> {
-        let mut requests = Vec::with_capacity(batch.len());
-        for (digest, source) in &batch {
-            let packed = pack(digest, source)?;
-            self.sent.fetch_add(packed.len() as u64, Ordering::Relaxed);
-            requests.push(batch_update_blobs_request::Request {
-                digest: Some(digest.to_message()),
-                data: packed,
-                compressor: ZSTD,
-            });
-        }
+        let digests: Vec<Digest> = batch.iter().map(|(digest, _)| *digest).collect();
+        let requests = tokio::task::spawn_blocking(move || {
+            batch
+                .iter()
+                .map(|(digest, source)| {
+                    Ok(batch_update_blobs_request::Request {
+                        digest: Some(digest.to_message()),
+                        data: pack(digest, source)?,
+                        compressor: ZSTD,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()
+        })
+        .await??;
+        let size = requests
+            .iter()
+            .map(|request| request.data.len())
+            .sum::<usize>();
+        self.sent.fetch_add(size as u64, Ordering::Relaxed);
         let request = BatchUpdateBlobsRequest {
             requests,
             digest_function: SHA256,
             ..Default::default()
         };
-        for attempt in 1.. {
-            let answer = ContentAddressableStorageClient::new(self.channel())
-                .batch_update_blobs(self.request(request.clone()))
-                .await;
-            match answer {
-                Ok(answer) => {
-                    for response in answer.into_inner().responses {
-                        if let Some(status) = response.status.filter(|status| status.code != 0) {
-                            bail!("failed to upload an input: {}", status.message);
-                        }
-                    }
-                    let digests: Vec<Digest> = batch.iter().map(|(digest, _)| *digest).collect();
-                    return self.store.remember_present(&digests);
-                }
-                Err(status) if attempt < ATTEMPTS && is_transient(&status) => {}
-                Err(status) => return Err(anyhow!(status).context("failed to upload inputs")),
+        let answer = self
+            .persist(async || {
+                ContentAddressableStorageClient::new(self.channel())
+                    .batch_update_blobs(self.request(request.clone()))
+                    .await
+            })
+            .await
+            .context("failed to upload inputs")?;
+        for response in answer.into_inner().responses {
+            if let Some(status) = response.status.filter(|status| status.code != 0) {
+                bail!("failed to upload an input: {}", status.message);
             }
         }
-        unreachable!("the last attempt returns")
+        self.store.remember_present(&digests)
     }
 
     async fn upload_stream(&self, digest: Digest, source: Source) -> Result<()> {
-        let packed = pack(&digest, &source)?;
+        let packed = tokio::task::spawn_blocking(move || pack(&digest, &source)).await??;
         self.sent.fetch_add(packed.len() as u64, Ordering::Relaxed);
-        let name = format!(
-            "uploads/{}/compressed-blobs/zstd/{}/{}",
-            uuid::Uuid::new_v4(),
-            digest.hash(),
-            digest.size
-        );
-        let starts: Vec<usize> = (0..packed.len()).step_by(STREAM_CHUNK).collect();
-        let parts = stream::iter(starts.into_iter().map(move |start| {
-            let end = packed.len().min(start + STREAM_CHUNK);
-            WriteRequest {
-                resource_name: name.clone(),
-                write_offset: start as i64,
-                finish_write: end == packed.len(),
-                data: packed.slice(start..end),
-            }
-        }));
-        ByteStreamClient::new(self.channel())
-            .write(self.request(parts))
-            .await
-            .with_context(|| format!("failed to upload {digest}"))?;
+        self.persist(async || {
+            let name = format!(
+                "uploads/{}/compressed-blobs/zstd/{}/{}",
+                uuid::Uuid::new_v4(),
+                digest.hash(),
+                digest.size
+            );
+            let packed = packed.clone();
+            let starts: Vec<usize> = (0..packed.len()).step_by(STREAM_CHUNK).collect();
+            let parts = stream::iter(starts.into_iter().map(move |start| {
+                let end = packed.len().min(start + STREAM_CHUNK);
+                WriteRequest {
+                    resource_name: name.clone(),
+                    write_offset: start as i64,
+                    finish_write: end == packed.len(),
+                    data: packed.slice(start..end),
+                }
+            }));
+            ByteStreamClient::new(self.channel())
+                .write(self.request(parts))
+                .await
+        })
+        .await
+        .with_context(|| format!("failed to upload {digest}"))?;
         self.store.remember_present(&[digest])
     }
 
@@ -611,7 +658,7 @@ fn worker_time(result: &reapi::ActionResult) -> Duration {
     Duration::from_nanos(nanoseconds.max(0) as u64)
 }
 
-fn is_missing_input(status: &tonic::Status) -> bool {
+fn is_missing_blob(status: &tonic::Status) -> bool {
     status.code() == Code::FailedPrecondition || status.code() == Code::NotFound
 }
 
@@ -628,39 +675,18 @@ fn is_transient(status: &tonic::Status) -> bool {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct LostInputs(String);
+pub(crate) struct LostBlobs(String);
 
-impl std::fmt::Display for LostInputs {
+impl LostBlobs {
+    pub(crate) fn of(error: &anyhow::Error) -> Option<&Self> {
+        error.downcast_ref()
+    }
+}
+
+impl std::fmt::Display for LostBlobs {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
+        write!(formatter, "BuildBuddy no longer holds {}", self.0)
     }
 }
 
-impl std::error::Error for LostInputs {}
-
-fn sri(sha256: &str) -> Result<String> {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bytes = (0..sha256.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(sha256.get(at..at + 2)?, 16).ok())
-        .collect::<Option<Vec<u8>>>()
-        .filter(|bytes| bytes.len() == 32)
-        .with_context(|| format!("{sha256} is not a SHA-256 hash"))?;
-    let mut text = String::from("sha256-");
-    for group in bytes.chunks(3) {
-        let packed = group
-            .iter()
-            .fold(0u32, |packed, byte| packed << 8 | u32::from(*byte))
-            << (8 * (3 - group.len()));
-        for place in 0..4 {
-            match place <= group.len() {
-                true => {
-                    let index = packed >> (18 - 6 * place) & 63;
-                    text.push(char::from(ALPHABET[index as usize]));
-                }
-                false => text.push('='),
-            }
-        }
-    }
-    Ok(text)
-}
+impl std::error::Error for LostBlobs {}

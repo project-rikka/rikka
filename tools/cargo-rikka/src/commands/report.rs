@@ -1,5 +1,5 @@
 use std::fmt::Write as _;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::engine::{Built, Tested};
 use crate::executor::{Executor, Origin};
@@ -67,7 +67,13 @@ pub(crate) fn summarize(built: &Built, executor: &Executor, begun: Instant, timi
 
 fn show_slowest(built: &Built) {
     let mut slowest: Vec<_> = built.steps.iter().collect();
-    slowest.sort_by_key(|step| std::cmp::Reverse(step.ended - step.started));
+    slowest.sort_by_key(|step| {
+        let worked = match step.origin {
+            Origin::Executed(took) => took,
+            Origin::Cached | Origin::Remembered => Duration::ZERO,
+        };
+        std::cmp::Reverse((worked, step.ended - step.started))
+    });
     for step in slowest.into_iter().take(SLOWEST) {
         let worked = match step.origin {
             Origin::Executed(took) => format!("{:.2} s of work", took.as_secs_f64()),

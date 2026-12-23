@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use crate::store::Store;
 use crate::toolchain::Toolchain;
 
+const UNATTENDED: &str = "CI";
 const MANIFEST: &str = "Cargo.toml";
 
 #[derive(Debug, Deserialize)]
@@ -44,6 +45,10 @@ impl Target {
 
     pub(crate) fn is_proc_macro(&self) -> bool {
         self.is("proc-macro")
+    }
+
+    pub(crate) fn runs_at_build(&self) -> bool {
+        self.is_proc_macro() || self.is("custom-build")
     }
 
     pub(crate) fn is_library(&self) -> bool {
@@ -132,7 +137,6 @@ pub(crate) struct Dependency {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Metadata {
     pub(crate) packages: Vec<Package>,
-    pub(crate) workspace_root: PathBuf,
     pub(crate) workspace_members: Vec<String>,
 }
 
@@ -223,7 +227,6 @@ pub(crate) struct Declared {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Archive {
     pub(crate) url: String,
     pub(crate) sha256: String,
@@ -405,6 +408,7 @@ impl Cargo<'_> {
         }
         let output = Command::new(self.toolchain.program("cargo"))
             .arg("--quiet")
+            .args(std::env::var_os(UNATTENDED).map(|_| "--locked"))
             .args(arguments)
             .current_dir(self.workspace)
             .env("RUSTC", self.toolchain.program("rustc"))

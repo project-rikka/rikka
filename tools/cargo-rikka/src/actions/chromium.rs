@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
 
 use super::{Action, owned};
+use crate::plan::Archive;
 use crate::toolchain::{Image, Toolchain};
 use crate::tree::File;
 
@@ -13,19 +13,11 @@ const SCRIPT: &str = include_str!("chromium.sh");
 
 pub(crate) const LAUNCHER: &str = "launcher";
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct Pin {
-    pub(crate) url: String,
-    pub(crate) sha256: String,
-}
-
-impl Pin {
-    pub(crate) fn read(workspace: &Path) -> Result<Self> {
-        let path = workspace.join(PIN);
-        let text =
-            std::fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-        serde_json::from_slice(&text).with_context(|| format!("failed to parse {}", path.display()))
-    }
+pub(crate) fn pin(root: &Path) -> Result<Archive> {
+    let path = root.join(PIN);
+    let text =
+        std::fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
+    serde_json::from_slice(&text).with_context(|| format!("failed to parse {}", path.display()))
 }
 
 pub(crate) fn launcher(toolchain: &Toolchain, archive: File) -> Result<Action> {

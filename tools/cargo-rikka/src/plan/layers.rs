@@ -5,8 +5,7 @@ use super::{Metadata, Package, RequirementKind};
 
 const EVERYTHING_BELOW: &str = "/**";
 
-pub(crate) fn violations(metadata: &Metadata) -> Vec<String> {
-    let root = &metadata.workspace_root;
+pub(crate) fn violations(metadata: &Metadata, root: &Path) -> Vec<String> {
     let members: HashSet<&str> = metadata
         .workspace_members
         .iter()
@@ -15,7 +14,7 @@ pub(crate) fn violations(metadata: &Metadata) -> Vec<String> {
     let packages: HashMap<&Path, &Package> = metadata
         .packages
         .iter()
-        .filter(|package| members.contains(package.id.as_str()))
+        .filter(|package| package.is_ours())
         .filter_map(|package| Some((package.root().ok()?, package)))
         .collect();
     let folder_of = |package: &Package| {
@@ -27,7 +26,10 @@ pub(crate) fn violations(metadata: &Metadata) -> Vec<String> {
             .unwrap_or_default()
     };
     let mut found = Vec::new();
-    for package in packages.values() {
+    let checked = packages
+        .values()
+        .filter(|package| members.contains(package.id.as_str()));
+    for package in checked {
         let folder = folder_of(package);
         let declared = package.declared();
         for requirement in &package.dependencies {
@@ -51,7 +53,7 @@ pub(crate) fn violations(metadata: &Metadata) -> Vec<String> {
             let only_tests = requirement.kind == Some(RequirementKind::Dev) || declared.test_only;
             if used_declared.test_only && !only_tests {
                 found.push(format!(
-                    "{folder} depends on {} outside its tests, for which alone it is",
+                    "{folder} depends on {} outside its tests, but it serves only tests",
                     folder_of(used)
                 ));
             }

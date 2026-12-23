@@ -18,7 +18,7 @@ pub(crate) use cargo::{
 };
 pub use directives::Directives;
 pub(crate) use layers::violations;
-use sources::Sources;
+pub(crate) use sources::Sources;
 
 const REGISTRY: &str = "registry";
 const TEST_FOLDERS: [&str; 3] = ["tests", "benches", "examples"];
@@ -322,11 +322,7 @@ impl Plan {
     }
 
     fn demand(&mut self, goal: &Goal) {
-        let links = |unit: &Unit| {
-            unit.target.is_proc_macro()
-                || unit.target.is("custom-build")
-                || !unit.target.is_library()
-        };
+        let links = |unit: &Unit| unit.target.runs_at_build() || !unit.target.is_library();
         let mut wanted = HashSet::new();
         let builds_roots = !matches!(goal, Goal::Check | Goal::Document);
         for &index in &self.order {
@@ -345,7 +341,7 @@ impl Plan {
         let mut others: HashSet<usize> = HashSet::new();
         for &index in &self.order {
             let unit = &self.units[index];
-            let is_host = unit.target.is_proc_macro() || unit.target.is("custom-build");
+            let is_host = unit.target.runs_at_build();
             if unit.mode == Mode::RunCustomBuild || !links(unit) {
                 continue;
             }
@@ -461,7 +457,7 @@ fn place_packages(
         .filter(|(_, package)| needed.contains(package.id.as_str()))
         .collect();
     let threads = std::thread::available_parallelism().map_or(4, usize::from);
-    let sources = Sources::open(cargo.store, cargo.root);
+    let sources = Sources::open(cargo.store, cargo.root)?;
     let mut packages = HashMap::with_capacity(wanted.len());
     std::thread::scope(|scope| -> Result<()> {
         let readers: Vec<_> = wanted
@@ -526,7 +522,6 @@ fn place(
         .to_string_lossy()
         .into_owned();
     let is_other_package = |path: &Path| path.join("Cargo.toml").exists();
-    let is_unused = |path: &Path| path == root.join("target");
     let test_folders: Vec<PathBuf> = TEST_FOLDERS
         .iter()
         .map(|folder| root.join(folder))
@@ -537,13 +532,11 @@ fn place(
         })
         .collect();
     let code = sources.folder(root, &|path| {
-        is_unused(path)
-            || test_folders.iter().any(|skipped| path == skipped)
-            || is_other_package(path)
+        test_folders.iter().any(|skipped| path == skipped) || is_other_package(path)
     })?;
     let tests = match tested {
         true => Some(Arc::new(sources.folder(root, &|path| {
-            is_unused(path) || path == root.join(SOURCE_FOLDER) || is_other_package(path)
+            path == root.join(SOURCE_FOLDER) || is_other_package(path)
         })?)),
         false => None,
     };
@@ -563,7 +556,7 @@ fn place(
                 if test.hrtf {
                     borrowed.push(Borrowed {
                         path: HRTF.to_owned(),
-                        node: Node::Folder(Arc::new(sources.folder(hrtf, &|_| false)?)),
+                        node: Node::Folder(Arc::new(sources.unchanging_folder(hrtf, HRTF)?)),
                     });
                 }
                 Ok((name.clone(), borrowed))

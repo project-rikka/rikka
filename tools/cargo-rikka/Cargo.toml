@@ -29,6 +29,7 @@ path = "tests/main.rs"
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 blake3 = "1"
 bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }

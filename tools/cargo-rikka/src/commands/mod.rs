@@ -9,12 +9,12 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use crate::engine::{Built, Engine, TestOptions, launcher};
-use crate::executor::{Executor, Local, Remote};
+use crate::executor::{Executor, Local, LostBlobs, Remote};
 use crate::plan::{Cargo, Goal, Metadata, Plan, Platform, Variant, owners, violations};
 use crate::protocol::reapi;
 use crate::settings::{self, Place};
-use crate::store::{Realm, Store, remove};
-use crate::toolchain::{Linkage, Toolchain, realise, store_paths};
+use crate::store::{Limits, Realm, Store, remove};
+use crate::toolchain::{Bundle, Linkage, Toolchain, realise, store_paths};
 use crate::tree::{Digest, File, Folder, Source, Visitor};
 
 mod conform;
@@ -22,7 +22,7 @@ mod format;
 mod report;
 
 pub(crate) use conform::{conform, is_stand_in, stand_in};
-pub(crate) use format::format;
+use format::formatted;
 
 const TOOLCHAIN_MISSING: &str =
     "the Nix toolchain is not described; run inside `nix develop`, which sets RIKKA_TOOLCHAIN";
@@ -33,11 +33,17 @@ const ENGINE_USER: &str = "rikka-web";
 const ENGINE_PROGRAM: &str = "chrome";
 
 #[derive(Debug)]
+pub(crate) struct Checkout {
+    root: PathBuf,
+    workspace: PathBuf,
+    toolchain: Toolchain,
+    state: PathBuf,
+}
+
+#[derive(Debug)]
 pub(crate) struct Workshop {
-    pub(crate) root: PathBuf,
-    pub(crate) workspace: PathBuf,
-    pub(crate) toolchain: Toolchain,
-    pub(crate) executor: Arc<Executor>,
+    checkout: Checkout,
+    executor: Arc<Executor>,
     timings: bool,
     begun: Instant,
 }
@@ -60,33 +66,57 @@ pub(crate) struct Tests {
     pub(crate) arguments: Vec<String>,
 }
 
-impl Workshop {
-    pub(crate) fn open(description: Option<&Path>, timings: bool) -> Result<Self> {
-        let begun = Instant::now();
+impl Checkout {
+    pub(crate) fn find(description: Option<&Path>) -> Result<Self> {
         let (root, workspace) = folders()?;
-        let toolchain = Toolchain::read(description.context(TOOLCHAIN_MISSING)?)?;
-        let main = settings::main_checkout(&root);
-        let folders: Vec<&Path> = std::iter::once(root.as_path())
-            .chain(main.as_deref())
-            .collect();
-        let state = state_folder()?;
-        let executor = match Place::read(&folders)? {
-            Place::Local => {
-                realise(&root, &toolchain.core_paths())?;
-                let store = Store::open(&state, Realm::Local)?;
-                Executor::Local(Local::new(store, toolchain.sandbox(), root.clone()))
-            }
-            Place::Remote { jobs } => {
-                let key = settings::buildbuddy_key(&folders)?;
-                let store = Store::open(&state, Realm::Remote)?;
-                Executor::Remote(Remote::connect(&key, toolchain.images(), store, jobs)?)
-            }
-        };
-        realise(&root, std::slice::from_ref(&toolchain.rust))?;
         Ok(Self {
             root,
             workspace,
-            toolchain,
+            toolchain: Toolchain::read(description.context(TOOLCHAIN_MISSING)?)?,
+            state: state_folder()?,
+        })
+    }
+
+    fn store(&self) -> Result<Store> {
+        Store::open(&self.state, Realm::Local)
+    }
+
+    fn realise(&self, bundles: &[Bundle], paths: &[PathBuf]) -> Result<()> {
+        realise(&self.root, bundles, paths)
+    }
+
+    fn realise_rust(&self) -> Result<()> {
+        self.realise(&[Bundle::Host], std::slice::from_ref(&self.toolchain.rust))
+    }
+}
+
+impl Workshop {
+    pub(crate) fn open(checkout: Checkout, timings: bool) -> Result<Self> {
+        let begun = Instant::now();
+        let toolchain = &checkout.toolchain;
+        let main = settings::main_checkout(&checkout.root);
+        let folders: Vec<&Path> = std::iter::once(checkout.root.as_path())
+            .chain(main.as_deref())
+            .collect();
+        let executor = match Place::read(&folders)? {
+            Place::Local => {
+                checkout.realise(&[Bundle::Sandbox, Bundle::Core], &toolchain.core_paths())?;
+                let sandbox = toolchain.sandbox();
+                Executor::Local(Local::new(
+                    checkout.store()?,
+                    sandbox,
+                    checkout.root.clone(),
+                ))
+            }
+            Place::Remote { jobs } => {
+                let key = settings::buildbuddy_key(&folders)?;
+                let store = Store::open(&checkout.state, Realm::Remote)?;
+                Executor::Remote(Remote::connect(&key, toolchain.images(), store, jobs)?)
+            }
+        };
+        checkout.realise_rust()?;
+        Ok(Self {
+            checkout,
             executor: Arc::new(executor),
             timings,
             begun,
@@ -95,9 +125,9 @@ impl Workshop {
 
     fn cargo(&self) -> Cargo<'_> {
         Cargo {
-            toolchain: &self.toolchain,
-            root: &self.root,
-            workspace: &self.workspace,
+            toolchain: &self.checkout.toolchain,
+            root: &self.checkout.root,
+            workspace: &self.checkout.workspace,
             store: self.executor.store(),
         }
     }
@@ -107,49 +137,69 @@ impl Workshop {
         cargo.metadata(&cargo.state()?)
     }
 
-    async fn work(
+    async fn work<T>(
         &self,
         goal: &Goal,
         variant: &Variant,
         packages: &[String],
         options: &TestOptions,
-    ) -> Result<(Engine, Built)> {
+        place: impl AsyncFn(&Engine, &Built) -> Result<T>,
+    ) -> Result<(Built, Option<T>)> {
+        let checkout = &self.checkout;
         if self.executor.is_local() {
             if variant.platform == Platform::Windows {
-                realise(&self.root, &self.toolchain.cross_paths())?;
+                checkout.realise(&[Bundle::Cross], &checkout.toolchain.cross_paths())?;
             }
             if matches!(goal, Goal::Test { .. }) {
-                realise(&self.root, &self.toolchain.graphics_paths())?;
+                checkout.realise(&[Bundle::Graphics], &checkout.toolchain.graphics_paths())?;
             }
         } else if options.system_gpu {
             bail!("BuildBuddy cannot use this machine's GPU; turn remote builds off to test on it");
         }
         if matches!(goal, Goal::Test { .. }) {
-            realise(&self.root, &[self.toolchain.hrtf.clone().into()])?;
+            let hrtf = PathBuf::from(&checkout.toolchain.hrtf);
+            checkout.realise(&[Bundle::Programs], &[hrtf])?;
         }
-        let mut retried = false;
-        loop {
-            let plan = Plan::new(&self.cargo(), goal, variant.clone(), packages)?;
-            let engine = Engine::new(plan, self.toolchain.clone(), self.executor.clone())?;
-            let built = engine.run(goal, options).await?;
-            if built.lost_inputs.is_some() {
-                self.executor.store().forget_remote()?;
-            }
-            match &built.lost_inputs {
-                Some(_) if !retried => {
-                    eprintln!("BuildBuddy dropped files of an earlier build; building them again");
-                    retried = true;
-                    continue;
+        let done = self
+            .recovering(async || {
+                let plan = Plan::new(&self.cargo(), goal, variant.clone(), packages)?;
+                let toolchain = checkout.toolchain.clone();
+                let engine = Engine::new(plan, toolchain, self.executor.clone())?;
+                let built = engine.run(goal, options).await?;
+                if let Some(lost) = built.lost {
+                    bail!(lost);
                 }
-                Some(error) => eprintln!("error: {error:#}"),
-                None => {}
-            }
-            report::summarize(&built, &self.executor, self.begun, self.timings);
-            if let Some(swept) = self.executor.store().sweep_daily()? {
-                report::swept(&swept);
-            }
-            return Ok((engine, built));
+                let placed = match built.failures {
+                    0 => Some(place(&engine, &built).await?),
+                    _ => None,
+                };
+                Ok((built, placed))
+            })
+            .await?;
+        report::summarize(&done.0, &self.executor, self.begun, self.timings);
+        if let Some(swept) = self.executor.store().sweep_daily()? {
+            report::swept(&swept);
         }
+        Ok(done)
+    }
+
+    async fn recovering<T>(&self, work: impl AsyncFn() -> Result<T>) -> Result<T> {
+        let first = work().await;
+        if !first
+            .as_ref()
+            .is_err_and(|error| LostBlobs::of(error).is_some())
+        {
+            return first;
+        }
+        eprintln!("BuildBuddy dropped files of an earlier build; building them again");
+        self.executor.store().forget_remote()?;
+        let second = work().await;
+        if let Err(error) = &second
+            && LostBlobs::of(error).is_some()
+        {
+            self.executor.store().forget_remote()?;
+        }
+        second
     }
 }
 
@@ -167,29 +217,30 @@ pub(crate) async fn build(
         [] => packages.to_vec(),
         programs => owners(&shop.metadata()?, programs)?,
     };
-    let (engine, built) = shop
-        .work(&goal, &variant, &owners, &TestOptions::default())
+    let options = TestOptions::default();
+    let (built, _) = shop
+        .work(&goal, &variant, &owners, &options, async |engine, built| {
+            let Some(out) = out else {
+                return Ok(());
+            };
+            let placed = place_programs(shop, engine, built, &variant, out).await?;
+            let path = out.join(MANIFEST);
+            std::fs::write(&path, serde_json::to_vec_pretty(&placed)?)
+                .with_context(|| format!("failed to write {}", path.display()))
+        })
         .await?;
-    if built.failures > 0 {
-        return Ok(false);
-    }
-    if let Some(out) = out {
-        let placed = place_programs(shop, &engine, &built, &variant, out).await?;
-        let path = out.join(MANIFEST);
-        std::fs::write(&path, serde_json::to_vec_pretty(&placed)?)
-            .with_context(|| format!("failed to write {}", path.display()))?;
-    }
-    Ok(true)
+    Ok(built.failures == 0)
 }
 
 pub(crate) async fn check(shop: &Workshop, packages: &[String], variant: Variant) -> Result<bool> {
-    let formatted = format(shop, true)?;
-    let violations = violations(&shop.metadata()?);
+    let formatted = formatted(&shop.checkout, shop.executor.store(), true)?;
+    let violations = violations(&shop.metadata()?, &shop.checkout.root);
     for violation in &violations {
         eprintln!("error: {violation}");
     }
-    let (_, built) = shop
-        .work(&Goal::Check, &variant, packages, &TestOptions::default())
+    let options = TestOptions::default();
+    let (built, _) = shop
+        .work(&Goal::Check, &variant, packages, &options, nothing)
         .await?;
     for unused in &built.unused {
         eprintln!("error: {unused}");
@@ -211,7 +262,9 @@ pub(crate) async fn test(shop: &Workshop, packages: &[String], tests: Tests) -> 
         system_gpu: tests.system_gpu,
         show_output: tests.show_output,
     };
-    let (_, built) = shop.work(&goal, &variant, packages, &options).await?;
+    let (built, _) = shop
+        .work(&goal, &variant, packages, &options, nothing)
+        .await?;
     if let Some(path) = &tests.junit {
         std::fs::write(path, report::junit(&built.tests))
             .with_context(|| format!("failed to write {}", path.display()))?;
@@ -220,13 +273,9 @@ pub(crate) async fn test(shop: &Workshop, packages: &[String], tests: Tests) -> 
 }
 
 pub(crate) async fn document(shop: &Workshop, packages: &[String]) -> Result<bool> {
-    let (_, built) = shop
-        .work(
-            &Goal::Document,
-            &Variant::default(),
-            packages,
-            &TestOptions::default(),
-        )
+    let (variant, options) = (Variant::default(), TestOptions::default());
+    let (built, _) = shop
+        .work(&Goal::Document, &variant, packages, &options, nothing)
         .await?;
     Ok(built.failures == 0)
 }
@@ -247,39 +296,50 @@ pub(crate) async fn run(
     let goal = Goal::Build {
         programs: programs.clone(),
     };
-    let (engine, built) = shop
-        .work(&goal, &variant, &owners, &TestOptions::default())
+    let folder = shop
+        .checkout
+        .workspace
+        .join(PROGRAMS)
+        .join(match variant.release {
+            true => "release",
+            false => "dev",
+        });
+    let options = TestOptions::default();
+    let (_, placed) = shop
+        .work(&goal, &variant, &owners, &options, async |engine, built| {
+            place_programs(shop, engine, built, &variant, &folder).await?;
+            if !uses_engine(engine.plan()) || std::env::var_os(ENGINE_VARIABLE).is_some() {
+                return Ok(None);
+            }
+            let place = shop.checkout.workspace.join(PROGRAMS).join("chromium");
+            place_engine(shop, &place).await?;
+            Ok(Some(place))
+        })
         .await?;
-    if built.failures > 0 {
+    let Some(chromium) = placed else {
         return Ok(false);
-    }
-    let folder = shop.workspace.join(PROGRAMS).join(match variant.release {
-        true => "release",
-        false => "dev",
-    });
-    place_programs(shop, &engine, &built, &variant, &folder).await?;
+    };
 
-    let mut command = Command::new(folder.join(program));
-    command.args(arguments).envs(shop.toolchain.shipped());
-    let uses_engine = engine
-        .plan()
-        .units
-        .iter()
-        .enumerate()
-        .any(|(index, _)| engine.plan().placed(index).name == ENGINE_USER);
-    if uses_engine && std::env::var_os(ENGINE_VARIABLE).is_none() {
-        let place = shop.workspace.join(PROGRAMS).join("chromium");
-        place_engine(shop, engine.plan(), &place).await?;
-        command.env(ENGINE_VARIABLE, place);
-    }
-    let shipped: Vec<PathBuf> = shop
-        .toolchain
-        .shipped()
+    let shipped = shop.checkout.toolchain.shipped();
+    let named: Vec<PathBuf> = shipped
         .iter()
         .flat_map(|(_, path)| store_paths(path.as_bytes()))
         .collect();
-    realise(&shop.root, &shipped)?;
-    Err(command.exec()).with_context(|| format!("failed to start {program}"))
+    shop.checkout.realise(&[Bundle::Programs], &named)?;
+    let error = Command::new(folder.join(program))
+        .args(arguments)
+        .envs(shipped)
+        .envs(chromium.map(|place| (ENGINE_VARIABLE, place)))
+        .exec();
+    Err(error).with_context(|| format!("failed to start {program}"))
+}
+
+async fn nothing(_: &Engine, _: &Built) -> Result<()> {
+    Ok(())
+}
+
+fn uses_engine(plan: &Plan) -> bool {
+    (0..plan.units.len()).any(|unit| plan.placed(unit).name == ENGINE_USER)
 }
 
 fn beside(metadata: &Metadata, program: &str) -> Result<Vec<String>> {
@@ -293,25 +353,23 @@ fn beside(metadata: &Metadata, program: &str) -> Result<Vec<String>> {
 }
 
 pub(crate) async fn engine(shop: &Workshop, out: &Path) -> Result<bool> {
-    let plan = Plan::new(
-        &shop.cargo(),
-        &Goal::Build {
-            programs: Vec::new(),
-        },
-        Variant::default(),
-        &[ENGINE_USER.to_owned()],
-    )?;
-    place_engine(shop, &plan, out).await?;
+    shop.recovering(async || place_engine(shop, out).await)
+        .await?;
     Ok(true)
 }
 
-pub(crate) fn clean(shop: &Workshop, all: bool) -> Result<bool> {
+pub(crate) fn format(checkout: &Checkout, check: bool) -> Result<bool> {
+    checkout.realise_rust()?;
+    formatted(checkout, &checkout.store()?, check)
+}
+
+pub(crate) fn clean(checkout: &Checkout, all: bool) -> Result<bool> {
     if all {
-        remove(&state_folder()?)?;
+        remove(&checkout.state)?;
     } else {
-        report::swept(&shop.executor.store().sweep(0)?);
+        report::swept(&checkout.store()?.sweep(Limits::RECENT)?);
     }
-    remove(&shop.workspace.join(PROGRAMS))?;
+    remove(&checkout.workspace.join(PROGRAMS))?;
     Ok(true)
 }
 
@@ -352,12 +410,13 @@ async fn place_programs(
             named.extend(store_paths(&bytes));
         }
     }
-    realise(&shop.root, &named)?;
+    shop.checkout.realise(&Bundle::RUN_HERE, &named)?;
     Ok(placed)
 }
 
-async fn place_engine(shop: &Workshop, plan: &Plan, out: &Path) -> Result<()> {
-    let folder = launcher(plan, &shop.toolchain, &shop.executor).await?;
+async fn place_engine(shop: &Workshop, out: &Path) -> Result<()> {
+    let checkout = &shop.checkout;
+    let folder = launcher(&checkout.root, &checkout.toolchain, &shop.executor).await?;
     let stamp = out.join(".digest");
     let digest = folder.digest.to_string();
     if std::fs::read_to_string(&stamp).is_ok_and(|placed| placed == digest) {
@@ -365,14 +424,14 @@ async fn place_engine(shop: &Workshop, plan: &Plan, out: &Path) -> Result<()> {
     }
     remove(out)?;
     let mut files = Listed::default();
-    files.walk(&folder)?;
+    folder.visit(&mut files)?;
     for (path, file) in &files.found {
         shop.executor.place(file, &out.join(path)).await?;
     }
     let program = std::fs::read(out.join("engine").join(ENGINE_PROGRAM))?;
     let mut named = store_paths(&program);
     named.extend(store_paths(&std::fs::read(out.join(ENGINE_PROGRAM))?));
-    realise(&shop.root, &named)?;
+    checkout.realise(&[Bundle::Graphics, Bundle::Core], &named)?;
     std::fs::write(&stamp, digest).with_context(|| format!("failed to write {}", stamp.display()))
 }
 
@@ -380,12 +439,6 @@ async fn place_engine(shop: &Workshop, plan: &Plan, out: &Path) -> Result<()> {
 struct Listed {
     folder: Vec<String>,
     found: Vec<(PathBuf, File)>,
-}
-
-impl Listed {
-    fn walk(&mut self, folder: &Folder) -> Result<()> {
-        folder.visit(self)
-    }
 }
 
 impl Visitor for Listed {

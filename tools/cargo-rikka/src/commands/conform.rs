@@ -135,12 +135,12 @@ pub(crate) fn conform(shop: &Workshop) -> Result<bool> {
     let folder = tempfile::tempdir().context("failed to make a scratch folder")?;
     let log = folder.path().join("log");
     std::fs::create_dir(&log)?;
-    let status = Command::new(shop.toolchain.program("cargo"))
+    let status = Command::new(shop.checkout.toolchain.program("cargo"))
         .args(["test", "--no-run", "--tests", "--workspace", "--quiet"])
-        .current_dir(&shop.workspace)
+        .current_dir(&shop.checkout.workspace)
         .env("CARGO_TARGET_DIR", folder.path().join("target"))
         .env("CARGO_INCREMENTAL", "0")
-        .env("RUSTC", shop.toolchain.program("rustc"))
+        .env("RUSTC", shop.checkout.toolchain.program("rustc"))
         .env("RUSTC_WRAPPER", std::env::current_exe()?)
         .env(LOG, &log)
         .stdout(Stdio::null())
@@ -195,7 +195,7 @@ fn planned(shop: &Workshop, plan: &Plan, index: usize) -> Result<Record> {
             .collect(),
         ..Inputs::default()
     };
-    let action = rustc::compile(plan, &shop.toolchain, index, emit, &inputs)?;
+    let action = rustc::compile(plan, &shop.checkout.toolchain, index, emit, &inputs)?;
     Record::read(plan.placed(index).name.clone(), &action.arguments)
         .with_context(|| format!("{} names no crate", action.label))
 }

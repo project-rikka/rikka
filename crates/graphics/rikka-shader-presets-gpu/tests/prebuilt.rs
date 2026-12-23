@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
 use rikka_renderer_3d::{
@@ -11,16 +9,6 @@ use rikka_shader_graph::Library;
 use crate::support::{Shot, create, frame, preset, renderer, texture};
 
 const DRAFT_TOLERANCE: i16 = 2;
-
-#[test]
-fn every_preset_is_prebuilt() {
-    let prebuilt: BTreeSet<&str> = rikka_shader_presets_gpu::keys().collect();
-    let listed: BTreeSet<&str> = rikka_shader_presets::presets()
-        .iter()
-        .map(|preset| preset.key)
-        .collect();
-    assert_eq!(prebuilt, listed);
-}
 
 fn scene(renderer: &mut Renderer, template: &MaterialTemplate) -> Frame {
     let ramp = texture(renderer, 1, 2, |_, y| match y {

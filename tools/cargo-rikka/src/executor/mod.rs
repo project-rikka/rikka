@@ -19,7 +19,7 @@ mod remote;
 mod sandbox;
 
 pub(crate) use local::Local;
-pub(crate) use remote::{LostInputs, Remote};
+pub(crate) use remote::{LostBlobs, Remote};
 pub(crate) use sandbox::Sandbox;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

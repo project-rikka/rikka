@@ -106,7 +106,8 @@ fn nest(
         Trees::All => SHARED.iter().collect(),
         Trees::Reached => tree::shared_reached(&built, &programs)?,
     };
-    let laid = tree::lay(workspace, &built, session, &tree, &staged)?;
+    let symbols = tree::Symbols::realise(workspace)?;
+    let laid = tree::lay(workspace, &built, &symbols, session, &tree, &staged)?;
     tree::link_shared(&staged, &tree::development_paths(workspace, &used)?)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)

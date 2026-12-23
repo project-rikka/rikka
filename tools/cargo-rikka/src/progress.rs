@@ -36,6 +36,16 @@ struct State {
     drawn: Instant,
 }
 
+pub(crate) fn print(text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    match std::io::stderr().is_terminal() {
+        true => eprint!("{CLEAR}{text}"),
+        false => eprint!("{text}"),
+    }
+}
+
 impl Progress {
     pub(crate) fn new() -> Self {
         Self {
@@ -58,16 +68,6 @@ impl Progress {
         Running {
             progress: self,
             number,
-        }
-    }
-
-    pub(crate) fn print(&self, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-        match self.terminal {
-            true => eprint!("{CLEAR}{text}"),
-            false => eprint!("{text}"),
         }
     }
 

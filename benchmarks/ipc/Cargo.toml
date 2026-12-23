@@ -6,6 +6,9 @@ autobins = false
 autobenches = false
 autotests = false
 
+[package.metadata.rikka]
+test-only = true
+
 [lints]
 workspace = true
 

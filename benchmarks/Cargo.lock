@@ -9175,7 +9175,6 @@ dependencies = [
  "rikka-shader-graph",
  "rikka-shader-presets",
  "rikka-shader-programs",
- "rikka-slang",
  "rikka-spirv",
 ]
 
@@ -10144,7 +10143,6 @@ version = "0.1.0"
 dependencies = [
  "rikka-shader-build",
  "rikka-shader-programs",
- "rikka-slang",
  "rikka-spirv",
 ]
 

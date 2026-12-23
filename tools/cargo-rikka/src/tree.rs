@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use bytes::Bytes;
 use prost::Message;
 use sha2::{Digest as _, Sha256};
@@ -38,13 +39,18 @@ impl Digest {
     }
 
     pub(crate) fn of_file(path: &Path) -> Result<Self> {
-        let failed = || format!("failed to read {}", path.display());
-        let mut file = std::fs::File::open(path).with_context(failed)?;
+        std::fs::File::open(path)
+            .map_err(anyhow::Error::from)
+            .and_then(|mut file| Self::of_reader(&mut file))
+            .with_context(|| format!("failed to read {}", path.display()))
+    }
+
+    pub(crate) fn of_reader(source: &mut impl Read) -> Result<Self> {
         let mut hasher = Sha256::new();
         let mut chunk = vec![0; READ_CHUNK];
         let mut size = 0;
         loop {
-            let read = file.read(&mut chunk).with_context(failed)?;
+            let read = source.read(&mut chunk)?;
             if read == 0 {
                 break;
             }
@@ -62,6 +68,10 @@ impl Digest {
             hash: Sha256::digest(bytes).into(),
             size: bytes.len() as u64,
         }
+    }
+
+    pub(crate) fn sri(&self) -> String {
+        format!("sha256-{}", BASE64_STANDARD.encode(self.hash))
     }
 
     pub(crate) fn parse(hash: &str, size: u64) -> Option<Self> {

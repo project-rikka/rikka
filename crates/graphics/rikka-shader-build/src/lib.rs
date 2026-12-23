@@ -13,7 +13,7 @@ use rikka_spirv::Encoding;
 
 pub use crate::declarations::{Bundled, Module, Objects, declarations, write_declarations};
 pub use crate::error::{Error, Result};
-pub use crate::package::{Package, in_shards, modules};
+pub use crate::package::{Package, in_shards, module_sources, modules};
 
 use crate::entry::{EntryFault, EntryPoint, Stage, entry_points};
 

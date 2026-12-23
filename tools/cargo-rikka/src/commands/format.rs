@@ -4,14 +4,15 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
-use super::Workshop;
+use super::Checkout;
+use crate::plan::Sources;
+use crate::store::Store;
 use crate::tree::Digest;
 
 const PER_PROCESS: usize = 64;
 
-pub(crate) fn format(shop: &Workshop, check: bool) -> Result<bool> {
-    let rustfmt = shop.toolchain.program("rustfmt");
-    let store = shop.executor.store();
+pub(crate) fn formatted(checkout: &Checkout, store: &Store, check: bool) -> Result<bool> {
+    let rustfmt = checkout.toolchain.program("rustfmt");
     let key = format!(
         "formatted-{}",
         &blake3::hash(rustfmt.as_os_str().as_encoded_bytes()).to_hex()[..16]
@@ -24,13 +25,21 @@ pub(crate) fn format(shop: &Workshop, check: bool) -> Result<bool> {
 
     let mut files = Vec::new();
     let mut digests = BTreeSet::new();
-    for path in rust_files(shop)? {
-        let digest = Digest::of_file(&path)?.hash();
+    let sources = Sources::open(store, &checkout.root)?;
+    for path in sources.files() {
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let Some(file) = sources.found(path)? else {
+            continue;
+        };
+        let digest = file.digest.hash();
         if !known.contains(&digest) {
-            files.push(path);
+            files.push(path.to_owned());
         }
         digests.insert(digest);
     }
+    sources.close()?;
     if files.is_empty() {
         return Ok(true);
     }
@@ -86,7 +95,7 @@ pub(crate) fn format(shop: &Workshop, check: bool) -> Result<bool> {
     let mut listed = listed.into_inner().expect("no worker panics");
     listed.sort();
     for path in &listed {
-        let shown = path.strip_prefix(&shop.root).unwrap_or(path);
+        let shown = path.strip_prefix(&checkout.root).unwrap_or(path);
         match check {
             true => eprintln!("error: {} is not formatted", shown.display()),
             false => println!("formatted {}", shown.display()),
@@ -106,32 +115,4 @@ pub(crate) fn format(shop: &Workshop, check: bool) -> Result<bool> {
             .as_bytes(),
     )?;
     Ok(!check || listed.is_empty())
-}
-
-fn rust_files(shop: &Workshop) -> Result<Vec<PathBuf>> {
-    let output = Command::new("git")
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .args(["--", "*.rs"])
-        .current_dir(&shop.root)
-        .output()
-        .context("failed to start git")?;
-    if !output.status.success() {
-        bail!(
-            "git failed to list the sources:\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    let listed = String::from_utf8(output.stdout).context("a source's path is not UTF-8")?;
-    Ok(listed
-        .split('\0')
-        .filter(|path| !path.is_empty())
-        .map(|path| shop.root.join(path))
-        .filter(|path| path.exists())
-        .collect())
 }

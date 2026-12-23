@@ -14,6 +14,31 @@ const STORE_HASH: usize = 32;
 const INTERPRETER: &str = "/lib64/ld-linux-x86-64.so.2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bundle {
+    Host,
+    Core,
+    Cross,
+    Graphics,
+    Sandbox,
+    Programs,
+}
+
+impl Bundle {
+    pub(crate) const RUN_HERE: [Self; 3] = [Self::Programs, Self::Core, Self::Graphics];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::Core => "core",
+            Self::Cross => "cross",
+            Self::Graphics => "graphics",
+            Self::Sandbox => "sandbox",
+            Self::Programs => "programs",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Image {
     Core,
     Cross,
@@ -261,53 +286,27 @@ impl Toolchain {
     }
 }
 
-pub(crate) fn realise(flake: &Path, paths: &[PathBuf]) -> Result<()> {
+pub(crate) fn realise(flake: &Path, bundles: &[Bundle], paths: &[PathBuf]) -> Result<()> {
     let missing = || paths.iter().find(|path| !path.exists());
-    if missing().is_none() {
-        return Ok(());
-    }
-    let nix = |arguments: &[&str]| {
-        let mut command = Command::new("nix");
-        command
-            .args(["--extra-experimental-features", "nix-command flakes"])
-            .args(arguments)
-            .current_dir(flake);
-        command
-    };
-    let holds = |bundle: &str| match bundle {
-        "host" => 0,
-        "sandbox" => 1,
-        "programs" => 2,
-        "core" => 3,
-        _ => 4,
-    };
-    let listed = nix(&["eval", "--json", ".#build.bundles", "--apply"])
-        .arg("builtins.attrNames")
-        .output()
-        .context("failed to start nix")?;
-    if !listed.status.success() {
-        bail!(
-            "nix failed to list the toolchain's bundles:\n{}",
-            String::from_utf8_lossy(&listed.stderr)
-        );
-    }
-    let mut bundles: Vec<String> = serde_json::from_slice(&listed.stdout)?;
-    bundles.sort_by_key(|bundle| holds(bundle));
     for bundle in bundles {
-        eprintln!("fetching the toolchain's `{bundle}` bundle");
-        let status = nix(&["build", "--no-link"])
-            .arg(format!(".#build.bundles.{bundle}"))
-            .status()
-            .context("failed to start nix")?;
-        if !status.success() {
-            bail!("nix failed to build the bundle {bundle}");
-        }
         if missing().is_none() {
             return Ok(());
         }
+        let name = bundle.name();
+        eprintln!("fetching the toolchain's `{name}` bundle");
+        let status = Command::new("nix")
+            .args(["--extra-experimental-features", "nix-command flakes"])
+            .args(["build", "--no-link"])
+            .arg(format!(".#build.bundles.{name}"))
+            .current_dir(flake)
+            .status()
+            .context("failed to start nix")?;
+        if !status.success() {
+            bail!("nix failed to build the bundle {name}");
+        }
     }
     match missing() {
-        Some(path) => bail!("no bundle of the flake holds {}", path.display()),
+        Some(path) => bail!("no bundle asked for holds {}", path.display()),
         None => Ok(()),
     }
 }

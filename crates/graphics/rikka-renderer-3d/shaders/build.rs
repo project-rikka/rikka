@@ -2,39 +2,15 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use rikka_shader_build::{Package, in_shards, modules};
+use rikka_shader_build::{Package, in_shards, module_sources};
 use rikka_shader_programs::{
-    BuiltinTemplate, builtin_source, compile_template, effect_declarations, effect_programs,
-    template_declaration, write_effect, write_template,
+    BuiltinTemplate, Compilers, builtin_source, compile_template, effect_declarations,
+    effect_programs, template_declaration, write_effect, write_template,
 };
-use rikka_slang::{Compiler, Optimization};
 
 type Failure = Box<dyn Error + Send + Sync>;
 
 const EFFECTS: &str = "effects";
-
-struct Compilers {
-    optimized: Compiler,
-    draft: Compiler,
-}
-
-impl Compilers {
-    fn new(library: &[(String, String)]) -> Result<Self, Failure> {
-        let compiler = |optimization| {
-            library
-                .iter()
-                .fold(
-                    Compiler::builder().optimization(optimization),
-                    |builder, (name, text)| builder.module(name, text.clone()),
-                )
-                .build()
-        };
-        Ok(Self {
-            optimized: compiler(Optimization::High)?,
-            draft: compiler(Optimization::None)?,
-        })
-    }
-}
 
 enum Program {
     Template(BuiltinTemplate),
@@ -128,10 +104,7 @@ fn listing(programs: &[Program], out: &Path) -> Result<String, Failure> {
 fn main() -> Result<(), Failure> {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?);
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
-    let library = modules(&root.join("lib"))?
-        .into_iter()
-        .map(|module| Ok((module.bundled.name, std::fs::read_to_string(module.path)?)))
-        .collect::<Result<Vec<_>, Failure>>()?;
+    let library = module_sources(&root.join("lib"))?;
     let programs: Vec<Program> = BuiltinTemplate::ALL
         .into_iter()
         .map(Program::Template)
@@ -143,7 +116,7 @@ fn main() -> Result<(), Failure> {
         .collect();
     in_shards(
         &programs,
-        || Compilers::new(&library),
+        || Ok(Compilers::new(&library)?),
         |compilers, program| program.build(compilers, &out),
     )?;
     Package::from_environment()?

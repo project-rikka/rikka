@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -14,9 +15,9 @@ use crate::actions::script::{self, Cfg, Part, Script};
 use crate::actions::tests::{self, Outcome, Suite};
 use crate::actions::{Action, chromium, steady};
 use crate::diagnostics::{self, Unused};
-use crate::executor::{Executor, Finished, LostInputs, Origin};
+use crate::executor::{Executor, Finished, LostBlobs, Origin};
 use crate::plan::{Archive, Directives, Goal, Mode, Plan};
-use crate::progress::Progress;
+use crate::progress::{self, Progress};
 use crate::toolchain::{LINUX, Toolchain};
 use crate::tree::{File, Folder};
 
@@ -66,7 +67,7 @@ pub(crate) struct Built {
     pub(crate) unused: Vec<String>,
     pub(crate) steps: Vec<Step>,
     pub(crate) failures: usize,
-    pub(crate) lost_inputs: Option<Arc<anyhow::Error>>,
+    pub(crate) lost: Option<LostBlobs>,
 }
 
 #[derive(Debug)]
@@ -181,7 +182,7 @@ impl Engine {
                     let finished = shop.perform(&action).await.map_err(failed)?;
                     let lint = diagnostics::read(&finished.stderr);
                     if finished.exit_code != 0 || !lint.shown.is_empty() {
-                        shop.progress.print(&lint.shown);
+                        progress::print(&lint.shown);
                     }
                     match finished.exit_code {
                         0 => Ok(lint.unused),
@@ -221,8 +222,7 @@ impl Engine {
                 };
                 let action = shop.compilation(root, Emit::Document, &inputs)?;
                 let finished = shop.perform(&action).await.map_err(failed)?;
-                shop.progress
-                    .print(&diagnostics::read(&finished.stderr).shown);
+                progress::print(&diagnostics::read(&finished.stderr).shown);
                 match finished.exit_code {
                     0 => Ok(()),
                     _ => Err(failed(anyhow!("{} failed", action.label))),
@@ -475,9 +475,9 @@ impl Built {
     fn fail(&mut self, halt: &Halt) {
         self.failures += 1;
         if let Halt::Failed(error) = halt
-            && error.downcast_ref::<LostInputs>().is_some()
+            && let Some(lost) = LostBlobs::of(error)
         {
-            self.lost_inputs = Some(error.clone());
+            self.lost = Some(lost.clone());
         }
     }
 }
@@ -545,7 +545,7 @@ impl Shop {
     ) -> Result<Artifact, Halt> {
         if emit != Emit::Object || finished.exit_code != 0 {
             let shown = diagnostics::read(&finished.stderr).shown;
-            self.progress.print(&shown);
+            progress::print(&shown);
         }
         if finished.exit_code != 0 {
             return Err(failed(anyhow!("{} failed", action.label)));
@@ -641,7 +641,7 @@ impl Shop {
             .map_err(failed)?;
         if self.plan.placed(index).member {
             for warning in &directives.warnings {
-                self.progress.print(&format!("warning: {warning}\n"));
+                progress::print(&format!("warning: {warning}\n"));
             }
         }
         let folder = finished
@@ -658,7 +658,8 @@ impl Shop {
     }
 
     async fn engine(&self) -> Result<Arc<Folder>> {
-        launcher(&self.plan, &self.toolchain, &self.executor).await
+        let _running = self.progress.start("unpack Chromium");
+        launcher(&self.plan.root, &self.toolchain, &self.executor).await
     }
 
     async fn run_tests(
@@ -729,7 +730,7 @@ impl Shop {
                     (false, true) => "timed out",
                     (false, false) => "failed",
                 };
-                self.progress.print(&format!(
+                progress::print(&format!(
                     "\n--- {} {} {verdict} after {:.2} s\n{}\n",
                     action.label,
                     outcome.name,
@@ -777,11 +778,11 @@ impl Shop {
 }
 
 pub(crate) async fn launcher(
-    plan: &Plan,
+    root: &Path,
     toolchain: &Toolchain,
     executor: &Executor,
 ) -> Result<Arc<Folder>> {
-    let pin = chromium::Pin::read(&plan.root)?;
+    let pin = chromium::pin(root)?;
     let archive = executor.download(&pin.url, &pin.sha256).await?;
     let action = chromium::launcher(toolchain, archive)?;
     let finished = executor.run(&action).await?;
@@ -825,14 +826,14 @@ async fn gather_one<T: Clone>(pending: Option<Pending<T>>) -> Result<Option<T>, 
 
 fn blocked(halt: Halt) -> Halt {
     match &halt {
-        Halt::Failed(error) if error.downcast_ref::<LostInputs>().is_some() => halt,
+        Halt::Failed(error) if LostBlobs::of(error).is_some() => halt,
         _ => Halt::Blocked,
     }
 }
 
 fn failed(error: anyhow::Error) -> Halt {
-    if error.downcast_ref::<LostInputs>().is_none() {
-        eprintln!("\x1b[2K\rerror: {error:#}");
+    if LostBlobs::of(&error).is_none() {
+        progress::print(&format!("error: {error:#}\n"));
     }
     Halt::Failed(Arc::new(error))
 }

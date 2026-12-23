@@ -12,6 +12,7 @@ use crate::dist::store::{self, Stored};
 use crate::dist::windows::archive_name;
 use crate::release::Version;
 use crate::shipped::{Component, Contents, PORTALS, Provision, Shared};
+use crate::tree::Symbols;
 use crate::{chromium, host, nix, tree};
 
 const PREFIX: &str = "@out@";
@@ -49,6 +50,7 @@ struct Builder<'a> {
     workspace: &'a Path,
     version: Version,
     built: &'a Built,
+    symbols: Symbols,
     revision: String,
     stage: PathBuf,
     out: &'a Path,
@@ -99,6 +101,7 @@ pub(crate) fn build(
         workspace,
         version,
         built,
+        symbols: Symbols::realise(workspace)?,
         revision: revision(workspace)?,
         stage: out.join(STAGE),
         out,
@@ -123,6 +126,7 @@ impl Builder<'_> {
         let laid = tree::lay(
             self.workspace,
             self.built,
+            &self.symbols,
             &component.contents(),
             Path::new(PREFIX),
             &tree,

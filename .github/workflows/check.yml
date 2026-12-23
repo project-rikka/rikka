@@ -67,6 +67,10 @@ jobs:
       - name: Check what Windows builds
         run: nix develop --command cargo rikka check --windows
 
+      - name: Check the benchmarks, which are a workspace of their own
+        working-directory: benchmarks
+        run: nix develop --command cargo rikka check
+
       - name: Run every test
         run: nix develop --command cargo rikka test --large --junit "$RUNNER_TEMP/tests.xml"
 

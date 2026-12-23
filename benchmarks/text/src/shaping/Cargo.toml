@@ -3,6 +3,9 @@ name = "text_shaping"
 version.workspace = true
 edition.workspace = true
 
+[package.metadata.rikka]
+test-only = true
+
 [package.metadata.rikka.archives.harfbuzz]
 url = "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz"
 sha256 = "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"

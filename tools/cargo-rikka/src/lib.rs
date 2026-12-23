@@ -16,6 +16,6 @@ pub use actions::tests::Outcome;
 pub use cli::main;
 pub use plan::Directives;
 pub use settings::Place;
-pub use store::{Realm, Store, Swept};
+pub use store::{Limits, Realm, Store, Swept};
 pub use toolchain::store_paths;
 pub use tree::{Digest, File};

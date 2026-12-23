@@ -50,4 +50,3 @@ rikka-shader-build.workspace = true
 rikka-shader-graph.workspace = true
 rikka-shader-presets.workspace = true
 rikka-shader-programs.workspace = true
-rikka-slang.workspace = true

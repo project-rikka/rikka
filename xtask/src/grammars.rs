@@ -217,19 +217,8 @@ pub(crate) fn queries(workspace: &Path) -> Result<()> {
 
 fn unpack(scratch: &Path, name: &str, pin: &Pin) -> Result<PathBuf> {
     let stem = format!("{name}-{}", pin.version);
-    let archive = scratch.join(format!("{stem}.crate"));
+    let folder = scratch.join(&stem);
     let url = format!("https://static.crates.io/crates/{name}/{stem}.crate");
-    host::write(&archive, web::bytes(&url)?)?;
-    let found = host::sha256_file(&archive)?;
-    if found != pin.checksum {
-        bail!("{url} has the SHA-256 {found} instead of {}", pin.checksum);
-    }
-    let mut command = host::clean_command(&host::require("tar")?);
-    command
-        .args(["--extract", "--gzip", "--file"])
-        .arg(&archive)
-        .arg("--directory")
-        .arg(scratch);
-    host::run(&mut command)?;
-    Ok(scratch.join(stem))
+    web::unpack(&url, &pin.checksum, &folder)?;
+    Ok(folder)
 }

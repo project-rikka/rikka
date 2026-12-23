@@ -151,7 +151,7 @@ pub(crate) fn compile(
             true => toolchain.windows_link_flags(),
             false => toolchain.link_flags(),
         });
-        let is_host = unit.target.is_proc_macro() || unit.target.is("custom-build");
+        let is_host = unit.target.runs_at_build();
         let runs_here = placed.member && unit.target.is("custom-build");
         if (!is_host || runs_here) && !plan.is_for_windows(index) {
             let linkage = match is_host {
@@ -315,7 +315,7 @@ fn code_flags(plan: &Plan, toolchain: &Toolchain, index: usize, emit: Emit) -> V
     if profile.panic != "unwind" && !test {
         flags.push(format!("-Cpanic={}", profile.panic));
     }
-    let is_host = unit.target.is_proc_macro() || unit.target.is("custom-build");
+    let is_host = unit.target.runs_at_build();
     if plan.bitcode_only.contains(&index) {
         flags.push("-Clinker-plugin-lto".to_owned());
     } else if !profile.has_lto() {
