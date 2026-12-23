@@ -98,7 +98,8 @@ impl Workshop {
         let folders: Vec<&Path> = std::iter::once(checkout.root.as_path())
             .chain(main.as_deref())
             .collect();
-        let executor = match Place::read(&folders)? {
+        let named = std::env::var(settings::KEY).ok();
+        let executor = match Place::choose(named.as_deref(), &folders)? {
             Place::Local => {
                 checkout.realise(&[Bundle::Sandbox, Bundle::Core], &toolchain.core_paths())?;
                 let sandbox = toolchain.sandbox();
@@ -108,10 +109,9 @@ impl Workshop {
                     checkout.root.clone(),
                 ))
             }
-            Place::Remote { jobs } => {
-                let key = settings::buildbuddy_key(&folders)?;
+            Place::Remote(key) => {
                 let store = Store::open(&checkout.state, Realm::Remote)?;
-                Executor::Remote(Remote::connect(&key, toolchain.images(), store, jobs)?)
+                Executor::Remote(Remote::connect(&key, toolchain.images(), store)?)
             }
         };
         checkout.realise_rust()?;

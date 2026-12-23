@@ -27,6 +27,7 @@ use crate::protocol::reapi::{
     GetActionResultRequest, SplitBlobRequest, batch_update_blobs_request, chunking_function,
     compressor, digest_function,
 };
+use crate::settings::Key;
 use crate::store::Store;
 use crate::toolchain::{Image, Images};
 use crate::tree::{Blobs, Digest, File, Folder, Source};
@@ -39,6 +40,7 @@ const COMPRESSION_LEVEL: i32 = 3;
 const BATCH_BYTES: usize = 3_000_000;
 const EAGER_BYTES: u64 = 1_000_000;
 const STREAM_CHUNK: usize = 1 << 20;
+const PARALLEL_STEPS: usize = 240;
 const PARALLEL_UPLOADS: usize = 16;
 const PARALLEL_DOWNLOADS: usize = 24;
 const CHUNKED_BYTES: u64 = 8 << 20;
@@ -73,9 +75,11 @@ enum Runner {
 }
 
 impl Remote {
-    pub(crate) fn connect(key: &str, images: Images, store: Store, jobs: usize) -> Result<Self> {
-        let mut key: MetadataValue<Ascii> =
-            key.parse().context("the BuildBuddy API key is not ASCII")?;
+    pub(crate) fn connect(key: &Key, images: Images, store: Store) -> Result<Self> {
+        let mut key: MetadataValue<Ascii> = key
+            .as_str()
+            .parse()
+            .context("the BuildBuddy API key is not ASCII")?;
         key.set_sensitive(true);
         let channels = (0..CONNECTIONS)
             .map(|_| {
@@ -104,7 +108,7 @@ impl Remote {
             invocation: MetadataValue::from_bytes(&invocation.encode_to_vec()),
             store: Arc::new(store),
             images,
-            running: Semaphore::new(jobs),
+            running: Semaphore::new(PARALLEL_STEPS),
             sent: AtomicU64::new(0),
             received: AtomicU64::new(0),
         })

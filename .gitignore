@@ -6,7 +6,6 @@
 /Model.zip
 /Motion.zip
 /.env
-/rikka-build.toml
 /target/
 /tools/cargo-rikka/target/
 /benchmarks/target/

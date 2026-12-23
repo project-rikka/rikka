@@ -13,7 +13,7 @@ use crate::toolchain::Linkage;
 #[command(
     name = "cargo-rikka",
     bin_name = "cargo rikka",
-    about = "Builds, checks and tests Rikka: here, or on BuildBuddy when rikka-build.toml turns it on"
+    about = "Builds, checks and tests Rikka: here, or on BuildBuddy when BUILDBUDDY_API_KEY is set"
 )]
 struct Arguments {
     #[arg(

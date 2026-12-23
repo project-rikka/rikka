@@ -58,8 +58,8 @@ jobs:
             done
           done
 
-      - name: Build on BuildBuddy
-        run: printf '[remote]\nenabled = true\n' > rikka-build.toml
+      - name: Require the BuildBuddy key, without which everything would build here
+        run: test -n "$BUILDBUDDY_API_KEY"
 
       - name: Check format, lints, layers and dependencies
         run: nix develop --command cargo rikka check
