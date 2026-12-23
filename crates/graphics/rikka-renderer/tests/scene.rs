@@ -9,5 +9,6 @@ mod lens;
 mod mica;
 mod occlusion;
 mod paints;
+mod repair;
 mod shared_renderer;
 mod viewers;

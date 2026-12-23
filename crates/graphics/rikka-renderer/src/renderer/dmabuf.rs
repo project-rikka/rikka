@@ -7,7 +7,6 @@ use rikka_types::Transform;
 use crate::renderer::Renderer;
 use crate::renderer::canvas::{Canvas, Onto, Painted, Plan};
 use crate::renderer::draw::{FrameStart, RenderOutput};
-use crate::renderer::history::DamageSource;
 use crate::scene::{Scene, Viewer};
 use rikka_gpu::core::image::{ImageAccess, QueueTransfer};
 use rikka_gpu::drm::{
@@ -21,7 +20,6 @@ use rikka_gpu::reclaim::TargetLease;
 pub struct DmabufOutput {
     lease: TargetLease,
     transform: Transform,
-    damage: DamageSource,
     readable: bool,
     viewer: Viewer,
     space: BlendSpace,
@@ -51,7 +49,6 @@ impl DmabufOutput {
     pub(crate) fn plan(&self, extent: vk::Extent2D) -> Plan {
         Plan::new(self.lease.id, extent)
             .transformed(self.transform)
-            .damaged(self.damage)
             .read_back(self.readable)
             .viewed_by(self.viewer)
             .blended_in(self.space)
@@ -79,11 +76,10 @@ pub struct DmabufFrame {
 }
 
 impl Renderer {
-    pub fn create_dmabuf_output(&mut self, damage: DamageSource) -> DmabufOutput {
+    pub fn create_dmabuf_output(&mut self) -> DmabufOutput {
         DmabufOutput {
             lease: self.lease(),
             transform: Transform::Normal,
-            damage,
             readable: true,
             viewer: Viewer::Screen,
             space: BlendSpace::Sdr,

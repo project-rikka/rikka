@@ -20,7 +20,7 @@ use rikka_compositor_surface::{
 use rikka_compositor_types::FormatSet;
 use rikka_compositor_types::OutputId;
 use rikka_compositor_types::{ContentType, Flip};
-use rikka_renderer::{DamageSource, DmabufFence, DmabufOutput, RenderOutput, Renderer};
+use rikka_renderer::{DmabufFence, DmabufOutput, RenderOutput, Renderer};
 
 use crate::color::{image_color, scans_out_unchanged};
 use crate::cursor::CursorImage;
@@ -98,7 +98,7 @@ impl Screen {
             pacer: FramePacer::new(enabled.output.name()),
             output: enabled.output,
             link: enabled.link,
-            destination: renderer.create_dmabuf_output(DamageSource::CompleteForBuffer),
+            destination: renderer.create_dmabuf_output(),
             space: BlendSpace::Sdr,
             frame: 0,
             in_flight: 0,
@@ -172,7 +172,7 @@ impl Screen {
         )?;
         if (self.output.crtc(), self.output.mode()) != before {
             self.link = Link::Direct(Default::default());
-            self.destination = renderer.create_dmabuf_output(DamageSource::CompleteForBuffer);
+            self.destination = renderer.create_dmabuf_output();
             self.pacer.reset();
             self.rendering.clear();
             self.scanout.reset();

@@ -151,7 +151,6 @@ impl Client {
         let viewport = Rect::new(SIDEBAR, HEADER, WINDOW.0 - SIDEBAR, WINDOW.1 - HEADER);
         let shown = physical(viewport);
         let content = scene.create_group();
-        scene.set_group(content, None, Point::ZERO, shown);
         scene.set_group_clip(content, GroupClip::Narrow(RoundedRect::rect(shown)));
         let width = viewport.width() - 48.0;
         let mut y = viewport.y() + 16.0;
@@ -232,7 +231,7 @@ impl Client {
             false => lap,
         };
         self.scene
-            .set_group(self.content, None, Point::new(0.0, -by.round()), self.shown);
+            .set_group(self.content, None, Point::new(0.0, -by.round()));
     }
 
     pub(crate) fn draw(

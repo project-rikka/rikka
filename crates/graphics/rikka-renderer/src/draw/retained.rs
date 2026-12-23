@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use rikka_types::{Point, Rect};
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use crate::draw::arena::{Arena, Span};
 use crate::draw::batcher::Work;
@@ -11,10 +12,10 @@ use crate::draw::extras::{ExtraPool, HeldExtras};
 use crate::draw::glyph_refs::GlyphRefs;
 use crate::draw::groups::GroupTables;
 use crate::draw::moves::Moves;
-use crate::draw::occlusion::may_occlude;
+use crate::draw::occlusion::{cores_of, may_occlude};
 use crate::draw::shown::VisibilityTable;
 use crate::draw::zooms::Zooms;
-use crate::scene::{Changes, Node, NodeId, Scene, SceneId, Viewer};
+use crate::scene::{Change, Changes, Node, NodeId, Rank, Scene, SceneId, Viewer};
 use crate::text::atlas::{AtlasKey, GlyphAtlas};
 use rikka_gpu::reclaim::Reclaimer;
 use rikka_gpu::texture::TextureId;
@@ -49,6 +50,11 @@ pub(crate) fn glass_run(scene: &Scene, segments: &[Segment], at: usize) -> Range
 pub(crate) enum Reclaimed {
     Glyphs(Vec<AtlasKey>),
     Instances(SceneId),
+}
+
+pub(crate) struct Cover {
+    pub(crate) rank: Rank,
+    pub(crate) cores: [Rect; 2],
 }
 
 #[derive(Debug, Default)]
@@ -371,6 +377,23 @@ impl RetainedBatch {
             .get(id as usize)
             .filter(|at| **at != UNPLACED)
             .map(|at| *at as usize)
+    }
+
+    pub(crate) fn covers(&self, scene: &Scene, changes: &[Change]) -> SmallVec<[Cover; 4]> {
+        self.occluders
+            .iter()
+            .filter_map(|id| {
+                let slot = self.holds(*id)?;
+                let drawn = !slot.is_glass && slot.chunk != UNPLACED && slot.span.count > 0;
+                let node = scene.get(*id).filter(|_| drawn)?;
+                let (rank, bounds) = (node.rank(), scene.bounds_of(node));
+                let hides_something = changes
+                    .iter()
+                    .any(|change| change.depth.lies_below(rank) && change.rect.intersects(&bounds));
+                let cores = cores_of(scene, node).filter(|_| hides_something)?;
+                Some(Cover { rank, cores })
+            })
+            .collect()
     }
 
     pub(crate) fn painted_from(

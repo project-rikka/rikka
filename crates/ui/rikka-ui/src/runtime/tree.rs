@@ -85,6 +85,7 @@ pub(crate) struct UiTree {
     opaque: Vec<RoundedRect>,
     windows: Vec<WindowView>,
     glass_synced: Vec<RoundedRect>,
+    casters_synced: Vec<RoundedRect>,
     windows_synced: Vec<WindowView>,
     pub(super) has_anchors: bool,
     autofocus: Vec<u64>,
@@ -180,6 +181,7 @@ impl UiTree {
             opaque: Vec::new(),
             windows: Vec::new(),
             glass_synced: Vec::new(),
+            casters_synced: Vec::new(),
             windows_synced: Vec::new(),
             has_anchors: false,
             autofocus: Vec::new(),
@@ -1072,8 +1074,10 @@ impl UiTree {
         }
         self.hosting_order = hosting;
         damage_changed(scene, &self.glass_synced, &self.glass, |pane| pane.rect);
+        damage_changed(scene, &self.casters_synced, &self.casters, |pane| pane.rect);
         damage_changed(scene, &self.windows_synced, &self.windows, |view| view.rect);
         self.glass_synced.clone_from(&self.glass);
+        self.casters_synced.clone_from(&self.casters);
         self.windows_synced.clone_from(&self.windows);
         if self.scale > 0.0 {
             let unscale = 1.0 / self.scale;
@@ -1105,13 +1109,23 @@ fn damage_changed<T: PartialEq>(
     current: &[T],
     area: impl Fn(&T) -> Rect,
 ) {
-    for index in 0..synced.len().max(current.len()) {
-        let (was, is) = (synced.get(index), current.get(index));
-        if was != is {
-            for item in was.into_iter().chain(is) {
-                scene.damage_rect(area(item));
-            }
-        }
+    let head = synced
+        .iter()
+        .zip(current)
+        .take_while(|(was, is)| was == is)
+        .count();
+    let (synced, current) = (&synced[head..], &current[head..]);
+    let tail = synced
+        .iter()
+        .rev()
+        .zip(current.iter().rev())
+        .take_while(|(was, is)| was == is)
+        .count();
+    let changed = synced[..synced.len() - tail]
+        .iter()
+        .chain(&current[..current.len() - tail]);
+    for item in changed {
+        scene.damage_rect(area(item));
     }
 }
 

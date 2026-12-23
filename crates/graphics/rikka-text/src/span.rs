@@ -173,21 +173,6 @@ impl Inks {
     }
 
     #[must_use]
-    pub fn differing(&self, other: &Inks) -> Option<Range<usize>> {
-        let bounds = || {
-            self.ranges()
-                .iter()
-                .chain(other.ranges())
-                .flat_map(|(range, _)| [range.start, range.end])
-        };
-        let differs = |at: &usize| self.at(*at) != other.at(*at);
-        let start = bounds().filter(differs).min()?;
-        let last = bounds().filter(differs).max()?;
-        let end = bounds().filter(|bound| *bound > last).min();
-        Some(start..end.unwrap_or(last + 1))
-    }
-
-    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }

@@ -5,7 +5,6 @@ use rikka_types::Transform;
 use crate::renderer::Renderer;
 use crate::renderer::canvas::{Canvas, Onto, Painted, Plan};
 use crate::renderer::draw::{FrameStart, RenderOutput};
-use crate::renderer::history::DamageSource;
 use crate::scene::{Scene, Viewer};
 use crate::target::{OffscreenTarget, TargetFormat};
 use rikka_gpu::core::image::{GpuImage, ImageAccess};
@@ -59,7 +58,6 @@ impl OffscreenTarget {
     pub(crate) fn plan(&self) -> Plan {
         Plan::new(self.lease.id, self.image.extent())
             .transformed(self.transform)
-            .damaged(DamageSource::CompleteForBuffer)
             .read_back(true)
             .viewed_by(self.viewer)
             .blended_in(self.space)

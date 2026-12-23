@@ -114,6 +114,26 @@ impl<'a> LayoutRow<'a> {
         (glyph.start < glyph.end).then(|| self.line_start + glyph.start as usize)
     }
 
+    pub(crate) fn is_set_like(&self, other: &LayoutRow<'_>) -> bool {
+        let (glyphs, others) = (self.glyphs(), other.glyphs());
+        (self.top, self.height(), self.baseline()) == (other.top, other.height(), other.baseline())
+            && glyphs.ids == others.ids
+            && glyphs.xs == others.xs
+            && glyphs.ys == others.ys
+            && glyphs.starts == others.starts
+            && glyphs.ends == others.ends
+            && self.decorations() == other.decorations()
+            && self.runs().len() == other.runs().len()
+            && self.runs().iter().zip(other.runs()).all(|(run, other)| {
+                run.len() == other.len()
+                    && run.face == other.face
+                    && run.location == other.location
+                    && run.synthesis == other.synthesis
+                    && run.color == other.color
+                    && run.font_size == other.font_size
+            })
+    }
+
     pub fn placed(&self, origin: (f32, f32), scale: f32) -> impl Iterator<Item = PlacedGlyph> + 'a {
         let row = *self;
         self.runs().iter().flat_map(move |run| {

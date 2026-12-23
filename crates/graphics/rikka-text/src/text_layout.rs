@@ -162,6 +162,15 @@ impl TextLayout {
         self.widest
     }
 
+    /// How far right of the text's left edge any row may reach, wherever it is aligned.
+    #[must_use]
+    pub fn painted_width(&self) -> f32 {
+        match self.request.width.filter(|width| width.is_finite()) {
+            Some(width) if !self.steady => width.max(self.widest),
+            _ => self.widest,
+        }
+    }
+
     #[must_use]
     pub fn min_content_width(&self) -> f32 {
         if self.request.wrap == Wrap::None && !self.is_elided() {

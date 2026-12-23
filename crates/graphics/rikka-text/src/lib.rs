@@ -34,7 +34,7 @@ pub use icon_key::IconKey;
 pub use icon_spec::IconSpec;
 pub use layout_row::{LayoutRow, PlacedGlyph};
 pub use layouts::{layout, layout_approx, recent_layout};
-pub use paint::TextPaint;
+pub use paint::{RowsChanged, TextPaint};
 pub use shaped::Shaped;
 pub use shapes::shaped;
 pub use shaping::TextShape;

@@ -29,6 +29,11 @@ pub(crate) struct Band {
 }
 
 impl Band {
+    const NOTHING: Band = Band {
+        from: f32::INFINITY,
+        to: f32::NEG_INFINITY,
+    };
+
     fn reaches(self, row: &LayoutRow<'_>, scale: f32) -> bool {
         row.bottom() >= self.from / scale && row.top() < self.to / scale
     }
@@ -40,7 +45,7 @@ impl Band {
     }
 
     pub(crate) fn covers(self, shown: Band) -> bool {
-        shown.from >= shown.to || (self.from <= shown.from && shown.to <= self.to)
+        shown == Self::NOTHING || (self.from <= shown.from && shown.to <= self.to)
     }
 }
 
@@ -77,7 +82,7 @@ pub(crate) fn resident_band(
     let Shape::Text(paint) = &node.shape else {
         return shown;
     };
-    if shown.reaches_every_row(paint) {
+    if shown == Band::NOTHING || shown.reaches_every_row(paint) {
         return shown;
     }
     let scale = paint.scale;
@@ -128,9 +133,9 @@ pub(crate) fn resident_band(
 }
 
 fn band_within(scene: &Scene, node: &Node, reach: f32) -> Band {
-    if !matches!(node.shape, Shape::Text(_)) {
+    let Shape::Text(paint) = &node.shape else {
         return Band::default();
-    }
+    };
     let height = node.rect.height();
     let own = node.clip.map(|clip| {
         let top = match node.clip_group == node.group {
@@ -155,9 +160,9 @@ fn band_within(scene: &Scene, node: &Node, reach: f32) -> Band {
                     (clip.max_y() + reach - top).min(to),
                 )
             });
-    Band {
-        from,
-        to: to.max(from),
+    match from >= to + paint.layout.line_height() * paint.scale {
+        true => Band::NOTHING,
+        false => Band { from, to },
     }
 }
 

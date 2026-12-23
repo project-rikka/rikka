@@ -103,21 +103,10 @@ impl RoundedRect {
         }))
     }
 
-    pub fn rim(&self, width: f32) -> impl Iterator<Item = Rect> + use<> {
-        let rect = self.rect;
-        let band = (width.max(0.0) + EDGE).min(rect.width()).min(rect.height());
-        let sides = [
-            Rect::new(rect.x(), rect.y(), rect.width(), band),
-            Rect::new(rect.x(), rect.max_y() - band, rect.width(), band),
-            Rect::new(rect.x(), rect.y(), band, rect.height()),
-            Rect::new(rect.max_x() - band, rect.y(), band, rect.height()),
-        ];
-        let radii = self.radii.clamp_for_size(rect.size).to_array();
-        let shape = *self;
-        let corners = (0..4)
-            .filter(move |&corner| radii[corner] > 0.0)
-            .map(move |corner| shape.corner_square(corner, shape.reach_of(radii[corner])));
-        sides.into_iter().chain(corners)
+    pub fn inner_bands(&self, inset: f32) -> [Rect; 2] {
+        let inner = self.rect.inflate(-inset);
+        self.cores()
+            .map(|band| band.intersection(&inner).unwrap_or(Rect::ZERO))
     }
 
     pub fn cores(&self) -> [Rect; 2] {

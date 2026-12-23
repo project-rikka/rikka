@@ -5,7 +5,8 @@ use rikka_types::{Color, CornerRadii, Gradient, Lens, Point, Rect, RoundedRect};
 
 use crate::fx::{BackdropCache, Body, PostEffect, Recipe};
 use crate::scene::audience::{Audience, Viewer};
-use crate::scene::dirt::Dirt;
+use crate::scene::damage::Depth;
+use crate::scene::dirt::{Dirt, LAYER, NEW, ORDER};
 use crate::scene::image_source::ImageSource;
 use rikka_gpu::texture::TextureId;
 
@@ -384,6 +385,18 @@ impl Node {
         (self.z, self.stack, self.label, self.seq)
     }
 
+    pub(crate) fn depth(&self) -> Depth {
+        match self.layer {
+            _ if self.is_restacking() => Depth::ANY,
+            None => Depth::at(self.rank()),
+            Some(_) => Depth::within_plane(self.rank()),
+        }
+    }
+
+    pub(crate) fn is_restacking(&self) -> bool {
+        self.dirt & (ORDER | LAYER) != 0 && self.dirt & NEW == 0
+    }
+
     pub(crate) fn paints(&self) -> bool {
         self.visible && self.draws()
     }
@@ -394,10 +407,6 @@ impl Node {
 
     pub(crate) fn draws(&self) -> bool {
         self.opacity > 0.0 && !self.rect.is_empty()
-    }
-
-    pub(crate) fn escapes_group_clip(&self) -> bool {
-        !self.clipped_by_group && self.group.is_some()
     }
 
     pub(crate) fn painted_rect(&self) -> Rect {
@@ -429,20 +438,28 @@ impl Node {
     }
 
     pub(crate) fn paint_bounds(&self, offset: Point, clip_offset: Point) -> Rect {
-        let bounds = match &self.shape {
-            Shape::Text(paint) => self.rect.inflate(paint.layout.font_size() * paint.scale),
-            Shape::Icon(spec) => self.rect.inflate(spec.size * 0.25),
-            Shape::Image { rotation, .. } | Shape::Capsule { rotation } if *rotation != 0.0 => {
-                rotated_bounds(self.rect, *rotation)
-            }
-            _ => self.rect,
-        }
-        .translate(offset);
+        let bounds = self.ink_bounds().translate(offset);
         match self.clip {
             Some(clip) => bounds
                 .intersection(&clip.rect.translate(clip_offset))
                 .unwrap_or(Rect::ZERO),
             None => bounds,
+        }
+    }
+
+    fn ink_bounds(&self) -> Rect {
+        match &self.shape {
+            Shape::Text(paint) => {
+                let layout = &paint.layout;
+                let width = self.rect.width().max(layout.painted_width() * paint.scale);
+                let reach = layout.font_size().max(layout.line_height()) * paint.scale;
+                Rect::new(self.rect.x(), self.rect.y(), width, self.rect.height()).inflate(reach)
+            }
+            Shape::Icon(spec) => self.rect.inflate(spec.size * 0.25),
+            Shape::Image { rotation, .. } | Shape::Capsule { rotation } if *rotation != 0.0 => {
+                rotated_bounds(self.rect, *rotation)
+            }
+            _ => self.rect,
         }
     }
 }

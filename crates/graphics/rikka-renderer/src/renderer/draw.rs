@@ -149,6 +149,9 @@ impl Renderer {
             &canvas,
             copy,
         )?;
+        let Some(output) = output else {
+            return Ok(onto.undrawn(RenderOutput::default()));
+        };
         let submitted = self.submitted_frame();
         onto.drawn(Painted {
             output,

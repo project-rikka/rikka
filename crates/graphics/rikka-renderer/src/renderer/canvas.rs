@@ -7,7 +7,6 @@ use rikka_types::{Rect, Transform};
 
 use crate::renderer::copy_out::CopyOut;
 use crate::renderer::draw::RenderOutput;
-use crate::renderer::history::DamageSource;
 use crate::scene::{Scene, Viewer};
 use crate::transform::turned_extent;
 use rikka_gpu::core::image::{ImageAccess, QueueTransfer};
@@ -21,7 +20,6 @@ pub(crate) struct Plan {
     pub(crate) buffer: BufferId,
     pub(crate) extent: vk::Extent2D,
     pub(crate) transform: Transform,
-    pub(crate) damage: DamageSource,
     pub(crate) readable: bool,
     pub(crate) viewer: Viewer,
     pub(crate) space: BlendSpace,
@@ -34,7 +32,6 @@ impl Plan {
             buffer: BufferId::Sole,
             extent,
             transform: Transform::Normal,
-            damage: DamageSource::SinceLastFrame,
             readable: false,
             viewer: Viewer::Screen,
             space: BlendSpace::Sdr,
@@ -58,11 +55,6 @@ impl Plan {
 
     pub(crate) fn transformed(mut self, transform: Transform) -> Self {
         self.transform = transform;
-        self
-    }
-
-    pub(crate) fn damaged(mut self, damage: DamageSource) -> Self {
-        self.damage = damage;
         self
     }
 

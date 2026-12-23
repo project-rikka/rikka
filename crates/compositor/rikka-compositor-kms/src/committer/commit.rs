@@ -318,7 +318,7 @@ impl Worker {
                 let (frame, fence, damage) = Frame::take(queued.present);
                 (Some(frame), fence, damage)
             }
-            None => (None, None, Damage::default()),
+            None => (None, None, Damage::WHOLE),
         };
         let restore = frame.is_none() && screen.modeset;
         let shown = match (&frame, restore) {
@@ -455,7 +455,7 @@ impl Worker {
                     frame: frame.id,
                     reason,
                 });
-                self.retire(crtc, frame, false);
+                self.lose(crtc, frame, &Damage::WHOLE);
                 self.schedule(crtc);
             }
             None if attempt.restore => {
@@ -473,7 +473,7 @@ impl Worker {
             tracing::info!("{crtc} lost DRM master");
             self.lose_master();
             if let Some(frame) = attempt.frame {
-                self.retire(crtc, frame, false);
+                self.lose(crtc, frame, &Damage::WHOLE);
             }
             return;
         }
@@ -516,7 +516,7 @@ impl Worker {
                         frame: frame.id,
                         reason: Rejection::Commit,
                     });
-                    self.retire(crtc, frame, false);
+                    self.lose(crtc, frame, &Damage::WHOLE);
                 }
             }
         }
@@ -539,8 +539,7 @@ impl Worker {
 
 fn damaged(fd: &DrmFd, damage: &Damage, frame: &Frame) -> Option<Blob> {
     let whole = Rect::sized(frame.primary.width(), frame.primary.height());
-    let rects = damage.rects();
-    if rects.is_empty() || rects.contains(&whole) {
+    if damage.is_whole() || damage.rects().contains(&whole) {
         return None;
     }
     Blob::damage(fd, damage)

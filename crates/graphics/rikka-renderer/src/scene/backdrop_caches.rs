@@ -1,11 +1,12 @@
 use std::hash::{Hash, Hasher};
+use std::ops::Range;
 
 use rikka_types::Rect;
 use rustc_hash::{FxHashMap, FxHasher};
 
 use crate::fx::{BackdropCache, BackdropPass, Plan, Spread};
 use crate::scene::audience::Viewer;
-use crate::scene::damage::DamageTracker;
+use crate::scene::damage::{Change, DamageTracker};
 use crate::scene::node::NodeId;
 
 const SCENE_KEY: u64 = 1 << 63;
@@ -43,12 +44,6 @@ impl ViewerCaches {
             spread.stale_regions(*rect, &mut cache.stale);
         }
         cache
-    }
-
-    fn extend_stale(&mut self, id: NodeId, extra: &[Rect]) {
-        if let Some(cache) = self.caches.get_mut(&id) {
-            cache.stale.extend_from_slice(extra);
-        }
     }
 
     fn lost(&mut self, id: NodeId) {
@@ -96,10 +91,6 @@ impl BackdropCaches {
         self.viewers[viewer.index()].track(scene, self.era, viewer, id, spread, changed)
     }
 
-    pub(super) fn extend_stale(&mut self, viewer: Viewer, id: NodeId, extra: &[Rect]) {
-        self.viewers[viewer.index()].extend_stale(id, extra);
-    }
-
     pub(super) fn lost(&mut self, viewer: Viewer, id: NodeId) {
         self.viewers[viewer.index()].lost(id);
     }
@@ -131,25 +122,22 @@ impl BackdropCaches {
 pub(crate) struct PreparedBackdrop {
     pub(crate) node: NodeId,
     pub(crate) plan: Plan,
-    pub(crate) spread: Option<Spread>,
     pub(crate) held: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Zone {
-    pub(super) entry: usize,
-    pub(super) rect: Rect,
-    pub(super) taken: bool,
+    pub(super) bounds: Rect,
+    pub(super) zones: Range<usize>,
+    pub(super) redrawn: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct FrameBackdrops {
     pub(crate) entries: Vec<PreparedBackdrop>,
     by_node: FxHashMap<NodeId, usize>,
-    pub(super) zones: Vec<Zone>,
+    pub(super) zones: Vec<Rect>,
+    pub(super) changes: Vec<Change>,
+    pub(super) ordered: Vec<(usize, NodeId)>,
+    pub(super) beneath: Vec<Rect>,
     pub(super) added: Vec<Rect>,
     pub(super) above: Vec<Rect>,
-    pub(super) extra_stale: Vec<Rect>,
     pub(super) tracker: DamageTracker,
     spare: Vec<Vec<BackdropPass>>,
 }
@@ -160,9 +148,9 @@ impl FrameBackdrops {
             .extend(self.entries.drain(..).map(|entry| entry.plan.passes));
         self.by_node.clear();
         self.zones.clear();
+        self.changes.clear();
         self.added.clear();
         self.above.clear();
-        self.extra_stale.clear();
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -173,29 +161,13 @@ impl FrameBackdrops {
         self.spare.pop().unwrap_or_default()
     }
 
-    pub(crate) fn push(&mut self, entry: PreparedBackdrop) -> usize {
-        let index = self.entries.len();
-        self.by_node.insert(entry.node, index);
+    pub(super) fn push(&mut self, entry: PreparedBackdrop) {
+        self.by_node.insert(entry.node, self.entries.len());
         self.entries.push(entry);
-        index
     }
 
     pub(crate) fn get(&self, id: NodeId) -> Option<&PreparedBackdrop> {
         let &index = self.by_node.get(&id)?;
         self.entries.get(index)
-    }
-
-    pub(super) fn add_zone(&mut self, entry: usize, rect: Rect) {
-        self.zones.push(Zone {
-            entry,
-            rect,
-            taken: false,
-        });
-    }
-
-    pub(super) fn untake_zones(&mut self) {
-        for zone in &mut self.zones {
-            zone.taken = false;
-        }
     }
 }

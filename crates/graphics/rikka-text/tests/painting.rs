@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use rikka_test_fonts::{Writer, font_bytes, with_table};
-use rikka_text::{ColorScheme, GlyphImage, GlyphKind, GlyphRaster, TextPaint, TextSpan, TextSpec};
+use rikka_text::{
+    ColorScheme, GlyphImage, GlyphKind, GlyphRaster, RowsChanged, TextPaint, TextSpan, TextSpec,
+};
 use rikka_text_font::Font;
 use rikka_types::Color;
 
@@ -30,6 +32,36 @@ fn inks_apply_per_line_byte_ranges() {
     assert!(inks[0].iter().all(|ink| *ink == Some(red)));
     assert_eq!(inks[1][0], None, "second line starts uninked");
     assert_eq!(inks[1].last(), Some(&Some(blue)));
+}
+
+#[test]
+fn rows_changed_spans_only_rows_that_paint_differently() {
+    let red = [TextSpan::new(4..7).color(Color::rgb(1.0, 0.0, 0.0))];
+    let shifted = [TextSpan::new(6..9).color(Color::rgb(1.0, 0.0, 0.0))];
+    let plain = |text: &str| TextPaint::new(TextSpec::new(text, 14.0).layout(None));
+    let line = plain("one").layout.line_height();
+    let rows = |first: usize, last: usize| RowsChanged::Between {
+        top: first as f32 * line,
+        bottom: (last + 1) as f32 * line,
+    };
+    let base = plain("one\ntwo\nsix");
+    let cases = [
+        ("set anew", plain("one\ntwo\nsix"), RowsChanged::Nothing),
+        ("edited row", plain("one\nten\nsix"), rows(1, 1)),
+        ("added row", plain("one\ntwo\nsix\nend"), rows(3, 3)),
+        ("removed row", plain("one\ntwo"), rows(2, 2)),
+        ("inserted row", plain("one\nten\ntwo\nsix"), rows(1, 3)),
+        ("inked row", base.clone().with_spans(&red), rows(1, 1)),
+        ("partly drawn", base.clone().with_part(0..7), rows(2, 2)),
+        ("zoomed", base.clone().scaled(2.0), RowsChanged::Everything),
+    ];
+    for (case, now, want) in cases {
+        assert_eq!(now.rows_changed(&base), want, "{case}");
+        assert_eq!(base.rows_changed(&now), want, "{case}, undone");
+    }
+    let inked = base.with_spans(&red);
+    let moved = plain("three\ntwo\nsix").with_spans(&shifted);
+    assert_eq!(moved.rows_changed(&inked), rows(0, 0), "ink moved along");
 }
 
 fn svg_table(glyph: u16, document: &str) -> Vec<u8> {

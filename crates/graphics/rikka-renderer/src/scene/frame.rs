@@ -9,7 +9,7 @@ use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, NEW, ORDER, RANKED, Reset, SHIFT
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::{Scene, texture_of};
 
-type Placing = (Option<GroupId>, Point, Rect, GroupClip);
+type Placing = (Option<GroupId>, Point, GroupClip);
 
 type LayerFade = (Option<LayerId>, f32);
 
@@ -102,7 +102,7 @@ impl Scene {
                 false => self
                     .groups
                     .get(id.index, id.generation)
-                    .map(|group| (group.parent, group.offset, group.shown, group.clip)),
+                    .map(|group| (group.parent, group.offset, group.clip)),
             };
             into.groups.push((*id, state));
         }
@@ -126,7 +126,7 @@ impl Scene {
         into.reset = self.journal.reset;
         into.background = self.journal.background.then_some(self.background);
         into.effects = self.journal.effects.then(|| self.effects.clone());
-        self.damage.transfer_into(&mut into.damage);
+        self.damage.hand_over(&mut into.damage);
         self.journal.clear();
         self.clear_order();
     }
@@ -172,6 +172,7 @@ impl Scene {
             self.journal.effects = true;
             self.damage.mark_full();
         }
+        self.damage.replay();
         for (id, state) in &frame.groups {
             if state.is_none() {
                 self.remove_group(*id);
@@ -183,8 +184,8 @@ impl Scene {
             }
         }
         for (id, state) in frame.groups.drain(..) {
-            if let Some((parent, offset, shown, clip)) = state {
-                self.set_group(id, parent, offset, shown);
+            if let Some((parent, offset, clip)) = state {
+                self.set_group(id, parent, offset);
                 self.set_group_clip(id, clip);
             }
         }
@@ -227,12 +228,8 @@ impl Scene {
         let old = node;
         let fresh = match replaced {
             Some(generation) if generation == id.generation => {
-                let (old_texture, had_backdrop, was_unclipped) = (
-                    texture_of(old),
-                    old.backdrop.is_some(),
-                    old.escapes_group_clip(),
-                );
-                let (new_texture, has_backdrop, is_unclipped, group, clip_group, layer) = {
+                let (old_texture, had_backdrop) = (texture_of(old), old.backdrop.is_some());
+                let (new_texture, has_backdrop, group, clip_group, layer) = {
                     let now = self
                         .nodes
                         .get_mut(id.index, id.generation)
@@ -241,7 +238,6 @@ impl Scene {
                     (
                         texture_of(now),
                         now.backdrop.is_some(),
-                        now.escapes_group_clip(),
                         now.group,
                         now.clip_group,
                         now.layer,
@@ -257,9 +253,6 @@ impl Scene {
                 }
                 if had_backdrop != has_backdrop {
                     self.count_backdrop(id, had_backdrop, has_backdrop);
-                }
-                if was_unclipped != is_unclipped {
-                    self.count_unclipped(id, was_unclipped, is_unclipped);
                 }
                 if clip_group != old.clip_group {
                     self.move_clip(id, group, old.clip_group, clip_group);

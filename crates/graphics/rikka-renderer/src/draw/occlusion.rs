@@ -87,7 +87,7 @@ pub(crate) fn cores_of(scene: &Scene, node: &Node) -> Option<[Rect; 2]> {
     let inset = node.stroke.map_or(0.0, |stroke| stroke.width.max(0.0)) + EDGE;
     let offset = scene.offset_of(node.group);
     let shape = RoundedRect::new(node.rect.translate(offset), radii);
-    let mut cores = bands(shape, inset);
+    let mut cores = shape.inner_bands(inset);
     if cores[1] == cores[0] {
         cores[1] = Rect::ZERO;
     }
@@ -101,7 +101,7 @@ pub(crate) fn cores_of(scene: &Scene, node: &Node) -> Option<[Rect; 2]> {
     ];
     for clip in clips.into_iter().flatten() {
         if cores[1].is_empty() && clip.radii != CornerRadii::ZERO {
-            let clip_bands = bands(clip, EDGE);
+            let clip_bands = clip.inner_bands(EDGE);
             let base = cores[0];
             cores = clip_bands.map(|band| base.intersection(&band).unwrap_or(Rect::ZERO));
         } else {
@@ -118,13 +118,6 @@ pub(crate) fn cores_of(scene: &Scene, node: &Node) -> Option<[Rect; 2]> {
         cores[1] = Rect::ZERO;
     }
     cores.iter().any(|core| !core.is_empty()).then_some(cores)
-}
-
-fn bands(shape: RoundedRect, inset: f32) -> [Rect; 2] {
-    let inner = shape.rect.inflate(-inset);
-    shape
-        .cores()
-        .map(|band| band.intersection(&inner).unwrap_or(Rect::ZERO))
 }
 
 fn core_of(clip: RoundedRect) -> Option<Rect> {

@@ -16,6 +16,7 @@ use super::stamp::vblank_at;
 use crate::atomic::AtomicRequest;
 use crate::blob::Blob;
 use crate::cursor::CursorImage;
+use crate::damage::Damage;
 use crate::drm_fd::DrmFd;
 use crate::error::{Error, Result, lacks_master};
 use crate::event::{KmsEvent, Presented, PresentedFlags};
@@ -266,7 +267,7 @@ impl Worker {
         }
         let overflow = {
             let screen = self.screens.get_mut(&crtc).expect("checked above");
-            screen.queue.push_back(super::screen::Queued {
+            screen.enqueue(super::screen::Queued {
                 present,
                 watch,
                 signaled: signaled || watch.is_none(),
@@ -504,7 +505,14 @@ impl Worker {
         if let Some(token) = watch {
             self.reactor.remove(token);
         }
-        let (frame, _, _) = Frame::take(present);
+        let (frame, _, damage) = Frame::take(present);
+        self.lose(crtc, frame, &damage);
+    }
+
+    pub(super) fn lose(&mut self, crtc: CrtcId, frame: Frame, damage: &Damage) {
+        if let Some(screen) = self.screens.get_mut(&crtc) {
+            screen.never_showed(frame.id, damage);
+        }
         self.retire(crtc, frame, false);
     }
 

@@ -460,6 +460,65 @@ fn changed_hosted_outputs_always_produce_a_frame() {
     });
 }
 
+struct Gap(f32);
+
+impl Widget for Gap {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::FILL, Length::px(self.0))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+struct Lifted;
+
+impl Widget for Lifted {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::FILL, Length::px(ROW))
+    }
+
+    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+        ctx.glass_with_shadow(ctx.bounds());
+    }
+
+    fn same(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+#[derive(State)]
+struct Lifting {
+    gap: f32,
+}
+
+fn lifting(lifting: &Lifting) -> impl View {
+    Column(vec![Element::new(Gap(lifting.gap)), Element::new(Lifted)])
+}
+
+#[test]
+fn moved_pane_takes_its_shadow_along() {
+    let mut ui = TypedUi::new(Lifting { gap: 10.0 }, lifting, Theme::dark());
+    ui.set_background(Some(Color::TRANSPARENT));
+    ui.set_viewport(VIEW, 1.0);
+    let mut scene = Scene::new();
+    let now = Instant::now();
+    ui.render(Rendering::new(&mut scene).with_time(now));
+    for (frame, gap) in [40.0, 5.0].into_iter().enumerate() {
+        ui.update(|lifting| lifting.gap = gap);
+        let at = now + Duration::from_millis(16 * (frame as u64 + 1));
+        ui.render(Rendering::new(&mut scene).with_time(at));
+        let pane = Rect::new(0.0, gap, VIEW.width, ROW);
+        assert_eq!(ui.glass()[0].rect, pane);
+        assert_eq!(ui.shadow_casters()[0].rect, pane);
+    }
+}
+
 const LINES: usize = 70;
 
 const LINE_CELLS: usize = 3;

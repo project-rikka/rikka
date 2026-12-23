@@ -21,7 +21,7 @@ use crate::renderer::history::{Targets, Viewing};
 use crate::renderer::preparer::{Preparer, Shared};
 use crate::renderer::sources::Sources;
 use crate::renderer::work::FrameWork;
-use crate::scene::{FrameBackdrops, Scene, SceneId, Viewer};
+use crate::scene::{DamageTracker, FrameBackdrops, Scene, SceneId, Viewer};
 use crate::text::atlas::{AtlasKey, GlyphAtlas, SharedAtlas};
 use crate::text::workers::GlyphWorkers;
 use rikka_gpu::core::device::RenderDevice;
@@ -57,6 +57,7 @@ struct FrameRects {
     entry: Vec<Rect>,
     buffer: Vec<Rect>,
     copies: Vec<vk::BufferImageCopy>,
+    tracker: DamageTracker,
 }
 
 #[derive(Default)]
@@ -165,7 +166,7 @@ impl Painter {
         scene: &mut Scene,
         canvas: &Canvas,
         copy: Option<CopyTarget<'_>>,
-    ) -> Result<RenderOutput> {
+    ) -> Result<Option<RenderOutput>> {
         let PaintState {
             targets,
             sources,
@@ -220,13 +221,11 @@ impl Painter {
         self.fx.keep_alive(scene.kept_blur_keys());
         scene.restage_settling();
         let padding = self.fx.chain_spread(scene.effects(), viewport.size);
-        rects.entry.clear();
-        rects.entry.extend(
-            rects
-                .scene
-                .iter()
-                .filter_map(|rect| rect.inflate(padding).intersection(&viewport)),
-        );
+        rects.tracker.reset();
+        rects
+            .tracker
+            .add_all(rects.scene.iter().map(|rect| rect.inflate(padding)));
+        rects.tracker.take_into(viewport, &mut rects.entry);
         targets.damage_for_buffer(
             plan.target,
             &rects.entry,
@@ -241,14 +240,21 @@ impl Painter {
             true => &mut rects.pass,
             false => &mut rects.buffer,
         };
-        if *widened != rects.scene {
-            scene.expand_buffer_for_backdrops(
-                plan.viewer,
-                widened,
-                viewport,
-                &mut backdrops,
-                &|plan, cache| self.fx.holds(plan, cache),
-            );
+        scene.widen_for_backdrops(
+            plan.viewer,
+            widened,
+            viewport,
+            &mut backdrops,
+            &|plan, cache| self.fx.holds(plan, cache),
+        );
+        for key in scene.outdated_blurs(plan.viewer, &backdrops) {
+            self.fx.invalidate(key);
+        }
+        let untouched = widened.is_empty() && rects.buffer.is_empty();
+        if untouched && copy.is_none() && canvas.wait.is_none() && !sources.has_pending() {
+            self.rects = rects;
+            self.backdrops = backdrops;
+            return Ok(None);
         }
         if let Some(copy) = &copy {
             copy.regions(
@@ -313,7 +319,7 @@ impl Painter {
                     .map(|rect| plan.transform.map_rect(*rect, scene_size))
                     .collect();
                 targets.record(plan.target, plan.buffer, &rects.entry, composes);
-                Ok(RenderOutput { damage })
+                Ok(Some(RenderOutput { damage }))
             }
             Err(error) => {
                 self.abandon(gpu, sources, scene);

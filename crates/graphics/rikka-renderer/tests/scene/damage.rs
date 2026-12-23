@@ -9,12 +9,7 @@ fn scene_frame_reused_group_and_layer_slots_apply_cleanly() {
 
     let group_a = source.create_group();
     let layer_a = source.create_layer();
-    source.set_group(
-        group_a,
-        None,
-        Point::new(10.0, 20.0),
-        Rect::new(0.0, 0.0, 100.0, 100.0),
-    );
+    source.set_group(group_a, None, Point::new(10.0, 20.0));
     source.set_group_clip(
         group_a,
         GroupClip::Narrow(RoundedRect::rect(Rect::new(0.0, 0.0, 50.0, 50.0))),
@@ -25,12 +20,7 @@ fn scene_frame_reused_group_and_layer_slots_apply_cleanly() {
 
     source.remove_group(group_a);
     let group_b = source.create_group();
-    source.set_group(
-        group_b,
-        None,
-        Point::new(30.0, 40.0),
-        Rect::new(0.0, 0.0, 80.0, 80.0),
-    );
+    source.set_group(group_b, None, Point::new(30.0, 40.0));
     source.remove_layer(layer_a);
     let layer_b = source.create_layer();
     source.set_layer(layer_b, None, 0.25);

@@ -30,6 +30,7 @@ rikka_test(
     gpu = True,
     deps = [
         ":rikka-renderer",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-colorimetry",
         "//crates/graphics/rikka-gpu",

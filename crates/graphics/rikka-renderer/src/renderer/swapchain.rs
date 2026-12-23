@@ -3,7 +3,6 @@ use ash::vk;
 use crate::renderer::Renderer;
 use crate::renderer::canvas::{Canvas, Onto, Painted, Plan};
 use crate::renderer::draw::{FrameStart, RenderOutput};
-use crate::renderer::history::DamageSource;
 use crate::scene::Scene;
 use rikka_gpu::core::image::ImageAccess;
 use rikka_gpu::error::Result;
@@ -23,9 +22,7 @@ pub struct SwapchainOutput {
 
 impl SwapchainOutput {
     fn plan(fit: SurfaceFit, lease: &TargetLease) -> Plan {
-        Plan::new(lease.id, fit.extent)
-            .damaged(DamageSource::SinceLastFrame)
-            .read_back(fit.readable)
+        Plan::new(lease.id, fit.extent).read_back(fit.readable)
     }
 
     fn forget_buffers(&mut self) {

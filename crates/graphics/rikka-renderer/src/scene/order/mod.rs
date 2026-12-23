@@ -2,6 +2,7 @@ mod flat;
 mod rising;
 mod strata;
 
+use crate::scene::damage::Change;
 use crate::scene::dirt::{LAYER, RANKED};
 use crate::scene::node::{LayerId, Node, NodeId, Rank};
 use crate::scene::scene_impl::Scene;
@@ -219,7 +220,7 @@ impl Scene {
             for id in moved {
                 if let Some(node) = self.nodes.get(id.index, id.generation) {
                     let bounds = self.bounds_of(node);
-                    self.damage.add_for(node.audience, bounds);
+                    self.damage.add_for(node.audience, Change::anywhere(bounds));
                 }
             }
         }
@@ -233,7 +234,7 @@ impl Scene {
                 continue;
             };
             let (audience, bounds) = (node.audience, self.bounds_of(node));
-            self.damage.add_for(audience, bounds);
+            self.damage.add_for(audience, Change::anywhere(bounds));
             let node = self
                 .nodes
                 .get_mut(id.index, id.generation)
@@ -252,7 +253,8 @@ impl Scene {
                 continue;
             };
             if node.dirt & LAYER != 0 {
-                self.damage.add_for(node.audience, self.bounds_of(node));
+                let change = Change::anywhere(self.bounds_of(node));
+                self.damage.add_for(node.audience, change);
                 self.journal.restacked_layers = true;
             }
         }

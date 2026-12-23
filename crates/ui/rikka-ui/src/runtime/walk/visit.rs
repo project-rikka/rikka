@@ -346,20 +346,14 @@ impl Walk<'_> {
             changed == Some(false),
         );
         instance.walked = self.walked(node, within, sealed);
-        let extent = self.table.extent(node);
         if let (Some(island), Some(last_context)) =
             (self.table.islands.owned(node), instance.last_context)
             && let Some(group) = self.table.islands.island(island).group
         {
             let offset = within.frame.origin - last_context.frame.origin;
-            let shown = extent
-                .translate(origin)
-                .inflate(BLEED)
-                .scale(within.scale)
-                .translate(within.offset - last_context.frame.origin);
             self.sink
                 .scene
-                .set_group(group, last_context.frame.group, offset, shown);
+                .set_group(group, last_context.frame.group, offset);
         }
         self.table.put(node, instance);
     }
@@ -470,7 +464,8 @@ impl Walk<'_> {
                 .iter()
                 .map(|slot| slot.repainted(shift, base, loose)),
         );
-        for pane in &mut instance.outputs.glass {
+        let outputs = &mut instance.outputs;
+        for pane in outputs.glass.iter_mut().chain(&mut outputs.casters) {
             pane.rect = pane.rect.translate(shift);
         }
         instance.outputs.opaque.retain_mut(|shape| {
@@ -488,9 +483,6 @@ impl Walk<'_> {
         });
         for window in &mut instance.outputs.windows {
             *window = window.clone().translated(shift);
-        }
-        for section in &mut instance.outputs.sections {
-            section.shown = section.shown.translate(shift);
         }
         let moved = now.bounds.origin - was.bounds.origin;
         let outputs = &mut instance.outputs;
@@ -549,12 +541,9 @@ impl Walk<'_> {
         }
         for (section, scrolled) in instance.outputs.sections.iter().zip(&mut instance.sections) {
             scrolled.by = section.by;
-            self.sink.scene.set_group(
-                scrolled.group,
-                frame.group,
-                section.by,
-                section.shown.translate(Point::ZERO - frame.origin),
-            );
+            self.sink
+                .scene
+                .set_group(scrolled.group, frame.group, section.by);
         }
     }
 

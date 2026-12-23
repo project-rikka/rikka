@@ -14,13 +14,6 @@ use rikka_gpu::core::table_image::TableImage;
 use rikka_gpu::error::Result;
 use rikka_gpu::identity::{BufferId, Identities, TargetId};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum DamageSource {
-    #[default]
-    SinceLastFrame,
-    CompleteForBuffer,
-}
-
 struct SceneImage {
     table: TableImage,
     resting: Option<Instant>,

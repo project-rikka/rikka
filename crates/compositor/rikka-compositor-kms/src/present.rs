@@ -48,7 +48,7 @@ impl Present {
             frame,
             primary,
             fence: None,
-            damage: Damage::default(),
+            damage: Damage::WHOLE,
             not_before: None,
             flip: Flip::Vsync,
         }

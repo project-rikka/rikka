@@ -5,10 +5,12 @@ use rikka_types::{Color, CornerRadii, Gradient, Lens, Rect, RoundedRect};
 
 use crate::fx::{BackdropCache, Body, PostEffect};
 use crate::scene::audience::Audience;
-use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, KEPT, LAYER, MOVED, ORDER, SHOWN};
+use crate::scene::damage::{Change, Depth, worth_carving};
+use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, KEPT, LAYER, MOVED, NEW, ORDER, SHOWN};
 use crate::scene::image_source::ImageSource;
 use crate::scene::node::{Gradients, GroupId, LayerId, Node, NodeId, ShadowExtent, Shape, Stroke};
 use crate::scene::scene_impl::Scene;
+use crate::scene::steady::{self, Outline, Steady};
 use rikka_gpu::texture::TextureId;
 
 #[must_use = "a node edit applies its changes when it is dropped"]
@@ -20,6 +22,40 @@ pub struct NodeEdit<'a> {
     audience: Audience,
     dirt: Dirt,
     repainted: bool,
+    past: Past,
+}
+
+#[derive(Default)]
+struct Past {
+    replaced: bool,
+    outline: Option<Outline>,
+    clip: Option<Option<RoundedRect>>,
+    text: Option<TextPaint>,
+}
+
+impl Past {
+    fn paints_anew(&self) -> bool {
+        self.replaced || self.outline.is_some() || self.clip.is_some() || self.text.is_some()
+    }
+
+    fn steady(&self, scene: &Scene, node: &Node) -> Steady {
+        if self.replaced {
+            return Steady::new();
+        }
+        let outline = self.outline.clone().unwrap_or_else(|| Outline::of(node));
+        let within = match (&node.shape, &self.outline) {
+            (Shape::Text(_), _) => steady::beside_changed_rows(node, &outline, self.text.as_ref()),
+            (_, Some(outline)) => steady::within_outline(node, outline),
+            (_, None) => steady::everywhere(),
+        };
+        let within = steady::translated(within, scene.offset_of(node.group));
+        let Some(clip) = self.clip.filter(|_| !within.is_empty()) else {
+            return within;
+        };
+        let clipped = steady::under_clips(clip, node.clip);
+        let clipped = steady::translated(clipped, scene.offset_of(node.clip_group));
+        steady::shared(&within, &clipped)
+    }
 }
 
 impl Scene {
@@ -37,6 +73,7 @@ impl Scene {
             audience,
             dirt: 0,
             repainted: false,
+            past: Past::default(),
         }
     }
 }
@@ -47,15 +84,14 @@ impl NodeEdit<'_> {
     }
 
     pub fn rect(&mut self, rect: Rect) -> &mut Self {
-        let dirt = match self
-            .scene
-            .get(self.id)
-            .is_some_and(|node| node.rect.size == rect.size)
-        {
+        let Some(node) = self.scene.get(self.id).filter(|node| node.rect != rect) else {
+            return self;
+        };
+        let dirt = match node.rect.size == rect.size {
             true => MOVED,
             false => CONTENT,
         };
-        self.touch(dirt, |node| replace(&mut node.rect, rect))
+        self.reshape(dirt, |node| node.rect = rect)
     }
 
     pub fn fill(&mut self, fill: Color) -> &mut Self {
@@ -92,26 +128,10 @@ impl NodeEdit<'_> {
 
     pub fn stroke(&mut self, stroke: impl Into<Option<Stroke>>) -> &mut Self {
         let stroke = stroke.into();
-        let Some(node) = self.node_mut() else {
-            return self;
-        };
-        if node.stroke == stroke {
-            return self;
+        match self.scene.get(self.id).map(|node| node.stroke) {
+            Some(was) if was != stroke => self.reshape(CONTENT, |node| node.stroke = stroke),
+            _ => self,
         }
-        let was = std::mem::replace(&mut node.stroke, stroke);
-        let width = [was, stroke]
-            .into_iter()
-            .flatten()
-            .map(|stroke| stroke.width)
-            .fold(0.0, f32::max);
-        let rim = match &node.shape {
-            Shape::Rect => Some(RoundedRect::rect(node.rect)),
-            Shape::RoundedRect { radii } => Some(RoundedRect::new(node.rect, *radii)),
-            _ => None,
-        };
-        let group = node.group;
-        self.repaint_within(rim.map(|shape| shape.rim(width)), group);
-        self
     }
 
     pub fn clip(&mut self, clip: impl Into<Option<RoundedRect>>) -> &mut Self {
@@ -123,11 +143,8 @@ impl NodeEdit<'_> {
             return self;
         }
         let was = std::mem::replace(&mut node.clip, clip);
-        let space = node.clip_group;
-        let corners = was
-            .zip(clip)
-            .and_then(|(was, now)| now.changed_corners(&was));
-        self.repaint_within(corners, space);
+        self.past.clip.get_or_insert(was);
+        self.dirt |= CONTENT;
         self
     }
 
@@ -154,20 +171,7 @@ impl NodeEdit<'_> {
     }
 
     pub fn clipped_by_group(&mut self, clipped: bool) -> &mut Self {
-        let mut toggled = None;
-        self.apply(|node| {
-            let was = node.escapes_group_clip();
-            let changed = replace(&mut node.clipped_by_group, clipped);
-            if changed {
-                let now = node.escapes_group_clip();
-                toggled = Some((was, now));
-            }
-            changed
-        });
-        if let Some((was, now)) = toggled {
-            self.scene.count_unclipped(self.id, was, now);
-        }
-        self
+        self.assign(clipped, |node| &mut node.clipped_by_group)
     }
 
     pub fn opacity(&mut self, opacity: f32) -> &mut Self {
@@ -228,31 +232,20 @@ impl NodeEdit<'_> {
 
     pub fn radii(&mut self, radii: impl Into<CornerRadii>) -> &mut Self {
         let radii = radii.into();
-        let Some(node) = self.node_mut() else {
-            return self;
-        };
-        let rect = node.rect;
-        let group = node.group;
-        let bevel = node.lens.as_deref().copied().map_or(0.0, Lens::bevel);
-        let (current, turned) = match &mut node.shape {
-            Shape::RoundedRect { radii: current } => (current, false),
-            Shape::Image {
-                radii: current,
-                rotation,
-                ..
-            } => (current, *rotation != 0.0),
-            _ => return self,
-        };
-        if *current == radii {
+        let current = self.scene.get(self.id).and_then(|node| match node.shape {
+            Shape::RoundedRect { radii } | Shape::Image { radii, .. } => Some(radii),
+            _ => None,
+        });
+        if current.is_none_or(|current| current == radii) {
             return self;
         }
-        let was = RoundedRect::new(rect, std::mem::replace(current, radii));
-        let corners = RoundedRect::new(rect, radii)
-            .changed_corners(&was)
-            .filter(|_| !turned)
-            .map(|corners| corners.map(|corner| corner.inflate(bevel)));
-        self.repaint_within(corners, group);
-        self
+        self.reshape(CONTENT, |node| {
+            if let Shape::RoundedRect { radii: current } | Shape::Image { radii: current, .. } =
+                &mut node.shape
+            {
+                *current = radii;
+            }
+        })
     }
 
     pub fn rotation(&mut self, angle: f32) -> &mut Self {
@@ -274,74 +267,19 @@ impl NodeEdit<'_> {
 
     pub fn text(&mut self, paint: impl Into<TextPaint>) -> &mut Self {
         let paint = paint.into();
-        let unchanged = self
-            .scene
-            .get(self.id)
-            .is_some_and(|node| matches!(&node.shape, Shape::Text(current) if *current == paint));
-        if unchanged {
+        let Some(node) = self.node_mut() else {
+            return self;
+        };
+        let Shape::Text(current) = &mut node.shape else {
+            return self;
+        };
+        if *current == paint {
             return self;
         }
-        let Some(rows) = self.recolored_rows(&paint) else {
-            return self.apply(|node| match &mut node.shape {
-                Shape::Text(current) => {
-                    *current = paint;
-                    true
-                }
-                _ => false,
-            });
-        };
-        let id = self.id;
-        if let Some(node) = self.scene.nodes.get_mut(id.index, id.generation)
-            && let Shape::Text(current) = &mut node.shape
-        {
-            *current = paint;
-        }
-        self.repainted = true;
-        self.scene.mark(id, CONTENT);
-        if let Some(rows) = rows
-            && self.is_visible()
-        {
-            self.scene.damage.add_for(self.audience, rows);
-        }
+        let was = std::mem::replace(current, paint);
+        self.past.text.get_or_insert(was);
+        self.dirt |= CONTENT;
         self
-    }
-
-    fn recolored_rows(&self, paint: &TextPaint) -> Option<Option<Rect>> {
-        self.before?;
-        let node = self.scene.get(self.id)?;
-        let Shape::Text(current) = &node.shape else {
-            return None;
-        };
-        if !Arc::ptr_eq(&current.layout, &paint.layout)
-            || current.scale != paint.scale
-            || current.color_scheme != paint.color_scheme
-        {
-            return None;
-        }
-        let changed = current.inks.differing(&paint.inks)?;
-        let rows = paint
-            .layout
-            .rows()
-            .skip_while(|row| {
-                let range = row.text_range();
-                range.end.max(range.start + 1) <= changed.start
-            })
-            .take_while(|row| row.text_range().start < changed.end)
-            .fold(None, |span: Option<(f32, f32)>, row| {
-                Some(span.map_or((row.top(), row.bottom()), |(top, bottom)| {
-                    (top.min(row.top()), bottom.max(row.bottom()))
-                }))
-            });
-        let Some((top, bottom)) = rows else {
-            return Some(None);
-        };
-        let scale = paint.scale;
-        let reach = paint.layout.font_size() * scale;
-        let origin = node.rect.min_y().round() + self.scene.offset_of(node.group).y;
-        let bounds = self.scene.bounds_of(node);
-        let from = origin + top * scale - reach;
-        let to = origin + bottom * scale + reach;
-        Some(Rect::new(bounds.x(), from, bounds.width(), to - from).intersection(&bounds))
     }
 
     pub fn icon(&mut self, spec: IconSpec) -> &mut Self {
@@ -352,7 +290,8 @@ impl NodeEdit<'_> {
     }
 
     pub fn image(&mut self, texture: TextureId) -> &mut Self {
-        if self.swap_texture(texture) {
+        if self.before.is_some() && self.swap_texture(texture) {
+            self.past.replaced = true;
             self.dirt |= CONTENT;
         }
         self
@@ -377,11 +316,14 @@ impl NodeEdit<'_> {
         if !self.is_visible() {
             return self;
         }
+        let depth = self.depth();
         for rect in changed
             .into_iter()
             .filter_map(|rect| rect.intersection(&before))
         {
-            self.scene.damage.add_for(self.audience, rect);
+            self.scene
+                .damage
+                .add_for(self.audience, Change::new(rect, depth));
         }
         self
     }
@@ -442,17 +384,8 @@ impl NodeEdit<'_> {
 
     pub fn backdrop_cache(&mut self, cache: impl Into<Option<BackdropCache>>) -> &mut Self {
         let cache = cache.into();
-        if let Some(before) = self.before
-            && let Some(cache) = &cache
-            && self.is_visible()
-        {
-            for stale in cache
-                .stale
-                .iter()
-                .filter_map(|stale| stale.intersection(&before))
-            {
-                self.scene.damage.add_for(self.audience, stale);
-            }
+        if let Some(cache) = &cache {
+            self.repaint(cache.stale.iter().copied());
         }
         self.touch(KEPT, |node| replace_boxed(&mut node.backdrop_cache, cache))
     }
@@ -482,24 +415,20 @@ impl NodeEdit<'_> {
         self.touch(CONTENT, change)
     }
 
+    fn reshape(&mut self, dirt: Dirt, change: impl FnOnce(&mut Node)) -> &mut Self {
+        let id = self.id;
+        let Some(node) = self.scene.nodes.get_mut(id.index, id.generation) else {
+            return self;
+        };
+        self.past.outline.get_or_insert_with(|| Outline::of(node));
+        change(node);
+        self.dirt |= dirt;
+        self
+    }
+
     fn node_mut(&mut self) -> Option<&mut Node> {
         self.before?;
         self.scene.nodes.get_mut(self.id.index, self.id.generation)
-    }
-
-    fn repaint_within(
-        &mut self,
-        changed: Option<impl IntoIterator<Item = Rect>>,
-        space: Option<GroupId>,
-    ) {
-        let Some(changed) = changed else {
-            self.dirt |= CONTENT;
-            return;
-        };
-        let offset = self.scene.offset_of(space);
-        self.repainted = true;
-        self.scene.mark(self.id, CONTENT);
-        self.repaint(changed.into_iter().map(|rect| rect.translate(offset)));
     }
 
     fn touch(&mut self, dirt: Dirt, change: impl FnOnce(&mut Node) -> bool) -> &mut Self {
@@ -511,8 +440,16 @@ impl NodeEdit<'_> {
             && change(node)
         {
             self.dirt |= dirt;
+            self.past.replaced |= dirt & (CONTENT | SHOWN) != 0;
         }
         self
+    }
+
+    fn depth(&self) -> Depth {
+        match self.scene.get(self.id) {
+            Some(node) if self.dirt & (ORDER | LAYER) == 0 || node.dirt & NEW != 0 => node.depth(),
+            _ => Depth::ANY,
+        }
     }
 
     fn is_visible(&self) -> bool {
@@ -534,19 +471,18 @@ impl Drop for NodeEdit<'_> {
         let visible_before = self.was_visible;
         let visible_after = node.visible;
         let mut dirt = self.dirt;
-        if (visible_before || visible_after) && dirt & (CONTENT | MOVED | SHOWN) != 0 {
+        if (visible_before || visible_after) && self.past.paints_anew() {
+            let steady = match worth_carving(&before) || worth_carving(&after) {
+                true => self.past.steady(self.scene, node),
+                false => Steady::new(),
+            };
+            let depth = self.depth();
+            let damage = &mut self.scene.damage;
             if visible_before {
-                self.scene.damage.add_for(self.audience, before);
-                if visible_after && audience != self.audience {
-                    self.scene.damage.add_for(audience, before);
-                }
+                damage.add_outside(self.audience, Change::new(before, depth), &steady);
             }
-            if visible_after
-                && (!visible_before
-                    || (dirt & (CONTENT | MOVED) != 0 && after != before)
-                    || audience != self.audience)
-            {
-                self.scene.damage.add_for(audience, after);
+            if visible_after && (!visible_before || after != before || audience != self.audience) {
+                damage.add_outside(audience, Change::new(after, depth), &steady);
             }
         }
         if dirt & (CONTENT | MOVED) != 0 && after != before {

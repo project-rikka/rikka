@@ -4,7 +4,7 @@ use std::os::fd::OwnedFd;
 use rikka_compositor_kms::{FramebufferId, Output, Rect};
 use rikka_compositor_types::{Format, FormatSet, Modifier};
 use rikka_renderer::{
-    DamageSource, DmabufFrame, DmabufOutput, DmabufTarget, Node, NodeId, Renderer, Scene, TextureId,
+    DmabufFrame, DmabufOutput, DmabufTarget, Node, NodeId, Renderer, Scene, TextureId,
 };
 use rikka_types::{Color, Rect as SceneRect};
 
@@ -56,7 +56,7 @@ impl Copied {
         let mut copied = Self {
             scene,
             shown: None,
-            output: copier.create_dmabuf_output(DamageSource::CompleteForBuffer),
+            output: copier.create_dmabuf_output(),
             size,
             pairs: HashMap::new(),
         };

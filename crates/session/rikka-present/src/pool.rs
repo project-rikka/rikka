@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use drm::control::syncobj;
 use rikka_gpu::{DRM_FORMAT_MOD_LINEAR, DrmFormat, DrmNodeIds};
 use rikka_renderer::{
-    Acquired, DamageSource, DmabufFence, DmabufFrame, DmabufOutput, DmabufTarget, ExportedDmabuf,
-    FrameStart, Recorded, Renderer, Scene, SharedRows, Sizing, Transform,
+    Acquired, DmabufFence, DmabufFrame, DmabufOutput, DmabufTarget, ExportedDmabuf, FrameStart,
+    Recorded, Renderer, Scene, SharedRows, Sizing, Transform,
 };
 use rikka_types::Rect;
 use rikka_wayland::{Display, EventLoop};
@@ -139,7 +139,7 @@ impl Pool {
         let explicit = explicit_sync(display, surface, nodes);
         let signal = Arc::new(Signal::default());
         let mut pool = Pool {
-            output: renderer.create_dmabuf_output(DamageSource::SinceLastFrame),
+            output: renderer.create_dmabuf_output(),
             staging: None,
             route: Route::Drawn,
             buffers: Vec::new(),

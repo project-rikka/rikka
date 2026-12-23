@@ -32,6 +32,10 @@ impl Rect {
         self.y.saturating_add_unsigned(self.height)
     }
 
+    pub(crate) fn area(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
+
     pub(crate) fn union(&self, other: &Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);

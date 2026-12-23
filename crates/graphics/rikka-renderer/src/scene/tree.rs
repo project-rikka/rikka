@@ -1,26 +1,64 @@
 use rikka_types::{Point, Rect, RoundedRect};
-use smallvec::SmallVec;
+use smallvec::{SmallVec, smallvec};
 
+use crate::scene::audience::Audience;
+use crate::scene::damage::{Change, Depth};
 use crate::scene::dirt::{LAYER, SHIFTED};
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::Scene;
 use crate::scene::slab::Slab;
+use crate::scene::steady;
 
 pub(crate) const INVISIBLE: f32 = 0.5 / 255.0;
 
 pub(super) const LAYER_DEPTH: usize = 16;
-const MEMBERS_IN_DETAIL: usize = 64;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Group {
     pub(super) parent: Option<GroupId>,
     pub(super) offset: Point,
-    pub(super) shown: Rect,
     pub(super) clip: GroupClip,
     resolved: Point,
     resolved_clip: Option<RoundedRect>,
     children: Vec<GroupId>,
+    extent: Extent,
 }
+
+#[derive(Clone, Debug, Default)]
+struct Extent {
+    settled: bool,
+    clipped: Rect,
+    escaping: Rect,
+    depth: Option<Depth>,
+    clipped_elsewhere: Vec<NodeId>,
+}
+
+impl Extent {
+    fn include(&mut self, id: NodeId, node: &Node, group: GroupId) {
+        let depth = node.depth();
+        self.settled &= !node.is_restacking();
+        self.depth = Some(self.depth.map_or(depth, |joined| joined.joined(depth)));
+        let at_home =
+            node.group == Some(group) && (node.clip.is_none() || node.clip_group == node.group);
+        if !at_home {
+            self.clipped_elsewhere.push(id);
+            return;
+        }
+        let painted = node.paint_bounds(Point::ZERO, Point::ZERO);
+        match node.clipped_by_group {
+            true => extend_union(&mut self.clipped, painted),
+            false => extend_union(&mut self.escaping, painted),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Upheaval {
+    Moved,
+    Reclipped,
+}
+
+type Footprint = SmallVec<[Change; 2]>;
 
 #[derive(Debug, Default)]
 pub(super) struct Members {
@@ -88,74 +126,114 @@ impl Scene {
         id
     }
 
-    pub fn set_group(
-        &mut self,
-        id: GroupId,
-        parent: Option<GroupId>,
-        offset: Point,
-        shown: Rect,
-    ) -> bool {
+    pub fn set_group(&mut self, id: GroupId, parent: Option<GroupId>, offset: Point) -> bool {
         let parent = parent.filter(|above| !self.within_group(*above, id));
         let Some(group) = self.groups.get(id.index, id.generation) else {
             return false;
         };
-        let standing = (group.parent, group.offset, group.shown);
-        if standing == (parent, offset, shown) {
+        let was_within = group.parent;
+        if (was_within, group.offset) == (parent, offset) {
             return false;
         }
-        let moves = standing.1 != offset || standing.0 != parent;
-        let was_shown = match moves {
-            true => self.shown_of(id),
-            false => Rect::ZERO,
-        };
+        let before = self.footprint(id, Upheaval::Moved);
         let group = self
             .groups
             .get_mut(id.index, id.generation)
             .expect("entry exists");
         group.parent = parent;
         group.offset = offset;
-        group.shown = shown;
         self.journal.groups.push(id);
-        if standing.0 != parent {
-            self.reparent(id, standing.0, parent);
+        if was_within != parent {
+            self.reparent(id, was_within, parent);
         }
-        if moves {
-            let before = self.member_bounds(id);
-            let unclipped_before = match before {
-                Some(_) => None,
-                None => Some(self.unclipped_member_bounds(id)),
-            };
-            self.resolve_from(id);
-            match (before, self.member_bounds(id)) {
-                (Some(before), Some(after)) => {
-                    self.damage.add(before);
-                    self.damage.add(after);
-                }
-                _ => {
-                    self.damage.add(was_shown);
-                    self.damage.add(self.shown_of(id));
-                    if let Some(bounds) = unclipped_before {
-                        self.damage.add(bounds);
-                        self.damage.add(self.unclipped_member_bounds(id));
-                    }
-                }
-            }
+        self.resolve_from(id);
+        let after = self.footprint(id, Upheaval::Moved);
+        for change in before.into_iter().chain(after) {
+            self.damage.add(change);
         }
         true
     }
 
-    fn shown_of(&self, id: GroupId) -> Rect {
-        let Some(group) = self.groups.get(id.index, id.generation) else {
-            return Rect::ZERO;
+    fn footprint(&mut self, root: GroupId, upheaval: Upheaval) -> Footprint {
+        if self.damage.is_replaying() {
+            return Footprint::new();
+        }
+        let mut footprint: Footprint = smallvec![Change::anywhere(Rect::ZERO)];
+        let mut pending: SmallVec<[(GroupId, usize); 8]> = smallvec![(root, 0)];
+        while let Some((id, mut part)) = pending.pop() {
+            self.settle_extent(id);
+            let Some(group) = self.groups.get(id.index, id.generation) else {
+                continue;
+            };
+            if id != root && matches!(group.clip, GroupClip::Only(_)) {
+                if upheaval == Upheaval::Reclipped {
+                    continue;
+                }
+                part = footprint.len();
+                footprint.push(Change::anywhere(Rect::ZERO));
+            }
+            pending.extend(group.children.iter().map(|child| (*child, part)));
+            let Some(depth) = group.extent.depth else {
+                continue;
+            };
+            let clipped = group.extent.clipped.translate(group.resolved);
+            let clipped = match group.resolved_clip {
+                Some(clip) => clipped.intersection(&clip.rect).unwrap_or(Rect::ZERO),
+                None => clipped,
+            };
+            let escaping = match upheaval {
+                Upheaval::Moved => group.extent.escaping.translate(group.resolved),
+                Upheaval::Reclipped => Rect::ZERO,
+            };
+            let elsewhere = group
+                .extent
+                .clipped_elsewhere
+                .iter()
+                .filter_map(|id| self.get(*id))
+                .map(|node| self.bounds_of(node));
+            footprint[part] = [clipped, escaping]
+                .into_iter()
+                .chain(elsewhere)
+                .fold(footprint[part], |joined, rect| {
+                    joined.joined(Change::new(rect, depth))
+                });
+        }
+        footprint
+    }
+
+    fn settle_extent(&mut self, id: GroupId) {
+        let Some(group) = self.groups.get_mut(id.index, id.generation) else {
+            return;
         };
-        let above = group
-            .parent
-            .and_then(|parent| self.groups.get(parent.index, parent.generation))
-            .map_or(Point::ZERO, |parent| parent.resolved);
-        let shown = group.shown.translate(above);
-        match group.resolved_clip {
-            Some(clip) => shown.intersection(&clip.rect).unwrap_or(Rect::ZERO),
-            None => shown,
+        if group.extent.settled {
+            return;
+        }
+        let mut elsewhere = std::mem::take(&mut group.extent.clipped_elsewhere);
+        elsewhere.clear();
+        let mut extent = Extent {
+            settled: true,
+            clipped_elsewhere: elsewhere,
+            ..Extent::default()
+        };
+        let members = self.grouped.get(id.index as usize);
+        for &member in members.into_iter().flat_map(|members| &members.ids) {
+            if let Some(node) = self.nodes.get(member.index, member.generation)
+                && node.paints()
+                && (node.group == Some(id) || node.clip_group == Some(id))
+            {
+                extent.include(member, node, id);
+            }
+        }
+        if let Some(group) = self.groups.get_mut(id.index, id.generation) {
+            group.extent = extent;
+        }
+    }
+
+    pub(super) fn unsettle_extents(&mut self, group: Option<GroupId>, clip_group: Option<GroupId>) {
+        for id in [group, clip_group].into_iter().flatten() {
+            if let Some(group) = self.groups.get_mut(id.index, id.generation) {
+                group.extent.settled = false;
+            }
         }
     }
 
@@ -166,9 +244,22 @@ impl Scene {
         if group.clip == clip {
             return false;
         }
-        group.clip = clip;
+        let was = group.resolved_clip;
+        let before = self.footprint(id, Upheaval::Reclipped);
         self.journal.groups.push(id);
+        if let Some(group) = self.groups.get_mut(id.index, id.generation) {
+            group.clip = clip;
+        }
         self.resolve_from(id);
+        let now = self.group_clip_at(id.index as usize + 1);
+        if was == now {
+            return true;
+        }
+        let after = self.footprint(id, Upheaval::Reclipped);
+        let kept = steady::under_clips(was, now);
+        for change in before.into_iter().chain(after) {
+            self.damage.add_outside(Audience::Everyone, change, &kept);
+        }
         true
     }
 
@@ -199,25 +290,21 @@ impl Scene {
     }
 
     pub fn remove_group(&mut self, id: GroupId) {
-        let shown = self.shown_of(id);
-        let before = self.member_bounds(id);
+        let before = self.footprint(id, Upheaval::Moved);
         let Some(group) = self.groups.remove(id.index, id.generation) else {
             return;
         };
         self.journal.gone_groups.push(id);
-        match before {
-            Some(bounds) => self.damage.add(bounds),
-            None => self.damage.add(shown),
+        for change in before {
+            self.damage.add(change);
         }
         self.mark_group_changed(id.index);
         self.reparent(id, group.parent, None);
         self.shift_members(id);
         for child in group.children {
             self.resolve_from(child);
-            if let Some(after) = self.member_bounds(child) {
-                self.damage.add(after);
-            } else {
-                self.damage.add(self.shown_of(child));
+            for change in self.footprint(child, Upheaval::Moved) {
+                self.damage.add(change);
             }
         }
     }
@@ -252,11 +339,12 @@ impl Scene {
         layer.parent = parent;
         layer.opacity = opacity;
         self.faded = self.faded - usize::from(fades(was)) + usize::from(fades(opacity));
-        if covered.is_empty() {
-            let live = self.layer_member_bounds(id);
-            self.damage.add(live);
-        } else {
-            self.damage.add(covered);
+        if !self.damage.is_replaying() {
+            let shown = match covered.is_empty() {
+                true => self.layer_member_bounds(id),
+                false => covered,
+            };
+            self.damage.add(Change::anywhere(shown));
         }
         self.journal.layers.push(id);
         let shows = |opacity: f32| (fades(opacity), opacity <= INVISIBLE);
@@ -323,7 +411,7 @@ impl Scene {
             .expect("layer exists");
         self.journal.gone_layers.push(id);
         self.faded -= usize::from(fades(layer.opacity));
-        self.damage.add(layer.bounds);
+        self.damage.add(Change::anywhere(layer.bounds));
         self.restack_layer(id);
         self.layers_dirty = true;
         self.relink_layer(id, layer.parent, None);
@@ -523,7 +611,6 @@ impl Scene {
                 });
             let resolved = above + group.offset;
             let resolved_clip = resolve_clip(group.clip, above, bounded);
-            let shown = group.shown.translate(above);
             let group = self
                 .groups
                 .get_mut(id.index, id.generation)
@@ -535,22 +622,6 @@ impl Scene {
             let moved = std::mem::replace(&mut group.resolved, resolved) != resolved;
             pending.extend(group.children.iter().copied());
             if was_clip != resolved_clip {
-                let reshaped = was_clip
-                    .zip(resolved_clip)
-                    .and_then(|(was, now)| now.changed_corners(&was));
-                match reshaped {
-                    Some(corners) => self.damage.add_all(corners),
-                    None => {
-                        let fallback = match shown.is_empty() {
-                            true => self.member_bounds(id).unwrap_or(shown),
-                            false => shown,
-                        };
-                        let reach =
-                            |clip: Option<RoundedRect>| clip.map_or(fallback, |clip| clip.rect);
-                        self.damage.add(reach(was_clip));
-                        self.damage.add(reach(resolved_clip));
-                    }
-                }
                 self.journal.reclipped_groups.push(id.index + 1);
             }
             if moved {
@@ -560,6 +631,7 @@ impl Scene {
         }
         self.resolving = pending;
     }
+
     fn within_group(&self, inner: GroupId, outer: GroupId) -> bool {
         let mut current = Some(inner);
         while let Some(at) = current {
@@ -594,6 +666,7 @@ impl Scene {
         from: Option<GroupId>,
         to: Option<GroupId>,
     ) {
+        self.unsettle_extents(from, to);
         if from != group {
             self.remove_member(from);
         }
@@ -619,52 +692,6 @@ impl Scene {
             .map(|(index, generation)| GroupId { index, generation });
         members.compact(|id| holder.is_some_and(|holder| self.belongs(id, holder)));
         self.grouped[slot] = members;
-    }
-    fn member_bounds(&self, id: GroupId) -> Option<Rect> {
-        let mut pending: SmallVec<[GroupId; 8]> = SmallVec::new();
-        pending.push(id);
-        let mut seen = 0;
-        let mut bounds = Rect::ZERO;
-        while let Some(group) = pending.pop() {
-            let entry = self.groups.get(group.index, group.generation)?;
-            pending.extend(entry.children.iter().copied());
-            let members = self.grouped.get(group.index as usize);
-            for member in members.into_iter().flat_map(|members| &members.ids) {
-                seen += 1;
-                if seen > MEMBERS_IN_DETAIL {
-                    return None;
-                }
-                let Some(node) = self
-                    .nodes
-                    .get(member.index, member.generation)
-                    .filter(|node| node.paints())
-                else {
-                    continue;
-                };
-                extend_union(&mut bounds, self.bounds_of(node));
-            }
-        }
-        Some(bounds)
-    }
-
-    fn unclipped_member_bounds(&self, id: GroupId) -> Rect {
-        if self.unclipped.is_empty() {
-            return Rect::ZERO;
-        }
-        let mut bounds = Rect::ZERO;
-        for &member in &self.unclipped {
-            let Some(node) = self
-                .nodes
-                .get(member.index, member.generation)
-                .filter(|node| !node.clipped_by_group && node.paints())
-            else {
-                continue;
-            };
-            if node.group.is_some_and(|group| self.within_group(group, id)) {
-                extend_union(&mut bounds, self.bounds_of(node));
-            }
-        }
-        bounds
     }
 
     fn belongs(&self, id: NodeId, group: GroupId) -> bool {

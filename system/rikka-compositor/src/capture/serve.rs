@@ -10,9 +10,7 @@ use rikka_compositor_pixels::{Channels, Readout, write_rows};
 use rikka_compositor_reactor::{Interest, Token};
 use rikka_compositor_surface::{BufferContent, Dmabuf, Surfaces};
 use rikka_compositor_types::OutputId;
-use rikka_renderer::{
-    DamageSource, DmabufFence, OffscreenTarget, Renderer, TargetFormat, TexelRect, Viewer,
-};
+use rikka_renderer::{DmabufFence, OffscreenTarget, Renderer, TargetFormat, TexelRect, Viewer};
 use rikka_types::Rect as SceneRect;
 
 use super::Session;
@@ -193,7 +191,7 @@ fn onto_dmabuf(
     };
     let destination = session
         .destination
-        .get_or_insert_with(|| renderer.create_dmabuf_output(DamageSource::SinceLastFrame));
+        .get_or_insert_with(|| renderer.create_dmabuf_output());
     destination.set_viewer(viewer);
     let (_, target) = &mut session.imported[index];
     let frame = renderer

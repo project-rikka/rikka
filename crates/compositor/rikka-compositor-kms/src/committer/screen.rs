@@ -29,6 +29,7 @@ pub(super) struct Screen {
     pub(super) vrr_fixed: bool,
     pub(super) gamma: Gamma,
     pub(super) queue: VecDeque<Queued>,
+    unseen: Option<Damage>,
     pub(super) in_flight: Option<InFlightCommit>,
     pub(super) front: Option<Frame>,
     pub(super) cursor: Cursor,
@@ -95,6 +96,7 @@ impl Screen {
             vrr_fixed: false,
             gamma,
             queue: VecDeque::new(),
+            unseen: None,
             in_flight: None,
             front: None,
             cursor: Cursor {
@@ -109,6 +111,27 @@ impl Screen {
             last_vblank: None,
             last_sequence: 0,
             last_async: None,
+        }
+    }
+
+    pub(super) fn enqueue(&mut self, mut queued: Queued) {
+        if let Some(unseen) = self.unseen.take() {
+            queued.present.damage.join(&unseen);
+        }
+        self.queue.push_back(queued);
+    }
+
+    pub(super) fn never_showed(&mut self, frame: u64, damage: &Damage) {
+        let next = self
+            .queue
+            .iter_mut()
+            .find(|queued| queued.present.frame > frame);
+        match next {
+            Some(next) => next.present.damage.join(damage),
+            None => match &mut self.unseen {
+                Some(unseen) => unseen.join(damage),
+                None => self.unseen = Some(*damage),
+            },
         }
     }
 

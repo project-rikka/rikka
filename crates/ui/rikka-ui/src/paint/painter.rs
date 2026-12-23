@@ -91,7 +91,6 @@ pub(crate) struct PaintedPrimitive {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Section {
     pub(crate) by: Point,
-    pub(crate) shown: Rect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -799,11 +798,9 @@ impl PaintCtx<'_> {
 
     pub fn scrolled(&mut self, by: Point, draw: impl FnOnce(&mut Self)) {
         let total = self.section_by + by;
-        let shown = self.place(self.bounds.translate(self.section_by));
         let index = self.sections.len() as u32;
         self.sections.push(Section {
             by: total * self.scale,
-            shown,
         });
         let back = Point::ZERO - by;
         let clip = self

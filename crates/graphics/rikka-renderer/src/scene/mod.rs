@@ -9,6 +9,7 @@ mod node;
 mod order;
 mod scene_impl;
 mod slab;
+mod steady;
 mod tree;
 
 pub use audience::{Audience, Viewer};
@@ -23,4 +24,4 @@ pub use scene_impl::Scene;
 pub(crate) use scene_impl::SceneId;
 pub(crate) use tree::INVISIBLE;
 
-pub(crate) use damage::DamageTracker;
+pub(crate) use damage::{Change, DamageTracker};

@@ -13,7 +13,7 @@ pub use fx::{
 };
 pub use present::{Acquired, Buffering, Present, Sizing, SurfaceConfig};
 pub use renderer::{
-    AlphaMode, ColorId, Colors, CopiedDraw, CopySink, Damage, DamageSource, Destination, Extension,
+    AlphaMode, ColorId, Colors, CopiedDraw, CopySink, Damage, Destination, Extension,
     ExtensionSlot, FrameStart, FrameWork, ImageColor, Preparer, Readback, Recorded, RenderOutput,
     Renderer, RendererParts, TRIM_AFTER, Textures,
 };

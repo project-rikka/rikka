@@ -38,7 +38,6 @@ pub use copy_out::{CopiedDraw, CopySink};
 pub use dmabuf::{DmabufDraw, DmabufFence, DmabufFrame, DmabufOutput};
 pub use draw::{Damage, Destination, FrameStart, Recorded, RenderOutput};
 pub use extension::{Extension, ExtensionSlot, RendererParts};
-pub use history::DamageSource;
 pub use preparer::Preparer;
 pub use readback::Readback;
 #[cfg(windows)]

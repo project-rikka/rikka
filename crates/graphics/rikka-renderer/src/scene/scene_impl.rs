@@ -8,8 +8,10 @@ use crate::draw::SceneCache;
 use crate::fx::{BackdropCache, Plan, PostEffect, Recipe, Spread};
 use crate::scene::audience::Viewer;
 use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBackdrop};
-use crate::scene::damage::ViewerDamage;
-use crate::scene::dirt::{BOUNDS, CONTENT, Changes, Dirt, Journal, NEW, ORDER, Reset};
+use crate::scene::damage::{Change, DamageTracker, MAX_PIECES, Pieces, ViewerDamage, carve};
+use crate::scene::dirt::{
+    BOUNDS, CONTENT, Changes, Dirt, Journal, KEPT, NEW, ORDER, RANKED, Reset, SHIFTED,
+};
 use crate::scene::frame::FrameTracking;
 use crate::scene::node::{GroupId, Node, NodeId, Shape};
 use crate::scene::order::Sorting;
@@ -34,7 +36,6 @@ pub struct Scene {
     pub(super) effects: Vec<Arc<dyn PostEffect>>,
     pub(super) background: Color,
     backdrops: Vec<NodeId>,
-    pub(super) unclipped: Vec<NodeId>,
     by_texture: FxHashMap<TextureId, Vec<NodeId>>,
     texture_use_at: Vec<u32>,
     pub(super) layers: Slab<Layer>,
@@ -67,7 +68,6 @@ impl Scene {
             effects: Vec::new(),
             background: Color::TRANSPARENT,
             backdrops: Vec::new(),
-            unclipped: Vec::new(),
             by_texture: FxHashMap::default(),
             texture_use_at: Vec::new(),
             layers: Slab::new(),
@@ -105,7 +105,8 @@ impl Scene {
         node.seq = self.next_seq;
         self.next_seq += 1;
         if node.visible {
-            self.damage.add_for(node.audience, self.bounds_of(&node));
+            let change = Change::new(self.bounds_of(&node), node.depth());
+            self.damage.add_for(node.audience, change);
         }
         node.dirt = 0;
         let (index, generation) = self.nodes.insert(node);
@@ -121,12 +122,8 @@ impl Scene {
         let before = node.dirt;
         node.dirt |= dirt;
         let (texture, backdrop) = (texture_of(node), node.backdrop.is_some());
-        let (group, clip_group, layer, unclipped) = (
-            node.group,
-            node.clip_group,
-            node.layer,
-            node.escapes_group_clip(),
-        );
+        let (group, clip_group, layer) = (node.group, node.clip_group, node.layer);
+        self.unsettle_extents(group, clip_group);
         if before == 0 && dirt != 0 {
             self.journal.nodes.push(id);
         }
@@ -139,9 +136,6 @@ impl Scene {
             }
             if backdrop {
                 self.backdrops.push(id);
-            }
-            if unclipped {
-                self.unclipped.push(id);
             }
             self.add_member(id, group);
             if clip_group != group {
@@ -170,7 +164,8 @@ impl Scene {
             .remove(id.index, id.generation)
             .expect("node exists");
         if node.visible {
-            self.damage.add_for(node.audience, bounds);
+            self.damage
+                .add_for(node.audience, Change::new(bounds, node.depth()));
         }
         self.untrack(id, &node);
         self.remove_from_groups(&node);
@@ -186,9 +181,7 @@ impl Scene {
         if node.backdrop.is_some() {
             self.forget_backdrop(id);
         }
-        if node.escapes_group_clip() {
-            self.count_unclipped(id, true, false);
-        }
+        self.unsettle_extents(node.group, node.clip_group);
         self.leave_layer(node.layer);
     }
 
@@ -199,18 +192,6 @@ impl Scene {
         self.backdrop_caches.removed(id);
     }
 
-    pub(super) fn count_unclipped(&mut self, id: NodeId, had: bool, has: bool) {
-        match (had, has) {
-            (false, true) => self.unclipped.push(id),
-            (true, false) => {
-                if let Some(pos) = self.unclipped.iter().position(|node| *node == id) {
-                    self.unclipped.swap_remove(pos);
-                }
-            }
-            _ => {}
-        }
-    }
-
     pub(super) fn mark(&mut self, id: NodeId, dirt: Dirt) {
         let Some(node) = self.nodes.get_mut(id.index, id.generation) else {
             return;
@@ -219,6 +200,10 @@ impl Scene {
             self.journal.nodes.push(id);
         }
         node.dirt |= dirt;
+        if dirt & !(SHIFTED | RANKED | KEPT) != 0 {
+            let (group, clip_group) = (node.group, node.clip_group);
+            self.unsettle_extents(group, clip_group);
+        }
     }
 
     pub(super) fn forget_texture_use(&mut self, texture: TextureId, id: NodeId) {
@@ -276,7 +261,6 @@ impl Scene {
         self.faded = 0;
         self.reset_order();
         self.backdrops.clear();
-        self.unclipped.clear();
         self.backdrop_caches.forget();
         self.by_texture.clear();
         self.grouped.clear();
@@ -327,13 +311,13 @@ impl Scene {
     }
 
     pub fn damage_node(&mut self, id: NodeId) -> bool {
-        let Some((audience, bounds)) = self
-            .get(id)
-            .map(|node| (node.audience, self.bounds_of(node)))
-        else {
+        let Some((audience, change)) = self.get(id).map(|node| {
+            let change = Change::new(self.bounds_of(node), node.depth());
+            (node.audience, change)
+        }) else {
             return false;
         };
-        self.damage.add_for(audience, bounds);
+        self.damage.add_for(audience, change);
         true
     }
 
@@ -372,7 +356,8 @@ impl Scene {
             if !node.visible {
                 continue;
             }
-            damage.add_for(node.audience, bounds_of(groups, node));
+            let change = Change::new(bounds_of(groups, node), node.depth());
+            damage.add_for(node.audience, change);
         }
     }
 
@@ -399,7 +384,7 @@ impl Scene {
     }
 
     pub fn damage_rect(&mut self, rect: Rect) {
-        self.damage.add(rect);
+        self.damage.add(Change::anywhere(rect));
     }
 
     pub fn set_effects(&mut self, effects: Vec<Box<dyn PostEffect>>) {
@@ -439,76 +424,149 @@ impl Scene {
     fn prepare_backdrops(
         &mut self,
         viewer: Viewer,
-        damage: &[Rect],
         viewport: Rect,
         backdrops: &mut FrameBackdrops,
         holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
-        backdrops.clear();
-        for index in 0..self.backdrops.len() {
-            let id = self.backdrops[index];
-            let Some((recipe, kept_by_owner)) = self.backdrop_recipe(viewer, id, viewport) else {
-                self.backdrop_caches.lost(viewer, id);
-                continue;
-            };
-            let optics = recipe.optics_in(backdrops.spare_passes());
-            let spread = (!kept_by_owner).then(|| Spread::from(&optics));
-            let plan = optics.plan(viewport);
-            let cache = match spread {
-                Some(spread) => self
-                    .backdrop_caches
-                    .track(viewer, self.id.0, id, &spread, damage),
-                None => self
-                    .nodes
-                    .get(id.index, id.generation)
-                    .and_then(|node| node.backdrop_cache.as_deref())
-                    .expect("owner-kept backdrop has a cache"),
-            };
-            let held = holds(&plan, cache);
-            let entry = backdrops.entries.len();
-            match held {
-                false => backdrops.add_zone(entry, plan.region),
-                true => {
-                    for stale in &cache.stale {
-                        if let Some(zone) = plan.source_of(*stale) {
-                            backdrops.add_zone(entry, zone);
-                        }
+        self.index_order();
+        let mut ordered = std::mem::take(&mut backdrops.ordered);
+        ordered.clear();
+        ordered.extend(self.backdrops.iter().filter_map(|id| {
+            let position = self.order_position(*id, self.get(*id)?);
+            Some((position.unwrap_or(usize::MAX), *id))
+        }));
+        ordered.sort_unstable();
+        for &(_, id) in &ordered {
+            self.prepare_backdrop(viewer, viewport, id, backdrops, holds);
+        }
+        backdrops.ordered = ordered;
+    }
+
+    fn prepare_backdrop(
+        &mut self,
+        viewer: Viewer,
+        viewport: Rect,
+        id: NodeId,
+        backdrops: &mut FrameBackdrops,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
+    ) {
+        let Some((recipe, kept_by_owner)) = self.backdrop_recipe(viewer, id, viewport) else {
+            self.backdrop_caches.lost(viewer, id);
+            return;
+        };
+        let optics = recipe.optics_in(backdrops.spare_passes());
+        let spread = (!kept_by_owner).then(|| Spread::from(&optics));
+        let plan = optics.plan(viewport);
+        let Some(node) = self.get(id) else { return };
+        let (rank, depth, bounds) = (node.rank(), node.depth(), self.bounds_of(node));
+        if let Some(spread) = spread {
+            let FrameBackdrops {
+                changes,
+                tracker,
+                beneath,
+                ..
+            } = &mut *backdrops;
+            tracker.reset();
+            tracker.add_all(
+                changes
+                    .iter()
+                    .filter(|change| change.depth.reaches_below(rank))
+                    .map(|change| change.rect),
+            );
+            tracker.take_into(viewport, beneath);
+            let cache = self
+                .backdrop_caches
+                .track(viewer, self.id.0, id, &spread, beneath);
+            changes.extend(
+                cache
+                    .stale
+                    .iter()
+                    .filter_map(|stale| stale.intersection(&bounds))
+                    .map(|shown| Change::new(shown, depth)),
+            );
+        }
+        let cache = self
+            .backdrop_cache(viewer, id)
+            .expect("prepared backdrop has a cache");
+        let held = holds(&plan, cache);
+        let from = backdrops.zones.len();
+        match held {
+            false => backdrops.zones.push(plan.region),
+            true => backdrops.zones.extend(
+                cache
+                    .stale
+                    .iter()
+                    .filter_map(|stale| plan.source_of(*stale)),
+            ),
+        }
+        backdrops.push(PreparedBackdrop {
+            node: id,
+            plan,
+            bounds,
+            held,
+            zones: from..backdrops.zones.len(),
+            redrawn: false,
+        });
+    }
+
+    fn uncovered(
+        &self,
+        changes: &[Change],
+        viewport: Rect,
+        tracker: &mut DamageTracker,
+        into: &mut Vec<Rect>,
+    ) {
+        let covers = self
+            .cache
+            .as_ref()
+            .and_then(|cache| cache.retained.as_ref())
+            .map(|retained| retained.covers(self, changes))
+            .unwrap_or_default();
+        tracker.reset();
+        for change in changes {
+            let mut pieces = Pieces::new();
+            pieces.push(change.rect);
+            for cover in &covers {
+                if pieces.len() > MAX_PIECES {
+                    break;
+                }
+                if change.depth.lies_below(cover.rank) {
+                    for core in cover.cores.iter().filter(|core| !core.is_empty()) {
+                        carve(&mut pieces, core);
                     }
                 }
             }
-            backdrops.push(PreparedBackdrop {
-                node: id,
-                plan,
-                spread,
-                held,
-            });
+            tracker.add_all(pieces);
         }
+        tracker.take_into(viewport, into);
     }
 
-    fn propagate_backdrop_damage(
+    pub(crate) fn widen_for_backdrops(
         &mut self,
         viewer: Viewer,
-        damage: &mut Vec<Rect>,
+        repaint: &mut Vec<Rect>,
         viewport: Rect,
         backdrops: &mut FrameBackdrops,
-        track_implicit: bool,
+        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
-        if backdrops.zones.is_empty() {
+        if self.backdrops.is_empty() || repaint.is_empty() {
             return;
+        }
+        if backdrops.is_empty() {
+            self.prepare_backdrops(viewer, viewport, backdrops, holds);
         }
         loop {
             backdrops.added.clear();
-            for index in 0..backdrops.zones.len() {
-                let zone = backdrops.zones[index];
-                if zone.taken || !damage.iter().any(|rect| rect.intersects(&zone.rect)) {
+            for at in 0..backdrops.entries.len() {
+                let entry = &mut backdrops.entries[at];
+                if entry.redrawn || !repaint.iter().any(|rect| rect.intersects(&entry.bounds)) {
                     continue;
                 }
-                backdrops.zones[index].taken = true;
-                let id = backdrops.entries[zone.entry].node;
-                let before = backdrops.added.len();
-                self.redrawn_for(id, zone.rect, &mut backdrops.above, &mut backdrops.added);
-                if track_implicit && backdrops.added.len() > before {
-                    self.stale_other_backdrops(viewer, backdrops, zone.entry, before);
+                entry.redrawn = true;
+                let (id, zones) = (entry.node, entry.zones.clone());
+                for zone in zones {
+                    let zone = backdrops.zones[zone];
+                    self.redrawn_for(id, zone, &mut backdrops.above, &mut backdrops.added);
                 }
             }
             if backdrops.added.is_empty() {
@@ -517,98 +575,23 @@ impl Scene {
             backdrops.tracker.reset();
             backdrops
                 .tracker
-                .add_all(damage.drain(..).chain(backdrops.added.iter().copied()));
-            backdrops.tracker.take_into(viewport, damage);
+                .add_all(repaint.drain(..).chain(backdrops.added.iter().copied()));
+            backdrops.tracker.take_into(viewport, repaint);
         }
     }
 
-    fn stale_other_backdrops(
-        &mut self,
+    pub(crate) fn outdated_blurs<'a>(
+        &'a self,
         viewer: Viewer,
-        backdrops: &mut FrameBackdrops,
-        source: usize,
-        added_from: usize,
-    ) {
-        for other in 0..backdrops.entries.len() {
-            if other == source {
-                continue;
-            }
-            let Some(spread) = backdrops.entries[other].spread else {
-                continue;
-            };
-            backdrops.extra_stale.clear();
-            for rect in &backdrops.added[added_from..] {
-                spread.stale_regions(*rect, &mut backdrops.extra_stale);
-            }
-            if backdrops.extra_stale.is_empty() {
-                continue;
-            }
-            let other_id = backdrops.entries[other].node;
-            let existing = self
-                .backdrop_caches
-                .get(viewer, other_id)
-                .map_or(&[][..], |cache| cache.stale.as_slice());
-            backdrops
-                .extra_stale
-                .retain(|rect| !existing.iter().any(|held| held.contains_rect(rect)));
-            if backdrops.extra_stale.is_empty() {
-                continue;
-            }
-            self.backdrop_caches
-                .extend_stale(viewer, other_id, &backdrops.extra_stale);
-            if !backdrops.entries[other].held {
-                continue;
-            }
-            for index in 0..backdrops.extra_stale.len() {
-                let stale = backdrops.extra_stale[index];
-                let Some(zone) = backdrops.entries[other].plan.source_of(stale) else {
-                    continue;
-                };
-                let covered = backdrops
-                    .zones
-                    .iter()
-                    .any(|held| held.entry == other && held.rect.contains_rect(&zone));
-                if !covered {
-                    backdrops.add_zone(other, zone);
-                }
-            }
-        }
-    }
-
-    fn expand_damage_for_backdrops(
-        &mut self,
-        viewer: Viewer,
-        damage: &mut Vec<Rect>,
-        viewport: Rect,
-        backdrops: &mut FrameBackdrops,
-        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
-    ) {
-        backdrops.clear();
-        self.backdrop_caches.begin(viewer);
-        if damage.is_empty() || self.backdrops.is_empty() {
-            return;
-        }
-        self.prepare_backdrops(viewer, damage, viewport, backdrops, holds);
-        self.propagate_backdrop_damage(viewer, damage, viewport, backdrops, true);
-    }
-
-    pub(crate) fn expand_buffer_for_backdrops(
-        &mut self,
-        viewer: Viewer,
-        damage: &mut Vec<Rect>,
-        viewport: Rect,
-        backdrops: &mut FrameBackdrops,
-        holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
-    ) {
-        if damage.is_empty() || self.backdrops.is_empty() {
-            return;
-        }
-        if backdrops.is_empty() {
-            self.prepare_backdrops(viewer, &[], viewport, backdrops, holds);
-        } else {
-            backdrops.untake_zones();
-        }
-        self.propagate_backdrop_damage(viewer, damage, viewport, backdrops, false);
+        backdrops: &'a FrameBackdrops,
+    ) -> impl Iterator<Item = u64> + 'a {
+        backdrops
+            .entries
+            .iter()
+            .filter(|entry| !entry.redrawn)
+            .filter_map(move |entry| self.backdrop_cache(viewer, entry.node))
+            .filter(|cache| !cache.stale.is_empty())
+            .map(|cache| cache.key)
     }
 
     fn redrawn_for(&self, id: NodeId, zone: Rect, above: &mut Vec<Rect>, into: &mut Vec<Rect>) {
@@ -659,8 +642,21 @@ impl Scene {
         holds: &dyn Fn(&Plan, &BackdropCache) -> bool,
     ) {
         self.settle_order();
-        self.damage.take_into(viewer, viewport, damage);
-        self.expand_damage_for_backdrops(viewer, damage, viewport, backdrops, holds);
+        damage.clear();
+        backdrops.clear();
+        self.backdrop_caches.begin(viewer);
+        self.damage
+            .take_into(viewer, viewport, &mut backdrops.changes);
+        if backdrops.changes.is_empty() {
+            return;
+        }
+        if !self.backdrops.is_empty() {
+            self.prepare_backdrops(viewer, viewport, backdrops, holds);
+        }
+        let FrameBackdrops {
+            changes, tracker, ..
+        } = backdrops;
+        self.uncovered(changes, viewport, tracker, damage);
     }
 
     pub(crate) fn take_changes(&mut self, into: &mut Changes) {
