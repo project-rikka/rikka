@@ -6,7 +6,7 @@ use rikka_text_catalog::{Catalog, CatalogConfig, FaceId, FaceMatch, Query};
 
 pub(crate) fn scratch_dir(name: &str) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let base = std::env::temp_dir();
     let dir = base.join(format!(
         "text-catalog-{name}-{}-{}",
         std::process::id(),

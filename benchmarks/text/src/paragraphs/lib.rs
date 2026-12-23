@@ -9,7 +9,6 @@ use rikka_text_catalog::{Query, catalog};
 use rikka_text_layout::{
     LayoutParams, Paragraph, ParagraphLayout, ShapedParagraph, TextStyle, Wrap,
 };
-use text_samples::ParagraphCase;
 
 pub const PARAGRAPH_FAMILY: &str = "Inter";
 pub const FONT_SIZE: f32 = 15.0;

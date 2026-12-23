@@ -37,7 +37,7 @@ fn catalog() -> Result<Catalog, String> {
         youtube_preferences::Preferences::schema().into(),
         rikka_llm_accounts::Llm::schema().into(),
         rikka_session::shortcuts::schema().into(),
-        rikka_settings::session::catalog().into(),
+        rikka_settings::session::catalog(),
         rikka_terminal::Config::schema().into(),
         shell_emoji::Emoji::schema().into(),
     ];

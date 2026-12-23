@@ -130,12 +130,6 @@ egui = "0.38"
 fontdue = "0.9"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 glam = { version = "0.34", features = ["bytemuck"] }
-gpui-fast = { version = "=0.1.23", default-features = false, features = ["test-support", "wayland"] }
-gpui-fast-platform = { version = "=0.1.23", default-features = false, features = ["wayland"] }
-gpui-fast-wgpu = "=0.1.23"
-gpui-pre = { version = "=0.3.16", default-features = false, features = ["test-support", "wayland"] }
-gpui-pre-platform = { version = "=0.3.16", default-features = false, features = ["wayland"] }
-gpui-pre-wgpu = "=0.3.16"
 harfrust = "=0.16.2"
 iced = { version = "0.14", default-features = false, features = ["crisp", "lazy", "thread-pool", "tiny-skia", "wayland", "web-colors", "wgpu"] }
 iced_core = "0.14"

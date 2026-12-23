@@ -19,7 +19,11 @@ pub(crate) fn unpack(workspace: &Path, folder: &Path) -> Result<()> {
     host::write(&archive, web::bytes(&pin.url)?)?;
     let found = host::sha256_file(&archive)?;
     if found != pin.sha256 {
-        bail!("{} has the SHA-256 {found} instead of {}", pin.url, pin.sha256);
+        bail!(
+            "{} has the SHA-256 {found} instead of {}",
+            pin.url,
+            pin.sha256
+        );
     }
     host::reset_dir(folder)?;
     let mut command = host::clean_command(&host::require("tar")?);

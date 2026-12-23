@@ -1,7 +1,7 @@
 //! Linearly transformed cosine tables for GGX area lights (Heitz et al. 2016, 2017).
 //!
 //! [`fit`] fits the tables deterministically; [`GGX`] holds the committed result that the
-//! renderer uploads, regenerated with `bazel run //xtask -- ltc`.
+//! renderer uploads, regenerated with `cargo xtask ltc`.
 
 mod fit;
 mod ggx;

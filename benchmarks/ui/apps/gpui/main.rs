@@ -99,14 +99,16 @@ fn main() -> ExitCode {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..WindowOptions::default()
         };
-        let window = cx
-            .open_window(options, |_, cx| cx.new(|_| Root::new(scenario)))
-            .expect("the benchmark window opens");
-        if scenario.animates() {
-            window
-                .update(cx, |_, window, cx| drive(cx.entity(), window))
-                .expect("the benchmark window is open");
-        }
+        let opening = cx.open_window(options, move |_, cx| cx.new(|_| Root::new(scenario)));
+        cx.spawn(async move |cx| {
+            let window = opening.await.expect("the benchmark window opens");
+            if scenario.animates() {
+                window
+                    .update(cx, |_, window, cx| drive(cx.entity(), window))
+                    .expect("the benchmark window is open");
+            }
+        })
+        .detach();
         cx.activate(true);
     });
     ExitCode::SUCCESS

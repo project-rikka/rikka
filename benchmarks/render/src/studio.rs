@@ -90,8 +90,10 @@ impl Studio {
                 .samples(samples)
                 .antialiasing(antialiasing),
         )?;
-        let mut look = Look::default();
-        look.composite = chain(Vec::new());
+        let look = Look {
+            composite: chain(Vec::new()),
+            ..Look::default()
+        };
         Ok(Studio {
             viewport,
             extent,

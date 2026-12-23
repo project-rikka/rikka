@@ -17,9 +17,11 @@ use crate::store::{Realm, Store, remove};
 use crate::toolchain::{Linkage, Toolchain, realise, store_paths};
 use crate::tree::{Digest, File, Folder, Source, Visitor};
 
+mod conform;
 mod format;
 mod report;
 
+pub(crate) use conform::{conform, is_stand_in, stand_in};
 pub(crate) use format::format;
 
 const TOOLCHAIN_MISSING: &str =

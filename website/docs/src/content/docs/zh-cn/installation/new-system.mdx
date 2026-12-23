@@ -53,6 +53,5 @@ RikkaOS 是集成了 Rikka 的 NixOS。安装程序会进行磁盘分区、创�
 电脑上构建并运行：
 
 ```sh
-echo 'common --config=local' >> user.bazelrc
-nix develop .#bazel --command bazel run //xtask -- installer
+nix develop --command cargo xtask installer
 ```

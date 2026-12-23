@@ -11,7 +11,8 @@ fn committed_palettes_are_current() {
     assert!(status.success());
 
     let generated = std::fs::read_to_string(&output).expect("the generator wrote its file");
-    let committed = std::fs::read_to_string("../rikka-theme/palettes.json").expect("the committed file is read");
+    let committed = std::fs::read_to_string("../rikka-theme/palettes.json")
+        .expect("the committed file is read");
     assert!(
         generated == committed,
         "crates/graphics/rikka-theme/palettes.json is stale; regenerate it with `cargo xtask themes`"

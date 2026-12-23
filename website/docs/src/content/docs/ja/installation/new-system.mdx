@@ -56,6 +56,5 @@ GPU が Vulkan 1.3 に対応していないなど、Rikka を実行できない�
 何も書き込まれません。次のコマンドは、使用中のコンピューターでビルドして実行します。
 
 ```sh
-echo 'common --config=local' >> user.bazelrc
-nix develop .#bazel --command bazel run //xtask -- installer
+nix develop --command cargo xtask installer
 ```

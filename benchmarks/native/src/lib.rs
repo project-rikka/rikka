@@ -74,7 +74,9 @@ fn archive(name: &str) -> PathBuf {
     println!("cargo::rerun-if-env-changed={variable}");
     match std::env::var_os(&variable) {
         Some(folder) => folder.into(),
-        None => panic!("{variable} is not set; build with `cargo rikka`, which unpacks the archive"),
+        None => {
+            panic!("{variable} is not set; build with `cargo rikka`, which unpacks the archive")
+        }
     }
 }
 

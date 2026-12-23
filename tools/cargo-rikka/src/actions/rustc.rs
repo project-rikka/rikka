@@ -421,7 +421,9 @@ fn source_path(plan: &Plan, unit: &Unit, placed: &Placed, package: &Package) -> 
         let inside = source.strip_prefix(&plan.root).with_context(lies_outside)?;
         return Ok(inside.to_string_lossy().into_owned());
     }
-    let inside = source.strip_prefix(package.root()?).with_context(lies_outside)?;
+    let inside = source
+        .strip_prefix(package.root()?)
+        .with_context(lies_outside)?;
     Ok(format!("{}/{}", placed.folder, inside.display()))
 }
 

@@ -66,7 +66,10 @@ enum Task {
         stage: Stage,
         #[arg(long, help = "patch, minor, major or MAJOR.MINOR.PATCH")]
         bump: Option<Bump>,
-        #[arg(long, help = "which part of the programs this job compiles, as INDEX/COUNT")]
+        #[arg(
+            long,
+            help = "which part of the programs this job compiles, as INDEX/COUNT"
+        )]
         share: Option<Share>,
         #[arg(long, help = "folder the stages hand their files over in")]
         work: PathBuf,
@@ -268,8 +271,14 @@ fn main() -> Result<()> {
         Task::EmojiData => unicode::emoji(&workspace),
         Task::FfmpegLayout => ffmpeg_layout::run(&workspace),
         Task::Ltc => ltc::run(&workspace),
-        Task::Settings => builder::run(&workspace, "settings-catalog", &[&workspace.join(SETTINGS)]),
-        Task::Themes => builder::run(&workspace, "rikka-theme-palettes", &[&workspace.join(PALETTES)]),
+        Task::Settings => {
+            builder::run(&workspace, "settings-catalog", &[&workspace.join(SETTINGS)])
+        }
+        Task::Themes => builder::run(
+            &workspace,
+            "rikka-theme-palettes",
+            &[&workspace.join(PALETTES)],
+        ),
         Task::GrammarQueries => grammars::queries(&workspace),
         Task::PublicSuffix => public_suffix::refresh(&workspace),
     }

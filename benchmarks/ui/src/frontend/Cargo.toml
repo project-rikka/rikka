@@ -13,10 +13,10 @@ doctest = false
 
 [dependencies]
 egui.workspace = true
-gpui-fast.workspace = true
-gpui-fast-wgpu.workspace = true
-gpui-pre.workspace = true
-gpui-pre-wgpu.workspace = true
+gpui_fast = { package = "gpui-fast", version = "=0.1.23", default-features = false, features = ["test-support", "wayland"] }
+gpui_fast_wgpu = { package = "gpui-fast-wgpu", version = "=0.1.23" }
+gpui_pre = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["test-support", "wayland"] }
+gpui_pre_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.16" }
 iced_core.workspace = true
 iced_runtime.workspace = true
 iced_tiny_skia.workspace = true

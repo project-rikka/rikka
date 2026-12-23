@@ -5,8 +5,7 @@ use wine_registry::{Data, Error, Hive};
 const UNINSTALL: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 
 fn sample() -> String {
-    std::fs::read_to_string("tests/data/user.reg")
-        .expect("the sample hive is readable")
+    std::fs::read_to_string("tests/data/user.reg").expect("the sample hive is readable")
 }
 
 #[test]

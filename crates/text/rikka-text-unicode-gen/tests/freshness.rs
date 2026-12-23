@@ -20,7 +20,7 @@ macro_rules! committed {
 }
 
 fn scratch_root() -> PathBuf {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let base = std::env::temp_dir();
     let root = base.join(format!("text-unicode-gen-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("failed to create scratch root");
     root
@@ -116,7 +116,7 @@ fn committed_tables_are_fresh() {
     for (name, contents) in committed {
         assert!(
             std::fs::read(tables.join(name)).expect("failed to read generated table") == contents,
-            "src/tables/{name} is stale: run bazel run //crates/text/rikka-text-unicode-gen -- \"$PWD\""
+            "src/tables/{name} is stale: run cargo rikka run rikka-text-unicode-gen -- \"$PWD\""
         );
     }
 }

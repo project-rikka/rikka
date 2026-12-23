@@ -13,7 +13,10 @@ const FREETYPE_OPTIONS: [(&str, &str); 2] = [
 ];
 
 const PROTOCOLS: [(&str, &str); 2] = [
-    ("xdg-decoration-unstable-v1", "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml"),
+    (
+        "xdg-decoration-unstable-v1",
+        "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml",
+    ),
     ("xdg-shell", "stable/xdg-shell/xdg-shell.xml"),
 ];
 
@@ -219,8 +222,12 @@ pub fn bui(protocols: &Path) {
     let mut core_cpp = cpp("gnu++20");
     tree.core(&mut core_cpp);
     core_cpp.opt_level(3).flag("-funsigned-char").files(
-        ["bui_blender_c.cc", "expr_pylike_eval.cc", "string_search.cc"]
-            .map(|source| tree.root.join("core/intern").join(source)),
+        [
+            "bui_blender_c.cc",
+            "expr_pylike_eval.cc",
+            "string_search.cc",
+        ]
+        .map(|source| tree.root.join("core/intern").join(source)),
     );
     core_cpp.compile("bui_core_cpp");
 }

@@ -110,6 +110,11 @@ enum Task {
         hide = true
     )]
     Engine { out: PathBuf },
+    #[command(
+        about = "compare every planned compilation with the one Cargo itself would run",
+        hide = true
+    )]
+    Conform,
     #[command(about = "remove cached results and files that no recent build used")]
     Clean {
         #[arg(long, help = "remove everything, shared by every worktree")]
@@ -170,6 +175,9 @@ impl VariantArguments {
 }
 
 pub fn main() -> ExitCode {
+    if commands::is_stand_in() {
+        return commands::stand_in();
+    }
     let mut words: Vec<OsString> = std::env::args_os().collect();
     if words.get(1).is_some_and(|word| word == "rikka") {
         words.remove(1);
@@ -238,6 +246,7 @@ async fn run(arguments: Arguments) -> Result<bool> {
         Task::Doc { packages } => commands::document(&shop, &packages.packages).await,
         Task::Fmt { check } => commands::format(&shop, check),
         Task::Engine { out } => commands::engine(&shop, &out).await,
+        Task::Conform => commands::conform(&shop),
         Task::Clean { all } => commands::clean(&shop, all),
     }
 }

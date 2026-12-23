@@ -38,11 +38,15 @@ impl Transport for DBus {
     fn serve() -> DBusServer {
         let (handshaken, accepted) = mpsc::channel();
         let listening = Listening::start("dbus", move |stream| {
-            let connection = Builder::async_io_unix_stream(stream)
-                .server(Guid::generate())
-                .and_then(|builder| builder.p2p().serve_at(PATH, Echo))
-                .and_then(Builder::build)
-                .expect("D-Bus server handshake should succeed");
+            let connection = zbus::block_on(async {
+                Builder::unix_stream(stream)
+                    .server(Guid::generate())?
+                    .p2p()
+                    .serve_at(PATH, Echo)?
+                    .build()
+                    .await
+            })
+            .expect("D-Bus server handshake should succeed");
             let _ = handshaken.send(connection);
         });
         DBusServer {
@@ -53,9 +57,7 @@ impl Transport for DBus {
 
     fn connect(server: &DBusServer) -> Self {
         let stream = UnixStream::connect(server.listening.path()).expect("listener should accept");
-        let client = Builder::async_io_unix_stream(stream)
-            .p2p()
-            .build()
+        let client = zbus::block_on(Builder::unix_stream(stream).p2p().build())
             .expect("D-Bus client handshake should succeed");
         let accepted = server
             .accepted
@@ -68,19 +70,23 @@ impl Transport for DBus {
     }
 
     fn echo(&mut self, text: &str) -> String {
-        self.client
-            .call_method(None::<&str>, PATH, Some(INTERFACE), "Echo", &(text,))
-            .expect("echo should answer")
+        zbus::block_on(self.client.call_method(
+            None::<&str>,
+            PATH,
+            Some(INTERFACE),
+            "Echo",
+            &(text,),
+        ))
+        .expect("echo should answer")
             .body()
             .deserialize::<String>()
             .expect("echo should be a string")
     }
 
     fn echo_many(&mut self, text: &str, count: usize) -> usize {
-        let connection = self.client.inner().clone();
-        async_io::block_on(async move {
+        let connection = &self.client;
+        zbus::block_on(async move {
             let calls = (0..count).map(|_| {
-                let connection = connection.clone();
                 async move {
                     connection
                         .call_method(None::<&str>, PATH, Some(INTERFACE), "Echo", &(text,))

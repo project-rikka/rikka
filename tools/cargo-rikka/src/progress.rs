@@ -7,10 +7,12 @@ const CLEAR: &str = "\x1b[2K\r";
 const SHOWN: usize = 3;
 const REDRAWN_EVERY: Duration = Duration::from_millis(80);
 const WIDTH: usize = 100;
+const REPORTED_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Debug)]
 pub(crate) struct Progress {
-    state: Option<Mutex<State>>,
+    state: Mutex<State>,
+    terminal: bool,
 }
 
 #[derive(Debug)]
@@ -23,13 +25,12 @@ struct State {
 impl Progress {
     pub(crate) fn new() -> Self {
         Self {
-            state: std::io::stderr().is_terminal().then(|| {
-                Mutex::new(State {
-                    running: BTreeMap::new(),
-                    done: 0,
-                    drawn: Instant::now(),
-                })
+            state: Mutex::new(State {
+                running: BTreeMap::new(),
+                done: 0,
+                drawn: Instant::now(),
             }),
+            terminal: std::io::stderr().is_terminal(),
         }
     }
 
@@ -50,25 +51,29 @@ impl Progress {
         if text.is_empty() {
             return;
         }
-        match self.state {
-            Some(_) => eprint!("{CLEAR}{text}"),
-            None => eprint!("{text}"),
+        match self.terminal {
+            true => eprint!("{CLEAR}{text}"),
+            false => eprint!("{text}"),
         }
     }
 
     pub(crate) fn finish(&self) {
-        if self.state.is_some() {
+        if self.terminal {
             eprint!("{CLEAR}");
         }
     }
 
     fn change(&self, change: impl FnOnce(&mut State)) {
-        let Some(state) = &self.state else {
-            return;
-        };
-        let mut state = state.lock().expect("no holder of the progress lock panics");
+        let mut state = self
+            .state
+            .lock()
+            .expect("no holder of the progress lock panics");
         change(&mut state);
-        if state.drawn.elapsed() < REDRAWN_EVERY {
+        let interval = match self.terminal {
+            true => REDRAWN_EVERY,
+            false => REPORTED_EVERY,
+        };
+        if state.drawn.elapsed() < interval {
             return;
         }
         state.drawn = Instant::now();
@@ -93,7 +98,10 @@ impl Progress {
         .take(WIDTH)
         .collect();
         let mut terminal = std::io::stderr().lock();
-        let _ = write!(terminal, "{CLEAR}{line}");
+        let _ = match self.terminal {
+            true => write!(terminal, "{CLEAR}{line}"),
+            false => writeln!(terminal, "{line}"),
+        };
         let _ = terminal.flush();
     }
 }

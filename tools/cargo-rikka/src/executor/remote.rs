@@ -287,9 +287,15 @@ impl Remote {
         if let Some(status) = answer.status.filter(|status| status.code != 0) {
             bail!("BuildBuddy failed to download {url}: {}", status.message);
         }
-        let digest = answer.blob_digest.context("a download has no digest")?;
-        self.store.remember_plan(&key, &digest.encode_to_vec())?;
-        Ok(File::plain(Digest::from_message(&digest)?))
+        let message = answer.blob_digest.context("a download has no digest")?;
+        let digest = Digest::from_message(&message)?;
+        if !self.missing(&[digest]).await?.is_empty() {
+            let bytes = Bytes::from(self.read(&digest).await?);
+            self.upload(&Blobs::from([(digest, Source::Bytes(bytes))]))
+                .await?;
+        }
+        self.store.remember_plan(&key, &message.encode_to_vec())?;
+        Ok(File::plain(digest))
     }
 
     fn unknown(&self, sealed: &Sealed, lent: &[Arc<Folder>]) -> Blobs {
@@ -409,9 +415,8 @@ impl Remote {
         Ok(bytes)
     }
 
-    async fn send_missing(&self, blobs: &Blobs) -> Result<()> {
-        let digests: Vec<Digest> = blobs.keys().copied().collect();
-        let missing = ContentAddressableStorageClient::new(self.channel())
+    async fn missing(&self, digests: &[Digest]) -> Result<Vec<Digest>> {
+        ContentAddressableStorageClient::new(self.channel())
             .max_decoding_message_size(usize::MAX)
             .find_missing_blobs(self.request(FindMissingBlobsRequest {
                 blob_digests: digests.iter().map(|digest| digest.to_message()).collect(),
@@ -421,10 +426,17 @@ impl Remote {
             .await
             .context("failed to ask which inputs are missing")?
             .into_inner()
-            .missing_blob_digests;
+            .missing_blob_digests
+            .iter()
+            .map(Digest::from_message)
+            .collect()
+    }
+
+    async fn send_missing(&self, blobs: &Blobs) -> Result<()> {
+        let digests: Vec<Digest> = blobs.keys().copied().collect();
+        let missing = self.missing(&digests).await?;
         let mut wanted = Blobs::new();
-        for digest in &missing {
-            let digest = Digest::from_message(digest)?;
+        for digest in missing {
             let source = blobs
                 .get(&digest)
                 .context("the service misses a blob it was not asked about")?;

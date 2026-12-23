@@ -57,6 +57,5 @@ You can run the installer on a simulated machine from a checkout of the reposito
 Nothing is written to disk. These commands build it on your computer:
 
 ```sh
-echo 'common --config=local' >> user.bazelrc
-nix develop .#bazel --command bazel run //xtask -- installer
+nix develop --command cargo xtask installer
 ```

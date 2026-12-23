@@ -53,7 +53,10 @@ pub fn embed(product: &str) -> Result<()> {
 
     let manifest = MANIFEST
         .replace("@DESCRIPTION@", &xml(&description))
-        .replace("@IDENTITY@", &format!("{SUITE}.{}", product.replace(' ', "")))
+        .replace(
+            "@IDENTITY@",
+            &format!("{SUITE}.{}", product.replace(' ', "")),
+        )
         .replace("@VERSION@", &numbers.join("."));
     let script = SCRIPT
         .replace("@DESCRIPTION@", &quoted(&description))

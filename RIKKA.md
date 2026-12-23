@@ -4,32 +4,34 @@ A Linux-only operating system built around its own Wayland compositor. This file
 
 ## Build
 
-- Bazel owns every build, test, lint and install. Bazel evaluates the flake for the toolchain, native libraries and pinned assets (`@nix//:paths.bzl`). Built code never names a store path: programs find shipped files through `rikka-shipped`.
-- Bazel never runs on this machine. The `bazel` of `nix develop` is Remote Bazel through the project's patched `bb` (`nix/packages/bb`), authenticated by `BUILDBUDDY_API_KEY` in the main checkout's `.env`: it mirrors the checkout, committed or not, onto a BuildBuddy runner whose Bazel executes remotely. Outputs stay remote; `bazel --fetch_outputs=true build <targets>` fetches them into `.bazel/remote/`. `bazel run` builds remotely, fetches the program and its runfiles, realises the Nix store paths they name and runs it here. Changes a command makes to source files (lockfiles, repins) come back as a three-way patch.
-- While BuildBuddy is usable, never build or test on this machine on your own initiative. If it was usable and stops being usable, stop and report; never fall back to a local build. Build locally only when the person asks: `nix develop .#bazel --command bazel <command> --config=local`, or `common --config=local` in `user.bazelrc`, which xtask's own builds read too. GitHub Actions also uses `nix develop .#bazel`, Bazel itself with remote execution.
-- Changing `nix/`, the flake, the toolchain or `third_party/rust/Cargo.lock` changes the executor images: push and wait for `rbe-image.yml` instead of building locally. Keep the `core` bundle lean; paths only programs run here need go in their own bundle or in `shipped` in `nix/bazel.nix`. Run `nix flake check --no-build` after shell or flake changes.
-- Rust targets use `rikka_library`, `rikka_proc_macro`, `rikka_binary` and `rikka_test` from `//bazel/rust:defs.bzl`, never `rust_*`. Name `srcs`, `crate_root` or `data` only when they differ from the default layout, and list exactly the crates a target's own sources use.
-- Third-party crates are declared once in `third_party/rust/crates.MODULE.bazel` and used as `@crates//:<name>`. After changing one, repin with `bazel build --nobuild --repo_env=CARGO_BAZEL_REPIN=1 //...`.
-- Product code is Rust. The exceptions are Slang shaders (`rikka_shaders` from `//bazel/slang`, in `<crate>/shaders/`), the Astro websites (`//bazel/astro`), the Chromium engine, scripts that run inside web pages, and the comparators of `benchmarks/`. Generated code comes from small `rikka_binary` tools through `run_binary`.
+- Cargo describes the workspace and `cargo rikka` (`tools/cargo-rikka`) builds, checks, tests and runs it: it takes Cargo's own plan, turns every compilation, build script and test run into a sandboxed step and never runs the same step twice. The dev shell (`nix develop`) provides it, the toolchain and the libraries. Built code never names a store path: programs find shipped files through `rikka-shipped`.
+- `rikka-build.toml` (ignored by Git; the main checkout's serves every worktree, and a worktree's own wins) decides where steps run. Without it, or with `enabled = false`, they run on this machine. `[remote]` with `enabled = true` runs them on BuildBuddy with `BUILDBUDDY_API_KEY` from the main checkout's `.env`; outputs stay there and only the programs asked for come back. Never change that file on your own initiative.
+- When BuildBuddy fails while remote builds are on, stop and report; never fall back to a local build.
+- Results live in `~/.cache/cargo-rikka`, shared by every worktree. There is no `target` folder of intermediate files; `target/` holds only programs and session trees that were run.
+- Changing `nix/`, the flake, the toolchain or the locked `libspa-sys` and `pipewire-sys` may change the executor images: push and wait for `rbe-image.yml` before building remotely. Keep the core image lean; paths only programs run here need go in the `programs` bundle or `shipped` of `nix/build.nix`. Run `nix flake check --no-build` after shell or flake changes.
+- Manifests inherit the version, edition, lints and dependency versions of the root `Cargo.toml`. A package lists exactly the crates its own sources use; `cargo rikka check` rejects the rest. Features of third-party crates are declared at the root, and resolution unifies them across the workspace.
+- `[package.metadata.rikka]` holds what Cargo cannot say: `visibility`, `test-only`, `platforms`, `inputs` (files outside the package that its sources read), `build-shards`, `windows` (what its Windows programs ship) and, per test, `[package.metadata.rikka.test.<name>]` with `gpu`, `chromium`, `large`, `shared`, `limit`, `shards` and `inputs`. A step sees only its own package, its dependencies and these inputs.
+- Development builds compile with Cranelift. A crate Cranelift cannot compile, that catches panics or that computes heavily gets `codegen-backend = "llvm"` in the root manifest's `[profile.dev.package]`. Tests compile with LLVM without optimization.
+- Product code is Rust. The exceptions are Slang shaders (in `<crate>/shaders/`, compiled by `rikka-shader-build` from the build script), the Astro websites (`npm` in `website/`), the Chromium engine, scripts that run inside web pages, and the comparators of `benchmarks/`. Generated code comes from build scripts into `OUT_DIR`; committed generated files come from `cargo xtask` and a test keeps them fresh.
 
 ## Layout
 
 - Libraries live only in `crates/<layer>/rikka-<name>`, named after their folder; app-private ones in `apps/<group>/<app>/crates/`, grouped as `crates/<prefix>/<prefix>-<name>` with visibility per group where an app's crates span several prefixes (Social's services). Executables live only in `apps/system/` (Linux-only session apps), `apps/general/` (also Windows) and `system/` (compositor, shell, services).
-- Layers are Bazel visibility: internal crates serve only `crates/`, `benchmarks/` and `xtask`; public crates are `//visibility:public`; app-private crates serve only their app. There is no facade crate.
+- Layers are each package's declared `visibility`, which `cargo rikka check` enforces: internal crates serve `crates/**`, `benchmarks/**` and `xtask/**`; app-private crates serve only their app; a crate without `visibility` is public. There is no facade crate.
 - `engine/chromium/` pins a release of the Chromium engine, which [rikka-chromium](https://github.com/project-rikka/rikka-chromium) builds on GitHub Actions. Change its protocol there first, then copy the `.proto` files into `rikka-engine-protocol` and adapt `rikka-web`; `chromium-follow` proposes both.
-- `benchmarks/` is outside the product build: `bench_*` macros from `//benchmarks:defs.bzl`, comparator crates from `@bench_crates`.
-- Only `apps/general/` and the crates they reach build for Windows. Split platforms into `#[cfg(unix)]` / `#[cfg(windows)]` modules behind one API, take Windows APIs only from `@crates//:windows`, `select` on `@platforms//os:*`, and give Linux-only targets `target_compatible_with = ["@platforms//os:linux"]`.
+- `benchmarks/` is a workspace of its own, with its own lock file, so comparators never reach the product. `bench-native` compiles the C and C++ ones from the archives their packages pin.
+- Only `apps/general/` and the crates they reach build for Windows. Split platforms into `#[cfg(unix)]` / `#[cfg(windows)]` modules behind one API, take Windows APIs only from the `windows` crate, put platform dependencies in `[target.'cfg(…)'.dependencies]`, and give Linux-only packages `platforms = ["linux"]`.
 
 ## Comments
 
-- Rust, Bazel files and Nix carry no comments. The one exception is `///` and `//!` documentation on public API items of library crates; private items and binaries carry none. Generated files keep their generator's headers.
+- Rust, manifests and Nix carry no comments. The one exception is `///` and `//!` documentation on public API items of library crates; private items and binaries carry none. Generated files keep their generator's headers.
 
 ## Tests
 
-- Tests live only in a crate's `tests/`: `main.rs` with one `mod` per topic, heavy suites in `large.rs` (`large = True`, run by `--config=full`), suites on the real engine in `chromium.rs` (`chromium = True`). `src/` holds no test code.
+- Tests live only in a crate's `tests/`: `main.rs` with one `mod` per topic, heavy suites in `large.rs` (`large = true`, run by `--large`), suites on the real engine in `chromium.rs` (`chromium = true`). Each is a `[[test]]` of the manifest. `src/` holds no test code.
 - Test through the public API. Never widen visibility for a test; extract the logic into its own crate (an app's into an app-private crate).
-- Tests are hermetic and run remotely, so none needs this machine's hardware; test through seams (fake devices, `rikka-test-bus`, the headless compositor). `gpu = True` suites run on lavapipe, so they may not depend on vendor output or on Vulkan Video, DRM nodes or dmabufs.
-- Each test has 60 s (`limit` raises it). Near-identical cases are one table-driven test, big expected data lives in `tests/data/`, and shared helpers are `testonly` `rikka-test-*` crates.
+- Tests are hermetic, so none needs this machine's hardware; test through seams (fake devices, `rikka-test-bus`, the headless compositor). They run in their package's folder, each in a process and scratch tree of its own, and a result is reused until an input changes. `gpu = true` suites run on lavapipe, so they may not depend on vendor output or on Vulkan Video, DRM nodes or dmabufs.
+- Each test has 60 s (`limit` raises it). Near-identical cases are one table-driven test, big expected data lives in `tests/data/`, and shared helpers are `test-only` `rikka-test-*` crates.
 
 ## Motion
 
@@ -42,18 +44,23 @@ A Linux-only operating system built around its own Wayland compositor. This file
 
 | Task | Command |
 |---|---|
-| Build | `bazel build <targets>` |
-| Check (build, clippy, format, tests; programs are linked only where tests run them) | `bazel test --config=check <targets>` |
-| Full verification (also links every program, as CI does) | `bazel test --config=lint <targets>` |
-| Heavy (`large`) tests too | `bazel test --config=full <targets>` |
-| Build and lint for Windows | `bazel build --config=windows --config=lint <targets>` |
-| A GPU suite on this machine's GPU (debugging only) | `RIKKA_TEST_GPU=system bazel run <test target> -- <test>` |
-| Format edited files | `rustfmt --edition 2024 <files>` |
-| Run the compositor and shell in a window | `bazel run //xtask -- compositor` |
-| Run an app | `bazel run //xtask -- app <program>` |
-| Benchmarks | `bazel test //benchmarks:parity`, `bazel run --config=bench //benchmarks/<suite>:<program>` |
-| Release on GitHub Actions (the only way to make a version) | `bazel run //xtask -- release (--patch \| --minor \| --major \| --version <x.y.z>) [--dry-run]` |
+| Compile | `cargo rikka build -p <package>` |
+| Check (format, clippy, layers, unused dependencies; links nothing) | `cargo rikka check [-p <package>]` |
+| Test | `cargo rikka test -p <package> [<test>]` |
+| Heavy (`large`) tests too | `cargo rikka test --large` |
+| Check for Windows | `cargo rikka check --windows` |
+| A GPU suite on this machine's GPU (debugging only, local builds) | `cargo rikka test --system-gpu -p <package> [<test>]` |
+| Documentation of public crates | `cargo rikka doc [-p <package>]` |
+| Format | `cargo rikka fmt` |
+| Run a program | `cargo rikka run <program> [-- <arguments>]` |
+| Run the compositor and shell in a window | `cargo xtask compositor` |
+| Run an app as a dev instance | `cargo xtask app <program>` |
+| Benchmarks | in `benchmarks/`: `cargo rikka test --release`, `cargo rikka run --release <program>` |
+| Websites | in `website/`: `npm run check`, `npm run dev:<site>` |
+| Release on GitHub Actions (the only way to make a version) | `cargo xtask release (--patch \| --minor \| --major \| --version <x.y.z>) [--dry-run]` |
 
-- While editing, run only the narrowest command: `bazel build` of the crate you change, `bazel test <target> --test_arg=<test>` for the behaviour at hand.
-- When done, format the edited Rust files and run `bazel test --config=check //...` once, plus `--config=full` over touched packages with `large` tests. After changing a public crate's API, also build `//<crate>:<name>_doc`.
-- Never delete caches to fix a build; `bazel clean` is only for an intentional reset.
+- While editing, run only the narrowest command: `cargo rikka build -p` of the crate you change, `cargo rikka test -p <package> <test>` for the behaviour at hand.
+- When done, run `cargo rikka fmt`, `cargo rikka check` and `cargo rikka test` once, plus `--large` over touched packages with `large` tests. After changing a public crate's API, also run `cargo rikka doc -p` on it.
+- `--timings` lists the slowest steps. Never clear the cache to fix a build; `cargo rikka clean` drops what recent builds did not use.
+- Releases compile on GitHub's own runners, split across parallel jobs, and never use BuildBuddy.
+- After changing `tools/cargo-rikka` or the toolchain, `cargo rikka conform` compares every planned compilation with Cargo's own.

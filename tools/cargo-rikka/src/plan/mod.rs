@@ -13,7 +13,8 @@ mod layers;
 mod sources;
 
 pub(crate) use cargo::{
-    Archive, Cargo, DeclaredTest, Metadata, Mode, Package, Platform, RequirementKind, Unit, lint_flags,
+    Archive, Cargo, DeclaredTest, Metadata, Mode, Package, Platform, RequirementKind, Unit,
+    lint_flags,
 };
 pub use directives::Directives;
 pub(crate) use layers::violations;
@@ -104,7 +105,16 @@ impl Goal {
             Self::Build { programs } => std::iter::once("build".to_owned())
                 .chain(programs.iter().map(|program| format!("--bin={program}")))
                 .collect(),
-            Self::Check => vec!["build".to_owned(), "--all-targets".to_owned()],
+            Self::Check => {
+                let targets: &[&str] = match variant.platform {
+                    Platform::Linux => &["--lib", "--bins", "--tests", "--benches"],
+                    Platform::Windows => &["--lib", "--bins"],
+                };
+                std::iter::once("build")
+                    .chain(targets.iter().copied())
+                    .map(str::to_owned)
+                    .collect()
+            }
             Self::Test { .. } => ["test", "--no-run", "--tests"].map(str::to_owned).to_vec(),
             Self::Document => vec!["build".to_owned(), "--lib".to_owned()],
         };
@@ -215,14 +225,22 @@ impl Plan {
         let selected = select(&metadata, asked, variant.platform)?;
         let graph = cargo.unit_graph(&state, &goal.command(&variant, toolchain, &selected))?;
         let units = graph.units;
-        let order = order(&units)?;
+        let roots: Vec<usize> = graph
+            .roots
+            .into_iter()
+            .filter(|&root| {
+                let unit = &units[root];
+                unit.mode != Mode::Test || unit.target.is("test") || unit.target.is("bench")
+            })
+            .collect();
+        let order = order(&units, &roots)?;
         let packages = place_packages(&metadata, &units, cargo)?;
         let mut plan = Self {
             ids: vec![String::new(); units.len()],
             closures: vec![Vec::new(); units.len()],
             objects: HashSet::new(),
             bitcode_only: HashSet::new(),
-            roots: graph.roots,
+            roots,
             lints: lint_flags(cargo.workspace)?,
             units,
             order,
@@ -311,7 +329,8 @@ impl Plan {
         };
         let mut wanted = HashSet::new();
         let builds_roots = !matches!(goal, Goal::Check | Goal::Document);
-        for (index, unit) in self.units.iter().enumerate() {
+        for &index in &self.order {
+            let unit = &self.units[index];
             let is_root = self.roots.contains(&index);
             if unit.mode == Mode::RunCustomBuild || is_root && !builds_roots {
                 continue;
@@ -324,7 +343,8 @@ impl Plan {
         }
         let mut finals: HashSet<usize> = HashSet::new();
         let mut others: HashSet<usize> = HashSet::new();
-        for (index, unit) in self.units.iter().enumerate() {
+        for &index in &self.order {
+            let unit = &self.units[index];
             let is_host = unit.target.is_proc_macro() || unit.target.is("custom-build");
             if unit.mode == Mode::RunCustomBuild || !links(unit) {
                 continue;
@@ -383,7 +403,15 @@ impl Plan {
     }
 }
 
-fn order(units: &[Unit]) -> Result<Vec<usize>> {
+fn order(units: &[Unit], roots: &[usize]) -> Result<Vec<usize>> {
+    let mut reached = HashSet::new();
+    let mut waiting = roots.to_vec();
+    while let Some(index) = waiting.pop() {
+        if reached.insert(index) {
+            let dependencies = units[index].dependencies.iter();
+            waiting.extend(dependencies.map(|dependency| dependency.index));
+        }
+    }
     let mut remaining: Vec<usize> = units.iter().map(|unit| unit.dependencies.len()).collect();
     let mut dependents = vec![Vec::new(); units.len()];
     for (index, unit) in units.iter().enumerate() {
@@ -407,6 +435,7 @@ fn order(units: &[Unit]) -> Result<Vec<usize>> {
     if order.len() != units.len() {
         bail!("cargo planned a cycle");
     }
+    order.retain(|index| reached.contains(index));
     Ok(order)
 }
 
@@ -494,11 +523,18 @@ fn place(
         .into_owned();
     let is_other_package = |path: &Path| path.join("Cargo.toml").exists();
     let is_unused = |path: &Path| path == root.join("target");
+    let test_folders: Vec<PathBuf> = TEST_FOLDERS
+        .iter()
+        .map(|folder| root.join(folder))
+        .filter(|folder| {
+            !package.targets.iter().any(|target| {
+                (target.is_library() || target.is("bin")) && target.src_path.starts_with(folder)
+            })
+        })
+        .collect();
     let code = sources.folder(root, &|path| {
         is_unused(path)
-            || TEST_FOLDERS
-                .iter()
-                .any(|skipped| path == root.join(skipped))
+            || test_folders.iter().any(|skipped| path == skipped)
             || is_other_package(path)
     })?;
     let tests = match tested {
