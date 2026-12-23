@@ -1,0 +1,47 @@
+[package]
+name = "rikka-file-view"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-channel.workspace = true
+rikka-audio.workspace = true
+rikka-dialog.workspace = true
+rikka-file-kind.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-markdown.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-movie.workspace = true
+rikka-open.workspace = true
+rikka-psd-flatten.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-svg.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-viewport.workspace = true
+rikka-widgets.workspace = true
+
+[dev-dependencies]
+rikka-theme.workspace = true
+tempfile.workspace = true

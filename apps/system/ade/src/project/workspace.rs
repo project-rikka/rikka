@@ -94,6 +94,10 @@ impl Workspace {
         &self.viewer
     }
 
+    pub(crate) fn viewer_mut(&mut self) -> &mut Viewer {
+        &mut self.viewer
+    }
+
     pub(crate) fn file(&mut self, act: impl FnOnce(&mut Viewer, &Git)) {
         act(&mut self.viewer, &self.git);
     }

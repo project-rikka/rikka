@@ -20,6 +20,10 @@ impl Frame {
     pub(crate) fn screen(&self) -> Screen {
         self.screen
     }
+
+    fn exhibited(&self) -> Option<ProjectId> {
+        self.shown.filter(|_| self.screen == Screen::Work)
+    }
 }
 
 struct Window {
@@ -102,19 +106,22 @@ impl Roster {
 
     pub(crate) fn show(&mut self, id: FrameId, project: Option<ProjectId>) -> Option<ProjectId> {
         let frame = self.frames.get_mut(&id)?;
+        let exhibited = frame.exhibited();
         frame.screen = Screen::Work;
         let previous = std::mem::replace(&mut frame.shown, project);
-        exhibit(previous, project);
+        exhibit(exhibited, project);
         previous
     }
 
     pub(crate) fn set_screen(&mut self, id: FrameId, screen: Screen) {
         for (frame_id, frame) in self.frames.iter_mut() {
+            let exhibited = frame.exhibited();
             if *frame_id == id {
                 frame.screen = screen;
             } else if screen == Screen::Settings && frame.screen == Screen::Settings {
                 frame.screen = Screen::Work;
             }
+            exhibit(exhibited, frame.exhibited());
         }
     }
 
@@ -144,9 +151,10 @@ impl Roster {
     pub(crate) fn hide(&mut self, id: FrameId) -> Option<ProjectId> {
         self.windows.get_mut(&id)?.hidden = true;
         let frame = self.frames.get_mut(&id)?;
+        let exhibited = frame.exhibited();
         frame.screen = Screen::Work;
         let previous = frame.shown.take();
-        exhibit(previous, None);
+        exhibit(exhibited, None);
         previous
     }
 

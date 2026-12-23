@@ -18,7 +18,6 @@ members = [
     "apps/system/settings/crates/*",
     "apps/system/social/crates/*/*",
     "apps/system/task-manager/crates/*",
-    "apps/system/viewer/crates/*",
     "apps/system/wine/crates/*",
     "crates/*/*/shaders",
     "crates/ai/providers/*",
@@ -308,7 +307,9 @@ rikka-file-admin = { path = "crates/desktop/rikka-file-admin" }
 rikka-file-admin-protocol = { path = "crates/desktop/rikka-file-admin-protocol" }
 rikka-file-edit = { path = "crates/foundation/rikka-file-edit" }
 rikka-file-format = { path = "crates/foundation/rikka-file-format" }
+rikka-file-kind = { path = "crates/media/rikka-file-kind" }
 rikka-file-operations = { path = "crates/desktop/rikka-file-operations" }
+rikka-file-view = { path = "crates/ui/rikka-file-view" }
 rikka-format = { path = "crates/foundation/rikka-format" }
 rikka-fs = { path = "crates/foundation/rikka-fs" }
 rikka-fuzzy = { path = "crates/foundation/rikka-fuzzy" }
@@ -431,6 +432,7 @@ rikka-proton-mail = { path = "crates/proton/rikka-proton-mail" }
 rikka-proton-pass = { path = "crates/proton/rikka-proton-pass" }
 rikka-proton-pgp = { path = "crates/proton/rikka-proton-pgp" }
 rikka-psd = { path = "crates/graphics/rikka-psd" }
+rikka-psd-flatten = { path = "crates/graphics/rikka-psd-flatten" }
 rikka-psd-render = { path = "crates/graphics/rikka-psd-render" }
 rikka-public-suffix = { path = "crates/foundation/rikka-public-suffix" }
 rikka-rate-control = { path = "crates/media/rikka-rate-control" }
@@ -609,9 +611,7 @@ video-editor-project = { path = "apps/general/video-editor/crates/video-editor-p
 video-editor-render = { path = "apps/general/video-editor/crates/video-editor-render" }
 video_kernels = { path = "crates/media/rikka-video/shaders" }
 viewer-hosts = { path = "apps/general/remote/crates/viewer-hosts" }
-viewer-media = { path = "apps/system/viewer/crates/viewer-media" }
 viewer-pacing = { path = "apps/general/remote/crates/viewer-pacing" }
-viewer-psd = { path = "apps/system/viewer/crates/viewer-psd" }
 wine-bottles = { path = "apps/system/wine/crates/wine-bottles" }
 wine-install = { path = "apps/system/wine/crates/wine-install" }
 wine-launch = { path = "apps/system/wine/crates/wine-launch" }

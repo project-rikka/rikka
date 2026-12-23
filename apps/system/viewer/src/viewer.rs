@@ -1,11 +1,12 @@
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rikka_app::prelude::*;
+use rikka_file_kind::{Neighbours, Step};
+use rikka_file_view::{FileView, linked_file};
 use rikka_ui::search::Action;
 use rikka_widgets::column;
-use viewer_media::{Neighbours, Step};
 
 use crate::bar;
 use crate::open_file::OpenFile;
@@ -16,9 +17,13 @@ pub(crate) struct Viewer {
     file: OpenFile,
     #[state]
     screen: Screen,
+    shown: ShownFile,
     neighbours: Option<Arc<Neighbours>>,
     navigations: u64,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct ShownFile(u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Navigation {
@@ -28,18 +33,18 @@ enum Navigation {
 
 impl Viewer {
     pub(crate) fn open(mut file: OpenFile) -> Self {
-        Self {
-            screen: Screen::open(&mut file),
-            file,
-            neighbours: None,
-            navigations: 0,
-        }
+        Self::showing(Screen::open(&mut file), file)
     }
 
     pub(crate) fn empty() -> Self {
+        Self::showing(Screen::empty(), OpenFile::empty())
+    }
+
+    fn showing(screen: Screen, file: OpenFile) -> Self {
         Self {
-            file: OpenFile::empty(),
-            screen: Screen::empty(),
+            file,
+            screen,
+            shown: ShownFile::default(),
             neighbours: None,
             navigations: 0,
         }
@@ -47,7 +52,29 @@ impl Viewer {
 
     pub(crate) fn start(&mut self) {
         self.list();
-        self.screen.start();
+        self.start_screen();
+    }
+
+    fn start_screen(&mut self) {
+        match &mut self.screen {
+            Screen::File(_) => act_keyed(self.shown, Viewer::file_view, FileView::start),
+            Screen::Page(page) => page.start(),
+            Screen::Status(_) => {}
+        }
+    }
+
+    fn file_view(&mut self, shown: ShownFile) -> Option<&mut FileView> {
+        match &mut self.screen {
+            Screen::File(view) if self.shown == shown => Some(view),
+            _ => None,
+        }
+    }
+
+    fn within_file(&self, content: Element) -> Element {
+        match &self.screen {
+            Screen::File(_) => scope_keyed(self.shown, Viewer::file_view, content),
+            Screen::Page(_) | Screen::Status(_) => content,
+        }
     }
 
     fn list(&self) {
@@ -65,7 +92,7 @@ impl Viewer {
         if self.screen.unsaved() {
             return;
         }
-        if let Some(path) = linked(self.file.path(), target) {
+        if let Some(path) = linked_file(self.file.path(), target) {
             self.visit(path, Navigation::Link);
         }
     }
@@ -103,16 +130,19 @@ impl Viewer {
         if visit == Navigation::Link && missing {
             return;
         }
+        self.show(file);
+        if visit == Navigation::Link {
+            self.neighbours = None;
+            self.list();
+        }
+    }
+
+    fn show(&mut self, file: OpenFile) {
         motion::reshape();
         self.file = file;
         self.screen = Screen::open(&mut self.file);
-        match visit {
-            Navigation::Link => {
-                self.neighbours = None;
-                self.start();
-            }
-            Navigation::Neighbour => self.screen.start(),
-        }
+        self.shown = ShownFile(self.shown.0 + 1);
+        self.start_screen();
     }
 
     pub(crate) fn open_as_admin(&mut self) {
@@ -133,26 +163,8 @@ impl Viewer {
             skip_view();
             return;
         }
-        motion::reshape();
-        self.file = file;
-        self.screen = Screen::open(&mut self.file);
-        self.screen.start();
+        self.show(file);
     }
-}
-
-fn linked(page: &Path, target: &str) -> Option<PathBuf> {
-    let target = target.split(['#', '?']).next().unwrap_or(target);
-    if let Some((scheme, _)) = target.split_once("://") {
-        return match scheme.eq_ignore_ascii_case("file") {
-            true => rikka_open::uri_to_path(target),
-            false => None,
-        };
-    }
-    Some(
-        page.parent()
-            .unwrap_or(Path::new("."))
-            .join(rikka_open::decode_path(target)),
-    )
 }
 
 pub(crate) fn view(viewer: &Viewer) -> impl View {
@@ -162,7 +174,7 @@ pub(crate) fn view(viewer: &Viewer) -> impl View {
             page_stack(
                 viewer.neighbours.as_deref().map_or(0, Neighbours::index),
                 column! {
-                    viewer.screen.stage();
+                    viewer.within_file(viewer.screen.stage());
                 }
                 .grow(1.0)
                 .fill_width(),
@@ -172,7 +184,8 @@ pub(crate) fn view(viewer: &Viewer) -> impl View {
             .fill_width();
             column! {
                 viewer.screen.controls().map(|controls| {
-                    controls
+                    viewer
+                        .within_file(controls)
                         .keyed("controls")
                         .transition(motion::drift(Edge::Bottom))
                 });
@@ -180,7 +193,10 @@ pub(crate) fn view(viewer: &Viewer) -> impl View {
                     &viewer.file,
                     viewer.neighbours.as_deref(),
                     viewer.screen.unsaved(),
-                    viewer.screen.detail().map(|detail| motion::swap(path, detail)),
+                    viewer
+                        .screen
+                        .detail()
+                        .map(|detail| motion::swap(path, viewer.within_file(detail))),
                 );
             }
             .gap(Space::SNUG)
@@ -205,6 +221,18 @@ pub(crate) fn view(viewer: &Viewer) -> impl View {
     .on_command(Command::Forward, |viewer: &mut Viewer| {
         viewer.step(Step::Next)
     });
+    if matches!(viewer.screen, Screen::File(_)) {
+        for (key, step) in [
+            (Key::PageUp, Step::Previous),
+            (Key::ArrowLeft, Step::Previous),
+            (Key::PageDown, Step::Next),
+            (Key::ArrowRight, Step::Next),
+        ] {
+            stage = stage.on_chord(key, Modifiers::NONE, move |viewer: &mut Viewer| {
+                viewer.step(step);
+            });
+        }
+    }
     if viewer.screen.is_finding() {
         stage = stage.on_chord(Key::Escape, Modifiers::NONE, |screen: &mut Screen| {
             screen.find(Action::Close)

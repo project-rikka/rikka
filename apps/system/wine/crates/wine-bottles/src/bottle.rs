@@ -1,4 +1,6 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+
+use rikka_fs::normalized;
 
 use crate::config::BottleConfig;
 
@@ -163,20 +165,6 @@ fn resolve_link(device: &Path) -> Option<PathBuf> {
         }
     }
     None
-}
-
-fn normalized(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 fn find_case_insensitive<'a>(root: &Path, parts: impl Iterator<Item = &'a str>) -> PathBuf {

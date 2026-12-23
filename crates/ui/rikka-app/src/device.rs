@@ -4,9 +4,17 @@ use rikka_worker::Ahead;
 
 const STARTING: &str = "rikka-gpu-start";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ThreeD {
+    #[default]
+    Unused,
+    Preferred,
+    Required,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Device {
-    pub(crate) three: bool,
+    pub(crate) three: ThreeD,
     pub(crate) video: bool,
     pub(crate) compute: bool,
     pub(crate) background: bool,
@@ -24,12 +32,26 @@ impl Device {
             (false, false) => builder,
         };
         match self.three {
-            true => builder.with_3d(),
-            false => builder,
+            ThreeD::Preferred | ThreeD::Required => builder.with_3d(),
+            ThreeD::Unused => builder,
         }
     }
 
     fn renderer(self, app_name: &str) -> Result<Renderer, Error> {
+        match (self.three, self.start(app_name)) {
+            (ThreeD::Preferred, Err(Error::Unsupported(reason))) => {
+                tracing::warn!("starting without 3D: {reason}");
+                let flat = Device {
+                    three: ThreeD::Unused,
+                    ..self
+                };
+                flat.start(app_name)
+            }
+            (_, started) => started,
+        }
+    }
+
+    fn start(self, app_name: &str) -> Result<Renderer, Error> {
         let builder = self.ask(Gpu::builder().app_name(app_name));
         #[cfg(unix)]
         let builder = rikka_present::follow_compositor(builder);

@@ -8290,7 +8290,9 @@ dependencies = [
  "rikka-dirs",
  "rikka-embed",
  "rikka-file-edit",
+ "rikka-file-kind",
  "rikka-file-operations",
+ "rikka-file-view",
  "rikka-format",
  "rikka-i18n",
  "rikka-ime",
@@ -8308,6 +8310,7 @@ dependencies = [
  "rikka-theme",
  "rikka-types",
  "rikka-ui",
+ "rikka-ui-video",
  "rikka-usage-bar",
  "rikka-web",
  "rikka-widgets",
@@ -9754,6 +9757,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-file-kind"
+version = "0.1.0"
+dependencies = [
+ "rikka-format",
+ "rikka-media-format",
+ "rikka-psd",
+]
+
+[[package]]
 name = "rikka-file-operations"
 version = "0.1.0"
 dependencies = [
@@ -9766,6 +9778,36 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "rikka-file-view"
+version = "0.1.0"
+dependencies = [
+ "futures-channel",
+ "rikka-audio",
+ "rikka-dialog",
+ "rikka-file-kind",
+ "rikka-format",
+ "rikka-fs",
+ "rikka-i18n",
+ "rikka-image",
+ "rikka-markdown",
+ "rikka-model",
+ "rikka-model-gpu",
+ "rikka-movie",
+ "rikka-open",
+ "rikka-psd-flatten",
+ "rikka-renderer",
+ "rikka-renderer-3d",
+ "rikka-svg",
+ "rikka-sync",
+ "rikka-theme",
+ "rikka-types",
+ "rikka-ui",
+ "rikka-viewport",
+ "rikka-widgets",
+ "tempfile",
 ]
 
 [[package]]
@@ -11671,6 +11713,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-psd-flatten"
+version = "0.1.0"
+dependencies = [
+ "rikka-psd",
+ "rikka-psd-render",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rikka-psd-render"
 version = "0.1.0"
 dependencies = [
@@ -13245,31 +13296,16 @@ dependencies = [
 name = "rikka-viewer"
 version = "0.1.0"
 dependencies = [
- "futures-channel",
  "rikka-app",
- "rikka-audio",
- "rikka-dialog",
  "rikka-file-admin",
- "rikka-format",
+ "rikka-file-kind",
+ "rikka-file-view",
  "rikka-i18n",
- "rikka-image",
- "rikka-markdown",
- "rikka-model",
- "rikka-model-gpu",
- "rikka-movie",
- "rikka-open",
- "rikka-renderer",
- "rikka-renderer-3d",
- "rikka-sync",
  "rikka-syntax",
  "rikka-text-file",
- "rikka-types",
  "rikka-ui",
  "rikka-ui-video",
- "rikka-viewport",
  "rikka-widgets",
- "viewer-media",
- "viewer-psd",
 ]
 
 [[package]]
@@ -16366,26 +16402,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "viewer-media"
-version = "0.1.0"
-dependencies = [
- "rikka-format",
- "rikka-media-format",
- "rikka-psd",
-]
-
-[[package]]
 name = "viewer-pacing"
 version = "0.1.0"
-
-[[package]]
-name = "viewer-psd"
-version = "0.1.0"
-dependencies = [
- "rikka-psd",
- "rikka-psd-render",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "vte"

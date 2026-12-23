@@ -8,11 +8,15 @@ use ade_git::State;
 use ade_tree::rebased;
 use rikka_app::prelude::*;
 use rikka_file_edit::{Mark, Marks, TextFile};
+use rikka_file_view::{FileView, linked_file};
+use rikka_open::Link;
 use rikka_ui::search::{Action, Search};
 
 use crate::labels;
 use crate::project::act::given;
+use crate::project::file::preview::{Face, Opened, Preview, TabId};
 use crate::project::git::Git;
+use crate::project::outside::open_outside;
 
 const DWELL: Duration = Duration::from_millis(150);
 const REMEMBERED: usize = 64;
@@ -66,11 +70,15 @@ pub(crate) struct Shown {
     saving: Option<u64>,
     pinned: bool,
     reading: u64,
+    face: Face,
+    preview: Preview,
 }
 
 impl Shown {
     fn new(path: PathBuf, pinned: bool) -> Shown {
         Shown {
+            face: Face::first_of(&path),
+            preview: Preview::new(),
             path,
             document: TextDocument::new(""),
             sheet: None,
@@ -115,13 +123,59 @@ impl Shown {
         self.pinned
     }
 
-    fn open_find(&self, replacing: bool) {
+    pub(crate) fn preview(&self) -> &Preview {
+        &self.preview
+    }
+
+    pub(crate) fn has_both_faces(&self) -> bool {
+        self.is_readable() && self.is_previewable()
+    }
+
+    fn is_previewable(&self) -> bool {
+        self.preview.draws_file() || (self.is_readable() && self.preview.draws_text())
+    }
+
+    pub(crate) fn face(&self) -> Face {
+        match (self.is_readable(), self.is_previewable()) {
+            (false, true) => Face::Preview,
+            (true, false) => Face::Source,
+            (false, false) if self.error_message.is_some() => Face::Source,
+            (false, false) | (true, true) => self.face,
+        }
+    }
+
+    fn refresh_preview(&mut self) -> bool {
+        if self.face() != Face::Preview || !self.is_previewable() {
+            return false;
+        }
+        let redrawn = self.preview.refresh(&self.path, &self.document);
+        if redrawn {
+            self.preview.find(&self.search);
+        }
+        redrawn
+    }
+
+    fn turn(&mut self, face: Face) {
+        self.face = face;
+        if !self.refresh_preview() {
+            self.refresh_find();
+        }
+    }
+
+    fn refresh_find(&mut self) {
+        if self.face() == Face::Preview {
+            self.preview.find(&self.search);
+        }
+    }
+
+    fn open_find(&mut self, replacing: bool) {
         let selection = self.document.selected_text();
         let seed = Some(selection.as_str()).filter(|selection| !selection.is_empty());
-        match replacing {
+        match replacing && self.face() == Face::Source {
             true => self.search.open_replacing(seed),
             false => self.search.open(seed),
         }
+        self.refresh_find();
     }
 
     pub(crate) fn error_message(&self) -> Option<&str> {
@@ -159,6 +213,22 @@ impl Shown {
         self.error_message = None;
         self.stale = false;
         !unchanged
+    }
+
+    fn reads_only_as_preview(&mut self) -> bool {
+        let had_text = self.sheet.take().is_some();
+        if had_text {
+            self.document.reset("");
+        }
+        let had_error = self.error_message.take().is_some();
+        let was_stale = std::mem::take(&mut self.stale);
+        had_text || had_error || was_stale
+    }
+
+    fn refused(&mut self, message: Arc<str>) -> bool {
+        self.sheet = None;
+        self.error_message = Some(message);
+        true
     }
 }
 
@@ -272,15 +342,76 @@ impl Viewer {
     }
 
     pub(crate) fn open_find(&mut self, replacing: bool) {
-        if let Some(shown) = self.shown() {
+        if let Some(shown) = self.shown_mut() {
             shown.open_find(replacing);
         }
     }
 
     pub(crate) fn find(&mut self, action: Action) {
-        if let Some(shown) = self.shown() {
+        if let Some(shown) = self.shown_mut() {
             shown.search.act(action);
+            shown.refresh_find();
         }
+    }
+
+    pub(crate) fn turn(&mut self, face: Face) {
+        match self.shown_mut() {
+            Some(shown) if shown.face() != face => shown.turn(face),
+            _ => skip_view(),
+        }
+    }
+
+    pub(crate) fn file_view(&mut self, tab: TabId) -> Option<&mut FileView> {
+        self.tabs
+            .iter_mut()
+            .find(|shown| shown.preview.tab() == tab)?
+            .preview
+            .view_mut()
+    }
+
+    pub(crate) fn is_playing(&self) -> bool {
+        self.tabs.iter().any(|shown| shown.preview.is_playing())
+    }
+
+    pub(crate) fn play_pause(&self) {
+        skip_view();
+        if let Some(shown) = self.shown().filter(|shown| shown.face() == Face::Preview) {
+            shown.preview.play_pause();
+        }
+    }
+
+    pub(crate) fn pause_unseen(&mut self, on_stage: bool) {
+        let active = self.active.filter(|_| on_stage);
+        for (at, shown) in self.tabs.iter_mut().enumerate() {
+            let seen = active == Some(at) && shown.face() == Face::Preview;
+            if !seen && let Some(view) = shown.preview.view_mut() {
+                view.pause();
+            }
+        }
+    }
+
+    pub(crate) fn follow(&self, target: &str) {
+        skip_view();
+        let Some(shown) = self.shown() else {
+            return;
+        };
+        if Link::parse(target).is_ok() {
+            open_outside(target.to_owned());
+            return;
+        }
+        let Some(path) = linked_file(&shown.path, target) else {
+            return;
+        };
+        spawn_blocking(
+            move || path.is_file().then_some(path),
+            landing(
+                &self.root,
+                |viewer, git, linked: Option<PathBuf>| match linked {
+                    Some(path) => viewer.open(path, true, git),
+                    None => skip_view(),
+                },
+            ),
+        );
     }
 
     pub(crate) fn reload(&mut self, git: &Git) {
@@ -389,6 +520,7 @@ impl Viewer {
         self.recent.retain(|known| *known != path);
         self.recent.insert(0, path);
         self.recent.truncate(REMEMBERED);
+        self.tabs[at].refresh_preview();
         self.rebase(git);
         self.remark();
     }
@@ -517,9 +649,11 @@ impl Viewer {
     }
 
     pub(crate) fn moved(&mut self, moved: &[Moved], git: &Git) {
+        let mut relocated = BTreeSet::new();
         for Moved { from, to } in moved {
             for shown in &mut self.tabs {
                 if let Some(files) = rebased(&shown.path, from, to) {
+                    relocated.insert(files.clone());
                     shown.path = files;
                     shown.basis = None;
                 }
@@ -529,6 +663,9 @@ impl Viewer {
                     *path = files;
                 }
             }
+        }
+        for path in &relocated {
+            self.reread(path, false);
         }
         self.rebase(git);
     }
@@ -566,36 +703,28 @@ impl Viewer {
         let path = path.to_owned();
         let at = path.clone();
         spawn_blocking(
-            move || TextFile::read(&at).map_err(|error| labels::file_error(&error)),
-            landing(
-                &self.root,
-                move |viewer, _, read: Result<TextFile, Arc<str>>| {
-                    viewer.sheet_read(&path, request, over, read);
-                },
-            ),
+            move || Opened::read(&at),
+            landing(&self.root, move |viewer, _, opened: Opened| {
+                viewer.arrived(&path, request, over, opened);
+            }),
         );
     }
 
-    fn sheet_read(
-        &mut self,
-        path: &Path,
-        request: u64,
-        over: bool,
-        read: Result<TextFile, Arc<str>>,
-    ) {
+    fn arrived(&mut self, path: &Path, request: u64, over: bool, opened: Opened) {
         let active = self.shown().is_some_and(|shown| shown.path == path);
         let Some(shown) = self.tab_mut(path).filter(|shown| shown.reading == request) else {
             skip_view();
             return;
         };
 
+        let Opened { media, text } = opened;
         if !over && shown.is_unsaved() {
-            let stale = match &read {
-                Ok(fresh) => shown
+            let stale = match &text {
+                Some(Ok(fresh)) => shown
                     .sheet
                     .as_ref()
                     .is_none_or(|previous| previous.content() != fresh.content()),
-                Err(_) => true,
+                Some(Err(_)) | None => true,
             };
             if stale == shown.stale {
                 skip_view();
@@ -605,19 +734,19 @@ impl Viewer {
             return;
         }
 
-        match read {
-            Ok(sheet) => {
-                if !shown.took(sheet) {
-                    skip_view();
-                    return;
-                }
-            }
-            Err(message) => {
-                shown.sheet = None;
-                shown.error_message = Some(message);
-            }
+        let described = shown.preview.media() != media;
+        shown.preview.set_media(media);
+        let changed = match text {
+            Some(Ok(sheet)) => shown.took(sheet),
+            Some(Err(message)) if !shown.preview.draws_file() => shown.refused(message),
+            Some(Err(_)) | None => shown.reads_only_as_preview(),
+        };
+        let redrawn = active && shown.refresh_preview();
+        if !(described || changed || redrawn) {
+            skip_view();
+            return;
         }
-        if active {
+        if active && changed {
             self.remark();
         }
     }

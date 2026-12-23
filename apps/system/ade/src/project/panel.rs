@@ -8,6 +8,7 @@ use crate::notice::notice;
 use crate::project::act::{act, given};
 use crate::project::browsing;
 use crate::project::machine;
+use crate::project::outside::open_outside;
 use crate::project::runner::Runner;
 use crate::project::state::Project;
 
@@ -456,15 +457,7 @@ impl Project {
 
 fn open_page(stage: &Stage) {
     let tabs = stage.browser().tabs();
-    let Some(page) = tabs.into_iter().find(|tab| tab.active) else {
-        return;
-    };
-    spawn_blocking(
-        move || {
-            if let Err(error) = rikka_open::open_link(&page.uri) {
-                tracing::warn!(%error, "failed to open the page outside");
-            }
-        },
-        |(): ()| skip_view(),
-    );
+    if let Some(page) = tabs.into_iter().find(|tab| tab.active) {
+        open_outside(page.uri);
+    }
 }

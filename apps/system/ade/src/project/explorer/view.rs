@@ -585,6 +585,7 @@ struct Pointing {
     summon: Handler<((Option<usize>, Point),)>,
     acted: Handler<(ExplorerAction,)>,
     stepped: Handler<(bool,)>,
+    played: Handler,
     cleared: Handler,
     aimed: Handler<(Option<PathBuf>,)>,
     dropped: Handler<((DragOffer, PathBuf, bool),)>,
@@ -629,6 +630,9 @@ impl Pointing {
                         skip_view();
                     }
                 });
+            })),
+            played: Handler::new(act(|project| {
+                project.viewer(|viewer, _| viewer.play_pause());
             })),
             cleared: Handler::new(act(|project| {
                 project.explore(|explorer, _| {
@@ -822,6 +826,11 @@ impl Pointing {
             Key::ArrowRight | Key::ArrowLeft if plain => {
                 ctx.set_handled();
                 ctx.call(&self.stepped, (key == Key::ArrowRight,));
+                return true;
+            }
+            Key::Space if plain => {
+                ctx.set_handled();
+                ctx.call(&self.played, ());
                 return true;
             }
             Key::Escape if plain => {

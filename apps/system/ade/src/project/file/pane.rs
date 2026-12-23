@@ -3,25 +3,32 @@ use std::path::Path;
 use ade_chat::{CARD_INSET, CODE_FONT_SIZE, LINE_HEIGHT_FACTOR, mono};
 use ade_git::State;
 use rikka_app::prelude::*;
+use rikka_file_kind::Media;
+use rikka_file_view::{FileView, Prose, description};
 use rikka_syntax::Language;
 use rikka_ui::search::Action;
-use rikka_widgets::{column, find_bar, find_mark, row};
+use rikka_widgets::{column, find_bar, find_mark, row, segmented};
 
 use crate::hint::hint;
 use crate::notice::notice;
 use crate::project::act::{act, given};
+use crate::project::file::preview::{Face, Look};
 use crate::project::file::state::{Answer, Shown, Viewer};
 use crate::project::file::strip;
 use crate::project::git::{self, Git};
+use crate::project::state::Project;
 
 const GLYPH: f32 = 14.0;
 const DOT: f32 = 8.0;
+const HEADING: f32 = 44.0;
 
 const FIND: &str = "ade-file-find";
 const CHIP: &str = "ade-file-chip";
 const UNSAVED: &str = "ade-file-unsaved";
 const RELOAD: &str = "ade-file-reload";
 const SAVE: &str = "ade-file-save";
+const FACES: &str = "ade-file-faces";
+const CONTROLS: &str = "ade-file-controls";
 const UNREADABLE: &str = "ade-file-unreadable";
 const FAILED: &str = "ade-file-failed";
 const READING: &str = "ade-file-reading";
@@ -99,6 +106,9 @@ fn heading(shown: &Shown, root: &Path, git: &Git) -> impl View {
         if shown.is_stale() {
             motion::swap(RELOAD, reload());
         }
+        if shown.has_both_faces() {
+            motion::advance(FACES, faces(shown));
+        }
         if shown.is_readable() {
             motion::swap(SAVE, save(shown));
         }
@@ -106,6 +116,7 @@ fn heading(shown: &Shown, root: &Path, git: &Git) -> impl View {
     .gap(Space::SNUG)
     .align_items(Align::Center)
     .padding(Inset::xy(CARD_INSET, 4.0))
+    .min_height(HEADING)
     .fill_width()
 }
 
@@ -124,6 +135,19 @@ fn chip(state: State) -> impl View {
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)
+}
+
+fn faces(shown: &Shown) -> impl View {
+    segmented(shown.face().at())
+        .segments(Face::ALL.map(Face::label))
+        .control_size(ControlSize::Small)
+        .width(Length::HUG)
+        .on_select(given(|project, at: usize| {
+            project.viewer(|viewer, _| match Face::ALL.get(at) {
+                Some(face) => viewer.turn(*face),
+                None => skip_view(),
+            });
+        }))
 }
 
 fn reload() -> impl View {
@@ -152,6 +176,83 @@ fn action(symbol: MaterialSymbol, label: Label) -> Button {
 }
 
 fn body(shown: &Shown) -> Element {
+    column! {
+        find_mark(FIND);
+        collapsible(banner(shown).map(|banner| {
+                column! {
+                    banner;
+                    rule();
+                }
+            })).fill_width();
+        page_stack(shown.face().at(), face(shown)).grow(1.0).fill_width();
+        find_bar(shown.search())
+            .anchored_to(FIND)
+            .replaceable(shown.face() == Face::Source)
+            .on_action(given(|project, action: Action| {
+                project.viewer(|viewer, _| viewer.find(action));
+            }));
+    }
+    .grow(1.0)
+    .fill_width()
+    .any()
+}
+
+fn face(shown: &Shown) -> Element {
+    match (shown.face(), shown.preview().look()) {
+        (Face::Source, _) => source(shown),
+        (Face::Preview, Some(Look::View(_))) => drawn(shown),
+        (Face::Preview, Some(Look::Prose(prose))) => rendered(shown, prose),
+        (Face::Preview, None) => spacer().grow(1.0).any(),
+    }
+}
+
+fn drawn(shown: &Shown) -> Element {
+    let tab = shown.preview().tab();
+    scope_keyed(
+        tab,
+        Project::file_view,
+        column! {
+            component(|view: &FileView| view, FileView::stage);
+            component_with(|view: &FileView| view, shown.preview().media(), footer);
+        }
+        .grow(1.0)
+        .fill_width(),
+    )
+    .keyed(("ade-file-view", tab))
+}
+
+fn footer(view: &FileView, media: &Option<Media>) -> impl View {
+    column! {
+        view.controls().map(|controls| {
+            controls
+                .keyed(CONTROLS)
+                .transition(motion::drift(Edge::Bottom))
+        });
+        row! {
+            media.map(description);
+            spacer();
+            view.detail();
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width();
+    }
+    .gap(Space::SNUG)
+    .padding(Inset::xy(CARD_INSET, 8.0))
+    .fill_width()
+}
+
+fn rendered(shown: &Shown, prose: &Prose) -> Element {
+    prose
+        .view(
+            shown.path(),
+            shown.search(),
+            given(|project, target: String| project.viewer(|viewer, _| viewer.follow(&target))),
+        )
+        .keyed(("ade-file-prose", shown.path()))
+}
+
+fn source(shown: &Shown) -> Element {
     if !shown.is_readable() {
         return motion::swap(
             UNREADABLE,
@@ -171,13 +272,6 @@ fn body(shown: &Shown) -> Element {
     motion::swap(
         READABLE,
         column! {
-            find_mark(FIND);
-            collapsible(banner(shown).map(|banner| {
-                    column! {
-                        banner;
-                        rule();
-                    }
-                })).fill_width();
             text_editor(shown.document())
                 .language(Language::from_path(shown.path()))
                 .family(Family::parse(font::JETBRAINS_MONO))
@@ -195,12 +289,6 @@ fn body(shown: &Shown) -> Element {
                 .build()
                 .keyed(("ade-editor", shown.path()))
                 .transition(fade());
-            find_bar(shown.search())
-                .anchored_to(FIND)
-                .replaceable(true)
-                .on_action(given(|project, action: Action| {
-                    project.viewer(|viewer, _| viewer.find(action));
-                }));
         }
         .grow(1.0)
         .fill_width(),
@@ -208,6 +296,9 @@ fn body(shown: &Shown) -> Element {
 }
 
 fn banner(shown: &Shown) -> Option<Container> {
+    if !shown.is_readable() {
+        return None;
+    }
     if let Some(error_message) = shown.error_message() {
         return Some(warned(
             MaterialSymbol::ERROR,

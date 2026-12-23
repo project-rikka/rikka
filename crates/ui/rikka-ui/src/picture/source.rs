@@ -79,6 +79,20 @@ impl Reduced {
     }
 }
 
+/// A picture file at one state of its content; see [`ImageSource::file_at`].
+#[derive(Clone, Debug)]
+pub struct StampedFile {
+    path: Arc<Path>,
+    stamp: u64,
+}
+
+impl StampedFile {
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 const VECTOR_EXTENSIONS: [&str; 2] = ["svg", "svgz"];
 
 const EXACT_UP_TO: u32 = 256;
@@ -90,6 +104,7 @@ const MAX_EXTENT: u32 = 16_384;
 #[derive(Clone, Debug)]
 pub enum ImageSource {
     Path(Arc<Path>),
+    Stamped(StampedFile),
     Bytes(Arc<[u8]>),
     Reduced(Reduced),
     Vector(Vector),
@@ -126,6 +141,16 @@ impl ImageSource {
         }
     }
 
+    /// A picture file that is decoded again whenever `stamp` differs, for files other programs
+    /// rewrite in place; [`ImageSource::file`] keeps showing what it decoded first.
+    #[must_use]
+    pub fn file_at(path: impl Into<Arc<Path>>, stamp: u64) -> ImageSource {
+        ImageSource::Stamped(StampedFile {
+            path: path.into(),
+            stamp,
+        })
+    }
+
     #[must_use]
     pub fn vector(document: impl Into<Arc<[u8]>>) -> ImageSource {
         ImageSource::Vector(Vector::new(ImageDocument::Bytes(document.into())))
@@ -154,6 +179,7 @@ impl ImageSource {
     pub(crate) fn is_still(&self) -> bool {
         match self {
             ImageSource::Path(_)
+            | ImageSource::Stamped(_)
             | ImageSource::Bytes(_)
             | ImageSource::Reduced(_)
             | ImageSource::Vector(_)
@@ -170,6 +196,7 @@ impl ImageSource {
     pub fn natural_size(&self) -> Option<Size> {
         match self {
             ImageSource::Path(_)
+            | ImageSource::Stamped(_)
             | ImageSource::Bytes(_)
             | ImageSource::Reduced(_)
             | ImageSource::Vector(_) => None,
@@ -188,6 +215,10 @@ impl ImageSource {
     pub fn key(&self) -> SourceKey {
         match self {
             ImageSource::Path(path) => SourceKey::Path(Arc::clone(path)),
+            ImageSource::Stamped(file) => SourceKey::Stamped {
+                path: Arc::clone(&file.path),
+                stamp: file.stamp,
+            },
             ImageSource::Bytes(bytes) => SourceKey::Bytes(BufferKey::from_buffer(bytes)),
             ImageSource::Reduced(reduced) => SourceKey::Reduced {
                 document: reduced.document.key(),
@@ -272,6 +303,10 @@ pub enum DocumentKey {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SourceKey {
     Path(Arc<Path>),
+    Stamped {
+        path: Arc<Path>,
+        stamp: u64,
+    },
     Bytes(BufferKey),
     Reduced {
         document: DocumentKey,
@@ -317,6 +352,7 @@ impl SourceKey {
                 ..
             } => Some(buffer),
             SourceKey::Path(_)
+            | SourceKey::Stamped { .. }
             | SourceKey::Reduced {
                 document: DocumentKey::Path(_),
                 ..

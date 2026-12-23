@@ -959,6 +959,7 @@ fn request<'a>(loader: &'a ImageLoader, document: &ImageDocument) -> LoadRequest
 fn start(loader: &ImageLoader, source: &ImageSource, scheme: ColorScheme) -> State {
     match source {
         ImageSource::Path(path) => State::Loading(loader.load(path.to_path_buf())),
+        ImageSource::Stamped(file) => State::Loading(loader.load(file.path().to_path_buf())),
         ImageSource::Bytes(bytes) => State::Loading(loader.load(Arc::clone(bytes))),
         ImageSource::Rgba {
             width,

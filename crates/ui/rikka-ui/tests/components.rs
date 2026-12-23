@@ -7,7 +7,8 @@ use rikka_theme::Theme;
 use rikka_types::{Color, Size};
 use rikka_ui::{
     Element, Fetch, Layout, Length, PaintCtx, Rendering, State, TextDocument, TextRun, Tracked,
-    TrackedVec, TypedUi, View, Widget, component, component_with, fetch, stats, text,
+    TrackedVec, TypedUi, View, Widget, act_keyed, component, component_with, fetch, scope_keyed,
+    stats, text,
 };
 
 use crate::support::wakes;
@@ -386,4 +387,50 @@ fn component_output_with_another_key_remounts() {
     harness.frame();
 
     assert_eq!(BORN.with(Cell::get), 2);
+}
+
+#[derive(Default, State)]
+struct Cabinet {
+    drawers: Tracked<Vec<Drawer>>,
+}
+
+impl Cabinet {
+    fn first(&mut self, _: ()) -> Option<&mut Drawer> {
+        self.drawers.nested_mut().first_mut()
+    }
+}
+
+fn cabinet(cabinet: &Cabinet) -> impl View {
+    viewed("cabinet");
+    pile(vec![
+        text(format!("{} drawers", cabinet.drawers.len())).build(),
+        scope_keyed(
+            (),
+            Cabinet::first,
+            component(|drawer: &Drawer| drawer, count),
+        ),
+    ])
+}
+
+fn count(drawer: &Drawer) -> impl View {
+    viewed("count");
+    text(format!("opened {}", *drawer.opened))
+}
+
+#[test]
+fn nested_state_in_a_tracked_container_rebuilds_only_its_reader() {
+    let state = Cabinet {
+        drawers: Tracked::new(vec![Drawer::default()]),
+    };
+    let mut harness = Harness::new(TypedUi::new(state, cabinet, Theme::dark()));
+    assert_eq!((views("cabinet"), views("count")), (1, 1));
+
+    harness.ui.start(|_: &mut Cabinet| {
+        act_keyed((), Cabinet::first, |drawer: &mut Drawer| {
+            *drawer.opened += 1
+        });
+    });
+    harness.frame();
+    assert!(harness.shows("opened 1"));
+    assert_eq!((views("cabinet"), views("count")), (1, 2));
 }

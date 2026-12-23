@@ -2,8 +2,8 @@ use std::io::{self, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use rikka_file_admin::{Access, Admin};
+use rikka_file_kind::{Kind, Media};
 use rikka_text_file::TextFile;
-use viewer_media::{Kind, Media};
 
 #[derive(Debug)]
 pub(crate) struct OpenFile {
@@ -16,7 +16,7 @@ pub(crate) struct OpenFile {
 
 impl OpenFile {
     pub(crate) fn open(path: PathBuf) -> Self {
-        let media = viewer_media::probe(&path);
+        let media = rikka_file_kind::probe(&path);
         Self {
             name: name_of(&path),
             path,
@@ -88,7 +88,7 @@ fn name_of(path: &Path) -> String {
 
 fn read_as_admin(path: &Path) -> io::Result<(Option<Media>, Option<TextFile>)> {
     let mut file = Admin::open()?.open_file(path)?;
-    let media = viewer_media::probe_file(path, file.try_clone()?)?;
+    let media = rikka_file_kind::probe_file(path, file.try_clone()?)?;
     let text = match media {
         Some(media) if media.kind() == Kind::Text => {
             file.seek(SeekFrom::Start(0))?;

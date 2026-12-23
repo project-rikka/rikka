@@ -1,0 +1,37 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[file-view]
+unreadable = "ファイルを読み込めませんでした: {reason}"
+too-large = "この画像は大きすぎて表示できません（{width} × {height} px）。"
+
+[file-view.zoom]
+fit = "全体表示"
+
+[file-view.audio]
+unplayable = "音声を再生できませんでした: {reason}"
+
+[file-view.video]
+undecodable = "この動画は再生できません。"
+
+[file-view.figure]
+detail = "{triangles} 三角形 · {materials} マテリアル"
+animation = "アニメーション"
+motion = "{model} · {keyframes} キーフレーム · {length}"
+nameless = "モデル名なし"
+choose = "モデルを選択…"
+chooser = "このモーションを適用するモデルを選択"
+accept = "開く"
+no-3d = "この GPU では 3D モデルを表示できません。"
+unmoved = "このモーションでは、このモデルは動きません。"
+unsupported_version = "{format} のバージョン {version} には対応していません。"
+required_extensions = "対応していない拡張機能が必要なファイルです: {extensions}"
+
+[file-view.figure.limit]
+file_bytes = "ファイルが大きすぎて開けません（{actual}、上限 {allowed}）。"
+resource_bytes = "このモデルで使われているファイルが大きすぎて開けません（{actual}、上限 {allowed}）。"
+total_bytes = "モデルと関連ファイルの合計が大きすぎて開けません（{actual}、上限 {allowed}）。"
+vertices = "頂点が多すぎてこのモデルを開けません（{actual}、上限 {allowed}）。"
+indices = "三角形のインデックスが多すぎてこのモデルを開けません（{actual}、上限 {allowed}）。"
+keyframes = "キーフレームが多すぎてこのモーションを開けません（{actual}、上限 {allowed}）。"
