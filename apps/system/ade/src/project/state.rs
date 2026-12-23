@@ -27,17 +27,16 @@ use rikka_llm::Trouble;
 use rikka_llm_accounts::Selection;
 use rikka_terminal::Report;
 use rikka_ui::search::Action;
-use rikka_widgets::Ratio;
 
 use crate::project::act::given_with_setup;
 use crate::project::file::Viewer;
 use crate::project::git::Git;
 use crate::project::handle::ProjectHandle;
 use crate::project::palette::Palette;
-use crate::project::panel::{self, Panel};
 use crate::project::places::Places;
 use crate::project::runner::Runner;
 use crate::project::runners::Runners;
+use crate::project::screens::Screens;
 use crate::project::tab::Tab;
 use crate::project::terminal::Terminal;
 use crate::project::terminals::Terminals;
@@ -118,9 +117,7 @@ pub(crate) struct Project {
     models: RefCell<Option<Offered>>,
     #[untracked]
     places: Places,
-    panel: Tracked<Panel>,
-    #[untracked]
-    panel_share: Ratio,
+    screens: Tracked<Screens>,
     sending: Tracked<bool>,
     #[untracked]
     handle: ProjectHandle,
@@ -169,8 +166,7 @@ impl Project {
             picking: Tracked::default(),
             models: RefCell::default(),
             places: Places::default(),
-            panel: Tracked::default(),
-            panel_share: panel::share(),
+            screens: Tracked::default(),
             sending: Tracked::new(false),
             handle: handle.clone(),
             terminals: Terminals::new(handle),
@@ -254,6 +250,13 @@ impl Project {
 
     pub(super) fn turn_to(&mut self, tab: Tab) {
         self.tab.set(tab);
+        self.uncover();
+    }
+
+    fn uncover(&mut self) {
+        if self.screens.is_whole() {
+            self.screens.dock();
+        }
     }
 
     pub(crate) fn begin(&mut self, setup: &Setup) {
@@ -283,16 +286,12 @@ impl Project {
         self.picking.set(Picking::new(false));
     }
 
-    pub(super) fn panel(&self) -> &Panel {
-        &self.panel
+    pub(super) fn screens(&self) -> &Screens {
+        &self.screens
     }
 
-    pub(super) fn panel_mut(&mut self) -> &mut Panel {
-        &mut self.panel
-    }
-
-    pub(super) fn panel_share(&self) -> &Ratio {
-        &self.panel_share
+    pub(super) fn screens_mut(&mut self) -> &mut Screens {
+        &mut self.screens
     }
 
     pub(super) fn with_open_runner(&mut self, act: impl FnOnce(&mut Runner)) {
@@ -426,6 +425,7 @@ impl Project {
 
     fn show(&mut self, id: String, setup: &Setup) {
         self.unmake();
+        self.uncover();
         if id == *self.open {
             return;
         }

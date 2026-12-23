@@ -49,6 +49,9 @@ fn layout(source: &mut Source) -> Layout {
     layout.justify = source
         .bool()
         .then(|| source.pick(&[Justify::Start, Justify::Center, Justify::End]));
+    if source.chance(0.2) {
+        layout = layout.aspect_ratio(source.pick(&[0.5, 1.0, 16.0 / 9.0]));
+    }
     layout
         .gap_exact(px(source, 12), px(source, 12))
         .padding(Inset::exact(
@@ -89,6 +92,7 @@ enum Edit {
     Reverse(usize),
     Prune(usize),
     Viewport(Size),
+    ViewportHeight(f32),
 }
 
 #[derive(Debug)]
@@ -108,12 +112,13 @@ fn relayout(source: &mut Source) -> Relayout {
         viewport: viewport(source),
         edits: source.vec(1..=8, |source| {
             let at = source.below(64);
-            match source.below(5) {
+            match source.below(6) {
                 0 => Edit::Restyle(at, layout(source)),
                 1 => Edit::Remeasure(at, content(source)),
                 2 => Edit::Reverse(at),
                 3 => Edit::Prune(at),
-                _ => Edit::Viewport(viewport(source)),
+                4 => Edit::Viewport(viewport(source)),
+                _ => Edit::ViewportHeight(px(source, 600)),
             }
         }),
     }
@@ -215,6 +220,7 @@ fn apply(tree: &mut LayoutTree, root: &mut Built, viewport: &mut Size, edit: &Ed
             }
         }
         Edit::Viewport(size) => *viewport = size,
+        Edit::ViewportHeight(height) => viewport.height = height,
     }
 }
 
@@ -304,6 +310,39 @@ fn pinned_children_measure_their_offset_from_the_pinned_corner() {
             Rect::from_origin_size(expected, child),
             "{pin:?}"
         );
+    }
+}
+
+#[test]
+fn a_proportioned_box_keeps_its_shape_where_height_runs_out() {
+    let (tall, short) = (Size::new(320.0, 400.0), Size::new(320.0, 130.0));
+    let whole = Rect::new(0.0, 0.0, 320.0, 180.0);
+    let narrowed = Rect::new(80.0, 0.0, 160.0, 90.0);
+    for by_row in [false, true] {
+        let mut tree = LayoutTree::new();
+        let root = tree.container(Layout::column().size(Length::FILL, Length::FILL));
+        let foot = tree.container(Layout::row().size(Length::FILL, Length::px(40.0)).fixed());
+        let shape = Layout {
+            align_self: Some(Align::Center),
+            ..Layout::row()
+        }
+        .width(Length::FILL)
+        .aspect_ratio(16.0 / 9.0);
+        let shaped = tree.container(shape);
+        let content = tree.container(Layout::row().size(Length::FILL, Length::FILL));
+        tree.set_children(shaped, &[content]);
+        let around = tree.container(match by_row {
+            true => Layout::row().justify(Justify::Center),
+            false => Layout::column(),
+        });
+        tree.set_children(around, &[shaped]);
+        tree.set_children(root, &[around, foot]);
+        for (room, expected) in [(tall, whole), (short, narrowed), (tall, whole)] {
+            tree.solve(root, room);
+            assert_eq!(tree.rect(shaped).size, expected.size, "by row: {by_row}");
+            assert_eq!(tree.rect(content).size, expected.size, "by row: {by_row}");
+            assert_eq!(tree.rect(shaped).x(), expected.x(), "by row: {by_row}");
+        }
     }
 }
 

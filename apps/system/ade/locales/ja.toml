@@ -38,11 +38,11 @@ accept = "OK"
 decline = "キャンセル"
 outside = "既定のブラウザーで開く"
 
-[ade.panel]
-show = "パネルを表示"
-hide = "パネルを隠す"
-widen = "ウィンドウ全体に表示"
-narrow = "会話の横に表示"
+[ade.screens]
+fold = "画面をたたむ"
+unfold = "画面を表示"
+widen = "拡大"
+narrow = "入力欄の上に表示"
 close = "{app}を閉じる"
 opening = "{app}を開いています…"
 outside = "通常のウィンドウで開く"

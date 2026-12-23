@@ -1,8 +1,9 @@
+use ade_chat::Screen;
 use ade_computer::Status;
 use ade_stage::{Handover, OpenedApp, Stage};
 use rikka_app::prelude::*;
 use rikka_embed::embed_view;
-use rikka_widgets::{Ratio, column, row, split};
+use rikka_widgets::{column, row};
 
 use crate::notice::notice;
 use crate::project::act::{act, given};
@@ -11,17 +12,16 @@ use crate::project::machine;
 use crate::project::runner::Runner;
 use crate::project::state::Project;
 
-const FIRST_SHARE: f32 = 0.5;
-const LEAST_WORK: f32 = 360.0;
+pub(crate) const CANVAS: (u32, u32) = (1280, 720);
+const PROPORTION: f32 = CANVAS.0 as f32 / CANVAS.1 as f32;
 const STRIP: f32 = 38.0;
 const TAB: f32 = 28.0;
 const WIDEST_TITLE: f32 = 160.0;
 const GLYPH: f32 = 14.0;
 const TOOL: f32 = 16.0;
 const SPINNER: f32 = 18.0;
-const PANEL: &str = "ade-panel";
-const WORK: &str = "ade-work";
-const HELD_BACK: &str = "ade-held-back";
+const BODY: &str = "ade-screens-body";
+const HELD_BACK: &str = "ade-screens-held-back";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Exhibit {
@@ -33,9 +33,9 @@ pub(crate) enum Exhibit {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Extent {
     #[default]
-    Beside,
-    Whole,
+    Docked,
     Folded,
+    Whole,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -45,45 +45,38 @@ enum HeldBack {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Panel {
+pub(crate) struct Screens {
     extent: Extent,
     chosen: Option<Exhibit>,
     held_back: Option<(u64, HeldBack)>,
 }
 
-impl Panel {
-    pub(crate) fn arrived(&mut self, exhibit: Exhibit) {
+impl Screens {
+    fn arrived(&mut self, exhibit: Exhibit, is_first: bool) {
         self.chosen = Some(exhibit);
-        if self.extent == Extent::Folded {
-            self.extent = Extent::Beside;
+        if is_first || self.is_folded() {
+            self.dock();
         }
     }
 
     fn choose(&mut self, exhibit: Exhibit) {
         self.chosen = Some(exhibit);
         self.held_back = None;
+        if self.is_folded() {
+            self.dock();
+        }
     }
 
-    pub(crate) fn is_folded(&self) -> bool {
+    fn is_folded(&self) -> bool {
         self.extent == Extent::Folded
     }
 
-    fn is_whole(&self) -> bool {
+    pub(super) fn is_whole(&self) -> bool {
         self.extent == Extent::Whole
     }
 
-    fn fold(&mut self, folded: bool) {
-        self.extent = match folded {
-            true => Extent::Folded,
-            false => Extent::Beside,
-        };
-    }
-
-    fn widen(&mut self, whole: bool) {
-        self.extent = match whole {
-            true => Extent::Whole,
-            false => Extent::Beside,
-        };
+    pub(super) fn dock(&mut self) {
+        self.extent = Extent::Docked;
     }
 
     fn shown(&self, exhibits: &[Exhibit]) -> Option<Exhibit> {
@@ -93,8 +86,27 @@ impl Panel {
     }
 }
 
-pub(crate) fn share() -> Ratio {
-    Ratio::new(FIRST_SHARE)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Room {
+    Docked,
+    Whole,
+}
+
+impl Room {
+    pub(super) fn column(self, column: Flex) -> Flex {
+        match self {
+            Room::Docked => column.fill_width(),
+            Room::Whole => column.grow(1.0).fill(),
+        }
+    }
+
+    pub(super) fn frame(self, screen: impl View) -> Container {
+        let frame = container(screen).fill_width();
+        match self {
+            Room::Docked => frame.aspect_ratio(PROPORTION).align_self(Align::Center),
+            Room::Whole => frame.grow(1.0),
+        }
+    }
 }
 
 fn exhibits(runner: &Runner) -> Vec<Exhibit> {
@@ -107,121 +119,120 @@ fn exhibits(runner: &Runner) -> Vec<Exhibit> {
         .collect()
 }
 
-fn showing(project: &Project) -> bool {
-    !project.panel().is_folded()
-        && project
-            .runner()
-            .is_some_and(|runner| !exhibits(runner).is_empty())
+fn is_present(project: &Project) -> bool {
+    project
+        .runner()
+        .is_some_and(|runner| !exhibits(runner).is_empty())
 }
 
-pub(super) fn beside(project: &Project, work: impl View) -> Element {
-    let shown = showing(project);
-    if shown && project.panel().is_whole() {
-        return panel().grow(1.0).fill_height().any();
-    }
-    let share = project.panel_share().clone();
-    split(
-        Axis::Horizontal,
-        &share,
-        work.any().keyed(WORK),
-        match shown {
-            true => panel().fill().any(),
-            false => Element::empty(),
-        },
-    )
-    .min_first(LEAST_WORK)
-    .fold_second(!shown)
-    .on_resize(move |ratio: f32| {
-        share.set(ratio);
-        skip_view();
+pub(super) fn is_whole(project: &Project) -> bool {
+    project.screens().is_whole() && is_present(project)
+}
+
+pub(super) fn dock(project: &Project) -> Option<Screen> {
+    is_present(project).then(|| Screen {
+        view: component(|project: &Project| project, docked).build(),
+        is_open: !project.screens().is_folded(),
     })
-    .grow(1.0)
-    .fill_height()
-    .any()
 }
 
-fn panel() -> Element {
-    component(|project: &Project| project, view)
-        .build()
-        .keyed(PANEL)
-        .transition(motion::drift(Edge::Trailing))
+fn docked(project: &Project) -> Element {
+    view(project, Room::Docked)
 }
 
-pub(crate) fn toggle() -> Element {
-    component(
-        |project: &Project| project,
-        |project: &Project| {
-            let present = project
-                .runner()
-                .is_some_and(|runner| !exhibits(runner).is_empty());
-            if !present {
-                return Element::empty();
-            }
-            let folded = project.panel().is_folded();
-            let (symbol, label) = match folded {
-                true => (MaterialSymbol::RIGHT_PANEL_OPEN, tr!("ade.panel.show")),
-                false => (MaterialSymbol::RIGHT_PANEL_CLOSE, tr!("ade.panel.hide")),
-            };
-            tool(symbol, label, move |project| {
-                project.arrange_panel(|panel| panel.fold(!folded));
-            })
-        },
-    )
+pub(super) fn whole(project: &Project) -> Element {
+    view(project, Room::Whole)
 }
 
-fn view(project: &Project) -> Element {
+fn view(project: &Project, room: Room) -> Element {
     let Some(runner) = project.runner() else {
         return Element::empty();
     };
     let exhibits = exhibits(runner);
-    let Some(shown) = project.panel().shown(&exhibits) else {
+    let screens = project.screens();
+    let Some(shown) = screens.shown(&exhibits) else {
         return Element::empty();
     };
+    let is_open = room == Room::Whole || !screens.is_folded();
+    room.column(column! {
+        header(runner, &exhibits, shown, room, is_open);
+        if let Some(held) = held_back(screens, runner, shown) {
+            held.shrink(0.0);
+        }
+        if is_open {
+            body(runner, shown, room)
+                .keyed((BODY, shown))
+                .transition(motion::drift(Edge::Bottom));
+        }
+    })
+    .any()
+}
+
+fn header(
+    runner: &Runner,
+    exhibits: &[Exhibit],
+    shown: Exhibit,
+    room: Room,
+    is_open: bool,
+) -> impl View {
     let tabs: Vec<Element> = exhibits
         .iter()
         .filter_map(|exhibit| tab(runner, *exhibit, *exhibit == shown))
         .collect();
-    let held_back = held_back(project.panel(), runner, shown);
-    let whole = project.panel().is_whole();
-    let (symbol, label) = match whole {
-        true => (MaterialSymbol::CLOSE_FULLSCREEN, tr!("ade.panel.narrow")),
-        false => (MaterialSymbol::OPEN_IN_FULL, tr!("ade.panel.widen")),
+    let (symbol, label, extent) = match room {
+        Room::Docked => (
+            MaterialSymbol::OPEN_IN_FULL,
+            tr!("ade.screens.widen"),
+            Extent::Whole,
+        ),
+        Room::Whole => (
+            MaterialSymbol::CLOSE_FULLSCREEN,
+            tr!("ade.screens.narrow"),
+            Extent::Docked,
+        ),
     };
-    column! {
+    row! {
         row! {
-            row! {
-                for tab in tabs {
-                    tab;
-                }
+            for tab in tabs {
+                tab;
             }
-            .gap(Space::TIGHT)
-            .align_items(Align::Center)
-            .clipped()
-            .grow(1.0);
-            outside(shown);
-            tool(symbol, label, move |project| {
-                project.arrange_panel(|panel| panel.widen(!whole));
-            });
         }
         .gap(Space::TIGHT)
         .align_items(Align::Center)
-        .padding(Inset::xy(6.0, 0.0))
-        .height(STRIP)
-        .fill_width();
-        if let Some(held) = held_back {
-            held;
+        .clipped()
+        .grow(1.0);
+        outside(shown);
+        tool(symbol, label, move |project| project.screens_mut().extent = extent);
+        if room == Room::Docked {
+            fold(is_open);
         }
-        body(runner, shown).keyed(shown);
     }
-    .fill()
-    .any()
+    .gap(Space::TIGHT)
+    .align_items(Align::Center)
+    .padding(Inset::xy(6.0, 0.0))
+    .height(STRIP)
+    .shrink(0.0)
+    .fill_width()
+}
+
+fn fold(is_open: bool) -> Element {
+    let (label, extent) = match is_open {
+        true => (tr!("ade.screens.fold"), Extent::Folded),
+        false => (tr!("ade.screens.unfold"), Extent::Docked),
+    };
+    button(expand_chevron(is_open, TOOL, palette().text))
+        .icon_only()
+        .ghost()
+        .small()
+        .on_press(act(move |project| project.screens_mut().extent = extent))
+        .tooltip(label)
 }
 
 fn outside(shown: Exhibit) -> Option<Element> {
     let label = match shown {
         Exhibit::Computer => return None,
         Exhibit::Browser => tr!("ade.browser.outside"),
-        Exhibit::App(_) => tr!("ade.panel.outside"),
+        Exhibit::App(_) => tr!("ade.screens.outside"),
     };
     Some(
         tool(MaterialSymbol::OPEN_IN_NEW, label, move |project| {
@@ -232,14 +243,17 @@ fn outside(shown: Exhibit) -> Option<Element> {
     )
 }
 
-fn held_back(panel: &Panel, runner: &Runner, shown: Exhibit) -> Option<Element> {
-    let (id, reason) = panel.held_back.as_ref()?;
+fn held_back(screens: &Screens, runner: &Runner, shown: Exhibit) -> Option<Element> {
+    let (id, reason) = screens.held_back.as_ref()?;
     let app = runner
         .apps()
         .iter()
         .find(|app| app.id == *id && shown == Exhibit::App(*id))?;
     let (message, color) = match reason {
-        HeldBack::Unsaved => (tr!("ade.panel.unsaved", app = &app.title), palette().accent),
+        HeldBack::Unsaved => (
+            tr!("ade.screens.unsaved", app = &app.title),
+            palette().accent,
+        ),
         HeldBack::Failed(reason) => (Label::from(reason.clone()), palette().danger),
     };
     Some(motion::unfold(
@@ -250,15 +264,15 @@ fn held_back(panel: &Panel, runner: &Runner, shown: Exhibit) -> Option<Element> 
     ))
 }
 
-fn body(runner: &Runner, shown: Exhibit) -> Element {
+fn body(runner: &Runner, shown: Exhibit, room: Room) -> Element {
     match shown {
-        Exhibit::Computer => machine::view(runner.machine()),
+        Exhibit::Computer => machine::view(runner.machine(), room),
         Exhibit::Browser => runner.browser().map_or_else(Element::empty, |browser| {
-            browsing::view(runner.browsing(), browser.turns())
+            browsing::view(runner.browsing(), browser.turns(), room)
         }),
         Exhibit::App(id) => match runner.apps().iter().find(|app| app.id == id) {
-            Some(app) if app.embed.windows().is_empty() => opening(app),
-            Some(app) => embed_view(&app.embed).grow(1.0).fill_width().any(),
+            Some(app) if app.embed.windows().is_empty() => room.frame(opening(app)).any(),
+            Some(app) => room.frame(embed_view(&app.embed).fill()).any(),
             None => Element::empty(),
         },
     }
@@ -268,14 +282,13 @@ fn opening(app: &OpenedApp) -> Element {
     container(
         column! {
             spinner().extent(Length::px(SPINNER));
-            text(tr!("ade.panel.opening", app = &app.title)).caption().muted();
+            text(tr!("ade.screens.opening", app = &app.title)).caption().muted();
         }
         .gap(Space::SNUG)
         .align_items(Align::Center),
     )
     .center()
-    .grow(1.0)
-    .fill_width()
+    .fill()
     .any()
 }
 
@@ -290,7 +303,7 @@ fn tab(runner: &Runner, exhibit: Exhibit, shown: bool) -> Option<Element> {
     };
     let closing = match exhibit {
         Exhibit::Computer => tr!("ade.machine.close"),
-        Exhibit::Browser | Exhibit::App(_) => tr!("ade.panel.close", app = &title.to_string()),
+        Exhibit::Browser | Exhibit::App(_) => tr!("ade.screens.close", app = &title.to_string()),
     };
     Some(
         closable(
@@ -300,7 +313,7 @@ fn tab(runner: &Runner, exhibit: Exhibit, shown: bool) -> Option<Element> {
                 closing,
                 shown,
             },
-            move |project| project.arrange_panel(|panel| panel.choose(exhibit)),
+            move |project| project.screens_mut().choose(exhibit),
             move |project| project.close_exhibit(exhibit),
         )
         .keyed(exhibit)
@@ -378,11 +391,6 @@ pub(crate) fn tool_when(
 }
 
 impl Project {
-    pub(crate) fn arrange_panel(&mut self, arrange: impl FnOnce(&mut Panel)) {
-        motion::reshape();
-        arrange(self.panel_mut());
-    }
-
     fn close_exhibit(&mut self, exhibit: Exhibit) {
         self.with_open_runner(|runner| match exhibit {
             Exhibit::Computer => runner.close_machine(),
@@ -399,7 +407,7 @@ impl Project {
             Exhibit::Computer => {}
             Exhibit::Browser => open_page(&stage),
             Exhibit::App(id) => {
-                self.arrange_panel(|panel| panel.held_back = None);
+                self.screens_mut().held_back = None;
                 spawn(
                     async move {
                         let token = tokio::task::spawn_blocking(rikka_app::activation_token);
@@ -420,36 +428,35 @@ impl Project {
             Ok(Handover::Unsaved) => HeldBack::Unsaved,
             Err(reason) => HeldBack::Failed(reason),
         };
-        self.arrange_panel(|panel| panel.held_back = Some((id, reason)));
+        self.screens_mut().held_back = Some((id, reason));
     }
 
     pub(super) fn staged(&mut self, thread: &str) {
-        let mut arrived = None;
-        self.with_runner(thread, |runner| arrived = runner.staged());
-        if let Some(exhibit) = arrived {
-            self.exhibit(thread, exhibit);
-        }
+        self.exhibit(thread, Runner::staged);
     }
 
     pub(super) fn browsed(&mut self, thread: &str) {
-        let mut opened = false;
-        self.with_runner(thread, |runner| opened = runner.browsed());
-        if opened {
-            self.exhibit(thread, Exhibit::Browser);
-        }
+        self.exhibit(thread, |runner| {
+            runner.browsed().then_some(Exhibit::Browser)
+        });
     }
 
     pub(super) fn machine_stands(&mut self, thread: &str, standing: Status) {
-        let mut arrived = false;
-        self.with_runner(thread, |runner| arrived = runner.machine_stands(standing));
-        if arrived {
-            self.exhibit(thread, Exhibit::Computer);
-        }
+        self.exhibit(thread, |runner| {
+            runner.machine_stands(standing).then_some(Exhibit::Computer)
+        });
     }
 
-    fn exhibit(&mut self, thread: &str, exhibit: Exhibit) {
-        if self.open_thread() == thread {
-            self.arrange_panel(|panel| panel.arrived(exhibit));
+    fn exhibit(&mut self, thread: &str, follow: impl FnOnce(&mut Runner) -> Option<Exhibit>) {
+        let mut arrival = None;
+        self.with_runner(thread, |runner| {
+            let is_first = exhibits(runner).is_empty();
+            arrival = follow(runner).map(|exhibit| (exhibit, is_first));
+        });
+        if let Some((exhibit, is_first)) = arrival
+            && self.open_thread() == thread
+        {
+            self.screens_mut().arrived(exhibit, is_first);
         }
     }
 }

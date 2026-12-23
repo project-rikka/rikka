@@ -197,7 +197,7 @@ impl Layouts {
 
     pub(super) fn lay_width(&mut self, node: Node, width: f32) {
         let at = node.index();
-        if !self.visits(node) && self.laid[at].width == width {
+        if !self.visits(node) && self.laid[at].width == width && self.want[at][X] == width {
             return;
         }
         self.flags[at] |= TOUCHED;

@@ -1,5 +1,6 @@
 mod support;
 
+use rikka_embed::Embed;
 use rikka_types::{KeyCode, KeyLocation, Modifiers, Point, PointerButton};
 use rikka_ui::Event;
 use rikka_wayland_client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
@@ -53,6 +54,23 @@ fn a_window_too_large_for_the_view_is_shown_smaller() {
     let mut program = Program::start(pane.embed());
     let _window = program.open_at_least("Wide", (1280, 300));
     assert_eq!(program.received.sizes.last(), Some(&(1280, 960)));
+
+    pane.send(Event::PointerPressed {
+        position: Point::new(320.0, 100.0),
+        button: PointerButton::Primary,
+        modifiers: Modifiers::NONE,
+    });
+    program.until("the click lands where it is seen", |received| {
+        received.buttons == [(BTN_LEFT, (640.0, 200.0))]
+    });
+}
+
+#[test]
+fn windows_get_the_least_room_however_small_the_view() {
+    let mut pane = Pane::showing(Embed::builder().at_least(1280, 720), (640.0, 360.0));
+    let mut program = Program::start(pane.embed());
+    let _window = program.open("Roomy");
+    assert_eq!(program.received.sizes.last(), Some(&(1280, 720)));
 
     pane.send(Event::PointerPressed {
         position: Point::new(320.0, 100.0),

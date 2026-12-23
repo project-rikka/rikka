@@ -664,6 +664,7 @@ impl Project {
         if *self.open == thread {
             let first = self.threads.first();
             self.open.set(first);
+            self.uncover();
             self.restore_draft();
             self.transcript.forget();
             self.read_history();

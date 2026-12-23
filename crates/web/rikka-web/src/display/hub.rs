@@ -81,7 +81,7 @@ impl Hub {
                     width: after.width,
                     height: after.height,
                 }),
-                scale: after.scale,
+                scale: after.scale * after.reduction,
                 visible: after.visible,
                 fullscreen: after.fullscreen,
             }));

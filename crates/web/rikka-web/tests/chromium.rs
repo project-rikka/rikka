@@ -317,11 +317,16 @@ fn an_unseen_page_goes_on_drawing_and_can_be_pictured() {
 #[derive(State)]
 struct Shown {
     session: Session,
+    #[untracked]
+    least: Size,
 }
 
 fn shown(shown: &Shown) -> Element {
-    Element::new(web_view(&shown.session).fill())
+    let Size { width, height } = shown.least;
+    Element::new(web_view(&shown.session).at_least(width, height).fill())
 }
+
+const SURFACE: Size = Size::new(640.0, 480.0);
 
 struct Surface {
     ui: TypedUi<Shown>,
@@ -329,17 +334,25 @@ struct Surface {
 
 impl Surface {
     fn new(session: &Session) -> Surface {
+        Surface::at_least(session, SURFACE)
+    }
+
+    fn at_least(session: &Session, least: Size) -> Surface {
         let mut ui = TypedUi::new(
             Shown {
                 session: session.clone(),
+                least,
             },
             shown,
             Theme::dark(),
         );
-        ui.set_viewport(Size::new(640.0, 480.0), 1.0);
+        ui.set_viewport(SURFACE, 1.0);
         ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
         block_on(session.evaluate(
-            "new Promise(done => { const wait = () => innerWidth === 640 ? done(0) : requestAnimationFrame(wait); wait(); })",
+            format!(
+                "new Promise(done => {{ const settle = () => innerWidth === {} && innerHeight === {} && done(0); addEventListener('resize', settle); settle(); }})",
+                least.width, least.height
+            ),
             &World::Page,
         ))
         .expect("the page takes the surface's size");
@@ -386,6 +399,20 @@ fn presses_on_the_surface_reach_the_page() {
     loaded(&session, &mut events, Load::html(page));
     Surface::new(&session).click(Point::new(60.0, 27.0));
     until_page(&session, &mut events, |page| page.title == "60 27");
+}
+
+#[test]
+fn a_page_gets_the_least_room_however_small_the_surface() {
+    let (_engine, session, mut events) = opened();
+    let page = "<body style='margin:0'><select style='display:block;width:400px;height:40px' onchange='document.title = value'><option>one<option>two<option>three</select><div style='height:80vh' onclick='document.title = `${event.clientX} ${event.clientY}`'>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::at_least(&session, Size::new(1280.0, 960.0));
+    surface.click(Point::new(60.0, 127.0));
+    until_page(&session, &mut events, |page| page.title == "120 254");
+    surface.click(Point::new(60.0, 10.0));
+    surface.until_views_shown(2);
+    surface.click(Point::new(60.0, 50.0));
+    until_page(&session, &mut events, |page| page.title == "two");
 }
 
 #[test]

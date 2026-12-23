@@ -165,6 +165,7 @@ impl Layouts {
         let mut laid = Scratch::new();
         for (index, (&child, item)) in children.iter().zip(items.iter()).enumerate() {
             main += justified(style.justify, free, gap, index == 0);
+            self.keep_proportion(child, item.target);
             let child_edges = self.edges(child);
             let child_width = self.size[child.index()][X];
             let across = inner[X].max(0.0) - (self.want[child.index()][X] + child_edges.margin[X]);
@@ -210,6 +211,21 @@ impl Layouts {
                 }
             }
         };
+        let across_line = |layouts: &Self, child: Node, line: f32| -> f32 {
+            let child_style = &layouts.style[child.index()];
+            let stretched = || {
+                clamp(
+                    line - layouts.edges(child).margin[Y],
+                    sized(child_style.min.height, room),
+                    sized(child_style.max.height, room),
+                )
+            };
+            match (child_style.proportion(), stretches(child_style, style, Y)) {
+                (Some(_), _) => hypothetical(layouts, child).min(stretched()),
+                (None, true) => stretched(),
+                (None, false) => hypothetical(layouts, child),
+            }
+        };
         let mut lines: Scratch<f32> = match style.wrap {
             false => Scratch::filled(inner[Y].max(0.0), 1),
             true => bounds
@@ -240,6 +256,12 @@ impl Layouts {
                 line_start += cross_gap;
             }
             let members = &children[pair[0]..pair[1]];
+            for child in members {
+                if self.style[child.index()].proportion().is_some() {
+                    let height = across_line(self, *child, line);
+                    self.keep_proportion(*child, height);
+                }
+            }
             let used: f32 = members
                 .iter()
                 .map(|child| self.want[child.index()][X] + self.edges(*child).margin[X])
@@ -252,14 +274,7 @@ impl Layouts {
                 let child_style = self.style[child.index()];
                 let child_edges = self.edges(*child);
                 let child_width = self.size[child.index()][X];
-                let child_height = match stretches(&child_style, style, Y) {
-                    true => clamp(
-                        line - child_edges.margin[Y],
-                        sized(child_style.min.height, room),
-                        sized(child_style.max.height, room),
-                    ),
-                    false => hypothetical(self, *child),
-                };
+                let child_height = across_line(self, *child, line);
                 let across = line - (child_height + child_edges.margin[Y]);
                 let cross = aligned(self_align(&child_style, style), across);
                 self.area[child.index()] = [0.0, 0.0];

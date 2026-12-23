@@ -38,11 +38,11 @@ accept = "确定"
 decline = "取消"
 outside = "在默认浏览器中打开"
 
-[ade.panel]
-show = "显示面板"
-hide = "隐藏面板"
-widen = "填满窗口"
-narrow = "在对话旁显示"
+[ade.screens]
+fold = "收起屏幕"
+unfold = "显示屏幕"
+widen = "放大"
+narrow = "在输入框上方显示"
 close = "关闭 {app}"
 opening = "正在打开 {app}…"
 outside = "在独立窗口中打开"
