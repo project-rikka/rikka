@@ -1,0 +1,29 @@
+[package]
+name = "ade-memory"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/ade/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+ade-scope.workspace = true
+rikka-fs.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

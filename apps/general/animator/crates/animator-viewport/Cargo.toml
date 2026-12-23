@@ -1,0 +1,44 @@
+[package]
+name = "animator-viewport"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+animator-body.workspace = true
+animator-cast.workspace = true
+animator-cloth.workspace = true
+animator-fluid.workspace = true
+animator-geometry.workspace = true
+animator-hold.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-sheet.workspace = true
+animator-solve.workspace = true
+animator-sound.workspace = true
+animator-stage.workspace = true
+animator-timeline.workspace = true
+animator-transport.workspace = true
+animator-ui.workspace = true
+animator-wind.workspace = true
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-model.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-shader-graph.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-viewport.workspace = true
+rustc-hash.workspace = true
+tokio.workspace = true

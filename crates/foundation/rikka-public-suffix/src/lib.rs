@@ -1,5 +1,7 @@
 mod domain;
-mod rules;
+mod rules {
+    include!(concat!(env!("OUT_DIR"), "/rules.rs"));
+}
 mod suffix;
 mod table;
 

@@ -1,0 +1,25 @@
+[package]
+name = "rikka-dmabuf-convert"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-gpu.workspace = true
+rikka-sync.workspace = true
+thiserror.workspace = true
+video_kernels.workspace = true

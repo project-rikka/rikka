@@ -1,0 +1,29 @@
+[package]
+name = "social-kit"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-file-format.workspace = true
+rikka-html.workspace = true
+rikka-symbols.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

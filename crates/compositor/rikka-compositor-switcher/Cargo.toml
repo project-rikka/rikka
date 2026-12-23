@@ -1,0 +1,29 @@
+[package]
+name = "rikka-compositor-switcher"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "system/rikka-compositor",
+    "xtask/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-session.workspace = true
+rikka-types.workspace = true

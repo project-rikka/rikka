@@ -1,0 +1,41 @@
+[package]
+name = "rikka-cast"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-portal-cast"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+futures-channel.workspace = true
+libspa.workspace = true
+pipewire.workspace = true
+rikka-app.workspace = true
+rikka-capture.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-log.workspace = true
+rikka-pipewire.workspace = true
+rikka-portal-backend.workspace = true
+rikka-portal.workspace = true
+rikka-privacy.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-sync.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zbus.workspace = true

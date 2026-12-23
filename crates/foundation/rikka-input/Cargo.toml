@@ -1,0 +1,28 @@
+[package]
+name = "rikka-input"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-sync.workspace = true
+rikka-types.workspace = true
+thiserror.workspace = true
+xkeysym.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+xkbcommon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

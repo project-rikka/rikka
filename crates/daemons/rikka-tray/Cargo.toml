@@ -1,0 +1,31 @@
+[package]
+name = "rikka-tray"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+rikka-bus.workspace = true
+rikka-sync.workspace = true
+serde.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+rikka-test-bus.workspace = true
+tokio.workspace = true

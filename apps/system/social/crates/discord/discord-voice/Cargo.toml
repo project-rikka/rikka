@@ -1,0 +1,32 @@
+[package]
+name = "discord-voice"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-client.workspace = true
+discord-core.workspace = true
+discord-krisp.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+rikka-apm.workspace = true
+rikka-audio.workspace = true
+rikka-opus.workspace = true
+rikka-playout.workspace = true
+rikka-resample.workspace = true
+rikka-sync.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

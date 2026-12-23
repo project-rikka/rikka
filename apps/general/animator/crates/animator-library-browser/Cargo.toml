@@ -1,0 +1,26 @@
+[package]
+name = "animator-library-browser"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+animator-library.workspace = true
+animator-ui.workspace = true
+rikka-app.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-open.workspace = true
+rikka-picture.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+tokio.workspace = true

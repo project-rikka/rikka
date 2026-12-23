@@ -1,0 +1,43 @@
+[package]
+name = "twitter-surface"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-channel.workspace = true
+jiff.workspace = true
+mime_guess.workspace = true
+rikka-account-book.workspace = true
+rikka-app.workspace = true
+rikka-dialog.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-languages.workspace = true
+rikka-movie.workspace = true
+rikka-net.workspace = true
+rikka-symbols.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-web.workspace = true
+rikka-widgets.workspace = true
+social-kit.workspace = true
+social-lightbox.workspace = true
+social-playback.workspace = true
+social-surface.workspace = true
+social-translate.workspace = true
+tracing.workspace = true
+twitter-chat.workspace = true
+twitter-client.workspace = true
+twitter-core.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "rikka-shader-presets"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-shader-graph.workspace = true
+rikka-slang.workspace = true

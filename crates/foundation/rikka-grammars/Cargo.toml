@@ -1,0 +1,25 @@
+[package]
+name = "rikka-grammars"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+libloading.workspace = true
+rikka-shipped.workspace = true
+tracing.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter.workspace = true

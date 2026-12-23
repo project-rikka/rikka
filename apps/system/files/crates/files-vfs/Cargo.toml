@@ -1,0 +1,33 @@
+[package]
+name = "files-vfs"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/files/**",
+    "benchmarks/files",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-core.workspace = true
+rikka-file-admin.workspace = true
+rikka-file-operations.workspace = true
+rikka-mime.workspace = true
+rikka-parallel.workspace = true
+rikka-sync.workspace = true
+rikka-trash.workspace = true
+rikka-watch.workspace = true

@@ -1,0 +1,31 @@
+[package]
+name = "rikka-physics-rigid"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-file-format.workspace = true
+rikka-physics-collision.workspace = true
+rikka-physics-core.workspace = true
+rikka-physics-geometry.workspace = true
+rikka-physics-math.workspace = true
+thiserror.workspace = true

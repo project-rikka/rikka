@@ -1,0 +1,37 @@
+[package]
+name = "rikka-unity"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+crc32fast.workspace = true
+flate2.workspace = true
+rikka-colorimetry.workspace = true
+rikka-model-core.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+tar.workspace = true
+
+[dev-dependencies]
+rikka-model.workspace = true
+tempfile.workspace = true

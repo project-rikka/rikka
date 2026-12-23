@@ -1,0 +1,38 @@
+[package]
+name = "rikka-compositor-input"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "system/rikka-compositor",
+    "xtask/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+arc-swap.workspace = true
+bitflags.workspace = true
+input.workspace = true
+libc.workspace = true
+rikka-compositor-geometry.workspace = true
+rikka-compositor-reactor.workspace = true
+rikka-compositor-types.workspace = true
+rikka-sync.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

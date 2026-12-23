@@ -1,0 +1,29 @@
+[package]
+name = "proton-codes"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/proton/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+jiff.workspace = true
+rikka-format.workspace = true
+rikka-proton-api.workspace = true
+rikka-proton-authenticator.workspace = true
+rikka-proton-pgp.workspace = true
+serde.workspace = true
+thiserror.workspace = true

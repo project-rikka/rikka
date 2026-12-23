@@ -1,0 +1,37 @@
+[package]
+name = "social-surface"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-channel.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-languages.workspace = true
+rikka-net.workspace = true
+rikka-open.workspace = true
+rikka-symbols.workspace = true
+rikka-translate.workspace = true
+rikka-translators.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+social-download.workspace = true
+social-kit.workspace = true
+social-playback.workspace = true
+social-translate.workspace = true
+tracing.workspace = true

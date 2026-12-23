@@ -1,0 +1,27 @@
+[package]
+name = "rikka-effects"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-i18n.workspace = true
+rikka-image-edit.workspace = true
+rikka-spline.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

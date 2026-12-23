@@ -1,0 +1,37 @@
+[package]
+name = "rikka-file-admin-service"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-file-admin"
+path = "src/main.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+async-io.workspace = true
+futures-util.workspace = true
+rikka-bus.workspace = true
+rikka-file-admin-protocol.workspace = true
+rikka-file-operations.workspace = true
+rikka-fs.workspace = true
+rikka-log.workspace = true
+rikka-sync.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+zbus.workspace = true
+zruntime.workspace = true
+
+[dev-dependencies]
+rikka-xml.workspace = true

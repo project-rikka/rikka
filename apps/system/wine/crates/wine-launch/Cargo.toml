@@ -1,0 +1,38 @@
+[package]
+name = "wine-launch"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/wine/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+md-5.workspace = true
+rikka-file-format.workspace = true
+rikka-power-profiles.workspace = true
+rikka-shipped.workspace = true
+rikka-types.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+wine-bottles.workspace = true
+wine-runners.workspace = true
+wine-runtime.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

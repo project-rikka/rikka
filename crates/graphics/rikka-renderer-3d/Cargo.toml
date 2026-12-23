@@ -1,0 +1,57 @@
+[package]
+name = "rikka-renderer-3d"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka.test.main]
+gpu = true
+shards = 4
+
+[package.metadata.rikka.test.large]
+gpu = true
+large = true
+shards = 4
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "large"
+path = "tests/large.rs"
+
+[dependencies]
+ash.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+half.workspace = true
+rikka-gpu.workspace = true
+rikka-ies.workspace = true
+rikka-ltc.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-programs.workspace = true
+rikka-slang.workspace = true
+rikka-spirv.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+shaders-3d.workspace = true
+shaders-gpu.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-color-lookup.workspace = true
+rikka-test-alloc.workspace = true
+rikka-test-renderer-3d.workspace = true
+rikka-test-renderer.workspace = true

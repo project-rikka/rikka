@@ -1,0 +1,20 @@
+[package]
+name = "rikka-test-certificate-transparency"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+test-only = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rcgen.workspace = true
+rikka-certificate-transparency.workspace = true
+rikka-sync.workspace = true
+serde_json.workspace = true

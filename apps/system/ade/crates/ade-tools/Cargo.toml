@@ -1,0 +1,57 @@
+[package]
+name = "ade-tools"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/ade/**"]
+platforms = ["linux"]
+inputs = [
+    "apps/system/ade/prompts/deferred.md",
+    "apps/system/ade/prompts/tools/ask.md",
+    "apps/system/ade/prompts/tools/bash.md",
+    "apps/system/ade/prompts/tools/computer.md",
+    "apps/system/ade/prompts/tools/edit.md",
+    "apps/system/ade/prompts/tools/job.md",
+    "apps/system/ade/prompts/tools/secret.md",
+    "apps/system/ade/prompts/tools/tool_search.md",
+    "apps/system/ade/prompts/tools/tool_search_servers.md",
+    "apps/system/ade/prompts/tools/view.md",
+    "apps/system/ade/prompts/tools/write.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64.workspace = true
+jiff.workspace = true
+memchr.workspace = true
+percent-encoding.workspace = true
+rikka-agent.workspace = true
+rikka-dirs.workspace = true
+rikka-file-edit.workspace = true
+rikka-format.workspace = true
+rikka-llm.workspace = true
+rikka-prompt.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

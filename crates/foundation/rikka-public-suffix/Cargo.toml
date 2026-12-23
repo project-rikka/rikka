@@ -1,0 +1,20 @@
+[package]
+name = "rikka-public-suffix"
+version.workspace = true
+edition.workspace = true
+build = "build/main.rs"
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[build-dependencies]
+thiserror.workspace = true

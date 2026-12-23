@@ -1,0 +1,35 @@
+[package]
+name = "rikka-installer"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+inputs = [
+    "nix/dist/branding/rikka-icon.png",
+    "nix/dist/branding/rikka-standing.png",
+]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-installer"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+futures-channel.workspace = true
+futures-util.workspace = true
+installer-core.workspace = true
+installer-sys.workspace = true
+rikka-app.workspace = true
+rikka-format.workspace = true
+rikka-fuzzy.workspace = true
+rikka-i18n.workspace = true
+rikka-languages.workspace = true
+rikka-network.workspace = true
+rikka-settings.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+tracing.workspace = true

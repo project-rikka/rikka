@@ -1,0 +1,27 @@
+[package]
+name = "shell-system-update"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-format.workspace = true
+rikka-nix.workspace = true
+rikka-notifications.workspace = true
+rikka-seam.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-ui.workspace = true
+shell-kit.workspace = true
+shell-notifications.workspace = true
+tracing.workspace = true

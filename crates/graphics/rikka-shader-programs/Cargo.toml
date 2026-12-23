@@ -1,0 +1,25 @@
+[package]
+name = "rikka-shader-programs"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-slang.workspace = true
+rikka-spirv.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

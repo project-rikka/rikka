@@ -1,0 +1,23 @@
+[package]
+name = "pixiv-browser"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/social/crates/fanbox/**",
+    "apps/system/social/crates/pixiv/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-sync.workspace = true
+rikka-web.workspace = true
+tracing.workspace = true

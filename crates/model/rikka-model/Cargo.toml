@@ -1,0 +1,28 @@
+[package]
+name = "rikka-model"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-blend.workspace = true
+rikka-bvh.workspace = true
+rikka-fbx.workspace = true
+rikka-gltf.workspace = true
+rikka-humanoid.workspace = true
+rikka-mmd.workspace = true
+rikka-model-core.workspace = true
+rikka-stl.workspace = true
+rikka-unity.workspace = true
+rikka-vrm.workspace = true

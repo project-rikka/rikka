@@ -1,0 +1,53 @@
+[package]
+name = "rikka-shader-presets-gpu"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+build-shards = 10
+inputs = ["crates/graphics/rikka-renderer-3d/shaders/lib"]
+
+[package.metadata.rikka.test.main]
+gpu = true
+
+[package.metadata.rikka.test.large]
+gpu = true
+large = true
+shards = 2
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "large"
+path = "tests/large.rs"
+
+[dependencies]
+rikka-renderer-3d.workspace = true
+rikka-shader-programs.workspace = true
+rikka-spirv.workspace = true
+
+[dev-dependencies]
+rikka-gpu.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-graph.workspace = true
+rikka-shader-presets.workspace = true
+rikka-test-renderer-3d.workspace = true
+rikka-test-renderer.workspace = true
+rikka-types.workspace = true
+
+[build-dependencies]
+rikka-shader-build.workspace = true
+rikka-shader-graph.workspace = true
+rikka-shader-presets.workspace = true
+rikka-shader-programs.workspace = true
+rikka-slang.workspace = true

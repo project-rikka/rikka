@@ -1,0 +1,50 @@
+[package]
+name = "rikka-physics-cloth"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[package.metadata.rikka.test.main]
+gpu = true
+shared = true
+limit = 300
+shards = 3
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-mmd/assets/mmd/motion.vmd",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+bytemuck.workspace = true
+cloth_kernels.workspace = true
+glam.workspace = true
+rikka-gpu.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-gpu.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-sync.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-humanoid.workspace = true
+rikka-mmd.workspace = true
+tracing-subscriber.workspace = true

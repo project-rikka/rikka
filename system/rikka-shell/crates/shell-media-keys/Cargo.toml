@@ -1,0 +1,25 @@
+[package]
+name = "shell-media-keys"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+rikka-brightness.workspace = true
+rikka-mpris.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+shell-feeds.workspace = true
+shell-kit.workspace = true

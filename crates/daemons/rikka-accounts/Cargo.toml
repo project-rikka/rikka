@@ -1,0 +1,21 @@
+[package]
+name = "rikka-accounts"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+rikka-bus.workspace = true
+rikka-dirs.workspace = true
+thiserror.workspace = true
+zbus.workspace = true

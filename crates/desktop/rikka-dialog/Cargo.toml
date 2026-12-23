@@ -1,0 +1,25 @@
+[package]
+name = "rikka-dialog"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-types.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rikka-open.workspace = true
+rikka-portal-request.workspace = true
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-mime.workspace = true
+windows.workspace = true

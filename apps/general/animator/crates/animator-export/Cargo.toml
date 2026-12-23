@@ -1,0 +1,39 @@
+[package]
+name = "animator-export"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-cast.workspace = true
+animator-panorama.workspace = true
+animator-sound.workspace = true
+animator-stage.workspace = true
+animator-transport.workspace = true
+rikka-audio-decode.workspace = true
+rikka-gpu.workspace = true
+rikka-i18n.workspace = true
+rikka-model.workspace = true
+rikka-renderer.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

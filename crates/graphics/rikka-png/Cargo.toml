@@ -1,0 +1,33 @@
+[package]
+name = "rikka-png"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+bytemuck.workspace = true
+rikka-deflate.workspace = true
+rikka-simd.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+rikka-test-property.workspace = true

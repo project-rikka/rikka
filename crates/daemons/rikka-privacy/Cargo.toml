@@ -1,0 +1,25 @@
+[package]
+name = "rikka-privacy"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+libspa.workspace = true
+pipewire.workspace = true
+rikka-bus.workspace = true
+rikka-pipewire.workspace = true
+rikka-sync.workspace = true
+rikka-watch.workspace = true
+rikka-worker.workspace = true
+tracing.workspace = true

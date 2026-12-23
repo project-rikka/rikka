@@ -1,0 +1,48 @@
+[package]
+name = "animator-cast"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = ["crates/model/rikka-mmd/assets/mmd/miku.pmx"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-cloth.workspace = true
+animator-edit.workspace = true
+animator-fit.workspace = true
+animator-fluid.workspace = true
+animator-garment.workspace = true
+animator-hold.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-sheet.workspace = true
+animator-sound.workspace = true
+animator-wardrobe.workspace = true
+animator-wind.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-physics-bones.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true

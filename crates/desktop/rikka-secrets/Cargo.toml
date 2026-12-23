@@ -1,0 +1,36 @@
+[package]
+name = "rikka-secrets"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-secrets-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-types.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+rikka-test-keyring.workspace = true
+zbus.workspace = true

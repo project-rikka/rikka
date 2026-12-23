@@ -1,0 +1,15 @@
+[package]
+name = "rikka-assist-fonts"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-assist-steps.workspace = true
+rikka-text.workspace = true

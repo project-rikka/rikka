@@ -1,0 +1,32 @@
+[package]
+name = "rikka-nixos-layout"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[package.metadata.rikka.test.main]
+inputs = ["nix/dist/templates/configuration"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-nix-edit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-nixfmt.workspace = true
+tempfile.workspace = true

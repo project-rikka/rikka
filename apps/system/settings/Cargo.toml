@@ -1,0 +1,75 @@
+[package]
+name = "rikka-settings-app"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+inputs = ["nix/dist/settings.json"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-settings"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+futures-channel.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-accounts.workspace = true
+rikka-app.workspace = true
+rikka-appearance.workspace = true
+rikka-audio.workspace = true
+rikka-backup.workspace = true
+rikka-barcode.workspace = true
+rikka-battery.workspace = true
+rikka-bluetooth.workspace = true
+rikka-brightness.workspace = true
+rikka-capture.workspace = true
+rikka-color-formats.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-i18n.workspace = true
+rikka-icons.workspace = true
+rikka-ime.workspace = true
+rikka-input.workspace = true
+rikka-llm-accounts.workspace = true
+rikka-llm-settings.workspace = true
+rikka-mime.workspace = true
+rikka-network.workspace = true
+rikka-nix.workspace = true
+rikka-open.workspace = true
+rikka-pam.workspace = true
+rikka-power-profiles.workspace = true
+rikka-power.workspace = true
+rikka-region-names.workspace = true
+rikka-seam.workspace = true
+rikka-secrets.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-sound.workspace = true
+rikka-theme-wallpaper.workspace = true
+rikka-theme.workspace = true
+rikka-timedate.workspace = true
+rikka-types.workspace = true
+rikka-tzdata.workspace = true
+rikka-ui.workspace = true
+rikka-usage-bar.workspace = true
+rikka-weather.workspace = true
+rikka-widgets.workspace = true
+rikka-xdg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+settings-avatar.workspace = true
+settings-backup.workspace = true
+settings-declared.workspace = true
+settings-displays.workspace = true
+settings-themes.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+zeroize.workspace = true

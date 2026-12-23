@@ -1,0 +1,35 @@
+[package]
+name = "rikka-theme-wallpaper"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka.test.main]
+gpu = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+bytemuck.workspace = true
+rikka-gpu.workspace = true
+rikka-material-color.workspace = true
+rikka-picture.workspace = true
+rikka-sync.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+shaders-theme-wallpaper.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-renderer.workspace = true

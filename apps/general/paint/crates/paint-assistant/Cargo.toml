@@ -1,0 +1,53 @@
+[package]
+name = "paint-assistant"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/paint/**"]
+inputs = [
+    "apps/general/paint/prompts/guides/drawing.md",
+    "apps/general/paint/prompts/guides/effects.md",
+    "apps/general/paint/prompts/guides/retouching.md",
+    "apps/general/paint/prompts/system.md",
+    "apps/general/paint/prompts/tools/close.md",
+    "apps/general/paint/prompts/tools/document.md",
+    "apps/general/paint/prompts/tools/edit.md",
+    "apps/general/paint/prompts/tools/fonts.md",
+    "apps/general/paint/prompts/tools/history.md",
+    "apps/general/paint/prompts/tools/measure.md",
+    "apps/general/paint/prompts/tools/new.md",
+    "apps/general/paint/prompts/tools/open.md",
+    "apps/general/paint/prompts/tools/save.md",
+    "apps/general/paint/prompts/tools/view.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+paint-document.workspace = true
+rikka-assist-effects.workspace = true
+rikka-assist-steps.workspace = true
+rikka-assist.workspace = true
+rikka-contact-sheet.workspace = true
+rikka-dirs.workspace = true
+rikka-figure.workspace = true
+rikka-fs.workspace = true
+rikka-image-edit.workspace = true
+rikka-path-data.workspace = true
+rikka-prompt.workspace = true
+rikka-psd.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true

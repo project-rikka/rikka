@@ -1,0 +1,49 @@
+[package]
+name = "shell-capture"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+code-meaning.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-audio.workspace = true
+rikka-barcode.workspace = true
+rikka-capture.workspace = true
+rikka-clipboard.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-network.workspace = true
+rikka-open.workspace = true
+rikka-record.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+shell-feeds.workspace = true
+shell-kit.workspace = true
+shell-markup.workspace = true
+shell-notifications.workspace = true
+shell-trim.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

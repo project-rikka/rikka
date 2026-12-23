@@ -1,0 +1,28 @@
+[package]
+name = "animator-shader"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-look.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-shader-compile.workspace = true
+rikka-shader-graph.workspace = true
+rikka-slang.workspace = true
+rikka-sync.workspace = true
+thiserror.workspace = true

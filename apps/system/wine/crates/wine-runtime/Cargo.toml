@@ -1,0 +1,26 @@
+[package]
+name = "wine-runtime"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/wine/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-net.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+wine-install.workspace = true

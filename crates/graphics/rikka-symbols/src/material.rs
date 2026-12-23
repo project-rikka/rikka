@@ -1,5 +1,5 @@
 mod names {
-    include!("names/material.rs");
+    include!(concat!(env!("OUT_DIR"), "/material.rs"));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

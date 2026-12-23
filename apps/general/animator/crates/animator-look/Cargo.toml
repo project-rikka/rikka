@@ -1,0 +1,37 @@
+[package]
+name = "animator-look"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-prop.workspace = true
+animator-screen.workspace = true
+animator-track.workspace = true
+rikka-gpu.workspace = true
+rikka-keyframe.workspace = true
+rikka-mmd.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-shader-compile.workspace = true
+rikka-shader-graph.workspace = true
+rikka-sync.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

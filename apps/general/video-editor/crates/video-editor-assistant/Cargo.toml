@@ -1,0 +1,56 @@
+[package]
+name = "video-editor-assistant"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/video-editor/**"]
+inputs = [
+    "apps/general/video-editor/prompts/guides/animation.md",
+    "apps/general/video-editor/prompts/guides/editing.md",
+    "apps/general/video-editor/prompts/guides/effects.md",
+    "apps/general/video-editor/prompts/guides/transitions.md",
+    "apps/general/video-editor/prompts/system.md",
+    "apps/general/video-editor/prompts/tools/edit.md",
+    "apps/general/video-editor/prompts/tools/export.md",
+    "apps/general/video-editor/prompts/tools/fonts.md",
+    "apps/general/video-editor/prompts/tools/history.md",
+    "apps/general/video-editor/prompts/tools/listen.md",
+    "apps/general/video-editor/prompts/tools/media.md",
+    "apps/general/video-editor/prompts/tools/new.md",
+    "apps/general/video-editor/prompts/tools/open.md",
+    "apps/general/video-editor/prompts/tools/project.md",
+    "apps/general/video-editor/prompts/tools/save.md",
+    "apps/general/video-editor/prompts/tools/shots.md",
+    "apps/general/video-editor/prompts/tools/show.md",
+    "apps/general/video-editor/prompts/tools/view.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-assist-effects.workspace = true
+rikka-assist-steps.workspace = true
+rikka-assist.workspace = true
+rikka-audio-analysis.workspace = true
+rikka-effects.workspace = true
+rikka-figure.workspace = true
+rikka-fs.workspace = true
+rikka-keyframe.workspace = true
+rikka-prompt.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+serde_json.workspace = true
+video-editor-analysis.workspace = true
+video-editor-export.workspace = true
+video-editor-project.workspace = true

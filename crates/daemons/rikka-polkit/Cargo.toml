@@ -1,0 +1,28 @@
+[package]
+name = "rikka-polkit"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-channel.workspace = true
+libc.workspace = true
+rikka-bus.workspace = true
+rikka-dirs.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+zeroize.workspace = true

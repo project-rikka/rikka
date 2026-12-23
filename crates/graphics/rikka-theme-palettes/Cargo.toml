@@ -1,0 +1,17 @@
+[package]
+name = "rikka-theme-palettes"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-theme-palettes"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+rikka-theme.workspace = true
+rikka-types.workspace = true
+serde_json.workspace = true

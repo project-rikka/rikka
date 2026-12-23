@@ -1,0 +1,20 @@
+[package]
+name = "rikka-pipewire"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+libspa.workspace = true
+pipewire.workspace = true
+rikka-worker.workspace = true
+tracing.workspace = true

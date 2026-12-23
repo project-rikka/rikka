@@ -1,0 +1,25 @@
+[package]
+name = "cloth_kernels"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+inputs = ["crates/physics/rikka-physics-gpu/shaders/lib"]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-spirv.workspace = true
+
+[build-dependencies]
+rikka-shader-build.workspace = true

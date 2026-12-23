@@ -1,0 +1,39 @@
+[package]
+name = "rikka-nixctl"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-nixctl"
+path = "src/main.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+async-io.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+nixctl-task.workspace = true
+rikka-bus.workspace = true
+rikka-log.workspace = true
+rikka-nix-journal.workspace = true
+rikka-nix-log.workspace = true
+rikka-nix-protocol.workspace = true
+rikka-nix.workspace = true
+rikka-sync.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+rikka-xml.workspace = true

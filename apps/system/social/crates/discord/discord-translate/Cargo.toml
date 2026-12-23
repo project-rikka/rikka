@@ -1,0 +1,29 @@
+[package]
+name = "discord-translate"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+discord-core.workspace = true
+discord-markdown.workspace = true
+discord-wire.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

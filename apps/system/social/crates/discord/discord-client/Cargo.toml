@@ -1,0 +1,45 @@
+[package]
+name = "discord-client"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64.workspace = true
+discord-core.workspace = true
+discord-rate-limit.workspace = true
+discord-rtc.workspace = true
+discord-state.workspace = true
+discord-translate.workspace = true
+discord-wire.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+mime_guess.workspace = true
+percent-encoding.workspace = true
+rand.workspace = true
+rikka-account-book.workspace = true
+rikka-net.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rsa.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

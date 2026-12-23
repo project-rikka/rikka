@@ -1,0 +1,63 @@
+[package]
+name = "rikka-ade"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-ade"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+ade-chat.workspace = true
+ade-command.workspace = true
+ade-computer.workspace = true
+ade-config.workspace = true
+ade-files.workspace = true
+ade-git.workspace = true
+ade-guide.workspace = true
+ade-mcp.workspace = true
+ade-memory.workspace = true
+ade-paths.workspace = true
+ade-prompt.workspace = true
+ade-scope.workspace = true
+ade-skill.workspace = true
+ade-thread.workspace = true
+ade-tools.workspace = true
+ade-tree.workspace = true
+ade-watch.workspace = true
+rikka-agent.workspace = true
+rikka-app.workspace = true
+rikka-assist.workspace = true
+rikka-battery.workspace = true
+rikka-clipboard.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-file-edit.workspace = true
+rikka-file-operations.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-input.workspace = true
+rikka-llm-accounts.workspace = true
+rikka-llm-settings.workspace = true
+rikka-llm.workspace = true
+rikka-open.workspace = true
+rikka-power.workspace = true
+rikka-prompt.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-syntax.workspace = true
+rikka-terminal.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-usage-bar.workspace = true
+rikka-widgets.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

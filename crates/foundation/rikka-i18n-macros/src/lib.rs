@@ -1,5 +1,3 @@
-#![feature(proc_macro_tracked_env)]
-
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +6,7 @@ use proc_macro::TokenStream;
 
 const CATALOGS: &str = "locales";
 
-const LISTED: &str = "RIKKA_LOCALES";
+const EXTENSION: &str = "toml";
 
 const MANIFEST_DIR: &str = "CARGO_MANIFEST_DIR";
 
@@ -17,18 +15,21 @@ pub fn catalogs(input: TokenStream) -> TokenStream {
     if !input.is_empty() {
         return compile_error("`catalogs!` takes no arguments");
     }
-    let Ok(listed) = proc_macro::tracked::env_var(LISTED) else {
-        return compile_error(&format!(
-            "`{LISTED}` is unset; build the crate with the `rikka_*` rules of `//bazel/rust:defs.bzl`, which list `{CATALOGS}/`"
-        ));
-    };
     let directory = match std::env::var(MANIFEST_DIR) {
         Ok(manifest) => PathBuf::from(manifest).join(CATALOGS),
         Err(_) => {
             return compile_error(&format!("`{MANIFEST_DIR}` is not set"));
         }
     };
-    let names: Vec<String> = listed.split_whitespace().map(str::to_owned).collect();
+    let names = match listed(&directory) {
+        Ok(names) => names,
+        Err(error) => {
+            return compile_error(&format!(
+                "failed to list `{}`: {error}",
+                directory.display()
+            ));
+        }
+    };
     if let Err(reason) = verify(&directory, &names) {
         return compile_error(&reason);
     }
@@ -43,6 +44,22 @@ pub fn catalogs(input: TokenStream) -> TokenStream {
     format!("&[{entries}]")
         .parse()
         .unwrap_or_else(|_| compile_error("generated catalog list failed to parse"))
+}
+
+fn listed(directory: &Path) -> Result<Vec<String>, std::io::Error> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == EXTENSION)
+            && let Some(name) = path.file_name()
+        {
+            names.push(name.to_string_lossy().into_owned());
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 fn verify(directory: &Path, names: &[String]) -> Result<(), String> {

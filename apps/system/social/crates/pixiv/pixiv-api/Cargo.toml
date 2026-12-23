@@ -1,0 +1,33 @@
+[package]
+name = "pixiv-api"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/social/crates/fanbox/**",
+    "apps/system/social/crates/pixiv/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+jiff.workspace = true
+md-5.workspace = true
+percent-encoding.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+social-kit.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true

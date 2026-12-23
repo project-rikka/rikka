@@ -1,0 +1,26 @@
+[package]
+name = "rikka-clipboard"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-clipboard-core.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rikka-wayland-client.workspace = true
+rikka-wayland.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-png.workspace = true
+rikka-sync.workspace = true
+windows.workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "files-places"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-core.workspace = true
+files-drives.workspace = true
+rikka-dirs.workspace = true
+rikka-fs.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

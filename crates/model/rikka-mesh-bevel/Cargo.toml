@@ -1,0 +1,26 @@
+[package]
+name = "rikka-mesh-bevel"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+glam.workspace = true
+rikka-mesh-edit.workspace = true
+rikka-polymesh.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-meshes.workspace = true

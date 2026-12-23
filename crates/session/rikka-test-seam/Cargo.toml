@@ -1,0 +1,17 @@
+[package]
+name = "rikka-test-seam"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+test-only = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-seam.workspace = true

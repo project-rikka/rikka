@@ -45,8 +45,10 @@ pub enum Error {
     },
     #[error("{0} lists no dependencies")]
     Dependencies(PathBuf),
-    #[error("{0}")]
-    Usage(String),
+    #[error(
+        "{0} is missing or malformed; shaders are compiled by a build script with RIKKA_SLANGC set"
+    )]
+    Environment(&'static str),
     #[error("{0} has a vertex entry point without an SV_Position output")]
     MissingPosition(PathBuf),
     #[error("{shader} declares two {stage} entry points: {first} and {second}")]

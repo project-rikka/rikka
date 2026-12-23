@@ -1,0 +1,92 @@
+[package]
+name = "rikka-animator"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+product = "Animator"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-animator"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+animator-assistant.workspace = true
+animator-body.workspace = true
+animator-booth.workspace = true
+animator-cast.workspace = true
+animator-cloth.workspace = true
+animator-document.workspace = true
+animator-edit.workspace = true
+animator-effects.workspace = true
+animator-export.workspace = true
+animator-fit.workspace = true
+animator-fluid.workspace = true
+animator-garment.workspace = true
+animator-geometry.workspace = true
+animator-hold.workspace = true
+animator-inspector.workspace = true
+animator-library-browser.workspace = true
+animator-library.workspace = true
+animator-look.workspace = true
+animator-mmd-layout.workspace = true
+animator-motion-export.workspace = true
+animator-motion.workspace = true
+animator-panorama.workspace = true
+animator-preferences.workspace = true
+animator-prop.workspace = true
+animator-screen.workspace = true
+animator-shader-editor.workspace = true
+animator-shader.workspace = true
+animator-sheet.workspace = true
+animator-solve.workspace = true
+animator-sound-editor.workspace = true
+animator-sound.workspace = true
+animator-stage.workspace = true
+animator-timeline.workspace = true
+animator-track.workspace = true
+animator-transport.workspace = true
+animator-ui.workspace = true
+animator-viewport.workspace = true
+animator-wardrobe.workspace = true
+animator-wind.workspace = true
+rikka-app.workspace = true
+rikka-assist-connect.workspace = true
+rikka-assist-steps.workspace = true
+rikka-assist.workspace = true
+rikka-contact-sheet.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-input.workspace = true
+rikka-keyframe.workspace = true
+rikka-log.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-open.workspace = true
+rikka-physics-bones.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-picture.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-graph.workspace = true
+rikka-sync.workspace = true
+rikka-timeline.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-viewport.workspace = true
+rikka-widgets.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

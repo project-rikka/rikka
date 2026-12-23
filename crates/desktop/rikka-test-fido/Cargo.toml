@@ -1,0 +1,27 @@
+[package]
+name = "rikka-test-fido"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+test-only = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+aes-gcm.workspace = true
+aes.workspace = true
+cbc.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+p256.workspace = true
+rikka-fido.workspace = true
+rikka-sync.workspace = true
+rustix.workspace = true
+sha2.workspace = true

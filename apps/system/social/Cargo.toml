@@ -1,0 +1,43 @@
+[package]
+name = "rikka-social"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-social"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+bilibili-surface.workspace = true
+discord-surface.workspace = true
+fanbox-surface.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+pixiv-surface.workspace = true
+rikka-app.workspace = true
+rikka-dirs.workspace = true
+rikka-i18n.workspace = true
+rikka-mpris.workspace = true
+rikka-open.workspace = true
+rikka-translators.workspace = true
+rikka-types.workspace = true
+rikka-ui-video.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-web.workspace = true
+rikka-widgets.workspace = true
+social-kit.workspace = true
+social-lightbox.workspace = true
+social-playback.workspace = true
+social-surface.workspace = true
+social-workspace.workspace = true
+tracing.workspace = true
+twitter-surface.workspace = true
+youtube-surface.workspace = true

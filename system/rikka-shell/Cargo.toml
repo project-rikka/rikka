@@ -1,0 +1,54 @@
+[package]
+name = "rikka-shell"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-shell"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+rikka-appearance.workspace = true
+rikka-color-formats.workspace = true
+rikka-heap.workspace = true
+rikka-i18n.workspace = true
+rikka-llm-accounts.workspace = true
+rikka-log.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-tray.workspace = true
+rikka-usage-bar.workspace = true
+rikka-widgets.workspace = true
+shell-apps.workspace = true
+shell-bar.workspace = true
+shell-capture.workspace = true
+shell-clipboard.workspace = true
+shell-color-picker.workspace = true
+shell-desk-editor.workspace = true
+shell-desk.workspace = true
+shell-emoji.workspace = true
+shell-feeds.workspace = true
+shell-ime.workspace = true
+shell-keyboard.workspace = true
+shell-kit.workspace = true
+shell-launcher.workspace = true
+shell-lock.workspace = true
+shell-markup.workspace = true
+shell-media-keys.workspace = true
+shell-notifications.workspace = true
+shell-overview.workspace = true
+shell-polkit.workspace = true
+shell-power-saving.workspace = true
+shell-runtime.workspace = true
+shell-switcher.workspace = true
+shell-system-update.workspace = true
+shell-trim.workspace = true
+shell-wallpaper.workspace = true
+tracing.workspace = true

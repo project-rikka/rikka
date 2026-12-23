@@ -1,0 +1,21 @@
+[package]
+name = "rikka-swapchain"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["windows"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+ash.workspace = true
+rikka-renderer.workspace = true
+rikka-types.workspace = true
+tracing.workspace = true
+windows.workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "tasks-process"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/task-manager/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-dirs.workspace = true
+rikka-xdg.workspace = true
+rustix.workspace = true
+thiserror.workspace = true

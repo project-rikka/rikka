@@ -1,0 +1,51 @@
+[package]
+name = "discord-hub"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-client.workspace = true
+discord-core.workspace = true
+discord-preferences.workspace = true
+discord-stream.workspace = true
+discord-voice.workspace = true
+futures-channel.workspace = true
+jiff.workspace = true
+rikka-account-book.workspace = true
+rikka-app.workspace = true
+rikka-audio.workspace = true
+rikka-barcode.workspace = true
+rikka-clipboard.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-emoji.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-media-format.workspace = true
+rikka-movie.workspace = true
+rikka-net.workspace = true
+rikka-notify.workspace = true
+rikka-open.workspace = true
+rikka-opus.workspace = true
+rikka-screencast.workspace = true
+rikka-symbols.workspace = true
+rikka-ui.workspace = true
+rikka-web.workspace = true
+social-kit.workspace = true
+social-lightbox.workspace = true
+social-playback.workspace = true
+social-surface.workspace = true
+tracing.workspace = true

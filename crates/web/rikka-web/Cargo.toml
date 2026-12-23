@@ -1,0 +1,53 @@
+[package]
+name = "rikka-web"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[package.metadata.rikka.test.chromium]
+chromium = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "chromium"
+path = "tests/chromium.rs"
+
+[dependencies]
+base64.workspace = true
+futures-channel.workspace = true
+percent-encoding.workspace = true
+rikka-clipboard.workspace = true
+rikka-engine-protocol.workspace = true
+rikka-gpu-drivers.workspace = true
+rikka-input.workspace = true
+rikka-picture.workspace = true
+rikka-shipped.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+rikka-renderer.workspace = true
+rikka-theme.workspace = true
+tokio.workspace = true

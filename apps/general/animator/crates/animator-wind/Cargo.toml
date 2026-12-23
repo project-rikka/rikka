@@ -1,0 +1,31 @@
+[package]
+name = "animator-wind"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-track.workspace = true
+rikka-keyframe.workspace = true
+rikka-mmd.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-tailor.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

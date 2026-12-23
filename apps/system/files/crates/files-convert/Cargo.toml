@@ -1,0 +1,40 @@
+[package]
+name = "files-convert"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+crc32fast.workspace = true
+files-core.workspace = true
+files-vfs.workspace = true
+lofty.workspace = true
+rikka-audio-decode.workspace = true
+rikka-file-operations.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-mime.workspace = true
+rikka-model.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-video.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

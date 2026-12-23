@@ -1,0 +1,39 @@
+[package]
+name = "shell-lock"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+jiff.workspace = true
+rikka-dirs.workspace = true
+rikka-pam.workspace = true
+rikka-power.workspace = true
+rikka-seam.workspace = true
+rikka-secrets.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-theme-wallpaper.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+shell-feeds.workspace = true
+shell-kit.workspace = true
+shell-wallpaper.workspace = true
+tracing.workspace = true
+zeroize.workspace = true

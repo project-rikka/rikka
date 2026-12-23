@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use crate::spec::ThemeSpec;
 
-include!("builtin_sources.rs");
+include!(concat!(env!("OUT_DIR"), "/builtin_sources.rs"));
 
 pub(crate) const LIGHT_SLUG: &str = "rikka-light";
 pub(crate) const DARK_SLUG: &str = "rikka";

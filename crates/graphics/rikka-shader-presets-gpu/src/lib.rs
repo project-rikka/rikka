@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use rikka_renderer_3d::MaterialTemplate;
 
-include!("presets.rs");
+include!(concat!(env!("OUT_DIR"), "/presets.rs"));
 
 fn templates() -> &'static [(&'static str, MaterialTemplate)] {
     static TEMPLATES: OnceLock<Vec<(&'static str, MaterialTemplate)>> = OnceLock::new();

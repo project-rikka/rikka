@@ -1,0 +1,37 @@
+[package]
+name = "rikka-replay"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-replay"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+jiff.workspace = true
+replay-ring.workspace = true
+rikka-audio.workspace = true
+rikka-capture.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-gpu.workspace = true
+rikka-heap.workspace = true
+rikka-log.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-video.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

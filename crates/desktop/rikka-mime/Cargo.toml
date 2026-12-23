@@ -1,0 +1,25 @@
+[package]
+name = "rikka-mime"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+memchr.workspace = true
+rikka-dirs.workspace = true
+rikka-sync.workspace = true
+rikka-xml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

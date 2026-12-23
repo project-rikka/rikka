@@ -1,0 +1,41 @@
+[package]
+name = "animator-document"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-cloth.workspace = true
+animator-fluid.workspace = true
+animator-garment.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-sound.workspace = true
+animator-wind.workspace = true
+rikka-file-format.workspace = true
+rikka-fs.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-tailor.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+animator-wardrobe.workspace = true
+rikka-mmd.workspace = true
+rikka-shader-graph.workspace = true
+tempfile.workspace = true

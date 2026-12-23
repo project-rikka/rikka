@@ -1,0 +1,31 @@
+[package]
+name = "rikka-text-font"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-types.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-fonts.workspace = true
+rikka-test-property.workspace = true

@@ -1,0 +1,39 @@
+[package]
+name = "rikka-compositor-xwm"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "system/rikka-compositor",
+    "xtask/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+bitflags.workspace = true
+rikka-activation.workspace = true
+rikka-compositor-types.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+x11rb-protocol.workspace = true
+
+[dev-dependencies]
+x11rb.workspace = true

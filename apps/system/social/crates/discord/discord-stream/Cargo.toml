@@ -1,0 +1,30 @@
+[package]
+name = "discord-stream"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-client.workspace = true
+discord-core.workspace = true
+discord-voice.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+rikka-audio.workspace = true
+rikka-gpu.workspace = true
+rikka-image.workspace = true
+rikka-screencast.workspace = true
+rikka-video.workspace = true
+rikka-worker.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

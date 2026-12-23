@@ -1,7 +1,7 @@
 mod connect;
 mod globals;
 
-include!("protocols.rs");
+include!(concat!(env!("OUT_DIR"), "/protocols.rs"));
 
 pub use connect::{connect_to, connect_to_env, from_socket};
 pub use globals::{Global, Globals};

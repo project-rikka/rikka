@@ -1,0 +1,29 @@
+[package]
+name = "notification-intake"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-image.workspace = true
+rikka-notifications.workspace = true
+rikka-open.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-bus.workspace = true

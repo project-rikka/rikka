@@ -1,0 +1,37 @@
+[package]
+name = "rikka-proton-client"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+rikka-certificate-transparency.workspace = true
+rikka-proton-account.workspace = true
+rikka-proton-api.workspace = true
+rikka-proton-cache.workspace = true
+rikka-proton-pgp.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-proton-contacts.workspace = true
+rikka-proton-mail.workspace = true
+rikka-test-proton.workspace = true
+tempfile.workspace = true

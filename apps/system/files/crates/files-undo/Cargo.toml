@@ -1,0 +1,28 @@
+[package]
+name = "files-undo"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-core.workspace = true
+files-vfs.workspace = true
+rikka-file-operations.workspace = true
+
+[dev-dependencies]
+rikka-mime.workspace = true

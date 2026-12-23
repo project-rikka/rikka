@@ -1,0 +1,22 @@
+[package]
+name = "rikka-llm-anthropic"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-llm-adapter.workspace = true
+rikka-llm.workspace = true

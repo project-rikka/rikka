@@ -1,0 +1,19 @@
+[package]
+name = "rikka-figure-editing"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-figure.workspace = true
+rikka-i18n.workspace = true
+rikka-text.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true

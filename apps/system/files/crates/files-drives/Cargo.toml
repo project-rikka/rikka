@@ -1,0 +1,36 @@
+[package]
+name = "files-drives"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-format.workspace = true
+rikka-bus.workspace = true
+rikka-format.workspace = true
+rikka-mounts.workspace = true
+rikka-sync.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+rikka-test-bus.workspace = true
+rikka-test-objects.workspace = true

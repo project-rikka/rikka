@@ -1,0 +1,25 @@
+[package]
+name = "rikka-spatial-audio"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+glam.workspace = true
+rikka-file-format.workspace = true
+rikka-pan.workspace = true
+rikka-resample.workspace = true
+rikka-shipped.workspace = true
+rikka-simd.workspace = true
+thiserror.workspace = true

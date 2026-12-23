@@ -1,0 +1,20 @@
+[package]
+name = "rikka-clipboard-core"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+percent-encoding.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "music-preferences"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/music/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+music-core.workspace = true
+rikka-hifi.workspace = true
+rikka-settings.workspace = true
+rikka-types.workspace = true

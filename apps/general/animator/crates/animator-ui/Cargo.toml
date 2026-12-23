@@ -1,0 +1,30 @@
+[package]
+name = "animator-ui"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+animator-body.workspace = true
+animator-fluid.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-screen.workspace = true
+animator-solve.workspace = true
+animator-sound.workspace = true
+animator-wardrobe.workspace = true
+animator-wind.workspace = true
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-model.workspace = true
+rikka-timeline.workspace = true
+rikka-ui.workspace = true

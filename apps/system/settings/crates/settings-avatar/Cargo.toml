@@ -1,0 +1,25 @@
+[package]
+name = "settings-avatar"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/settings/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-image.workspace = true
+rikka-types.workspace = true
+thiserror.workspace = true

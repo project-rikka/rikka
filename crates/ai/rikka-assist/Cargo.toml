@@ -1,0 +1,43 @@
+[package]
+name = "rikka-assist"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64.workspace = true
+percent-encoding.workspace = true
+rikka-dirs.workspace = true
+rikka-fs.workspace = true
+rikka-log.workspace = true
+rikka-mcp.workspace = true
+rikka-open.workspace = true
+rikka-prompt.workspace = true
+rikka-sync.workspace = true
+rikka-tool.workspace = true
+rikka-watch.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rikka-seam.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-win32-identity.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

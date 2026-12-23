@@ -1,0 +1,27 @@
+[package]
+name = "rikka-screensaver"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-bus.workspace = true
+rikka-sync.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+rikka-test-bus.workspace = true

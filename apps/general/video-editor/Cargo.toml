@@ -1,0 +1,61 @@
+[package]
+name = "rikka-video-editor"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+product = "Video Editor"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-video-editor"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+rikka-app.workspace = true
+rikka-assist-connect.workspace = true
+rikka-assist-fonts.workspace = true
+rikka-assist.workspace = true
+rikka-audio-decode.workspace = true
+rikka-audio.workspace = true
+rikka-contact-sheet.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-effects-forms.workspace = true
+rikka-effects.workspace = true
+rikka-figure-editing.workspace = true
+rikka-figure.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-i18n.workspace = true
+rikka-image-edit.workspace = true
+rikka-input.workspace = true
+rikka-keyframe.workspace = true
+rikka-log.workspace = true
+rikka-media-format.workspace = true
+rikka-open.workspace = true
+rikka-picture.workspace = true
+rikka-prompt.workspace = true
+rikka-sync.workspace = true
+rikka-timeline.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-waveform.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+rikka-xdg.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+video-editor-analysis.workspace = true
+video-editor-assistant.workspace = true
+video-editor-export.workspace = true
+video-editor-filmstrip.workspace = true
+video-editor-preferences.workspace = true
+video-editor-project.workspace = true
+video-editor-render.workspace = true

@@ -1,0 +1,54 @@
+[package]
+name = "animator-booth"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = ["crates/model/rikka-mmd/assets/mmd/motion.vmd"]
+
+[package.metadata.rikka.test.gpu]
+gpu = true
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-mmd/assets/mmd/motion.vmd",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "gpu"
+path = "tests/gpu.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-cast.workspace = true
+animator-document.workspace = true
+animator-look.workspace = true
+animator-mannequin.workspace = true
+animator-motion.workspace = true
+animator-shader.workspace = true
+animator-stage.workspace = true
+rikka-gpu.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-picture.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-graph.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

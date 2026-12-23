@@ -1,0 +1,24 @@
+[package]
+name = "rikka-slang"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+libc.workspace = true
+libloading.workspace = true
+rikka-spirv.workspace = true
+rikka-sync.workspace = true
+serde.workspace = true
+thiserror.workspace = true

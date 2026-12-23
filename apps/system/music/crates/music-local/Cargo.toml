@@ -1,0 +1,38 @@
+[package]
+name = "music-local"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/music/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-channel.workspace = true
+music-core.workspace = true
+music-library.workspace = true
+music-stream.workspace = true
+rand.workspace = true
+rikka-audio-tags.workspace = true
+rikka-hifi.workspace = true
+rikka-open.workspace = true
+rikka-symbols.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+lofty.workspace = true
+rikka-image.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

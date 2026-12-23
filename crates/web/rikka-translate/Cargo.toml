@@ -1,0 +1,26 @@
+[package]
+name = "rikka-translate"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+rikka-html.workspace = true
+rikka-languages.workspace = true
+rikka-net.workspace = true
+rikka-sync.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+whatlang.workspace = true

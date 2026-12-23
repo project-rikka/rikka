@@ -1,0 +1,21 @@
+[package]
+name = "rikka-test-keyring"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+test-only = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-keyring.workspace = true
+rikka-secrets-protocol.workspace = true
+rikka-test-bus.workspace = true
+tempfile.workspace = true
+zbus.workspace = true

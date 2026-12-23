@@ -1,0 +1,27 @@
+[package]
+name = "social-download"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-types.workspace = true
+rikka-video.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

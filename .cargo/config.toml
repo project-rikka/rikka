@@ -1,0 +1,5 @@
+[resolver]
+feature-unification = "workspace"
+
+[unstable]
+feature-unification = true

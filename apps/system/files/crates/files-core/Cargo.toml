@@ -1,0 +1,30 @@
+[package]
+name = "files-core"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/files/**",
+    "benchmarks/files",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-file-operations.workspace = true
+rikka-format.workspace = true
+rikka-mime.workspace = true
+rikka-open.workspace = true
+serde.workspace = true

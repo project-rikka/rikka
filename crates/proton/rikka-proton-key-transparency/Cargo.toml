@@ -1,0 +1,40 @@
+[package]
+name = "rikka-proton-key-transparency"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+curve25519-dalek.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-certificate-transparency.workspace = true
+rikka-proton-account.workspace = true
+rikka-proton-api.workspace = true
+rikka-proton-cache.workspace = true
+rikka-proton-pgp.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+x509-cert.workspace = true
+
+[dev-dependencies]
+rikka-test-certificate-transparency.workspace = true
+rikka-test-proton.workspace = true
+tokio.workspace = true

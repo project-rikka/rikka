@@ -1,0 +1,36 @@
+[package]
+name = "animator-sheet"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-fluid.workspace = true
+animator-hold.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-sound.workspace = true
+animator-track.workspace = true
+animator-wind.workspace = true
+rikka-mmd.workspace = true
+rustc-hash.workspace = true
+
+[dev-dependencies]
+animator-wardrobe.workspace = true
+rikka-model-core.workspace = true

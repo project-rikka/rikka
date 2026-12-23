@@ -1,0 +1,47 @@
+[package]
+name = "rikka-physics-tailor"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka.test.main]
+inputs = ["crates/model/rikka-mmd/assets/mmd/miku.pmx"]
+
+[package.metadata.rikka.test.large]
+large = true
+shared = true
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-vrm/assets/avatar.vrm",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "large"
+path = "tests/large.rs"
+
+[dependencies]
+glam.workspace = true
+rikka-file-format.workspace = true
+rikka-humanoid.workspace = true
+rikka-model-core.workspace = true
+rikka-parallel.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-mmd.workspace = true
+rikka-spatial.workspace = true
+rikka-vrm.workspace = true
+tempfile.workspace = true

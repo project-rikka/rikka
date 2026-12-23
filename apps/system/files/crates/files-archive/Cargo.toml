@@ -1,0 +1,30 @@
+[package]
+name = "files-archive"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-core.workspace = true
+files-vfs.workspace = true
+rikka-archive.workspace = true
+rikka-file-operations.workspace = true
+rikka-format.workspace = true
+rikka-mime.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "rikka-assist-steps"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-prompt.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true

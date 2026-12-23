@@ -2,11 +2,13 @@ use std::sync::{Arc, LazyLock};
 
 use rikka_app::prelude::*;
 
-static STANDING: LazyLock<Arc<[u8]>> =
-    LazyLock::new(|| Arc::from(&include_bytes!(env!("RIKKA_INSTALLER_STANDING"))[..]));
+static STANDING: LazyLock<Arc<[u8]>> = LazyLock::new(|| {
+    Arc::from(&include_bytes!("../../../../nix/dist/branding/rikka-standing.png")[..])
+});
 
-static ICON: LazyLock<Arc<[u8]>> =
-    LazyLock::new(|| Arc::from(&include_bytes!(env!("RIKKA_INSTALLER_ICON"))[..]));
+static ICON: LazyLock<Arc<[u8]>> = LazyLock::new(|| {
+    Arc::from(&include_bytes!("../../../../nix/dist/branding/rikka-icon.png")[..])
+});
 
 pub(crate) const STANDING_ASPECT: f32 = 585.0 / 1600.0;
 

@@ -1,0 +1,30 @@
+[package]
+name = "pixiv-account"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/social/crates/fanbox/**",
+    "apps/system/social/crates/pixiv/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-channel.workspace = true
+pixiv-api.workspace = true
+pixiv-browser.workspace = true
+pixiv-client.workspace = true
+rikka-account-book.workspace = true
+rikka-sync.workspace = true
+rikka-ui.workspace = true
+rikka-web.workspace = true
+serde.workspace = true
+tracing.workspace = true

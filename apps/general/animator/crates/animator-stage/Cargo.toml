@@ -1,0 +1,71 @@
+[package]
+name = "animator-stage"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.gpu]
+gpu = true
+limit = 180
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "gpu"
+path = "tests/gpu.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-cast.workspace = true
+animator-cloth.workspace = true
+animator-fluid.workspace = true
+animator-garment.workspace = true
+animator-geometry.workspace = true
+animator-hold.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-panorama.workspace = true
+animator-prop.workspace = true
+animator-screen.workspace = true
+animator-shader.workspace = true
+animator-sound.workspace = true
+animator-wardrobe.workspace = true
+animator-wind.workspace = true
+rikka-color-lookup.workspace = true
+rikka-fs.workspace = true
+rikka-gpu.workspace = true
+rikka-ies.workspace = true
+rikka-image.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-physics-bones.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-physics.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-compile.workspace = true
+rikka-shader-graph.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-viewport.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-renderer.workspace = true

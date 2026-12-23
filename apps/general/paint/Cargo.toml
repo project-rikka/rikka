@@ -1,0 +1,46 @@
+[package]
+name = "rikka-paint"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+product = "Paint"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-paint"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+paint-assistant.workspace = true
+paint-document.workspace = true
+rikka-app.workspace = true
+rikka-assist-connect.workspace = true
+rikka-assist-fonts.workspace = true
+rikka-assist.workspace = true
+rikka-dialog.workspace = true
+rikka-effects-forms.workspace = true
+rikka-effects.workspace = true
+rikka-figure-editing.workspace = true
+rikka-figure.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-gpu.workspace = true
+rikka-i18n.workspace = true
+rikka-image-edit.workspace = true
+rikka-image.workspace = true
+rikka-input.workspace = true
+rikka-log.workspace = true
+rikka-open.workspace = true
+rikka-picture.workspace = true
+rikka-psd.workspace = true
+rikka-sync.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rikka-xdg.workspace = true
+tracing.workspace = true

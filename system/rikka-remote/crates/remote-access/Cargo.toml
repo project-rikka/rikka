@@ -1,0 +1,30 @@
+[package]
+name = "remote-access"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["system/rikka-remote/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+getrandom.workspace = true
+rikka-fs.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

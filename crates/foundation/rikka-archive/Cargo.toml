@@ -1,0 +1,48 @@
+[package]
+name = "rikka-archive"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[package.metadata.rikka.test.large]
+large = true
+limit = 300
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[test]]
+name = "large"
+path = "tests/large.rs"
+
+[dependencies]
+bzip2.workspace = true
+crc32fast.workspace = true
+flate2.workspace = true
+jiff.workspace = true
+lzma-rust2.workspace = true
+rikka-encoding.workspace = true
+rikka-fs.workspace = true
+rikka-parallel.workspace = true
+rikka-types.workspace = true
+sevenz-rust2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zip.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+encoding_rs.workspace = true
+tempfile.workspace = true

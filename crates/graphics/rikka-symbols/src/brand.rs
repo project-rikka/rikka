@@ -1,5 +1,5 @@
 mod names {
-    include!("names/brands.rs");
+    include!(concat!(env!("OUT_DIR"), "/brands.rs"));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

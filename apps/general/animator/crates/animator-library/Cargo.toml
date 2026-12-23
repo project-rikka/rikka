@@ -1,0 +1,51 @@
+[package]
+name = "animator-library"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-mmd/assets/mmd/motion.vmd",
+    "crates/model/rikka-vrm/assets/avatar.vrm",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-document.workspace = true
+rikka-audio-tags.workspace = true
+rikka-dirs.workspace = true
+rikka-encoding.workspace = true
+rikka-file-format.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-media-format.workspace = true
+rikka-model.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-watch.workspace = true
+rikka-worker.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tar.workspace = true
+tempfile.workspace = true

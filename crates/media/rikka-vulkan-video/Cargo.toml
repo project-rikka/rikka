@@ -1,0 +1,22 @@
+[package]
+name = "rikka-vulkan-video"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+ash.workspace = true
+rikka-annexb.workspace = true
+rikka-dmabuf-convert.workspace = true
+rikka-gpu.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

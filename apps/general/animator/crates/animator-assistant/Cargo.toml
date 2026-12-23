@@ -1,0 +1,103 @@
+[package]
+name = "animator-assistant"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+inputs = [
+    "apps/general/animator/prompts/guides/camera.md",
+    "apps/general/animator/prompts/guides/cloth.md",
+    "apps/general/animator/prompts/guides/items.md",
+    "apps/general/animator/prompts/guides/look.md",
+    "apps/general/animator/prompts/guides/posing.md",
+    "apps/general/animator/prompts/guides/sound.md",
+    "apps/general/animator/prompts/system.md",
+    "apps/general/animator/prompts/tools/edit.md",
+    "apps/general/animator/prompts/tools/export.md",
+    "apps/general/animator/prompts/tools/history.md",
+    "apps/general/animator/prompts/tools/import.md",
+    "apps/general/animator/prompts/tools/inspect.md",
+    "apps/general/animator/prompts/tools/library.md",
+    "apps/general/animator/prompts/tools/look.md",
+    "apps/general/animator/prompts/tools/new.md",
+    "apps/general/animator/prompts/tools/nodes.md",
+    "apps/general/animator/prompts/tools/open.md",
+    "apps/general/animator/prompts/tools/remove_figure.md",
+    "apps/general/animator/prompts/tools/render.md",
+    "apps/general/animator/prompts/tools/save.md",
+    "apps/general/animator/prompts/tools/scene.md",
+    "apps/general/animator/prompts/tools/timeline.md",
+]
+
+[package.metadata.rikka.test.main]
+inputs = [
+    "apps/general/animator/prompts/guides/camera.md",
+    "apps/general/animator/prompts/guides/cloth.md",
+    "apps/general/animator/prompts/guides/items.md",
+    "apps/general/animator/prompts/guides/look.md",
+    "apps/general/animator/prompts/guides/posing.md",
+    "apps/general/animator/prompts/guides/sound.md",
+    "apps/general/animator/prompts/system.md",
+    "apps/general/animator/prompts/tools/edit.md",
+    "apps/general/animator/prompts/tools/export.md",
+    "apps/general/animator/prompts/tools/history.md",
+    "apps/general/animator/prompts/tools/import.md",
+    "apps/general/animator/prompts/tools/inspect.md",
+    "apps/general/animator/prompts/tools/library.md",
+    "apps/general/animator/prompts/tools/look.md",
+    "apps/general/animator/prompts/tools/new.md",
+    "apps/general/animator/prompts/tools/nodes.md",
+    "apps/general/animator/prompts/tools/open.md",
+    "apps/general/animator/prompts/tools/remove_figure.md",
+    "apps/general/animator/prompts/tools/render.md",
+    "apps/general/animator/prompts/tools/save.md",
+    "apps/general/animator/prompts/tools/scene.md",
+    "apps/general/animator/prompts/tools/timeline.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-cloth.workspace = true
+animator-edit.workspace = true
+animator-fluid.workspace = true
+animator-library.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-screen.workspace = true
+animator-shader.workspace = true
+animator-sheet.workspace = true
+animator-solve.workspace = true
+animator-sound.workspace = true
+animator-wardrobe.workspace = true
+animator-wind.workspace = true
+rikka-assist-steps.workspace = true
+rikka-assist.workspace = true
+rikka-keyframe.workspace = true
+rikka-mmd.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-prompt.workspace = true
+rikka-shader-graph.workspace = true
+rikka-shader-presets.workspace = true
+rikka-slang.workspace = true
+rikka-tool.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

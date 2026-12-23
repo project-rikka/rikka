@@ -1,0 +1,31 @@
+[package]
+name = "discord-surface"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-admin.workspace = true
+discord-client.workspace = true
+discord-conversation.workspace = true
+discord-core.workspace = true
+discord-hub.workspace = true
+discord-panels.workspace = true
+discord-parts.workspace = true
+discord-preferences.workspace = true
+discord-voice.workspace = true
+rikka-account-book.workspace = true
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-widgets.workspace = true
+social-surface.workspace = true

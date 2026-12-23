@@ -1,0 +1,38 @@
+[package]
+name = "files-media"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+files-drives.workspace = true
+files-format.workspace = true
+futures-util.workspace = true
+rikka-archive.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-sync.workspace = true
+tempfile.workspace = true
+zstd.workspace = true

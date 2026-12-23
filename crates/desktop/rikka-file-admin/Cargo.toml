@@ -1,0 +1,24 @@
+[package]
+name = "rikka-file-admin"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-encoding.workspace = true
+rikka-file-admin-protocol.workspace = true
+rikka-file-operations.workspace = true
+rikka-text-file.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zbus.workspace = true

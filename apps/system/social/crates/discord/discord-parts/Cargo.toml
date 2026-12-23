@@ -1,0 +1,26 @@
+[package]
+name = "discord-parts"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-core.workspace = true
+discord-hub.workspace = true
+discord-markdown.workspace = true
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-syntax.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+social-lightbox.workspace = true

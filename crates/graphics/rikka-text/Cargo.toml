@@ -1,0 +1,38 @@
+[package]
+name = "rikka-text"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-cache.workspace = true
+rikka-svg.workspace = true
+rikka-text-catalog.workspace = true
+rikka-text-font.workspace = true
+rikka-text-layout.workspace = true
+rikka-text-raster.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rikka-shipped.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-embedded-fonts.workspace = true
+
+[dev-dependencies]
+rikka-test-fonts.workspace = true
+tempfile.workspace = true

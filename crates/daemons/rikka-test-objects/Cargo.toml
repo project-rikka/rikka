@@ -1,0 +1,25 @@
+[package]
+name = "rikka-test-objects"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "apps/system/files/crates/files-drives",
+    "crates/daemons/**",
+]
+test-only = true
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+rikka-sync.workspace = true
+serde.workspace = true
+zbus.workspace = true

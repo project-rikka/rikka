@@ -1,0 +1,32 @@
+[package]
+name = "music-youtube"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/music/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+music-core.workspace = true
+music-stream.workspace = true
+rand.workspace = true
+rikka-account-book.workspace = true
+rikka-innertube.workspace = true
+rikka-net.workspace = true
+rikka-symbols.workspace = true
+rikka-types.workspace = true
+rquickjs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+tokio.workspace = true
+tracing.workspace = true

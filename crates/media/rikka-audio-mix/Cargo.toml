@@ -1,0 +1,36 @@
+[package]
+name = "rikka-audio-mix"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-audio-decode.workspace = true
+rikka-pan.workspace = true
+rikka-resample.workspace = true
+rikka-ring.workspace = true
+rikka-sync.workspace = true
+rikka-worker.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-alloc.workspace = true

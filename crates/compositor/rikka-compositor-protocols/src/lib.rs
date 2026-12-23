@@ -1,1 +1,1 @@
-include!("protocols.rs");
+include!(concat!(env!("OUT_DIR"), "/protocols.rs"));

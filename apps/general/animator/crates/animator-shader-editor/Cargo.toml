@@ -1,0 +1,36 @@
+[package]
+name = "animator-shader-editor"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-effects.workspace = true
+animator-look.workspace = true
+animator-screen.workspace = true
+animator-shader.workspace = true
+animator-ui.workspace = true
+rikka-app.workspace = true
+rikka-fuzzy.workspace = true
+rikka-i18n.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-shader-graph.workspace = true
+rikka-shader-presets.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rustc-hash.workspace = true

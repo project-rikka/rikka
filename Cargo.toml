@@ -1,0 +1,957 @@
+cargo-features = ["codegen-backend"]
+
+[workspace]
+resolver = "3"
+members = [
+    "apps/*/*",
+    "apps/general/*/crates/*",
+    "apps/system/*",
+    "apps/system/ade/crates/*",
+    "apps/system/browser/crates/*",
+    "apps/system/calculator/crates/*",
+    "apps/system/files/crates/*",
+    "apps/system/installer/crates/*",
+    "apps/system/music/crates/*",
+    "apps/system/notepad/crates/*",
+    "apps/system/packages/crates/*",
+    "apps/system/proton/crates/*",
+    "apps/system/settings/crates/*",
+    "apps/system/social/crates/*/*",
+    "apps/system/task-manager/crates/*",
+    "apps/system/viewer/crates/*",
+    "apps/system/wine/crates/*",
+    "crates/*/*/shaders",
+    "crates/ai/providers/*",
+    "crates/ai/rikka-agent",
+    "crates/ai/rikka-assist",
+    "crates/ai/rikka-assist-connect",
+    "crates/ai/rikka-assist-effects",
+    "crates/ai/rikka-assist-fonts",
+    "crates/ai/rikka-assist-steps",
+    "crates/ai/rikka-llm",
+    "crates/ai/rikka-llm-accounts",
+    "crates/ai/rikka-llm-adapter",
+    "crates/ai/rikka-llm-providers",
+    "crates/ai/rikka-llm-settings",
+    "crates/ai/rikka-mcp",
+    "crates/ai/rikka-prompt",
+    "crates/ai/rikka-test-llm",
+    "crates/ai/rikka-tool",
+    "crates/ai/rikka-usage-bar",
+    "crates/compositor/*",
+    "crates/daemons/*",
+    "crates/desktop/*",
+    "crates/foundation/*",
+    "crates/graphics/*",
+    "crates/media/*",
+    "crates/model/*",
+    "crates/nix/*",
+    "crates/physics/*",
+    "crates/proton/*",
+    "crates/remote/*",
+    "crates/session/*",
+    "crates/status/*",
+    "crates/text/*",
+    "crates/ui/*",
+    "crates/web/*",
+    "crates/win32/*",
+    "system/*",
+    "system/*/crates/*",
+    "xtask",
+    "xtask/package",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+missing_safety_doc = "allow"
+
+[workspace.dependencies]
+ade-chat = { path = "apps/system/ade/crates/ade-chat" }
+ade-command = { path = "apps/system/ade/crates/ade-command" }
+ade-computer = { path = "apps/system/ade/crates/ade-computer" }
+ade-config = { path = "apps/system/ade/crates/ade-config" }
+ade-files = { path = "apps/system/ade/crates/ade-files" }
+ade-git = { path = "apps/system/ade/crates/ade-git" }
+ade-guide = { path = "apps/system/ade/crates/ade-guide" }
+ade-mcp = { path = "apps/system/ade/crates/ade-mcp" }
+ade-memory = { path = "apps/system/ade/crates/ade-memory" }
+ade-paths = { path = "apps/system/ade/crates/ade-paths" }
+ade-prompt = { path = "apps/system/ade/crates/ade-prompt" }
+ade-scope = { path = "apps/system/ade/crates/ade-scope" }
+ade-skill = { path = "apps/system/ade/crates/ade-skill" }
+ade-test-mcp = { path = "apps/system/ade/crates/ade-test-mcp" }
+ade-thread = { path = "apps/system/ade/crates/ade-thread" }
+ade-tools = { path = "apps/system/ade/crates/ade-tools" }
+ade-tree = { path = "apps/system/ade/crates/ade-tree" }
+ade-watch = { path = "apps/system/ade/crates/ade-watch" }
+animator-assistant = { path = "apps/general/animator/crates/animator-assistant" }
+animator-body = { path = "apps/general/animator/crates/animator-body" }
+animator-booth = { path = "apps/general/animator/crates/animator-booth" }
+animator-cast = { path = "apps/general/animator/crates/animator-cast" }
+animator-cloth = { path = "apps/general/animator/crates/animator-cloth" }
+animator-document = { path = "apps/general/animator/crates/animator-document" }
+animator-edit = { path = "apps/general/animator/crates/animator-edit" }
+animator-effects = { path = "apps/general/animator/crates/animator-effects" }
+animator-export = { path = "apps/general/animator/crates/animator-export" }
+animator-fit = { path = "apps/general/animator/crates/animator-fit" }
+animator-fluid = { path = "apps/general/animator/crates/animator-fluid" }
+animator-garment = { path = "apps/general/animator/crates/animator-garment" }
+animator-geometry = { path = "apps/general/animator/crates/animator-geometry" }
+animator-hold = { path = "apps/general/animator/crates/animator-hold" }
+animator-inspector = { path = "apps/general/animator/crates/animator-inspector" }
+animator-library = { path = "apps/general/animator/crates/animator-library" }
+animator-library-browser = { path = "apps/general/animator/crates/animator-library-browser" }
+animator-look = { path = "apps/general/animator/crates/animator-look" }
+animator-mannequin = { path = "apps/general/animator/crates/animator-mannequin" }
+animator-mmd-layout = { path = "apps/general/animator/crates/animator-mmd-layout" }
+animator-motion = { path = "apps/general/animator/crates/animator-motion" }
+animator-motion-export = { path = "apps/general/animator/crates/animator-motion-export" }
+animator-panorama = { path = "apps/general/animator/crates/animator-panorama" }
+animator-preferences = { path = "apps/general/animator/crates/animator-preferences" }
+animator-prop = { path = "apps/general/animator/crates/animator-prop" }
+animator-screen = { path = "apps/general/animator/crates/animator-screen" }
+animator-shader = { path = "apps/general/animator/crates/animator-shader" }
+animator-shader-editor = { path = "apps/general/animator/crates/animator-shader-editor" }
+animator-sheet = { path = "apps/general/animator/crates/animator-sheet" }
+animator-solve = { path = "apps/general/animator/crates/animator-solve" }
+animator-sound = { path = "apps/general/animator/crates/animator-sound" }
+animator-sound-editor = { path = "apps/general/animator/crates/animator-sound-editor" }
+animator-stage = { path = "apps/general/animator/crates/animator-stage" }
+animator-timeline = { path = "apps/general/animator/crates/animator-timeline" }
+animator-track = { path = "apps/general/animator/crates/animator-track" }
+animator-transport = { path = "apps/general/animator/crates/animator-transport" }
+animator-ui = { path = "apps/general/animator/crates/animator-ui" }
+animator-viewport = { path = "apps/general/animator/crates/animator-viewport" }
+animator-wardrobe = { path = "apps/general/animator/crates/animator-wardrobe" }
+animator-wind = { path = "apps/general/animator/crates/animator-wind" }
+app-arrivals = { path = "system/rikka-shell/crates/app-arrivals" }
+bilibili-api = { path = "apps/system/social/crates/bilibili/bilibili-api" }
+bilibili-client = { path = "apps/system/social/crates/bilibili/bilibili-client" }
+bilibili-danmaku = { path = "apps/system/social/crates/bilibili/bilibili-danmaku" }
+bilibili-surface = { path = "apps/system/social/crates/bilibili/bilibili-surface" }
+browser-engine-settings = { path = "apps/system/browser/crates/browser-engine-settings" }
+browser-filters = { path = "apps/system/browser/crates/browser-filters" }
+browser-model = { path = "apps/system/browser/crates/browser-model" }
+browser-pages = { path = "apps/system/browser/crates/browser-pages" }
+browser-preferences = { path = "apps/system/browser/crates/browser-preferences" }
+browser-reader = { path = "apps/system/browser/crates/browser-reader" }
+browser-store = { path = "apps/system/browser/crates/browser-store" }
+browser-translate = { path = "apps/system/browser/crates/browser-translate" }
+calc-engine = { path = "apps/system/calculator/crates/calc-engine" }
+cli-command = { path = "system/rikka-cli/crates/cli-command" }
+cloth_kernels = { path = "crates/physics/rikka-physics-cloth/shaders" }
+code-meaning = { path = "system/rikka-shell/crates/code-meaning" }
+desk-layout = { path = "system/rikka-shell/crates/desk-layout" }
+discord-admin = { path = "apps/system/social/crates/discord/discord-admin" }
+discord-client = { path = "apps/system/social/crates/discord/discord-client" }
+discord-conversation = { path = "apps/system/social/crates/discord/discord-conversation" }
+discord-core = { path = "apps/system/social/crates/discord/discord-core" }
+discord-hub = { path = "apps/system/social/crates/discord/discord-hub" }
+discord-krisp = { path = "apps/system/social/crates/discord/discord-krisp" }
+discord-markdown = { path = "apps/system/social/crates/discord/discord-markdown" }
+discord-panels = { path = "apps/system/social/crates/discord/discord-panels" }
+discord-parts = { path = "apps/system/social/crates/discord/discord-parts" }
+discord-preferences = { path = "apps/system/social/crates/discord/discord-preferences" }
+discord-rate-limit = { path = "apps/system/social/crates/discord/discord-rate-limit" }
+discord-rtc = { path = "apps/system/social/crates/discord/discord-rtc" }
+discord-rtp = { path = "apps/system/social/crates/discord/discord-rtp" }
+discord-state = { path = "apps/system/social/crates/discord/discord-state" }
+discord-stream = { path = "apps/system/social/crates/discord/discord-stream" }
+discord-surface = { path = "apps/system/social/crates/discord/discord-surface" }
+discord-translate = { path = "apps/system/social/crates/discord/discord-translate" }
+discord-voice = { path = "apps/system/social/crates/discord/discord-voice" }
+discord-wire = { path = "apps/system/social/crates/discord/discord-wire" }
+fanbox-api = { path = "apps/system/social/crates/fanbox/fanbox-api" }
+fanbox-client = { path = "apps/system/social/crates/fanbox/fanbox-client" }
+fanbox-surface = { path = "apps/system/social/crates/fanbox/fanbox-surface" }
+files-archive = { path = "apps/system/files/crates/files-archive" }
+files-config = { path = "apps/system/files/crates/files-config" }
+files-convert = { path = "apps/system/files/crates/files-convert" }
+files-core = { path = "apps/system/files/crates/files-core" }
+files-dialog = { path = "apps/system/files/crates/files-dialog" }
+files-drives = { path = "apps/system/files/crates/files-drives" }
+files-find = { path = "apps/system/files/crates/files-find" }
+files-format = { path = "apps/system/files/crates/files-format" }
+files-ipc = { path = "apps/system/files/crates/files-ipc" }
+files-media = { path = "apps/system/files/crates/files-media" }
+files-open = { path = "apps/system/files/crates/files-open" }
+files-places = { path = "apps/system/files/crates/files-places" }
+files-thumbs = { path = "apps/system/files/crates/files-thumbs" }
+files-undo = { path = "apps/system/files/crates/files-undo" }
+files-vfs = { path = "apps/system/files/crates/files-vfs" }
+files-wallpaper = { path = "apps/system/files/crates/files-wallpaper" }
+fluid_kernels = { path = "crates/physics/rikka-physics-fluid/shaders" }
+installer-core = { path = "apps/system/installer/crates/installer-core" }
+installer-sys = { path = "apps/system/installer/crates/installer-sys" }
+kernels = { path = "crates/graphics/rikka-image-edit/shaders" }
+music-blend = { path = "apps/system/music/crates/music-blend" }
+music-core = { path = "apps/system/music/crates/music-core" }
+music-library = { path = "apps/system/music/crates/music-library" }
+music-local = { path = "apps/system/music/crates/music-local" }
+music-preferences = { path = "apps/system/music/crates/music-preferences" }
+music-qobuz = { path = "apps/system/music/crates/music-qobuz" }
+music-qobuz-keys = { path = "apps/system/music/crates/music-qobuz-keys" }
+music-soundcloud = { path = "apps/system/music/crates/music-soundcloud" }
+music-stream = { path = "apps/system/music/crates/music-stream" }
+music-youtube = { path = "apps/system/music/crates/music-youtube" }
+nixctl-task = { path = "system/rikka-nixctl/crates/nixctl-task" }
+nixpkgs-catalog = { path = "apps/system/packages/crates/nixpkgs-catalog" }
+nixpkgs-search = { path = "apps/system/packages/crates/nixpkgs-search" }
+notepad-preferences = { path = "apps/system/notepad/crates/notepad-preferences" }
+notification-intake = { path = "system/rikka-shell/crates/notification-intake" }
+overview-layout = { path = "system/rikka-shell/crates/overview-layout" }
+paint-assistant = { path = "apps/general/paint/crates/paint-assistant" }
+paint-document = { path = "apps/general/paint/crates/paint-document" }
+pixiv-account = { path = "apps/system/social/crates/pixiv/pixiv-account" }
+pixiv-api = { path = "apps/system/social/crates/pixiv/pixiv-api" }
+pixiv-browser = { path = "apps/system/social/crates/pixiv/pixiv-browser" }
+pixiv-client = { path = "apps/system/social/crates/pixiv/pixiv-client" }
+pixiv-surface = { path = "apps/system/social/crates/pixiv/pixiv-surface" }
+proton-codes = { path = "apps/system/proton/crates/proton-codes" }
+proton-config = { path = "apps/system/proton/crates/proton-config" }
+proton-files = { path = "apps/system/proton/crates/proton-files" }
+proton-mailbox = { path = "apps/system/proton/crates/proton-mailbox" }
+proton-session = { path = "apps/system/proton/crates/proton-session" }
+proton-vaults = { path = "apps/system/proton/crates/proton-vaults" }
+remote-access = { path = "system/rikka-remote/crates/remote-access" }
+remote-quality = { path = "system/rikka-remote/crates/remote-quality" }
+replay-ring = { path = "system/rikka-replay/crates/replay-ring" }
+rikka-account-book = { path = "crates/desktop/rikka-account-book" }
+rikka-accounts = { path = "crates/daemons/rikka-accounts" }
+rikka-activation = { path = "crates/session/rikka-activation" }
+rikka-age = { path = "crates/foundation/rikka-age" }
+rikka-agent = { path = "crates/ai/rikka-agent" }
+rikka-animation = { path = "crates/ui/rikka-animation" }
+rikka-annexb = { path = "crates/media/rikka-annexb" }
+rikka-apm = { path = "crates/media/rikka-apm" }
+rikka-apm-aec3 = { path = "crates/media/rikka-apm-aec3" }
+rikka-apm-agc2 = { path = "crates/media/rikka-apm-agc2" }
+rikka-apm-audio = { path = "crates/media/rikka-apm-audio" }
+rikka-apm-ns = { path = "crates/media/rikka-apm-ns" }
+rikka-app = { path = "crates/ui/rikka-app" }
+rikka-appearance = { path = "crates/session/rikka-appearance" }
+rikka-archive = { path = "crates/foundation/rikka-archive" }
+rikka-assist = { path = "crates/ai/rikka-assist" }
+rikka-assist-connect = { path = "crates/ai/rikka-assist-connect" }
+rikka-assist-effects = { path = "crates/ai/rikka-assist-effects" }
+rikka-assist-fonts = { path = "crates/ai/rikka-assist-fonts" }
+rikka-assist-steps = { path = "crates/ai/rikka-assist-steps" }
+rikka-audio = { path = "crates/media/rikka-audio" }
+rikka-audio-analysis = { path = "crates/media/rikka-audio-analysis" }
+rikka-audio-decode = { path = "crates/media/rikka-audio-decode" }
+rikka-audio-mix = { path = "crates/media/rikka-audio-mix" }
+rikka-audio-spectrum = { path = "crates/media/rikka-audio-spectrum" }
+rikka-audio-tags = { path = "crates/media/rikka-audio-tags" }
+rikka-backup = { path = "crates/session/rikka-backup" }
+rikka-barcode = { path = "crates/graphics/rikka-barcode" }
+rikka-battery = { path = "crates/daemons/rikka-battery" }
+rikka-blend = { path = "crates/model/rikka-blend" }
+rikka-bluetooth = { path = "crates/daemons/rikka-bluetooth" }
+rikka-blur = { path = "crates/session/rikka-blur" }
+rikka-boost = { path = "crates/daemons/rikka-boost" }
+rikka-brightness = { path = "crates/daemons/rikka-brightness" }
+rikka-bus = { path = "crates/daemons/rikka-bus" }
+rikka-bvh = { path = "crates/model/rikka-bvh" }
+rikka-cache = { path = "crates/foundation/rikka-cache" }
+rikka-capture = { path = "crates/session/rikka-capture" }
+rikka-certificate-transparency = { path = "crates/foundation/rikka-certificate-transparency" }
+rikka-clipboard = { path = "crates/desktop/rikka-clipboard" }
+rikka-clipboard-core = { path = "crates/desktop/rikka-clipboard-core" }
+rikka-coded = { path = "crates/media/rikka-coded" }
+rikka-color-formats = { path = "crates/foundation/rikka-color-formats" }
+rikka-color-lookup = { path = "crates/foundation/rikka-color-lookup" }
+rikka-colorimetry = { path = "crates/graphics/rikka-colorimetry" }
+rikka-compositor-caption = { path = "crates/compositor/rikka-compositor-caption" }
+rikka-compositor-desktop = { path = "crates/compositor/rikka-compositor-desktop" }
+rikka-compositor-geometry = { path = "crates/compositor/rikka-compositor-geometry" }
+rikka-compositor-input = { path = "crates/compositor/rikka-compositor-input" }
+rikka-compositor-kms = { path = "crates/compositor/rikka-compositor-kms" }
+rikka-compositor-night-light = { path = "crates/compositor/rikka-compositor-night-light" }
+rikka-compositor-output = { path = "crates/compositor/rikka-compositor-output" }
+rikka-compositor-panes = { path = "crates/compositor/rikka-compositor-panes" }
+rikka-compositor-pixels = { path = "crates/compositor/rikka-compositor-pixels" }
+rikka-compositor-planes = { path = "crates/compositor/rikka-compositor-planes" }
+rikka-compositor-protocols = { path = "crates/compositor/rikka-compositor-protocols" }
+rikka-compositor-reactor = { path = "crates/compositor/rikka-compositor-reactor" }
+rikka-compositor-recency = { path = "crates/compositor/rikka-compositor-recency" }
+rikka-compositor-restarts = { path = "crates/compositor/rikka-compositor-restarts" }
+rikka-compositor-scrolling = { path = "crates/compositor/rikka-compositor-scrolling" }
+rikka-compositor-seat = { path = "crates/compositor/rikka-compositor-seat" }
+rikka-compositor-selection = { path = "crates/compositor/rikka-compositor-selection" }
+rikka-compositor-server = { path = "crates/compositor/rikka-compositor-server" }
+rikka-compositor-shell = { path = "crates/compositor/rikka-compositor-shell" }
+rikka-compositor-snap = { path = "crates/compositor/rikka-compositor-snap" }
+rikka-compositor-surface = { path = "crates/compositor/rikka-compositor-surface" }
+rikka-compositor-swipes = { path = "crates/compositor/rikka-compositor-swipes" }
+rikka-compositor-switcher = { path = "crates/compositor/rikka-compositor-switcher" }
+rikka-compositor-tiling = { path = "crates/compositor/rikka-compositor-tiling" }
+rikka-compositor-types = { path = "crates/compositor/rikka-compositor-types" }
+rikka-compositor-xwm = { path = "crates/compositor/rikka-compositor-xwm" }
+rikka-contact-sheet = { path = "crates/graphics/rikka-contact-sheet" }
+rikka-ddc = { path = "crates/desktop/rikka-ddc" }
+rikka-deflate = { path = "crates/foundation/rikka-deflate" }
+rikka-dialog = { path = "crates/desktop/rikka-dialog" }
+rikka-dirs = { path = "crates/foundation/rikka-dirs" }
+rikka-dmabuf-convert = { path = "crates/media/rikka-dmabuf-convert" }
+rikka-effects = { path = "crates/graphics/rikka-effects" }
+rikka-effects-forms = { path = "crates/ui/rikka-effects-forms" }
+rikka-embedded-fonts = { path = "crates/text/rikka-embedded-fonts" }
+rikka-emoji = { path = "crates/foundation/rikka-emoji" }
+rikka-encoding = { path = "crates/foundation/rikka-encoding" }
+rikka-engine-protocol = { path = "crates/web/rikka-engine-protocol" }
+rikka-fbx = { path = "crates/model/rikka-fbx" }
+rikka-ffmpeg = { path = "crates/media/rikka-ffmpeg" }
+rikka-fft = { path = "crates/media/rikka-fft" }
+rikka-fido = { path = "crates/desktop/rikka-fido" }
+rikka-figure = { path = "crates/graphics/rikka-figure" }
+rikka-figure-editing = { path = "crates/ui/rikka-figure-editing" }
+rikka-file-admin = { path = "crates/desktop/rikka-file-admin" }
+rikka-file-admin-protocol = { path = "crates/desktop/rikka-file-admin-protocol" }
+rikka-file-edit = { path = "crates/foundation/rikka-file-edit" }
+rikka-file-format = { path = "crates/foundation/rikka-file-format" }
+rikka-file-operations = { path = "crates/desktop/rikka-file-operations" }
+rikka-format = { path = "crates/foundation/rikka-format" }
+rikka-fs = { path = "crates/foundation/rikka-fs" }
+rikka-fuzzy = { path = "crates/foundation/rikka-fuzzy" }
+rikka-gltf = { path = "crates/model/rikka-gltf" }
+rikka-gpu = { path = "crates/graphics/rikka-gpu" }
+rikka-gpu-drivers = { path = "crates/graphics/rikka-gpu-drivers" }
+rikka-grammars = { path = "crates/foundation/rikka-grammars" }
+rikka-heap = { path = "crates/foundation/rikka-heap" }
+rikka-hifi = { path = "crates/media/rikka-hifi" }
+rikka-hifi-core = { path = "crates/media/rikka-hifi-core" }
+rikka-html = { path = "crates/web/rikka-html" }
+rikka-humanoid = { path = "crates/model/rikka-humanoid" }
+rikka-i18n = { path = "crates/foundation/rikka-i18n" }
+rikka-i18n-catalog = { path = "crates/foundation/rikka-i18n-catalog" }
+rikka-i18n-macros = { path = "crates/foundation/rikka-i18n-macros" }
+rikka-icons = { path = "crates/graphics/rikka-icons" }
+rikka-ies = { path = "crates/graphics/rikka-ies" }
+rikka-image = { path = "crates/graphics/rikka-image" }
+rikka-image-edit = { path = "crates/graphics/rikka-image-edit" }
+rikka-image-ffmpeg = { path = "crates/graphics/rikka-image-ffmpeg" }
+rikka-image-resample = { path = "crates/graphics/rikka-image-resample" }
+rikka-ime = { path = "crates/daemons/rikka-ime" }
+rikka-implicit-modifier = { path = "crates/graphics/rikka-implicit-modifier" }
+rikka-innertube = { path = "crates/web/rikka-innertube" }
+rikka-input = { path = "crates/foundation/rikka-input" }
+rikka-instance = { path = "crates/desktop/rikka-instance" }
+rikka-interfaces = { path = "crates/foundation/rikka-interfaces" }
+rikka-keyframe = { path = "crates/foundation/rikka-keyframe" }
+rikka-keyring = { path = "crates/daemons/rikka-keyring" }
+rikka-keyring-vault = { path = "crates/daemons/rikka-keyring-vault" }
+rikka-languages = { path = "crates/foundation/rikka-languages" }
+rikka-llm = { path = "crates/ai/rikka-llm" }
+rikka-llm-accounts = { path = "crates/ai/rikka-llm-accounts" }
+rikka-llm-adapter = { path = "crates/ai/rikka-llm-adapter" }
+rikka-llm-anthropic = { path = "crates/ai/providers/rikka-llm-anthropic" }
+rikka-llm-claude-code = { path = "crates/ai/providers/rikka-llm-claude-code" }
+rikka-llm-codex = { path = "crates/ai/providers/rikka-llm-codex" }
+rikka-llm-compatible = { path = "crates/ai/providers/rikka-llm-compatible" }
+rikka-llm-openrouter = { path = "crates/ai/providers/rikka-llm-openrouter" }
+rikka-llm-providers = { path = "crates/ai/rikka-llm-providers" }
+rikka-llm-settings = { path = "crates/ai/rikka-llm-settings" }
+rikka-log = { path = "crates/foundation/rikka-log" }
+rikka-ltc = { path = "crates/graphics/rikka-ltc" }
+rikka-markdown = { path = "crates/ui/rikka-markdown" }
+rikka-material-color = { path = "crates/graphics/rikka-material-color" }
+rikka-mcp = { path = "crates/ai/rikka-mcp" }
+rikka-media = { path = "crates/media/rikka-media" }
+rikka-media-format = { path = "crates/media/rikka-media-format" }
+rikka-mesh-bevel = { path = "crates/model/rikka-mesh-bevel" }
+rikka-mesh-boolean = { path = "crates/model/rikka-mesh-boolean" }
+rikka-mesh-edit = { path = "crates/model/rikka-mesh-edit" }
+rikka-mesh-modifiers = { path = "crates/model/rikka-mesh-modifiers" }
+rikka-mesh-reduce = { path = "crates/model/rikka-mesh-reduce" }
+rikka-mime = { path = "crates/desktop/rikka-mime" }
+rikka-mmd = { path = "crates/model/rikka-mmd" }
+rikka-model = { path = "crates/model/rikka-model" }
+rikka-model-core = { path = "crates/model/rikka-model-core" }
+rikka-model-gpu = { path = "crates/model/rikka-model-gpu" }
+rikka-mounts = { path = "crates/desktop/rikka-mounts" }
+rikka-movie = { path = "crates/media/rikka-movie" }
+rikka-mpris = { path = "crates/daemons/rikka-mpris" }
+rikka-net = { path = "crates/foundation/rikka-net" }
+rikka-network = { path = "crates/daemons/rikka-network" }
+rikka-nix = { path = "crates/nix/rikka-nix" }
+rikka-nix-edit = { path = "crates/nix/rikka-nix-edit" }
+rikka-nix-journal = { path = "crates/nix/rikka-nix-journal" }
+rikka-nix-log = { path = "crates/nix/rikka-nix-log" }
+rikka-nix-protocol = { path = "crates/nix/rikka-nix-protocol" }
+rikka-nixos-layout = { path = "crates/nix/rikka-nixos-layout" }
+rikka-notifications = { path = "crates/daemons/rikka-notifications" }
+rikka-notify = { path = "crates/desktop/rikka-notify" }
+rikka-nvml = { path = "crates/status/rikka-nvml" }
+rikka-oauth = { path = "crates/foundation/rikka-oauth" }
+rikka-omnibox = { path = "crates/web/rikka-omnibox" }
+rikka-open = { path = "crates/desktop/rikka-open" }
+rikka-opus = { path = "crates/media/rikka-opus" }
+rikka-pam = { path = "crates/desktop/rikka-pam" }
+rikka-pan = { path = "crates/media/rikka-pan" }
+rikka-parallel = { path = "crates/foundation/rikka-parallel" }
+rikka-path-data = { path = "crates/graphics/rikka-path-data" }
+rikka-physics = { path = "crates/physics/rikka-physics" }
+rikka-physics-bones = { path = "crates/physics/rikka-physics-bones" }
+rikka-physics-cloth = { path = "crates/physics/rikka-physics-cloth" }
+rikka-physics-collision = { path = "crates/physics/rikka-physics-collision" }
+rikka-physics-core = { path = "crates/physics/rikka-physics-core" }
+rikka-physics-fluid = { path = "crates/physics/rikka-physics-fluid" }
+rikka-physics-geometry = { path = "crates/physics/rikka-physics-geometry" }
+rikka-physics-gpu = { path = "crates/physics/rikka-physics-gpu" }
+rikka-physics-liquid = { path = "crates/physics/rikka-physics-liquid" }
+rikka-physics-math = { path = "crates/physics/rikka-physics-math" }
+rikka-physics-rigid = { path = "crates/physics/rikka-physics-rigid" }
+rikka-physics-tailor = { path = "crates/physics/rikka-physics-tailor" }
+rikka-physics-world = { path = "crates/physics/rikka-physics-world" }
+rikka-picture = { path = "crates/graphics/rikka-picture" }
+rikka-pipewire = { path = "crates/foundation/rikka-pipewire" }
+rikka-playout = { path = "crates/media/rikka-playout" }
+rikka-png = { path = "crates/graphics/rikka-png" }
+rikka-polkit = { path = "crates/daemons/rikka-polkit" }
+rikka-polymesh = { path = "crates/model/rikka-polymesh" }
+rikka-pool = { path = "crates/foundation/rikka-pool" }
+rikka-portal = { path = "crates/session/rikka-portal" }
+rikka-portal-backend = { path = "crates/session/rikka-portal-backend" }
+rikka-portal-request = { path = "crates/desktop/rikka-portal-request" }
+rikka-power = { path = "crates/daemons/rikka-power" }
+rikka-power-profiles = { path = "crates/daemons/rikka-power-profiles" }
+rikka-present = { path = "crates/session/rikka-present" }
+rikka-privacy = { path = "crates/daemons/rikka-privacy" }
+rikka-private-bus = { path = "crates/session/rikka-private-bus" }
+rikka-prompt = { path = "crates/ai/rikka-prompt" }
+rikka-proton-account = { path = "crates/proton/rikka-proton-account" }
+rikka-proton-api = { path = "crates/proton/rikka-proton-api" }
+rikka-proton-authenticator = { path = "crates/proton/rikka-proton-authenticator" }
+rikka-proton-cache = { path = "crates/proton/rikka-proton-cache" }
+rikka-proton-client = { path = "crates/proton/rikka-proton-client" }
+rikka-proton-contacts = { path = "crates/proton/rikka-proton-contacts" }
+rikka-proton-contentline = { path = "crates/proton/rikka-proton-contentline" }
+rikka-proton-drive = { path = "crates/proton/rikka-proton-drive" }
+rikka-proton-key-transparency = { path = "crates/proton/rikka-proton-key-transparency" }
+rikka-proton-mail = { path = "crates/proton/rikka-proton-mail" }
+rikka-proton-pass = { path = "crates/proton/rikka-proton-pass" }
+rikka-proton-pgp = { path = "crates/proton/rikka-proton-pgp" }
+rikka-psd = { path = "crates/graphics/rikka-psd" }
+rikka-psd-render = { path = "crates/graphics/rikka-psd-render" }
+rikka-public-suffix = { path = "crates/foundation/rikka-public-suffix" }
+rikka-rate-control = { path = "crates/media/rikka-rate-control" }
+rikka-record = { path = "crates/session/rikka-record" }
+rikka-region-names = { path = "crates/foundation/rikka-region-names" }
+rikka-remote-clipboard = { path = "crates/remote/rikka-remote-clipboard" }
+rikka-remote-link = { path = "crates/remote/rikka-remote-link" }
+rikka-remote-wire = { path = "crates/remote/rikka-remote-wire" }
+rikka-renderer = { path = "crates/graphics/rikka-renderer" }
+rikka-renderer-3d = { path = "crates/graphics/rikka-renderer-3d" }
+rikka-resample = { path = "crates/media/rikka-resample" }
+rikka-ring = { path = "crates/media/rikka-ring" }
+rikka-rtkit = { path = "crates/daemons/rikka-rtkit" }
+rikka-screencast = { path = "crates/desktop/rikka-screencast" }
+rikka-screensaver = { path = "crates/daemons/rikka-screensaver" }
+rikka-seam = { path = "crates/session/rikka-seam" }
+rikka-seat = { path = "crates/ui/rikka-seat" }
+rikka-secrets = { path = "crates/desktop/rikka-secrets" }
+rikka-secrets-protocol = { path = "crates/desktop/rikka-secrets-protocol" }
+rikka-secrets-relay = { path = "crates/desktop/rikka-secrets-relay" }
+rikka-session = { path = "crates/session/rikka-session" }
+rikka-settings = { path = "crates/session/rikka-settings" }
+rikka-shader-build = { path = "crates/graphics/rikka-shader-build" }
+rikka-shader-compile = { path = "crates/graphics/rikka-shader-compile" }
+rikka-shader-graph = { path = "crates/graphics/rikka-shader-graph" }
+rikka-shader-presets = { path = "crates/graphics/rikka-shader-presets" }
+rikka-shader-presets-gpu = { path = "crates/graphics/rikka-shader-presets-gpu" }
+rikka-shader-programs = { path = "crates/graphics/rikka-shader-programs" }
+rikka-shipped = { path = "crates/foundation/rikka-shipped" }
+rikka-simd = { path = "crates/foundation/rikka-simd" }
+rikka-slang = { path = "crates/graphics/rikka-slang" }
+rikka-sound = { path = "crates/daemons/rikka-sound" }
+rikka-spatial = { path = "crates/model/rikka-spatial" }
+rikka-spatial-audio = { path = "crates/media/rikka-spatial-audio" }
+rikka-spirv = { path = "crates/graphics/rikka-spirv" }
+rikka-spline = { path = "crates/graphics/rikka-spline" }
+rikka-stl = { path = "crates/model/rikka-stl" }
+rikka-sum-tree = { path = "crates/ui/rikka-sum-tree" }
+rikka-svg = { path = "crates/graphics/rikka-svg" }
+rikka-swapchain = { path = "crates/win32/rikka-swapchain" }
+rikka-switcheroo = { path = "crates/daemons/rikka-switcheroo" }
+rikka-symbols = { path = "crates/graphics/rikka-symbols" }
+rikka-symbols-scanner = { path = "crates/graphics/rikka-symbols-scanner" }
+rikka-sync = { path = "crates/foundation/rikka-sync" }
+rikka-syntax = { path = "crates/ui/rikka-syntax" }
+rikka-sysmon = { path = "crates/status/rikka-sysmon" }
+rikka-terminal = { path = "crates/ui/rikka-terminal" }
+rikka-terminal-sprites = { path = "crates/ui/rikka-terminal-sprites" }
+rikka-test-alloc = { path = "crates/foundation/rikka-test-alloc" }
+rikka-test-bus = { path = "crates/foundation/rikka-test-bus" }
+rikka-test-certificate-transparency = { path = "crates/foundation/rikka-test-certificate-transparency" }
+rikka-test-display = { path = "crates/compositor/rikka-test-display" }
+rikka-test-fido = { path = "crates/desktop/rikka-test-fido" }
+rikka-test-fonts = { path = "crates/text/rikka-test-fonts" }
+rikka-test-keyring = { path = "crates/desktop/rikka-test-keyring" }
+rikka-test-llm = { path = "crates/ai/rikka-test-llm" }
+rikka-test-meshes = { path = "crates/model/rikka-test-meshes" }
+rikka-test-nixfmt = { path = "crates/nix/rikka-test-nixfmt" }
+rikka-test-objects = { path = "crates/daemons/rikka-test-objects" }
+rikka-test-property = { path = "crates/foundation/rikka-test-property" }
+rikka-test-proton = { path = "crates/proton/rikka-test-proton" }
+rikka-test-proton-drive = { path = "crates/proton/rikka-test-proton-drive" }
+rikka-test-renderer = { path = "crates/graphics/rikka-test-renderer" }
+rikka-test-renderer-3d = { path = "crates/graphics/rikka-test-renderer-3d" }
+rikka-test-seam = { path = "crates/session/rikka-test-seam" }
+rikka-text = { path = "crates/graphics/rikka-text" }
+rikka-text-catalog = { path = "crates/text/rikka-text-catalog" }
+rikka-text-document = { path = "crates/text/rikka-text-document" }
+rikka-text-file = { path = "crates/foundation/rikka-text-file" }
+rikka-text-font = { path = "crates/text/rikka-text-font" }
+rikka-text-layout = { path = "crates/text/rikka-text-layout" }
+rikka-text-raster = { path = "crates/text/rikka-text-raster" }
+rikka-text-shape = { path = "crates/text/rikka-text-shape" }
+rikka-text-unicode = { path = "crates/text/rikka-text-unicode" }
+rikka-theme = { path = "crates/graphics/rikka-theme" }
+rikka-theme-seed = { path = "crates/graphics/rikka-theme-seed" }
+rikka-theme-wallpaper = { path = "crates/ui/rikka-theme-wallpaper" }
+rikka-thumbnails = { path = "crates/desktop/rikka-thumbnails" }
+rikka-timedate = { path = "crates/daemons/rikka-timedate" }
+rikka-timeline = { path = "crates/ui/rikka-timeline" }
+rikka-tool = { path = "crates/ai/rikka-tool" }
+rikka-translate = { path = "crates/web/rikka-translate" }
+rikka-translators = { path = "crates/web/rikka-translators" }
+rikka-trash = { path = "crates/desktop/rikka-trash" }
+rikka-tray = { path = "crates/daemons/rikka-tray" }
+rikka-types = { path = "crates/foundation/rikka-types" }
+rikka-tzdata = { path = "crates/foundation/rikka-tzdata" }
+rikka-ui = { path = "crates/ui/rikka-ui" }
+rikka-ui-host = { path = "crates/ui/rikka-ui-host" }
+rikka-ui-macros = { path = "crates/ui/rikka-ui-macros" }
+rikka-ui-video = { path = "crates/ui/rikka-ui-video" }
+rikka-unity = { path = "crates/model/rikka-unity" }
+rikka-usage-bar = { path = "crates/ai/rikka-usage-bar" }
+rikka-vector = { path = "crates/graphics/rikka-vector" }
+rikka-video = { path = "crates/media/rikka-video" }
+rikka-video-core = { path = "crates/media/rikka-video-core" }
+rikka-video-play = { path = "crates/media/rikka-video-play" }
+rikka-viewport = { path = "crates/ui/rikka-viewport" }
+rikka-virtual-input = { path = "crates/session/rikka-virtual-input" }
+rikka-vrm = { path = "crates/model/rikka-vrm" }
+rikka-vulkan-video = { path = "crates/media/rikka-vulkan-video" }
+rikka-watch = { path = "crates/foundation/rikka-watch" }
+rikka-waveform = { path = "crates/media/rikka-waveform" }
+rikka-wayland = { path = "crates/foundation/rikka-wayland" }
+rikka-wayland-client = { path = "crates/foundation/rikka-wayland-client" }
+rikka-wayland-protocols = { path = "crates/foundation/rikka-wayland-protocols" }
+rikka-wayland-scanner = { path = "crates/foundation/rikka-wayland-scanner" }
+rikka-wayland-wire = { path = "crates/foundation/rikka-wayland-wire" }
+rikka-weather = { path = "crates/status/rikka-weather" }
+rikka-web = { path = "crates/web/rikka-web" }
+rikka-widgets = { path = "crates/ui/rikka-widgets" }
+rikka-win32-identity = { path = "crates/win32/rikka-win32-identity" }
+rikka-window-view = { path = "crates/session/rikka-window-view" }
+rikka-worker = { path = "crates/foundation/rikka-worker" }
+rikka-xcursor = { path = "crates/desktop/rikka-xcursor" }
+rikka-xdg = { path = "crates/desktop/rikka-xdg" }
+rikka-xml = { path = "crates/foundation/rikka-xml" }
+scan_kernels = { path = "crates/physics/rikka-physics-gpu/shaders" }
+settings-avatar = { path = "apps/system/settings/crates/settings-avatar" }
+settings-backup = { path = "apps/system/settings/crates/settings-backup" }
+settings-declared = { path = "apps/system/settings/crates/settings-declared" }
+settings-displays = { path = "apps/system/settings/crates/settings-displays" }
+settings-themes = { path = "apps/system/settings/crates/settings-themes" }
+shaders = { path = "crates/graphics/rikka-renderer/shaders" }
+shaders-3d = { path = "crates/graphics/rikka-renderer-3d/shaders" }
+shaders-gpu = { path = "crates/graphics/rikka-gpu/shaders" }
+shaders-theme-wallpaper = { path = "crates/ui/rikka-theme-wallpaper/shaders" }
+shell-activity = { path = "system/rikka-shell/crates/shell-activity" }
+shell-apps = { path = "system/rikka-shell/crates/shell-apps" }
+shell-bar = { path = "system/rikka-shell/crates/shell-bar" }
+shell-capture = { path = "system/rikka-shell/crates/shell-capture" }
+shell-clipboard = { path = "system/rikka-shell/crates/shell-clipboard" }
+shell-color-picker = { path = "system/rikka-shell/crates/shell-color-picker" }
+shell-desk = { path = "system/rikka-shell/crates/shell-desk" }
+shell-desk-editor = { path = "system/rikka-shell/crates/shell-desk-editor" }
+shell-emoji = { path = "system/rikka-shell/crates/shell-emoji" }
+shell-feeds = { path = "system/rikka-shell/crates/shell-feeds" }
+shell-ime = { path = "system/rikka-shell/crates/shell-ime" }
+shell-keyboard = { path = "system/rikka-shell/crates/shell-keyboard" }
+shell-kit = { path = "system/rikka-shell/crates/shell-kit" }
+shell-launcher = { path = "system/rikka-shell/crates/shell-launcher" }
+shell-lock = { path = "system/rikka-shell/crates/shell-lock" }
+shell-markup = { path = "system/rikka-shell/crates/shell-markup" }
+shell-media-keys = { path = "system/rikka-shell/crates/shell-media-keys" }
+shell-notifications = { path = "system/rikka-shell/crates/shell-notifications" }
+shell-overview = { path = "system/rikka-shell/crates/shell-overview" }
+shell-polkit = { path = "system/rikka-shell/crates/shell-polkit" }
+shell-power-saving = { path = "system/rikka-shell/crates/shell-power-saving" }
+shell-runtime = { path = "system/rikka-shell/crates/shell-runtime" }
+shell-switcher = { path = "system/rikka-shell/crates/shell-switcher" }
+shell-system-update = { path = "system/rikka-shell/crates/shell-system-update" }
+shell-trim = { path = "system/rikka-shell/crates/shell-trim" }
+shell-wallpaper = { path = "system/rikka-shell/crates/shell-wallpaper" }
+social-download = { path = "apps/system/social/crates/social/social-download" }
+social-kit = { path = "apps/system/social/crates/social/social-kit" }
+social-lightbox = { path = "apps/system/social/crates/social/social-lightbox" }
+social-playback = { path = "apps/system/social/crates/social/social-playback" }
+social-surface = { path = "apps/system/social/crates/social/social-surface" }
+social-translate = { path = "apps/system/social/crates/social/social-translate" }
+social-workspace = { path = "apps/system/social/crates/social/social-workspace" }
+switcher-layout = { path = "system/rikka-shell/crates/switcher-layout" }
+tasks-process = { path = "apps/system/task-manager/crates/tasks-process" }
+twitter-chat = { path = "apps/system/social/crates/twitter/twitter-chat" }
+twitter-client = { path = "apps/system/social/crates/twitter/twitter-client" }
+twitter-core = { path = "apps/system/social/crates/twitter/twitter-core" }
+twitter-juicebox = { path = "apps/system/social/crates/twitter/twitter-juicebox" }
+twitter-surface = { path = "apps/system/social/crates/twitter/twitter-surface" }
+twitter-web = { path = "apps/system/social/crates/twitter/twitter-web" }
+video-editor-analysis = { path = "apps/general/video-editor/crates/video-editor-analysis" }
+video-editor-assistant = { path = "apps/general/video-editor/crates/video-editor-assistant" }
+video-editor-export = { path = "apps/general/video-editor/crates/video-editor-export" }
+video-editor-filmstrip = { path = "apps/general/video-editor/crates/video-editor-filmstrip" }
+video-editor-preferences = { path = "apps/general/video-editor/crates/video-editor-preferences" }
+video-editor-project = { path = "apps/general/video-editor/crates/video-editor-project" }
+video-editor-render = { path = "apps/general/video-editor/crates/video-editor-render" }
+video_kernels = { path = "crates/media/rikka-video/shaders" }
+viewer-hosts = { path = "apps/general/remote/crates/viewer-hosts" }
+viewer-media = { path = "apps/system/viewer/crates/viewer-media" }
+viewer-pacing = { path = "apps/general/remote/crates/viewer-pacing" }
+viewer-psd = { path = "apps/system/viewer/crates/viewer-psd" }
+wine-bottles = { path = "apps/system/wine/crates/wine-bottles" }
+wine-install = { path = "apps/system/wine/crates/wine-install" }
+wine-launch = { path = "apps/system/wine/crates/wine-launch" }
+wine-pe = { path = "apps/system/wine/crates/wine-pe" }
+wine-registry = { path = "apps/system/wine/crates/wine-registry" }
+wine-runners = { path = "apps/system/wine/crates/wine-runners" }
+wine-runtime = { path = "apps/system/wine/crates/wine-runtime" }
+wine-shell-link = { path = "apps/system/wine/crates/wine-shell-link" }
+wine-vdf = { path = "apps/system/wine/crates/wine-vdf" }
+youtube-api = { path = "apps/system/social/crates/youtube/youtube-api" }
+youtube-download = { path = "apps/system/social/crates/youtube/youtube-download" }
+youtube-library = { path = "apps/system/social/crates/youtube/youtube-library" }
+youtube-preferences = { path = "apps/system/social/crates/youtube/youtube-preferences" }
+youtube-sponsorblock = { path = "apps/system/social/crates/youtube/youtube-sponsorblock" }
+youtube-stream = { path = "apps/system/social/crates/youtube/youtube-stream" }
+youtube-surface = { path = "apps/system/social/crates/youtube/youtube-surface" }
+
+aes = "0.9"
+aes-gcm = "0.11"
+alacritty_terminal = { version = "0.26", default-features = false }
+alsa = "0.12"
+anyhow = "1"
+arc-swap = "1"
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+ash = "0.38"
+async-io = "2"
+async-trait = "0.1"
+base64 = "0.23"
+bitflags = "2"
+blake2 = "0.11"
+brotli = "9"
+brotli-decompressor = "6"
+bytemuck = { version = "1", features = ["derive"] }
+bytes = "1"
+bzip2 = "0.6"
+cbc = "0.2"
+chacha20 = { version = "0.10", features = ["xchacha"] }
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+chardetng = "1.0"
+clap = { version = "4", features = ["derive", "env", "wrap_help"] }
+clap_complete = "4"
+crc32fast = "1.5"
+crypto-bigint = { version = "0.7", default-features = false, features = ["zeroize"] }
+ctr = "0.10"
+curve25519-dalek = "5"
+davey = "0.2.1"
+der = { version = "0.8", features = ["derive"] }
+drm = "0.14"
+drm-ffi = "0.9"
+drm-fourcc = "2.2"
+encoding_rs = "0.8"
+etagere = "0.3"
+fend-core = "1.5"
+flate2 = { version = "1.1", features = ["zlib-rs"] }
+futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+gbm = { version = "0.18", default-features = false, features = ["drm-support"] }
+getrandom = "0.4"
+gif = "0.14"
+glam = { version = "0.34", features = ["bytemuck"] }
+gpu-allocator = { version = "0.28", default-features = false, features = ["std", "vulkan"] }
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+half = "2"
+hkdf = "0.13"
+hmac = "0.13"
+http = "1"
+icu_experimental = "0.7"
+icu_locale_core = "2.4"
+ignore = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
+imara-diff = "0.2"
+input = { version = "0.10", default-features = false, features = ["libinput_1_21", "udev"] }
+jiff = "1.1"
+libc = "0.2"
+libloading = "0.9"
+libseat = { version = "0.2", default-features = false }
+libspa = { version = "0.10", features = ["v1_0_0"] }
+lofty = "0.26"
+lzma-rust2 = "0.26"
+material-colors = { version = "0.5.0", default-features = false, features = ["quantize", "std"] }
+md-5 = "0.11"
+memchr = "2"
+mimalloc = { version = "0.1", features = ["no_thp"] }
+mime_guess = "2"
+moxcms = "0.9"
+nvml-wrapper = "0.13"
+opusic-sys = { version = "0.7.5", default-features = false }
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "std"] }
+percent-encoding = "2"
+pipewire = { version = "0.10", features = ["v1_0_0"] }
+png = "0.18"
+poly1305 = "0.9"
+proc-macro2 = "1"
+prost = "0.14"
+prost-build = "0.14"
+proton-rpgp = "0.9.0"
+proton-srp = "0.8"
+protox = { version = "0.10", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["simd"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+quote = "1"
+rand = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+regex = "1"
+reqwest = { version = "0.13", features = ["brotli", "cookies", "deflate", "form", "gzip", "json", "multipart", "query", "socks", "stream", "zstd"] }
+resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images", "svgz", "text"] }
+rnix = "0.15"
+rowan = "0.17"
+rquickjs = "0.15"
+rsa = "0.10.0"
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
+rustc-hash = "2"
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "param", "pipe", "process", "pty", "shm", "stdio", "system", "termios", "thread", "time"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "logging", "std", "tls12"] }
+rustls-native-certs = "0.8"
+rustls-pki-types = "1"
+rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "std"] }
+salsa20 = "0.11"
+scrypt = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_urlencoded = "0.7"
+sevenz-rust2 = { version = "0.28", features = ["brotli", "deflate", "lz4", "nt-time", "zstd"] }
+sha-crypt = "0.6"
+sha1 = "0.11"
+sha2 = "0.11"
+slotmap = "1"
+smallvec = "1.15"
+socket2 = "0.6"
+subtle = "2.6"
+syn = { version = "3", features = ["full"] }
+tar = "0.4"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1.53", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots", "stream"] }
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tree-sitter = "0.27"
+tree-sitter-language = "0.1"
+udev = "0.9"
+unicode-width = "0.2"
+url = "2"
+wayland-client = "0.31"
+webp = { version = "0.3", default-features = false }
+whatlang = "0.18"
+windows = { version = "0.101", features = ["Foundation", "UI", "UI_ViewManagement", "Win32_Devices_Display", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Media", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_Security", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_Environment", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Performance", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Input_Touch", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_TextServices", "Win32_UI_WindowsAndMessaging"] }
+windows-core = "0.101"
+x11rb = { version = "0.14", features = ["composite", "damage", "res", "xfixes"] }
+x11rb-protocol = { version = "0.14", features = ["composite", "damage", "res", "xfixes"] }
+x509-cert = "0.3"
+xkbcommon = { version = "0.9", features = ["wayland"] }
+xkeysym = "0.2"
+zbus = "6"
+zeroize = "1"
+zip = { version = "9", features = ["legacy-zip"] }
+zruntime = { version = "0.2", default-features = false, features = ["helper", "runtime", "unblock"] }
+zstd = "0.13"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+codegen-backend = "cranelift"
+trim-paths = "all"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+codegen-backend = "llvm"
+
+[profile.dev.build-override]
+opt-level = 2
+debug = false
+codegen-backend = "llvm"
+
+[profile.dev.package.animator-motion]
+codegen-backend = "llvm"
+
+[profile.dev.package.discord-rtc]
+codegen-backend = "llvm"
+
+[profile.dev.package.discord-rtp]
+codegen-backend = "llvm"
+
+[profile.dev.package.files-archive]
+codegen-backend = "llvm"
+
+[profile.dev.package.music-qobuz-keys]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-archive]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-compositor]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-compositor-pixels]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-deflate]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-ffmpeg]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-fido]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-gpu]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-image-resample]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-material-color]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-bevel]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-boolean]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-edit]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-modifiers]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-reduce]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-pam]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-parallel]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-physics-collision]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-physics-core]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-physics-geometry]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-physics-math]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-physics-rigid]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-png]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-proton-cache]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-proton-pgp]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-psd]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-psd-render]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-remote-link]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-renderer]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-renderer-3d]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-resample]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-secrets-protocol]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-simd]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-spatial]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-spatial-audio]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-svg]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-test-property]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-catalog]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-font]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-layout]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-raster]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-shape]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-unicode]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-text-unicode-gen]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-vector]
+codegen-backend = "llvm"
+
+[profile.dev.package.twitter-chat]
+codegen-backend = "llvm"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+trim-paths = "all"

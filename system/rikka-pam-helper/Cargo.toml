@@ -1,0 +1,19 @@
+[package]
+name = "rikka-pam-helper"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-pam-helper"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+rikka-log.workspace = true
+rikka-pam.workspace = true

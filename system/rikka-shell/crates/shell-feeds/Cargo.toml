@@ -1,0 +1,47 @@
+[package]
+name = "shell-feeds"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+jiff.workspace = true
+rikka-audio-spectrum.workspace = true
+rikka-battery.workspace = true
+rikka-bluetooth.workspace = true
+rikka-brightness.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-mpris.workspace = true
+rikka-net.workspace = true
+rikka-network.workspace = true
+rikka-power-profiles.workspace = true
+rikka-power.workspace = true
+rikka-privacy.workspace = true
+rikka-seam.workspace = true
+rikka-settings.workspace = true
+rikka-sound.workspace = true
+rikka-sync.workspace = true
+rikka-sysmon.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-weather.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+serde_json.workspace = true
+shell-activity.workspace = true
+shell-kit.workspace = true
+tokio.workspace = true
+tracing.workspace = true

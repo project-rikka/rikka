@@ -3,6 +3,7 @@ mod declarations;
 mod dependencies;
 mod entry;
 mod error;
+mod package;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,8 @@ use std::process::{Child, Command, Stdio};
 use rikka_spirv::Encoding;
 
 pub use crate::declarations::{Bundled, Module, Objects, declarations, write_declarations};
-pub use crate::dependencies::unused_modules;
 pub use crate::error::{Error, Result};
+pub use crate::package::{Package, in_shards, modules};
 
 use crate::entry::{EntryFault, EntryPoint, Stage, entry_points};
 

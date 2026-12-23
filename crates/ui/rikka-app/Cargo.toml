@@ -1,0 +1,48 @@
+[package]
+name = "rikka-app"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-appearance.workspace = true
+rikka-clipboard.workspace = true
+rikka-gpu.workspace = true
+rikka-heap.workspace = true
+rikka-i18n.workspace = true
+rikka-instance.workspace = true
+rikka-log.workspace = true
+rikka-picture.workspace = true
+rikka-renderer.workspace = true
+rikka-sync.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui-host.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rikka-blur.workspace = true
+rikka-present.workspace = true
+rikka-seam.workspace = true
+rikka-seat.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-wayland-client.workspace = true
+rikka-wayland.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rikka-clipboard-core.workspace = true
+rikka-input.workspace = true
+rikka-swapchain.workspace = true
+windows-core.workspace = true
+windows.workspace = true

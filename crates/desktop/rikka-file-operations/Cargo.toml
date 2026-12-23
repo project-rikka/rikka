@@ -1,0 +1,29 @@
+[package]
+name = "rikka-file-operations"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-sync.workspace = true
+rikka-trash.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

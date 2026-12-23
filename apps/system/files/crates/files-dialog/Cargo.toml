@@ -1,0 +1,26 @@
+[package]
+name = "files-dialog"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/files/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-mime.workspace = true
+rikka-portal.workspace = true
+rikka-types.workspace = true
+serde.workspace = true

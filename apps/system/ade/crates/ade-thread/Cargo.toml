@@ -1,0 +1,49 @@
+[package]
+name = "ade-thread"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/ade/**"]
+inputs = [
+    "apps/system/ade/prompts/diffed.md",
+    "apps/system/ade/prompts/revised.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+ade-tools.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+imara-diff.workspace = true
+rikka-agent.workspace = true
+rikka-file-edit.workspace = true
+rikka-format.workspace = true
+rikka-fs.workspace = true
+rikka-llm-accounts.workspace = true
+rikka-llm.workspace = true
+rikka-prompt.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-llm.workspace = true
+tempfile.workspace = true

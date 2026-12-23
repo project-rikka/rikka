@@ -1,5 +1,7 @@
 pub mod memory;
-pub mod messages;
+pub mod messages {
+    include!(concat!(env!("OUT_DIR"), "/messages.rs"));
+}
 mod packet;
 mod socket;
 

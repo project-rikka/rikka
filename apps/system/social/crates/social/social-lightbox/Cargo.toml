@@ -1,0 +1,34 @@
+[package]
+name = "social-lightbox"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-open.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-renderer.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true

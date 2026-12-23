@@ -1,0 +1,32 @@
+[package]
+name = "rikka-ui-host"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+rikka-animation.workspace = true
+rikka-gpu.workspace = true
+rikka-heap.workspace = true
+rikka-image.workspace = true
+rikka-picture.workspace = true
+rikka-renderer.workspace = true
+rikka-sync.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rustc-hash.workspace = true
+tokio.workspace = true
+tracing.workspace = true

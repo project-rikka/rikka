@@ -1,0 +1,46 @@
+[package]
+name = "rikka-proton"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-proton"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+futures-channel.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+mime_guess.workspace = true
+proton-codes.workspace = true
+proton-config.workspace = true
+proton-files.workspace = true
+proton-mailbox.workspace = true
+proton-session.workspace = true
+proton-vaults.workspace = true
+rikka-app.workspace = true
+rikka-dialog.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-markdown.workspace = true
+rikka-media-format.workspace = true
+rikka-open.workspace = true
+rikka-proton-account.workspace = true
+rikka-proton-api.workspace = true
+rikka-proton-authenticator.workspace = true
+rikka-proton-cache.workspace = true
+rikka-proton-client.workspace = true
+rikka-proton-contacts.workspace = true
+rikka-proton-drive.workspace = true
+rikka-proton-key-transparency.workspace = true
+rikka-proton-mail.workspace = true
+rikka-proton-pass.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true

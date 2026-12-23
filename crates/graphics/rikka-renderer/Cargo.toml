@@ -1,0 +1,40 @@
+[package]
+name = "rikka-renderer"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka.test.main]
+gpu = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+ash.workspace = true
+bytemuck.workspace = true
+etagere.workspace = true
+rikka-colorimetry.workspace = true
+rikka-gpu.workspace = true
+rikka-simd.workspace = true
+rikka-spirv.workspace = true
+rikka-sync.workspace = true
+rikka-text.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+shaders-gpu.workspace = true
+shaders.workspace = true
+smallvec.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true
+rikka-test-renderer.workspace = true

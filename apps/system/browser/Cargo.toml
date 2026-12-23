@@ -1,0 +1,55 @@
+[package]
+name = "rikka-browser"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-browser"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+browser-engine-settings.workspace = true
+browser-filters.workspace = true
+browser-model.workspace = true
+browser-pages.workspace = true
+browser-preferences.workspace = true
+browser-reader.workspace = true
+browser-store.workspace = true
+browser-translate.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-app.workspace = true
+rikka-appearance.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-input.workspace = true
+rikka-languages.workspace = true
+rikka-mime.workspace = true
+rikka-net.workspace = true
+rikka-notify.workspace = true
+rikka-omnibox.workspace = true
+rikka-open.workspace = true
+rikka-sync.workspace = true
+rikka-syntax.workspace = true
+rikka-theme.workspace = true
+rikka-translate.workspace = true
+rikka-translators.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-web.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+rikka-xdg.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+url.workspace = true

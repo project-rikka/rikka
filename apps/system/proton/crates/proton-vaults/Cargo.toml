@@ -1,0 +1,33 @@
+[package]
+name = "proton-vaults"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/proton/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+jiff.workspace = true
+rand.workspace = true
+rikka-format.workspace = true
+rikka-image.workspace = true
+rikka-proton-api.workspace = true
+rikka-proton-pass.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true

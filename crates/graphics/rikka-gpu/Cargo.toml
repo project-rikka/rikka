@@ -1,0 +1,40 @@
+[package]
+name = "rikka-gpu"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[features]
+validation = []
+
+[dependencies]
+ash.workspace = true
+bytemuck.workspace = true
+gpu-allocator.workspace = true
+half.workspace = true
+libc.workspace = true
+rikka-color-lookup.workspace = true
+rikka-dirs.workspace = true
+rikka-fs.workspace = true
+rikka-spirv.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+shaders-gpu.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading.workspace = true
+rikka-gpu-drivers.workspace = true
+rikka-implicit-modifier.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

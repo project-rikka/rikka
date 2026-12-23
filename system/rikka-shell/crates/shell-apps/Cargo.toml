@@ -1,0 +1,26 @@
+[package]
+name = "shell-apps"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+futures-util.workspace = true
+rikka-icons.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-ui.workspace = true
+rikka-worker.workspace = true
+rikka-xdg.workspace = true
+shell-kit.workspace = true
+tracing.workspace = true

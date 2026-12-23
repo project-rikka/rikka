@@ -1,0 +1,36 @@
+[package]
+name = "discord-conversation"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-client.workspace = true
+discord-core.workspace = true
+discord-hub.workspace = true
+discord-parts.workspace = true
+discord-preferences.workspace = true
+jiff.workspace = true
+rikka-app.workspace = true
+rikka-clipboard.workspace = true
+rikka-emoji.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-open.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+social-lightbox.workspace = true
+social-surface.workspace = true
+social-translate.workspace = true
+tracing.workspace = true

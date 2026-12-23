@@ -1,0 +1,27 @@
+[package]
+name = "shell-emoji"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-emoji.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+shell-kit.workspace = true
+tracing.workspace = true

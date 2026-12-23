@@ -1,0 +1,38 @@
+[package]
+name = "rikka-keyring"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64.workspace = true
+futures-util.workspace = true
+rikka-fs.workspace = true
+rikka-keyring-vault.workspace = true
+rikka-secrets-protocol.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+zeroize.workspace = true
+zruntime.workspace = true
+
+[dev-dependencies]
+rikka-secrets.workspace = true
+rikka-test-bus.workspace = true
+tempfile.workspace = true

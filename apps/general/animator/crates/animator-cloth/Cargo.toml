@@ -1,0 +1,32 @@
+[package]
+name = "animator-cloth"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = ["crates/model/rikka-mmd/assets/mmd/miku.pmx"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-geometry.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-tailor.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+rikka-mmd.workspace = true

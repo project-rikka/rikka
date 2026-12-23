@@ -1,0 +1,37 @@
+[package]
+name = "rikka-wine"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-wine"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+jiff.workspace = true
+rikka-app.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-net.workspace = true
+rikka-notify.workspace = true
+rikka-open.workspace = true
+rikka-sync.workspace = true
+rikka-ui.workspace = true
+rikka-watch.workspace = true
+rikka-widgets.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+wine-bottles.workspace = true
+wine-install.workspace = true
+wine-launch.workspace = true
+wine-runners.workspace = true
+wine-runtime.workspace = true

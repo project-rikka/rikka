@@ -1,0 +1,42 @@
+[package]
+name = "music-library"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/music/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+music-core.workspace = true
+rikka-audio-decode.workspace = true
+rikka-audio-tags.workspace = true
+rikka-dirs.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-pool.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-watch.workspace = true
+rikka-worker.workspace = true
+rusqlite.workspace = true
+rustix.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+lofty.workspace = true
+tempfile.workspace = true

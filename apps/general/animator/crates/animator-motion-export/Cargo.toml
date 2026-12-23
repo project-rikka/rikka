@@ -1,0 +1,45 @@
+[package]
+name = "animator-motion-export"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-mmd/assets/mmd/motion.vmd",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-cast.workspace = true
+animator-fluid.workspace = true
+animator-look.workspace = true
+animator-motion.workspace = true
+animator-prop.workspace = true
+animator-wind.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-model-gpu.workspace = true
+rikka-model.workspace = true
+rikka-renderer-3d.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-physics-tailor.workspace = true
+rikka-shader-graph.workspace = true
+tempfile.workspace = true

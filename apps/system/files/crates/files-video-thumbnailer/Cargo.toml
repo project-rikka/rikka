@@ -1,0 +1,30 @@
+[package]
+name = "rikka-video-thumbnailer"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-video-thumbnailer"
+path = "src/main.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+libc.workspace = true
+rikka-image.workspace = true
+rikka-media.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+rikka-video.workspace = true
+tempfile.workspace = true

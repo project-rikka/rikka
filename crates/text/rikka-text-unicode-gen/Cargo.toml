@@ -1,0 +1,79 @@
+[package]
+name = "rikka-text-unicode-gen"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[package.metadata.rikka.test.main]
+inputs = [
+    "crates/text/rikka-text-unicode/dictionaries/burmesedict.txt",
+    "crates/text/rikka-text-unicode/dictionaries/cjdict.txt",
+    "crates/text/rikka-text-unicode/dictionaries/khmerdict.txt",
+    "crates/text/rikka-text-unicode/dictionaries/laodict.txt",
+    "crates/text/rikka-text-unicode/dictionaries/thaidict.txt",
+    "crates/text/rikka-text-unicode/src/tables/bidi.rs",
+    "crates/text/rikka-text-unicode/src/tables/burmese.dict",
+    "crates/text/rikka-text-unicode/src/tables/cj.dict",
+    "crates/text/rikka-text-unicode/src/tables/dictionaries.rs",
+    "crates/text/rikka-text-unicode/src/tables/enums.rs",
+    "crates/text/rikka-text-unicode/src/tables/khmer.dict",
+    "crates/text/rikka-text-unicode/src/tables/lao.dict",
+    "crates/text/rikka-text-unicode/src/tables/line_break.rs",
+    "crates/text/rikka-text-unicode/src/tables/mod.rs",
+    "crates/text/rikka-text-unicode/src/tables/normalization.rs",
+    "crates/text/rikka-text-unicode/src/tables/properties.rs",
+    "crates/text/rikka-text-unicode/src/tables/scripts.rs",
+    "crates/text/rikka-text-unicode/src/tables/shaping.rs",
+    "crates/text/rikka-text-unicode/src/tables/thai.dict",
+    "crates/text/rikka-text-unicode/ucd/BidiBrackets.txt",
+    "crates/text/rikka-text-unicode/ucd/BidiCharacterTest.txt",
+    "crates/text/rikka-text-unicode/ucd/BidiMirroring.txt",
+    "crates/text/rikka-text-unicode/ucd/BidiTest.txt",
+    "crates/text/rikka-text-unicode/ucd/CompositionExclusions.txt",
+    "crates/text/rikka-text-unicode/ucd/DerivedCoreProperties.txt",
+    "crates/text/rikka-text-unicode/ucd/EastAsianWidth.txt",
+    "crates/text/rikka-text-unicode/ucd/IndicPositionalCategory.txt",
+    "crates/text/rikka-text-unicode/ucd/IndicSyllabicCategory.txt",
+    "crates/text/rikka-text-unicode/ucd/LineBreak.txt",
+    "crates/text/rikka-text-unicode/ucd/NormalizationTest.txt",
+    "crates/text/rikka-text-unicode/ucd/PropertyValueAliases.txt",
+    "crates/text/rikka-text-unicode/ucd/ScriptExtensions.txt",
+    "crates/text/rikka-text-unicode/ucd/Scripts.txt",
+    "crates/text/rikka-text-unicode/ucd/UnicodeData.txt",
+    "crates/text/rikka-text-unicode/ucd/auxiliary/GraphemeBreakProperty.txt",
+    "crates/text/rikka-text-unicode/ucd/auxiliary/GraphemeBreakTest.txt",
+    "crates/text/rikka-text-unicode/ucd/auxiliary/LineBreakTest.txt",
+    "crates/text/rikka-text-unicode/ucd/auxiliary/WordBreakProperty.txt",
+    "crates/text/rikka-text-unicode/ucd/auxiliary/WordBreakTest.txt",
+    "crates/text/rikka-text-unicode/ucd/emoji/emoji-data.txt",
+    "crates/text/rikka-text-unicode/ucd/emoji/emoji-test.txt",
+    "crates/text/rikka-text-unicode/ucd/extracted/DerivedBidiClass.txt",
+    "crates/text/rikka-text-unicode/ucd/extracted/DerivedJoiningGroup.txt",
+    "crates/text/rikka-text-unicode/ucd/extracted/DerivedJoiningType.txt",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[bin]]
+name = "rikka-text-unicode-gen"
+path = "src/main.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+thiserror.workspace = true

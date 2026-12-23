@@ -1,0 +1,44 @@
+[package]
+name = "shell-desk"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+desk-layout.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+rikka-audio-spectrum.workspace = true
+rikka-battery.workspace = true
+rikka-bluetooth.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-media-format.workspace = true
+rikka-mpris.workspace = true
+rikka-open.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-sound.workspace = true
+rikka-sysmon.workspace = true
+rikka-theme.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-weather.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+shell-feeds.workspace = true
+shell-kit.workspace = true
+shell-wallpaper.workspace = true
+tracing.workspace = true

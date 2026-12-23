@@ -1,0 +1,20 @@
+[package]
+name = "youtube-preferences"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/youtube/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-settings.workspace = true
+rikka-types.workspace = true
+youtube-sponsorblock.workspace = true

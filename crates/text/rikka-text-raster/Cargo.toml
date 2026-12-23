@@ -1,0 +1,38 @@
+[package]
+name = "rikka-text-raster"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "benchmarks/**",
+    "crates/**",
+    "xtask/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-cache.workspace = true
+rikka-deflate.workspace = true
+rikka-image-resample.workspace = true
+rikka-png.workspace = true
+rikka-simd.workspace = true
+rikka-text-font.workspace = true
+rikka-types.workspace = true
+rikka-vector.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-fonts.workspace = true
+rikka-test-property.workspace = true

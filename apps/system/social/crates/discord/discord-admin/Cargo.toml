@@ -1,0 +1,23 @@
+[package]
+name = "discord-admin"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+discord-core.workspace = true
+discord-hub.workspace = true
+discord-parts.workspace = true
+rikka-app.workspace = true
+rikka-i18n.workspace = true
+rikka-widgets.workspace = true

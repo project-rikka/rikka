@@ -1,0 +1,52 @@
+[package]
+name = "rikka-remote-viewer"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+product = "Remote Desktop"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-remote-viewer"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+bytes.workspace = true
+quinn.workspace = true
+rikka-app.workspace = true
+rikka-audio.workspace = true
+rikka-dirs.workspace = true
+rikka-gpu.workspace = true
+rikka-i18n.workspace = true
+rikka-input.workspace = true
+rikka-log.workspace = true
+rikka-open.workspace = true
+rikka-opus.workspace = true
+rikka-picture.workspace = true
+rikka-playout.workspace = true
+rikka-remote-clipboard.workspace = true
+rikka-remote-link.workspace = true
+rikka-remote-wire.workspace = true
+rikka-secrets.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-video.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+viewer-hosts.workspace = true
+viewer-pacing.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

@@ -1,0 +1,34 @@
+[package]
+name = "rikka-notepad"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-notepad"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+notepad-preferences.workspace = true
+rikka-app.workspace = true
+rikka-dialog.workspace = true
+rikka-encoding.workspace = true
+rikka-file-admin.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-input.workspace = true
+rikka-open.workspace = true
+rikka-settings.workspace = true
+rikka-text-file.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-watch.workspace = true
+rikka-widgets.workspace = true
+rikka-xdg.workspace = true
+tracing.workspace = true

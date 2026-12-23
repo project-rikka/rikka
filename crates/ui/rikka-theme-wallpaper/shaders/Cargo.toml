@@ -1,0 +1,20 @@
+[package]
+name = "shaders-theme-wallpaper"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["crates/ui/rikka-theme-wallpaper"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rikka-spirv.workspace = true
+
+[build-dependencies]
+rikka-shader-build.workspace = true

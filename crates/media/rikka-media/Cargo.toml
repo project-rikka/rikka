@@ -1,0 +1,26 @@
+[package]
+name = "rikka-media"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-audio-decode.workspace = true
+rikka-image.workspace = true
+rikka-media-format.workspace = true
+rikka-video.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,13 @@
+use std::path::PathBuf;
+
+const PROTOCOLS: &str = "xml";
+const RUNTIME: &str = "rikka_wayland_wire";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    println!("cargo::rerun-if-changed={PROTOCOLS}");
+    let protocols = rikka_wayland_scanner::protocols(PROTOCOLS.as_ref())?;
+    let generated = rikka_wayland_scanner::shared(&protocols, RUNTIME)?;
+    let out = PathBuf::from(std::env::var("OUT_DIR")?);
+    std::fs::write(out.join("shared.rs"), generated)?;
+    Ok(())
+}

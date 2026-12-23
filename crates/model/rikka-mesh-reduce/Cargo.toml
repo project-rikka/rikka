@@ -1,0 +1,29 @@
+[package]
+name = "rikka-mesh-reduce"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+bitflags.workspace = true
+glam.workspace = true
+rikka-mesh-edit.workspace = true
+rikka-polymesh.workspace = true
+rikka-spatial.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,28 @@
+[package]
+name = "browser-preferences"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/browser/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+browser-model.workspace = true
+browser-pages.workspace = true
+browser-reader.workspace = true
+browser-translate.workspace = true
+rikka-dirs.workspace = true
+rikka-languages.workspace = true
+rikka-settings.workspace = true
+rikka-translators.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+serde.workspace = true

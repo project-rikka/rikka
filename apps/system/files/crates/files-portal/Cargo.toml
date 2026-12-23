@@ -1,0 +1,25 @@
+[package]
+name = "rikka-portal-files"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-portal-files"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+files-core.workspace = true
+files-dialog.workspace = true
+rikka-log.workspace = true
+rikka-portal-backend.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+tracing.workspace = true
+zbus.workspace = true

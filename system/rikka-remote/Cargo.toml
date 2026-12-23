@@ -1,0 +1,52 @@
+[package]
+name = "rikka-remote"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-remote"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+bytes.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+quinn.workspace = true
+remote-access.workspace = true
+remote-quality.workspace = true
+rikka-audio.workspace = true
+rikka-capture.workspace = true
+rikka-dirs.workspace = true
+rikka-format.workspace = true
+rikka-gpu.workspace = true
+rikka-heap.workspace = true
+rikka-i18n.workspace = true
+rikka-interfaces.workspace = true
+rikka-log.workspace = true
+rikka-notify.workspace = true
+rikka-opus.workspace = true
+rikka-pam.workspace = true
+rikka-rate-control.workspace = true
+rikka-remote-clipboard.workspace = true
+rikka-remote-link.workspace = true
+rikka-remote-wire.workspace = true
+rikka-rtkit.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-virtual-input.workspace = true
+rikka-vulkan-video.workspace = true
+rikka-worker.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

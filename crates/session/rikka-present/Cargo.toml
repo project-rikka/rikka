@@ -1,0 +1,27 @@
+[package]
+name = "rikka-present"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+drm.workspace = true
+libc.workspace = true
+rikka-gpu.workspace = true
+rikka-renderer.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-wayland-client.workspace = true
+rikka-wayland.workspace = true
+rikka-worker.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

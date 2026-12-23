@@ -1,0 +1,35 @@
+[package]
+name = "rikka-boost-service"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-boost"
+path = "src/main.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+async-io.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+rikka-boost.workspace = true
+rikka-log.workspace = true
+rikka-nvml.workspace = true
+rikka-sync.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+rikka-xml.workspace = true

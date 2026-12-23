@@ -1,0 +1,63 @@
+[package]
+name = "files"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[bin]]
+name = "rikka-file-dialog"
+path = "src/bin/dialog.rs"
+test = false
+
+[[bin]]
+name = "rikka-files"
+path = "src/bin/files.rs"
+test = false
+
+[dependencies]
+files-archive.workspace = true
+files-config.workspace = true
+files-convert.workspace = true
+files-core.workspace = true
+files-dialog.workspace = true
+files-drives.workspace = true
+files-find.workspace = true
+files-format.workspace = true
+files-ipc.workspace = true
+files-media.workspace = true
+files-open.workspace = true
+files-places.workspace = true
+files-thumbs.workspace = true
+files-undo.workspace = true
+files-vfs.workspace = true
+files-wallpaper.workspace = true
+rikka-app.workspace = true
+rikka-clipboard.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-file-admin.workspace = true
+rikka-file-operations.workspace = true
+rikka-format.workspace = true
+rikka-i18n.workspace = true
+rikka-image.workspace = true
+rikka-input.workspace = true
+rikka-mime.workspace = true
+rikka-notify.workspace = true
+rikka-open.workspace = true
+rikka-sync.workspace = true
+rikka-thumbnails.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rikka-worker.workspace = true
+rikka-xdg.workspace = true
+tracing.workspace = true

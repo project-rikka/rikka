@@ -1,0 +1,46 @@
+[package]
+name = "rikka-net"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+http.workspace = true
+jiff.workspace = true
+mime_guess.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rikka-fs.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rustls-native-certs.workspace = true
+rustls-webpki.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio-tungstenite.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tempfile.workspace = true

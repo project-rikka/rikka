@@ -1,0 +1,42 @@
+[package]
+name = "rikka-model-gpu"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka.test.main]
+gpu = true
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-vrm/assets/avatar.vrm",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-gpu.workspace = true
+rikka-humanoid.workspace = true
+rikka-image.workspace = true
+rikka-model-core.workspace = true
+rikka-parallel.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-shader-presets-gpu.workspace = true
+rikka-shader-presets.workspace = true
+rikka-types.workspace = true
+rustc-hash.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-model.workspace = true
+rikka-test-renderer.workspace = true

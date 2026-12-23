@@ -1,0 +1,27 @@
+[package]
+name = "rikka-syntax"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-cache.workspace = true
+rikka-fuzzy.workspace = true
+rikka-grammars.workspace = true
+rikka-text-document.workspace = true
+rikka-text.workspace = true
+rikka-theme.workspace = true
+rustc-hash.workspace = true
+tracing.workspace = true
+tree-sitter.workspace = true

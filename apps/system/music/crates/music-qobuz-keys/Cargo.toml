@@ -1,0 +1,27 @@
+[package]
+name = "music-qobuz-keys"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["apps/system/music/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+aes-gcm.workspace = true
+aes.workspace = true
+base64.workspace = true
+cbc.workspace = true
+ctr.workspace = true
+hkdf.workspace = true
+music-core.workspace = true
+rand.workspace = true
+rikka-types.workspace = true
+sha2.workspace = true

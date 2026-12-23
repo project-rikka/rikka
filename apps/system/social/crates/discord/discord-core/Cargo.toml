@@ -1,0 +1,31 @@
+[package]
+name = "discord-core"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/system/social/crates/discord/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+futures-channel.workspace = true
+rikka-account-book.workspace = true
+rikka-secrets.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true
+serde_json.workspace = true

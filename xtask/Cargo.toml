@@ -1,0 +1,28 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+memchr.workspace = true
+rikka-instance.workspace = true
+rikka-ltc.workspace = true
+rikka-net.workspace = true
+rikka-symbols-scanner.workspace = true
+rikka-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "rikka-win32-identity"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = ["crates/**"]
+platforms = ["windows"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+windows.workspace = true
