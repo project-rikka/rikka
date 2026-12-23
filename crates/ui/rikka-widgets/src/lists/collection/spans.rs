@@ -81,6 +81,10 @@ impl Spans {
         self.fixed.is_none()
     }
 
+    pub(crate) fn is_guessed(&self, index: usize) -> bool {
+        self.measures() && self.bands.get(index) == Some(Weighed::GUESSED)
+    }
+
     pub(crate) fn forget(&mut self) {
         if !self.measures() {
             return;

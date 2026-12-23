@@ -728,9 +728,9 @@ impl Due {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct AnchorPoint {
-    band: usize,
-    screen: f32,
+enum Kept {
+    Top,
+    Row { band: usize, screen: f32 },
 }
 
 #[derive(Debug, Default)]
@@ -745,10 +745,9 @@ pub struct CollectionState {
     breadth: f32,
     room: f32,
     shift: f32,
-    laid_top: f32,
+    lead: f32,
     origin: f32,
-    anchor: Option<(usize, f32)>,
-    pending_anchor: Option<AnchorPoint>,
+    kept: Option<Kept>,
     retries: u8,
     frame: Option<Instant>,
     typeahead: Typeahead,
@@ -798,9 +797,11 @@ impl CollectionState {
             return;
         };
         if let Some((band, within)) = stand.row {
-            let start = self.spans.top(band);
-            self.viewing.scroll.snap(start + within);
-            self.anchor = Some((band, start));
+            self.viewing.scroll.snap(self.spans.top(band) + within);
+            self.kept = self.spans.is_guessed(band).then_some(Kept::Row {
+                band,
+                screen: -within,
+            });
         }
         self.placing = true;
         self.steady = false;
@@ -844,29 +845,48 @@ impl CollectionState {
         self.riders.forget_press();
     }
 
-    fn hold(&mut self, point: AnchorPoint) {
-        self.pin(self.spans.top(point.band) - point.screen - self.viewing.scroll.rendered());
+    fn respan<R>(&mut self, change: impl FnOnce(&mut Spans) -> R) -> R {
+        let band = self.spans.at(self.viewing.scroll.rendered());
+        let was = self.spans.top(band);
+        let changed = change(&mut self.spans);
+        self.viewing.scroll.shift(self.spans.top(band) - was);
+        changed
     }
 
-    fn keep(&mut self, scroll_anchor: ScrollAnchor) {
-        let was = self.laid_top + scroll_anchor.was;
-        let is = self.spans.top(self.window.start) + scroll_anchor.is;
-        self.pin(is - was);
-        if scroll_anchor.touched {
+    fn hold(&mut self, kept: Kept) {
+        let standing = match kept {
+            Kept::Top => 0.0,
+            Kept::Row { band, screen } => self.spans.top(band) - screen,
+        };
+        let scroll = &mut self.viewing.scroll;
+        scroll.shift(standing - scroll.rendered());
+    }
+
+    fn keep(&mut self, anchor: ScrollAnchor) {
+        let screen = self.lead + anchor.was;
+        let stands = self.spans.top(self.window.start) + anchor.is;
+        let scroll = &mut self.viewing.scroll;
+        scroll.shift(stands - screen - scroll.drawn());
+        if anchor.touched {
             self.viewing.settle(self.furthest(self.room));
         }
     }
 
-    fn pin(&mut self, moved: f32) {
-        self.viewing.scroll.shift(moved);
-        let offset = self.viewing.scroll.rendered();
-        self.shift = self.spans.top(self.window.start) - offset;
-        self.anchor_at(offset);
+    fn place_window(&mut self) {
+        self.lead = self.spans.top(self.window.start) - self.viewing.scroll.drawn();
+        self.shift = self.lead;
     }
 
-    fn anchor_at(&mut self, offset: f32) {
-        let band = self.spans.at(offset);
-        self.anchor = Some((band, self.spans.top(band)));
+    fn kept_band(&self) -> Option<usize> {
+        match self.kept {
+            Some(Kept::Row { band, .. }) if band < self.spans.count() => Some(band),
+            _ => None,
+        }
+    }
+
+    fn kept_child(&self) -> Option<usize> {
+        let band = self.kept_band()?.checked_sub(self.window.start)?;
+        (band < self.window.len()).then_some(band * self.across.max(1))
     }
 }
 
@@ -911,6 +931,10 @@ impl Widget for Collection {
 
     fn children_offset(&self, state: &CollectionState, _bounds: Rect, _content: Size) -> Point {
         self.along().point(state.shift, 0.0)
+    }
+
+    fn scroll_anchor(&self, state: &CollectionState) -> Option<usize> {
+        self.props.follow.then(|| state.kept_child()).flatten()
     }
 
     fn arranged(&self, state: &mut CollectionState, arranged: Arranged<'_>) -> bool {
@@ -965,36 +989,23 @@ impl Collection {
         let hole = self.hole();
         let rearranged = self.carry(state, across, reflowed, hole.or(state.hole));
         state.hole = hole;
-        state
-            .spans
-            .adopt(self.bands(across), self.guess(), self.pitch());
+        state.respan(|spans| spans.adopt(self.bands(across), self.guess(), self.pitch()));
 
         let room = match state.room > 0.0 {
             true => state.room,
             false => self.guess() * OPENING,
         };
         state.adopt(self.props.place.as_ref(), self.props.subject);
-        let furthest = state.furthest(room);
         if self.props.follow {
-            let following = state.following();
-            state.viewing.follow(furthest, following);
+            let (furthest, following) = (state.furthest(room), state.following());
+            state.viewing.seek_end(furthest, following);
         }
-        let standing = state.viewing.scroll.rendered().clamp(0.0, furthest);
-        let aimed = state.viewing.scroll.ready_for().clamp(0.0, furthest);
-        let visible_range = state.spans.visible_range(aimed, room);
-        let window = reached(
-            state.spans.visible_range(standing, room),
-            visible_range.clone(),
-        );
+        let Sight { needed, ahead, .. } = self.sight(state, room);
         let built = match state.built == Some(self.props.subject) {
             true => state.window.clone(),
             false => 0..0,
         };
-        let window = self.ahead(state, &visible_range, room).extend(
-            window,
-            &built,
-            rikka_ui::prefetch_deadline().is_some(),
-        );
+        let window = ahead.extend(needed, &built, rikka_ui::prefetch_deadline().is_some());
         let window = match state.is_riding() {
             true => reached(state.window.clone(), window),
             false => window,
@@ -1032,8 +1043,6 @@ impl Collection {
         state.laid = Some(self.props.subject);
         if fresh {
             state.settle();
-        }
-        if fresh || rewidened {
             state.spans.forget();
         }
         let shed = rewidened && std::mem::take(&mut state.heading) != Heading::Unknown;
@@ -1044,20 +1053,22 @@ impl Collection {
         }
         state.room = room;
         if state.across != self.across(state) {
-            state.spans.forget();
+            state.respan(Spans::forget);
             return true;
         }
         let remeasured = state.spans.measures() && self.measure(state, &arranged);
-        if let Some(point) = state.pending_anchor.take() {
-            state.hold(point);
-        } else if let Some(scroll_anchor) = arranged.anchor() {
-            state.keep(scroll_anchor);
+        let sought = self.scroll_anchor(state).is_some();
+        match (state.kept.take(), arranged.anchor()) {
+            (Some(kept), None) => state.hold(kept),
+            (Some(kept), Some(_)) if !sought => state.hold(kept),
+            (_, Some(anchor)) => state.keep(anchor),
+            (None, None) => {}
         }
-        state.laid_top = state.spans.top(state.window.start);
+        state.place_window();
         let content = state.spans.content();
         let reported_content = (content - state.reported_content).abs() > NUDGE;
         state.reported_content = content;
-        let sight = self.sight(state);
+        let sight = self.sight(state, state.room);
         let prefetches = rikka_ui::prefetch_deadline().is_some_and(|until| Instant::now() < until)
             && sight.lacks_ahead(&state.window);
         reported_content
@@ -1075,7 +1086,6 @@ impl Collection {
         let fresh = state.subject.is_some_and(|was| was != self.props.subject);
         state.subject = Some(self.props.subject);
         if fresh {
-            state.anchor = None;
             state.viewing.opened();
             state.placing = true;
             state.steady = false;
@@ -1109,18 +1119,13 @@ impl Collection {
             }
         }
 
-        let anchored = state.anchor.filter(|(band, _)| *band < state.spans.count());
-        if let Some((band, was)) = anchored {
-            state.viewing.scroll.shift(state.spans.top(band) - was);
-        }
-
         let furthest = state.furthest(state.room);
         state
             .viewing
             .heed(self.props.place.as_ref(), furthest, state.room);
         if self.props.follow {
             let following = state.following();
-            state.viewing.follow(furthest, following);
+            state.viewing.follow(furthest, state.room, following);
         }
 
         self.follow_edges(state, ctx, body, furthest);
@@ -1132,8 +1137,8 @@ impl Collection {
         if !ctx.departing() {
             state.publish(self.props.place.as_ref(), state.room, self.props.subject);
         }
-        state.shift = ctx.snap(state.spans.top(state.window.start) - offset);
-        state.anchor_at(offset);
+        state.place_window();
+        state.shift = ctx.snap(state.lead);
         if let Some(ride) = state.ride.as_mut() {
             match state
                 .riders
@@ -1166,7 +1171,7 @@ impl Collection {
             offset,
         );
 
-        let sight = self.sight(state);
+        let sight = self.sight(state, state.room);
         if sight.holds(&state.window) {
             state.retries = 0;
             state.steady = true;
@@ -1258,16 +1263,16 @@ impl Collection {
 }
 
 struct Sight {
-    visible: Range<usize>,
+    needed: Range<usize>,
     ahead: Ahead,
     riding: bool,
 }
 
 impl Sight {
     fn holds(&self, window: &Range<usize>) -> bool {
-        let allowed = self.ahead.around(&self.visible);
-        window.start <= self.visible.start
-            && window.end >= self.visible.end
+        let allowed = self.ahead.around(&self.needed);
+        window.start <= self.needed.start
+            && window.end >= self.needed.end
             && (self.riding || window.len() <= allowed.len().saturating_mul(SPARE))
     }
 
@@ -1277,27 +1282,25 @@ impl Sight {
 }
 
 impl Collection {
-    fn sight(&self, state: &CollectionState) -> Sight {
-        let furthest = state.furthest(state.room);
-        let aimed = state.viewing.scroll.ready_for().clamp(0.0, furthest);
-        let visible = state.spans.visible_range(aimed, state.room);
-        let ahead = self.ahead(state, &visible, state.room);
-        Sight {
-            visible,
-            ahead,
-            riding: state.is_riding(),
-        }
-    }
-
-    fn ahead(&self, state: &CollectionState, visible_range: &Range<usize>, room: f32) -> Ahead {
+    fn sight(&self, state: &CollectionState, room: f32) -> Sight {
         let furthest = state.furthest(room);
+        let scroll = &state.viewing.scroll;
+        let around = |offset: f32| state.spans.visible_range(offset.clamp(0.0, furthest), room);
+        let aimed = around(scroll.ready_for());
+        let shown = reached(around(scroll.rendered()), aimed.clone());
+        let needed = match state.kept_band() {
+            Some(band) => shown.start.min(band)..shown.end.max(band + 1),
+            None => shown,
+        };
         let heading = match state.heading {
-            Heading::Forward if bar::at_end(state.viewing.scroll.ready_for(), furthest) => {
-                Heading::Back
-            }
+            Heading::Forward if bar::at_end(scroll.ready_for(), furthest) => Heading::Back,
             heading => heading,
         };
-        Ahead::new(&state.spans, visible_range, heading, room)
+        Sight {
+            needed,
+            ahead: Ahead::new(&state.spans, &aimed, heading, room),
+            riding: state.is_riding(),
+        }
     }
 
     fn carry(
@@ -1334,14 +1337,10 @@ impl Collection {
             follow: self.props.follow,
             gravity: self.props.gravity,
         };
+        let rides =
+            self.rides(state) && self.rearrangement(state) == Rearrange::Ride && !self.props.follow;
         match state.reshuffle(&change) {
-            Some(shuffle)
-                if self.rides(state)
-                    && self.rearrangement(state) == Rearrange::Ride
-                    && !self.props.follow =>
-            {
-                state.pending = Some(shuffle);
-            }
+            Some(shuffle) if rides => state.pending = Some(shuffle),
             _ => state.settle(),
         }
         true
@@ -1600,21 +1599,21 @@ impl Collection {
     fn measure(&self, state: &mut CollectionState, arranged: &Arranged<'_>) -> bool {
         let along = self.along();
         let across = state.across.max(1);
-        let mut remeasured = false;
-        for (slot, band) in state.window.clone().enumerate() {
-            let mut extent: Option<f32> = None;
-            for line in 0..across {
-                let Some(rect) = arranged.child_rect(slot * across + line) else {
+        let window = state.window.clone();
+        state.respan(|spans| {
+            let mut remeasured = false;
+            for (slot, band) in window.enumerate() {
+                let extent = (0..across)
+                    .map_while(|line| arranged.child_rect(slot * across + line))
+                    .map(|rect| along.room(rect))
+                    .reduce(f32::max);
+                let Some(extent) = extent else {
                     break;
                 };
-                extent = Some(extent.unwrap_or(0.0).max(along.room(rect)));
+                remeasured |= spans.measured(band, extent + self.props.gap);
             }
-            let Some(extent) = extent else {
-                break;
-            };
-            remeasured |= state.spans.measured(band, extent + self.props.gap);
-        }
-        remeasured
+            remeasured
+        })
     }
 }
 

@@ -82,6 +82,13 @@ pub trait Widget: 'static {
         None
     }
 
+    /// The child of a scroller whose content must stay still through the next layout. Without one
+    /// the first child in view is kept.
+    fn scroll_anchor(&self, state: &Self::State) -> Option<usize> {
+        let _ = state;
+        None
+    }
+
     fn arranged(&self, state: &mut Self::State, arranged: Arranged<'_>) -> bool {
         let _ = (state, arranged);
         false
@@ -172,6 +179,7 @@ pub(crate) trait AnyWidget: 'static {
     fn children_offset(&self, state: &dyn Any, bounds: Rect, content_size: Size) -> Point;
     fn content_length(&self, state: &dyn Any) -> Option<f32>;
     fn arranges(&self) -> bool;
+    fn scroll_anchor(&self, state: &dyn Any) -> Option<usize>;
     fn arranged(&self, state: &mut dyn Any, arranged: Arranged<'_>) -> bool;
     fn reveal(
         &self,
@@ -309,6 +317,11 @@ impl<W: Widget> AnyWidget for TypedWidget<W> {
 
     fn arranges(&self) -> bool {
         W::ARRANGES
+    }
+
+    fn scroll_anchor(&self, state: &dyn Any) -> Option<usize> {
+        let state = state.downcast_ref::<W::State>().expect(KEPT);
+        self.widget.scroll_anchor(state)
     }
 
     fn arranged(&self, state: &mut dyn Any, arranged: Arranged<'_>) -> bool {

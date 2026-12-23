@@ -23,13 +23,6 @@ struct AnchorRecord {
 
 type Path = SmallVec<[Node; 16]>;
 
-#[derive(Clone, Copy)]
-struct Probe {
-    along: f32,
-    across: Option<f32>,
-    visible: f32,
-}
-
 impl ScrollAnchors {
     pub(super) fn pressed(&mut self, at: Point) {
         self.pressed = Some(at);
@@ -55,132 +48,163 @@ impl ScrollAnchors {
 }
 
 impl UiTree {
-    pub(super) fn record_scroll_anchors(&mut self, whole: bool) {
+    pub(super) fn record_scroll_anchors(&mut self) {
         self.scroll_anchors.anchors.clear();
         let pressed = self.scroll_anchors.pressed;
         for &scroller in &self.scrollers {
-            if !whole && !self.layouts.is_dirty(scroller) {
-                continue;
-            }
             let instance = self.table.get(scroller);
             let Some(axis) = instance.layout.scrolls else {
                 continue;
             };
-            let bounds = self.table.bounds(&self.layouts, scroller);
-            let shift = instance.widget.children_offset(
-                instance.state.as_ref(),
-                bounds,
-                self.layouts.content(scroller),
-            );
-            let under = |at: Point| {
-                let local = at - bounds.origin - shift;
-                Probe {
-                    along: axis.coord(local),
-                    across: Some(axis.across().coord(local)),
-                    visible: 0.0,
+            let state = instance.state.as_ref();
+            let placed = self.layouts.rect(scroller);
+            let content = self.layouts.content(scroller);
+            let shift = instance.widget.children_offset(state, placed, content);
+            let kept = instance.widget.scroll_anchor(state);
+            let search = AnchorSearch {
+                layouts: &self.layouts,
+                table: &self.table,
+                axis,
+            };
+            let sight = Sightline {
+                from: -axis.coord(shift),
+                room: axis.room(placed),
+            };
+            let under = pressed
+                .filter(|_| kept.is_none())
+                .and_then(|at| {
+                    let bounds = self.table.bounds(&self.layouts, scroller);
+                    let within = at - bounds.origin - shift;
+                    bounds.contains(at).then(|| search.under(scroller, within))
+                })
+                .filter(|path| !path.is_empty());
+            let touched = under.is_some();
+            let path = match (under, kept) {
+                (Some(path), _) => path,
+                (None, Some(child)) => search.within(scroller, child, sight),
+                (None, None) if sight.from > 0.0 => search.first_seen(scroller, sight),
+                (None, None) => continue,
+            };
+            if path.is_empty() {
+                continue;
+            }
+            self.scroll_anchors.anchors.push(AnchorRecord {
+                scroller,
+                axis,
+                offset: path_offset(&self.layouts, axis, &path),
+                path,
+                touched,
+            });
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Sightline {
+    from: f32,
+    room: f32,
+}
+
+impl Sightline {
+    fn inside(self, start: f32) -> Sightline {
+        Sightline {
+            from: self.from - start,
+            ..self
+        }
+    }
+}
+
+struct AnchorSearch<'a> {
+    layouts: &'a Layouts,
+    table: &'a Table,
+    axis: Axis,
+}
+
+impl AnchorSearch<'_> {
+    fn is_laid(&self, node: Node) -> bool {
+        self.layouts.was_laid(node) && self.layouts.fixed(node).is_none() && self.table.holds(node)
+    }
+
+    fn laid(&self, parent: Node) -> impl Iterator<Item = (Node, Rect)> + '_ {
+        self.layouts
+            .children(parent)
+            .iter()
+            .filter(|child| self.is_laid(**child))
+            .map(|child| (*child, self.layouts.rect(*child)))
+    }
+
+    fn descends(&self, node: Node) -> bool {
+        self.table.get(node).layout.scrolls.is_none()
+    }
+
+    fn first_seen(&self, scroller: Node, sight: Sightline) -> Path {
+        let mut path = Path::new();
+        self.descend(scroller, sight, &mut path);
+        path
+    }
+
+    fn within(&self, scroller: Node, child: usize, sight: Sightline) -> Path {
+        let mut path = Path::new();
+        let kept = self.layouts.children(scroller).get(child).copied();
+        if let Some(kept) = kept.filter(|kept| self.is_laid(*kept)) {
+            path.push(kept);
+            let start = self.axis.coord(self.layouts.rect(kept).origin);
+            if start < sight.from && self.descends(kept) {
+                self.descend(kept, sight.inside(start), &mut path);
+            }
+        }
+        path
+    }
+
+    fn descend(&self, from: Node, sight: Sightline, path: &mut Path) {
+        let (mut at, mut sight) = (from, sight);
+        loop {
+            let seen = self.laid(at).find_map(|(child, rect)| {
+                let (start, end) = span(self.axis, rect);
+                (end > start && end > sight.from && start < sight.from + sight.room)
+                    .then_some((child, start))
+            });
+            let Some((child, start)) = seen else {
+                return;
+            };
+            path.push(child);
+            if start >= sight.from || !self.descends(child) {
+                return;
+            }
+            sight = sight.inside(start);
+            at = child;
+        }
+    }
+
+    fn under(&self, scroller: Node, at: Point) -> Path {
+        let mut path = Path::new();
+        let (mut parent, mut at) = (scroller, at);
+        loop {
+            let along = self.axis.coord(at);
+            let mut crossing: Option<(Node, Rect)> = None;
+            for (child, rect) in self.laid(parent) {
+                let (start, end) = span(self.axis, rect);
+                if !(start..end).contains(&along) {
+                    continue;
                 }
-            };
-            let top = Probe {
-                along: -axis.coord(shift),
-                across: None,
-                visible: axis.room(bounds),
-            };
-            let probe = match pressed.filter(|at| bounds.contains(*at)) {
-                Some(at) => under(at),
-                None if top.along > 0.0 => top,
-                None => continue,
-            };
-            let anchor = find_anchor(&self.layouts, &self.table, scroller, axis, probe);
-            self.scroll_anchors.anchors.extend(anchor);
-        }
-    }
-}
-
-fn find_anchor(
-    layouts: &Layouts,
-    table: &Table,
-    scroller: Node,
-    axis: Axis,
-    probe: Probe,
-) -> Option<AnchorRecord> {
-    let touched = probe.across.is_some();
-    let mut crossed: Path = SmallVec::new();
-    let mut started: Option<(usize, Node)> = None;
-    let mut probe = probe;
-    let mut at = scroller;
-    loop {
-        let (crossing, below) = child_under(layouts, table, at, axis, probe);
-        if let Some((child, start)) = below
-            && (crossing.is_none() || start - probe.along < probe.visible)
-        {
-            started = Some((crossed.len(), child));
-        }
-        let Some(child) = crossing else {
-            break;
-        };
-        crossed.push(child);
-        if table.get(child).layout.scrolls.is_some() {
-            break;
-        }
-        let origin = layouts.rect(child).origin;
-        probe = Probe {
-            along: probe.along - axis.coord(origin),
-            across: probe
-                .across
-                .map(|across| across - axis.across().coord(origin)),
-            visible: probe.visible,
-        };
-        at = child;
-    }
-    let mut path = crossed;
-    if let Some((depth, child)) = started
-        && (!touched || path.is_empty())
-    {
-        path.truncate(depth);
-        path.push(child);
-    }
-    (!path.is_empty()).then(|| AnchorRecord {
-        scroller,
-        axis,
-        offset: path_offset(layouts, axis, &path),
-        path,
-        touched,
-    })
-}
-
-fn child_under(
-    layouts: &Layouts,
-    table: &Table,
-    parent: Node,
-    axis: Axis,
-    probe: Probe,
-) -> (Option<Node>, Option<(Node, f32)>) {
-    let mut below: Option<(Node, f32)> = None;
-    let mut crossing: Option<Node> = None;
-    for &child in layouts.children(parent) {
-        if !layouts.was_laid(child) || layouts.fixed(child).is_some() || !table.holds(child) {
-            continue;
-        }
-        let rect = layouts.rect(child);
-        let (start, end) = span(axis, rect);
-        if start > probe.along {
-            if below.is_none_or(|(_, nearest)| start < nearest) {
-                below = Some((child, start));
+                let (near, far) = span(self.axis.across(), rect);
+                if (near..far).contains(&self.axis.across().coord(at)) {
+                    crossing = Some((child, rect));
+                    break;
+                }
+                crossing.get_or_insert((child, rect));
             }
-            continue;
-        }
-        if end <= probe.along {
-            continue;
-        }
-        let across = span(axis.across(), rect);
-        match probe.across {
-            Some(at) if across.0 <= at && at < across.1 => return (Some(child), below),
-            _ => {
-                crossing.get_or_insert(child);
+            let Some((child, rect)) = crossing else {
+                return path;
+            };
+            path.push(child);
+            if !self.descends(child) {
+                return path;
             }
+            at -= rect.origin;
+            parent = child;
         }
     }
-    (crossing, below)
 }
 
 fn span(axis: Axis, rect: Rect) -> (f32, f32) {

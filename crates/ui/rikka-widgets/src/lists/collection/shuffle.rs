@@ -6,7 +6,7 @@ use rustc_hash::FxHashMap;
 
 use crate::lists::collection::ride::{DriftState, Ghost, Leg, Moving, Order, Rest, Ride};
 use crate::lists::collection::spans::{Moved, Spans};
-use crate::lists::collection::{AnchorPoint, CollectionState, Gravity, NUDGE};
+use crate::lists::collection::{CollectionState, Gravity, Kept, NUDGE};
 
 const LEFT: &str = "left";
 
@@ -337,41 +337,42 @@ impl CollectionState {
     ) -> Anchor {
         let room = self.room;
         let offset = shuffle.offset;
-        if room <= 0.0 || (change.follow && self.viewing.holds_end()) {
+        if room <= 0.0 {
             return Anchor::Loose;
         }
+        let follows = change.follow && self.viewing.holds_end();
         let anchor = match caught {
             Some(pair) => Anchor::Row(pair),
+            None if follows => shuffle.reading_row(room).map_or(Anchor::Loose, Anchor::Row),
             None if offset <= NUDGE && change.gravity == Gravity::Start => Anchor::Top,
             None => shuffle
                 .held_row(pressed, change.focused, room)
                 .or_else(|| shuffle.reading_row(room))
                 .map_or(Anchor::Loose, Anchor::Row),
         };
-        let furthest = (self.spans.content() - room).max(0.0);
-        let target = match anchor {
+        let standing = match anchor {
             Anchor::Top => 0.0,
             Anchor::Row(pair) => self.spans.top(pair.now) - shuffle.resting_top(pair),
             Anchor::Loose => offset,
-        }
-        .clamp(0.0, furthest);
+        };
+        let target = match change.follow {
+            true => standing,
+            false => standing.clamp(0.0, (self.spans.content() - room).max(0.0)),
+        };
         let shift = target - offset;
         if shift != 0.0 {
             self.viewing.scroll.shift(shift);
             self.origin += shift;
         }
-        self.pending_anchor = match anchor {
-            Anchor::Top => Some(AnchorPoint {
-                band: 0,
-                screen: -target,
-            }),
-            Anchor::Row(pair) => Some(AnchorPoint {
+        self.kept = match anchor {
+            Anchor::Loose => None,
+            _ if follows => None,
+            Anchor::Top => Some(Kept::Top),
+            Anchor::Row(pair) => Some(Kept::Row {
                 band: pair.now,
                 screen: self.spans.top(pair.now) - target,
             }),
-            Anchor::Loose => None,
         };
-        self.anchor_at(self.viewing.scroll.rendered());
         anchor
     }
 }

@@ -98,13 +98,6 @@ pub struct ScrollState {
     approached: Option<u32>,
 }
 
-fn clamp_offset(offset: f32, bounds: Rect, content_size: Size) -> f32 {
-    offset.clamp(
-        0.0,
-        bar::max_scroll(Axis::Vertical, bounds, content_size.height),
-    )
-}
-
 impl Widget for Scrollable {
     type State = ScrollState;
 
@@ -162,14 +155,16 @@ impl Widget for Scrollable {
             .viewing
             .heed(self.place.as_ref(), furthest, bounds.height());
         if self.follow {
-            state.viewing.follow(furthest, Following::Gliding);
+            state
+                .viewing
+                .follow(furthest, bounds.height(), Following::Gliding);
         }
         let offset = state.viewing.advance(ctx, Axis::Vertical, furthest);
         if self.approach.is_set() && Self::approach_mark(state, bounds, content) != state.approached
         {
             ctx.request_settled();
         }
-        state.shown = ctx.snap(clamp_offset(offset, bounds, content));
+        state.shown = ctx.snap(offset);
         let stand = ScrollPosition {
             subject: self.subject,
             ..state.viewing.scroll.stand(furthest, bounds.height())

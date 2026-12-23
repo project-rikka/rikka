@@ -13,59 +13,81 @@ pub enum Following {
     Gliding,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Held {
+    #[default]
+    AtEnd,
+    Homing,
+    ByReader,
+}
+
 #[derive(Debug, Default)]
 pub struct Viewing {
     pub scroll: Scroll,
     pub grip: Grip,
-    adrift: bool,
-    homing: bool,
+    held: Held,
     swallows_reveal: bool,
 }
 
 impl Viewing {
     pub fn adopt(&mut self, place: Option<&Place>, subject: Option<u64>) -> Option<ScrollPosition> {
         let stand = self.scroll.adopt(place, subject)?;
-        self.adrift = !stand.ended;
-        self.homing = false;
+        self.held = match stand.ended {
+            true => Held::AtEnd,
+            false => Held::ByReader,
+        };
         Some(stand)
     }
 
     pub fn opened(&mut self) {
         self.scroll.snap(0.0);
-        self.adrift = false;
-        self.homing = false;
+        self.held = Held::AtEnd;
     }
 
     pub fn holds_end(&self) -> bool {
-        !self.adrift && !self.homing
+        self.held == Held::AtEnd
     }
 
     pub fn settle(&mut self, furthest: f32) {
         if !bar::at_end(self.scroll.target(), furthest) {
-            self.leave();
+            self.held = Held::ByReader;
         }
     }
 
     pub fn heed(&mut self, place: Option<&Place>, furthest: f32, room: f32) {
         if self.scroll.heed(place, furthest, room) {
-            self.adrift = false;
-            self.homing = true;
+            self.held = Held::Homing;
         }
     }
 
-    pub fn follow(&mut self, furthest: f32, following: Following) {
+    pub fn follow(&mut self, furthest: f32, room: f32, following: Following) {
         if furthest <= 0.0 {
-            self.adrift = false;
+            self.held = Held::AtEnd;
         }
-        if self.adrift {
-            return;
+        if self.held == Held::Homing && bar::at_end(self.scroll.rendered(), furthest) {
+            self.held = Held::AtEnd;
         }
-        if self.homing && bar::at_end(self.scroll.rendered(), furthest) {
-            self.homing = false;
+        if self.glides(following) {
+            self.scroll.leap_within(furthest, room);
         }
-        match following == Following::Gliding || self.homing {
-            true => self.scroll.aim(furthest),
-            false => self.scroll.snap(furthest),
+        self.seek_end(furthest, following);
+    }
+
+    /// Heads for an end whose place is only estimated yet. Unlike [`follow`](Viewing::follow) it
+    /// never decides whether the end is still followed, and a glide keeps its distance.
+    pub fn seek_end(&mut self, furthest: f32, following: Following) {
+        if self.glides(following) {
+            self.scroll.aim(furthest);
+        } else if self.holds_end() {
+            self.scroll.snap(furthest);
+        }
+    }
+
+    fn glides(&self, following: Following) -> bool {
+        match self.held {
+            Held::ByReader => false,
+            Held::Homing => true,
+            Held::AtEnd => following == Following::Gliding,
         }
     }
 
@@ -168,7 +190,7 @@ impl Viewing {
     fn steered_by(&mut self, moved: bool, from: f32, delta: f32, furthest: f32) {
         if moved {
             self.steered(from, furthest);
-        } else if delta > 0.0 && self.adrift && bar::at_end(from, furthest) {
+        } else if delta > 0.0 && self.held == Held::ByReader && bar::at_end(from, furthest) {
             self.rejoin(furthest);
         }
     }
@@ -176,20 +198,17 @@ impl Viewing {
     fn steered(&mut self, from: f32, furthest: f32) {
         let to = self.scroll.target();
         if to < from {
-            self.leave();
+            self.held = Held::ByReader;
         } else if to > from && bar::at_end(to, furthest) {
             self.rejoin(furthest);
         }
     }
 
-    fn leave(&mut self) {
-        self.adrift = true;
-        self.homing = false;
-    }
-
     fn rejoin(&mut self, furthest: f32) {
-        self.adrift = false;
-        self.homing = !bar::at_end(self.scroll.rendered(), furthest);
+        self.held = match bar::at_end(self.scroll.rendered(), furthest) {
+            true => Held::AtEnd,
+            false => Held::Homing,
+        };
     }
 
     pub fn paint_bar(
