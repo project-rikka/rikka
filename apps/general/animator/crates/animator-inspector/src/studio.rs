@@ -11,6 +11,7 @@ use crate::controls::Controls;
 use crate::garment_editing::GarmentEditing;
 use crate::outside_editing::OutsideEditing;
 use crate::prop_editing::{CutEditing, PropEditing};
+use crate::refining::RefineEditing;
 use crate::screen_editing::{ScreenEditing, SurfacePicking};
 use crate::traits::{
     CardFocus, ClothEditing, CurveEditing, EmitterNaming, EmitterShaping, HoldEditing,
@@ -68,6 +69,7 @@ pub trait Studio:
     + PoseEditing
     + PourTiming
     + PropEditing
+    + RefineEditing
     + ScreenEditing
     + SurfacePicking
     + WardrobeEditing
@@ -91,6 +93,7 @@ impl<T> Studio for T where
         + PoseEditing
         + PourTiming
         + PropEditing
+        + RefineEditing
         + ScreenEditing
         + SurfacePicking
         + WardrobeEditing

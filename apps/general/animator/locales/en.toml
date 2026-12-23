@@ -81,6 +81,7 @@ library = "Library"
 easy_mode = "Easy editing"
 pin = "Pin or unpin"
 release_hold = "Let go"
+refine_motion = "Motion refinement"
 add_liquid = "Add liquid"
 duplicate_liquid = "Duplicate liquid"
 add_stage = "Add stage…"
@@ -188,6 +189,9 @@ total_bytes = "{file} and its files are too large to open ({actual}, limit {allo
 vertices = "{file} has too many vertices to open ({actual}, limit {allowed})."
 indices = "{file} has too many triangle indices to open ({actual}, limit {allowed})."
 keyframes = "{file} has too many keyframes to open ({actual}, limit {allowed})."
+
+[animator.refining]
+edited = "The motion changed while it was being refined, so the result was not applied."
 
 [animator.reform]
 detail = "Converting body motion to bone keys…"

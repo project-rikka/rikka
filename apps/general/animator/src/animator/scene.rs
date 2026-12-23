@@ -159,6 +159,7 @@ impl Animator {
         self.history.clear();
         self.undo_group = None;
         self.forget_modes();
+        self.refinery.clear();
         self.go_to(0);
     }
 

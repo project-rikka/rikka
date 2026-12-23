@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use animator_body::{Body, HumanBone, Joint, Worlds};
+use animator_body::{Body, HumanBone, HumanPose, Joint, Worlds};
 use rikka_model_core::glam::Vec3;
 use rikka_model_core::{Model, NodeId};
 use rikka_physics_tailor::Wearer;
@@ -20,6 +20,7 @@ pub(crate) const SAMPLE: f32 = 0.006;
 const RIGID_SHARE: f32 = 0.5;
 const SHOULDER_SHARE: f32 = 0.4;
 const GAP: f32 = 0.006;
+const PIERCED: f32 = 0.015;
 const FLESH_GIVE: f32 = 0.045;
 const SPARED_WITHIN: f32 = 1.0;
 
@@ -114,6 +115,16 @@ impl Physique {
             .iter()
             .filter(|probe| matches!(probe.region, Region::LowerArm(_) | Region::Hand(_)))
             .map(|probe| worlds.point(probe.bone, probe.local))
+    }
+
+    /// Whether a limb visibly pierces the body or its clothes in `pose`.
+    #[must_use]
+    pub fn is_pierced(&self, body: &Body, pose: &HumanPose) -> bool {
+        let visible = PIERCED * self.scale;
+        Scene::new(self, body.fk(pose))
+            .inside(|_| true)
+            .into_iter()
+            .any(|(_, depth)| depth > visible)
     }
 
     pub(crate) fn clearance(&self, probe: usize, obstacle: usize) -> f32 {

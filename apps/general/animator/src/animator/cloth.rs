@@ -215,7 +215,7 @@ impl Animator {
         };
         let playback = Arc::new(playback.rebaked(&figure.take, figure.performer(), &eye));
         figure.playback = Some(Arc::clone(&playback));
-        self.stage.lock().pose(id, Some(playback), Some(0));
+        self.show_playback(id, playback, Some(0));
     }
 
     fn retune_figure(&mut self, change: impl FnOnce(&mut ClothTuning)) {

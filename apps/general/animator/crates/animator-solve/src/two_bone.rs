@@ -1,3 +1,5 @@
+use std::f32::consts::{PI, TAU};
+
 use animator_body::{
     Body, Dof, HumanBone, HumanPose, Limb, Muscle, Worlds, arc, muscle_of, muscles, muscles_of,
     twist_about,
@@ -6,13 +8,13 @@ use rikka_model_core::glam::{Quat, Vec3};
 
 use crate::dls::Solver;
 use crate::effector::Goal;
-use crate::turns::{across, is_short, parent_turn, signed_angle};
+use crate::turns::parent_turn;
 
-const FLAT_POLE: f32 = 0.05;
 const LIMIT_SLACK: f32 = 1e-3;
 const CONVERGED: f32 = 1e-5;
 const TWIST_SEARCH: f32 = 0.6;
 const TWIST_STEPS: usize = 16;
+const TWIST_RELUCTANCE: f32 = 0.1;
 const FOLLOW_PASSES: usize = 3;
 const POLISHED: f32 = 1e-4;
 const POLISH_ITERATIONS: usize = 12;
@@ -29,26 +31,6 @@ pub(crate) struct Tip {
     pub(crate) grip: Vec3,
     pub(crate) goal: Vec3,
     pub(crate) turn: Option<Quat>,
-}
-
-#[must_use]
-pub fn elbow(root: Vec3, goal: Vec3, upper: f32, lower: f32, pole: Vec3) -> Vec3 {
-    let Some(toward) = (goal - root).try_normalize() else {
-        return root + pole.normalize_or_zero() * upper;
-    };
-    let reach = (goal - root)
-        .length()
-        .clamp((upper - lower).abs(), upper + lower);
-    let side = across(pole, toward)
-        .try_normalize()
-        .unwrap_or_else(|| toward.any_orthonormal_vector());
-    let cosine = match upper * reach > 0.0 {
-        true => ((upper * upper + reach * reach - lower * lower) / (2.0 * upper * reach))
-            .clamp(-1.0, 1.0),
-        false => 1.0,
-    };
-    let sine = (1.0 - cosine * cosine).max(0.0).sqrt();
-    root + (toward * cosine + side * sine) * upper
 }
 
 pub fn reach(
@@ -206,6 +188,8 @@ fn place(
     let Some(direction) = toward.try_normalize() else {
         return;
     };
+    let bent = muscle_of(lower, Dof::Bend)
+        .map_or(0.0, |index| muscles()[index].angle(pose.muscles[index]));
     let Some(folded) = fold(
         body,
         pose,
@@ -214,32 +198,15 @@ fn place(
         toward.length(),
         |muscle| {
             let (low, high) = muscle.angles(true);
-            (low.min(0.0), high.max(0.0))
+            (low.min(bent), high.max(bent))
         },
     ) else {
         return;
     };
     let rotation = worlds.rotation(upper);
     let aimed = arc(rotation * folded.span, direction) * rotation;
-    let pole = (worlds.position(lower) - root).normalize_or_zero();
-    let desired = elbow(root, goal, folded.upper, folded.lower, pole) - root;
-    let (have, want) = match across(pole, direction).length() > FLAT_POLE {
-        true => (
-            across(aimed * body.offset(lower), direction),
-            across(desired, direction),
-        ),
-        false => (Vec3::ZERO, Vec3::ZERO),
-    };
-    let angle = match is_short(have) || is_short(want) {
-        true => 0.0,
-        false => signed_angle(have, want, direction),
-    };
     let parent = parent_turn(body, worlds, upper).inverse();
-    body.set_local_rotation(
-        upper,
-        parent * Quat::from_axis_angle(direction, angle) * aimed,
-        pose,
-    );
+    body.set_local_rotation(upper, parent * aimed, pose);
 }
 
 fn bent(upper: Vec3, lower: Vec3, axis: Vec3, reach: f32, current: f32, limits: (f32, f32)) -> f32 {
@@ -256,9 +223,6 @@ fn bent(upper: Vec3, lower: Vec3, axis: Vec3, reach: f32, current: f32, limits: 
         (reach * reach - upper.length_squared() - lower.length_squared()) * 0.5 - upper.dot(along);
     let phase = sine_part.atan2(cosine_part);
     let opening = (need / amplitude).clamp(-1.0, 1.0).acos();
-    let wrapped = |angle: f32| {
-        (angle + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
-    };
     let (low, high) = limits;
     let outside = |angle: f32| {
         let beyond = (low - angle).max(angle - high);
@@ -276,6 +240,10 @@ fn bent(upper: Vec3, lower: Vec3, axis: Vec3, reach: f32, current: f32, limits: 
     chosen.clamp(low, high)
 }
 
+fn wrapped(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
 pub(crate) fn orient(
     body: &Body,
     pose: &mut HumanPose,
@@ -283,54 +251,58 @@ pub(crate) fn orient(
     end: HumanBone,
     turn: Quat,
 ) {
-    if let Some((axis, index)) = body
+    let carried = match body
         .axis(lower, Dof::Twist)
         .zip(muscle_of(lower, Dof::Twist))
     {
-        let muscle = muscles()[index];
-        let current = muscle.angle(pose.muscles[index]);
-        let untwisted =
-            body.fk(pose).rotation(lower) * Quat::from_axis_angle(axis, current).inverse();
-        let estimate = twist_about(untwisted.inverse() * turn, axis);
-        let mut scratch = *pose;
-        let mut miss_at = |twist: f32| {
-            let carried = untwisted * Quat::from_axis_angle(axis, twist);
-            body.set_local_rotation(end, carried.inverse() * turn, &mut scratch);
-            (carried * body.local_rotation(end, &scratch)).angle_between(turn)
-        };
-        let searched = settle(
-            &mut miss_at,
-            estimate - TWIST_SEARCH,
-            estimate + TWIST_SEARCH,
-        );
-        let current_miss = miss_at(current);
-        if miss_at(searched) < current_miss - CONVERGED {
-            pose.muscles[index] = muscle.value(searched);
+        Some((axis, index)) => {
+            let muscle = muscles()[index];
+            let current = muscle.angle(pose.muscles[index]);
+            let untwisted =
+                body.fk(pose).rotation(lower) * Quat::from_axis_angle(axis, current).inverse();
+            let estimate = twist_about(untwisted.inverse() * turn, axis);
+            let mut scratch = *pose;
+            let mut cost = |twist: f32| {
+                let carried = untwisted * Quat::from_axis_angle(axis, twist);
+                body.set_local_rotation(end, carried.inverse() * turn, &mut scratch);
+                let miss = (carried * body.local_rotation(end, &scratch)).angle_between(turn);
+                miss + TWIST_RELUCTANCE * (twist - current).abs()
+            };
+            let mut best = (cost(current) - CONVERGED, current);
+            for around in [current, current + wrapped(estimate - current)] {
+                let twist = settle(&mut cost, around - TWIST_SEARCH, around + TWIST_SEARCH);
+                let found = (cost(twist), twist);
+                if found.0 < best.0 {
+                    best = found;
+                }
+            }
+            pose.muscles[index] = muscle.value(best.1);
+            untwisted * Quat::from_axis_angle(axis, best.1)
         }
-    }
-    let carried = body.fk(pose).rotation(lower);
+        None => body.fk(pose).rotation(lower),
+    };
     body.set_local_rotation(end, carried.inverse() * turn, pose);
 }
 
-fn settle(miss_at: &mut impl FnMut(f32) -> f32, low: f32, high: f32) -> f32 {
+fn settle(cost: &mut impl FnMut(f32) -> f32, low: f32, high: f32) -> f32 {
     let ratio = (5f32.sqrt() - 1.0) * 0.5;
     let (mut low, mut high) = (low, high);
     let mut left = high - (high - low) * ratio;
     let mut right = low + (high - low) * ratio;
-    let (mut at_left, mut at_right) = (miss_at(left), miss_at(right));
+    let (mut at_left, mut at_right) = (cost(left), cost(right));
     for _ in 0..TWIST_STEPS {
         if at_left < at_right {
             high = right;
             right = left;
             at_right = at_left;
             left = high - (high - low) * ratio;
-            at_left = miss_at(left);
+            at_left = cost(left);
         } else {
             low = left;
             left = right;
             at_left = at_right;
             right = low + (high - low) * ratio;
-            at_right = miss_at(right);
+            at_right = cost(right);
         }
     }
     (low + high) * 0.5

@@ -27,6 +27,7 @@ mod pouring;
 mod props;
 mod recovery;
 mod reference;
+mod refining;
 mod relinking;
 mod scene;
 mod screens;
@@ -280,6 +281,7 @@ pub(crate) struct Animator {
     layout: Layout,
     mmd: mmd::Mmd,
     reference: reference::Referencing,
+    refinery: refining::Refinery,
 }
 
 impl Animator {
@@ -385,6 +387,7 @@ impl Animator {
             shelves,
             filing: Filing::default(),
             motion_export: None,
+            refinery: refining::Refinery::default(),
         }
     }
 
@@ -443,7 +446,17 @@ impl Animator {
         let changed = figure.take.changed_from(&before);
         figure.playback = Some(Arc::clone(&playback));
         figure.retake(&before, mode);
+        self.show_playback(id, playback, changed);
+    }
+
+    pub(super) fn show_playback(
+        &mut self,
+        id: FigureId,
+        playback: Arc<TakePlayback>,
+        changed: Option<u32>,
+    ) {
         self.stage.lock().pose(id, Some(playback), changed);
+        self.refinery.show_current(id);
     }
 
     fn rebake_gaze(&mut self) {
@@ -468,7 +481,7 @@ impl Animator {
             };
             let playback = Arc::new(playback);
             figure.playback = Some(Arc::clone(&playback));
-            self.stage.lock().pose(id, Some(playback), Some(from));
+            self.show_playback(id, playback, Some(from));
         }
     }
 
@@ -782,7 +795,7 @@ impl Animator {
                 figure.take = Arc::clone(&take);
                 figure.playback = Some(Arc::clone(&playback));
                 figure.resheet(mode);
-                self.stage.lock().pose(id, Some(playback), Some(0));
+                self.show_playback(id, playback, Some(0));
                 take
             }
             false => {
@@ -923,6 +936,7 @@ impl Animator {
         }
         self.stage.lock().dismiss(id);
         self.forget_twin(id);
+        self.refinery.forget(id);
         self.refresh();
     }
 

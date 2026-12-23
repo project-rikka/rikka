@@ -3,44 +3,25 @@ use std::ops::Range;
 
 use animator_track::Tracks;
 
-use crate::intensity::Intensity;
 use crate::part::{Part, PartKey};
 
 const REACH: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Automation {
-    pub secondary: f32,
     pub blink: bool,
     pub limits: bool,
     pub seed: u64,
-    pub fitting: bool,
     pub jiggle: f32,
-    pub intensity: Intensity,
 }
 
 impl Default for Automation {
     fn default() -> Self {
         Self {
-            secondary: 0.3,
-            blink: true,
+            blink: false,
             limits: true,
             seed: 0,
-            fitting: true,
-            jiggle: 0.5,
-            intensity: Intensity::default(),
-        }
-    }
-}
-
-impl Automation {
-    #[must_use]
-    pub fn neutral() -> Self {
-        Self {
-            secondary: 0.0,
-            fitting: false,
             jiggle: 0.0,
-            ..Self::default()
         }
     }
 }
@@ -75,6 +56,12 @@ impl HumanMotion {
         self.parts.is_empty()
     }
 
+    pub(crate) fn moves_body(&self) -> bool {
+        Part::BODY
+            .iter()
+            .any(|part| !self.parts.keys(part).is_empty())
+    }
+
     #[must_use]
     pub fn last_frame(&self) -> u32 {
         self.parts.last_frame().unwrap_or(0)
@@ -93,7 +80,7 @@ impl HumanMotion {
 
     #[must_use]
     pub fn dirty_since(&self, before: &Self) -> Option<Range<u32>> {
-        if !self.settings.evaluates_like(&before.settings) {
+        if self.settings.jiggle != before.settings.jiggle {
             return Some(0..u32::MAX);
         }
         let mut dirty: Option<Range<u32>> = None;
@@ -108,19 +95,6 @@ impl HumanMotion {
             }
         }
         dirty
-    }
-}
-
-impl Automation {
-    fn evaluates_like(&self, other: &Self) -> bool {
-        let limits_matter = !self.intensity.is_neutral() || !other.intensity.is_neutral();
-        Self {
-            limits: match limits_matter {
-                true => self.limits,
-                false => other.limits,
-            },
-            ..self.clone()
-        } == *other
     }
 }
 

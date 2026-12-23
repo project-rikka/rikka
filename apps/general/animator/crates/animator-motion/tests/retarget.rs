@@ -1,7 +1,7 @@
 use std::sync::{Arc, LazyLock};
 
 use animator_body::{Body, Faces, HumanBone, HumanPose};
-use animator_motion::{Clip, Evaluator, Part, Take, Target};
+use animator_motion::{Clip, Part, Take, Target};
 use rikka_humanoid::Anatomy;
 use rikka_model::glam::Vec3;
 use rikka_model::{Import, Model, registry};
@@ -47,11 +47,11 @@ static AVATAR_FIGURE: LazyLock<Figure> = LazyLock::new(|| Figure::read("avatar.v
 static KNIGHT_FIGURE: LazyLock<Figure> = LazyLock::new(|| Figure::read("knight.fbx", KNIGHT));
 
 fn evaluated(body: &Body, take: &Take, frames: impl Iterator<Item = u32>) -> Vec<HumanPose> {
-    let mut quiet = take.human.clone().expect("a human motion");
-    quiet.settings.secondary = 0.0;
-    let mut evaluator = Evaluator::new(body, &quiet);
     frames
-        .map(|frame| evaluator.evaluate(frame, Vec3::ZERO))
+        .map(|frame| {
+            take.sample(frame as f32, body.rest_pose())
+                .reached(body, || Vec3::ZERO)
+        })
         .collect()
 }
 

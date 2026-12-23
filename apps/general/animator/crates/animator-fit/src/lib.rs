@@ -1,4 +1,3 @@
-mod band;
 mod garment;
 mod intrusion;
 mod mover;
@@ -13,3 +12,4 @@ mod surface;
 const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();
 
 pub use physique::Physique;
+pub use series::Proceed;

@@ -1,3 +1,4 @@
+mod band;
 mod cholesky;
 mod dls;
 mod drag;
@@ -14,10 +15,12 @@ mod placing;
 mod rotate;
 mod scope;
 mod slack;
+mod smoothstep;
 mod tuning;
 mod turns;
 mod two_bone;
 
+pub use band::{Band, BandFactor};
 pub use drag::{DragScope, DragSession};
 pub use effector::Pin;
 pub use eye_direction::EyeDirection;
@@ -27,4 +30,6 @@ pub use gaze::look;
 pub use handle::Handle;
 pub use joint::{JointAxis, mirror_joint, reset_joint};
 pub use rotate::rotate;
-pub use two_bone::{elbow, reach};
+pub use smoothstep::smoothstep;
+pub use turns::parent_turn;
+pub use two_bone::reach;

@@ -2,14 +2,12 @@ use std::sync::Arc;
 
 use animator_cast::{PropRole, Subject};
 use animator_motion::Take;
-use animator_ui::{fold, glyph, slot_label};
+use animator_ui::{fold, foldout, glyph, slot_label};
 use animator_wardrobe::{Garment, Outfit, Part, Slot, Wardrobe};
 use rikka_app::prelude::*;
-use rikka_widgets::row;
 
 use crate::{Desk, Reach};
 
-const GLYPH: f32 = 16.0;
 const INDENT: f32 = 24.0;
 const SLOT_WIDTH: f32 = 112.0;
 const RESTING: f32 = 0.35;
@@ -80,42 +78,19 @@ pub(super) fn wardrobe(desk: Desk<'_>) -> Option<Element> {
                 .flat_map(|part| part_rows(desk, &facts, part)),
         )
         .gap(Space::NONE)
-        .padding(Inset::edges(
-            Space::TIGHT,
-            Space::NONE,
-            Space::NONE,
-            Space::NONE,
-        ))
         .fill_width()
         .any()
     });
-    Some(
-        column_of([
-            header(desk.reach(), open),
-            collapsible(body).fill_width().any(),
-        ])
-        .fill_width()
-        .any(),
-    )
-}
-
-fn header(reach: Reach, open: bool) -> Element {
-    button(
-        row! {
-            twistie(open, GLYPH, palette().text);
-            text(tr!("animator.wardrobe.title")).bold().no_wrap();
-        }
-        .gap(Space::TIGHT)
-        .align_items(Align::Center),
-    )
-    .ghost()
-    .small()
-    .focusless()
-    .on_press(reach.act(move |studio| {
-        motion::reshape();
-        studio.controls_mut().wardrobe_open = !open;
-    }))
-    .any()
+    Some(foldout(
+        tr!("animator.wardrobe.title"),
+        open,
+        desk.act(move |studio| {
+            motion::reshape();
+            studio.controls_mut().wardrobe_open = !open;
+        }),
+        None,
+        body,
+    ))
 }
 
 fn part_rows(desk: Desk<'_>, facts: &Facts<'_>, part: &Part<'_>) -> Vec<Element> {

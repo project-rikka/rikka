@@ -1,6 +1,5 @@
 use animator_body::{Expression, Panel};
 use animator_cast::FigureId;
-use animator_cast::Tuning;
 use animator_cloth::{Brush, Field, Knob};
 use animator_fluid::{FluidSettings, Property};
 use animator_hold::{Grip, HoldId};
@@ -53,7 +52,9 @@ pub struct Controls {
     pub split_eyes: bool,
     pub morph_panel: Panel,
     pub mood: Option<Expression>,
-    pub automation_draft: Option<(Tuning, f32)>,
+    pub jiggle_draft: Option<f32>,
+    pub refining_open: bool,
+    pub adjusting_refining: bool,
     pub paths: bool,
     pub linked: bool,
     pub pane: Pane,
@@ -80,7 +81,9 @@ impl Default for Controls {
             split_eyes: false,
             morph_panel: Panel::Eyebrow,
             mood: None,
-            automation_draft: None,
+            jiggle_draft: None,
+            refining_open: false,
+            adjusting_refining: false,
             paths: true,
             linked: false,
             pane: Pane::default(),

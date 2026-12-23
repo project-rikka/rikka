@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use animator_body::{Body, HumanPose};
+use animator_solve::smoothstep;
 
 use crate::PARALLEL;
 use crate::intrusion::{Inside, PATH_FRAMES, intrusions, scan};
@@ -14,6 +16,9 @@ const OVERLAP: usize = 16;
 const CONTEXT: usize = 2 * PATH_FRAMES;
 const SCANNED_TOGETHER: usize = 32;
 
+/// Hears how much of the work is done, from 0 to 1, and answers whether to go on.
+pub type Proceed<'a> = &'a (dyn Fn(f32) -> bool + Sync);
+
 type Turns = [Vec<[f32; MOST]>; Mover::ALL.len()];
 
 struct Solved {
@@ -22,34 +27,43 @@ struct Solved {
 }
 
 impl Physique {
-    pub const REACH: u32 = (BLOCK + 2 * OVERLAP + CONTEXT) as u32;
-
+    /// Moves limbs out of the body and its clothes throughout a motion. `pinned` tells per frame
+    /// whether the left and right hand must stay in place. Returns nothing when `proceed` stops the
+    /// work.
     #[must_use]
     pub fn fit(
         &self,
         body: &Body,
-        first: u32,
-        unfitted: &[(HumanPose, [bool; 2])],
-        desired: Range<usize>,
-    ) -> Vec<HumanPose> {
-        let first = first as usize;
-        if desired.is_empty() {
-            return Vec::new();
+        poses: &[HumanPose],
+        pinned: &[[bool; 2]],
+        proceed: Proceed<'_>,
+    ) -> Option<Vec<HumanPose>> {
+        if poses.is_empty() {
+            return Some(Vec::new());
         }
-        let start = first + desired.start;
-        let end = first + desired.end;
-        let blocks: Vec<usize> =
-            (start.saturating_sub(OVERLAP) / BLOCK..=(end - 1 + OVERLAP) / BLOCK).collect();
+        let blocks: Vec<usize> = (0..=(poses.len() - 1 + OVERLAP) / BLOCK).collect();
+        let (done, stopped) = (AtomicUsize::new(0), AtomicBool::new(false));
         let inside: Vec<Inside> = PARALLEL
             .grain(SCANNED_TOGETHER)
-            .collect(unfitted.len(), |at| scan(self, body, &unfitted[at].0));
+            .collect(poses.len(), |at| scan(self, body, &poses[at]));
         let solved = PARALLEL.map(&blocks, |block| {
-            self.window(body, first, unfitted, &inside, *block)
+            if stopped.load(Ordering::Relaxed) {
+                return None;
+            }
+            let solved = self.window(body, poses, pinned, &inside, *block);
+            let done = done.fetch_add(1, Ordering::Relaxed) + 1;
+            if !proceed(done as f32 / blocks.len() as f32) {
+                stopped.store(true, Ordering::Relaxed);
+                return None;
+            }
+            Some(solved)
         });
-        desired
-            .map(|at| {
-                let frame = first + at;
-                let mut pose = unfitted[at].0;
+        let solved: Vec<Solved> = solved.into_iter().collect::<Option<_>>()?;
+        let fitted = poses
+            .iter()
+            .enumerate()
+            .map(|(frame, pose)| {
+                let mut pose = *pose;
                 for mover in Mover::ALL {
                     let turns = blended(&solved, mover, frame)
                         .map(|value| value.signum() * (value.abs() - STILL).max(0.0));
@@ -57,37 +71,34 @@ impl Physique {
                 }
                 pose
             })
-            .collect()
+            .collect();
+        Some(fitted)
     }
 
     fn window(
         &self,
         body: &Body,
-        first: usize,
-        unfitted: &[(HumanPose, [bool; 2])],
+        unfitted: &[HumanPose],
+        pinned: &[[bool; 2]],
         inside: &[Inside],
         block: usize,
     ) -> Solved {
         let span = extent(block);
-        let within = |frame: usize| frame.clamp(first, first + unfitted.len()) - first;
+        let within = |frame: usize| frame.min(unfitted.len());
         let solving = within(span.start)..within(span.end);
         let context = within(span.start.saturating_sub(CONTEXT))..within(span.end + CONTEXT);
-        let offset = span.start.max(first) - span.start;
-        let mut turns: Turns = std::array::from_fn(|_| vec![[0.0; MOST]; offset + solving.len()]);
+        let mut turns: Turns = std::array::from_fn(|_| vec![[0.0; MOST]; solving.len()]);
         if inside[solving.clone()].iter().all(Vec::is_empty) {
             return Solved { block, turns };
         }
-        let mut poses: Vec<HumanPose> = unfitted[context.clone()]
-            .iter()
-            .map(|(pose, _)| *pose)
-            .collect();
+        let mut poses = unfitted[context.clone()].to_vec();
         let mut inside = Cow::Borrowed(&inside[context.clone()]);
         let local = solving.start - context.start..solving.end - context.start;
         let mut detected = intrusions(self, body, &poses, &inside);
         for mover in Mover::ALL {
-            let pinned: Vec<bool> = unfitted[solving.clone()]
+            let pinned: Vec<bool> = pinned[solving.clone()]
                 .iter()
-                .map(|(_, pinned)| match mover {
+                .map(|pinned| match mover {
                     Mover::Arm(side) => pinned[side as usize],
                     Mover::Legs => false,
                 })
@@ -107,7 +118,7 @@ impl Physique {
                 }
                 detected = intrusions(self, body, &poses, &inside);
             }
-            turns[mover.index()][offset..].copy_from_slice(&solved);
+            turns[mover.index()].copy_from_slice(&solved);
         }
         Solved { block, turns }
     }
@@ -120,9 +131,7 @@ fn extent(block: usize) -> Range<usize> {
 fn blended(solved: &[Solved], mover: Mover, frame: usize) -> [f32; MOST] {
     let mut sum = [0.0f32; MOST];
     let mut total = 0.0;
-    let first = solved.first().map_or(0, |solution| solution.block);
-    let near = (frame.saturating_sub(OVERLAP) / BLOCK).saturating_sub(first)
-        ..=((frame + OVERLAP) / BLOCK).saturating_sub(first);
+    let near = frame.saturating_sub(OVERLAP) / BLOCK..=(frame + OVERLAP) / BLOCK;
     for solution in near.filter_map(|at| solved.get(at)) {
         let span = extent(solution.block);
         if !span.contains(&frame) {
@@ -144,14 +153,8 @@ fn blended(solved: &[Solved], mover: Mover, frame: usize) -> [f32; MOST] {
 }
 
 fn share(block: usize, frame: usize) -> f32 {
-    let rising =
-        (frame as f32 + 0.5 - (block * BLOCK) as f32 + OVERLAP as f32) / (2 * OVERLAP) as f32;
-    let falling =
-        (((block + 1) * BLOCK + OVERLAP) as f32 - frame as f32 - 0.5) / (2 * OVERLAP) as f32;
-    smooth(rising) * smooth(falling)
-}
-
-fn smooth(along: f32) -> f32 {
-    let along = along.clamp(0.0, 1.0);
-    along * along * (3.0 - 2.0 * along)
+    let (from, to) = ((block * BLOCK) as f32, ((block + 1) * BLOCK) as f32);
+    let (at, overlap) = (frame as f32 + 0.5, OVERLAP as f32);
+    smoothstep((from - overlap, from + overlap), at)
+        * smoothstep((-to - overlap, overlap - to), -at)
 }

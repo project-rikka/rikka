@@ -2,7 +2,7 @@ use animator_inspector::MorphEditing;
 use std::sync::Arc;
 
 use animator_body::{Body, HandPreset, HumanPose, Limb, Side};
-use animator_cast::{FigureId, Grip, Subject, Tuning, grip_muscles, grip_of};
+use animator_cast::{FigureId, Grip, Subject, grip_muscles, grip_of};
 use animator_edit::{Change, Key, KeyKind};
 use animator_inspector::PoseEditing;
 use animator_motion::{Automation, Goal, Part, PartKey, PartValues, Pinned, PoseSample, Tag};
@@ -231,10 +231,6 @@ pub(crate) fn differs(one: &PartValues, two: &PartValues) -> bool {
 }
 
 impl PoseEditing for Animator {
-    fn apply_tuning(&mut self, tuning: Tuning, value: f32) {
-        self.controls.automation_draft = None;
-        self.automate(|automation| tuning.set(automation, value));
-    }
     fn automate(&mut self, change: &mut dyn FnMut(&mut Automation)) {
         Animator::automate(self, change);
     }
@@ -284,15 +280,6 @@ impl PoseEditing for Animator {
         }
         self.preview(pose_sample);
     }
-    fn reset_style(&mut self) {
-        self.controls.automation_draft = None;
-        self.automate(|automation| {
-            let neutral = Automation::default();
-            automation.fitting = neutral.fitting;
-            automation.jiggle = neutral.jiggle;
-            automation.intensity = neutral.intensity;
-        });
-    }
     fn retag(&mut self, tag: Tag) {
         if let Some((subject, keys)) = self.picked_keys()
             && keys.iter().any(|key| key.kind() == KeyKind::Part)
@@ -325,12 +312,6 @@ impl PoseEditing for Animator {
     }
     fn touch_with(&mut self, change: &mut dyn FnMut(&mut PoseSample)) {
         Animator::touch_with(self, change);
-    }
-    fn tuned(&self, tuning: Tuning) -> f32 {
-        match self.controls.automation_draft {
-            Some((drafted_tuning, value)) if drafted_tuning == tuning => value,
-            _ => tuning.value(&self.automation().unwrap_or_default()),
-        }
     }
     fn unregistered_parts(&self) -> Vec<Part> {
         let Some((id, body)) = self.chosen_human() else {

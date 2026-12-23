@@ -9,7 +9,6 @@ mod physics;
 mod presets;
 mod prop;
 mod screen;
-mod style;
 mod wardrobe;
 mod wind;
 
@@ -156,17 +155,6 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
     if desk.is_easy_mode() {
         return ("easy", easy::easy(desk).any());
     }
-    let styled = desk.automation().is_some().then(|| {
-        motion::unfold(
-            "style",
-            column! {
-                style::style(desk);
-                rule();
-            }
-            .gap(Space::SNUG)
-            .fill_width(),
-        )
-    });
     let listed = morphs::morphs(desk).map(|morphs| {
         motion::unfold(
             "morphs",
@@ -183,9 +171,6 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
     (
         "detail",
         column! {
-            if let Some(styled) = styled {
-                styled;
-            }
             if let Some(listed) = listed {
                 listed;
             }

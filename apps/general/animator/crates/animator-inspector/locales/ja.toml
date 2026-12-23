@@ -114,23 +114,42 @@ mirror = "反対側にもコピー"
 key = "キー"
 unregistered = "未登録"
 automation = "自動化"
-secondary = "二次モーション"
+jiggle = "胸の揺れ"
 auto_blink = "自動まばたき"
 limits = "関節制限"
 motion_paths = "モーションパス"
 
-[animator.style]
-heading = "動きの調整"
-reset = "リセット"
-fitting = "体型に合わせて補正"
+[animator.refine]
+title = "モーション補正"
+adjust = "細かく調整"
+fits = "めり込みを直す"
+run = "補正する"
+again = "補正し直す"
+stop = "中止"
+show_original = "補正前を表示"
+restore = "補正前に戻す"
+
+[animator.refine.group]
+repair = "修復"
+human = "人間らしさ"
+style = "演出"
+
+[animator.refine.preset]
+repair = "修復のみ"
+natural = "自然"
+lively = "いきいき"
+
+[animator.refine.dial]
+steady = "震えの除去"
+footing = "足の接地"
+joints = "関節の無理"
+flow = "緩急"
+coordination = "体の連動"
+balance = "重心移動"
+follow_through = "余韻"
+breath = "息づかい"
 size = "大きさ"
 snap = "キレ"
-jiggle = "胸の揺れ"
-torso = "体幹"
-head = "頭"
-arms = "腕"
-legs = "脚"
-bounce = "上下動"
 
 [animator.wind]
 title = "風"

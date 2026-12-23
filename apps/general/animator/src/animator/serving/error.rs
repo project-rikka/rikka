@@ -59,6 +59,12 @@ pub(crate) enum ServeError {
     NothingWorn { subject: String, part: &'static str },
     #[error("\"{subject}\" has no materials to show or hide")]
     NoWardrobe { subject: String },
+    #[error("\"{name}\" has no body motion to refine")]
+    NoBodyMotion { name: String },
+    #[error(
+        "the motion of \"{name}\" changed while it was refined, by an earlier step of this call or by the person; refine it in a call of its own"
+    )]
+    MotionChanged { name: String },
     #[error("there was no garment to take off")]
     NothingToExtract,
     #[error("\"{figure}\" has no model file, so its garments cannot come off")]

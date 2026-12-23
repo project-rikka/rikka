@@ -112,6 +112,9 @@ pub(crate) fn menus(animator: &Animator) -> MenuBar {
                     MmdAction::CenterBias,
                     tr!("animator.mmd.command.center_bias"),
                 ),
+                menu_separator(),
+                entry(Command::RefineMotion, tr!("animator.command.refine_motion"))
+                    .selected(animator.is_refining_open()),
             ],
         )
         .menu(

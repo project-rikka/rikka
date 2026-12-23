@@ -4,9 +4,10 @@ use animator_body::{Body, HumanBone, muscles};
 use rikka_mmd::Pmx;
 use rikka_model_core::{Model, NodeId};
 
+use crate::motion::HumanMotion;
 use crate::part::Part;
 
-pub(super) struct Seeds {
+pub(crate) struct Seeds {
     frames: HashMap<Part, Vec<u32>>,
 }
 
@@ -45,6 +46,17 @@ impl Seeds {
                 frames.sort_unstable();
                 frames.dedup();
                 (part, frames)
+            })
+            .collect();
+        Self { frames }
+    }
+
+    pub(crate) fn from_motion(motion: &HumanMotion) -> Self {
+        let frames = Part::ALL
+            .into_iter()
+            .map(|part| {
+                let keys = motion.parts().keys(&part);
+                (part, keys.iter().map(|key| key.frame).collect())
             })
             .collect();
         Self { frames }

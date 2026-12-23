@@ -14,7 +14,6 @@ use animator_cast::Figure;
 use animator_cast::FigureId;
 use animator_cast::Garment;
 use animator_cast::Grip;
-use animator_cast::Tuning;
 use animator_cloth::Field;
 use animator_cloth::Knob;
 use animator_cloth::PhysicsMode;
@@ -137,7 +136,6 @@ pub trait MorphEditing {
 }
 
 pub trait PoseEditing {
-    fn apply_tuning(&mut self, tuning: Tuning, value: f32);
     fn automate(&mut self, change: &mut dyn FnMut(&mut Automation));
     fn automation(&self) -> Option<Automation>;
     fn hand_preset(&mut self, side: Side, preset: HandPreset);
@@ -145,13 +143,11 @@ pub trait PoseEditing {
     fn mirror_joint(&mut self, joint: Handle);
     fn regrip(&mut self, side: Side, grip: Grip, value: f32);
     fn reset_joint(&mut self, joint: Handle);
-    fn reset_style(&mut self);
     fn retag(&mut self, tag: Tag);
     fn sampled_now(&self) -> Option<PoseSample>;
     fn set_joint(&mut self, axis: JointAxis, angle: f32);
     fn shown_tag(&self) -> Tag;
     fn touch_with(&mut self, change: &mut dyn FnMut(&mut PoseSample));
-    fn tuned(&self, tuning: Tuning) -> f32;
     fn unregistered_parts(&self) -> Vec<Part>;
 }
 

@@ -1,6 +1,6 @@
 use animator_inspector::HoldEditing;
 use animator_inspector::SurfacePicking;
-use animator_inspector::{CARDS_CORNER, Desk, Reach, cards, inspector};
+use animator_inspector::{CARDS_CORNER, Desk, Reach, cards, inspector, refining_popup};
 use animator_preferences::Layout;
 use animator_stage::Blowing;
 use animator_viewport::{Gesture, Screen};
@@ -141,10 +141,10 @@ fn stage(animator: &Animator) -> impl View {
         .build()
         .keyed(CARDS_CORNER);
     let mut layers = vec![corner, screen];
-    if !dialogs::is_open(animator)
-        && let Some(cards) = cards(Desk::new(animator, Reach::new(studio)))
-    {
-        layers.push(cards);
+    if !dialogs::is_open(animator) {
+        let desk = Desk::new(animator, Reach::new(studio));
+        layers.extend(cards(desk));
+        layers.extend(refining_popup(desk));
     }
     column_of(layers).fill()
 }

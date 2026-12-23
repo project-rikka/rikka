@@ -51,11 +51,12 @@ fn hands(poses: &[HumanPose]) -> Vec<Vec3> {
 }
 
 fn fitted(poses: &[HumanPose]) -> Vec<HumanPose> {
-    let unfitted: Vec<(HumanPose, [bool; 2])> =
-        poses.iter().map(|pose| (*pose, [false; 2])).collect();
     SAMPLE
         .physique
-        .fit(&SAMPLE.body, 0, &unfitted, 0..poses.len())
+        .fit(&SAMPLE.body, poses, &vec![[false; 2]; poses.len()], &|_| {
+            true
+        })
+        .expect("nothing stops the work")
 }
 
 fn bulk_depth(worlds: &Worlds) -> f32 {

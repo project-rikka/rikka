@@ -2,22 +2,30 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 
-use animator_assistant::{Change, EditRequest, ItemStep, NodeNames, ScreenShown, Step};
+use animator_assistant::{
+    Change, EditRequest, ItemStep, NodeNames, RefineChange, ScreenShown, Step,
+};
 use animator_cast::Resolution;
+use animator_refine::Measures;
 use rikka_app::prelude::*;
 use rikka_tool::Reply;
 use serde_json::{Value as Json, json};
 
 use super::sound::Lengths;
-use super::{Answer, Outcome, ServeError};
+use super::{Answer, Outcome, ServeError, round};
 use crate::animator::Animator;
 use crate::animator::garments::{Order, Taken, Taking};
+use crate::animator::refining::{Order as RefineOrder, Refined, Unadopted};
 use crate::arrival::{Media, ReadError, probe_media};
 
 enum Errand {
     Sound(PathBuf),
     Media(PathBuf),
     Garment(Box<Taking>),
+    Refine {
+        figure: String,
+        order: Box<RefineOrder>,
+    },
 }
 
 #[derive(Default)]
@@ -26,6 +34,7 @@ pub(super) struct Readied {
     pub(super) lengths: Lengths,
     pub(super) media: BTreeMap<PathBuf, Media>,
     pub(super) garments: VecDeque<(Order, Taken)>,
+    pub(super) refined: VecDeque<Refined>,
 }
 
 impl Errand {
@@ -43,6 +52,12 @@ impl Errand {
                 let taken = taking.run()?;
                 readied.garments.push_back(taken);
             }
+            Self::Refine { figure, order } => {
+                let refined = order
+                    .run(true, &|_| true)
+                    .ok_or(ServeError::NoBodyMotion { name: figure })?;
+                readied.refined.push_back(refined);
+            }
         }
         Ok(())
     }
@@ -56,6 +71,18 @@ fn run(errands: Vec<(usize, &'static str, Errand)>) -> Result<Readied, ServeErro
             .map_err(|error| error.at_step(index, op))?;
     }
     Ok(readied)
+}
+
+fn measured(measures: &Measures) -> Json {
+    json!({
+        "trembleDegrees": round(measures.tremble),
+        "footSlidingCmPerSecond": round(measures.skating),
+        "footFloatingCm": round(measures.floating),
+        "strainedShare": round(measures.strained),
+        "mechanicalShare": round(measures.mechanical),
+        "imbalanceCm": round(measures.imbalance),
+        "piercedShare": measures.pierced.map(round),
+    })
 }
 
 impl Animator {
@@ -113,10 +140,44 @@ impl Animator {
                         .map_err(|error| error.at_step(index, step.op))?;
                     errand(Errand::Garment(Box::new(taking)));
                 }
+                Change::Refine(change) => {
+                    let order = self
+                        .refining_of(change)
+                        .map_err(|error| error.at_step(index, step.op))?;
+                    errand(Errand::Refine {
+                        figure: change.figure.clone(),
+                        order: Box::new(order),
+                    });
+                }
                 _ => {}
             }
         }
         Ok(errands)
+    }
+
+    fn refining_of(&self, change: &RefineChange) -> Result<RefineOrder, ServeError> {
+        let id = self.figure_called(&change.figure)?;
+        self.order_refining(id, change.recipe)
+            .ok_or_else(|| ServeError::NoBodyMotion {
+                name: change.figure.clone(),
+            })
+    }
+
+    fn land_refined(&mut self, change: RefineChange, refined: Option<Refined>) -> Outcome {
+        let name = change.figure;
+        let Some(refined) = refined else {
+            return Err(ServeError::NoBodyMotion { name });
+        };
+        match self.adopt_refined(refined) {
+            Ok(comparison) => Ok(comparison.map_or(Json::Null, |comparison| {
+                json!({
+                    "before": measured(&comparison.before),
+                    "after": measured(&comparison.after),
+                })
+            })),
+            Err(Unadopted::Gone) => Err(ServeError::SubjectRemoved { name }),
+            Err(Unadopted::Changed) => Err(ServeError::MotionChanged { name }),
+        }
     }
 
     fn apply_change(&mut self, request: EditRequest, mut readied: Readied, answer: Answer) {
@@ -214,6 +275,7 @@ impl Animator {
                 frame,
             } => self.let_go(&figure, hand, frame),
             Change::Bones(change) => self.key_bones(change),
+            Change::Refine(change) => self.land_refined(change, readied.refined.pop_front()),
             Change::Clear { subject } => self.clear_keys(&subject),
             Change::Camera(keys) => self.key_camera(&keys),
             Change::Follow { bone, frame } => self.key_follow(bone.as_ref(), frame),

@@ -36,6 +36,7 @@ animator-motion.workspace = true
 animator-panorama.workspace = true
 animator-preferences.workspace = true
 animator-prop.workspace = true
+animator-refine.workspace = true
 animator-screen.workspace = true
 animator-shader-editor.workspace = true
 animator-shader.workspace = true

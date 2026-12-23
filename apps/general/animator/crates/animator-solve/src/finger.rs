@@ -27,7 +27,9 @@ impl Finger {
         self.digit
     }
 
-    fn bones(&self) -> [HumanBone; JOINTS] {
+    /// The finger's joints from its base to its tip.
+    #[must_use]
+    pub fn bones(&self) -> [HumanBone; JOINTS] {
         let bones = self.side.finger_bones();
         std::array::from_fn(|joint| bones[self.digit * JOINTS + joint])
     }

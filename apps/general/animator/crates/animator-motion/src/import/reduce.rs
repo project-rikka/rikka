@@ -5,10 +5,27 @@ use crate::curve::{Arc, Curve};
 use crate::part::{Part, PartKey, PartValues, Tag};
 use crate::sample::sampled_values;
 use crate::slopes::{Slope, Slopes};
-use crate::tuning::{FIT_RIDGE, FLAT_TURN, REDUCE_DEGREES, REDUCE_POSITION};
+use crate::tuning::{FIT_RIDGE, FLAT_TURN};
 
 const FALLBACKS: [Tag; 5] = [Tag::Smooth, Tag::Linear, Tag::Ease, Tag::Hit, Tag::Step];
 const CURVE_BEHIND: usize = 2;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Precision {
+    degrees: f32,
+    position: f32,
+}
+
+impl Precision {
+    pub(crate) const IMPORTED: Self = Self {
+        degrees: 0.5,
+        position: 0.002,
+    };
+    pub(crate) const REFINED: Self = Self {
+        degrees: 0.2,
+        position: 0.0008,
+    };
+}
 
 struct Channels {
     scalars: Vec<Vec<f32>>,
@@ -116,6 +133,7 @@ struct Fitting<'a> {
     part: Part,
     values: &'a [PartValues],
     pinned: &'a [bool],
+    precision: Precision,
     channels: Channels,
     keys: Vec<PartKey>,
     errors: Vec<f32>,
@@ -154,6 +172,7 @@ impl Fitting<'_> {
                 &sampled_values(&curve),
                 &self.values[at],
                 self.pinned.get(at).copied().unwrap_or(false),
+                self.precision,
             )
         })
     }
@@ -242,6 +261,7 @@ pub(super) fn reduce(
     forced: &[u32],
     pinned: &[bool],
     seeds: &[u32],
+    precision: Precision,
 ) -> Vec<PartKey> {
     let Some(last) = values.len().checked_sub(1) else {
         return Vec::new();
@@ -260,6 +280,7 @@ pub(super) fn reduce(
         part,
         values,
         pinned,
+        precision,
         channels: Channels::from_values(values),
         keys: Vec::new(),
         errors: vec![0.0; values.len()],
@@ -286,8 +307,14 @@ pub(super) fn reduce(
     fitting.keys
 }
 
-fn mismatch(part: Part, pose_sample: &PartValues, original: &PartValues, pinned: bool) -> f32 {
-    let angle = REDUCE_DEGREES.to_radians();
+fn mismatch(
+    part: Part,
+    pose_sample: &PartValues,
+    original: &PartValues,
+    pinned: bool,
+    precision: Precision,
+) -> f32 {
+    let angle = precision.degrees.to_radians();
     let muscled = |one: &[f32], two: &[f32]| {
         let start = part.muscles().map_or(0, |range| range.start);
         one.iter()
@@ -306,7 +333,7 @@ fn mismatch(part: Part, pose_sample: &PartValues, original: &PartValues, pinned:
                 position: desired,
                 rotation: turned,
             },
-        ) => (position.distance(*desired) / REDUCE_POSITION)
+        ) => (position.distance(*desired) / precision.position)
             .max(rotation.angle_between(*turned) / angle),
         (PartValues::Muscles(one), PartValues::Muscles(two)) => muscled(one, two),
         (
@@ -322,7 +349,7 @@ fn mismatch(part: Part, pose_sample: &PartValues, original: &PartValues, pinned:
             let error = muscled(one, two);
             match pinned {
                 true => error
-                    .max(goal.position.distance(desired.position) / REDUCE_POSITION)
+                    .max(goal.position.distance(desired.position) / precision.position)
                     .max(goal.rotation.angle_between(desired.rotation) / angle),
                 false => error,
             }

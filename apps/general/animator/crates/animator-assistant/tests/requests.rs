@@ -5,6 +5,7 @@ use animator_assistant::{
     KeysSubject, LiquidShape, LiquidStep, MotionExport, Resting, ScreenShown, ToolRequest,
 };
 use animator_cloth::PhysicsMode;
+use animator_refine::{Dial, Preset};
 use serde_json::{Value, json};
 
 use crate::support::ordered;
@@ -150,6 +151,38 @@ async fn reads_and_files_take_their_arguments() {
     )
     .await
     .expect_err("a file exists");
+}
+
+#[tokio::test]
+async fn refining_adjusts_a_preset_within_each_range() {
+    let refine = |more: Value| {
+        let mut step = json!({ "op": "motion.refine", "figure": "miku" });
+        step.as_object_mut()
+            .expect("an object")
+            .extend(more.as_object().expect("an object").clone());
+        step
+    };
+    let asked = changes(json!([refine(json!({
+        "preset": "lively",
+        "strengths": { "size": 1.5, "breath": 0 },
+        "fits": false,
+    }))]))
+    .await
+    .expect("the step reads");
+    let recipe = Preset::Lively
+        .recipe()
+        .with(Dial::Size, 1.5)
+        .with(Dial::Breath, 0.0)
+        .fitting(false);
+    match asked.as_slice() {
+        [Change::Refine(change)] => {
+            assert_eq!((change.recipe, change.figure.as_str()), (recipe, "miku"))
+        }
+        other => panic!("a refinement, not {other:?}"),
+    }
+    let error = refusal(refine(json!({ "strengths": { "flow": 1.5 } }))).await;
+    assert!(error.contains("0 to 1"), "{error}");
+    refusal(refine(json!({ "strengths": { "wobble": 1 } }))).await;
 }
 
 #[tokio::test]
