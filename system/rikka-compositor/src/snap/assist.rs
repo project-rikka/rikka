@@ -8,7 +8,7 @@ use rikka_compositor_types::OutputId;
 use rikka_types::RoundedRect;
 
 use crate::animation::Flight;
-use crate::glass::{Frost, frost};
+use crate::glass::{KeyedShapes, keyed};
 use crate::render::Visual;
 
 use super::motion::{Fade, TRAVEL};
@@ -60,7 +60,7 @@ pub(crate) struct Assist {
     output: OutputId,
     layout: Layout,
     empty: Vec<Rect<i32, Logical>>,
-    frost: Arc<Frost>,
+    panes: Arc<KeyedShapes>,
     target: Rect<i32, Logical>,
     cards: Vec<Card>,
     hovered: Option<usize>,
@@ -82,7 +82,7 @@ impl Assist {
         Self {
             output,
             layout,
-            frost: Arc::new(frost(&zones)),
+            panes: Arc::new(keyed(&zones)),
             empty,
             target,
             cards,
@@ -99,8 +99,8 @@ impl Assist {
         self.layout
     }
 
-    pub(crate) fn frost(&self) -> &Arc<Frost> {
-        &self.frost
+    pub(crate) fn panes(&self) -> &Arc<KeyedShapes> {
+        &self.panes
     }
 
     pub(crate) fn cards(&self) -> &[Card] {

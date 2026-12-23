@@ -76,10 +76,10 @@ pub(crate) fn within_outline(node: &Node, was: &Outline) -> Steady {
         return Steady::new();
     }
     let inset = was.stroke.max(now.stroke) + EDGE;
-    let bevel = node.lens.as_deref().copied().map_or(0.0, Lens::bevel);
+    let lensed = node.lens.as_deref().copied().map_or(0.0, Lens::edge);
     shared(
-        &interior(was.shape(), inset, bevel),
-        &interior(now.shape(), inset, bevel),
+        &interior(was.shape(), inset, lensed),
+        &interior(now.shape(), inset, lensed),
     )
 }
 
@@ -132,11 +132,11 @@ pub(crate) fn beside_changed_rows(
     .collect()
 }
 
-fn interior(shape: RoundedRect, inset: f32, bevel: f32) -> Steady {
+fn interior(shape: RoundedRect, inset: f32, lensed: f32) -> Steady {
     shape
         .inner_bands(inset)
         .into_iter()
-        .map(|band| band.inflate(-(EDGE + bevel)))
+        .map(|band| band.inflate(-(EDGE + lensed)))
         .filter(|band| !band.is_empty())
         .collect()
 }

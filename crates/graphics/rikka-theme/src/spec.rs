@@ -7,7 +7,6 @@ use rikka_types::{Color, Lens};
 use crate::colors::ThemeColors;
 use crate::editor::EditorColor;
 use crate::error::{Error, Result};
-use crate::mica::MicaKind;
 use crate::overrides::{ColorKey, Overrides};
 use crate::syntax::Token;
 use crate::terminal::TerminalColor;
@@ -25,7 +24,7 @@ pub struct ThemeSpec {
     #[serde(default, deserialize_with = "crate::lens::table")]
     pub lens: Option<Lens>,
     #[serde(default)]
-    pub mica: Option<MicaKind>,
+    pub frost: bool,
     pub colors: ThemeColors,
     #[serde(default)]
     pub terminal: Overrides<TerminalColor>,
@@ -57,7 +56,7 @@ impl ThemeSpec {
             author: None,
             opacity: OPAQUE,
             lens: None,
-            mica: None,
+            frost: false,
             colors,
             terminal: Overrides::new(),
             syntax: Overrides::new(),
@@ -71,8 +70,8 @@ impl ThemeSpec {
         if !(0.0..=1.0).contains(&spec.opacity) {
             return Err(Error::InvalidOpacity(spec.opacity));
         }
-        if spec.lens.is_some() && spec.mica.is_some() {
-            return Err(Error::LensWithMica);
+        if spec.lens.is_some() && spec.frost {
+            return Err(Error::LensWithFrost);
         }
         Ok(spec)
     }
@@ -98,8 +97,8 @@ impl ThemeSpec {
         if self.opacity != OPAQUE {
             field(&mut toml, "opacity", number(self.opacity));
         }
-        if let Some(mica) = self.mica {
-            field(&mut toml, "mica", string(mica.slug()));
+        if self.frost {
+            field(&mut toml, "frost", toml::Value::Boolean(true));
         }
         if let Some(lens) = self.lens {
             table(&mut toml, "lens");

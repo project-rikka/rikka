@@ -468,14 +468,13 @@
         {
           "name": "background",
           "default": "solid",
-          "summary": "Surface background: solid color, glass, liquid glass, Mica or Mica Alt",
+          "summary": "Surface background: solid color, glass, liquid glass or frosted glass",
           "constraint": {
             "choices": [
               "solid",
               "glass",
               "liquid",
-              "mica",
-              "mica-alt"
+              "frost"
             ]
           }
         },

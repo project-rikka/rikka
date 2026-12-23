@@ -4,8 +4,8 @@ use crate::ansi::{Ansi, Ink};
 use crate::builtin::{self, builtin_theme};
 use crate::colors::Role;
 use crate::editor::EditorColors;
+use crate::frost::{self, Inks};
 use crate::hues::{Hue, Hues};
-use crate::mica;
 use crate::palette::Palette;
 use crate::shadows::Shadows;
 use crate::spec::ThemeSpec;
@@ -48,10 +48,13 @@ impl Theme {
         let selection = surfaces.selection(c(Role::Accent));
         let translucency = Translucency::new(spec.opacity)
             .with_lens(spec.lens)
-            .with_mica(
-                spec.mica
-                    .map(|kind| mica::material(kind, variant, surfaces.background)),
-            );
+            .with_frost(spec.frost.then(|| {
+                let inks = Inks {
+                    text: c(Role::Text),
+                    muted: c(Role::Muted),
+                };
+                frost::material(variant, surfaces.background, &inks)
+            }));
         let hues = Hues::from_fn(|hue| c(hue.into()));
         let ink = Ink {
             background: surfaces.background,

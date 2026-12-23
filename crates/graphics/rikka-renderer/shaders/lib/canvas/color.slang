@@ -31,7 +31,12 @@ static const float HLG_A = 0.17883277;
 static const float HLG_B = 0.28466892;
 static const float HLG_C = 0.55991073;
 
+static const float GAMMA22 = 2.2;
 static const float GAMMA22_INVERSE = float(1.0l / 2.2l);
+
+float luminance(float3 c) {
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
 
 float3 signed_pow3(float3 value, float exponent) {
     float3 raised = pow(abs(value), float3(exponent));

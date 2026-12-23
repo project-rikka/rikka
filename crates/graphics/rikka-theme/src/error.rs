@@ -45,8 +45,8 @@ pub enum Error {
     #[error("invalid theme opacity `{0}`: expected 0.0 to 1.0")]
     InvalidOpacity(f32),
 
-    #[error("invalid theme material: a lens and mica exclude each other")]
-    LensWithMica,
+    #[error("invalid theme material: a lens and frost exclude each other")]
+    LensWithFrost,
 
     #[error(transparent)]
     Dirs(#[from] rikka_dirs::Error),

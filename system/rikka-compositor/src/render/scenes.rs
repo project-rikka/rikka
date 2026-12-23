@@ -467,7 +467,7 @@ impl Scenes {
         root: SurfaceId,
         snapshot: SnapshotId,
         geometry: Rect<i32, Logical>,
-        frosted: &[RoundedRect],
+        panes: &[RoundedRect],
     ) -> bool {
         let mut frozen = false;
         for composition in self
@@ -482,7 +482,7 @@ impl Scenes {
             else {
                 continue;
             };
-            if let Some(looks) = composition.staged.freeze(tree, snapshot, geometry, frosted) {
+            if let Some(looks) = composition.staged.freeze(tree, snapshot, geometry, panes) {
                 frozen = true;
                 self.textures.keep(looks);
             }

@@ -64,6 +64,20 @@ impl Lens {
         }
     }
 
+    pub fn flat() -> Lens {
+        Lens {
+            bevel: 0.0,
+            depth: 0.0,
+            frost: 1.0,
+            ior: 1.0,
+            dispersion: 0.0,
+            adapt: 0.0,
+            vibrancy: 1.0,
+            highlight: Lens::DEFAULT_HIGHLIGHT,
+            rim: Lens::DEFAULT_RIM,
+        }
+    }
+
     pub fn with_bevel(mut self, pixels: f32) -> Lens {
         self.bevel = pixels.max(0.0);
         self
@@ -117,7 +131,8 @@ impl Lens {
         self
     }
 
-    fn refracts(self) -> bool {
+    #[must_use]
+    pub fn refracts(self) -> bool {
         self.ior > 1.0 && self.bevel > 0.0 && self.depth > 0.0
     }
 
@@ -164,6 +179,11 @@ impl Lens {
     #[must_use]
     pub fn rim(self) -> f32 {
         self.rim
+    }
+
+    #[must_use]
+    pub fn edge(self) -> f32 {
+        self.bevel.max(self.rim)
     }
 
     #[must_use]

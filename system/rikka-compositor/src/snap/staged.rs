@@ -31,7 +31,7 @@ impl Snapping {
         if let Some(assist) = self.assist().filter(|assist| assist.output() == output) {
             staging.over = paint::offer(assist, screen, colours);
             staging.frosted = Some(Frosted {
-                panes: Arc::clone(assist.frost()),
+                panes: Arc::clone(assist.panes()),
                 alpha: assist.alpha(),
             });
             let lifted = !assist.is_leaving();

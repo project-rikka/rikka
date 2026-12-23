@@ -23,12 +23,8 @@ const BACKGROUNDS: Choices = &[
         "settings.appearance.glass.liquid",
     ),
     (
-        appearance::BACKGROUND_MICA,
-        "settings.appearance.glass.mica",
-    ),
-    (
-        appearance::BACKGROUND_MICA_ALT,
-        "settings.appearance.glass.mica-alt",
+        appearance::BACKGROUND_FROST,
+        "settings.appearance.glass.frost",
     ),
 ];
 
@@ -47,7 +43,7 @@ pub(crate) fn background(appearance: &Appearance) -> impl View {
 }
 
 pub(crate) fn glass(appearance: &Appearance) -> impl View {
-    let reach_dimmed = !blurs(appearance) || wears_mica(appearance);
+    let reach_dimmed = !blurs(appearance) || wears_frost(appearance);
     section(
         tr!("settings.appearance.glass.title"),
         column! {
@@ -103,11 +99,11 @@ fn opacity_row(appearance: &Appearance) -> impl View {
     )
 }
 
-fn wears_mica(appearance: &Appearance) -> bool {
-    matches!(
-        appearance.domain().choice(appearance::BACKGROUND),
-        Background::Mica | Background::MicaAlt
-    )
+fn wears_frost(appearance: &Appearance) -> bool {
+    appearance
+        .domain()
+        .choice::<Background>(appearance::BACKGROUND)
+        == Background::Frost
 }
 
 fn blurs(appearance: &Appearance) -> bool {

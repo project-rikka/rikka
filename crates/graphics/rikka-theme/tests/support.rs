@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use rikka_theme::{MaterialStyle, MaterialYou, MicaKind, ThemeSpec};
+use rikka_theme::{MaterialStyle, MaterialYou, ThemeSpec};
 use rikka_types::Color;
 
 const COLOR_KEYS: [&str; 20] = [
@@ -33,8 +33,7 @@ pub(crate) fn for_each_generated(act: impl Fn(&ThemeSpec)) {
                 for spec in material.specs() {
                     act(&spec);
                     act(&spec.clone().glass());
-                    act(&spec.clone().mica(MicaKind::Base));
-                    act(&spec.clone().mica(MicaKind::Alt));
+                    act(&spec.clone().frost());
                     act(&spec.liquid());
                 }
             }

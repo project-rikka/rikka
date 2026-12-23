@@ -16,6 +16,10 @@ float2 lens_pair(uint packed) {
     return float2(float(packed & 0xFFFFu), float(packed >> 16u)) * FIXED_POINT;
 }
 
+float lens_ring() {
+    return lens_pair(pc.highlight_rim).y + 0.5;
+}
+
 bool lens_is(uint form) {
     return (pc.form & form) != 0u;
 }
@@ -128,7 +132,8 @@ Border lens_joint(float2 p, float roundest) {
     }
 
     float apart = length(float2(max(max(mouth.x - p.x, p.x - mouth.y), 0.0), seam - p.y));
-    float weight = smoothstep(pc.bevel, 2.0 * pc.bevel, apart);
+    float eased = max(pc.bevel, lens_ring());
+    float weight = smoothstep(eased, 2.0 * eased, apart);
     if (weight <= 0.0) {
         return border;
     }
@@ -160,10 +165,10 @@ float lens_bend(float along) {
 }
 
 float lens_glint(Border edge, float2 facing) {
-    float2 light = lens_pair(pc.highlight_rim);
-    float ring = clamp(light.y + 0.5 + edge.distance, 0.0, 1.0);
+    float highlight = lens_pair(pc.highlight_rim).x;
+    float ring = clamp(lens_ring() + edge.distance, 0.0, 1.0);
     float lit = dot(facing, TOWARDS_LIGHT);
-    return light.x * ring * lit * lit * ((lit < 0.0) ? COUNTERLIGHT : 1.0);
+    return highlight * ring * lit * lit * ((lit < 0.0) ? COUNTERLIGHT : 1.0);
 }
 
 Refracted lens_at(float2 pos) {
@@ -174,7 +179,7 @@ Refracted lens_at(float2 pos) {
     if (pc.bevel > 0.0 && depth < pc.bevel) {
         shift = lens_world(-bent.normal) * lens_bend(depth / pc.bevel) * pc.depth;
     }
-    if (depth >= lens_pair(pc.highlight_rim).y + 0.5) {
+    if (depth >= lens_ring()) {
         return { shift, 0.0 };
     }
     Border edge = lens_border(p, 0.0);

@@ -56,6 +56,10 @@ impl Refraction {
         }
     }
 
+    pub(crate) fn bends(&self) -> bool {
+        self.lens.refracts()
+    }
+
     pub(crate) fn region(&self, softened: f32) -> Rect {
         self.body
             .inward(self.shape.rect, softened + self.bevel.displacement)

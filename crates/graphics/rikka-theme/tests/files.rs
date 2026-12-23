@@ -57,8 +57,8 @@ fn rejects_missing_or_invalid_values() {
         Err(Error::InvalidOpacity(_))
     ));
     assert!(matches!(
-        ThemeSpec::from_toml_str(&format!("mica = \"base\"\n{sample}\n[lens]\nbevel = 40\n")),
-        Err(Error::LensWithMica)
+        ThemeSpec::from_toml_str(&format!("frost = true\n{sample}\n[lens]\nbevel = 40\n")),
+        Err(Error::LensWithFrost)
     ));
 }
 

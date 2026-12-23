@@ -51,16 +51,17 @@ impl<'a> Recipe<'a> {
         let mut passes = list.passes;
         let softened = spread_of(&passes);
         accumulate_reach(&mut passes);
-        let region = refraction.map_or_else(
+        let bending = refraction.filter(Refraction::bends);
+        let region = bending.map_or_else(
             || pane.inflate(softened),
             |refraction| refraction.region(softened),
         );
         Optics {
             pane,
             region,
-            confined: refraction.is_some(),
+            confined: bending.is_some(),
             softened,
-            rim: refraction.and_then(|refraction| refraction.rim()),
+            rim: bending.and_then(|refraction| refraction.rim()),
             passes,
         }
     }

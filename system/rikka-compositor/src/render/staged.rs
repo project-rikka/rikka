@@ -13,7 +13,7 @@ use super::staging::{Leaving, Staging};
 use super::textures::Look;
 use super::tree::SurfaceTree;
 use super::view::View;
-use crate::glass::{Frost, frost};
+use crate::glass::{KeyedShapes, keyed};
 
 const TOP_Z: i32 = i32::MAX - 4096;
 
@@ -37,9 +37,9 @@ impl Staged {
         tree: &SurfaceTree,
         snapshot: SnapshotId,
         geometry: Rect<i32, Logical>,
-        frosted: &[RoundedRect],
+        panes: &[RoundedRect],
     ) -> Option<Vec<Look>> {
-        let frozen = Frozen::capture(tree, self.view?, geometry, frost(frosted))?;
+        let frozen = Frozen::capture(tree, self.view?, geometry, keyed(panes))?;
         let looks = frozen.looks().collect();
         self.snapshots.insert(snapshot, frozen);
         Some(looks)
@@ -111,8 +111,8 @@ impl Staged {
         self.frozen.textures()
     }
 
-    pub(crate) fn frost(&self, snapshot: SnapshotId) -> Option<&Frost> {
-        self.snapshots.get(&snapshot).map(Frozen::frost)
+    pub(crate) fn panes(&self, snapshot: SnapshotId) -> Option<&KeyedShapes> {
+        self.snapshots.get(&snapshot).map(Frozen::panes)
     }
 
     pub(crate) fn finish(&mut self, scene: &mut Scene, staging: &Staging) {

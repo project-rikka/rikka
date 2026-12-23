@@ -1,13 +1,12 @@
 use rikka_settings::session::appearance::Background;
-use rikka_theme::{MicaKind, ThemeSpec, Translucency};
+use rikka_theme::{ThemeSpec, Translucency};
 
 pub(crate) fn dressed(spec: ThemeSpec, background: Background) -> ThemeSpec {
     match background {
         Background::Solid => spec,
         Background::Glass => spec.glass(),
         Background::Liquid => spec.liquid(),
-        Background::Mica => spec.mica(MicaKind::Base),
-        Background::MicaAlt => spec.mica(MicaKind::Alt),
+        Background::Frost => spec.frost(),
     }
 }
 
