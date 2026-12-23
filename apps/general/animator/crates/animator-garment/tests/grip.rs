@@ -1,5 +1,5 @@
 use animator_garment::{Grip, hold, pins};
-use animator_wardrobe::Slot;
+use rikka_model_core::PartSlot;
 
 use crate::support::standing_sheet;
 
@@ -36,11 +36,11 @@ fn hanging_grip_takes_the_top_band_within_its_width() {
 #[test]
 fn waist_grips_span_the_garment_and_shoulders_stay_narrow() {
     let sheet = standing_sheet();
-    let waist = pins(&sheet, Grip::for_slot(Slot::Bottom));
-    let shoulders = pins(&sheet, Grip::for_slot(Slot::Top));
+    let waist = pins(&sheet, Grip::for_slot(PartSlot::Bottom));
+    let shoulders = pins(&sheet, Grip::for_slot(PartSlot::Top));
     assert_eq!(waist.len(), 13, "the whole top row");
     assert!(shoulders.len() < waist.len());
-    assert!(Grip::for_slot(Slot::Top).validate().is_ok());
+    assert!(Grip::for_slot(PartSlot::Top).validate().is_ok());
     assert!(
         Grip {
             width: 0.0,

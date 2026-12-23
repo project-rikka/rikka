@@ -9,7 +9,7 @@ use rikka_model_core::ExportCtx;
 use rikka_model_core::Model;
 use rikka_model_core::Result;
 use rikka_model_core::SkinId;
-use rikka_model_core::{INFLUENCES, MeshId, MorphTarget};
+use rikka_model_core::{BetweenTarget, INFLUENCES, MeshId, MorphTarget};
 
 #[derive(Default)]
 pub(crate) struct BlendChannels {
@@ -69,6 +69,10 @@ fn bind(
     skin_id: SkinId,
 ) {
     let skin = model.skin(skin_id);
+    let detail = model.mesh(mesh).detail.as_ref();
+    let wide = detail
+        .map(|detail| &detail.influences)
+        .filter(|influences| !influences.is_empty());
     let vertices = &model.mesh(mesh).vertices;
     let id = composer.id();
     composer.add(
@@ -84,7 +88,17 @@ fn bind(
     composer.connect(id, record.geometry);
 
     let mut influences: Vec<Vec<(i32, f64)>> = vec![Vec::new(); skin.joints.len()];
-    if !vertices.joints.is_empty() {
+    if let Some(wide) = wide {
+        for point in 0..record.points.len() {
+            for (joint, weight) in wide.row(record.points.vertex(point) as usize) {
+                if weight > 0.0
+                    && let Some(pulls) = influences.get_mut(usize::from(joint))
+                {
+                    pulls.push((point as i32, f64::from(weight)));
+                }
+            }
+        }
+    } else if !vertices.joints.is_empty() {
         for point in 0..record.points.len() {
             let vertex = record.points.vertex(point) as usize;
             let (joints, weights) = (vertices.joints[vertex], vertices.weights[vertex]);
@@ -165,6 +179,18 @@ fn blend(
 
     for (slot, target) in mesh.morph_targets.iter().enumerate() {
         let channel = composer.id();
+        let mut betweens: Vec<&BetweenTarget> = mesh
+            .detail
+            .iter()
+            .flat_map(|detail| &detail.betweens)
+            .filter(|between| between.target as usize == slot)
+            .collect();
+        betweens.sort_by(|one, other| one.weight.total_cmp(&other.weight));
+        let full_weights = betweens
+            .iter()
+            .map(|between| f64::from(between.weight) * 100.0)
+            .chain(std::iter::once(100.0))
+            .collect();
         let weight = weights.get(slot).copied().unwrap_or(0.0) * 100.0;
         composer.add(
             "Deformer",
@@ -174,7 +200,7 @@ fn blend(
                 .with_text("BlendShapeChannel")
                 .adding(Node::new("Version").with_i32(100))
                 .adding(Node::new("DeformPercent").with_f64(f64::from(weight)))
-                .adding(Node::new("FullWeights").with(Value::F64s(vec![100.0])))
+                .adding(Node::new("FullWeights").with(Value::F64s(full_weights)))
                 .adding(
                     Node::new("Properties70").adding(
                         prop("DeformPercent", "Number", "", "A").with_f64(f64::from(weight)),
@@ -183,26 +209,15 @@ fn blend(
         );
         composer.connect(channel, id);
 
-        let shape = composer.id();
-        let offsets = point_offsets(target, record);
-        let mut node = Node::new("Geometry")
-            .with_i64(shape)
-            .with_text(named(&target.name, "Geometry"))
-            .with_text("Shape")
-            .adding(Node::new("Version").with_i32(100))
-            .adding(Node::new("Indexes").with(Value::I32s(
-                offsets.iter().map(|offset| offset.point as i32).collect(),
-            )))
-            .adding(Node::new("Vertices").with(doubles(
-                offsets.iter().flat_map(|offset| offset.position.to_array()),
-            )));
-        if !target.normals.is_empty() {
-            node.add(Node::new("Normals").with(doubles(
-                offsets.iter().flat_map(|offset| offset.normal.to_array()),
-            )));
+        for shape in betweens
+            .iter()
+            .map(|between| &between.shape)
+            .chain([target])
+        {
+            let id = composer.id();
+            composer.add("Geometry", shape_node(shape, record, id));
+            composer.connect(id, channel);
         }
-        composer.add("Geometry", node);
-        composer.connect(shape, channel);
         shaped.channels.insert((mesh_id, slot), channel);
     }
 }
@@ -228,4 +243,25 @@ fn point_offsets(target: &MorphTarget, record: &GeometryRecord) -> Vec<PointOffs
     offsets.sort_by_key(|offset| offset.point);
     offsets.dedup_by_key(|offset| offset.point);
     offsets
+}
+
+fn shape_node(target: &MorphTarget, record: &GeometryRecord, id: i64) -> Node {
+    let offsets = point_offsets(target, record);
+    let mut node = Node::new("Geometry")
+        .with_i64(id)
+        .with_text(named(&target.name, "Geometry"))
+        .with_text("Shape")
+        .adding(Node::new("Version").with_i32(100))
+        .adding(Node::new("Indexes").with(Value::I32s(
+            offsets.iter().map(|offset| offset.point as i32).collect(),
+        )))
+        .adding(Node::new("Vertices").with(doubles(
+            offsets.iter().flat_map(|offset| offset.position.to_array()),
+        )));
+    if !target.normals.is_empty() {
+        node.add(Node::new("Normals").with(doubles(
+            offsets.iter().flat_map(|offset| offset.normal.to_array()),
+        )));
+    }
+    node
 }

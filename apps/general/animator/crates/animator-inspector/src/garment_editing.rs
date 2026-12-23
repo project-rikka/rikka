@@ -1,6 +1,6 @@
 use animator_cast::{FigureId, PropId};
 use animator_garment::{Grip, Origin};
-use animator_wardrobe::Slot;
+use rikka_model::PartSlot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TakeOff {
@@ -15,7 +15,7 @@ pub trait GarmentEditing {
         &mut self,
         figure: FigureId,
         materials: &[String],
-        slot: Slot,
+        slot: PartSlot,
         how: TakeOff,
         origin: Origin,
     );

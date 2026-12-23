@@ -2,11 +2,13 @@ use std::path::Path;
 
 use animator_document::Motion;
 use rikka_media_format::Kind;
+use rikka_model::ModelFile;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     Pmx,
     Vrm,
+    Rk3d,
     Fbx,
     Gltf,
     Glb,
@@ -28,6 +30,7 @@ impl Format {
         let format = match extension.as_str() {
             "pmx" => Format::Pmx,
             "vrm" => Format::Vrm,
+            "rk3d" => Format::Rk3d,
             "fbx" => Format::Fbx,
             "gltf" => Format::Gltf,
             "glb" => Format::Glb,
@@ -50,10 +53,16 @@ impl Format {
     }
 
     #[must_use]
+    pub fn of_model(file: &ModelFile) -> Option<Format> {
+        Format::from_path(file.path()).or_else(|| Format::from_path(Path::new(file.member()?)))
+    }
+
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Format::Pmx => "PMX",
             Format::Vrm => "VRM",
+            Format::Rk3d => "RK3D",
             Format::Fbx => "FBX",
             Format::Gltf => "glTF",
             Format::Glb => "GLB",
@@ -78,6 +87,7 @@ impl Format {
             self,
             Format::Pmx
                 | Format::Vrm
+                | Format::Rk3d
                 | Format::Fbx
                 | Format::Gltf
                 | Format::Glb
@@ -101,7 +111,7 @@ impl Format {
             | Format::Glb
             | Format::Motion
             | Format::Sound(_) => Cost::Document,
-            Format::Fbx => Cost::Import,
+            Format::Fbx | Format::Rk3d => Cost::Import,
         }
     }
 }

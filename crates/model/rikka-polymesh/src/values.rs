@@ -1,6 +1,21 @@
 use glam::{Vec2, Vec3, Vec4};
 
 use crate::gather::gather;
+
+/// The identity of a point or a face. Kernels never mix it or give it to a second element, so
+/// whatever an edit adds starts without one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ElementId(pub u32);
+
+impl ElementId {
+    pub const NONE: ElementId = ElementId(0);
+
+    #[must_use]
+    pub fn is_some(self) -> bool {
+        self != Self::NONE
+    }
+}
+
 const LUMINANCE: Vec3 = Vec3::new(0.212_672_9, 0.715_152_2, 0.072_175);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -11,16 +26,18 @@ pub enum DataType {
     Vec2,
     Vec3,
     Color,
+    Id,
 }
 
 impl DataType {
-    pub const ALL: [DataType; 6] = [
+    pub const ALL: [DataType; 7] = [
         DataType::Bool,
         DataType::Int,
         DataType::Float,
         DataType::Vec2,
         DataType::Vec3,
         DataType::Color,
+        DataType::Id,
     ];
 
     #[must_use]
@@ -32,6 +49,7 @@ impl DataType {
             DataType::Vec2 => "vec2",
             DataType::Vec3 => "vec3",
             DataType::Color => "color",
+            DataType::Id => "id",
         }
     }
 }
@@ -44,6 +62,7 @@ pub enum Values {
     Vec2(Vec<Vec2>),
     Vec3(Vec<Vec3>),
     Color(Vec<Vec4>),
+    Id(Vec<ElementId>),
 }
 
 macro_rules! each {
@@ -55,6 +74,7 @@ macro_rules! each {
             $crate::values::Values::Vec2($list) => $body,
             $crate::values::Values::Vec3($list) => $body,
             $crate::values::Values::Color($list) => $body,
+            $crate::values::Values::Id($list) => $body,
         }
     };
 }
@@ -164,6 +184,36 @@ impl AttributeValue for i32 {
     }
 }
 
+impl AttributeValue for ElementId {
+    const DATA_TYPE: DataType = DataType::Id;
+    const DEFAULT: Self = ElementId::NONE;
+
+    fn slice(values: &Values) -> Option<&[Self]> {
+        match values {
+            Values::Id(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    fn slice_mut(values: &mut Values) -> Option<&mut [Self]> {
+        match values {
+            Values::Id(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    fn wrap(values: Vec<Self>) -> Values {
+        Values::Id(values)
+    }
+
+    fn mix(mut sources: impl Iterator<Item = (Self, f32)>) -> Self {
+        match (sources.next(), sources.next()) {
+            (Some((id, 1.0)), None) => id,
+            _ => ElementId::NONE,
+        }
+    }
+}
+
 fn default_of<T: AttributeValue>(_: &[T]) -> T {
     T::DEFAULT
 }
@@ -186,6 +236,7 @@ impl Values {
             DataType::Vec2 => Values::Vec2(vec![Vec2::DEFAULT; len]),
             DataType::Vec3 => Values::Vec3(vec![Vec3::DEFAULT; len]),
             DataType::Color => Values::Color(vec![Vec4::DEFAULT; len]),
+            DataType::Id => Values::Id(vec![ElementId::NONE; len]),
         }
     }
 
@@ -198,6 +249,7 @@ impl Values {
             Values::Vec2(_) => DataType::Vec2,
             Values::Vec3(_) => DataType::Vec3,
             Values::Color(_) => DataType::Color,
+            Values::Id(_) => DataType::Id,
         }
     }
 
@@ -235,11 +287,15 @@ impl Values {
     }
 
     pub fn copy(&mut self, from: usize, to: usize) {
-        each!(self, list => list[to] = list[from])
+        if self.data_type() != DataType::Id {
+            each!(self, list => list[to] = list[from]);
+        }
     }
 
     pub fn interpolate(&mut self, sources: &[(u32, f32)], to: usize) {
-        each!(self, list => list[to] = mix_of(list, sources))
+        if self.data_type() != DataType::Id {
+            each!(self, list => list[to] = mix_of(list, sources));
+        }
     }
 
     pub fn push_interpolated(&mut self, sources: &[(u32, f32)]) {
@@ -250,6 +306,9 @@ impl Values {
     }
 
     pub fn push_copy(&mut self, from: usize) {
+        if let Values::Id(list) = self {
+            return list.push(ElementId::NONE);
+        }
         each!(self, list => {
             let copied = list[from];
             list.push(copied);
@@ -272,6 +331,12 @@ impl Values {
             (Values::Vec2(list), Values::Vec2(added)) => list.extend_from_slice(added),
             (Values::Vec3(list), Values::Vec3(added)) => list.extend_from_slice(added),
             (Values::Color(list), Values::Color(added)) => list.extend_from_slice(added),
+            (Values::Id(list), Values::Id(added)) if list.is_empty() => {
+                list.extend_from_slice(added);
+            }
+            (Values::Id(list), Values::Id(added)) => {
+                list.resize(list.len() + added.len(), ElementId::NONE);
+            }
             _ => unreachable!("converted values share the data type"),
         }
     }
@@ -288,6 +353,7 @@ impl Values {
             DataType::Vec2 => Values::Vec2(self.map(to_vec2)),
             DataType::Vec3 => Values::Vec3(self.map(to_vec3)),
             DataType::Color => Values::Color(self.map(to_color)),
+            DataType::Id => Values::Id(vec![ElementId::NONE; self.len()]),
         }
     }
 
@@ -316,6 +382,10 @@ impl Values {
             Values::Color(list) => list
                 .iter()
                 .map(|&value| convert(Scalar::Color(value)))
+                .collect(),
+            Values::Id(list) => list
+                .iter()
+                .map(|&ElementId(value)| convert(Scalar::Int(value as i32)))
                 .collect(),
         }
     }

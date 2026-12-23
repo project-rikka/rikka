@@ -1,4 +1,5 @@
-use animator_wardrobe::{Error, Outfit, OutfitFile, Slot};
+use animator_wardrobe::{Error, Outfit, OutfitFile};
+use rikka_model_core::PartSlot;
 use serde_json::json;
 
 use crate::outfit::key;
@@ -9,7 +10,7 @@ fn dressed() -> Outfit {
     outfit.keys.insert(key("上着", 40, true));
     outfit.keys.insert(key("靴", 0, false));
     outfit.rest("帽子", false);
-    outfit.assign("スカートリボン", Some(Slot::Accessories));
+    outfit.assign("スカートリボン", Some(PartSlot::Accessories));
     outfit
 }
 

@@ -4,9 +4,9 @@ use animator_fluid::{Aim, EmitterSetting, Preset as LiquidPreset};
 use animator_prop::PropSetting;
 use animator_refine::{Dial, Preset as RefinePreset};
 use animator_screen::Fit;
-use animator_wardrobe::Slot;
 use rikka_assist_steps::{Fields, Parsed, change_name, steps, triple, unknown};
 use rikka_mmd::VmdCurve;
+use rikka_model_core::PartSlot;
 use rikka_model_core::glam::Vec3;
 use serde_json::{Map, Value as Json, json};
 
@@ -283,8 +283,8 @@ fn figure(op: &str, fields: &mut Fields) -> Parsed<Change> {
     })
 }
 
-fn garments(fields: &mut Fields) -> Parsed<(Vec<Slot>, Vec<String>)> {
-    let parts: Vec<Slot> = fields
+fn garments(fields: &mut Fields) -> Parsed<(Vec<PartSlot>, Vec<String>)> {
+    let parts: Vec<PartSlot> = fields
         .take::<Vec<String>>("parts")?
         .unwrap_or_default()
         .iter()
@@ -297,11 +297,11 @@ fn garments(fields: &mut Fields) -> Parsed<(Vec<Slot>, Vec<String>)> {
     }
 }
 
-fn slot(name: &str) -> Parsed<Slot> {
-    Slot::ALL
+fn slot(name: &str) -> Parsed<PartSlot> {
+    PartSlot::ALL
         .into_iter()
         .find(|slot| slot.id() == name)
-        .ok_or_else(|| unknown("part", name, Slot::ALL.map(Slot::id)))
+        .ok_or_else(|| unknown("part", name, PartSlot::ALL.map(PartSlot::id)))
 }
 
 fn bone_key(value: &Json) -> Parsed<BoneKey> {

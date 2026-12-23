@@ -1,10 +1,17 @@
+use serde::{Deserialize, Serialize};
+
 use crate::node::NodeId;
 
 macro_rules! human_bones {
     ($($variant:ident => $name:literal),* $(,)?) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+        )]
         pub enum HumanBone {
-            $($variant),*
+            $(
+                #[serde(rename = $name)]
+                $variant
+            ),*
         }
 
         impl HumanBone {

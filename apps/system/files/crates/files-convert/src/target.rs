@@ -49,6 +49,8 @@ pub enum ModelFormat {
     Fbx,
     Pmx,
     Vrm,
+    Rk3d,
+    Unity,
 }
 
 const PICTURE_SIZES: [Scale; 5] = [
@@ -244,12 +246,14 @@ impl MovieFormat {
 }
 
 impl ModelFormat {
-    pub const ALL: [ModelFormat; 5] = [
+    pub const ALL: [ModelFormat; 7] = [
         ModelFormat::Glb,
         ModelFormat::Gltf,
         ModelFormat::Fbx,
         ModelFormat::Pmx,
         ModelFormat::Vrm,
+        ModelFormat::Unity,
+        ModelFormat::Rk3d,
     ];
 
     #[must_use]
@@ -260,6 +264,8 @@ impl ModelFormat {
             ModelFormat::Fbx => "fbx",
             ModelFormat::Pmx => "pmx",
             ModelFormat::Vrm => "vrm",
+            ModelFormat::Rk3d => "rk3d",
+            ModelFormat::Unity => "unitypackage",
         }
     }
 }

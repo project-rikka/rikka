@@ -8,6 +8,9 @@ autotests = false
 visibility = ["apps/system/files/**"]
 platforms = ["linux"]
 
+[package.metadata.rikka.test.main]
+inputs = ["crates/model/rikka-vrm/assets/avatar.vrm"]
+
 [lints]
 workspace = true
 
@@ -31,6 +34,7 @@ rikka-fs.workspace = true
 rikka-image.workspace = true
 rikka-mime.workspace = true
 rikka-model.workspace = true
+rikka-rk3d.workspace = true
 rikka-sync.workspace = true
 rikka-types.workspace = true
 rikka-video.workspace = true

@@ -3,8 +3,9 @@ use std::sync::Arc;
 use animator_cast::{PropRole, Subject};
 use animator_motion::Take;
 use animator_ui::{fold, foldout, glyph, slot_label};
-use animator_wardrobe::{Garment, Outfit, Part, Slot, Wardrobe};
+use animator_wardrobe::{Garment, Outfit, Part, Wardrobe};
 use rikka_app::prelude::*;
+use rikka_model::PartSlot;
 
 use crate::{Desk, Reach};
 
@@ -141,18 +142,22 @@ fn garment_row(desk: Desk<'_>, facts: &Facts<'_>, garment: &Garment) -> Element 
     let slot = facts.wardrobe.slot_of(garment, facts.outfit);
     let id = facts.id;
     let material = garment.name.clone();
-    let picker = combo(Slot::ALL.iter().position(|candidate| *candidate == slot))
-        .options(Slot::ALL.map(slot_label))
-        .on_select(desk.act_with(move |studio, index: usize| {
-            if let Some(slot) = Slot::ALL.get(index) {
-                motion::reshape();
-                studio.assign_slot(id, &material, *slot);
-            }
-        }))
-        .focusless()
-        .control_size(ControlSize::Small)
-        .width(SLOT_WIDTH)
-        .any();
+    let picker = combo(
+        PartSlot::ALL
+            .iter()
+            .position(|candidate| *candidate == slot),
+    )
+    .options(PartSlot::ALL.map(slot_label))
+    .on_select(desk.act_with(move |studio, index: usize| {
+        if let Some(slot) = PartSlot::ALL.get(index) {
+            motion::reshape();
+            studio.assign_slot(id, &material, *slot);
+        }
+    }))
+    .focusless()
+    .control_size(ControlSize::Small)
+    .width(SLOT_WIDTH)
+    .any();
     let mut parts = vec![
         spacer().width(INDENT).any(),
         text(garment.name.clone())

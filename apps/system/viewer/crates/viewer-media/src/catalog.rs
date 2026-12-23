@@ -7,6 +7,8 @@ const GLB: Format = Format::model("glTF Binary");
 const VRM: Format = Format::model("VRM");
 const FBX: Format = Format::model("FBX");
 const PMX: Format = Format::model("PMX");
+const RK3D: Format = Format::model("RK3D");
+const UNITY: Format = Format::model("Unity");
 const STL: Format = Format::model("STL");
 const BLEND: Format = Format::model("Blender");
 pub(crate) const VMD: Format = Format::model("VMD");
@@ -40,6 +42,8 @@ const EXTENSIONS: &[(&str, Format)] = &[
     ("fbx", FBX),
     ("pmx", PMX),
     ("vmd", VMD),
+    ("rk3d", RK3D),
+    ("unitypackage", UNITY),
     ("stl", STL),
     ("blend", BLEND),
     ("psd", PSD),

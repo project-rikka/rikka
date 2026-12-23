@@ -2,6 +2,9 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use animator_library::{Details, Fit, Locations, Shelf};
+use rikka_model::rk3d::FromFile;
+use rikka_model::{ModelFile, registry};
+use rikka_rk3d::{Key, Outfit, OutfitDefinition, Overwrite};
 
 use crate::support::{AVATAR, DANCE, MIKU, Opened, WALK, names, put, stl, unity_package, vmd, wav};
 
@@ -95,6 +98,42 @@ fn unity_packages_list_each_model() {
             .iter()
             .all(|entry| entry.fit() == Fit::Fits)
     );
+}
+
+#[test]
+fn models_list_each_outfit() {
+    let root = tempfile::tempdir().expect("temporary folder");
+    put(root.path(), "miku.pmx", MIKU);
+    let source = ModelFile::new(root.path().join("miku.pmx"));
+    let mut document = FromFile::new(&source, registry())
+        .convert()
+        .expect("the figure converts")
+        .document;
+    let models = root.path().join("Models");
+    std::fs::create_dir_all(&models).expect("the shelf");
+    document
+        .save(models.join("one.rk3d"), Overwrite::Never)
+        .expect("one outfit");
+    let summer = Outfit {
+        definition: OutfitDefinition::new("Summer"),
+        ..Outfit::default()
+    };
+    document
+        .outfits
+        .insert(Key::new("summer").expect("a key"), summer);
+    document
+        .save(models.join("two.rk3d"), Overwrite::Never)
+        .expect("two outfits");
+
+    let catalog = Opened::new(Locations::new(root.path())).probed();
+
+    assert_eq!(
+        names(&catalog, Shelf::Models),
+        ["one", "two \u{2013} Default", "two \u{2013} Summer"]
+    );
+    let shelf = catalog.shelf(Shelf::Models);
+    assert!(shelf.entries().iter().all(|entry| entry.fit() == Fit::Fits));
+    assert_eq!(shelf.entries()[2].model_file().member(), Some("summer"));
 }
 
 #[test]

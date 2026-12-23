@@ -89,6 +89,8 @@ legwear = "袜子"
 shoes = "鞋子"
 accessories = "饰品"
 body = "身体"
+face = "脸部"
+hair = "头发"
 other = "其他"
 
 [animator.sound.setting]

@@ -63,3 +63,18 @@ impl From<rikka_model::Error> for ConvertError {
         }
     }
 }
+
+impl From<rikka_model::rk3d::Error> for ConvertError {
+    fn from(error: rikka_model::rk3d::Error) -> ConvertError {
+        match error {
+            rikka_model::rk3d::Error::Model(error) => error.into(),
+            other => ConvertError::Other(other.to_string()),
+        }
+    }
+}
+
+impl From<rikka_rk3d::Error> for ConvertError {
+    fn from(error: rikka_rk3d::Error) -> ConvertError {
+        ConvertError::Other(error.to_string())
+    }
+}

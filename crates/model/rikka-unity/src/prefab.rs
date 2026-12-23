@@ -1,8 +1,12 @@
+use rikka_model_core::Transform;
+use rikka_model_core::glam::{Quat, Vec3};
 use rustc_hash::FxHashMap;
 
 use crate::asset::{Guid, Reference, local_id};
+use crate::component::{RawComponent, RawTransform, UnityComponentKind};
 use crate::yaml::{self, Value};
 
+const TRANSFORM: u32 = 4;
 const PREFAB_INSTANCE: u32 = 1001;
 const MONO_BEHAVIOUR: u32 = 114;
 const ROTATION_CONSTRAINT: u32 = 1_818_360_610;
@@ -59,12 +63,14 @@ pub(crate) struct Turn {
     pub(crate) axes: [bool; 3],
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Default)]
 pub(crate) struct Prefab {
     borrowed: FxHashMap<i64, Reference>,
     pub(crate) instances: Vec<Instance>,
     pub(crate) swings: Vec<Swing>,
     pub(crate) turns: Vec<Turn>,
+    pub(crate) components: Vec<RawComponent>,
+    pub(crate) transforms: Vec<RawTransform>,
 }
 
 impl Prefab {
@@ -83,7 +89,22 @@ impl Prefab {
                 }
                 continue;
             }
+            let kind = match tag.class {
+                MONO_BEHAVIOUR => UnityComponentKind::of_script(body),
+                class => UnityComponentKind::of_class(class),
+            };
+            if let Some(kind) = kind.filter(|_| is_on(body, "m_Enabled"))
+                && let Some(owner) = body.get("m_GameObject").and_then(local_id)
+            {
+                prefab.components.push(RawComponent {
+                    id: tag.id,
+                    owner,
+                    kind,
+                    body: body.clone(),
+                });
+            }
             match tag.class {
+                TRANSFORM => prefab.transforms.extend(transform(tag.id, body)),
                 PREFAB_INSTANCE => prefab.instances.extend(instance(body)),
                 MONO_BEHAVIOUR if is_on(body, "m_Enabled") => {
                     prefab.swings.extend(swings(body));
@@ -146,6 +167,37 @@ fn instance(body: &Value) -> Option<Instance> {
             .iter()
             .filter_map(Reference::read)
             .collect(),
+    })
+}
+
+fn transform(id: i64, body: &Value) -> Option<RawTransform> {
+    let number = |name: &str, axis: &str| {
+        body.get(name)
+            .and_then(|vector| vector.get(axis))
+            .and_then(Value::number)
+    };
+    let vector = |name: &str, missing: f32| {
+        Vec3::new(
+            number(name, "x").unwrap_or(missing),
+            number(name, "y").unwrap_or(missing),
+            number(name, "z").unwrap_or(missing),
+        )
+    };
+    let turn = vector("m_LocalRotation", 0.0);
+    Some(RawTransform {
+        id,
+        object: body.get("m_GameObject").and_then(local_id)?,
+        father: body.get("m_Father").and_then(local_id).unwrap_or(0),
+        local: Transform {
+            translation: vector("m_LocalPosition", 0.0),
+            rotation: Quat::from_xyzw(
+                turn.x,
+                turn.y,
+                turn.z,
+                number("m_LocalRotation", "w").unwrap_or(1.0),
+            ),
+            scale: vector("m_LocalScale", 1.0),
+        },
     })
 }
 

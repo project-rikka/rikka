@@ -6,9 +6,9 @@ use animator_motion::Part;
 use animator_prop::PropSetting;
 use animator_solve::Handle;
 use animator_sound::SoundSetting;
-use animator_wardrobe::Slot;
 use animator_wind::WindSetting;
 use rikka_i18n::{Label, tr};
+use rikka_model::PartSlot;
 use rikka_model::mmd::FRAMES_PER_SECOND;
 
 pub fn frame_clock(frames: u32) -> String {
@@ -141,18 +141,20 @@ pub fn outfit_label() -> Label {
     tr!("animator.wardrobe.outfit")
 }
 
-pub fn slot_label(slot: Slot) -> Label {
+pub fn slot_label(slot: PartSlot) -> Label {
     match slot {
-        Slot::Top => tr!("animator.wardrobe.slot.top"),
-        Slot::Bottom => tr!("animator.wardrobe.slot.bottom"),
-        Slot::InnerTop => tr!("animator.wardrobe.slot.inner_top"),
-        Slot::InnerBottom => tr!("animator.wardrobe.slot.inner_bottom"),
-        Slot::Gloves => tr!("animator.wardrobe.slot.gloves"),
-        Slot::Legwear => tr!("animator.wardrobe.slot.legwear"),
-        Slot::Shoes => tr!("animator.wardrobe.slot.shoes"),
-        Slot::Accessories => tr!("animator.wardrobe.slot.accessories"),
-        Slot::Body => tr!("animator.wardrobe.slot.body"),
-        Slot::Other => tr!("animator.wardrobe.slot.other"),
+        PartSlot::Top => tr!("animator.wardrobe.slot.top"),
+        PartSlot::Bottom => tr!("animator.wardrobe.slot.bottom"),
+        PartSlot::InnerTop => tr!("animator.wardrobe.slot.inner_top"),
+        PartSlot::InnerBottom => tr!("animator.wardrobe.slot.inner_bottom"),
+        PartSlot::Gloves => tr!("animator.wardrobe.slot.gloves"),
+        PartSlot::Legwear => tr!("animator.wardrobe.slot.legwear"),
+        PartSlot::Shoes => tr!("animator.wardrobe.slot.shoes"),
+        PartSlot::Accessories => tr!("animator.wardrobe.slot.accessories"),
+        PartSlot::Body => tr!("animator.wardrobe.slot.body"),
+        PartSlot::Face => tr!("animator.wardrobe.slot.face"),
+        PartSlot::Hair => tr!("animator.wardrobe.slot.hair"),
+        PartSlot::Other => tr!("animator.wardrobe.slot.other"),
     }
 }
 

@@ -12,8 +12,9 @@ use animator_geometry::{Filter, PosedMesh, RestPose};
 use animator_hold::{Hold, HoldId, HoldTarget, Holder};
 use animator_inspector::TakeOff;
 use animator_motion::{Mode, OutsideParent, OutsideParentKey, ParentSubject, Take};
-use animator_wardrobe::{Outfit, ShownKey, Slot, Wardrobe};
+use animator_wardrobe::{Outfit, ShownKey, Wardrobe};
 use rikka_assist_steps::unknown;
+use rikka_model::PartSlot;
 use rikka_model::glam::{EulerRot, Quat, Vec3};
 use rikka_model::mmd::{VmdBoneFrame, VmdInterpolation};
 use rikka_model::{MaterialId, Model};
@@ -30,7 +31,7 @@ fn garments_in(
     subject: &str,
     wardrobe: &Wardrobe,
     outfit: &Outfit,
-    parts: &[Slot],
+    parts: &[PartSlot],
     materials: &[String],
 ) -> Result<Vec<String>, ServeError> {
     if wardrobe.is_empty() {
@@ -139,7 +140,7 @@ impl Animator {
         )?;
         let slot = match change.parts.first() {
             Some(part) => *part,
-            None => Slot::guess(materials.iter().map(String::as_str)),
+            None => PartSlot::guess(materials.iter().map(String::as_str)),
         };
         let order = Order {
             figure: id,

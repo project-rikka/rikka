@@ -66,7 +66,7 @@ pub(crate) fn read(
                 .filter(|name| !also_read.contains(&name.as_str()))
                 .cloned(),
         );
-        let material = read_material(described, index, &texture_map, shaded, ctx);
+        let material = read_material(described, index, &texture_map, shaded, builder, ctx);
         builder.add_material(material);
     }
     for name in unsupported {
@@ -172,13 +172,13 @@ fn read_textures(
             };
             let texture = Texture::new(image)
                 .named(described.name.clone().unwrap_or_default())
-                .sampler(read_sampler(document, described.sampler, ctx));
+                .sampler(read_sampler(document, described.sampler));
             Some(builder.add_texture(texture))
         })
         .collect()
 }
 
-fn read_sampler(document: &Document, index: Option<Index>, ctx: &mut ImportCtx<'_>) -> Sampler {
+fn read_sampler(document: &Document, index: Option<Index>) -> Sampler {
     let Some(described) = index.and_then(|index| document.samplers.get(index as usize)) else {
         return Sampler::default();
     };
@@ -186,23 +186,16 @@ fn read_sampler(document: &Document, index: Option<Index>, ctx: &mut ImportCtx<'
         Some(NEAREST) => Filter::Nearest,
         _ => Filter::Linear,
     };
-    let mut wrap = |mode: Option<u32>| match mode {
+    let wrap = |mode: Option<u32>| match mode {
         Some(CLAMP_TO_EDGE) => Wrap::Clamp,
-        Some(MIRRORED_REPEAT) => {
-            ctx.warn(Warning::Unsupported(
-                "mirrored repeat wrap is read as repeat".to_owned(),
-            ));
-            Wrap::Repeat
-        }
+        Some(MIRRORED_REPEAT) => Wrap::Mirror,
         _ => Wrap::Repeat,
     };
-    let across = wrap(described.wrap_s);
-    if described.wrap_t.unwrap_or(0) != described.wrap_s.unwrap_or(0) {
-        ctx.warn(Warning::Unsupported(
-            "texture has different wrap modes on S and T, using one for both".to_owned(),
-        ));
+    Sampler {
+        filter,
+        wrap_u: wrap(described.wrap_s),
+        wrap_v: wrap(described.wrap_t),
     }
-    Sampler::new(filter, across)
 }
 
 fn read_material(
@@ -210,6 +203,7 @@ fn read_material(
     index: usize,
     texture_map: &TextureMap,
     shaded: bool,
+    builder: &mut ModelBuilder,
     ctx: &mut ImportCtx<'_>,
 ) -> Material {
     let pbr = described.pbr_metallic_roughness.clone().unwrap_or_default();
@@ -229,13 +223,14 @@ fn read_material(
     let mut textures = MaterialTextures::default();
     let mut bind = |info: Option<&document::TextureInfo>| {
         let info = info?;
-        report_texture(
+        placed_texture(
+            texture_map.texture(info.index),
             info.tex_coord,
             info.extensions.texture_transform.as_ref(),
             placement,
+            builder,
             ctx,
-        );
-        texture_map.texture(info.index)
+        )
     };
     textures.base_color = bind(pbr.base_color_texture.as_ref());
     textures.metallic_roughness = bind(pbr.metallic_roughness_texture.as_ref());
@@ -356,23 +351,25 @@ fn read_material(
         ),
     ] {
         if let Some(normal) = normal {
-            report_texture(
+            *slot = placed_texture(
+                texture_map.texture(normal.index),
                 normal.tex_coord,
                 normal.extensions.texture_transform.as_ref(),
                 placement,
+                builder,
                 ctx,
             );
-            *slot = texture_map.texture(normal.index);
         }
     }
     if let Some(occlusion) = &described.occlusion_texture {
-        report_texture(
+        textures.occlusion = placed_texture(
+            texture_map.texture(occlusion.index),
             occlusion.tex_coord,
             occlusion.extensions.texture_transform.as_ref(),
             placement,
+            builder,
             ctx,
         );
-        textures.occlusion = texture_map.texture(occlusion.index);
     }
 
     let name = described
@@ -412,12 +409,29 @@ fn uv_transform(transform: &document::TextureTransform) -> UvTransform {
         rotation: transform.rotation.unwrap_or(0.0),
     }
 }
-fn report_texture(
+fn placed_texture(
+    texture: Option<TextureId>,
     tex_coord: u32,
     transform: Option<&document::TextureTransform>,
     placement: UvTransform,
+    builder: &mut ModelBuilder,
     ctx: &mut ImportCtx<'_>,
-) {
+) -> Option<TextureId> {
+    let tex_coord = transform
+        .and_then(|transform| transform.tex_coord)
+        .unwrap_or(tex_coord);
+    if ctx.options().detailed {
+        let own = transform.map(uv_transform).unwrap_or_default();
+        if tex_coord == 0 && own == placement {
+            return texture;
+        }
+        let shared = builder.model_mut().texture(texture?).clone();
+        return Some(builder.add_texture(Texture {
+            uv_set: tex_coord,
+            uv_transform: Some(own),
+            ..shared
+        }));
+    }
     if tex_coord != 0 {
         ctx.warn(Warning::Unsupported(format!(
             "material uses TEXCOORD_{tex_coord}, only TEXCOORD_0 is supported"
@@ -430,4 +444,5 @@ fn report_texture(
                 .to_owned(),
         ));
     }
+    texture
 }

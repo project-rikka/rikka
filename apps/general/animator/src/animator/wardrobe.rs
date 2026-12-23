@@ -7,7 +7,8 @@ use animator_look::Name;
 use animator_motion::Take;
 use animator_shader_editor::MaterialGraphs;
 use animator_sheet::Lane;
-use animator_wardrobe::{Outfit, ShownKey, Slot, Wardrobe};
+use animator_wardrobe::{Outfit, ShownKey, Wardrobe};
+use rikka_model::PartSlot;
 use rustc_hash::FxHashSet;
 
 use crate::animator::Animator;
@@ -138,7 +139,7 @@ impl WardrobeEditing for Animator {
         self.lay(wearer, keys);
     }
 
-    fn assign_slot(&mut self, wearer: Subject, material: &str, slot: Slot) {
+    fn assign_slot(&mut self, wearer: Subject, material: &str, slot: PartSlot) {
         let Some(guess) = self
             .worn(wearer)
             .and_then(|worn| worn.wardrobe.garment(material).map(|garment| garment.guess))

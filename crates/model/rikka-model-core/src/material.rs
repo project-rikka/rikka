@@ -437,7 +437,8 @@ impl MaterialTextures {
         ]
     }
 
-    pub(crate) fn each(&self) -> [Option<TextureId>; 24] {
+    #[must_use]
+    pub fn each(&self) -> [Option<TextureId>; 24] {
         [
             self.base_color,
             self.normal,

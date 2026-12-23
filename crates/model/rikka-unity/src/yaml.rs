@@ -189,6 +189,13 @@ impl Parser<'_> {
     }
 }
 
+fn character(chars: &mut std::str::CharIndices<'_>, digits: usize) -> char {
+    let code = chars.take(digits).fold(0, |code, (_, digit)| {
+        code * 16 + digit.to_digit(16).unwrap_or(0)
+    });
+    char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
+}
+
 fn is_item(text: &str) -> bool {
     text == "-" || text.starts_with("- ")
 }
@@ -289,9 +296,15 @@ impl Flow<'_> {
             match found {
                 '\\' if quote == '"' => {
                     if let Some((_, escaped)) = chars.next() {
+                        let mut code = |digits| character(&mut chars, digits);
                         text.push(match escaped {
                             'n' => '\n',
+                            'r' => '\r',
                             't' => '\t',
+                            '0' => '\0',
+                            'x' => code(2),
+                            'u' => code(4),
+                            'U' => code(8),
                             other => other,
                         });
                     }

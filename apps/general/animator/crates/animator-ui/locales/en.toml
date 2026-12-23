@@ -89,6 +89,8 @@ legwear = "Legwear"
 shoes = "Shoes"
 accessories = "Accessories"
 body = "Body"
+face = "Face"
+hair = "Hair"
 other = "Other"
 
 [animator.sound.setting]

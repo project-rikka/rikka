@@ -1,6 +1,7 @@
 use rikka_model_core::glam::Vec3;
 
 use crate::document::{Node, Value};
+use crate::write::geometry::{UV_SET, uv_set};
 use crate::write::{Composer, named, number, prop, vector};
 use rikka_model_core::ExportCtx;
 use rikka_model_core::Model;
@@ -64,9 +65,12 @@ pub(crate) fn write(
                 .adding(
                     Node::new("Properties70")
                         .adding(prop("UseMaterial", "bool", "", "").with_i32(1))
-                        .adding(prop("UVSet", "KString", "", "").with_text("UVMap"))
-                        .adding(integer_wrap("WrapModeU", texture.sampler.wrap))
-                        .adding(integer_wrap("WrapModeV", texture.sampler.wrap)),
+                        .adding(
+                            prop("UVSet", "KString", "", "")
+                                .with_text(uv_set_name(model, texture.uv_set)),
+                        )
+                        .adding(integer_wrap("WrapModeU", texture.sampler.wrap_u))
+                        .adding(integer_wrap("WrapModeV", texture.sampler.wrap_v)),
                 )
                 .adding(Node::new("Media").with_text(named(&file, "Video")))
                 .adding(Node::new("FileName").with_text(file.clone()))
@@ -178,9 +182,23 @@ fn file_name(model: &Model, index: usize) -> String {
     path::file_name(&model.images[index].file_name(index)).to_owned()
 }
 
+fn uv_set_name(model: &Model, set: u32) -> &str {
+    model
+        .meshes
+        .iter()
+        .find_map(|mesh| match set {
+            0 => Some(uv_set(mesh)),
+            set => {
+                let sets = &mesh.detail.as_ref()?.uv_sets;
+                Some(sets.get(set as usize - 1)?.name.as_str())
+            }
+        })
+        .unwrap_or(UV_SET)
+}
+
 fn integer_wrap(name: &str, wrap: rikka_model_core::Wrap) -> Node {
     prop(name, "enum", "", "").with_i32(match wrap {
-        rikka_model_core::Wrap::Repeat => 0,
+        rikka_model_core::Wrap::Repeat | rikka_model_core::Wrap::Mirror => 0,
         rikka_model_core::Wrap::Clamp => 1,
     })
 }

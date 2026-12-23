@@ -1,9 +1,7 @@
 use rikka_model_core::glam::Vec3;
-use rikka_model_core::{MaterialTextures, Pbr};
+use rikka_model_core::{MaterialTextures, Pbr, TextureId};
 
-use crate::document::{
-    Document, MaterialExtensions, NormalTextureInfo, TextureInfo, TextureInfoExtensions, khr,
-};
+use crate::document::{Document, MaterialExtensions, NormalTextureInfo, TextureInfo, khr};
 
 type Present = fn(&MaterialExtensions) -> bool;
 
@@ -39,15 +37,8 @@ pub(crate) fn write(
     extensions: &mut MaterialExtensions,
     pbr: &Pbr,
     textures: &MaterialTextures,
-    placement: &TextureInfoExtensions,
+    info: &dyn Fn(Option<TextureId>) -> Option<TextureInfo>,
 ) {
-    let info = |texture: Option<rikka_model_core::TextureId>| {
-        texture.map(|texture| TextureInfo {
-            index: texture.0,
-            tex_coord: 0,
-            extensions: placement.clone(),
-        })
-    };
     let defaults = Pbr::default();
     if pbr.specular.ior != defaults.specular.ior {
         extensions.ior = Some(khr::Ior {
@@ -81,7 +72,7 @@ pub(crate) fn write(
             clearcoat_roughness_texture: info(textures.coat_roughness),
             clearcoat_normal_texture: info(textures.coat_normal).map(|normal| NormalTextureInfo {
                 index: normal.index,
-                tex_coord: 0,
+                tex_coord: normal.tex_coord,
                 scale: Some(pbr.coat.normal_scale),
                 extensions: normal.extensions,
             }),

@@ -1,9 +1,12 @@
 use rustc_hash::FxHashMap;
 
 use crate::domain::Domain;
+use crate::gather::gather;
+use crate::names::POINT_ID;
 use crate::polymesh::Polymesh;
 use crate::topology::GroupedIndices;
 use crate::validate::ordered;
+use crate::values::ElementId;
 
 const COLLAPSED: u32 = u32::MAX;
 
@@ -161,7 +164,18 @@ impl Polymesh {
             .map(|&edge| self.edges[edge as usize].map(|point| point_map[point as usize]))
             .collect();
 
+        let kept_ids = self
+            .attributes
+            .values::<ElementId>(POINT_ID, Domain::Point)
+            .map(|ids| gather(ids, &survivors));
         self.mix_groups(Domain::Point, &point_groups);
+        if let (Some(kept), Some(ids)) = (
+            kept_ids,
+            self.attributes
+                .values_mut::<ElementId>(POINT_ID, Domain::Point),
+        ) {
+            ids.copy_from_slice(&kept);
+        }
         self.mix_groups(Domain::Edge, &edge_groups);
         self.gather(Domain::Face, &face_origins);
         self.mix_groups(Domain::Corner, &corner_groups);

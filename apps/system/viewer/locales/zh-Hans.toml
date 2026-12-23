@@ -31,6 +31,8 @@ undecodable = "无法解码此视频。"
 [viewer.figure]
 detail = "{triangles} 个三角形 · {materials} 个材质"
 animation = "动画"
+outfit = "服装"
+body_only = "仅身体"
 motion = "{model} · {keyframes} 个关键帧 · {length}"
 nameless = "未指定模型"
 choose = "选择模型…"

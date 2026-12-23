@@ -41,4 +41,25 @@
       <match type="string" value="Vocaloid Motion Data" offset="0"/>
     </magic>
   </mime-type>
+
+  <mime-type type="application/vnd.rikka.model3d+zip">
+    <comment>Rikka 3D model</comment>
+    <comment xml:lang="ja">Rikka 3D モデル</comment>
+    <comment xml:lang="zh_CN">Rikka 3D 模型</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.rk3d"/>
+    <magic priority="60">
+      <match type="string" value="PK\003\004" offset="0">
+        <match type="string" value="mimetypeapplication/vnd.rikka.model3d+zip" offset="30"/>
+      </match>
+    </magic>
+  </mime-type>
+
+  <mime-type type="application/x.unitypackage">
+    <comment>Unity package</comment>
+    <comment xml:lang="ja">Unity パッケージ</comment>
+    <comment xml:lang="zh_CN">Unity 资源包</comment>
+    <sub-class-of type="application/gzip"/>
+    <glob pattern="*.unitypackage"/>
+  </mime-type>
 </mime-info>

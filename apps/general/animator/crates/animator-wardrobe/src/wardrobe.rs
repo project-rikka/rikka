@@ -1,19 +1,19 @@
 use rikka_model_core::{MaterialId, Model};
 
 use crate::outfit::Outfit;
-use crate::slot::Slot;
+use rikka_model_core::PartSlot;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Garment {
     pub name: String,
     pub aliases: Vec<String>,
-    pub guess: Slot,
+    pub guess: PartSlot,
     pub materials: Vec<MaterialId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part<'a> {
-    pub slot: Slot,
+    pub slot: PartSlot,
     pub garments: Vec<&'a Garment>,
 }
 
@@ -48,7 +48,7 @@ impl Wardrobe {
                 .filter(|alias| alias.material == id && !alias.name.trim().is_empty())
                 .map(|alias| alias.name.clone())
                 .collect();
-            let guess = Slot::guess(
+            let guess = PartSlot::guess(
                 std::iter::once(name.as_str()).chain(aliases.iter().map(String::as_str)),
             );
             garments.push(Garment {
@@ -77,13 +77,13 @@ impl Wardrobe {
     }
 
     #[must_use]
-    pub fn slot_of(&self, garment: &Garment, outfit: &Outfit) -> Slot {
+    pub fn slot_of(&self, garment: &Garment, outfit: &Outfit) -> PartSlot {
         outfit.assigned(&garment.name).unwrap_or(garment.guess)
     }
 
     #[must_use]
     pub fn parts<'a>(&'a self, outfit: &Outfit) -> Vec<Part<'a>> {
-        Slot::ALL
+        PartSlot::ALL
             .into_iter()
             .map(|slot| Part {
                 slot,
@@ -98,7 +98,7 @@ impl Wardrobe {
     }
 
     #[must_use]
-    pub fn names_in(&self, outfit: &Outfit, slot: Slot) -> Vec<&str> {
+    pub fn names_in(&self, outfit: &Outfit, slot: PartSlot) -> Vec<&str> {
         self.garments
             .iter()
             .filter(|garment| self.slot_of(garment, outfit) == slot)

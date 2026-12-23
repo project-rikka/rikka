@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::layers::Layers;
 use crate::polymesh::Polymesh;
 use crate::shape_keys::{ShapeKey, ShapeKeys};
-use crate::values::Values;
+use crate::values::{ElementId, Values};
 use crate::vertex_groups::{Influence, VertexGroup, VertexGroups, VertexWeights};
 
 fn put_list<T>(out: &mut Writer<'_>, items: &[T], put: impl Fn(&mut Writer<'_>, &T)) {
@@ -28,6 +28,18 @@ fn list<T>(
         items.push(get(input)?);
     }
     Ok(items)
+}
+
+impl Codec for ElementId {
+    type Error = DecodeError;
+
+    fn encode(&self, out: &mut Writer<'_>) {
+        self.0.encode(out);
+    }
+
+    fn decode(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
+        input.get().map(ElementId)
+    }
 }
 
 fn put_plain<T: Codec>(out: &mut Writer<'_>, items: &[T]) {
@@ -108,6 +120,10 @@ impl Codec for Values {
                 out.tag(5);
                 put_plain(out, list);
             }
+            Values::Id(list) => {
+                out.tag(6);
+                put_plain(out, list);
+            }
         }
     }
 
@@ -119,6 +135,7 @@ impl Codec for Values {
             3 => Values::Vec2(plain::<Vec2>(input, 8)?),
             4 => Values::Vec3(plain::<Vec3>(input, 12)?),
             5 => Values::Color(plain::<Vec4>(input, 16)?),
+            6 => Values::Id(plain::<ElementId>(input, 4)?),
             _ => return Err(DecodeError::Malformed("unknown attribute data type")),
         })
     }

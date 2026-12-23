@@ -14,7 +14,7 @@ use crate::model_file::ModelFile;
 use crate::options::{ImportOptions, Limit};
 use crate::postprocess;
 use crate::progress::{Progress, Stage};
-use crate::registry::Registry;
+use crate::registry::{HEAD, Registry};
 use crate::resolver::{DirectoryResolver, NoResolver, Resolver};
 
 #[derive(Debug)]
@@ -107,16 +107,18 @@ impl Import {
         let given_bytes;
         let (bytes, path): (&[u8], Option<PathBuf>) = match source {
             Source::Member(path, member) => {
-                let container = registry
-                    .container_for(&path)
+                let container = container_of(&registry, &path)?
                     .ok_or_else(|| unreadable(&Some(path.clone())))?;
                 return Contained::new(container, &registry, &options).read(path, &member, journal);
             }
-            Source::Path(path) => match registry.container_for(&path) {
+            Source::Path(path) => match container_of(&registry, &path)? {
                 Some(container) => {
-                    let member = sole_member(container.members(&path, &cancel)?)?;
-                    return Contained::new(container, &registry, &options)
-                        .read(path, &member, journal);
+                    let member = container.members(&path, &cancel)?.opened()?;
+                    return Contained::new(container, &registry, &options).read(
+                        path,
+                        &member.name,
+                        journal,
+                    );
                 }
                 None => {
                     read_bytes = read(&path, options.limits.max_file_bytes)?;
@@ -181,14 +183,6 @@ impl<'a> Contained<'a> {
     }
 }
 
-fn sole_member(mut members: Vec<String>) -> Result<String> {
-    match members.len() {
-        0 => Err(Error::NoMember),
-        1 => Ok(members.remove(0)),
-        count => Err(Error::AmbiguousMember { members: count }),
-    }
-}
-
 fn conclude(
     mut model: Model,
     path: Option<PathBuf>,
@@ -212,6 +206,17 @@ impl std::fmt::Debug for Import {
             .field("options", &self.options)
             .finish_non_exhaustive()
     }
+}
+
+fn container_of<'a>(registry: &'a Registry, path: &Path) -> Result<Option<&'a dyn Container>> {
+    if let Some(container) = registry.container_for(path) {
+        return Ok(Some(container));
+    }
+    let mut head = Vec::new();
+    fs::File::open(path)?
+        .take(HEAD as u64)
+        .read_to_end(&mut head)?;
+    Ok(registry.container_with(&head))
 }
 
 fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {

@@ -57,6 +57,7 @@ struct PointKey {
     joints: [u16; 4],
     weights: [u32; 4],
     deltas: Vec<[u32; 3]>,
+    influences: Vec<(u16, u32)>,
 }
 
 fn bits(values: &[f32]) -> impl Iterator<Item = u32> + '_ {
@@ -156,6 +157,16 @@ impl Polymesh {
                 .collect();
             polymesh.add_uv_map(options.uv_map.clone(), uvs);
         }
+        for set in mesh.detail.iter().flat_map(|detail| &detail.uv_sets) {
+            let uvs = corner_vertices
+                .iter()
+                .map(|&vertex| {
+                    let uv = set.uvs.get(vertex as usize).copied().unwrap_or(Vec2::ZERO);
+                    Vec2::new(uv.x, 1.0 - uv.y)
+                })
+                .collect();
+            polymesh.add_uv_map(set.name.clone(), uvs);
+        }
         if vertices.colors.len() == vertices.len() && !vertices.colors.is_empty() {
             let colors = corner_vertices
                 .iter()
@@ -186,25 +197,32 @@ impl Polymesh {
         }
         self.vertex_groups.groups = joint_names.iter().map(VertexGroup::new).collect();
         self.vertex_groups.active = Some(0);
+        let wide = mesh
+            .detail
+            .as_ref()
+            .map(|detail| &detail.influences)
+            .filter(|influences| !influences.is_empty());
         let mut weights = VertexWeights::new();
         let mut list: Vec<Influence> = Vec::new();
         for &vertex in first_vertex {
             list.clear();
-            if let Some(influences) = vertices.influences(vertex as usize) {
-                for (joint, weight) in influences {
-                    if weight <= 0.0 || joint as usize >= joint_names.len() {
-                        continue;
-                    }
-                    match list
-                        .iter_mut()
-                        .find(|influence| influence.group == u32::from(joint))
-                    {
-                        Some(influence) => influence.weight += weight,
-                        None => list.push(Influence {
-                            group: u32::from(joint),
-                            weight,
-                        }),
-                    }
+            let all = wide.map(|influences| influences.row(vertex as usize));
+            let few = vertices
+                .influences(vertex as usize)
+                .filter(|_| wide.is_none());
+            for (joint, weight) in all.into_iter().flatten().chain(few.into_iter().flatten()) {
+                if weight <= 0.0 || joint as usize >= joint_names.len() {
+                    continue;
+                }
+                match list
+                    .iter_mut()
+                    .find(|influence| influence.group == u32::from(joint))
+                {
+                    Some(influence) => influence.weight += weight,
+                    None => list.push(Influence {
+                        group: u32::from(joint),
+                        weight,
+                    }),
                 }
             }
             weights.push_row(list.iter().copied());
@@ -338,6 +356,12 @@ fn weld_vertices(mesh: &Mesh, deltas: &[Vec<Vec3>]) -> Vec<u32> {
                         }
                         delta
                     })
+                    .collect(),
+                influences: mesh
+                    .detail
+                    .iter()
+                    .flat_map(|detail| detail.influences.row(vertex))
+                    .map(|(joint, weight)| (joint, weight.to_bits()))
                     .collect(),
             };
             let next = points.len() as u32;

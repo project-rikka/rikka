@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::id::model_id;
+use crate::material::UvTransform;
 use crate::mime;
 
 model_id!(ImageId);
@@ -18,19 +19,25 @@ pub enum Filter {
 pub enum Wrap {
     #[default]
     Repeat,
+    Mirror,
     Clamp,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sampler {
     pub filter: Filter,
-    pub wrap: Wrap,
+    pub wrap_u: Wrap,
+    pub wrap_v: Wrap,
 }
 
 impl Sampler {
     #[must_use]
     pub fn new(filter: Filter, wrap: Wrap) -> Self {
-        Self { filter, wrap }
+        Self {
+            filter,
+            wrap_u: wrap,
+            wrap_v: wrap,
+        }
     }
 }
 
@@ -60,11 +67,13 @@ impl Image {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Texture {
     pub name: String,
     pub image: ImageId,
     pub sampler: Sampler,
+    pub uv_set: u32,
+    pub uv_transform: Option<UvTransform>,
 }
 
 impl Texture {
@@ -73,6 +82,8 @@ impl Texture {
             name: String::new(),
             image,
             sampler: Sampler::default(),
+            uv_set: 0,
+            uv_transform: None,
         }
     }
 

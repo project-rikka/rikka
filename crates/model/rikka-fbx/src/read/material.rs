@@ -192,7 +192,11 @@ impl MaterialTable {
             builder.add_texture(
                 Texture::new(image)
                     .named(object.name.clone())
-                    .sampler(Sampler::new(Filter::Linear, wrap("WrapModeU"))),
+                    .sampler(Sampler {
+                        filter: Filter::Linear,
+                        wrap_u: wrap("WrapModeU"),
+                        wrap_v: wrap("WrapModeV"),
+                    }),
             ),
         ))
     }

@@ -5,7 +5,7 @@ use animator_fluid::{FluidSettings, Property};
 use animator_hold::{Grip, HoldId};
 use animator_motion::{OutsideParent, ParentSubject, Tag};
 use animator_solve::Handle;
-use animator_wardrobe::Slot;
+use rikka_model::PartSlot;
 use rikka_physics_tailor::PieceKey;
 use std::collections::BTreeSet;
 
@@ -67,7 +67,7 @@ pub struct Controls {
     pub cloth_draft: Option<(Dial, f32)>,
     pub hold_draft: Option<(HoldId, HoldDial, f32)>,
     pub wardrobe_open: bool,
-    pub open_slots: BTreeSet<Slot>,
+    pub open_slots: BTreeSet<PartSlot>,
     pub(crate) outside_pick: Option<OutsidePick>,
     pub(crate) outside_draft: Option<OutsideDraft>,
 }

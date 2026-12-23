@@ -13,10 +13,11 @@ use animator_prop::{
     Anchor, AnchorKey, Board, BuiltinModel, Holder, PropKey, PropSetting, PropSource,
 };
 use animator_sound::{Placement, Rendering, SoundClip, Source};
-use animator_wardrobe::{Outfit, ShownKey, Slot};
+use animator_wardrobe::{Outfit, ShownKey};
 use animator_wind::WindSetting;
 use rikka_mmd::{VmdCameraFrame, VmdCameraInterpolation, VmdCurve};
 use rikka_model_core::ModelFile;
+use rikka_model_core::PartSlot;
 use rikka_model_core::glam::Vec3;
 use rikka_physics_tailor::ClothSettings;
 
@@ -52,7 +53,7 @@ fn outfit() -> Outfit {
         shown: false,
     });
     outfit.rest("靴下", false);
-    outfit.assign("リボン", Some(Slot::Accessories));
+    outfit.assign("リボン", Some(PartSlot::Accessories));
     outfit
 }
 

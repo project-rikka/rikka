@@ -14,6 +14,7 @@ macro_rules! map_values {
             Values::Vec2($list) => Values::Vec2($body),
             Values::Vec3($list) => Values::Vec3($body),
             Values::Color($list) => Values::Color($body),
+            Values::Id($list) => Values::Id($body),
         }
     };
 }

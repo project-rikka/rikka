@@ -23,6 +23,7 @@ rikka-gltf.workspace = true
 rikka-humanoid.workspace = true
 rikka-mmd.workspace = true
 rikka-model-core.workspace = true
+rikka-rk3d-convert.workspace = true
 rikka-stl.workspace = true
 rikka-unity.workspace = true
 rikka-vrm.workspace = true

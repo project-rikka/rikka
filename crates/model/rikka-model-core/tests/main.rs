@@ -4,6 +4,7 @@ mod driven;
 mod geometry;
 mod humanoid;
 mod parents;
+mod part_slot;
 mod pipeline;
 mod resources;
 mod support;

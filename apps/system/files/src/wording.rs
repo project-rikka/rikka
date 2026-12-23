@@ -524,6 +524,8 @@ pub(crate) fn conversion(target: Target) -> Label {
             ModelFormat::Fbx => "FBX",
             ModelFormat::Pmx => "PMX",
             ModelFormat::Vrm => "VRM 1.0",
+            ModelFormat::Unity => "Unity / VRChat",
+            ModelFormat::Rk3d => "RK3D",
         }),
     }
 }

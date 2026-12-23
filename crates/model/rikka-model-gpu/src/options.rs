@@ -34,12 +34,13 @@ impl UploadOptions {
     pub(crate) fn filtering(&self, sampler: rikka_model_core::Sampler) -> Filtering {
         use rikka_model_core::{Filter, Wrap};
 
-        match (sampler.filter, sampler.wrap, self.anisotropic) {
-            (Filter::Linear, Wrap::Repeat, true) => Filtering::AnisotropicRepeat,
-            (Filter::Linear, Wrap::Repeat, false) => Filtering::LinearRepeat,
-            (Filter::Linear, Wrap::Clamp, _) => Filtering::LinearClamp,
-            (Filter::Nearest, Wrap::Repeat, _) => Filtering::NearestRepeat,
-            (Filter::Nearest, Wrap::Clamp, _) => Filtering::NearestClamp,
+        let clamps = sampler.wrap_u == Wrap::Clamp && sampler.wrap_v == Wrap::Clamp;
+        match (sampler.filter, clamps, self.anisotropic) {
+            (Filter::Linear, false, true) => Filtering::AnisotropicRepeat,
+            (Filter::Linear, false, false) => Filtering::LinearRepeat,
+            (Filter::Linear, true, _) => Filtering::LinearClamp,
+            (Filter::Nearest, false, _) => Filtering::NearestRepeat,
+            (Filter::Nearest, true, _) => Filtering::NearestClamp,
         }
     }
 }

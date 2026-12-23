@@ -48,6 +48,7 @@ pub(crate) struct Scene {
     desired: Option<Prepared>,
     uploaded: Option<oneshot::Sender<()>>,
     animation: Option<usize>,
+    resumed_at: Option<f32>,
     playing: bool,
     orbit: Orbit,
     error: Option<UploadError>,
@@ -70,6 +71,7 @@ impl Scene {
             desired: None,
             uploaded: None,
             animation: None,
+            resumed_at: None,
             playing: false,
             orbit: Orbit::default(),
             error: None,
@@ -81,12 +83,23 @@ impl Scene {
     }
 
     pub(crate) fn show(&mut self, prepared: Prepared) -> oneshot::Receiver<()> {
-        let (notify, uploaded) = oneshot::channel();
         self.loaded = None;
+        self.animation = None;
+        self.resumed_at = None;
+        self.playing = false;
+        self.want(prepared)
+    }
+
+    pub(crate) fn replace(&mut self, prepared: Prepared) -> oneshot::Receiver<()> {
+        self.playing = self.is_playing();
+        self.resumed_at = Some(self.time());
+        self.want(prepared)
+    }
+
+    fn want(&mut self, prepared: Prepared) -> oneshot::Receiver<()> {
+        let (notify, uploaded) = oneshot::channel();
         self.desired = Some(prepared);
         self.uploaded = Some(notify);
-        self.animation = None;
-        self.playing = false;
         self.error = None;
         self.dirty = true;
         uploaded
@@ -249,14 +262,21 @@ impl Scene {
                 return;
             }
         };
+        let resumed_at = self.resumed_at.take();
         let mut instance = gpu.instance();
         if let Some(animation) = self.animation {
             start(&mut instance, animation);
+            if let Some(time) = resumed_at {
+                instance.player_mut().seek(time);
+                instance.advance(0.0);
+            }
             if !self.playing {
                 instance.player_mut().pause();
             }
         }
-        self.orbit = Orbit::framing(instance.bounds());
+        if resumed_at.is_none() {
+            self.orbit = Orbit::framing(instance.bounds());
+        }
         self.loaded = Some(LoadedModel {
             gpu,
             instance,

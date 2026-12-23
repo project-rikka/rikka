@@ -4,7 +4,7 @@ use animator_assistant::{Aspect, InspectRequest, MOST_KEYS};
 use animator_cast::{FigureId, Subject};
 use animator_edit::{Key, KeyId, Keyed};
 use animator_sheet::Lane;
-use animator_wardrobe::Slot;
+use rikka_model::PartSlot;
 use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
 
@@ -169,7 +169,7 @@ impl Animator {
                         .collect()
                 };
                 let mut described = json!({
-                    "part": Slot::id(part.slot),
+                    "part": PartSlot::id(part.slot),
                     "materials": named(&|_| true),
                 });
                 for (state, names) in [

@@ -1,5 +1,7 @@
 use glam::{Vec2, Vec3, Vec4};
-use rikka_model_core::{Corner, MaterialId, Mesh, MeshAssembler, MorphTarget, Polygons};
+use rikka_model_core::{
+    AllInfluences, Corner, MaterialId, Mesh, MeshAssembler, MorphTarget, Polygons,
+};
 
 use crate::attributes::Attributes;
 use crate::domain::Domain;
@@ -26,6 +28,7 @@ pub struct ToMesh {
     uv_map: Option<String>,
     colors: ColorSource,
     tangents: bool,
+    detailed: bool,
     joints: Vec<Option<u16>>,
     materials: Vec<Option<MaterialId>>,
 }
@@ -56,6 +59,11 @@ impl ToMesh {
 
     pub fn tangents(mut self, tangents: bool) -> ToMesh {
         self.tangents = tangents;
+        self
+    }
+
+    pub fn detailed(mut self, detailed: bool) -> ToMesh {
+        self.detailed = detailed;
         self
     }
 
@@ -99,21 +107,33 @@ impl Polymesh {
             _ => None,
         };
 
+        let extra_maps: Vec<(&String, &[Vec2])> = self
+            .uv_maps
+            .names
+            .iter()
+            .filter(|name| options.detailed && Some(name.as_str()) != uv_name)
+            .filter_map(|name| Some((name, self.uv_map(name)?)))
+            .collect();
+        let mut extra_uvs: Vec<Vec2> = Vec::with_capacity(extra_maps.len());
         let mut assembler = MeshAssembler::with_capacity(self.corner_count());
+        assembler.uv_sets(extra_maps.iter().map(|(name, _)| (*name).clone()));
         let mut sources: Vec<u32> = Vec::new();
         let mut corner_vertices = vec![0u32; self.corner_count()];
         for corner in 0..self.corner_count() {
             let point = self.corner_verts[corner];
-            let vertex = assembler.corner(
+            extra_uvs.clear();
+            extra_uvs.extend(extra_maps.iter().map(|(_, uvs)| flipped(uvs[corner])));
+            let vertex = assembler.corner_with(
                 point,
                 Corner {
                     tangent: tangents.as_ref().map(|tangents| tangents[corner]),
-                    uv: uvs.map(|uvs| Vec2::new(uvs[corner].x, 1.0 - uvs[corner].y)),
+                    uv: uvs.map(|uvs| flipped(uvs[corner])),
                     color: colors
                         .as_ref()
                         .map(|colors| Corner::color_from(colors[corner])),
                     ..Corner::new(self.positions[point as usize], normals[corner])
                 },
+                &extra_uvs,
             );
             if vertex as usize == sources.len() {
                 sources.push(corner as u32);
@@ -147,6 +167,11 @@ impl Polymesh {
         }
         let triangle_faces = self.sorted_triangle_faces(&triangulation.faces, &slot_of);
 
+        if options.detailed {
+            let detail = mesh.detail.get_or_insert_default();
+            detail.uv_name = uv_name.unwrap_or_default().to_owned();
+            detail.influences = self.all_influences(&sources, &options.joints);
+        }
         self.skin(&mut mesh, &sources, &options.joints);
         let shape_keys =
             self.morph_targets(&mut mesh, &sources, &normals, options.shading, &topology);
@@ -243,6 +268,25 @@ impl Polymesh {
             .into_iter()
             .map(|triangle| faces[triangle as usize])
             .collect()
+    }
+
+    fn all_influences(&self, sources: &[u32], joints: &[Option<u16>]) -> AllInfluences {
+        let rows = &self.vertex_groups.weights;
+        let mut influences = AllInfluences::default();
+        if !rows
+            .rows()
+            .any(|row| row.len() > rikka_model_core::INFLUENCES)
+        {
+            return influences;
+        }
+        for &corner in sources {
+            let row = rows.row(self.corner_verts[corner as usize] as usize);
+            influences.push(row.iter().filter_map(|influence| {
+                let joint = joints.get(influence.group as usize).copied().flatten()?;
+                Some((joint, influence.weight))
+            }));
+        }
+        influences
     }
 
     fn skin(&self, mesh: &mut Mesh, sources: &[u32], joints: &[Option<u16>]) {
@@ -361,4 +405,8 @@ impl Polymesh {
             ..Polymesh::default()
         }
     }
+}
+
+fn flipped(uv: Vec2) -> Vec2 {
+    Vec2::new(uv.x, 1.0 - uv.y)
 }

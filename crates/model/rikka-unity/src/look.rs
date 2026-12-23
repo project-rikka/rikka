@@ -6,6 +6,7 @@ use rikka_model_core::{
 };
 
 use crate::asset::{Guid, TexEnv, UnityMaterial};
+use crate::writing::UnityYaml;
 
 const BUILTIN_EXTRA: Guid = Guid::new(0x0000_0000_0000_0000_f000_0000_0000_0000);
 const STANDARD: i64 = 46;
@@ -21,25 +22,57 @@ const TRANSPARENT_QUEUE: i32 = 3000;
 const RENDER_ORDER_REACH: i32 = 9;
 
 const LILTOON_VERSION: &str = "_lilToonVersion";
+const LILTOON_OPAQUE: i32 = 0;
 const LILTOON_CUTOUT: i32 = 1;
 const LILTOON_TRANSPARENT: i32 = 2;
 const LILTOON_MATCAP_ADD: i32 = 1;
-const LILTOON_OUTLINE_METRES: f32 = 0.01;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mode {
+/// How wide lilToon draws an outline of width 1.
+pub const LILTOON_OUTLINE_METRES: f32 = 0.01;
+
+/// How a material of Unity treats what is not opaque.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UnityBlending {
     Opaque,
     Cutout,
     Transparent,
 }
 
+impl UnityBlending {
+    /// The number lilToon keeps for it in `_TransparentMode`.
+    #[must_use]
+    pub fn liltoon_mode(self) -> i32 {
+        match self {
+            Self::Opaque => LILTOON_OPAQUE,
+            Self::Cutout => LILTOON_CUTOUT,
+            Self::Transparent => LILTOON_TRANSPARENT,
+        }
+    }
+}
+
+/// The shader of lilToon for such a material.
+#[must_use]
+pub fn liltoon_shader(mode: UnityBlending, outline: bool) -> Guid {
+    LILTOON
+        .iter()
+        .find(|variant| variant.mode == mode && variant.outline == outline)
+        .expect("every mode has a shader with and without an outline")
+        .shader
+}
+
+/// Points at the standard shader that comes with Unity.
+#[must_use]
+pub fn standard_shader() -> UnityYaml {
+    UnityYaml::built_in(STANDARD, BUILTIN_EXTRA)
+}
+
 struct Variant {
     shader: Guid,
-    mode: Mode,
+    mode: UnityBlending,
     outline: bool,
 }
 
-const fn variant(shader: u128, mode: Mode, outline: bool) -> Variant {
+const fn variant(shader: u128, mode: UnityBlending, outline: bool) -> Variant {
     Variant {
         shader: Guid::new(shader),
         mode,
@@ -48,29 +81,121 @@ const fn variant(shader: u128, mode: Mode, outline: bool) -> Variant {
 }
 
 const LILTOON: &[Variant] = &[
-    variant(0xdf12117ecd77c31469c224178886498e, Mode::Opaque, false),
-    variant(0xefa77a80ca0344749b4f19fdd5891cbe, Mode::Opaque, true),
-    variant(0x85d6126cae43b6847aff4b13f4adb8ec, Mode::Cutout, false),
-    variant(0x3b4aa19949601f046a20ca8bdaee929f, Mode::Cutout, true),
-    variant(0x165365ab7100a044ca85fc8c33548a62, Mode::Transparent, false),
-    variant(0x3c79b10c7e0b2784aaa4c2f8dd17d55e, Mode::Transparent, true),
-    variant(0xb269573b9937b8340b3e9e191a3ba5a8, Mode::Transparent, false),
-    variant(0x9cf054060007d784394b8b0bb703e441, Mode::Transparent, true),
-    variant(0x381af8ba8e1740a41b9768ccfb0416c2, Mode::Opaque, false),
-    variant(0x583a88005abb81a4ebbce757b4851a0d, Mode::Opaque, true),
-    variant(0xb957dce3d03ff5445ac989f8de643c7f, Mode::Cutout, false),
-    variant(0x8cf5267d397b04846856f6d3d9561da0, Mode::Cutout, true),
-    variant(0x0e3ece1bd59542743bccadb21f68318e, Mode::Transparent, false),
-    variant(0x1c12a37046f07ac4486881deaf0187ea, Mode::Transparent, true),
-    variant(0x82226adb1a0b8c4418f574cfdcf523da, Mode::Transparent, false),
-    variant(0x3eef4aee6ba0de047b0d40409ea2891c, Mode::Opaque, false),
-    variant(0xc6d605ee23b18fc46903f38c67db701f, Mode::Opaque, true),
-    variant(0xbbfffd5515b843c41a85067191cbf687, Mode::Cutout, false),
-    variant(0x5ba517885727277409feada18effa4a6, Mode::Cutout, true),
-    variant(0xafa1a194f5a2fd243bda3a17bca1b36e, Mode::Transparent, false),
-    variant(0x9b0c2630b12933248922527d4507cfa9, Mode::Transparent, true),
-    variant(0x90f83c35b0769a748abba5d0880f36d5, Mode::Transparent, false),
-    variant(0x7e61dbad981ad4f43a03722155db1c6a, Mode::Transparent, true),
+    variant(
+        0xdf12117ecd77c31469c224178886498e,
+        UnityBlending::Opaque,
+        false,
+    ),
+    variant(
+        0xefa77a80ca0344749b4f19fdd5891cbe,
+        UnityBlending::Opaque,
+        true,
+    ),
+    variant(
+        0x85d6126cae43b6847aff4b13f4adb8ec,
+        UnityBlending::Cutout,
+        false,
+    ),
+    variant(
+        0x3b4aa19949601f046a20ca8bdaee929f,
+        UnityBlending::Cutout,
+        true,
+    ),
+    variant(
+        0x165365ab7100a044ca85fc8c33548a62,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x3c79b10c7e0b2784aaa4c2f8dd17d55e,
+        UnityBlending::Transparent,
+        true,
+    ),
+    variant(
+        0xb269573b9937b8340b3e9e191a3ba5a8,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x9cf054060007d784394b8b0bb703e441,
+        UnityBlending::Transparent,
+        true,
+    ),
+    variant(
+        0x381af8ba8e1740a41b9768ccfb0416c2,
+        UnityBlending::Opaque,
+        false,
+    ),
+    variant(
+        0x583a88005abb81a4ebbce757b4851a0d,
+        UnityBlending::Opaque,
+        true,
+    ),
+    variant(
+        0xb957dce3d03ff5445ac989f8de643c7f,
+        UnityBlending::Cutout,
+        false,
+    ),
+    variant(
+        0x8cf5267d397b04846856f6d3d9561da0,
+        UnityBlending::Cutout,
+        true,
+    ),
+    variant(
+        0x0e3ece1bd59542743bccadb21f68318e,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x1c12a37046f07ac4486881deaf0187ea,
+        UnityBlending::Transparent,
+        true,
+    ),
+    variant(
+        0x82226adb1a0b8c4418f574cfdcf523da,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x3eef4aee6ba0de047b0d40409ea2891c,
+        UnityBlending::Opaque,
+        false,
+    ),
+    variant(
+        0xc6d605ee23b18fc46903f38c67db701f,
+        UnityBlending::Opaque,
+        true,
+    ),
+    variant(
+        0xbbfffd5515b843c41a85067191cbf687,
+        UnityBlending::Cutout,
+        false,
+    ),
+    variant(
+        0x5ba517885727277409feada18effa4a6,
+        UnityBlending::Cutout,
+        true,
+    ),
+    variant(
+        0xafa1a194f5a2fd243bda3a17bca1b36e,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x9b0c2630b12933248922527d4507cfa9,
+        UnityBlending::Transparent,
+        true,
+    ),
+    variant(
+        0x90f83c35b0769a748abba5d0880f36d5,
+        UnityBlending::Transparent,
+        false,
+    ),
+    variant(
+        0x7e61dbad981ad4f43a03722155db1c6a,
+        UnityBlending::Transparent,
+        true,
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,19 +275,23 @@ pub(crate) fn alpha(unity: &UnityMaterial) -> Alpha {
     let declared = match Shader::identify(unity) {
         Shader::LilToon(Some(variant)) => Some(variant.mode),
         Shader::LilToon(None) => match unity.float("_TransparentMode").map(|mode| mode as i32) {
-            Some(LILTOON_CUTOUT) => Some(Mode::Cutout),
-            Some(LILTOON_TRANSPARENT) => Some(Mode::Transparent),
+            Some(LILTOON_CUTOUT) => Some(UnityBlending::Cutout),
+            Some(LILTOON_TRANSPARENT) => Some(UnityBlending::Transparent),
             _ => None,
         },
         Shader::Standard { .. } | Shader::Other => None,
     };
     match declared.unwrap_or_else(|| blend_state(unity)) {
-        Mode::Opaque => Alpha::Opaque,
-        Mode::Cutout => Alpha::Mask {
+        UnityBlending::Opaque => Alpha::Opaque,
+        UnityBlending::Cutout => Alpha::Mask {
             cutoff: unity.float("_Cutoff").unwrap_or(0.5),
         },
-        Mode::Transparent => Alpha::Blend,
+        UnityBlending::Transparent => Alpha::Blend,
     }
+}
+
+pub(crate) fn is_liltoon(unity: &UnityMaterial) -> bool {
+    matches!(Shader::identify(unity), Shader::LilToon(_))
 }
 
 pub(crate) fn look(
@@ -277,7 +406,7 @@ fn lil_toon(
     let blended = material.alpha == Alpha::Blend;
     material.shading = Shading::Toon(Toon {
         flavor: ToonFlavor::MToon,
-        shade_color,
+        shade_color: shade_color * material.base_color.truncate(),
         shading_shift,
         shading_toony,
         normal_scale,
@@ -362,7 +491,7 @@ fn base_texture(unity: &UnityMaterial) -> Option<TexEnv> {
     BASE_TEXTURES.iter().find_map(|name| unity.texture(name))
 }
 
-fn blend_state(unity: &UnityMaterial) -> Mode {
+fn blend_state(unity: &UnityMaterial) -> UnityBlending {
     let queue = unity.queue.unwrap_or_default();
     let blended = unity
         .float("_DstBlend")
@@ -373,9 +502,9 @@ fn blend_state(unity: &UnityMaterial) -> Mode {
         || unity.is_on("_AlphaToMask")
         || (ALPHA_TEST_QUEUE..TRANSPARENT_QUEUE).contains(&queue);
     match (blended, masked) {
-        (true, _) => Mode::Transparent,
-        (false, true) => Mode::Cutout,
-        (false, false) => Mode::Opaque,
+        (true, _) => UnityBlending::Transparent,
+        (false, true) => UnityBlending::Cutout,
+        (false, false) => UnityBlending::Opaque,
     }
 }
 

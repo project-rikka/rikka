@@ -21,7 +21,6 @@ animator-prop.workspace = true
 animator-screen.workspace = true
 animator-solve.workspace = true
 animator-sound.workspace = true
-animator-wardrobe.workspace = true
 animator-wind.workspace = true
 rikka-app.workspace = true
 rikka-i18n.workspace = true

@@ -89,6 +89,8 @@ legwear = "靴下・タイツ"
 shoes = "靴"
 accessories = "アクセサリー"
 body = "体"
+face = "顔"
+hair = "髪"
 other = "その他"
 
 [animator.sound.setting]

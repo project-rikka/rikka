@@ -32,8 +32,10 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
         return Ok(None);
     }
 
-    let layers = Layers::read(node);
-    warn_about_extras(node, &object.name, ctx);
+    let layers = Layers::read(node, ctx.options().detailed);
+    if !ctx.options().detailed {
+        warn_about_extras(node, &object.name, ctx);
+    }
 
     let corners = corners.ints();
     ctx.options()
@@ -45,7 +47,11 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
         assembler: MeshAssembler::with_capacity(corners.len()),
         outline: Vec::new(),
         used: vec![false; points.len()],
+        extra_uvs: Vec::new(),
     };
+    builder
+        .assembler
+        .uv_sets(layers.extra_uvs.iter().map(|(name, _)| name.clone()));
     let mut polygon = 0;
     let mut face: Vec<Corner> = Vec::new();
     for (index, corner) in corners.iter().enumerate() {
@@ -78,7 +84,11 @@ pub(crate) fn read(object: &Object<'_>, ctx: &mut ImportCtx<'_>) -> Result<Optio
     builder.loose_points();
     ctx.checkpoint()?;
 
-    let assembled = builder.assembler.finish(&object.name);
+    let mut assembled = builder.assembler.finish(&object.name);
+    if ctx.options().detailed {
+        let detail = assembled.mesh.detail.get_or_insert_default();
+        detail.uv_name = layers.uv_name.clone();
+    }
     Ok(Some(Shape {
         control_vertices: assembled.control_vertices(points.len()),
         mesh: assembled.mesh,
@@ -101,6 +111,7 @@ struct Builder<'a> {
     assembler: MeshAssembler,
     outline: Vec<u32>,
     used: Vec<bool>,
+    extra_uvs: Vec<Vec2>,
 }
 
 impl Builder<'_> {
@@ -119,21 +130,26 @@ impl Builder<'_> {
             let normal = layers.normals.at(at, control, polygon).unwrap_or(flat);
             let tangent = layers.tangents.at(at, control, polygon);
             let binormal = layers.binormals.at(at, control, polygon);
-            let vertex = self.assembler.corner(
+            self.extra_uvs.clear();
+            self.extra_uvs.extend(
+                layers
+                    .extra_uvs
+                    .iter()
+                    .map(|(_, layer)| layer.at(at, control, polygon).map_or(Vec2::ZERO, flipped)),
+            );
+            let vertex = self.assembler.corner_with(
                 control as u32,
                 MeshCorner {
                     position: self.points[control],
                     normal,
                     tangent: handed(tangent, binormal, normal),
-                    uv: layers
-                        .uvs
-                        .at(at, control, polygon)
-                        .map(|uv| Vec2::new(uv.x, 1.0 - uv.y)),
+                    uv: layers.uvs.at(at, control, polygon).map(flipped),
                     color: layers
                         .colors
                         .at(at, control, polygon)
                         .map(MeshCorner::color_from),
                 },
+                &self.extra_uvs,
             );
             self.outline.push(vertex);
         }
@@ -160,10 +176,7 @@ impl Builder<'_> {
                         layers.binormals.at_point(control),
                         normal,
                     ),
-                    uv: layers
-                        .uvs
-                        .at_point(control)
-                        .map(|uv| Vec2::new(uv.x, 1.0 - uv.y)),
+                    uv: layers.uvs.at_point(control).map(flipped),
                     color: layers.colors.at_point(control).map(MeshCorner::color_from),
                 },
             );
@@ -184,14 +197,30 @@ struct Layers<'a> {
     normals: Layer<'a, Vec3>,
     tangents: Layer<'a, Vec3>,
     binormals: Layer<'a, Vec3>,
+    uv_name: String,
     uvs: Layer<'a, Vec2>,
+    extra_uvs: Vec<(String, Layer<'a, Vec2>)>,
     colors: Layer<'a, Vec4>,
     materials: Layer<'a, u32>,
 }
 
 impl<'a> Layers<'a> {
-    fn read(node: &'a Node) -> Self {
+    fn read(node: &'a Node, detailed: bool) -> Self {
+        let mut sets = node.children_named("LayerElementUV").map(|layer| {
+            let name = layer.child_text("Name").unwrap_or_default().to_owned();
+            (name, Layer::from_node(layer, "UV", "UVIndex", pairs))
+        });
+        let (uv_name, uvs) = sets
+            .next()
+            .unwrap_or_else(|| (String::new(), Layer::none()));
+        let extra_uvs = match detailed {
+            true => sets.collect(),
+            false => Vec::new(),
+        };
         Self {
+            uv_name,
+            uvs,
+            extra_uvs,
             normals: Layer::read(
                 node,
                 "LayerElementNormal",
@@ -213,7 +242,6 @@ impl<'a> Layers<'a> {
                 "BinormalsIndex",
                 triples,
             ),
-            uvs: Layer::read(node, "LayerElementUV", "UV", "UVIndex", pairs),
             colors: Layer::read(node, "LayerElementColor", "Colors", "ColorIndex", quads),
             materials: Layer::read(node, "LayerElementMaterial", "Materials", "", |node| {
                 node.ints()
@@ -239,9 +267,18 @@ impl<'a, T: Copy> Layer<'a, T> {
         indices: &str,
         read: impl Fn(&Node) -> Vec<T>,
     ) -> Self {
-        let Some(layer) = geometry.child(block) else {
-            return Self::none();
-        };
+        match geometry.child(block) {
+            Some(layer) => Self::from_node(layer, values, indices, read),
+            None => Self::none(),
+        }
+    }
+
+    fn from_node(
+        layer: &'a Node,
+        values: &str,
+        indices: &str,
+        read: impl Fn(&Node) -> Vec<T>,
+    ) -> Self {
         let mapping = match layer.child_text("MappingInformationType") {
             Some("ByPolygonVertex") => Mapping::Corner,
             Some("ByVertex" | "ByVertice" | "ByVertices" | "ByControlPoint") => Mapping::Point,
@@ -296,6 +333,10 @@ impl<'a, T: Copy> Layer<'a, T> {
         };
         self.values.get(index).copied()
     }
+}
+
+fn flipped(uv: Vec2) -> Vec2 {
+    Vec2::new(uv.x, 1.0 - uv.y)
 }
 
 pub(crate) fn triples(node: &Node) -> Vec<Vec3> {

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use animator_garment::{Drape, Error, Garment, Origin, Shape, extract, extract_named};
-use animator_wardrobe::{Slot, Wardrobe};
+use animator_wardrobe::Wardrobe;
 use rikka_mmd::PmxImporter;
+use rikka_model_core::PartSlot;
 use rikka_model_core::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_model_core::{
     Image, Import, Material, MaterialId, Mesh, Model, ModelBuilder, ModelFile, Node, NodeId,
@@ -167,7 +168,7 @@ fn every_garment_part_of_the_sample_comes_off() {
     let parts: Vec<_> = wardrobe
         .parts(&outfit)
         .into_iter()
-        .filter(|part| part.slot.is_garment() && part.slot != Slot::Accessories)
+        .filter(|part| part.slot.is_garment() && part.slot != PartSlot::Accessories)
         .collect();
     assert!(!parts.is_empty(), "the sample wears clothes");
     for part in parts {

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rikka_model::{Error, Import, ModelFile, registry};
+use rikka_model::{Error, Import, Member, ModelFile, registry};
 use rikka_types::CancelToken;
 
 use crate::support::{
@@ -59,7 +59,10 @@ fn package_members_import_dressed() {
         .expect("unity packages are containers")
         .members(&file, &CancelToken::new())
         .expect("the package lists its models");
-    assert_eq!(members, [AVATAR_MEMBER, QUEST_MEMBER]);
+    assert_eq!(
+        members.entries(),
+        [AVATAR_MEMBER, QUEST_MEMBER].map(Member::new)
+    );
 
     let model = Import::file(
         &ModelFile::new(&file).with_member(AVATAR_MEMBER),

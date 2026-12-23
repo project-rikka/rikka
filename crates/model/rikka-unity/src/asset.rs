@@ -1,18 +1,21 @@
 use rikka_model_core::glam::{Vec2, Vec4};
 use rikka_model_core::{Filter, HumanBone, Sampler, Wrap};
 
+use crate::component::{UnityMaterialValues, UnityTexture};
+use crate::human::human_bone;
 use crate::yaml::{self, Value};
 
 const MATERIAL_TYPE: &str = "UnityEngine:Material";
-const THUMB: &str = "Thumb";
 const UNITY_WRAP_CLAMP: i64 = 1;
+const UNITY_WRAP_MIRROR: i64 = 2;
 const UNITY_FILTER_POINT: i64 = 0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Guid(u128);
+pub struct Guid(u128);
 
 impl Guid {
-    pub(crate) const fn new(value: u128) -> Self {
+    #[must_use]
+    pub const fn new(value: u128) -> Self {
         Self(value)
     }
 
@@ -140,30 +143,20 @@ impl Meta {
                     .and_then(Value::integer)
             })
         };
-        Sampler::new(
-            match setting(&["filterMode"]) {
+        let wrap = |names: &[&str]| match setting(names) {
+            Some(UNITY_WRAP_CLAMP) => Wrap::Clamp,
+            Some(UNITY_WRAP_MIRROR) => Wrap::Mirror,
+            _ => Wrap::Repeat,
+        };
+        Sampler {
+            filter: match setting(&["filterMode"]) {
                 Some(UNITY_FILTER_POINT) => Filter::Nearest,
                 _ => Filter::Linear,
             },
-            match setting(&["wrapU", "wrapMode"]) {
-                Some(UNITY_WRAP_CLAMP) => Wrap::Clamp,
-                _ => Wrap::Repeat,
-            },
-        )
+            wrap_u: wrap(&["wrapU", "wrapMode"]),
+            wrap_v: wrap(&["wrapV", "wrapMode"]),
+        }
     }
-}
-
-fn human_bone(unity: &str) -> Option<HumanBone> {
-    let joined: String = unity.split_whitespace().collect();
-    let mut letters = joined.chars();
-    let first = letters.next()?.to_ascii_lowercase();
-    let name = format!("{first}{}", letters.as_str());
-    let name = match name.split_once(THUMB) {
-        Some((side, "Proximal")) => format!("{side}{THUMB}Metacarpal"),
-        Some((side, "Intermediate")) => format!("{side}{THUMB}Proximal"),
-        _ => name,
-    };
-    HumanBone::from_name(&name)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,6 +220,26 @@ impl UnityMaterial {
                 .filter_map(|(name, value)| Some((name.to_owned(), color(value)?)))
                 .collect(),
         })
+    }
+
+    pub(crate) fn textures(&self) -> impl Iterator<Item = (&str, &TexEnv)> {
+        self.textures
+            .iter()
+            .map(|(name, held)| (name.as_str(), held))
+    }
+
+    pub(crate) fn values(&self, textures: Vec<UnityTexture>) -> UnityMaterialValues {
+        UnityMaterialValues {
+            shader: self
+                .shader
+                .map(|shader| shader.guid.to_string())
+                .unwrap_or_default(),
+            queue: self.queue,
+            keywords: self.keywords.clone(),
+            numbers: self.floats.clone(),
+            colors: self.colors.clone(),
+            textures,
+        }
     }
 
     pub(crate) fn float(&self, name: &str) -> Option<f32> {

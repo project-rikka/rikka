@@ -1,7 +1,7 @@
 use crate::domain::Domain;
 use crate::polymesh::Polymesh;
 use crate::topology::GroupedIndices;
-use crate::values::{AttributeValue, Values};
+use crate::values::{AttributeValue, ElementId, Values};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Selection {
@@ -33,6 +33,7 @@ impl Polymesh {
             Values::Vec2(list) => Values::Vec2(average(list, &sources)),
             Values::Vec3(list) => Values::Vec3(average(list, &sources)),
             Values::Color(list) => Values::Color(average(list, &sources)),
+            Values::Id(_) => Values::Id(vec![ElementId::NONE; sources.len()]),
         }
     }
 

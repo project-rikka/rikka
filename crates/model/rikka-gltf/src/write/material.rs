@@ -1,8 +1,9 @@
 use crate::document::{
     AlphaMode, CLAMP_TO_EDGE, Document, Image as DescribedImage, Index, LINEAR,
-    LINEAR_MIPMAP_LINEAR, Material as DescribedMaterial, NEAREST, NormalTextureInfo,
-    OcclusionTextureInfo, PbrMetallicRoughness, REPEAT, Sampler as DescribedSampler,
-    Texture as DescribedTexture, TextureInfo, TextureInfoExtensions, TextureTransform,
+    LINEAR_MIPMAP_LINEAR, MIRRORED_REPEAT, Material as DescribedMaterial, NEAREST,
+    NormalTextureInfo, OcclusionTextureInfo, PbrMetallicRoughness, REPEAT,
+    Sampler as DescribedSampler, Texture as DescribedTexture, TextureInfo, TextureInfoExtensions,
+    TextureTransform,
 };
 use crate::uri;
 use crate::write::buffer::Buffered;
@@ -39,12 +40,12 @@ pub(crate) fn write(
     document.materials = model
         .materials
         .iter()
-        .map(|material| described(material, ctx, toon))
+        .map(|material| described(model, material, ctx, toon))
         .collect();
-    if document
+    if model
         .materials
         .iter()
-        .any(|material| moved(material.pbr_metallic_roughness.as_ref()))
+        .any(|material| moves(model, material))
     {
         document.extensions_used.push(TEXTURE_TRANSFORM.to_owned());
     }
@@ -53,9 +54,20 @@ pub(crate) fn write(
 
 const TEXTURE_TRANSFORM: &str = "KHR_texture_transform";
 
-fn moved(pbr: Option<&PbrMetallicRoughness>) -> bool {
-    pbr.and_then(|pbr| pbr.base_color_texture.as_ref())
-        .is_some_and(|info| info.extensions.texture_transform.is_some())
+fn moves(model: &Model, material: &Material) -> bool {
+    !material.uv_transform.is_identity()
+        || material
+            .textures
+            .each()
+            .into_iter()
+            .flatten()
+            .any(|texture| {
+                model
+                    .textures
+                    .get(texture.index())
+                    .and_then(|texture| texture.uv_transform)
+                    .is_some_and(|transform| !transform.is_identity())
+            })
 }
 
 fn write_images(
@@ -120,8 +132,9 @@ fn write_textures(model: &Model, document: &mut Document) {
     document.samplers = samplers
         .into_iter()
         .map(|sampler| {
-            let wrap = match sampler.wrap {
+            let wrap = |wrap: Wrap| match wrap {
                 Wrap::Repeat => REPEAT,
+                Wrap::Mirror => MIRRORED_REPEAT,
                 Wrap::Clamp => CLAMP_TO_EDGE,
             };
             let (mag, min) = match sampler.filter {
@@ -131,15 +144,20 @@ fn write_textures(model: &Model, document: &mut Document) {
             DescribedSampler {
                 mag_filter: Some(mag),
                 min_filter: Some(min),
-                wrap_s: Some(wrap),
-                wrap_t: Some(wrap),
+                wrap_s: Some(wrap(sampler.wrap_u)),
+                wrap_t: Some(wrap(sampler.wrap_v)),
                 name: None,
             }
         })
         .collect();
 }
 
-fn described(material: &Material, ctx: &mut ExportCtx<'_>, toon: Toon) -> DescribedMaterial {
+fn described(
+    model: &Model,
+    material: &Material,
+    ctx: &mut ExportCtx<'_>,
+    toon: Toon,
+) -> DescribedMaterial {
     let pbr = match (material.shading, toon) {
         (Shading::Pbr(pbr), _) => pbr,
         (Shading::Toon(toon), Toon::Kept) => rikka_model_core::Pbr {
@@ -168,32 +186,30 @@ fn described(material: &Material, ctx: &mut ExportCtx<'_>, toon: Toon) -> Descri
         )));
     }
 
-    let placement = transform_extensions(material.uv_transform);
+    let info = |texture: Option<TextureId>| placed(model, material.uv_transform, texture?);
     let strength = material.emissive.max_element().max(1.0);
     let textures = &material.textures;
     DescribedMaterial {
         pbr_metallic_roughness: Some(PbrMetallicRoughness {
             base_color_factor: Some(material.base_color.to_array()),
-            base_color_texture: info(textures.base_color, &placement),
+            base_color_texture: info(textures.base_color),
             metallic_factor: Some(pbr.metallic),
             roughness_factor: Some(pbr.roughness),
-            metallic_roughness_texture: info(textures.metallic_roughness, &placement),
+            metallic_roughness_texture: info(textures.metallic_roughness),
         }),
-        normal_texture: info(textures.normal, &placement).map(|texture_info| NormalTextureInfo {
+        normal_texture: info(textures.normal).map(|texture_info| NormalTextureInfo {
             index: texture_info.index,
-            tex_coord: 0,
+            tex_coord: texture_info.tex_coord,
             scale: Some(pbr.normal_scale),
             extensions: texture_info.extensions,
         }),
-        occlusion_texture: info(textures.occlusion, &placement).map(|texture_info| {
-            OcclusionTextureInfo {
-                index: texture_info.index,
-                tex_coord: 0,
-                strength: Some(pbr.occlusion_strength),
-                extensions: texture_info.extensions,
-            }
+        occlusion_texture: info(textures.occlusion).map(|texture_info| OcclusionTextureInfo {
+            index: texture_info.index,
+            tex_coord: texture_info.tex_coord,
+            strength: Some(pbr.occlusion_strength),
+            extensions: texture_info.extensions,
         }),
-        emissive_texture: info(textures.emissive, &placement),
+        emissive_texture: info(textures.emissive),
         emissive_factor: Some((material.emissive / strength).to_array()),
         alpha_mode: match material.alpha {
             Alpha::Opaque => AlphaMode::Opaque,
@@ -208,7 +224,7 @@ fn described(material: &Material, ctx: &mut ExportCtx<'_>, toon: Toon) -> Descri
         name: Some(material.name.clone()).filter(|name| !name.is_empty()),
         extensions: {
             let mut extensions = emissive_strength(strength);
-            crate::write::khr::write(&mut extensions, &pbr, textures, &placement);
+            crate::write::khr::write(&mut extensions, &pbr, textures, &info);
             extensions
         },
     }
@@ -237,10 +253,11 @@ fn transform_extensions(transform: UvTransform) -> TextureInfoExtensions {
     extensions
 }
 
-fn info(texture: Option<TextureId>, placement: &TextureInfoExtensions) -> Option<TextureInfo> {
-    texture.map(|texture| TextureInfo {
+fn placed(model: &Model, placement: UvTransform, texture: TextureId) -> Option<TextureInfo> {
+    let held = model.textures.get(texture.index())?;
+    Some(TextureInfo {
         index: texture.0,
-        tex_coord: 0,
-        extensions: placement.clone(),
+        tex_coord: held.uv_set,
+        extensions: transform_extensions(held.uv_transform.unwrap_or(placement)),
     })
 }

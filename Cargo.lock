@@ -538,7 +538,6 @@ dependencies = [
  "animator-sheet",
  "animator-solve",
  "animator-sound",
- "animator-wardrobe",
  "animator-wind",
  "rikka-assist",
  "rikka-assist-steps",
@@ -825,6 +824,7 @@ dependencies = [
  "rikka-image",
  "rikka-media-format",
  "rikka-model",
+ "rikka-rk3d",
  "rikka-sync",
  "rikka-types",
  "rikka-watch",
@@ -1223,7 +1223,6 @@ dependencies = [
  "animator-screen",
  "animator-solve",
  "animator-sound",
- "animator-wardrobe",
  "animator-wind",
  "rikka-app",
  "rikka-i18n",
@@ -3737,6 +3736,7 @@ dependencies = [
  "rikka-image",
  "rikka-mime",
  "rikka-model",
+ "rikka-rk3d",
  "rikka-sync",
  "rikka-types",
  "rikka-video",
@@ -4296,6 +4296,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
 dependencies = [
  "bytemuck",
+ "serde_core",
 ]
 
 [[package]]
@@ -10530,6 +10531,7 @@ dependencies = [
  "rikka-humanoid",
  "rikka-mmd",
  "rikka-model-core",
+ "rikka-rk3d-convert",
  "rikka-stl",
  "rikka-unity",
  "rikka-vrm",
@@ -10546,6 +10548,7 @@ dependencies = [
  "rikka-sync",
  "rikka-types",
  "rustc-hash 2.1.4",
+ "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -11931,6 +11934,54 @@ name = "rikka-ring"
 version = "0.1.0"
 
 [[package]]
+name = "rikka-rk3d"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "getrandom 0.4.4",
+ "glam",
+ "rikka-deflate",
+ "rikka-file-format",
+ "rikka-fs",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-spatial",
+ "rikka-strict-zip",
+ "rikka-test-property",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "smallvec",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-rk3d-convert"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "glam",
+ "rikka-fbx",
+ "rikka-gltf",
+ "rikka-humanoid",
+ "rikka-image",
+ "rikka-mmd",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-types",
+ "rikka-unity",
+ "rikka-vrm",
+ "rustc-hash 2.1.4",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rikka-rtkit"
 version = "0.1.0"
 dependencies = [
@@ -12380,6 +12431,16 @@ version = "0.1.0"
 dependencies = [
  "rikka-model-core",
  "rikka-types",
+]
+
+[[package]]
+name = "rikka-strict-zip"
+version = "0.1.0"
+dependencies = [
+ "rikka-deflate",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]

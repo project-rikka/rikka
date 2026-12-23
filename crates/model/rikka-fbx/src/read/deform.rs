@@ -9,7 +9,7 @@ use rikka_model_core::ModelBuilder;
 use rikka_model_core::NodeId;
 use rikka_model_core::Result;
 use rikka_model_core::Warning;
-use rikka_model_core::{MorphTarget, Repeats};
+use rikka_model_core::{BetweenTarget, INFLUENCES, MorphTarget, Repeats};
 use rikka_model_core::{Skin, SkinId};
 
 const DELTA_BYTES: usize = size_of::<u32>() + 2 * size_of::<Vec3>();
@@ -138,6 +138,21 @@ fn bind_vertices(shape: &mut Shape, found: &[(u32, (u16, f32))]) {
                 .set_influences(vertex as usize, control_influences);
         }
     }
+    if let Some(detail) = &mut shape.mesh.detail {
+        let widest = offsets.windows(2).map(|pair| pair[1] - pair[0]).max();
+        if widest.unwrap_or(0) > INFLUENCES {
+            let mut owners = vec![0usize; shape.mesh.vertices.len()];
+            for control in 0..controls {
+                for &vertex in shape.control_vertices.of(control) {
+                    owners[vertex as usize] = control;
+                }
+            }
+            for control in owners {
+                let row = &influences[offsets[control]..offsets[control + 1]];
+                detail.influences.push(row.iter().copied());
+            }
+        }
+    }
 }
 
 pub(crate) fn morphs(
@@ -162,7 +177,8 @@ pub(crate) fn morphs(
                 .map(|(object, _)| object)
                 .filter(|object| object.kind == "Geometry" && object.sub_kind == "Shape")
                 .collect();
-            if shapes.len() > 1 {
+            let detailed = shape.mesh.detail.is_some();
+            if shapes.len() > 1 && !detailed {
                 ctx.warn(Warning::Unsupported(format!(
                     "blend channel \"{}\" has {} in-between shapes, reading only the last",
                     channel.name,
@@ -176,7 +192,13 @@ pub(crate) fn morphs(
                 continue;
             };
             ctx.charge((target.vertices.len() * DELTA_BYTES) as u64)?;
+            let place = shape.mesh.morph_targets.len() as u32;
             shape.mesh.morph_targets.push(target);
+            if detailed {
+                let betweens = betweens(channel, &shapes, place, shape, ctx)?;
+                let detail = shape.mesh.detail.get_or_insert_default();
+                detail.betweens.extend(betweens);
+            }
             let percent = channel
                 .props
                 .number("DeformPercent")
@@ -186,6 +208,35 @@ pub(crate) fn morphs(
         }
     }
     Ok(weights)
+}
+
+fn betweens(
+    channel: &Object<'_>,
+    shapes: &[&Object<'_>],
+    target_index: u32,
+    shape: &Shape,
+    ctx: &mut ImportCtx<'_>,
+) -> Result<Vec<BetweenTarget>> {
+    let full: Vec<f64> = channel
+        .node
+        .child("FullWeights")
+        .map(|node| node.doubles().to_vec())
+        .unwrap_or_default();
+    let Some(&whole) = full.get(shapes.len() - 1).filter(|whole| **whole > 0.0) else {
+        return Ok(Vec::new());
+    };
+    let mut betweens = Vec::new();
+    for (object, weight) in shapes.iter().zip(&full).take(shapes.len() - 1) {
+        if let Some(found) = target(object, &object.name, shape) {
+            ctx.charge((found.vertices.len() * DELTA_BYTES) as u64)?;
+            betweens.push(BetweenTarget {
+                target: target_index,
+                weight: (weight / whole) as f32,
+                shape: found,
+            });
+        }
+    }
+    Ok(betweens)
 }
 
 fn target(shape_object: &Object<'_>, name: &str, shape: &Shape) -> Option<MorphTarget> {

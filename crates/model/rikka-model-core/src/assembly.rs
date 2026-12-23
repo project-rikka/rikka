@@ -3,6 +3,7 @@ use std::collections::hash_map::Entry;
 use glam::{Vec2, Vec3, Vec4};
 use rustc_hash::FxHashMap;
 
+use crate::detail::{MeshDetail, UvSet};
 use crate::mesh::{Mesh, Submesh, Vertices};
 use crate::polygon::Triangulator;
 use crate::polygons::Polygons;
@@ -44,6 +45,7 @@ struct Key {
     tangent: [u32; 4],
     uv: [u32; 2],
     color: Option<[u8; 4]>,
+    extra: u32,
 }
 
 fn bits<const N: usize>(values: [f32; N]) -> [u32; N] {
@@ -121,6 +123,8 @@ pub struct MeshAssembler {
     tangents: bool,
     uvs: bool,
     colors: bool,
+    uv_sets: Vec<UvSet>,
+    extras: FxHashMap<Vec<[u32; 2]>, u32>,
     outline: Vec<Vec3>,
     triangulator: Triangulator,
     polygon_offsets: Vec<u32>,
@@ -147,7 +151,29 @@ impl MeshAssembler {
         self.controls.len()
     }
 
+    pub fn uv_sets(&mut self, names: impl IntoIterator<Item = String>) {
+        self.uv_sets = names
+            .into_iter()
+            .map(|name| UvSet {
+                name,
+                uvs: Vec::new(),
+            })
+            .collect();
+    }
+
     pub fn corner(&mut self, control: u32, corner: Corner) -> u32 {
+        self.corner_with(control, corner, &[])
+    }
+
+    pub fn corner_with(&mut self, control: u32, corner: Corner, uvs: &[Vec2]) -> u32 {
+        let extra = match uvs.is_empty() {
+            true => 0,
+            false => {
+                let next = self.extras.len() as u32 + 1;
+                let key = uvs.iter().map(|uv| bits(uv.to_array())).collect();
+                *self.extras.entry(key).or_insert(next)
+            }
+        };
         let key = Key {
             control,
             position: bits(corner.position.to_array()),
@@ -155,6 +181,7 @@ impl MeshAssembler {
             tangent: bits(corner.tangent.unwrap_or(Vec4::ZERO).to_array()),
             uv: bits(corner.uv.unwrap_or(Vec2::ZERO).to_array()),
             color: corner.color,
+            extra,
         };
         let slot = match self.welded.entry(key) {
             Entry::Occupied(welded) => return *welded.get(),
@@ -172,6 +199,9 @@ impl MeshAssembler {
         self.tangents |= corner.tangent.is_some();
         self.uvs |= corner.uv.is_some();
         self.colors |= corner.color.is_some();
+        for (index, set) in self.uv_sets.iter_mut().enumerate() {
+            set.uvs.push(uvs.get(index).copied().unwrap_or(Vec2::ZERO));
+        }
         self.controls.push(control);
         vertex
     }
@@ -271,6 +301,10 @@ impl MeshAssembler {
                 submeshes,
                 morph_targets: Vec::new(),
                 polygons,
+                detail: (!self.uv_sets.is_empty()).then(|| MeshDetail {
+                    uv_sets: self.uv_sets,
+                    ..MeshDetail::default()
+                }),
             },
             slots,
             controls: self.controls,

@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
 
-use animator_wardrobe::Slot;
+use rikka_model_core::PartSlot;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
@@ -49,17 +49,19 @@ impl Grip {
     };
 
     #[must_use]
-    pub fn for_slot(slot: Slot) -> Grip {
+    pub fn for_slot(slot: PartSlot) -> Grip {
         match slot {
-            Slot::Top | Slot::InnerTop => Self::SHOULDERS,
-            Slot::Bottom
-            | Slot::InnerBottom
-            | Slot::Gloves
-            | Slot::Legwear
-            | Slot::Shoes
-            | Slot::Accessories
-            | Slot::Body
-            | Slot::Other => Self::WAIST,
+            PartSlot::Top | PartSlot::InnerTop => Self::SHOULDERS,
+            PartSlot::Bottom
+            | PartSlot::InnerBottom
+            | PartSlot::Gloves
+            | PartSlot::Legwear
+            | PartSlot::Shoes
+            | PartSlot::Accessories
+            | PartSlot::Body
+            | PartSlot::Face
+            | PartSlot::Hair
+            | PartSlot::Other => Self::WAIST,
         }
     }
 

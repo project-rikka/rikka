@@ -111,6 +111,11 @@ impl ModelBuilder {
         self.model.extensions.insert(extension);
     }
 
+    #[must_use]
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
     pub fn model_mut(&mut self) -> &mut Model {
         &mut self.model
     }

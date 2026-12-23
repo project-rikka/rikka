@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Slot {
+pub enum PartSlot {
     Top,
     Bottom,
     InnerTop,
@@ -12,11 +12,13 @@ pub enum Slot {
     Shoes,
     Accessories,
     Body,
+    Face,
+    Hair,
     Other,
 }
 
-impl Slot {
-    pub const ALL: [Slot; 10] = [
+impl PartSlot {
+    pub const ALL: [PartSlot; 12] = [
         Self::Top,
         Self::Bottom,
         Self::InnerTop,
@@ -26,6 +28,8 @@ impl Slot {
         Self::Shoes,
         Self::Accessories,
         Self::Body,
+        Self::Face,
+        Self::Hair,
         Self::Other,
     ];
 
@@ -41,22 +45,29 @@ impl Slot {
             Self::Shoes => "shoes",
             Self::Accessories => "accessories",
             Self::Body => "body",
+            Self::Face => "face",
+            Self::Hair => "hair",
             Self::Other => "other",
         }
     }
 
     #[must_use]
-    pub fn from_id(id: &str) -> Option<Slot> {
+    pub fn from_id(id: &str) -> Option<PartSlot> {
         Self::ALL.into_iter().find(|slot| slot.id() == id)
     }
 
     #[must_use]
     pub fn is_garment(self) -> bool {
-        !matches!(self, Self::Body | Self::Other)
+        !self.is_figure() && self != Self::Other
     }
 
     #[must_use]
-    pub fn guess<'a>(names: impl IntoIterator<Item = &'a str>) -> Slot {
+    pub fn is_figure(self) -> bool {
+        matches!(self, Self::Body | Self::Face | Self::Hair)
+    }
+
+    #[must_use]
+    pub fn guess<'a>(names: impl IntoIterator<Item = &'a str>) -> PartSlot {
         names
             .into_iter()
             .map(classify)
@@ -66,7 +77,7 @@ impl Slot {
 }
 
 struct Rule {
-    slot: Slot,
+    slot: PartSlot,
     words: &'static [&'static str],
     tokens: &'static [&'static str],
     unless: &'static [&'static str],
@@ -74,7 +85,7 @@ struct Rule {
 
 const RULES: &[Rule] = &[
     Rule {
-        slot: Slot::InnerTop,
+        slot: PartSlot::InnerTop,
         words: &[
             "ブラジャー",
             "ブラ",
@@ -104,7 +115,7 @@ const RULES: &[Rule] = &[
         unless: &["ブラウス", "ブランケット", "ブラック", "ブランド"],
     },
     Rule {
-        slot: Slot::InnerBottom,
+        slot: PartSlot::InnerBottom,
         words: &["ショーツ", "パンツ", "ぱんつ", "パンティ", "下着", "内裤"],
         tokens: &[
             "panties",
@@ -124,13 +135,13 @@ const RULES: &[Rule] = &[
         ],
     },
     Rule {
-        slot: Slot::Gloves,
+        slot: PartSlot::Gloves,
         words: &["手袋", "てぶくろ", "グローブ", "アームカバー", "手套"],
         tokens: &["glove", "mitten", "gauntlet"],
         unless: &[],
     },
     Rule {
-        slot: Slot::Legwear,
+        slot: PartSlot::Legwear,
         words: &[
             "靴下",
             "くつした",
@@ -156,7 +167,7 @@ const RULES: &[Rule] = &[
         unless: &[],
     },
     Rule {
-        slot: Slot::Shoes,
+        slot: PartSlot::Shoes,
         words: &[
             "靴",
             "くつ",
@@ -175,7 +186,7 @@ const RULES: &[Rule] = &[
         unless: &[],
     },
     Rule {
-        slot: Slot::Bottom,
+        slot: PartSlot::Bottom,
         words: &[
             "スカート",
             "ズボン",
@@ -196,7 +207,7 @@ const RULES: &[Rule] = &[
         unless: &[],
     },
     Rule {
-        slot: Slot::Top,
+        slot: PartSlot::Top,
         words: &[
             "シャツ",
             "ブラウス",
@@ -233,7 +244,7 @@ const RULES: &[Rule] = &[
         unless: &[],
     },
     Rule {
-        slot: Slot::Accessories,
+        slot: PartSlot::Accessories,
         words: &[
             "リボン",
             "帽子",
@@ -314,16 +325,20 @@ const RULES: &[Rule] = &[
         unless: &[],
     },
     Rule {
-        slot: Slot::Top,
+        slot: PartSlot::Top,
         words: &["服", "衣装", "衣"],
         tokens: &["cloth", "clothes", "clothing", "costume", "outfit"],
         unless: &[],
     },
     Rule {
-        slot: Slot::Body,
+        slot: PartSlot::Hair,
+        words: &["髪", "头发", "发"],
+        tokens: &["hair", "bangs"],
+        unless: &[],
+    },
+    Rule {
+        slot: PartSlot::Face,
         words: &[
-            "肌",
-            "体",
             "顔",
             "目",
             "瞳",
@@ -331,27 +346,16 @@ const RULES: &[Rule] = &[
             "まゆ",
             "睫",
             "まつげ",
-            "髪",
             "口",
             "歯",
             "舌",
             "頬",
-            "爪",
-            "耳",
-            "鼻",
-            "頭",
             "ハイライト",
             "表情",
-            "皮肤",
-            "身体",
             "脸",
             "眼",
-            "头发",
-            "发",
         ],
         tokens: &[
-            "skin",
-            "body",
             "face",
             "facial",
             "eye",
@@ -364,31 +368,31 @@ const RULES: &[Rule] = &[
             "lash",
             "brow",
             "eyebrow",
-            "hair",
-            "bangs",
             "mouth",
             "teeth",
             "tooth",
             "tongue",
             "highlight",
             "cheek",
-            "nail",
-            "ear",
-            "nose",
-            "head",
         ],
+        unless: &[],
+    },
+    Rule {
+        slot: PartSlot::Body,
+        words: &["肌", "体", "爪", "耳", "鼻", "頭", "皮肤", "身体"],
+        tokens: &["skin", "body", "nail", "ear", "nose", "head"],
         unless: &[],
     },
 ];
 
-fn classify(name: &str) -> Slot {
+fn classify(name: &str) -> PartSlot {
     let folded = fold_width(name);
     let lowered = folded.to_lowercase();
     let tokens = tokens(&folded);
     RULES
         .iter()
         .find(|rule| rule.matches(&lowered, &tokens))
-        .map_or(Slot::Other, |rule| rule.slot)
+        .map_or(PartSlot::Other, |rule| rule.slot)
 }
 
 impl Rule {

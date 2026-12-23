@@ -10,14 +10,14 @@ use std::time::Duration;
 
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse};
-use rikka_model::Model;
-use rikka_model_gpu::Prepared;
+use rikka_model::rk3d::BODY;
+use rikka_model::{Member, Model, ModelFile};
 use rikka_renderer_3d::ViewportConfig;
 use rikka_viewport::{Viewport3d, viewport};
 use rikka_widgets::column;
 
 use crate::screen::figure::grip::Grip;
-use crate::screen::figure::load::{Load, Loaded, Purpose};
+use crate::screen::figure::load::{Load, Loaded, Purpose, Shown};
 use crate::screen::figure::scene::Scene;
 use crate::screen::player::{Player, Ticker};
 use crate::screen::{Screen, status};
@@ -30,7 +30,8 @@ const PICKER_WIDTH: f32 = 170.0;
 pub(crate) struct Figure {
     path: PathBuf,
     motion: Motion,
-    awaiting: Option<PathBuf>,
+    file: Option<ModelFile>,
+    awaiting: Option<ModelFile>,
     state: State,
     scene: scene::Shared,
     viewport: Viewport3d,
@@ -65,9 +66,29 @@ enum State {
 #[derive(Debug)]
 struct ModelInfo {
     summary: Label,
+    outfits: Vec<Outfit>,
+    worn: Option<usize>,
     animations: Vec<Label>,
     chosen: Option<usize>,
     note: Option<Label>,
+}
+
+#[derive(Debug)]
+struct Outfit {
+    member: Member,
+    label: Label,
+}
+
+impl Outfit {
+    fn new(member: Member) -> Self {
+        Self {
+            label: match member.name == BODY {
+                true => tr!("viewer.figure.body_only"),
+                false => Label::from(member.label.as_str()),
+            },
+            member,
+        }
+    }
 }
 
 impl Figure {
@@ -82,6 +103,7 @@ impl Figure {
                 true => Motion::Pending,
                 false => Motion::None,
             },
+            file: None,
             awaiting: None,
             state: State::Reading,
             scene,
@@ -122,6 +144,9 @@ impl Figure {
             row! {
                 error.map(|error| motion::roll(error.to_string(), bar::detail(error, palette.danger)));
                 bar::detail(info.summary.clone(), palette.text_muted);
+                if info.outfits.len() > 1 {
+                    motion::advance("outfits", wardrobe(info));
+                }
                 if info.animations.len() > 1 {
                     motion::advance("picker", picker(info));
                 }
@@ -154,10 +179,14 @@ impl Figure {
         .build()
     }
 
-    fn read(&mut self, path: PathBuf) {
+    fn read(&mut self, file: ModelFile) {
+        self.read_among(file, Vec::new());
+    }
+
+    fn read_among(&mut self, file: ModelFile, known: Vec<Member>) {
         self.cancel.cancel();
         self.cancel = CancelToken::new();
-        self.awaiting = Some(path.clone());
+        self.awaiting = Some(file.clone());
 
         let purpose = match &self.motion {
             Motion::Pending => Purpose::Motion,
@@ -167,7 +196,7 @@ impl Figure {
         let cancel = self.cancel.clone();
         let scene = Arc::clone(&self.scene);
         spawn_blocking(
-            move || load::read(path, purpose, &scene, cancel),
+            move || load::read(file, known, purpose, &scene, cancel),
             |screen: &mut Screen, load| {
                 if let Some(figure) = screen.figure() {
                     figure.loaded(load);
@@ -177,7 +206,7 @@ impl Figure {
     }
 
     fn loaded(&mut self, load: Load) {
-        if self.awaiting.as_deref() != Some(load.path.as_path()) {
+        if self.awaiting.as_ref() != Some(&load.file) {
             return;
         }
         self.awaiting = None;
@@ -187,7 +216,7 @@ impl Figure {
                 self.state = State::Waiting(wording::motion(&motion));
                 self.motion = Motion::Loaded(motion);
             }
-            Ok(Loaded::Figure(prepared)) => self.show(prepared),
+            Ok(Loaded::Figure(shown)) => self.show(load.file, shown),
             Err(error) => {
                 let reason =
                     wording::model_refusal(&error).unwrap_or_else(|| status::unreadable(&error));
@@ -196,29 +225,53 @@ impl Figure {
         }
     }
 
-    fn show(&mut self, prepared: Prepared) {
+    fn show(&mut self, file: ModelFile, shown: Shown) {
+        let Shown {
+            prepared,
+            members,
+            member,
+        } = shown;
+        let changes = match &self.state {
+            State::Ready(info) if self.file.as_ref().map(ModelFile::path) == Some(file.path()) => {
+                Some(info.chosen)
+            }
+            _ => None,
+        };
+        self.file = Some(file);
         let model = prepared.model();
         let animations: Vec<Label> = model
             .animations
             .iter()
             .map(|animation| Label::from(animation.name.as_str()))
             .collect();
-        let chosen = match self.motion.loaded().is_some() {
+        let first = match self.motion.loaded().is_some() {
             true => animations.len().checked_sub(1),
             false => (!animations.is_empty()).then_some(0),
+        };
+        let chosen = match changes {
+            Some(chosen) => chosen.filter(|at| *at < animations.len()),
+            None => first,
         };
         let state = ModelInfo {
             summary: wording::figure(model),
             note: self.unmoved(model),
+            outfits: members.into_iter().map(Outfit::new).collect(),
+            worn: member,
             animations,
             chosen,
         };
 
         let mut scene = self.scene();
-        let uploaded = scene.show(prepared);
-        if let Some(at) = chosen {
-            scene.play(at);
-        }
+        let uploaded = match changes {
+            Some(_) => scene.replace(prepared),
+            None => {
+                let uploaded = scene.show(prepared);
+                if let Some(at) = chosen {
+                    scene.play(at);
+                }
+                uploaded
+            }
+        };
         drop(scene);
 
         self.state = State::Ready(state);
@@ -238,6 +291,20 @@ impl Figure {
             .channels
             .is_empty()
             .then(|| tr!("viewer.figure.unmoved"))
+    }
+
+    fn wear(&mut self, worn: usize) {
+        let (State::Ready(info), Some(file)) = (&mut self.state, &self.file) else {
+            return;
+        };
+        let Some(outfit) = info.outfits.get(worn) else {
+            return;
+        };
+        info.worn = Some(worn);
+        let file = ModelFile::new(file.path()).with_member(&outfit.member.name);
+        let members = info.outfits.iter().map(|outfit| outfit.member.clone());
+        let members = members.collect();
+        self.read_among(file, members);
     }
 
     fn choose(&mut self, chosen: usize) {
@@ -271,7 +338,7 @@ impl Figure {
         match picked {
             Ok(Some(path)) => {
                 self.state = State::Reading;
-                self.read(path);
+                self.read(ModelFile::new(path));
             }
             Ok(None) => {}
             Err(error) => self.state = State::Failed(Label::from(error.to_string())),
@@ -309,8 +376,8 @@ impl Player for Figure {
     }
 
     fn start(&mut self) {
-        let path = self.path.clone();
-        self.read(path);
+        let file = ModelFile::new(&self.path);
+        self.read(file);
     }
 
     fn play_pause(&mut self) {
@@ -348,6 +415,15 @@ fn waiting(summary: &Label) -> impl View {
     status_page(MaterialSymbol::ANIMATION, summary.clone())
         .action(button(tr!("viewer.figure.choose")).on_press(|figure: &mut Figure| figure.pick()))
         .grow(1.0)
+}
+
+fn wardrobe(info: &ModelInfo) -> impl View {
+    combo(info.worn)
+        .options(info.outfits.iter().map(|outfit| outfit.label.clone()))
+        .placeholder(tr!("viewer.figure.outfit"))
+        .on_select(|figure: &mut Figure, worn| figure.wear(worn))
+        .control_size(ControlSize::Small)
+        .width(PICKER_WIDTH)
 }
 
 fn picker(info: &ModelInfo) -> impl View {

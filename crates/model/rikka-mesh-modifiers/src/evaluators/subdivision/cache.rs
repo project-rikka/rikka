@@ -108,6 +108,7 @@ fn same_values(a: &Values, b: &Values) -> bool {
     match (a, b) {
         (Values::Bool(a), Values::Bool(b)) => a == b,
         (Values::Int(a), Values::Int(b)) => a == b,
+        (Values::Id(a), Values::Id(b)) => a == b,
         (Values::Float(a), Values::Float(b)) => same_floats(a, b),
         (Values::Vec2(a), Values::Vec2(b)) => same_arrays(a, b, |value| value.to_array()),
         (Values::Vec3(a), Values::Vec3(b)) => same_arrays(a, b, |value| value.to_array()),

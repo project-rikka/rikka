@@ -444,6 +444,8 @@ rikka-renderer-3d = { path = "crates/graphics/rikka-renderer-3d" }
 rikka-resample = { path = "crates/media/rikka-resample" }
 rikka-ring = { path = "crates/media/rikka-ring" }
 rikka-rtkit = { path = "crates/daemons/rikka-rtkit" }
+rikka-rk3d = { path = "crates/model/rikka-rk3d" }
+rikka-rk3d-convert = { path = "crates/model/rikka-rk3d-convert" }
 rikka-screencast = { path = "crates/desktop/rikka-screencast" }
 rikka-screensaver = { path = "crates/daemons/rikka-screensaver" }
 rikka-seam = { path = "crates/session/rikka-seam" }
@@ -468,6 +470,7 @@ rikka-spatial-audio = { path = "crates/media/rikka-spatial-audio" }
 rikka-spirv = { path = "crates/graphics/rikka-spirv" }
 rikka-spline = { path = "crates/graphics/rikka-spline" }
 rikka-stl = { path = "crates/model/rikka-stl" }
+rikka-strict-zip = { path = "crates/foundation/rikka-strict-zip" }
 rikka-sum-tree = { path = "crates/ui/rikka-sum-tree" }
 rikka-svg = { path = "crates/graphics/rikka-svg" }
 rikka-swapchain = { path = "crates/win32/rikka-swapchain" }
@@ -671,7 +674,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 gbm = { version = "0.18", default-features = false, features = ["drm-support"] }
 getrandom = "0.4"
 gif = "0.14"
-glam = { version = "0.34", features = ["bytemuck"] }
+glam = { version = "0.34", features = ["bytemuck", "serde"] }
 gpu-allocator = { version = "0.28", default-features = false, features = ["std", "vulkan"] }
 grep-matcher = "0.1"
 grep-regex = "0.1"
@@ -734,7 +737,7 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["aws-
 salsa20 = "0.11"
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 serde_urlencoded = "0.7"
 sevenz-rust2 = { version = "0.28", features = ["brotli", "deflate", "lz4", "nt-time", "zstd"] }
 sha-crypt = "0.6"

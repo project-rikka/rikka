@@ -13,9 +13,9 @@ use animator_refine::Recipe;
 use animator_screen::Fit;
 use animator_sheet::Lane;
 use animator_solve::EyeDirection;
-use animator_wardrobe::Slot;
 use animator_wind::WindSetting;
 use rikka_mmd::VmdCurve;
+use rikka_model_core::PartSlot;
 use rikka_model_core::glam::Vec3;
 use rikka_physics_tailor::Preset;
 
@@ -205,7 +205,7 @@ pub struct VideoExport {
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutfitChange {
     pub wearer: String,
-    pub parts: Vec<Slot>,
+    pub parts: Vec<PartSlot>,
     pub materials: Vec<String>,
     pub shown: bool,
     pub frame: Option<u32>,
@@ -221,7 +221,7 @@ pub enum Resting {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TakeOffChange {
     pub figure: String,
-    pub parts: Vec<Slot>,
+    pub parts: Vec<PartSlot>,
     pub materials: Vec<String>,
     pub how: Resting,
     pub copy: bool,

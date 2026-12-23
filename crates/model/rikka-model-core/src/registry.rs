@@ -58,6 +58,17 @@ impl Registry {
     }
 
     #[must_use]
+    pub fn container_with(&self, head: &[u8]) -> Option<&dyn Container> {
+        self.containers
+            .iter()
+            .map(AsRef::as_ref)
+            .map(|container| (container, container.sniff(head)))
+            .filter(|(_, confidence)| *confidence != Confidence::No)
+            .max_by_key(|(_, confidence)| *confidence)
+            .map(|(container, _)| container)
+    }
+
+    #[must_use]
     pub fn container_extensions(&self) -> Vec<&'static str> {
         sorted(
             self.containers
@@ -131,7 +142,7 @@ impl Registry {
     }
 }
 
-const HEAD: usize = 4096;
+pub(crate) const HEAD: usize = 4096;
 
 fn sorted(names: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
     let mut names: Vec<&'static str> = names.collect();

@@ -38,12 +38,20 @@ impl JsonFormat {
         JsonFormat { name }
     }
 
-    pub fn encode<T: Serialize + ?Sized>(&self, content: &T) -> Result<String> {
-        let written = Written {
+    /// The document around `content`, for formats that write JSON their own way.
+    pub fn envelope<'a, T: Serialize + ?Sized>(
+        &self,
+        content: &'a T,
+    ) -> impl Serialize + use<'a, T> {
+        Written {
             format: self.name,
             version: VERSION,
             content,
-        };
+        }
+    }
+
+    pub fn encode<T: Serialize + ?Sized>(&self, content: &T) -> Result<String> {
+        let written = self.envelope(content);
         let mut json = serde_json::to_string_pretty(&written).map_err(|source| Error::Encode {
             format: self.name,
             source,

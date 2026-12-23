@@ -88,6 +88,8 @@ pub(crate) const GLOBS: &str = "\
 50:model/x.fbx:*.fbx
 50:model/x.pmx:*.pmx
 50:model/x.vmd:*.vmd
+50:application/vnd.rikka.model3d+zip:*.rk3d
+50:application/x.unitypackage:*.unitypackage
 50:model/x.bvh:*.bvh
 50:model/stl:*.stl
 50:model/obj:*.obj
@@ -122,6 +124,8 @@ application/x-fbx model/x.fbx
 pub(crate) const SUBCLASSES: &str = "\
 model/vrm model/gltf-binary
 model/x.vrma model/gltf-binary
+application/vnd.rikka.model3d+zip application/zip
+application/x.unitypackage application/gzip
 model/gltf+json application/json
 model/x.rikka-motion application/json
 model/x.bvh text/plain
@@ -235,6 +239,14 @@ const MAGIC: &[(u32, &str, &[Match])] = &[
     ),
     (50, "model/gltf-binary", &[at(0, b"glTF")]),
     (60, "model/x.fbx", &[at(0, b"Kaydara FBX Binary")]),
+    (
+        60,
+        "application/vnd.rikka.model3d+zip",
+        &[
+            at(0, b"PK\x03\x04"),
+            then(30, b"mimetypeapplication/vnd.rikka.model3d+zip"),
+        ],
+    ),
     (60, "model/x.pmx", &[at(0, b"PMX ")]),
     (60, "model/x.vmd", &[at(0, b"Vocaloid Motion Data")]),
     (60, "model/x.bvh", &[at(0, b"HIERARCHY")]),
