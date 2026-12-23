@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use anyhow::{Context, Result, bail};
-use rikka_net::Bytes;
+use anyhow::{Context, Result};
 use rikka_net::blocking::Client;
+use rikka_net::{Bytes, Checksum};
 use serde::de::DeserializeOwned;
 
 use crate::host;
@@ -32,11 +32,12 @@ pub(crate) fn json<T: DeserializeOwned>(url: &str) -> Result<T> {
 pub(crate) fn unpack(url: &str, sha256: &str, folder: &Path) -> Result<()> {
     host::reset_dir(folder)?;
     let archive = folder.with_added_extension("archive");
-    host::write(&archive, bytes(url)?)?;
-    let found = host::sha256_file(&archive)?;
-    if found != sha256 {
-        bail!("{url} has the SHA-256 {found} instead of {sha256}");
-    }
+    client()
+        .download(url, &archive)
+        .checksum(Checksum::sha256(sha256)?)
+        .spawn()
+        .join()
+        .with_context(|| format!("fetching {url}"))?;
     let mut command = host::clean_command(&host::require("tar")?);
     command
         .args(["--extract", "--strip-components=1", "--file"])
