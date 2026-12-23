@@ -87,9 +87,8 @@ impl SubagentTranscript {
                 let answering = self.answering.get_or_insert_with(|| Answer::new(model));
                 answering.apply(reply);
                 match reply {
-                    Reply::TurnFinished(usage) => {
-                        let usage = *usage;
-                        self.edit().record_usage(usage);
+                    Reply::TurnFinished { context_tokens } => {
+                        self.edit().set_context_tokens(*context_tokens);
                         true
                     }
                     Reply::Finished { .. } => self.keep_partial(),

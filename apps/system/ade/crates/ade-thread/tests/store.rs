@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ade_thread::{Answer, Attachment, CallResult, Reply, Store, Thread, Unseen};
-use rikka_llm::{Media, Usage, json};
+use rikka_llm::{Media, json};
 
 use crate::support::PNG;
 
@@ -68,7 +68,7 @@ fn worked(answer: &mut Answer, step: usize) {
                 ..CallResult::default()
             },
         },
-        Reply::TurnFinished(Usage::default()),
+        Reply::TurnFinished { context_tokens: 0 },
     ] {
         answer.apply(&reply);
     }

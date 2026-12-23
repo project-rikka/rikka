@@ -7,12 +7,16 @@ use crate::printed::PrintedDocuments;
 use crate::transcript::Transcript;
 use rikka_widgets::{column, row};
 
+pub(crate) const SHELL: &str = "$";
+pub(crate) const PYTHON: &str = ">>>";
+
 const MAX_OUTPUT_HEIGHT: f32 = 300.0;
 const CHEVRON_SIZE: f32 = 16.0;
 const MAX_LOG_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) struct CommandCall<'a> {
     pub(crate) call: &'a str,
+    pub(crate) prompt: &'static str,
     pub(crate) command: &'a str,
     pub(crate) output: Option<&'a str>,
     pub(crate) log: Option<&'a OutputLog>,
@@ -67,7 +71,7 @@ fn command_view(command: &CommandCall<'_>, has_output: bool) -> impl View {
     let palette = palette();
     let open = command.open;
     let line = row! {
-        mono("$", CODE_FONT_SIZE)
+        mono(command.prompt, CODE_FONT_SIZE)
             .color(match command.failed {
                 true => palette.danger,
                 false => palette.accent,

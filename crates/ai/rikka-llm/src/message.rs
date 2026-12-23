@@ -1,3 +1,4 @@
+use crate::container::Container;
 use crate::content::{Content, IntoContent};
 use crate::hosted::Hosted;
 use crate::hosted_part::HostedPart;
@@ -10,6 +11,7 @@ use crate::tool_use::ToolUse;
 pub struct Message {
     role: Role,
     content: Vec<Content>,
+    container: Option<Container>,
 }
 
 impl Message {
@@ -18,6 +20,7 @@ impl Message {
         Message {
             role,
             content: content.into_content(),
+            container: None,
         }
     }
 
@@ -51,6 +54,17 @@ impl Message {
     pub fn with(mut self, block: impl Into<Content>) -> Self {
         self.content.push(block.into());
         self
+    }
+
+    #[must_use]
+    pub fn with_container(mut self, container: Option<Container>) -> Self {
+        self.container = container;
+        self
+    }
+
+    #[must_use]
+    pub fn container(&self) -> Option<&Container> {
+        self.container.as_ref()
     }
 
     #[must_use]
@@ -128,6 +142,7 @@ impl Message {
         Message {
             role: self.role,
             content,
+            container: self.container.clone(),
         }
     }
 }

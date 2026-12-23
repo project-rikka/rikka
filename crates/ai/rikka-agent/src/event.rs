@@ -26,6 +26,7 @@ pub enum Event {
         turn: u32,
         usage: Usage,
         total_usage: Usage,
+        context_tokens: u64,
     },
     Resumed,
     Compacting,

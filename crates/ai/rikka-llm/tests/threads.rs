@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rikka_llm::wire::{Messages, Transport, endpoint, headers};
-use rikka_llm::{Cache, Message, Model, Request, Stop, Tool, Ttl};
+use rikka_llm::{Cache, Effort, Message, Model, Request, Stop, Tool, Ttl};
 use rikka_test_llm::{Exchange, Reply, Server};
 use serde_json::{Value, json};
 
@@ -81,6 +81,19 @@ fn refused(status: u16, code: &str) -> Reply {
             },
         }),
     )
+}
+
+fn thought(id: &str) -> Reply {
+    events(&[
+        json!({ "type": "message_start", "message": { "id": id, "model": "claude-opus-5-5", "usage": {} } }),
+        json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "thinking", "thinking": "" } }),
+        json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "signature_delta", "signature": "sig" } }),
+        json!({ "type": "content_block_stop", "index": 0 }),
+        json!({ "type": "content_block_start", "index": 1, "content_block": { "type": "text", "text": "hi there" } }),
+        json!({ "type": "content_block_stop", "index": 1 }),
+        json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": {} }),
+        json!({ "type": "message_stop" }),
+    ])
 }
 
 fn replying(answer: impl Fn(usize, &Value) -> Reply + Send + Sync + 'static) -> Server {
@@ -187,6 +200,68 @@ async fn lapsed_thread_replays_whole_conversation() {
         );
         assert_eq!(bodies[2]["system"], bodies[0]["system"], "{code}");
         assert_eq!(response.id(), "msg_2", "{code}");
+    }
+}
+
+#[tokio::test]
+async fn thinking_bound_to_changed_prefix_is_dropped_and_conversation_goes_on() {
+    const BINDING: &str = "thinking-binding-controls-2026-08-01";
+    let mismatch = || {
+        Reply::json(
+            400,
+            &json!({
+                "type": "error",
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block.",
+                },
+            }),
+        )
+    };
+    let holds_thinking = |body: &Value| body["messages"].to_string().contains("\"signature\"");
+    for (effort, drops) in [(Effort::High, true), (Effort::Off, false)] {
+        let server = replying(move |index, body| {
+            let relaxed =
+                body["thinking"]["block_binding"]["prefix_mismatch_behavior"] == "drop_block";
+            match holds_thinking(body) && !relaxed {
+                true => mismatch(),
+                false => thought(&format!("msg_{index}")),
+            }
+        });
+        let model = model(&server);
+        let opening = |system: &str| {
+            model
+                .chat()
+                .system(system)
+                .user("hello")
+                .effort(effort)
+                .cache_key("conversation-1")
+                .build()
+        };
+        let second = conversed(&model, &opening("be brief")).await;
+        let mut changed = opening("be thorough");
+        changed.set_messages(second.messages().to_vec());
+
+        let third = conversed(&model, &changed).await;
+        answer(&model, &third)
+            .await
+            .expect("later turn should answer");
+
+        let exchanges = server.exchanges();
+        assert_eq!(exchanges.len(), 4, "{effort:?}");
+        for exchange in &exchanges[2..] {
+            let body = exchange.body().expect("request carries a body");
+            let betas = exchange.header("anthropic-beta").unwrap_or_default();
+            assert!(betas.contains(BINDING), "{effort:?}: {betas}");
+            assert_eq!(
+                body["thinking"].get("block_binding").is_some(),
+                drops,
+                "{effort:?}"
+            );
+        }
+        let recovered = exchanges[2].body().expect("replay carries a body");
+        assert_eq!(holds_thinking(recovered), drops, "{effort:?}");
+        assert_eq!(recovered["messages"].as_array().map(Vec::len), Some(3));
     }
 }
 

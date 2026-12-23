@@ -24,6 +24,7 @@ pub struct ListedModel {
     efforts: Option<Vec<Effort>>,
     thinking_off: Option<ThinkingOff>,
     server_tools: Option<Vec<ServerTool>>,
+    programmatic_tools: Option<bool>,
     released: Option<Date>,
     deprecated: bool,
 }
@@ -39,6 +40,7 @@ impl ListedModel {
             efforts: None,
             thinking_off: None,
             server_tools: None,
+            programmatic_tools: None,
             released: None,
             deprecated: false,
         }
@@ -76,6 +78,11 @@ impl ListedModel {
 
     pub fn with_server_tools(mut self, server_tools: Option<Vec<ServerTool>>) -> Self {
         self.server_tools = server_tools;
+        self
+    }
+
+    pub fn with_programmatic_tools(mut self, programmatic_tools: Option<bool>) -> Self {
+        self.programmatic_tools = programmatic_tools;
         self
     }
 
@@ -127,6 +134,11 @@ impl ListedModel {
     #[must_use]
     pub fn server_tools(&self) -> Option<&[ServerTool]> {
         self.server_tools.as_deref()
+    }
+
+    #[must_use]
+    pub fn programmatic_tools(&self) -> Option<bool> {
+        self.programmatic_tools
     }
 
     #[must_use]

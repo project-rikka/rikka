@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use rikka_llm::{Content, Image, Message, Role, ToolResult, ToolUse};
+use rikka_llm::{Content, Image, Message, ToolResult, ToolUse};
 
 use crate::call::Call;
 use crate::replay::Replay;
@@ -46,7 +46,7 @@ pub(crate) fn model_turn(
                 retold(transcript, round);
             }
             if !body.text().trim().is_empty() {
-                spoke(transcript, vec![Content::text(body.text())]);
+                spoke(transcript, Message::assistant(body.text()));
             }
         }
     }
@@ -61,7 +61,7 @@ fn replayed(
 ) {
     spoke(
         transcript,
-        replay.content(thinking, |id| bodies.requested.contains(id)),
+        replay.message(thinking, |id| bodies.requested.contains(id)),
     );
     let calls: Vec<&Call> = replay
         .requested_ids()
@@ -90,16 +90,14 @@ fn retold(transcript: &mut Vec<Message>, round: &Round) {
     let tool_uses = calls
         .iter()
         .map(|call| Content::ToolUse(ToolUse::new(call.id(), call.tool(), call.input().clone())));
-    spoke(
-        transcript,
-        text_content.into_iter().chain(tool_uses).collect(),
-    );
+    let content: Vec<Content> = text_content.into_iter().chain(tool_uses).collect();
+    spoke(transcript, Message::assistant(content));
     answer(transcript, &calls, round.notices());
 }
 
-fn spoke(transcript: &mut Vec<Message>, content: Vec<Content>) {
-    if !content.is_empty() {
-        transcript.push(Message::new(Role::Assistant, content));
+fn spoke(transcript: &mut Vec<Message>, message: Message) {
+    if !message.is_empty() {
+        transcript.push(message);
     }
 }
 

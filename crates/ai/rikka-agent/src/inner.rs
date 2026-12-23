@@ -114,6 +114,7 @@ impl Inner {
             overflowed = false;
             turns += 1;
             let turn_usage = response.usage();
+            let context_tokens = response.context_tokens();
             usage += turn_usage;
             stop = response.stop().clone();
 
@@ -122,11 +123,12 @@ impl Inner {
             let awaits_server_tools = answer.awaits_server_tools();
             let responded = self.observer.is_some().then(|| answer.clone());
             request.push(answer);
-            *gauge = Gauge::counted(turn_usage.total(), request.messages().len());
+            *gauge = Gauge::counted(context_tokens, request.messages().len());
             self.observe(Event::TurnFinished {
                 turn: turns,
                 usage: turn_usage,
                 total_usage: usage,
+                context_tokens,
             });
             if let Some(responded) = responded {
                 self.observe(Event::Responded(responded));

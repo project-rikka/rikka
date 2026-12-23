@@ -158,7 +158,7 @@ fn finished_answer_keeps_the_live_round_numbers() {
     let mut answer = Answer::new("scripted");
     for reply in [
         Reply::Delta("looking".to_owned()),
-        Reply::TurnFinished(Usage::default()),
+        Reply::TurnFinished { context_tokens: 0 },
         Reply::Started {
             id: Arc::from("1"),
             tool: Arc::from(BASH),
@@ -168,7 +168,7 @@ fn finished_answer_keeps_the_live_round_numbers() {
             id: Arc::from("1"),
             result: CallResult::default(),
         },
-        Reply::TurnFinished(Usage::default()),
+        Reply::TurnFinished { context_tokens: 0 },
         Reply::Delta("done".to_owned()),
     ] {
         answer.apply(&reply);

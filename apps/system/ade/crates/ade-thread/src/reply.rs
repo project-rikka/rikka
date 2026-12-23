@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_llm::{HostedPart, Trouble, Usage, Value};
+use rikka_llm::{HostedPart, Trouble, Value};
 
 use crate::call::CallResult;
 use crate::replay::Replay;
@@ -9,7 +9,9 @@ use crate::replay::Replay;
 pub enum Reply {
     Delta(String),
     Responded(Replay),
-    TurnFinished(Usage),
+    TurnFinished {
+        context_tokens: u64,
+    },
     Compacting,
     Compacted(String),
     CompactFailed(String),

@@ -19,20 +19,26 @@ pub(crate) fn events(frames: impl IntoIterator<Item = String>) -> Vec<u8> {
     http(200, "text/event-stream", body.as_bytes())
 }
 
-pub(crate) fn message(id: &str, blocks: Vec<Value>, stop: &Stop, usage: Usage) -> Value {
+pub(crate) fn message(
+    id: &str,
+    blocks: Vec<Value>,
+    stop: &Stop,
+    usage: Usage,
+    last_sampled: Option<Usage>,
+) -> Value {
     let mut response = json!({
         "id": id,
         "type": "message",
         "role": "assistant",
         "model": "scripted",
         "content": blocks,
-        "usage": {
-            "input_tokens": usage.input,
-            "output_tokens": usage.output,
-            "cache_read_input_tokens": usage.cache_read,
-            "cache_creation_input_tokens": usage.cache_write,
-        },
+        "usage": counts(usage),
     });
+    if let Some(last) = last_sampled {
+        let mut iteration = counts(last);
+        iteration["type"] = json!("message");
+        response["usage"]["iterations"] = json!([iteration]);
+    }
     let reason = match stop {
         Stop::End => "end_turn",
         Stop::ToolUse => "tool_use",
@@ -50,6 +56,15 @@ pub(crate) fn message(id: &str, blocks: Vec<Value>, stop: &Stop, usage: Usage) -
     };
     response["stop_reason"] = json!(reason);
     response
+}
+
+fn counts(usage: Usage) -> Value {
+    json!({
+        "input_tokens": usage.input,
+        "output_tokens": usage.output,
+        "cache_read_input_tokens": usage.cache_read,
+        "cache_creation_input_tokens": usage.cache_write,
+    })
 }
 
 pub(crate) fn streamed(message: &Value) -> Vec<String> {
@@ -104,11 +119,11 @@ pub(crate) fn streamed(message: &Value) -> Vec<String> {
             ended[carried] = value.clone();
         }
     }
-    frames.push(json!({
-        "type": "message_delta",
-        "delta": ended,
-        "usage": { "output_tokens": message["usage"]["output_tokens"] },
-    }));
+    let mut usage = json!({ "output_tokens": message["usage"]["output_tokens"] });
+    if let Some(iterations) = message["usage"].get("iterations") {
+        usage["iterations"] = iterations.clone();
+    }
+    frames.push(json!({ "type": "message_delta", "delta": ended, "usage": usage }));
     frames.push(json!({ "type": "message_stop" }));
     frames.into_iter().map(|frame| frame.to_string()).collect()
 }

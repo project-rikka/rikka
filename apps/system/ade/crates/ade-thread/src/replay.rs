@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
-use rikka_llm::{Content, Hosted, Message, Reasoning, ToolUse, Value};
+use rikka_llm::{Container, Content, Hosted, Message, Reasoning, ToolUse, Value};
 
 use crate::round::worth;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Replay {
     pieces: Arc<[Piece]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    container: Option<Container>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -30,6 +32,7 @@ enum Piece {
 
 impl Replay {
     pub(crate) fn from_message(message: Message) -> Replay {
+        let container = message.container().cloned();
         let pieces = message
             .into_content()
             .into_iter()
@@ -47,7 +50,7 @@ impl Replay {
                 _ => None,
             })
             .collect();
-        Replay { pieces }
+        Replay { pieces, container }
     }
 
     pub(crate) fn then(&self, more: &Replay) -> Replay {
@@ -58,6 +61,7 @@ impl Replay {
                 .chain(more.pieces.iter())
                 .cloned()
                 .collect(),
+            container: more.container.as_ref().or(self.container.as_ref()).cloned(),
         }
     }
 
@@ -68,12 +72,9 @@ impl Replay {
         })
     }
 
-    pub(crate) fn content(
-        &self,
-        thinking: bool,
-        is_requested: impl Fn(&str) -> bool,
-    ) -> Vec<Content> {
-        self.pieces
+    pub(crate) fn message(&self, thinking: bool, is_requested: impl Fn(&str) -> bool) -> Message {
+        let content: Vec<Content> = self
+            .pieces
             .iter()
             .filter_map(|piece| match piece {
                 Piece::Text { text } => Some(Content::text(text.as_str())),
@@ -84,7 +85,8 @@ impl Replay {
                     .then(|| Content::ToolUse(ToolUse::new(id, tool, input.clone()))),
                 Piece::Hosted { hosted } => Some(Content::Hosted(hosted.clone())),
             })
-            .collect()
+            .collect();
+        Message::assistant(content).with_container(self.container.clone())
     }
 
     pub(crate) fn bytes(&self) -> usize {
