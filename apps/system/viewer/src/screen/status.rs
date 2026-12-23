@@ -1,5 +1,6 @@
 use rikka_app::prelude::*;
 use rikka_file_admin::Admin;
+use rikka_file_view::unreadable;
 
 use crate::viewer::Viewer;
 
@@ -62,18 +63,4 @@ impl StatusView {
         };
         motion::swap(self.message.to_string(), page.grow(1.0))
     }
-}
-
-pub(crate) fn unreadable(error: &dyn std::error::Error) -> Label {
-    let mut reason = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        reason = format!("{reason}: {cause}");
-        source = cause.source();
-    }
-    tr!("viewer.status.unreadable", reason = reason.as_str())
-}
-
-pub(crate) fn too_large(width: u32, height: u32) -> Label {
-    tr!("viewer.status.too_large", width = width, height = height)
 }

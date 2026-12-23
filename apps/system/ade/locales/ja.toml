@@ -207,13 +207,15 @@ percent = "{percent}%"
 [ade.file]
 reading = "ファイルを読み込み中…"
 gone = "このファイルは存在しません。"
-not-text = "テキストファイルではありません。"
+not-text = "この形式のファイルは表示できません。"
 too-big = "ファイルが大きすぎて開けません。"
 trouble = "このファイルを読めませんでした: {reason}"
 unwritable = "保存できませんでした。ディスク上のファイルが変更されています。"
 meanwhile = "ディスク上のファイルが変更されました。"
 save = "保存"
 reload = "再読み込み"
+preview = "プレビュー"
+source = "ソース"
 
 [ade.files]
 dismiss = "閉じる"

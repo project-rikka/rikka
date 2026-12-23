@@ -5,6 +5,7 @@ mod conversing;
 mod mcp;
 mod offers;
 mod palette;
+mod previews;
 mod sleeping;
 mod standing;
 mod waiting;
@@ -229,6 +230,7 @@ impl Project {
         if !amending {
             transcript.stop_amending();
         }
+        self.pause_unseen();
         self.see();
         self.report();
     }

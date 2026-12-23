@@ -5,7 +5,7 @@ use rikka_theme::Theme;
 use rikka_ui_host::VideoPlayback;
 
 use crate::backend;
-use crate::device::{Device, RendererStart};
+use crate::device::{Device, RendererStart, ThreeD};
 use crate::error::Result;
 use crate::instance::{Inbox, Instance, Policy};
 use crate::launch::Launch;
@@ -44,7 +44,14 @@ impl App {
     }
 
     pub fn draws_3d(mut self) -> Self {
-        self.device.three = true;
+        self.device.three = ThreeD::Required;
+        self
+    }
+
+    /// Draws 3D where the GPU can and starts without it elsewhere, for programs that show 3D
+    /// beside their main work; [`App::draws_3d`] refuses to start on such a GPU.
+    pub fn prefers_3d(mut self) -> Self {
+        self.device.three = ThreeD::Preferred;
         self
     }
 

@@ -1,0 +1,37 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[file-view]
+unreadable = "The file couldn’t be read: {reason}"
+too-large = "This picture is too large to display ({width} × {height} px)."
+
+[file-view.zoom]
+fit = "Fit"
+
+[file-view.audio]
+unplayable = "Couldn’t play audio: {reason}"
+
+[file-view.video]
+undecodable = "Can’t decode this video."
+
+[file-view.figure]
+detail = "{triangles, plural, one {# triangle} other {# triangles}} · {materials, plural, one {# material} other {# materials}}"
+animation = "Animation"
+motion = "{model} · {keyframes, plural, one {# keyframe} other {# keyframes}} · {length}"
+nameless = "no model"
+choose = "Choose a model…"
+chooser = "Choose a model for this motion"
+accept = "Open"
+no-3d = "This GPU can’t display 3D models."
+unmoved = "This motion has no effect on this model."
+unsupported_version = "{format} version {version} isn’t supported."
+required_extensions = "This file requires extensions that aren’t supported: {extensions}"
+
+[file-view.figure.limit]
+file_bytes = "This file is too large to open ({actual}, limit {allowed})."
+resource_bytes = "A file used by this model is too large to open ({actual}, limit {allowed})."
+total_bytes = "This model and its files are too large to open ({actual}, limit {allowed})."
+vertices = "This model has too many vertices to open ({actual}, limit {allowed})."
+indices = "This model has too many triangle indices to open ({actual}, limit {allowed})."
+keyframes = "This motion has too many keyframes to open ({actual}, limit {allowed})."

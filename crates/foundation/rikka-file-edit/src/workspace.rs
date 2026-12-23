@@ -1,6 +1,6 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
-use rikka_fs::resolve_symlinks;
+use rikka_fs::{normalized, resolve_symlinks};
 
 use crate::error::{Error, Result};
 
@@ -23,7 +23,7 @@ impl Workspace {
     }
 
     pub(crate) fn grant(&mut self, folder: &Path) {
-        let folder = normalize(&self.root.join(folder));
+        let folder = normalized(&self.root.join(folder));
         self.granted.push(canonical_prefix(&folder));
     }
 
@@ -34,15 +34,15 @@ impl Workspace {
     pub(crate) fn resolve(&self, path: &str) -> PathBuf {
         let path = Path::new(path);
         match path.is_absolute() {
-            true => normalize(path),
-            false => normalize(&self.root.join(path)),
+            true => normalized(path),
+            false => normalized(&self.root.join(path)),
         }
     }
 
     pub(crate) fn resolve_inside(&self, path: &str) -> Result<PathBuf> {
         let resolved = self.resolve(path);
         let target = resolve_symlinks(&resolved)
-            .map_or_else(|_| resolved.clone(), |target| normalize(&target));
+            .map_or_else(|_| resolved.clone(), |target| normalized(&target));
         match self.contains(&canonical_prefix(&target)) {
             true => Ok(resolved),
             false => Err(Error::OutsideWorkspace(self.relative_path(&resolved))),
@@ -59,20 +59,6 @@ impl Workspace {
             .display()
             .to_string()
     }
-}
-
-fn normalize(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            part => normalized.push(part),
-        }
-    }
-    normalized
 }
 
 fn canonical_prefix(path: &Path) -> PathBuf {

@@ -15,6 +15,7 @@ mod hub;
 mod live;
 mod machine;
 mod machine_input;
+mod outside;
 mod palette;
 mod panel;
 mod places;

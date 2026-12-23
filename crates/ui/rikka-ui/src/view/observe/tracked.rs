@@ -29,6 +29,12 @@ impl<T> Tracked<T> {
         }
     }
 
+    /// Reaches the value without reporting a change, for a `scope` lens whose target tracks its
+    /// own changes; changing anything else through it leaves views stale.
+    pub fn nested_mut(&mut self) -> &mut T {
+        &mut self.value
+    }
+
     fn read(&self) -> &T {
         reads::read(self.key);
         &self.value

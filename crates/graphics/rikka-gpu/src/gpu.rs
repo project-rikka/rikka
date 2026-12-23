@@ -161,6 +161,11 @@ impl Gpu {
     }
 
     #[must_use]
+    pub fn draws_3d(&self) -> bool {
+        self.device().three_d()
+    }
+
+    #[must_use]
     pub fn traces_rays(&self) -> bool {
         self.shared.device.ray_tracing().is_some()
     }

@@ -39,7 +39,7 @@ pub use paint::{
 };
 pub use picture::{
     BufferKey, DirectResolver, DocumentKey, ImageDocument, ImageSource, Reduced, SourceKey,
-    TextureResolver, Vector,
+    StampedFile, TextureResolver, Vector,
 };
 pub use rikka_clipboard_core::{Offer, URI_LIST};
 pub use rikka_input::Command;

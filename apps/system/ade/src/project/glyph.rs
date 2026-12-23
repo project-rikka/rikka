@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use rikka_app::prelude::*;
+use rikka_file_kind::{Format, Kind};
 
 pub(crate) fn folder(open: bool) -> MaterialSymbol {
     match open {
@@ -45,13 +46,16 @@ pub(crate) fn file(path: &Path) -> MaterialSymbol {
         "md" | "markdown" | "rst" | "adoc" => MaterialSymbol::ARTICLE,
         "txt" | "log" => MaterialSymbol::DESCRIPTION,
         "csv" | "tsv" | "sql" | "db" | "sqlite" => MaterialSymbol::TABLE_CHART,
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "ico" | "bmp" | "avif" | "heic"
-        | "heif" | "jxl" | "tif" | "tiff" | "exr" | "psd" => MaterialSymbol::IMAGE,
-        "mp4" | "mkv" | "webm" | "mov" | "avi" => MaterialSymbol::MOVIE,
-        "mp3" | "flac" | "ogg" | "wav" | "opus" | "m4a" => MaterialSymbol::AUDIO_FILE,
+        "svg" => MaterialSymbol::IMAGE,
         "zip" | "tar" | "gz" | "xz" | "zst" | "bz2" | "7z" | "rar" => MaterialSymbol::FOLDER_ZIP,
         "pdf" => MaterialSymbol::PICTURE_AS_PDF,
         "ttf" | "otf" | "woff" | "woff2" => MaterialSymbol::FONT_DOWNLOAD,
-        _ => MaterialSymbol::DRAFT,
+        _ => match Format::from_path(path).map(Format::kind) {
+            Some(Kind::Picture) => MaterialSymbol::IMAGE,
+            Some(Kind::Movie) => MaterialSymbol::MOVIE,
+            Some(Kind::Sound) => MaterialSymbol::AUDIO_FILE,
+            Some(Kind::Model) => MaterialSymbol::DEPLOYED_CODE,
+            Some(Kind::Text) | None => MaterialSymbol::DRAFT,
+        },
     }
 }

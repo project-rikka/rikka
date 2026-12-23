@@ -1,13 +1,11 @@
 mod bar;
 mod open_file;
 mod screen;
-mod transport;
 mod viewer;
-mod wording;
 
 use rikka_app::prelude::*;
+use rikka_file_kind::{Extent, Kind};
 use rikka_ui_video::VideoStore;
-use viewer_media::{Extent, Kind};
 
 use crate::open_file::OpenFile;
 use crate::viewer::Viewer;
@@ -23,7 +21,7 @@ fn main() -> rikka_app::Result<()> {
     App::new("rikka-viewer")
         .draws_3d()
         .plays_video(VideoStore::default())
-        .i18n(rikka_i18n::embedded!())
+        .i18n(rikka_i18n::embedded!().embedded(rikka_file_view::CATALOGS))
         .windows(windows)
         .run()
 }

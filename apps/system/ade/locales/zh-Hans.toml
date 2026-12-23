@@ -207,13 +207,15 @@ percent = "{percent}%"
 [ade.file]
 reading = "正在加载文件…"
 gone = "此文件已不存在。"
-not-text = "不是文本文件。"
+not-text = "无法显示此类型的文件。"
 too-big = "文件过大，无法打开。"
 trouble = "无法读取这个文件：{reason}"
 unwritable = "未保存：磁盘上的文件已更改。"
 meanwhile = "磁盘上的文件已更改。"
 save = "保存"
 reload = "重新加载"
+preview = "预览"
+source = "源码"
 
 [ade.files]
 dismiss = "关闭"

@@ -207,13 +207,15 @@ percent = "{percent}%"
 [ade.file]
 reading = "Loading file…"
 gone = "This file no longer exists."
-not-text = "Not a text file."
+not-text = "Can’t display this type of file."
 too-big = "File too large to open."
 trouble = "Couldn’t read this file: {reason}"
 unwritable = "Not saved: the file changed on disk."
 meanwhile = "The file changed on disk."
 save = "Save"
 reload = "Reload"
+preview = "Preview"
+source = "Source"
 
 [ade.files]
 dismiss = "Dismiss"
