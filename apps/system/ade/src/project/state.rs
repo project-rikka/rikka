@@ -27,12 +27,14 @@ use rikka_llm::Trouble;
 use rikka_llm_accounts::Selection;
 use rikka_terminal::Report;
 use rikka_ui::search::Action;
+use rikka_widgets::Ratio;
 
 use crate::project::act::given_with_setup;
 use crate::project::file::Viewer;
 use crate::project::git::Git;
 use crate::project::handle::ProjectHandle;
 use crate::project::palette::Palette;
+use crate::project::panel::{self, Panel};
 use crate::project::places::Places;
 use crate::project::runner::Runner;
 use crate::project::runners::Runners;
@@ -116,7 +118,9 @@ pub(crate) struct Project {
     models: RefCell<Option<Offered>>,
     #[untracked]
     places: Places,
-    folded: Tracked<bool>,
+    panel: Tracked<Panel>,
+    #[untracked]
+    panel_share: Ratio,
     sending: Tracked<bool>,
     #[untracked]
     handle: ProjectHandle,
@@ -165,7 +169,8 @@ impl Project {
             picking: Tracked::default(),
             models: RefCell::default(),
             places: Places::default(),
-            folded: Tracked::new(false),
+            panel: Tracked::default(),
+            panel_share: panel::share(),
             sending: Tracked::new(false),
             handle: handle.clone(),
             terminals: Terminals::new(handle),
@@ -179,6 +184,7 @@ impl Project {
 
     pub(crate) fn start(&mut self, setup: &Setup) {
         self.follow_servers();
+        self.follow_installed_apps(setup);
         self.enter(self.root.clone(), setup);
         recall(self.root.clone());
         every_keyed(AGE, MINUTE, |project: &mut Project| project.aged());
@@ -277,13 +283,21 @@ impl Project {
         self.picking.set(Picking::new(false));
     }
 
-    pub(super) fn fold_screen(&mut self, folded: bool) {
-        self.folded.set(folded);
+    pub(super) fn panel(&self) -> &Panel {
+        &self.panel
     }
 
-    pub(super) fn close_machine(&mut self) {
+    pub(super) fn panel_mut(&mut self) -> &mut Panel {
+        &mut self.panel
+    }
+
+    pub(super) fn panel_share(&self) -> &Ratio {
+        &self.panel_share
+    }
+
+    pub(super) fn with_open_runner(&mut self, act: impl FnOnce(&mut Runner)) {
         let open = self.open.to_string();
-        self.with_runner(&open, |runner| runner.close_machine());
+        self.with_runner(&open, act);
     }
 
     pub(super) fn open_find(&mut self) {

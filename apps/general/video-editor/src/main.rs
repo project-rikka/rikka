@@ -35,8 +35,8 @@ rikka_app::global_allocator!();
 
 fn main() -> rikka_app::Result<()> {
     rikka_log::keep_beside_program();
-    if rikka_assist::relaying() {
-        return assistant::serve_relay();
+    if rikka_assist::launched_for_tools() {
+        return assistant::serve_launch();
     }
     App::new("rikka-video-editor")
         .decodes_video()

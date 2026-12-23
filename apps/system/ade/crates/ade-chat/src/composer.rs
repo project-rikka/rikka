@@ -39,8 +39,6 @@ const OPEN_RADIUS: f32 = Corner::Window.radius();
 const GAUGE: f32 = 18.0;
 const GLYPH: f32 = 20.0;
 
-const TALL: f32 = 420.0;
-
 const RISE: f32 = 8.0;
 
 const WRITING: usize = 1;
@@ -64,7 +62,6 @@ pub struct Composer<'a, C> {
     jobs: &'a [Job],
     watching: Option<u64>,
     waiting: &'a [QueuedAsk],
-    screen: Option<(Element, bool)>,
     panels: Vec<Element>,
     chat: PhantomData<C>,
 }
@@ -85,7 +82,6 @@ impl<'a, C: Chat> Composer<'a, C> {
             jobs: &[],
             watching: None,
             waiting: &[],
-            screen: None,
             panels: Vec::new(),
             chat: PhantomData,
         }
@@ -147,43 +143,27 @@ impl<'a, C: Chat> Composer<'a, C> {
     }
 
     #[must_use]
-    pub fn screen(mut self, screen: impl View, tall: bool) -> Self {
-        self.screen = Some((screen.any(), tall));
-        self
-    }
-
-    #[must_use]
     pub fn panels(mut self, panels: Vec<Element>) -> Self {
         self.panels = panels;
         self
     }
 
     pub fn view(mut self) -> impl View + use<C> {
-        let screen = self.screen.take();
         let panels = match self.asking.is_none() && self.instead.is_none() {
             true => std::mem::take(&mut self.panels),
             false => Vec::new(),
         };
         let offers = self.offering.map(picker::view::<C>);
-        let tall = screen.as_ref().is_some_and(|(_, tall)| *tall);
         let is_open = offers.is_some();
         let foot = self.foot();
 
         let dock = column! {
-            if let Some((screen, _)) = screen {
-                screen;
-                rule();
-            }
             if let Some(offers) = offers {
                 offers;
             }
             foot.keyed(FOOT);
         }
         .fill_width();
-        let dock = match tall {
-            true => dock.min_height(TALL),
-            false => dock,
-        };
 
         let surface = container(dock)
             .surface()
@@ -473,7 +453,9 @@ pub fn context_fill(filled: u64, model: &ModelInfo) -> Option<Flex> {
         row! {
             text(format!("{} / {}", format_count(filled), format_count(context)))
                 .caption()
-                .color(label);
+                .color(label)
+                .no_wrap()
+                .shrink(0.0);
             gauge(share).extent(Length::px(GAUGE)).color(ring);
         }
         .gap(Space::SNUG)

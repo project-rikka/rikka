@@ -1,4 +1,4 @@
-use rikka_gpu::Gpu;
+use rikka_gpu::DrmFormat;
 
 use crate::format::PixelFormat;
 
@@ -31,8 +31,7 @@ impl DmabufFormats {
     }
 
     #[must_use]
-    pub fn sampled_by(&self, gpu: &Gpu) -> Option<(PixelFormat, Vec<u64>)> {
-        let textures = gpu.dmabuf_texture_formats();
+    pub fn sampled_by(&self, textures: &[DrmFormat]) -> Option<(PixelFormat, Vec<u64>)> {
         SAMPLED_ORDER.into_iter().find_map(|format| {
             let modifiers: Vec<u64> = self
                 .modifiers(format)

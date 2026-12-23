@@ -112,6 +112,9 @@ fn on_xdg_toplevel(runner: &mut Runner, proxy: XdgToplevel, event: xdg_toplevel:
         xdg_toplevel::Event::ConfigureBounds { width, height } => {
             window.incoming.bounded(width, height);
         }
+        xdg_toplevel::Event::WmCapabilities { capabilities } => {
+            window.incoming.capable(&capabilities);
+        }
         xdg_toplevel::Event::Close => window.close_requested = true,
         _ => {}
     }

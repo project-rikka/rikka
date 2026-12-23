@@ -33,7 +33,7 @@ pub(crate) struct ToolboxBase {
     aside: Arc<dyn PathInstructions>,
     tools: Vec<Function>,
     deferred: Vec<Function>,
-    servers: Option<ToolKitRegistry>,
+    toolkit_sets: Vec<ToolKitSet>,
     files: Arc<Files>,
     logs: Logs,
     askpass: Option<PathBuf>,
@@ -102,8 +102,7 @@ impl ToolboxBase {
             aside: Arc::clone(&builder.aside),
             tools: builder.tools.clone(),
             deferred: builder.deferred.clone(),
-            servers: (!builder.toolkit_sets.is_empty())
-                .then(|| ToolKitRegistry::new(builder.toolkit_sets.iter().cloned())),
+            toolkit_sets: builder.toolkit_sets.clone(),
             files: Arc::new(files),
             logs,
             askpass: builder.askpass.clone(),
@@ -184,10 +183,15 @@ impl ToolboxBase {
             functions.push(function);
         }
 
-        let servers = self.servers.clone();
+        let shared: Vec<ToolKitSet> = machine
+            .iter()
+            .flat_map(|machine| machine.toolkit_sets())
+            .chain(self.toolkit_sets.iter().cloned())
+            .collect();
+        let kits = (!shared.is_empty()).then(|| ToolKitRegistry::new(shared.iter().cloned()));
         let mut listed = None;
-        if !searchable.is_empty() || servers.is_some() {
-            let document = match servers {
+        if !searchable.is_empty() || kits.is_some() {
+            let document = match kits {
                 Some(_) => TOOL_SEARCH_SERVERS,
                 None => TOOL_SEARCH,
             };
@@ -199,13 +203,12 @@ impl ToolboxBase {
             functions.push(tool_search::declare(
                 &deferred,
                 searchable,
-                servers,
+                kits,
                 docs.get(document)?,
                 facts,
             )?);
         }
 
-        let shared = self.servers.iter().flat_map(ToolKitRegistry::sets).cloned();
         let shelves: Vec<ToolKitSet> = connected.into_iter().chain(shared).collect();
         Ok(ToolboxParts {
             functions: functions

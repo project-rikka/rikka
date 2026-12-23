@@ -89,7 +89,7 @@ use animator_stage::{Dressing, Render, SharedRender, SharedStage, Stage};
 use animator_timeline::Timeline;
 use animator_transport::{PlaybackState, Transport};
 use rikka_app::prelude::*;
-use rikka_assist::ToolRegistration;
+use rikka_assist::{Documents, ToolRegistration};
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 use rikka_model::registry;
 use rikka_renderer_3d::ViewportConfig;
@@ -530,6 +530,10 @@ impl Animator {
 
     fn offer(&mut self) {
         self.seat = assistant::seat(self.sender.clone(), self.seat_title());
+    }
+
+    pub(crate) fn documents(&self) -> Documents {
+        Documents::of([(self.filing.path.clone(), self.is_modified())])
     }
 
     fn seat_title(&self) -> String {

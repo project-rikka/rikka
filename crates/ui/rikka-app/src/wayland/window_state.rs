@@ -10,7 +10,7 @@ use crate::sender::WindowAlive;
 use crate::tasks::WindowId;
 use crate::wayland::border::Ring;
 use crate::wayland::client::Client;
-use crate::wayland::configure::{Configured, Configuring, States};
+use crate::wayland::configure::{Configured, Configuring, Offers, States};
 use crate::wayland::feedback::FeedbackTracker;
 use crate::wayland::inhibit::ShortcutInhibitor;
 use crate::wayland::locked::Locked;
@@ -56,6 +56,7 @@ pub(crate) struct WindowState {
     raising: Vec<WindowRef>,
     quitting: bool,
     states: States,
+    offers: Offers,
     size: Option<(u32, u32)>,
     scale: Scale,
     configures: Configures<(u32, u32)>,
@@ -129,6 +130,7 @@ impl WindowState {
             raising: Vec::new(),
             quitting: false,
             states: States::default(),
+            offers: Offers::default(),
             size: None,
             scale: Scale::default(),
             configures: Configures::new(),
@@ -166,7 +168,7 @@ impl WindowState {
         self.size = None;
         self.states = States::default();
         self.configures = Configures::new();
-        self.incoming = Configuring::default();
+        self.incoming.restart();
         self.arrived = None;
         self.sealed = None;
         self.committed = None;
@@ -223,6 +225,7 @@ impl WindowState {
     pub(crate) fn configure(&mut self, configured: Configured) -> bool {
         let was_resizing = self.states.resizing;
         self.states = configured.states;
+        self.offers = configured.offers;
         let floating = self.states.is_floating();
         let chosen = match configured.size {
             Some(size) if self.requested.resizable || !floating => size,
@@ -386,13 +389,15 @@ impl WindowState {
             self.keyboards > 0,
             self.states.maximized,
             self.states.fullscreen,
-            self.requested.resizable,
+            self.offers.minimize,
+            self.offers.maximize && self.requested.resizable,
         );
         let shown = (
             self.chrome.focused,
             self.chrome.maximized,
             self.chrome.fullscreen,
-            self.chrome.resizable,
+            self.chrome.minimizable,
+            self.chrome.maximizable,
         );
         if current == shown {
             return;
@@ -401,7 +406,8 @@ impl WindowState {
             self.chrome.focused,
             self.chrome.maximized,
             self.chrome.fullscreen,
-            self.chrome.resizable,
+            self.chrome.minimizable,
+            self.chrome.maximizable,
         ) = current;
         set_chrome(ui, self.chrome.clone());
     }

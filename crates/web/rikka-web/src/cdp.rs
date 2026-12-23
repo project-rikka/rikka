@@ -4,6 +4,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_channel::oneshot;
 use rikka_engine_protocol::messages::{Devtools, to_engine};
 use rikka_sync::Mutex;
@@ -12,6 +13,9 @@ use serde_json::{Value, json};
 
 use crate::error::{Error, Result};
 use crate::runtime::gate::Gate;
+
+const ATTACHED: &str = "Target.attachedToTarget";
+const DETACHED: &str = "Target.detachedFromTarget";
 
 type Outcome = Result<Value>;
 type Reply = Box<dyn FnOnce(Outcome) + Send>;
@@ -36,9 +40,17 @@ struct Calls {
     closed: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct DevtoolsEvent {
+    pub session: String,
+    pub method: String,
+    pub params: Value,
+}
+
 pub(crate) struct Cdp {
     gate: Arc<Gate>,
     calls: Mutex<Calls>,
+    followers: Mutex<HashMap<String, UnboundedSender<DevtoolsEvent>>>,
 }
 
 impl std::fmt::Debug for Cdp {
@@ -48,11 +60,16 @@ impl std::fmt::Debug for Cdp {
 }
 
 #[derive(Deserialize)]
-struct Answer {
+struct Incoming {
     id: Option<u64>,
     #[serde(default)]
     result: Value,
     error: Option<Failure>,
+    #[serde(rename = "sessionId")]
+    session: Option<String>,
+    method: Option<String>,
+    #[serde(default)]
+    params: Value,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +82,7 @@ impl Cdp {
         Cdp {
             gate: Arc::clone(gate),
             calls: Mutex::default(),
+            followers: Mutex::default(),
         }
     }
 
@@ -106,26 +124,62 @@ impl Cdp {
         Asked(asked)
     }
 
+    pub(crate) fn follow(&self, session: &str) -> UnboundedReceiver<DevtoolsEvent> {
+        let (follower, events) = unbounded();
+        let mut followers = self.followers.lock();
+        followers.retain(|_, follower| !follower.is_closed());
+        followers.insert(session.to_owned(), follower);
+        events
+    }
+
     pub(crate) fn receive(&self, message: &str) {
-        let answer: Answer = match serde_json::from_str(message) {
-            Ok(answer) => answer,
+        let incoming: Incoming = match serde_json::from_str(message) {
+            Ok(incoming) => incoming,
             Err(error) => {
                 tracing::warn!(%error, "malformed DevTools message");
                 return;
             }
         };
-        let reply = answer
-            .id
-            .and_then(|id| self.calls.lock().waiting.remove(&id));
+        let Some(id) = incoming.id else {
+            if let (Some(session), Some(method)) = (incoming.session, incoming.method) {
+                self.deliver(DevtoolsEvent {
+                    session,
+                    method,
+                    params: incoming.params,
+                });
+            }
+            return;
+        };
+        let reply = self.calls.lock().waiting.remove(&id);
         if let Some(reply) = reply {
-            reply(match answer.error {
+            reply(match incoming.error {
                 Some(failure) => Err(Error::Rejected(failure.message)),
-                None => Ok(answer.result),
+                None => Ok(incoming.result),
             });
         }
     }
 
+    fn deliver(&self, event: DevtoolsEvent) {
+        let mut followers = self.followers.lock();
+        let Some(follower) = followers.get(&event.session).cloned() else {
+            return;
+        };
+        match (event.method.as_str(), event.params["sessionId"].as_str()) {
+            (ATTACHED, Some(child)) => {
+                followers.insert(child.to_owned(), follower.clone());
+            }
+            (DETACHED, Some(child)) => {
+                followers.remove(child);
+            }
+            _ => {}
+        }
+        if follower.unbounded_send(event).is_err() {
+            followers.retain(|_, follower| !follower.is_closed());
+        }
+    }
+
     pub(crate) fn close(&self) {
+        self.followers.lock().clear();
         let waiting = {
             let mut calls = self.calls.lock();
             calls.closed = true;

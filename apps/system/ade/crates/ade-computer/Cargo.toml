@@ -21,12 +21,14 @@ path = "tests/main.rs"
 
 [dependencies]
 ade-tools.workspace = true
+ade-turns.workspace = true
 rikka-activation.workspace = true
 rikka-capture.workspace = true
 rikka-image.workspace = true
 rikka-ime.workspace = true
 rikka-input.workspace = true
 rikka-open.workspace = true
+rikka-picture.workspace = true
 rikka-private-bus.workspace = true
 rikka-prompt.workspace = true
 rikka-seam.workspace = true

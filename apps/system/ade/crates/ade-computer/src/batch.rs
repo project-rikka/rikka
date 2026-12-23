@@ -4,6 +4,7 @@ use std::time::Duration;
 use crate::{Computer, Shot};
 use rikka_tool::{Image, Media, Reply};
 use rikka_types::{Modifiers, PointerButton};
+use tokio::runtime::Handle;
 
 use crate::action::{Action, Click, Effect, Step};
 
@@ -63,6 +64,14 @@ impl Report {
         }
     }
 
+    fn give_way(&mut self, labels: &[String], index: usize) {
+        self.failed = true;
+        self.line("the person used this screen since you last saw it".to_owned());
+        for label in &labels[index..] {
+            self.line(format!("{label} not run: look at the screen as it is now"));
+        }
+    }
+
     fn into_reply(self) -> Reply {
         let reply = Reply::new(self.lines.join("\n"));
         let reply = self.images.into_iter().fold(reply, Reply::image);
@@ -83,6 +92,8 @@ pub(crate) fn run(computer: &Computer, steps: &[Step], settling: Settling, seen:
             .collect(),
     };
 
+    let turns = computer.turns();
+    let _at_work = turns.at_work();
     let previous_call = seen.take();
     let mut screen = None;
     let mut report = Report::default();
@@ -92,6 +103,14 @@ pub(crate) fn run(computer: &Computer, steps: &[Step], settling: Settling, seen:
             && let Some(note) = settle_screen(computer, settle, settling)
         {
             report.line(note);
+        }
+        if step.action.uses_input() {
+            Handle::current().block_on(turns.rested());
+            if turns.take_untold() {
+                report.give_way(&labels, index);
+                pending = Some(Settle::Idle);
+                break;
+            }
         }
         let settle = match step.action.effect() {
             Effect::Changes => Some(Settle::Idle),
@@ -107,6 +126,9 @@ pub(crate) fn run(computer: &Computer, steps: &[Step], settling: Settling, seen:
         match perform(computer, &step.action) {
             Ok(Outcome::Text(text)) => report.line(described(&labels[index], &text)),
             Ok(Outcome::Image { text, shot }) => {
+                if turns.take_untold() {
+                    report.line("(the person used this screen)".to_owned());
+                }
                 if matches!(step.action, Action::Screenshot) {
                     screen = Some(shot.fingerprint());
                 }

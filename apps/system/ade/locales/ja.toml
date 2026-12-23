@@ -27,6 +27,27 @@ lost = "画面との接続が切れました"
 screen = "コンピューター"
 waiting = "画面を待っています…"
 
+[ade.browser]
+title = "ブラウザー"
+back = "戻る"
+forward = "進む"
+reload = "再読み込み"
+stop = "読み込みを中止"
+address = "検索またはアドレスを入力"
+accept = "OK"
+decline = "キャンセル"
+outside = "既定のブラウザーで開く"
+
+[ade.panel]
+show = "パネルを表示"
+hide = "パネルを隠す"
+widen = "ウィンドウ全体に表示"
+narrow = "会話の横に表示"
+close = "{app}を閉じる"
+opening = "{app}を開いています…"
+outside = "通常のウィンドウで開く"
+unsaved = "{app}に未保存の変更があります。保存してから、もう一度お試しください。"
+
 [ade.terminal]
 title = "ターミナル"
 entering = "flake の開発シェルを起動中…"
@@ -48,6 +69,8 @@ move-down = "下へ移動"
 delete = "削除"
 
 [ade.sidebar]
+show = "サイドバーを表示"
+hide = "サイドバーを隠す"
 files = "ファイル"
 threads = "スレッド"
 git = "Git"

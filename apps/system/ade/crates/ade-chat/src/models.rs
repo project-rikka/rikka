@@ -5,6 +5,7 @@ use crate::chat::Chat;
 use crate::prelude::*;
 
 const TRIGGER: &str = "chat-model";
+const LEAST: f32 = 96.0;
 const PANEL: &str = "chat-model-panel";
 
 const LEVELS: f32 = 152.0;
@@ -74,6 +75,8 @@ impl Models {
             ))
             .control_size(ControlSize::Small)
             .width(width)
+            .min_width(LEAST)
+            .shrink(1.0)
             .build()
             .keyed(TRIGGER)
     }

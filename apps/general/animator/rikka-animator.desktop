@@ -13,6 +13,7 @@ Comment[zh_CN]=配合音乐和运镜制作 3D 角色动画
 Exec=rikka-animator %F
 Icon=applications-multimedia
 Terminal=false
+X-Rikka-AgentTools=true
 Categories=Graphics;3DGraphics;AudioVideo;
 Keywords=animator;animate;animation;motion;mmd;pmx;vmd;vrm;vrma;fbx;gltf;glb;dance;3d;character;timeline;
 Keywords[ja]=アニメーション;モーション;MMD;ダンス;3D;キャラクター;タイムライン;

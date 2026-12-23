@@ -11,6 +11,8 @@ use crate::workbench::{FrameId, Workbench};
 
 const WIDTH: f32 = 268.0;
 const GLYPH: f32 = 18.0;
+const TOGGLE: f32 = 17.0;
+const SIDEBAR: &str = "ade-sidebar";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Standing {
@@ -38,7 +40,34 @@ pub(super) struct Line<'a> {
     pub(super) standing: Standing,
 }
 
-pub(super) fn view(project: &Project, frame: &FrameId) -> impl View {
+pub(super) fn beside(workbench: &Workbench, frame: &FrameId) -> Element {
+    if !workbench.shows_sidebar() {
+        return Element::empty();
+    }
+    row! {
+        component_with(|project: &Project| project, *frame, view);
+        rule_upright();
+    }
+    .fill_height()
+    .any()
+    .keyed(SIDEBAR)
+    .transition(motion::drift(Edge::Leading))
+}
+
+pub(crate) fn toggle(workbench: &Workbench) -> impl View {
+    let (symbol, label) = match workbench.shows_sidebar() {
+        true => (MaterialSymbol::LEFT_PANEL_CLOSE, tr!("ade.sidebar.hide")),
+        false => (MaterialSymbol::LEFT_PANEL_OPEN, tr!("ade.sidebar.show")),
+    };
+    button(icon(symbol).extent(Length::px(TOGGLE)))
+        .icon_only()
+        .ghost()
+        .small()
+        .on_press(|workbench: &mut Workbench| workbench.toggle_sidebar())
+        .tooltip(label)
+}
+
+fn view(project: &Project, frame: &FrameId) -> impl View {
     let tab = project.tab();
     let body = match tab {
         Tab::Threads => component_with(|workbench: &Workbench| workbench, *frame, threads_pane),

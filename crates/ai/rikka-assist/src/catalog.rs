@@ -13,6 +13,8 @@ pub(crate) const WINDOW: &str = "window";
 
 pub(crate) const WINDOWS: &str = "Windows";
 
+pub(crate) const DOCUMENTS: &str = "Documents";
+
 const WINDOW_SAID: &str = "Window name from the Windows tool; the window used last when omitted.";
 
 const WINDOWS_SAID: &str = "Lists this app's open windows by name, the one used last first. Every other tool works that window unless given another `window`.";
@@ -67,6 +69,9 @@ pub(crate) fn unwindowed(function: &Function) -> Result<(), Error> {
     };
     if function.name() == WINDOWS {
         return Err(refused("the name is kept for listing windows"));
+    }
+    if function.name() == DOCUMENTS {
+        return Err(refused("the name is kept for the app's host"));
     }
     if function.name() == GUIDE {
         return Err(refused("the name is kept for the reference"));

@@ -287,6 +287,33 @@ fn cookies_and_the_source_of_a_page_can_be_read() {
     );
 }
 
+#[test]
+fn an_unseen_page_goes_on_drawing_and_can_be_pictured() {
+    let (_engine, session, mut events) = opened();
+    session.draw_unseen(true);
+    loaded(&session, &mut events, Load::html("<p>unseen</p>"));
+    block_on(session.evaluate(
+        "new Promise(done => { let left = 5; const next = () => left-- ? requestAnimationFrame(next) : done(0); next(); })",
+        &World::Page,
+    ))
+    .expect("frames go on");
+    let (devtools, _events) = block_on(session.devtools()).expect("the page is attached");
+    for color in ["red", "blue"] {
+        block_on(session.evaluate(
+            format!("document.body.style.background = '{color}'"),
+            &World::Page,
+        ))
+        .expect("the page is recoloured");
+        let picture = block_on(devtools.call("Page.captureScreenshot", json!({ "format": "png" })))
+            .expect("the page is pictured");
+        assert!(
+            picture["data"]
+                .as_str()
+                .is_some_and(|data| data.len() > 100)
+        );
+    }
+}
+
 #[derive(State)]
 struct Shown {
     session: Session,

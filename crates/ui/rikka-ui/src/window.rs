@@ -71,7 +71,8 @@ pub struct WindowChrome {
     pub focused: bool,
     pub maximized: bool,
     pub fullscreen: bool,
-    pub resizable: bool,
+    pub minimizable: bool,
+    pub maximizable: bool,
 }
 
 impl WindowChrome {
@@ -81,7 +82,8 @@ impl WindowChrome {
             focused: true,
             maximized: false,
             fullscreen: false,
-            resizable: true,
+            minimizable: true,
+            maximizable: true,
         }
     }
 
@@ -100,8 +102,13 @@ impl WindowChrome {
         self
     }
 
-    pub fn resizable(mut self, resizable: bool) -> Self {
-        self.resizable = resizable;
+    pub fn minimizable(mut self, minimizable: bool) -> Self {
+        self.minimizable = minimizable;
+        self
+    }
+
+    pub fn maximizable(mut self, maximizable: bool) -> Self {
+        self.maximizable = maximizable;
         self
     }
 }

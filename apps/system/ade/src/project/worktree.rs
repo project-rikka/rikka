@@ -12,6 +12,7 @@ use crate::notice::notice;
 use crate::project::act::{act, given, given_with_setup};
 
 const PICKER: f32 = 176.0;
+const LEAST_PICKER: f32 = 56.0;
 const FAILED: &str = "ade-worktree-failed";
 const TAKEN: &str = "ade-worktree-taken";
 const BASES: &str = "ade-worktree-bases";
@@ -137,6 +138,8 @@ pub(super) fn picker(choosing: &Choosing<'_>) -> impl View {
             },
         ))
         .width(PICKER)
+        .min_width(LEAST_PICKER)
+        .shrink(1.0)
 }
 
 pub(super) fn form(naming: &Naming<'_>) -> impl View {

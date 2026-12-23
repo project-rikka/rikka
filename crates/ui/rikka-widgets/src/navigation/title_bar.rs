@@ -55,7 +55,8 @@ impl std::fmt::Debug for CaptionBar {
 pub(crate) struct TitleBar {
     title: Option<Label>,
     focused: bool,
-    resizable: bool,
+    minimizable: bool,
+    maximizable: bool,
     maximized: bool,
     columns: Vec<(SplitRatios, Element)>,
 }
@@ -65,7 +66,8 @@ pub(crate) fn title_bar(chrome: &WindowChrome, caption: Option<CaptionBar>) -> T
     TitleBar {
         title: columns.is_empty().then(|| chrome.title.clone()),
         focused: chrome.focused,
-        resizable: chrome.resizable,
+        minimizable: chrome.minimizable,
+        maximizable: chrome.maximizable,
         maximized: chrome.maximized,
         columns,
     }
@@ -78,13 +80,13 @@ pub(crate) struct TitleBarState {
 
 impl TitleBar {
     fn captions(&self) -> impl Iterator<Item = CaptionKind> {
-        let maximize = match (self.resizable, self.maximized) {
+        let maximize = match (self.maximizable, self.maximized) {
             (false, _) => None,
             (true, false) => Some(CaptionKind::Maximize),
             (true, true) => Some(CaptionKind::Restore),
         };
         [
-            Some(CaptionKind::Minimize),
+            self.minimizable.then_some(CaptionKind::Minimize),
             maximize,
             Some(CaptionKind::Close),
         ]
@@ -172,7 +174,7 @@ impl Widget for TitleBar {
             } => {
                 ctx.set_handled();
                 if ctx.presses().is_multiple_of(2) {
-                    if self.resizable {
+                    if self.maximizable {
                         ctx.request_window(WindowRequest::ToggleMaximize);
                     }
                     return;

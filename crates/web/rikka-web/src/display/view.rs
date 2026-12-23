@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
@@ -113,6 +114,7 @@ pub(crate) struct ViewShared {
     state: Mutex<ViewState>,
     watcher: Mutex<Option<Watcher>>,
     farewell: Mutex<Option<Farewell>>,
+    draws_unseen: AtomicBool,
 }
 
 impl ViewShared {
@@ -146,12 +148,21 @@ impl ViewShared {
                 }),
                 watcher: Mutex::new(None),
                 farewell: Mutex::new(None),
+                draws_unseen: AtomicBool::new(false),
             }
         })
     }
 
     pub(crate) fn pulse(&self) -> &Pulse {
         &self.pulse
+    }
+
+    pub(crate) fn draws_unseen(&self) -> bool {
+        self.draws_unseen.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn draw_unseen(&self, draws: bool) {
+        self.draws_unseen.store(draws, Ordering::Relaxed);
     }
 
     pub(crate) fn state(&self) -> MutexGuard<'_, ViewState> {

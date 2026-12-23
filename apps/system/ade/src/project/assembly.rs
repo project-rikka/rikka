@@ -1,17 +1,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ade_computer::Computer;
+use ade_browser::{Browser, Engine, KIT as BROWSER};
 use ade_guide::Nearby;
 use ade_mcp::Hub;
 use ade_memory::DESCRIBED;
 use ade_prompt::{AGENT, Facts, Prompt, Prompts, SKILL};
+use ade_stage::{AgentApp, Embedding, Installed, Stage};
 use ade_thread::Assistant;
 use ade_tools::Toolbox;
 use rikka_agent::{CompactionPrompts, Function, ToolKit};
-use rikka_llm_accounts::Llm;
 
 use crate::project::catalogs::Catalogs;
+use crate::setup::Setup;
 
 const ASKPASS: &str = "rikka-ade-askpass";
 
@@ -36,16 +37,22 @@ pub(crate) enum AssemblyError {
 #[derive(Clone, Debug)]
 pub(crate) struct Assembly {
     pub(crate) hub: Hub,
+    pub(crate) engine: Engine,
+    pub(crate) installed: Installed,
+    pub(crate) embedding: Embedding,
     pub(crate) models: String,
     pub(crate) language: String,
 }
 
 impl Assembly {
-    pub(crate) fn new(hub: Hub, llm: &Llm) -> Assembly {
+    pub(crate) fn new(hub: Hub, setup: &Setup) -> Assembly {
         Assembly {
             hub,
-            models: llm.roster().summary(),
-            language: llm.reply_language().to_owned(),
+            engine: setup.engine.clone(),
+            installed: setup.installed.clone(),
+            embedding: setup.embedding.clone(),
+            models: setup.llm.roster().summary(),
+            language: setup.llm.reply_language().to_owned(),
         }
     }
 }
@@ -58,13 +65,17 @@ pub(crate) fn assemble(
     let prompts = Prompts::load()?;
     let mut facts = prompts.facts(root, &assembly.language)?;
     facts.set("models", assembly.models.clone());
-    let standing = standing(&prompts, &facts, catalogs, &assembly.hub)?;
+    let standing = standing(&prompts, &facts, catalogs, assembly)?;
     let skills = &catalogs.skills;
 
     let mut setup = assembly.hub.equip(
         Toolbox::builder(root)
             .granted(Catalogs::project_folders(root))
-            .machine(Computer::new())
+            .machine(Stage::new(
+                Browser::new(assembly.engine.clone()),
+                assembly.installed.clone(),
+                assembly.embedding.clone(),
+            ))
             .askpass(rikka_open::companion(ASKPASS))
             .web()
             .path_instructions(Arc::new(Nearby::new(root))),
@@ -102,11 +113,22 @@ fn connected_note(app: &Prompt, kit: &ToolKit) -> Option<String> {
         .ok()
 }
 
+fn listed(apps: &[AgentApp]) -> String {
+    let installed = apps
+        .iter()
+        .map(|app| (app.manifest().kit(), app.manifest().about()));
+    std::iter::once((BROWSER.name(), BROWSER.about_text()))
+        .chain(installed)
+        .map(|(kit, about)| format!("- `{kit}`: {about}"))
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
 fn standing(
     prompts: &Prompts,
     facts: &Facts,
     catalogs: &Catalogs,
-    hub: &Hub,
+    assembly: &Assembly,
 ) -> Result<Vec<String>, AssemblyError> {
     let mut standing = vec![prompts.system().body(facts)?];
 
@@ -130,7 +152,11 @@ fn standing(
         standing.push(prompts.skills().body(&facts)?);
     }
 
-    standing.push(hub.instruction());
+    let mut stated = facts.clone();
+    stated.set("apps", listed(&assembly.installed.apps()));
+    standing.push(prompts.apps().body(&stated)?);
+
+    standing.push(assembly.hub.instruction());
     standing.push(prompts.environment().body(facts)?);
     Ok(standing)
 }

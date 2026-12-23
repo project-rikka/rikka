@@ -1,11 +1,12 @@
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use rikka_assist::{
-    Apps, Effect, Guide, Kit, KitTool, Offering, Params, Prepared, ToolRegistration,
+    Apps, Documents, Effect, Guide, HostLine, Kit, KitTool, Manifest, Offering, Opening, Params,
+    Prepared, ToolRegistration,
 };
 use rikka_mcp::protocol::{Implementation, Tool as Offered};
 use rikka_mcp::{Client, StreamLink};
@@ -17,6 +18,10 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const RELAY_CHILD: &str = "RIKKA_ASSIST_RELAY_CHILD";
 
 const RELAY_CHILD_TEST: &str = "offering::relay_child_serves_stdio";
+
+const HOSTED_CHILD: &str = "RIKKA_ASSIST_HOSTED_CHILD";
+
+const HOSTED_CHILD_TEST: &str = "offering::hosted_child_offers_a_window";
 
 const TITLE: &str = "アニメート";
 
@@ -288,8 +293,89 @@ fn app_tools_target_last_used_window() {
 #[test]
 fn relay_child_serves_stdio() {
     if std::env::var_os(RELAY_CHILD).is_some() {
-        KIT.relay(TITLE).expect("the relay should serve");
+        KIT.serve_launch(TITLE).expect("the relay should serve");
     }
+}
+
+#[test]
+fn hosted_child_offers_a_window() {
+    if std::env::var_os(HOSTED_CHILD).is_some() {
+        let _dance = ToolRegistration::register(animate(), "Dance", vec![posing("hosted")])
+            .expect("tools should be offered")
+            .with_documents(|answer| answer.send(dancing()));
+        let mut until_the_host_leaves = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut until_the_host_leaves)
+            .expect("stdin should end with the host");
+    }
+}
+
+fn dancing() -> Documents {
+    Documents::of([(Some("/dance.ranimate".into()), false), (None, true)])
+}
+
+#[test]
+fn hosted_app_opens_with_its_first_call() {
+    let folder = tempfile::tempdir().expect("session dir should be created");
+    session(folder.path());
+    let working = tokio::runtime::Runtime::new().expect("tokio runtime should build");
+    let described = serde_json::to_vec(&KIT.manifest(TITLE).expect("the kit should prepare"))
+        .expect("a manifest should be written");
+    let manifest: Manifest = serde_json::from_slice(&described).expect("a manifest should be read");
+    assert_eq!((manifest.kit(), manifest.title()), ("Animate", TITLE));
+    let apps = Apps::watch();
+    apps.learn(&manifest);
+    assert!(apps.used_tool("Animate_Pose").is_some());
+
+    let opened = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&opened);
+    let hosted = Arc::new(tokio::sync::Mutex::new(None));
+    let children = Arc::clone(&hosted);
+    let kit = manifest.toolkit(&Opening::new(move || {
+        let children = Arc::clone(&children);
+        let counted = Arc::clone(&counted);
+        async move {
+            counted.fetch_add(1, Ordering::Relaxed);
+            let program = std::env::current_exe().map_err(|error| error.to_string())?;
+            let mut command = std::process::Command::new(program);
+            command
+                .args([HOSTED_CHILD_TEST, "--exact", "--quiet", "--nocapture"])
+                .env(HOSTED_CHILD, "1")
+                .stdin(Stdio::piped());
+            let line = HostLine::open(&mut command).map_err(|error| error.to_string())?;
+            *children.lock().await = Some(command.spawn().map_err(|error| error.to_string())?);
+            drop(command);
+            let link = line.answered().await?;
+            assert_eq!(link.documents("Animate").await, Ok(dancing()));
+            Ok(link)
+        }
+    }));
+    assert_eq!(
+        call_tool(
+            &working,
+            &function(&kit, "Animate_Guide"),
+            json!({ "topics": ["poses"] })
+        ),
+        "Key contacts first, then `Animate_Pose` the breakdowns."
+    );
+    assert_eq!(opened.load(Ordering::Relaxed), 0, "reading opens nothing");
+
+    assert_eq!(
+        call_tool(
+            &working,
+            &function(&kit, "Animate_Pose"),
+            json!({ "figure": "Miku" })
+        ),
+        "hosted posed Miku, window given: false"
+    );
+    assert_eq!(opened.load(Ordering::Relaxed), 1);
+    assert!(
+        apps.running().is_empty(),
+        "a hosted app stays out of the person's running apps"
+    );
+    let child = working.block_on(async { hosted.lock().await.take() });
+    let mut child = child.expect("the app was started");
+    drop(child.stdin.take());
+    assert!(child.wait().expect("the app should end").success());
 }
 
 #[test]

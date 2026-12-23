@@ -33,6 +33,12 @@
           "default": "",
           "summary": "Project shown when ADE last opened a window",
           "role": "state"
+        },
+        {
+          "name": "sidebar-hidden",
+          "default": false,
+          "summary": "Whether the sidebar is hidden",
+          "role": "state"
         }
       ]
     },

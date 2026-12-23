@@ -1,12 +1,13 @@
 use std::sync::OnceLock;
 
 use rikka_prompt::{Facts, Prompt};
-use rikka_tool::{Function, Tool};
+use rikka_tool::{Function, Tool, ToolKit};
 
 use crate::catalog::exposed;
 use crate::effect::Effect;
 use crate::error::{Error, Result};
-use crate::guide::{Chapter, GUIDE, Guide};
+use crate::guide::{Chapter, GUIDE, Guide, Handbook};
+use crate::manifest::{Manifest, describing};
 use crate::offering::Offering;
 use crate::params::Params;
 use crate::relay::Relay;
@@ -129,6 +130,11 @@ impl Kit {
         self.name
     }
 
+    #[must_use]
+    pub fn about_text(&self) -> &'static str {
+        self.about
+    }
+
     pub fn prepared(&self) -> Result<&Prepared> {
         self.prepared
             .get_or_init(|| self.prepare().map_err(|error| error.to_string()))
@@ -158,6 +164,23 @@ impl Kit {
         (self.declarations)(self.prepared()?)
     }
 
+    /// The kit for a program that calls `functions` itself, under the names its prompts use.
+    pub fn toolkit(&self, functions: Vec<Function>) -> Result<ToolKit> {
+        let prepared = self.prepared()?;
+        let mut named = Vec::with_capacity(functions.len() + 1);
+        for function in functions {
+            named.push(renamed(self.name, function)?);
+        }
+        let handbook = Handbook::new(&prepared.chapters);
+        if !handbook.is_empty() {
+            named.push(guide(self.name, handbook)?);
+        }
+        Ok(ToolKit::new(self.name)
+            .with_description(self.about)
+            .with_instructions(prepared.instructions.as_str())
+            .with_functions(named))
+    }
+
     /// Offers one window's tools under the app's `title`; a failure is logged and
     /// leaves the window without tools.
     pub fn seat(
@@ -174,9 +197,20 @@ impl Kit {
             .ok()
     }
 
-    pub fn relay(&self, title: impl Into<String>) -> Result<()> {
+    /// Serves a launch for which [`launched_for_tools`](crate::launched_for_tools) holds:
+    /// prints the kit's [`Manifest`] or relays its tools over stdio.
+    pub fn serve_launch(&self, title: impl Into<String>) -> Result<()> {
+        let (offering, declared) = (self.offering(title)?, self.declared()?);
+        if describing() {
+            return Manifest::new(&offering, &declared).print();
+        }
         rikka_log::install(RELAY_LOG);
-        Relay::new(self.offering(title)?, self.declared()?)?.serve_stdio()
+        Relay::new(offering, declared)?.serve_stdio()
+    }
+
+    /// What [`Manifest::read`] learns from the kit's program.
+    pub fn manifest(&self, title: impl Into<String>) -> Result<Manifest> {
+        Ok(Manifest::new(&self.offering(title)?, &self.declared()?))
     }
 
     fn prepare(&self) -> Result<Prepared> {
@@ -264,6 +298,25 @@ impl Prepared {
     pub fn facts(&self) -> &Facts {
         &self.facts
     }
+}
+
+fn renamed(kit: &str, function: Function) -> Result<Function> {
+    let tool = function.tool();
+    let name = exposed(kit, tool.name());
+    let declared = Tool::from_schema(&name, tool.schema().clone())
+        .description(tool.description())
+        .build()
+        .map_err(|source| Error::Declaration { name, source })?;
+    Ok(function.declared_as(declared))
+}
+
+fn guide(kit: &str, handbook: Handbook) -> Result<Function> {
+    let name = exposed(kit, GUIDE);
+    let declared = Tool::from_schema(&name, handbook.schema())
+        .description(handbook.description())
+        .build()
+        .map_err(|source| Error::Declaration { name, source })?;
+    Ok(handbook.into_function(declared))
 }
 
 fn shown_whole(what: &str, text: &str) -> Result<()> {

@@ -25,6 +25,9 @@ pub enum Error {
     #[error("failed to relay the app's tools: {0}")]
     Unrelayed(#[source] std::io::Error),
 
+    #[error("{} does not describe its tools: {reason}", program.display())]
+    Undescribed { program: PathBuf, reason: String },
+
     #[error("failed to prepare the kit's prompts: {0}")]
     Unprepared(String),
 

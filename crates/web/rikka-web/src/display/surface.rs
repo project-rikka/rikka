@@ -3,6 +3,7 @@ use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use rikka_engine_protocol::messages::{
     self as wire, FrameLatched, FramePresented, FromSurface, SurfaceBuffer, SurfaceFrame,
@@ -16,6 +17,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use crate::display::hub::{Command, Hub};
 use crate::display::view::{Content, ViewId, ViewShared, monotonic_nanos, replace};
 
+const UNSEEN_PERIOD: Duration = Duration::from_millis(50);
 const MAX_EXTENT: u32 = 16384;
 const MAX_PLANES: usize = 4;
 const BYTES_PER_PIXEL: u32 = 4;
@@ -65,6 +67,7 @@ pub(crate) struct Surface {
     held: Vec<u32>,
     unlatched: VecDeque<u32>,
     unpresented: Vec<u32>,
+    waiting_since: Option<Instant>,
     outgoing: Queue<ToSurface>,
 }
 
@@ -99,6 +102,7 @@ impl Surface {
             held: Vec::new(),
             unlatched: VecDeque::new(),
             unpresented: Vec::new(),
+            waiting_since: None,
             outgoing: Queue::default(),
         }
     }
@@ -171,7 +175,21 @@ impl Surface {
         self.present(0, 0)
     }
 
+    pub(crate) fn unseen_at(&self) -> Option<Instant> {
+        let shared = self.shared.as_ref()?.upgrade()?;
+        let waiting_since = self.waiting_since.filter(|_| shared.draws_unseen())?;
+        Some(waiting_since + UNSEEN_PERIOD)
+    }
+
+    pub(crate) fn pass_unseen(&mut self) -> Result<(), SurfaceError> {
+        let newest = self.held.last().copied();
+        self.held.retain(|held| Some(*held) == newest);
+        self.latch()?;
+        self.hidden()
+    }
+
     fn present(&mut self, time: u64, refresh: u64) -> Result<(), SurfaceError> {
+        self.waiting_since = None;
         let latest = self.unpresented.last().copied();
         for frame in std::mem::take(&mut self.unpresented) {
             let seen = Some(frame) == latest;
@@ -250,6 +268,7 @@ impl Surface {
         let (width, height) = (buffer.width, buffer.height);
         self.unlatched.push_back(frame.id);
         self.unpresented.push(frame.id);
+        self.waiting_since.get_or_insert_with(Instant::now);
         if let Some(shared) = self.shared.as_ref().and_then(Weak::upgrade) {
             let content = match &buffer.storage {
                 Storage::Dmabuf {

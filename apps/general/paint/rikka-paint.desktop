@@ -13,6 +13,7 @@ Comment[zh_CN]=查看和编辑图片
 Exec=rikka-paint %U
 Icon=applications-graphics
 Terminal=false
+X-Rikka-AgentTools=true
 Categories=Graphics;2DGraphics;RasterGraphics;
 Keywords=paint;draw;image;picture;photo;editor;psd;photoshop;layers;
 Keywords[ja]=ペイント;お絵描き;画像;写真;編集;フォトショップ;レイヤー;

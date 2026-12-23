@@ -29,6 +29,7 @@ use crate::session::Session;
 const FLING_WINDOW: Duration = Duration::from_millis(60);
 
 type PassThrough = Arc<dyn Fn(&Event) -> bool + Send + Sync>;
+type Observer = Arc<dyn Fn(&Event) + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NavigationButton {
@@ -53,6 +54,7 @@ pub struct WebSurface {
     #[debug]
     reserved: Vec<Chord>,
     yielding: Option<PassThrough>,
+    observer: Option<Observer>,
     on_press: Action,
     on_navigation_button: Action<(NavigationButton,)>,
     #[style]
@@ -93,6 +95,7 @@ impl WebSurface {
             view,
             reserved: Vec::new(),
             yielding: None,
+            observer: None,
             on_press: Action::default(),
             on_navigation_button: Action::default(),
             style: Style::default(),
@@ -109,6 +112,15 @@ impl WebSurface {
         yielded: impl Fn(&Event) -> bool + Send + Sync + 'static,
     ) -> WebSurface {
         self.yielding = Some(Arc::new(yielded));
+        self
+    }
+
+    /// Tells `observer` every event the page is given.
+    pub fn observe_input(
+        mut self,
+        observer: impl Fn(&Event) + Send + Sync + 'static,
+    ) -> WebSurface {
+        self.observer = Some(Arc::new(observer));
         self
     }
 
@@ -708,6 +720,9 @@ impl Widget for WebSurface {
         self.start_drag(state, ctx);
         if !self.deliver(state, event, ctx) {
             return;
+        }
+        if let Some(observer) = &self.observer {
+            observer(event);
         }
         if matches!(self.view.shared().state().cursor, Cursor::Image(_)) {
             ctx.request_paint();

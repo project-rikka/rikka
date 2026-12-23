@@ -14,7 +14,7 @@ use crate::ids::SeatId;
 use crate::ime::composing;
 use crate::ime::focus::{enter_focus, leave_focus};
 use crate::ime::popup::open_popup;
-use crate::ime::{Composition, InputMethod, MethodGrab};
+use crate::ime::{Composition, InputMethod, MethodClient, MethodGrab};
 use crate::keyboard::{KeyboardGrab, Origin, SentKeyboardState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,20 +45,20 @@ pub(crate) fn input_method_manager<A: Access>(
     let Some(entry) = state.seats().seat_mut(seat) else {
         return;
     };
-    if entry
-        .ime
-        .method
-        .as_ref()
-        .is_some_and(|method| method.resource.alive())
-    {
+    let taken = match &entry.ime.method {
+        None => false,
+        Some(InputMethod::Host) => true,
+        Some(InputMethod::Client(client)) => client.resource.alive(),
+    };
+    if taken {
         input_method.set_key(Unavailable);
         input_method.unavailable();
         return;
     }
-    entry.ime.method = Some(InputMethod {
+    entry.ime.method = Some(InputMethod::Client(MethodClient {
         resource: input_method,
         pending: Composition::default(),
-    });
+    }));
     enter_focus(state, seat);
 }
 
@@ -111,7 +111,7 @@ pub(crate) fn input_method_destroyed<A: Access>(state: &mut A, input_method: Zwp
     let current = state
         .seats()
         .get(seat)
-        .and_then(|entry| entry.ime.method.as_ref())
+        .and_then(|entry| entry.ime.method_client())
         .is_some_and(|method| method.resource == input_method);
     if !current {
         return;
@@ -157,7 +157,7 @@ fn with_pending<A: Access>(state: &mut A, seat: SeatId, visit: impl FnOnce(&mut 
     if let Some(method) = state
         .seats()
         .seat_mut(seat)
-        .and_then(|entry| entry.ime.method.as_mut())
+        .and_then(|entry| entry.ime.method_client_mut())
     {
         visit(&mut method.pending);
     }
@@ -167,7 +167,7 @@ fn commit<A: Access>(state: &mut A, seat: SeatId) {
     let Some(entry) = state.seats().seat_mut(seat) else {
         return;
     };
-    let Some(method) = entry.ime.method.as_mut() else {
+    let Some(method) = entry.ime.method_client_mut() else {
         return;
     };
     let pending = std::mem::take(&mut method.pending);

@@ -6,6 +6,7 @@ use rikka_gpu::DmabufSpec;
 use rikka_wayland_client::{wl_buffer, wl_shm_pool};
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
 
+use crate::capture::{CapturedFrame, copy_rgba};
 use crate::format::PixelFormat;
 
 #[derive(Clone, Copy, Debug)]
@@ -147,6 +148,20 @@ impl CaptureBuffer {
             Memory::Shared { map, .. } => Some(map.bytes()),
             Memory::Device { .. } => None,
         }
+    }
+
+    #[must_use]
+    pub fn to_rgba(&self) -> Option<Vec<u8>> {
+        let mut rgba = Vec::new();
+        let frame = CapturedFrame {
+            bytes: self.pixels()?,
+            stride: self.stride,
+            format: self.format,
+            width: self.width,
+            height: self.height,
+        };
+        copy_rgba(&frame, &mut rgba);
+        Some(rgba)
     }
 }
 

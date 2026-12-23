@@ -1,4 +1,5 @@
 use std::fmt;
+use std::ops::Range;
 use std::time::Duration;
 
 use rikka_compositor_geometry::{Logical, Point};
@@ -168,6 +169,18 @@ impl<A: SeatAccess> SeatMut<'_, A> {
 
     pub fn pad_input(&mut self, pad: PadId, input: PadInput, time: Duration) {
         tablet::pad_input(held(&mut self.state), self.seat, pad, input, time);
+    }
+
+    pub fn host_input_method(&mut self) -> bool {
+        ime::host_input_method(held(&mut self.state), self.seat)
+    }
+
+    pub fn preedit(&mut self, text: &str, cursor: Option<Range<usize>>) {
+        ime::preedit(held(&mut self.state), self.seat, text, cursor);
+    }
+
+    pub fn commit_text(&mut self, text: &str) {
+        ime::commit_text(held(&mut self.state), self.seat, text);
     }
 
     pub fn place_input_popup(&mut self, popup: SurfaceId, at: Point<i32, Logical>) {

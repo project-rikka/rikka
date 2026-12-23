@@ -1,5 +1,6 @@
 use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_protocols::wl_output::WlOutput;
+use rikka_compositor_protocols::zwp_text_input_v3::{ContentHint, ContentPurpose};
 use rikka_compositor_surface::SurfaceId;
 
 use crate::focus::KeyboardFocus;
@@ -62,6 +63,11 @@ pub enum SeatEvent {
     TextEntry {
         seat: SeatId,
         active: bool,
+    },
+    TextContent {
+        seat: SeatId,
+        hint: ContentHint,
+        purpose: ContentPurpose,
     },
     InputPanel {
         seat: SeatId,

@@ -60,6 +60,7 @@ all = { level = "warn", priority = -1 }
 missing_safety_doc = "allow"
 
 [workspace.dependencies]
+ade-browser = { path = "apps/system/ade/crates/ade-browser" }
 ade-chat = { path = "apps/system/ade/crates/ade-chat" }
 ade-command = { path = "apps/system/ade/crates/ade-command" }
 ade-computer = { path = "apps/system/ade/crates/ade-computer" }
@@ -73,6 +74,8 @@ ade-paths = { path = "apps/system/ade/crates/ade-paths" }
 ade-prompt = { path = "apps/system/ade/crates/ade-prompt" }
 ade-scope = { path = "apps/system/ade/crates/ade-scope" }
 ade-skill = { path = "apps/system/ade/crates/ade-skill" }
+ade-stage = { path = "apps/system/ade/crates/ade-stage" }
+ade-turns = { path = "apps/system/ade/crates/ade-turns" }
 ade-test-mcp = { path = "apps/system/ade/crates/ade-test-mcp" }
 ade-thread = { path = "apps/system/ade/crates/ade-thread" }
 ade-tools = { path = "apps/system/ade/crates/ade-tools" }
@@ -289,6 +292,7 @@ rikka-dirs = { path = "crates/foundation/rikka-dirs" }
 rikka-dmabuf-convert = { path = "crates/media/rikka-dmabuf-convert" }
 rikka-effects = { path = "crates/graphics/rikka-effects" }
 rikka-effects-forms = { path = "crates/ui/rikka-effects-forms" }
+rikka-embed = { path = "crates/ui/rikka-embed" }
 rikka-embedded-fonts = { path = "crates/text/rikka-embedded-fonts" }
 rikka-emoji = { path = "crates/foundation/rikka-emoji" }
 rikka-encoding = { path = "crates/foundation/rikka-encoding" }

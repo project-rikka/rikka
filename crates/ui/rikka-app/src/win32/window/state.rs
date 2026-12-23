@@ -341,7 +341,7 @@ impl WindowState {
             self.chrome.focused,
             self.chrome.maximized,
             self.chrome.fullscreen,
-            self.chrome.resizable,
+            self.chrome.maximizable,
         );
         if current == shown {
             return;
@@ -350,7 +350,7 @@ impl WindowState {
             self.chrome.focused,
             self.chrome.maximized,
             self.chrome.fullscreen,
-            self.chrome.resizable,
+            self.chrome.maximizable,
         ) = current;
         set_chrome(ui, self.chrome.clone());
     }

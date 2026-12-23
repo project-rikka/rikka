@@ -46,8 +46,7 @@ pub struct Transcript {
     documents: Rc<PrintedDocuments>,
     #[untracked]
     place: Place,
-    #[untracked]
-    summarizer: Rc<dyn SummarizeCall>,
+    summarizer: Tracked<Rc<dyn SummarizeCall>>,
 }
 
 impl Transcript {
@@ -60,8 +59,13 @@ impl Transcript {
             amending: Tracked::new(None),
             documents: Rc::default(),
             place: Place::default(),
-            summarizer: Rc::new(summarizer),
+            summarizer: Tracked::new(Rc::new(summarizer)),
         }
+    }
+
+    /// Names every call anew, for when `summarizer` knows more tools than the one before.
+    pub fn summarize_with(&mut self, summarizer: impl SummarizeCall) {
+        *self.summarizer = Rc::new(summarizer);
     }
 
     pub fn refresh(&mut self, thread: Option<&Thread>, answering: Option<&Answer>) {

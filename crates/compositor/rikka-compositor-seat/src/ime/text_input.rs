@@ -268,7 +268,7 @@ fn apply<A: Access>(state: &mut A, seat: SeatId, text_input: &ZwpTextInputV3, pe
     {
         record.rect = Some(rect);
     }
-    if let Some(method) = &entry.ime.method {
+    if let Some(method) = entry.ime.method_client() {
         let resource = &method.resource;
         if let Some((text, cursor, anchor)) = &pending.surrounding {
             resource.surrounding_text(text, *cursor as u32, *anchor as u32);
@@ -280,6 +280,15 @@ fn apply<A: Access>(state: &mut A, seat: SeatId, text_input: &ZwpTextInputV3, pe
             resource.content_type(hint, purpose);
         }
         resource.done();
+    }
+    let reset =
+        (pending.enable == Some(true)).then_some((ContentHint::empty(), ContentPurpose::Normal));
+    if let Some((hint, purpose)) = pending.content.or(reset) {
+        state.report(SeatEvent::TextContent {
+            seat,
+            hint,
+            purpose,
+        });
     }
     composing::announce(state, seat);
 }

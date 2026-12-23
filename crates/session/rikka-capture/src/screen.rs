@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gbm::BufferObjectFlags;
-use rikka_gpu::DRM_FORMAT_MOD_INVALID;
+use rikka_gpu::{DRM_FORMAT_MOD_INVALID, DrmFormat};
 use rikka_wayland::{Display, EventLoop};
 use rikka_wayland_client::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1;
 use rikka_wayland_client::ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1;
@@ -307,6 +307,28 @@ impl Screen {
             height,
             stride,
         ))
+    }
+
+    /// Allocates `count` buffers that a GPU sampling `textures` can read without a copy.
+    pub fn shared_buffers(
+        &mut self,
+        constraints: &Constraints,
+        textures: &[DrmFormat],
+        count: usize,
+    ) -> Result<Vec<CaptureBuffer>> {
+        let offered = constraints.dmabuf.as_ref().ok_or(Error::NoSharedBuffer)?;
+        let (format, modifiers) = offered.sampled_by(textures).ok_or(Error::NoSharedBuffer)?;
+        (0..count)
+            .map(|_| {
+                self.dmabuf_buffer(
+                    offered.device,
+                    format,
+                    &modifiers,
+                    constraints.width,
+                    constraints.height,
+                )
+            })
+            .collect()
     }
 
     #[must_use]
