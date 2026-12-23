@@ -6,6 +6,8 @@ use anyhow::{Context, Result};
 
 use crate::host;
 
+const BUNDLES: &str = "build.bundles";
+
 const SHIPPED: &str = "build.shipped";
 
 const SHIPPED_PREFIX: &str = "-rikka-shipped-";
@@ -18,6 +20,14 @@ pub(crate) fn command() -> Result<Command> {
 
 pub(crate) fn realise<'p>(paths: impl IntoIterator<Item = &'p Path>) -> Result<()> {
     host::run(command()?.args(["build", "--no-link"]).args(paths))
+}
+
+pub(crate) fn realise_bundle(workspace: &Path, name: &str) -> Result<()> {
+    host::run(
+        command()?
+            .args(["build", "--no-link"])
+            .arg(format!("{}#{BUNDLES}.{name}", workspace.display())),
+    )
 }
 
 pub(crate) fn shipped<'n>(

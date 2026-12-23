@@ -8,13 +8,17 @@ use crate::builder::Built;
 use crate::components::COMPONENTS;
 use crate::dist::build::FILE_PREFIX;
 use crate::dist::package::{self, Entries};
-use crate::host;
 use crate::release::Version;
 use crate::shipped::Component;
+use crate::{host, nix};
 
 const SYSTEM: &str = "windows-x86_64";
 
 const TOOLCHAIN: &str = "RIKKA_TOOLCHAIN";
+
+const BUNDLE: &str = "cross";
+
+const ICON_FONTS: &str = "icon-fonts";
 
 const LICENSES: &str = "licenses";
 
@@ -52,13 +56,40 @@ const NOTICES: [(&str, &str); 7] = [
 struct Toolchain {
     windows: Tools,
     windows_runtime: PathBuf,
-    icon_fonts: PathBuf,
-    hrtf: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
 struct Tools {
     objdump: PathBuf,
+}
+
+#[derive(Debug)]
+struct Supplies {
+    objdump: PathBuf,
+    runtime: PathBuf,
+    icon_fonts: PathBuf,
+    hrtf: PathBuf,
+}
+
+impl Supplies {
+    fn realise(workspace: &Path) -> Result<Self> {
+        let description = std::env::var_os(TOOLCHAIN)
+            .with_context(|| format!("{TOOLCHAIN} is not set; run inside `nix develop`"))?;
+        let toolchain: Toolchain = host::read_json(Path::new(&description))?;
+        nix::realise_bundle(workspace, BUNDLE)?;
+        let mut trees = nix::shipped(workspace, &[ICON_FONTS, HRTF])?;
+        let mut tree = |name| {
+            trees
+                .remove(name)
+                .with_context(|| format!("the shipped tree `{name}` was realised"))
+        };
+        Ok(Self {
+            objdump: toolchain.windows.objdump,
+            runtime: toolchain.windows_runtime,
+            icon_fonts: tree(ICON_FONTS)?,
+            hrtf: tree(HRTF)?,
+        })
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -104,16 +135,14 @@ pub(crate) fn windows(
     version: Version,
     out: &Path,
 ) -> Result<Vec<PathBuf>> {
-    let description = std::env::var_os(TOOLCHAIN)
-        .with_context(|| format!("{TOOLCHAIN} is not set; run inside `nix develop`"))?;
-    let toolchain: Toolchain = host::read_json(Path::new(&description))?;
+    let supplies = Supplies::realise(workspace)?;
     let declared = declared_needs(workspace)?;
     let mut archives = Vec::new();
     for component in components() {
         let archive = out.join(archive_name(component.id, version));
         host::create_parent(&archive)?;
-        let entries = entries(workspace, &toolchain, &declared, built, component)?;
-        package::pack(&toolchain.windows.objdump, &entries, &archive)?;
+        let entries = entries(workspace, &supplies, &declared, built, component)?;
+        package::pack(&supplies.objdump, &entries, &archive)?;
         println!(
             "packed {} {version} for Windows into {}",
             component.id,
@@ -126,7 +155,7 @@ pub(crate) fn windows(
 
 fn entries(
     workspace: &Path,
-    toolchain: &Toolchain,
+    supplies: &Supplies,
     declared: &BTreeMap<String, Needs>,
     built: &Built,
     component: &Component,
@@ -150,21 +179,20 @@ fn entries(
             hrtf |= needs.hrtf;
         }
     }
-    let runtime = &toolchain.windows_runtime;
     for library in libraries {
-        entries.file(&runtime.join("bin").join(library), library)?;
+        entries.file(&supplies.runtime.join("bin").join(library), library)?;
     }
     for license in licenses {
         entries.tree(
-            &runtime.join("share").join(LICENSES).join(license),
+            &supplies.runtime.join("share").join(LICENSES).join(license),
             &format!("{LICENSES}/{license}"),
         )?;
     }
     for (file, entry) in font_licenses {
-        entries.file(&toolchain.icon_fonts.join(file), entry)?;
+        entries.file(&supplies.icon_fonts.join(file), entry)?;
     }
     if hrtf {
-        entries.tree(&toolchain.hrtf, HRTF)?;
+        entries.tree(&supplies.hrtf, HRTF)?;
     }
     for (file, entry) in NOTICES {
         entries.file(&workspace.join(file), entry)?;

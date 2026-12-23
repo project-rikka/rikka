@@ -31,8 +31,10 @@ jobs:
         with:
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
-      - name: Build the development shells, so the rikka cache serves what nixpkgs' cache lacks
-        run: nix build --no-link .#devShells.x86_64-linux.default .#devShells.x86_64-linux.cargo
+      - name: Build the development shells and the Windows toolchain, so the rikka cache serves what nixpkgs' cache lacks
+        run: >
+          nix build --no-link .#devShells.x86_64-linux.default .#devShells.x86_64-linux.cargo
+          .#build.bundles.cross
 
   publish:
     runs-on: ubuntu-latest
