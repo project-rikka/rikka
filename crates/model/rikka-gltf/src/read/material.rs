@@ -13,7 +13,7 @@ use rikka_model_core::Warning;
 use rikka_model_core::mime;
 use rikka_model_core::{
     Alpha, Anisotropy, Coat, Iridescence, Material, MaterialTextures, Pbr, Shading, Sheen,
-    UvTransform,
+    ToonSurface, Unlit, UvTransform,
 };
 use rikka_model_core::{Filter, Image, ImageId, Sampler, Texture, TextureId, Wrap};
 
@@ -53,11 +53,6 @@ pub(crate) fn read(
     let mut unsupported = BTreeSet::new();
     for (index, described) in document.materials.iter().enumerate() {
         ctx.checkpoint()?;
-        let shaded = described
-            .extensions
-            .other
-            .keys()
-            .any(|name| also_read.contains(&name.as_str()));
         unsupported.extend(
             described
                 .extensions
@@ -66,7 +61,7 @@ pub(crate) fn read(
                 .filter(|name| !also_read.contains(&name.as_str()))
                 .cloned(),
         );
-        let material = read_material(described, index, &texture_map, shaded, ctx);
+        let material = read_material(described, index, &texture_map, ctx);
         builder.add_material(material);
     }
     for name in unsupported {
@@ -209,12 +204,10 @@ fn read_material(
     described: &document::Material,
     index: usize,
     texture_map: &TextureMap,
-    shaded: bool,
     ctx: &mut ImportCtx<'_>,
 ) -> Material {
     let pbr = described.pbr_metallic_roughness.clone().unwrap_or_default();
     let extensions = &described.extensions;
-    let unlit = extensions.unlit.is_some();
     let strength = extensions
         .emissive_strength
         .as_ref()
@@ -241,19 +234,9 @@ fn read_material(
     textures.metallic_roughness = bind(pbr.metallic_roughness_texture.as_ref());
     textures.emissive = bind(described.emissive_texture.as_ref());
     let mut layers = Pbr {
-        metallic: match unlit {
-            true => 0.0,
-            false => pbr.metallic_factor.unwrap_or(1.0),
-        },
-        roughness: match unlit {
-            true => 1.0,
-            false => pbr.roughness_factor.unwrap_or(1.0),
-        },
-        normal_scale: described
-            .normal_texture
-            .as_ref()
-            .and_then(|normal| normal.scale)
-            .unwrap_or(1.0),
+        metallic: pbr.metallic_factor.unwrap_or(1.0),
+        roughness: pbr.roughness_factor.unwrap_or(1.0),
+        normal_scale: described.normal_scale(),
         occlusion_strength: described
             .occlusion_texture
             .as_ref()
@@ -379,11 +362,13 @@ fn read_material(
         .name
         .clone()
         .unwrap_or_else(|| format!("material{index}"));
-    if unlit && !shaded {
-        ctx.warn(Warning::Unsupported(format!(
-            "material \"{name}\": unlit is read as a rough dielectric"
-        )));
-    }
+    let shading = match extensions.unlit.is_some() {
+        true => Shading::Unlit(Unlit {
+            surface: ToonSurface::classify(&name, None),
+            ..Unlit::default()
+        }),
+        false => Shading::Pbr(layers),
+    };
 
     Material {
         name,
@@ -399,7 +384,7 @@ fn read_material(
         double_sided: described.double_sided,
         casts_shadow: true,
         receives_shadow: true,
-        shading: Shading::Pbr(layers),
+        shading,
         textures,
         uv_transform: placement,
     }

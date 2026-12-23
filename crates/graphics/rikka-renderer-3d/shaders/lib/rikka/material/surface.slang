@@ -1,5 +1,18 @@
 __exported import rikka.material.context;
 
+static const uint RIKKA_VERTEX_COLOR_OFF = 0u;
+static const uint RIKKA_VERTEX_COLOR_SRGB = 1u;
+
+float4 rikka_vertex_color(float4 color, uint mode) {
+    if (mode == RIKKA_VERTEX_COLOR_OFF) {
+        return float4(1.0);
+    }
+    if (mode == RIKKA_VERTEX_COLOR_SRGB) {
+        return float4(rikka_decode_srgb(color.rgb), color.a);
+    }
+    return color;
+}
+
 struct RikkaSurfaceData<D> {
     float3 albedo;
     float alpha;

@@ -111,7 +111,7 @@ fn sphere_blend_round_trips() {
         .expect("the hair carries a sphere map");
     let blend = |model: &Model| match model.materials[sphered].shading {
         Shading::Toon(toon) => toon.matcap_blend,
-        Shading::Pbr(_) => panic!("PMX materials are toon"),
+        Shading::Pbr(_) | Shading::Unlit(_) => panic!("PMX materials are toon"),
     };
     assert_eq!(blend(&model), MatcapBlend::Add);
     if let Shading::Toon(toon) = &mut model.materials[sphered].shading {

@@ -238,10 +238,8 @@ impl Linked {
                 diagnostics: diagnostics.take(),
             });
         };
-        let words = rikka_spirv::words(code.bytes()).map_err(|error| Error::Compile {
-            diagnostics: format!("libslang returned malformed SPIR-V: {error}"),
-        })?;
-        reflect::assemble(&self.layout, index as u64, words).map(spirv::invariant_entry)
+        let words = rikka_spirv::words(code.bytes()).map_err(spirv::malformed)?;
+        reflect::assemble(&self.layout, index as u64, words).and_then(spirv::finish)
     }
 
     fn reflection(&self, source: &Source<'_>) -> Result<Reflection> {

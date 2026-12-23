@@ -1,3 +1,4 @@
+mod addresses;
 mod encoding;
 mod error;
 mod instruction;
@@ -5,8 +6,10 @@ mod invariant;
 mod reflect;
 mod shader;
 mod slang;
+mod spec;
 mod words;
 
+pub use crate::addresses::integer_addresses;
 pub use crate::encoding::{Encoding, pack, unpack};
 pub use crate::error::{Error, Result};
 pub use crate::instruction::{Instruction, Instructions, instructions, literal_string};

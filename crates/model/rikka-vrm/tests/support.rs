@@ -99,6 +99,9 @@ pub(crate) fn assert_materials_close(before: &[Material], after: &[Material]) {
             (Shading::Pbr(one_pbr), Shading::Pbr(other_pbr)) => {
                 assert_eq!(one_pbr, other_pbr, "{name}: surface");
             }
+            (Shading::Unlit(one_unlit), Shading::Unlit(other_unlit)) => {
+                assert_eq!(one_unlit, other_unlit, "{name}: unlit");
+            }
             _ => panic!("{name}: shading model changed"),
         }
     }

@@ -212,6 +212,38 @@ fn vertex_position_is_invariant() {
     );
 }
 
+#[test]
+fn addresses_kept_in_buffers_are_never_loaded_as_pointers() {
+    let package = Package::new("addresses");
+    package.file(
+        "gather.slang",
+        r#"struct Splats { float* centers; uint64_t colors; };
+struct Push { Splats* splats; float* gathered; };
+
+[shader("compute")]
+[numthreads(8, 1, 1)]
+void gather(uniform Push push, uint3 id : SV_DispatchThreadID) {
+    Splats splats = push.splats[id.x];
+    push.gathered[id.x] = splats.centers[id.x] + float(splats.colors);
+}
+"#,
+    );
+    let compiled = package
+        .compiler()
+        .object(&package.path("gather.slang"), &package.path("out"))
+        .expect("compiles");
+    let words = words(&compiled.objects[0]);
+    let mut rewritten = words.clone();
+    rikka_spirv::integer_addresses(&mut rewritten).expect("a module");
+    assert_eq!(words, rewritten, "no pointer is left to load");
+    assert!(
+        rikka_spirv::instructions(&words)
+            .expect("a module")
+            .any(|instruction| instruction.expect("well formed").opcode == 120),
+        "the address is converted after it loads"
+    );
+}
+
 type Expected = fn(&Error) -> bool;
 
 #[test]

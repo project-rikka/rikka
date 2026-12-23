@@ -1,7 +1,6 @@
 use crate::instruction::instructions;
+use crate::spec::{DECORATION_BUILT_IN, OP_DECORATE};
 
-const OP_DECORATE: u32 = 71;
-const DECORATION_BUILT_IN: u32 = 11;
 const DECORATION_INVARIANT: u32 = 18;
 const BUILT_IN_POSITION: u32 = 0;
 

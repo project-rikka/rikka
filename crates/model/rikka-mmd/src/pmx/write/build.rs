@@ -262,6 +262,7 @@ fn texture_index(model: &Model, texture: Option<TextureId>) -> Option<usize> {
 fn ambient_of(material: &Material) -> Vec3 {
     match material.shading {
         Shading::Toon(toon) => toon.shade_color,
+        Shading::Unlit(_) => material.base_color.truncate(),
         Shading::Pbr(_) => material.emissive,
     }
 }

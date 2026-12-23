@@ -559,6 +559,39 @@ fn khr_material_extensions_read_into_layers() {
 }
 
 #[test]
+fn unlit_materials_survive_a_round_trip() {
+    let document = r#"{
+      "asset": { "version": "2.0" },
+      "extensionsUsed": ["KHR_materials_unlit"],
+      "extensionsRequired": ["KHR_materials_unlit"],
+      "materials": [
+        { "name": "EyeIris", "alphaMode": "BLEND",
+          "pbrMetallicRoughness": { "baseColorFactor": [0.5, 0.25, 1, 0.75] },
+          "extensions": { "KHR_materials_unlit": {} } },
+        { "name": "lit" }
+      ]
+    }"#;
+    let model = Import::named_bytes("unlit.gltf", document.as_bytes().to_vec(), registry())
+        .run()
+        .expect("a document with an unlit material");
+    assert!(model.warnings.is_empty(), "{:?}", model.warnings);
+    let iris = &model.materials[0];
+    assert_eq!(
+        iris.shading,
+        Shading::Unlit(rikka_model_core::Unlit {
+            surface: rikka_model_core::ToonSurface::Eye,
+            ..rikka_model_core::Unlit::default()
+        })
+    );
+    assert_eq!(iris.base_color, Vec4::new(0.5, 0.25, 1.0, 0.75));
+    assert_eq!(iris.alpha, rikka_model_core::Alpha::Blend);
+    assert!(matches!(model.materials[1].shading, Shading::Pbr(_)));
+
+    let again = written(&model, "unlit.glb", ExportOptions::new());
+    assert_eq!(again.materials, model.materials);
+}
+
+#[test]
 fn unused_skin_is_not_written() {
     let mut builder = ModelBuilder::new().importer("test");
     let mesh = builder.add_mesh(Mesh {

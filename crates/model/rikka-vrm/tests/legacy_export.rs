@@ -1,7 +1,7 @@
 use rikka_model_core::glam::{Mat3, Mat4, Quat, Vec2, Vec3};
 use rikka_model_core::{
-    Export, ExportOptions, HumanBone, Import, Material, Mesh, Model, ModelBuilder, MorphTarget,
-    Node, Submesh, Transform, Vertices,
+    Alpha, Export, ExportOptions, HumanBone, Import, Material, Mesh, Model, ModelBuilder,
+    MorphTarget, Node, Shading, Submesh, Transform, Unlit, Vertices,
 };
 use rikka_vrm::{
     BoneLimit, ExpressionName, ExpressionPreset, LegacyHumanoid, LegacyUser, LicenseName,
@@ -371,6 +371,26 @@ fn vrm0_keeps_legacy_fields_and_round_trips_every_field() {
 #[test]
 fn vrm0_export_follows_schema() {
     schema::assert_export_follows(&legacy_avatar());
+}
+
+#[test]
+fn vrm0_export_keeps_unlit_transparency() {
+    let mut model = legacy_avatar();
+    let cloth = model
+        .materials
+        .iter_mut()
+        .find(|material| material.name == "Cloth")
+        .expect("the cloth");
+    cloth.alpha = Alpha::Blend;
+    cloth.double_sided = true;
+    cloth.shading = Shading::Unlit(Unlit {
+        transparent_depth_write: true,
+        ..Unlit::default()
+    });
+
+    schema::assert_export_follows(&model);
+    let again = import(export(&model, VrmLegacyExporter).bytes);
+    assert_materials_close(&model.materials, &again.materials);
 }
 
 #[test]

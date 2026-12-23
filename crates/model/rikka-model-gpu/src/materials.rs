@@ -23,6 +23,9 @@ type Described = rikka_renderer_3d::Result<MaterialDesc>;
 
 const HAIR_CUTOFF: f32 = 0.5;
 
+const VERTEX_COLOR: &str = "vertex_color";
+const LINEAR: &str = "linear";
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Binding {
     pub texture: Option<GpuTexture>,
@@ -102,6 +105,7 @@ impl Bindings {
                 ("uv_animation_mask_texture", self.uv_animation_mask),
                 (import::TOON_TEXTURE, self.shading_ramp),
             ],
+            Shading::Unlit(_) => vec![(import::BASE_TEXTURE, self.albedo)],
         }
     }
 }
@@ -192,6 +196,12 @@ pub(crate) fn bind_with(
         })
     };
     let albedo = request(color(textures.base_color));
+    if let Shading::Unlit(_) = material.shading {
+        return Bindings {
+            albedo,
+            ..Bindings::default()
+        };
+    }
     let emissive = request(color(textures.emissive));
     let shade = request(color(textures.shade));
     let matcap = request(color(textures.matcap));
@@ -229,7 +239,7 @@ pub(crate) fn bind_with(
                 metallic_roughness: textures.metallic_roughness,
             }
         })),
-        Shading::Toon(_) => Binding::default(),
+        Shading::Toon(_) | Shading::Unlit(_) => Binding::default(),
     };
 
     Bindings {
@@ -248,28 +258,18 @@ pub(crate) fn bind_with(
     }
 }
 
-pub(crate) fn preset(material: &Material) -> Option<&'static str> {
-    match material.shading {
-        Shading::Pbr(_) => None,
-        Shading::Toon(toon) => Some(match toon.flavor {
-            ToonFlavor::Mmd => MMD,
-            ToonFlavor::MToon => MTOON,
-        }),
-    }
-}
-
 pub(crate) fn template(material: &Material) -> MaterialTemplate {
-    match preset(material) {
-        Some(key) => rikka_shader_presets_gpu::template(key)
-            .unwrap_or_else(|| panic!("the {key} shader preset is prebuilt")),
-        None => MaterialTemplate::builtin(BuiltinTemplate::Standard),
-    }
-}
-
-pub(crate) fn class(material: &Material) -> Option<ToonSurface> {
     match material.shading {
-        Shading::Toon(toon) => Some(toon.surface),
-        Shading::Pbr(_) => None,
+        Shading::Pbr(_) => MaterialTemplate::builtin(BuiltinTemplate::Standard),
+        Shading::Unlit(_) => MaterialTemplate::builtin(BuiltinTemplate::Unlit),
+        Shading::Toon(toon) => {
+            let key = match toon.flavor {
+                ToonFlavor::Mmd => MMD,
+                ToonFlavor::MToon => MTOON,
+            };
+            rikka_shader_presets_gpu::template(key)
+                .unwrap_or_else(|| panic!("the {key} shader preset is prebuilt"))
+        }
     }
 }
 
@@ -283,7 +283,7 @@ pub(crate) fn describe(
     let mut desc = MaterialDesc::new(&template)
         .state(state(material))
         .alpha_cutoff(cutoff(material));
-    if let Some(class) = class(material)
+    if let Some(class) = material.surface()
         && schema.presets().contains(class_preset(class).preset())
     {
         desc = desc.preset(class_preset(class).preset())?;
@@ -332,11 +332,9 @@ pub(crate) fn state(material: &Material) -> MaterialState {
         Shading::Pbr(pbr) if pbr.transmission.weight > 0.0 => MaterialState::transparent(),
         _ => state,
     };
-    let state = match (alpha(material), material.shading) {
-        (Alpha::Blend, Shading::Toon(toon)) if toon.transparent_depth_write => {
-            state.depth(true, true)
-        }
-        _ => state,
+    let state = match alpha(material) == Alpha::Blend && material.transparent_depth_write() {
+        true => state.depth(true, true),
+        false => state,
     };
     let state = match material.double_sided {
         true => state.double_sided(),
@@ -358,7 +356,7 @@ fn alpha(material: &Material) -> Alpha {
 pub(crate) fn outlined(material: &Material) -> bool {
     match material.shading {
         Shading::Toon(toon) => toon.outline.width.is_drawn(),
-        Shading::Pbr(_) => false,
+        Shading::Pbr(_) | Shading::Unlit(_) => false,
     }
 }
 
@@ -381,14 +379,11 @@ pub fn class_preset(surface: ToonSurface) -> Class {
 }
 
 pub(crate) fn character_layers(material: &Material) -> u32 {
-    let Shading::Toon(toon) = material.shading else {
-        return 0;
-    };
-    match toon.surface {
-        ToonSurface::Hair => HAIR_LAYER,
-        ToonSurface::Face | ToonSurface::Mouth | ToonSurface::Blush => FACE_LAYER,
-        ToonSurface::Eye | ToonSurface::Lash => SEE_THROUGH_LAYER,
-        ToonSurface::Cloth | ToonSurface::Skin | ToonSurface::Stocking => 0,
+    match material.surface() {
+        Some(ToonSurface::Hair) => HAIR_LAYER,
+        Some(ToonSurface::Face | ToonSurface::Mouth | ToonSurface::Blush) => FACE_LAYER,
+        Some(ToonSurface::Eye | ToonSurface::Lash) => SEE_THROUGH_LAYER,
+        Some(ToonSurface::Cloth | ToonSurface::Skin | ToonSurface::Stocking) | None => 0,
     }
 }
 
@@ -396,7 +391,38 @@ pub(crate) fn values(material: &Material, has_orm: bool) -> Vec<(&'static str, V
     match material.shading {
         Shading::Pbr(pbr) => pbr_values(material, &pbr, has_orm),
         Shading::Toon(toon) => toon_values(material, &toon),
+        Shading::Unlit(unlit) => unlit_values(material, unlit.surface),
     }
+}
+
+fn unlit_values(material: &Material, surface: ToonSurface) -> Vec<(&'static str, Value)> {
+    let mut values = vec![
+        (import::BASE_COLOR, material.base_color.into()),
+        (VERTEX_COLOR, Value::Enum(LINEAR.into())),
+    ];
+    values.extend(placement_values(material));
+    values.extend(see_through_values(surface));
+    values
+}
+
+fn placement_values(material: &Material) -> [(&'static str, Value); 3] {
+    let uv = material.uv_transform;
+    [
+        ("uv_offset", uv.offset.into()),
+        ("uv_scale", uv.scale.into()),
+        ("uv_rotation", uv.rotation.into()),
+    ]
+}
+
+fn see_through_values(surface: ToonSurface) -> [(&'static str, Value); 2] {
+    let amount = match surface {
+        ToonSurface::Eye | ToonSurface::Lash => SEE_THROUGH_AMOUNT,
+        _ => 0.0,
+    };
+    [
+        (import::SEE_THROUGH_AMOUNT, amount.into()),
+        (import::SEE_THROUGH_REACH, SEE_THROUGH_REACH.into()),
+    ]
 }
 
 const NANOMETRES_PER_MICROMETRE: f32 = 1000.0;
@@ -490,7 +516,6 @@ fn pbr_values(material: &Material, pbr: &Pbr, has_orm: bool) -> Vec<(&'static st
 }
 
 fn toon_values(material: &Material, toon: &Toon) -> Vec<(&'static str, Value)> {
-    let uv = material.uv_transform;
     let base = match toon.flavor {
         ToonFlavor::Mmd => (material.base_color.truncate() - toon.ambient)
             .max(Vec3::ZERO)
@@ -504,8 +529,7 @@ fn toon_values(material: &Material, toon: &Toon) -> Vec<(&'static str, Value)> {
         },
         _ => SphereMode::None,
     };
-    let seen = matches!(toon.surface, ToonSurface::Eye | ToonSurface::Lash);
-    vec![
+    let mut values = vec![
         (import::BASE_COLOR, base.into()),
         (import::AMBIENT_COLOR, toon.ambient.into()),
         (import::SHADE_COLOR, toon.shade_color.into()),
@@ -536,21 +560,12 @@ fn toon_values(material: &Material, toon: &Toon) -> Vec<(&'static str, Value)> {
                 .into(),
             ),
         ),
-        ("uv_offset", uv.offset.into()),
-        ("uv_scale", uv.scale.into()),
-        ("uv_rotation", uv.rotation.into()),
         ("uv_scroll", toon.scroll.into()),
         ("uv_spin", toon.spin.into()),
-        (
-            import::SEE_THROUGH_AMOUNT,
-            match seen {
-                true => SEE_THROUGH_AMOUNT,
-                false => 0.0,
-            }
-            .into(),
-        ),
-        (import::SEE_THROUGH_REACH, SEE_THROUGH_REACH.into()),
-    ]
+    ];
+    values.extend(placement_values(material));
+    values.extend(see_through_values(toon.surface));
+    values
 }
 
 pub(crate) fn cutoff(material: &Material) -> f32 {

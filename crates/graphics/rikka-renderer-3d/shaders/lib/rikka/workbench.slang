@@ -1,8 +1,5 @@
 __exported import rikka.material;
 
-static const uint RIKKA_VERTEX_COLOR_OFF = 0u;
-static const uint RIKKA_VERTEX_COLOR_SRGB = 1u;
-
 static const uint RIKKA_WORKBENCH_MATERIAL = 0u;
 static const uint RIKKA_WORKBENCH_TEXTURE = 1u;
 static const uint RIKKA_WORKBENCH_RANDOM = 2u;
@@ -71,16 +68,6 @@ RikkaStudio rikka_studio(RikkaFrameRef frame) {
     }
     studio.wrap = RIKKA_STUDIO_WRAP;
     return studio;
-}
-
-float4 rikka_vertex_color(float4 color, uint mode) {
-    if (mode == RIKKA_VERTEX_COLOR_OFF) {
-        return float4(1.0);
-    }
-    if (mode == RIKKA_VERTEX_COLOR_SRGB) {
-        return float4(rikka_decode_srgb(color.rgb), color.a);
-    }
-    return color;
 }
 
 float3 rikka_hsv_to_rgb(float3 hsv) {
@@ -280,65 +267,6 @@ struct RikkaWorkbenchModel : IShadingModel {
             color *= rikka_workbench_shadow(pixel, context, n);
         }
         return float4(color, state.alpha);
-    }
-
-    [constref]
-    override float4 shade(RikkaPixel pixel, RikkaSurfaceData<Data> surface, RikkaContext context) {
-        return resolve(prepare(pixel, surface, context), pixel, context);
-    }
-};
-
-struct RikkaUnlitSurface : ISurface<RikkaWorkbenchData> {
-    [Color] [Srgb] [Default(1.0, 1.0, 1.0)] [Role("albedo")] float3 color;
-    [Texture("colour")] [Role("albedo_texture")] RikkaTexture color_texture;
-    [Options("off|srgb|linear")] [Default(0)] [Label("Vertex color")] uint vertex_color;
-    [Default(1.0)] [Range(0.0, 1.0)] float alpha;
-
-    [constref]
-    RikkaSurfaceData<RikkaWorkbenchData> evaluate(RikkaPixel pixel, RikkaContext context) {
-        RikkaWorkbenchData data;
-        data.metallic = 0.0;
-        data.roughness = 1.0;
-        RikkaSurfaceData<RikkaWorkbenchData> s = rikka_surface_data(pixel, data);
-        float4 texel = color_texture.sampled(pixel.uv);
-        float4 painted = rikka_vertex_color(pixel.color, vertex_color);
-        s.albedo = color * texel.rgb * painted.rgb;
-        s.alpha = alpha * texel.a * painted.a;
-        return s;
-    }
-
-    [constref]
-    override float coverage(RikkaCoverage coverage, RikkaContext context) {
-        return alpha * color_texture.sampled(coverage.uv).a;
-    }
-};
-
-struct RikkaShadelessModel : IShadingModel {
-    typealias Data = RikkaWorkbenchData;
-    typealias State = RikkaWorkbenchState;
-
-    [constref]
-    State prepare(RikkaPixel pixel, RikkaSurfaceData<Data> surface, RikkaContext context) {
-        State s;
-        s.albedo = surface.albedo + surface.emission;
-        s.alpha = surface.alpha;
-        s.normal = surface.normal;
-        s.metallic = surface.model.metallic;
-        s.roughness = surface.model.roughness;
-        return s;
-    }
-
-    [constref]
-    void direct(inout State state, RikkaLightSample light, inout RikkaShadowQuery shadow, RikkaContext context) {
-    }
-
-    [constref]
-    void indirect(inout State state, RikkaIndirect indirect, RikkaContext context) {
-    }
-
-    [constref]
-    float4 resolve(State state, RikkaPixel pixel, RikkaContext context) {
-        return float4(state.albedo, state.alpha);
     }
 
     [constref]

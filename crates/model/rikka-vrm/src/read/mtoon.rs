@@ -10,6 +10,7 @@ use super::super::document as raw;
 pub(super) fn apply(
     material: &mut Material,
     described: &raw::MToon,
+    normal_scale: f32,
     texture_map: &TextureMap,
     ctx: &mut ImportCtx<'_>,
 ) {
@@ -46,10 +47,6 @@ pub(super) fn apply(
         .as_ref()
         .and_then(|info| texture_map.texture(info.index));
 
-    let normal_scale = match material.shading {
-        Shading::Pbr(pbr) => pbr.normal_scale,
-        Shading::Toon(toon) => toon.normal_scale,
-    };
     let width = described.outline_width_factor.unwrap_or(0.0);
     material.shading = Shading::Toon(Toon {
         shade_color: Vec3::from_array(described.shade_color_factor.unwrap_or([1.0; 3])),

@@ -7,6 +7,11 @@ pub(crate) fn create_shader_module(
     device: &RenderDevice,
     spirv: &[u8],
 ) -> Result<vk::ShaderModule> {
+    tracing::debug!(
+        target: "rikka_renderer::pipelines",
+        shader = format_args!("{:#018x}", rikka_spirv::content_hash(spirv)),
+        "compiling shader"
+    );
     let words = spirv_words(spirv)?;
     let info = vk::ShaderModuleCreateInfo::default().code(&words);
     Ok(unsafe { device.handle().create_shader_module(&info, None)? })

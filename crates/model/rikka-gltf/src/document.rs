@@ -414,6 +414,15 @@ pub(crate) struct Material {
     pub(crate) extensions: MaterialExtensions,
 }
 
+impl Material {
+    pub(crate) fn normal_scale(&self) -> f32 {
+        self.normal_texture
+            .as_ref()
+            .and_then(|normal| normal.scale)
+            .unwrap_or(1.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum AlphaMode {

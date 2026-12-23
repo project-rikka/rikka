@@ -7,7 +7,10 @@ use crate::document::{
 
 type Present = fn(&MaterialExtensions) -> bool;
 
-const PRESENT: [(&str, Present); 9] = [
+const PRESENT: [(&str, Present); 10] = [
+    ("KHR_materials_unlit", |extensions| {
+        extensions.unlit.is_some()
+    }),
     ("KHR_materials_ior", |extensions| extensions.ior.is_some()),
     ("KHR_materials_specular", |extensions| {
         extensions.specular.is_some()

@@ -1,5 +1,5 @@
 import rikka;
-import rikka.workbench;
+import rikka.unlit;
 
 typealias Surface = RikkaUnlitSurface;
 typealias Model = RikkaShadelessModel;

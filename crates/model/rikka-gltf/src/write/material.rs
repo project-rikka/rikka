@@ -11,7 +11,7 @@ use rikka_model_core::Model;
 use rikka_model_core::Result;
 use rikka_model_core::Warning;
 use rikka_model_core::mime;
-use rikka_model_core::{Alpha, Material, Shading, UvTransform};
+use rikka_model_core::{Alpha, Material, Pbr, Shading, UvTransform};
 use rikka_model_core::{Filter, Sampler, TextureId, Wrap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,25 +140,31 @@ fn write_textures(model: &Model, document: &mut Document) {
 }
 
 fn described(material: &Material, ctx: &mut ExportCtx<'_>, toon: Toon) -> DescribedMaterial {
+    let matte = Pbr {
+        metallic: 0.0,
+        ..Pbr::default()
+    };
     let pbr = match (material.shading, toon) {
         (Shading::Pbr(pbr), _) => pbr,
-        (Shading::Toon(toon), Toon::Kept) => rikka_model_core::Pbr {
-            metallic: 0.0,
-            roughness: 1.0,
+        (Shading::Toon(toon), Toon::Kept) => Pbr {
             normal_scale: toon.normal_scale,
-            occlusion_strength: 1.0,
-            ..rikka_model_core::Pbr::default()
+            ..matte
         },
         (Shading::Toon(_), Toon::Flattened) => {
             ctx.warn(Warning::Unsupported(format!(
                 "material \"{}\": toon shading exported as metallic-roughness",
                 material.name
             )));
-            rikka_model_core::Pbr {
-                metallic: 0.0,
-                roughness: 1.0,
-                ..rikka_model_core::Pbr::default()
+            matte
+        }
+        (Shading::Unlit(unlit), _) => {
+            if toon == Toon::Flattened && unlit.orders_transparency() {
+                ctx.warn(Warning::Unsupported(format!(
+                    "material \"{}\": depth writing and render order of unlit transparency are not exported",
+                    material.name
+                )));
             }
+            matte
         }
     };
     if toon == Toon::Flattened && (!material.casts_shadow || !material.receives_shadow) {
@@ -209,6 +215,9 @@ fn described(material: &Material, ctx: &mut ExportCtx<'_>, toon: Toon) -> Descri
         extensions: {
             let mut extensions = emissive_strength(strength);
             crate::write::khr::write(&mut extensions, &pbr, textures, &placement);
+            if let Shading::Unlit(_) = material.shading {
+                extensions.unlit = Some(serde_json::Map::new());
+            }
             extensions
         },
     }

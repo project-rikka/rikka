@@ -138,8 +138,30 @@ impl RenderDevice {
         self.fault.observe(result);
     }
 
-    pub fn pipeline_cache(&self) -> vk::PipelineCache {
-        self.pipeline_cache.handle()
+    pub fn build_graphics_pipeline(
+        &self,
+        info: &vk::GraphicsPipelineCreateInfo<'_>,
+    ) -> Result<vk::Pipeline> {
+        self.pipeline_cache
+            .build(|cache| unsafe {
+                self.device
+                    .create_graphics_pipelines(cache, std::slice::from_ref(info), None)
+            })
+            .map(|pipelines| pipelines[0])
+            .map_err(|(_, error)| error.into())
+    }
+
+    pub(crate) fn build_compute_pipeline(
+        &self,
+        info: &vk::ComputePipelineCreateInfo<'_>,
+    ) -> Result<vk::Pipeline> {
+        self.pipeline_cache
+            .build(|cache| unsafe {
+                self.device
+                    .create_compute_pipelines(cache, std::slice::from_ref(info), None)
+            })
+            .map(|pipelines| pipelines[0])
+            .map_err(|(_, error)| error.into())
     }
 
     pub fn save_pipeline_cache_in_background(&self) {

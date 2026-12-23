@@ -4,10 +4,10 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, RwLockWriteGuard, Weak};
 
 use ash::vk;
-use rikka_sync::Mutex;
+use rikka_sync::{Mutex, RwLock};
 
 use crate::error::{Error, Result};
 
@@ -65,6 +65,7 @@ pub(crate) struct PersistentCache {
     handle: vk::PipelineCache,
     path: Option<PathBuf>,
     saved: Mutex<Option<usize>>,
+    building: RwLock<()>,
 }
 
 impl PipelineCache {
@@ -106,12 +107,18 @@ impl PipelineCache {
                 handle,
                 path,
                 saved: Mutex::new(Some(initial.len())),
+                building: RwLock::new(()),
             }),
         })
     }
 
     pub(crate) fn handle(&self) -> vk::PipelineCache {
         self.handle
+    }
+
+    pub(crate) fn build<T>(&self, create: impl FnOnce(vk::PipelineCache) -> T) -> T {
+        let _building = self.persisted.building.read();
+        create(self.handle)
     }
 
     pub(crate) fn persisted(&self) -> Weak<PersistentCache> {
@@ -124,7 +131,8 @@ impl PipelineCache {
 
     pub(crate) unsafe fn close(&self) {
         let mut saved = self.persisted.saved.lock();
-        if let Err(error) = self.persisted.write(&mut saved) {
+        let idle = self.persisted.building.write();
+        if let Err(error) = self.persisted.write(&mut saved, idle) {
             tracing::warn!(%error, "failed to save pipeline cache");
         }
         *saved = None;
@@ -138,17 +146,25 @@ impl PipelineCache {
 
 impl PersistentCache {
     pub(crate) fn save(&self) -> Result<()> {
-        self.write(&mut self.saved.lock())
+        let mut saved = self.saved.lock();
+        self.write(&mut saved, self.building.write())
     }
 
-    fn write(&self, saved: &mut Option<usize>) -> Result<()> {
+    pub(crate) fn save_if_idle(&self) -> Result<()> {
+        let mut saved = self.saved.lock();
+        match self.building.try_write() {
+            Some(idle) => self.write(&mut saved, idle),
+            None => Ok(()),
+        }
+    }
+
+    fn write(&self, saved: &mut Option<usize>, idle: RwLockWriteGuard<'_, ()>) -> Result<()> {
         let (Some(path), Some(written)) = (&self.path, *saved) else {
             return Ok(());
         };
-        if self.size()? <= written {
+        let Some(data) = self.grown_beyond(written, idle)? else {
             return Ok(());
-        }
-        let data = unsafe { self.device.get_pipeline_cache_data(self.handle) }?;
+        };
         rikka_fs::replace(path, &data).map_err(|source| Error::PipelineCache {
             path: path.clone(),
             source,
@@ -156,6 +172,19 @@ impl PersistentCache {
         *saved = Some(data.len());
         tracing::debug!(bytes = data.len(), path = %path.display(), "pipeline cache saved");
         Ok(())
+    }
+
+    fn grown_beyond(
+        &self,
+        written: usize,
+        _idle: RwLockWriteGuard<'_, ()>,
+    ) -> Result<Option<Vec<u8>>> {
+        if self.size()? <= written {
+            return Ok(None);
+        }
+        Ok(Some(unsafe {
+            self.device.get_pipeline_cache_data(self.handle)
+        }?))
     }
 
     fn size(&self) -> Result<usize> {

@@ -62,6 +62,14 @@ impl SourceDocument {
         self.0.materials.get(material)?.extensions.other.get(name)
     }
 
+    #[must_use]
+    pub fn normal_scale(&self, material: usize) -> f32 {
+        self.0
+            .materials
+            .get(material)
+            .map_or(1.0, crate::document::Material::normal_scale)
+    }
+
     pub fn node_extensions<'a>(
         &'a self,
         name: &'a str,

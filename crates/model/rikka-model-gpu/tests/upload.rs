@@ -2,13 +2,15 @@ use std::sync::Arc;
 
 use rikka_model_core::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_model_core::{
-    Image, Instance, Material, MaterialTextures, Mesh, Model, ModelBuilder, Node, Sampler, Texture,
-    Transform, Vertices,
+    Image, Instance, Material, MaterialTextures, Mesh, Model, ModelBuilder, Node, Sampler, Shading,
+    Texture, Transform, Unlit, Vertices,
 };
 use rikka_model_gpu::GpuModel;
 use rikka_renderer::{Node as SceneNode, Renderer, Scene};
 use rikka_renderer_3d::Three;
-use rikka_renderer_3d::{Background, Camera, Frame, Outline, Viewport, ViewportConfig};
+use rikka_renderer_3d::{
+    Background, Camera, Frame, Outline, ToneMapping, Viewport, ViewportConfig,
+};
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
 
@@ -27,13 +29,19 @@ fn png(red: u8, green: u8, blue: u8) -> Vec<u8> {
 }
 
 fn quad_model() -> Arc<Model> {
+    shaded_quad(Shading::default())
+}
+
+fn shaded_quad(shading: Shading) -> Arc<Model> {
     let mut builder = ModelBuilder::new().importer("test");
     let image = builder.add_image(Image::new("red", png(255, 0, 0)));
     let texture = builder.add_texture(Texture::new(image).sampler(Sampler::default()));
-    let material = builder.add_material(Material::new("red").textures(MaterialTextures {
-        base_color: Some(texture),
-        ..MaterialTextures::default()
-    }));
+    let material = builder.add_material(Material::new("red").shading(shading).textures(
+        MaterialTextures {
+            base_color: Some(texture),
+            ..MaterialTextures::default()
+        },
+    ));
 
     let half = 0.5;
     let mesh = builder.add_mesh(Mesh {
@@ -119,6 +127,26 @@ fn viewport(renderer: &mut Renderer) -> Viewport {
         .three()
         .create_viewport(ViewportConfig::new(SIZE, SIZE).samples(1).identity(true))
         .expect("a viewport")
+}
+
+#[test]
+fn unlit_materials_keep_their_colour_without_light() {
+    let mut renderer = renderer();
+    let mut view = viewport(&mut renderer);
+    let mut middle = |shading: Shading| {
+        let gpu = GpuModel::upload(&mut renderer, shaded_quad(shading)).expect("an uploaded model");
+        let mut dark = frame(&gpu, &gpu.instance());
+        dark.ambient(Vec3::ZERO).tone_mapping(ToneMapping::Clamp);
+        let pixels = read(&mut renderer, &mut view, &dark);
+        pixel(&pixels, 64, 64)
+    };
+    assert_eq!(
+        middle(Shading::Unlit(Unlit::default())),
+        (255, 0, 0, 255),
+        "unlit shows its texture"
+    );
+    let (red, ..) = middle(Shading::default());
+    assert!(red < 10, "a lit surface is dark: {red}");
 }
 
 #[test]

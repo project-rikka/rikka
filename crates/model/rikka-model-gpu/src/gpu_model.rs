@@ -131,7 +131,7 @@ impl GpuModel {
 
     #[must_use]
     pub fn class(&self, material: MaterialId) -> Option<ToonSurface> {
-        materials::class(self.model.materials.get(material.index())?)
+        self.model.materials.get(material.index())?.surface()
     }
 
     pub(crate) fn reclaimer(&self) -> Reclaimer {

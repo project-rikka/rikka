@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use rikka_model_core::ExportCtx;
 use rikka_model_core::Warning;
-use rikka_model_core::{Alpha, Material, Model, OutlineWidth, Shading, TextureId, Toon};
+use rikka_model_core::{Alpha, Material, Model, OutlineWidth, Shading, TextureId, Toon, Unlit};
 
 use super::super::super::legacy::{self as raw, gamma};
 
@@ -49,8 +49,8 @@ enum RenderMode {
 }
 
 impl RenderMode {
-    fn of(material: &Material, toon: &Toon) -> Self {
-        match (material.alpha, toon.transparent_depth_write) {
+    fn of(material: &Material) -> Self {
+        match (material.alpha, material.transparent_depth_write()) {
             (Alpha::Opaque, _) => Self::Opaque,
             (Alpha::Mask { .. }, _) => Self::Cutout,
             (Alpha::Blend, false) => Self::Transparent,
@@ -76,12 +76,13 @@ impl RenderMode {
         }
     }
 
-    fn tag(self) -> &'static str {
-        match self {
+    fn tags(self) -> BTreeMap<String, Value> {
+        let kind = match self {
             Self::Opaque => "Opaque",
             Self::Cutout => "TransparentCutout",
             Self::Transparent | Self::TransparentWithZWrite => "Transparent",
-        }
+        };
+        BTreeMap::from([("RenderType".to_owned(), Value::String(kind.to_owned()))])
     }
 }
 
@@ -91,7 +92,12 @@ pub(super) fn write(model: &Model, ctx: &mut ExportCtx<'_>) -> Vec<raw::Material
         .iter()
         .map(|material| match material.shading {
             Shading::Toon(toon) => mtoon(material, &toon, ctx),
-            Shading::Pbr(_) => raw::MaterialProperties {
+            Shading::Unlit(unlit)
+                if material.alpha == Alpha::Blend && unlit.orders_transparency() =>
+            {
+                ordered_unlit(material, &unlit, ctx)
+            }
+            Shading::Pbr(_) | Shading::Unlit(_) => raw::MaterialProperties {
                 name: Some(material.name.clone()),
                 shader: Some(GLTF_SHADER.to_owned()),
                 render_queue: Some(-1),
@@ -101,9 +107,90 @@ pub(super) fn write(model: &Model, ctx: &mut ExportCtx<'_>) -> Vec<raw::Material
         .collect()
 }
 
+fn ordered_unlit(
+    material: &Material,
+    unlit: &Unlit,
+    ctx: &mut ExportCtx<'_>,
+) -> raw::MaterialProperties {
+    if material.uv_transform.rotation != 0.0 {
+        ctx.warn(Warning::Unsupported(format!(
+            "material \"{}\": unlit shaders of VRM 0.x cannot store the texture rotation",
+            material.name
+        )));
+    }
+    let mode = RenderMode::of(material);
+    let mut vectors = colors([
+        ("_Color", gamma_color(material.base_color)),
+        ("_EmissionColor", emission(material)),
+    ]);
+    let textures = &material.textures;
+    let texture_properties = place_textures(
+        material,
+        [
+            ("_MainTex", textures.base_color),
+            ("_BumpMap", textures.normal),
+            ("_EmissionMap", textures.emissive),
+        ],
+        &mut vectors,
+    );
+    raw::MaterialProperties {
+        name: Some(material.name.clone()),
+        shader: Some(
+            match unlit.transparent_depth_write {
+                true => raw::UNLIT_TRANSPARENT_DEPTH,
+                false => raw::UNLIT_TRANSPARENT,
+            }
+            .to_owned(),
+        ),
+        render_queue: Some(mode.queue(unlit.render_order)),
+        float_properties: BTreeMap::from([("_CullMode".to_owned(), cull_mode(material))]),
+        vector_properties: vectors,
+        texture_properties,
+        tag_map: mode.tags(),
+        ..raw::MaterialProperties::default()
+    }
+}
+
+fn cull_mode(material: &Material) -> f32 {
+    match material.double_sided {
+        true => CULL_OFF,
+        false => CULL_BACK,
+    }
+}
+
+fn emission(material: &Material) -> Vec<f32> {
+    material.emissive.extend(1.0).to_array().to_vec()
+}
+
+fn colors<const COUNT: usize>(named: [(&str, Vec<f32>); COUNT]) -> BTreeMap<String, Vec<f32>> {
+    named
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+}
+
+fn place_textures<const COUNT: usize>(
+    material: &Material,
+    slots: [(&str, Option<TextureId>); COUNT],
+    vectors: &mut BTreeMap<String, Vec<f32>>,
+) -> BTreeMap<String, u32> {
+    let (offset, scale) = material.uv_transform.to_unity();
+    let placement = vec![offset.x, offset.y, scale.x, scale.y];
+    vectors.insert("_MainTex".to_owned(), placement.clone());
+    let mut placed = BTreeMap::new();
+    for (name, texture) in slots {
+        let Some(texture) = texture else {
+            continue;
+        };
+        placed.insert(name.to_owned(), texture.0);
+        vectors.insert(name.to_owned(), placement.clone());
+    }
+    placed
+}
+
 fn mtoon(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) -> raw::MaterialProperties {
     warn_losses(material, toon, ctx);
-    let mode = RenderMode::of(material, toon);
+    let mode = RenderMode::of(material);
     let (shade_shift, shade_toony) = legacy_shading(toon.shading_toony, toon.shading_shift);
     let (outline_mode, outline_width) = match toon.outline.width {
         OutlineWidth::None => (0.0, 0.0),
@@ -138,13 +225,7 @@ fn mtoon(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) -> raw::Mate
         ("_BlendMode", mode.index()),
         ("_OutlineWidthMode", outline_mode),
         ("_OutlineColorMode", f32::from(u8::from(outline_mixed))),
-        (
-            "_CullMode",
-            match material.double_sided {
-                true => CULL_OFF,
-                false => CULL_BACK,
-            },
-        ),
+        ("_CullMode", cull_mode(material)),
         ("_OutlineCullMode", CULL_FRONT),
         (
             "_SrcBlend",
@@ -190,31 +271,14 @@ fn mtoon(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) -> raw::Mate
         ("_OutlineWidthTexture", textures.outline_width),
         ("_UvAnimMaskTexture", textures.uv_animation_mask),
     ];
-    let (offset, scale) = material.uv_transform.to_unity();
-    let placement = vec![offset.x, offset.y, scale.x, scale.y];
-
-    let mut vectors: BTreeMap<String, Vec<f32>> = [
+    let mut vectors = colors([
         ("_Color", gamma_color(material.base_color)),
         ("_ShadeColor", gamma_color(toon.shade_color.extend(1.0))),
         ("_RimColor", gamma_color(toon.rim_color.extend(1.0))),
-        (
-            "_EmissionColor",
-            material.emissive.extend(1.0).to_array().to_vec(),
-        ),
+        ("_EmissionColor", emission(material)),
         ("_OutlineColor", gamma_color(toon.outline.color.extend(1.0))),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect();
-    vectors.insert("_MainTex".to_owned(), placement.clone());
-    let mut texture_properties = BTreeMap::new();
-    for (name, texture) in texture_slots {
-        let Some(texture) = texture else {
-            continue;
-        };
-        texture_properties.insert(name.to_owned(), texture.0);
-        vectors.insert(name.to_owned(), placement.clone());
-    }
+    ]);
+    let texture_properties = place_textures(material, texture_slots, &mut vectors);
 
     let keywords = [
         ("_NORMALMAP", textures.normal.is_some()),
@@ -256,10 +320,7 @@ fn mtoon(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) -> raw::Mate
             .filter(|(_, enabled)| *enabled)
             .map(|(name, _)| (name.to_owned(), Value::Bool(true)))
             .collect(),
-        tag_map: BTreeMap::from([(
-            "RenderType".to_owned(),
-            Value::String(mode.tag().to_owned()),
-        )]),
+        tag_map: mode.tags(),
     }
 }
 
