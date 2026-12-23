@@ -6,7 +6,7 @@ use rikka_web::{Profile, Runtime, RuntimeBuilder};
 
 use browser_model::ProfileId;
 
-const PROFILES: &str = "browser/profiles";
+const PROFILES: &str = "browser/chromium";
 
 #[derive(Debug, Default)]
 pub(crate) struct Engines {
