@@ -40,3 +40,6 @@ rikka-renderer.workspace = true
 rikka-test-property.workspace = true
 rikka-test-renderer.workspace = true
 rikka-ui-host.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rikka-picture.workspace = true

@@ -119,6 +119,8 @@ pub(crate) struct ViewShared {
 
 impl ViewShared {
     fn new(hub: &Arc<Hub>, id: Option<ViewId>, desired: Desired) -> Arc<ViewShared> {
+        let imported = ImportedBuffer::new();
+        imported.keep_hidden(desired.visible);
         Arc::new_cyclic(|weak: &Weak<ViewShared>| {
             let beaten = weak.clone();
             let pulse = Pulse::new(move |tick| {
@@ -128,7 +130,7 @@ impl ViewShared {
             });
             ViewShared {
                 hub: Arc::clone(hub),
-                imported: ImportedBuffer::new(),
+                imported,
                 feed: Feed::new(),
                 pulse,
                 state: Mutex::new(ViewState {
@@ -340,6 +342,7 @@ impl View {
             change(&mut state.desired);
             (state.id, before, state.desired)
         };
+        self.0.imported.keep_hidden(after.visible);
         if let Some(id) = id {
             self.0.hub.configure(id, Some(before), after);
         }

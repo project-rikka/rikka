@@ -21,7 +21,10 @@ impl Canvas {
     pub(super) fn show(&self, frame: Frame) -> bool {
         let copies = matches!(frame, Frame::Pixels { .. });
         match frame {
-            Frame::Shared(frame) => self.shared.show(frame),
+            Frame::Shared(frame) => {
+                self.shared.keep_hidden(true);
+                self.shared.show(frame);
+            }
             Frame::Pixels {
                 width,
                 height,
@@ -34,6 +37,7 @@ impl Canvas {
 
     pub(super) fn darken(&self) {
         self.lit.store(false, Ordering::Release);
+        self.shared.keep_hidden(false);
     }
 
     fn source(&self) -> ImageSource {
