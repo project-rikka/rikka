@@ -48,6 +48,7 @@ pub struct EmbedBuilder {
     keyboard: KeyboardLayout,
     clipboard: Option<Clipboard>,
     gpu: Option<SharedGpu>,
+    least: (u32, u32),
 }
 
 impl EmbedBuilder {
@@ -68,10 +69,17 @@ impl EmbedBuilder {
         self
     }
 
+    /// The room windows get at least; a smaller view shows them reduced.
+    pub fn at_least(mut self, width: u32, height: u32) -> EmbedBuilder {
+        self.least = (width, height);
+        self
+    }
+
     pub fn start(self) -> Result<Embed> {
         let shared = Shared::new(UNPLACED);
         let setup = Setup {
             pane: UNPLACED,
+            least: self.least,
             keyboard: self.keyboard,
             clipboard: self.clipboard,
             gpu: self

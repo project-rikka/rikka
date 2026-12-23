@@ -1,6 +1,7 @@
 #[cfg(unix)]
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rikka_types::{Rect, Size};
 
@@ -11,7 +12,12 @@ use crate::pulse::Pulse;
 use crate::repaint::merged;
 
 #[derive(Clone)]
-pub struct ImportedBuffer(Arc<Handoff<ImportedFrame>>);
+pub struct ImportedBuffer(Arc<Shared>);
+
+struct Shared {
+    handoff: Arc<Handoff<ImportedFrame>>,
+    keeps_hidden: AtomicBool,
+}
 
 #[derive(Debug)]
 pub struct ImportedFrame {
@@ -47,7 +53,18 @@ impl Default for ImportedBuffer {
 impl ImportedBuffer {
     #[must_use]
     pub fn new() -> ImportedBuffer {
-        ImportedBuffer(Handoff::new())
+        ImportedBuffer(Arc::new(Shared {
+            handoff: Handoff::new(),
+            keeps_hidden: AtomicBool::new(true),
+        }))
+    }
+
+    /// Whether the newest frame stays with the display while nothing shows it, as it does at first.
+    ///
+    /// A producer that gives a new frame each time it is shown again turns this off, so the
+    /// memory of its hidden frames is freed.
+    pub fn keep_hidden(&self, keep: bool) {
+        self.0.keeps_hidden.store(keep, Ordering::Relaxed);
     }
 
     pub fn show(&self, arrival: ImportedFrame) {
@@ -62,6 +79,7 @@ impl ImportedBuffer {
         }
         let (width, height) = (arrival.width, arrival.height);
         self.0
+            .handoff
             .give_after(width, height, arrival, |arrival, untaken| {
                 arrival.damage = merged(untaken.damage.take(), arrival.damage.take());
                 arrival.pulse = arrival.pulse.take().or(untaken.pulse.take());
@@ -70,18 +88,24 @@ impl ImportedBuffer {
 
     #[must_use]
     pub fn size(&self) -> Option<Size> {
-        self.0.size()
+        self.0.handoff.size()
     }
 
     #[must_use]
     pub fn id(&self) -> u64 {
-        self.0.id()
+        self.0.handoff.id()
     }
 }
 
 impl ImportedConsumer for ImportedBuffer {
     fn take(&self) -> Option<ImportedFrame> {
-        self.0.take()
+        self.0.handoff.take()
+    }
+
+    fn needs_hidden_frame(&self) -> bool {
+        Arc::strong_count(&self.0) > 1
+            && self.0.keeps_hidden.load(Ordering::Relaxed)
+            && !self.0.handoff.is_waiting()
     }
 }
 
@@ -89,7 +113,7 @@ impl std::fmt::Debug for ImportedBuffer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ImportedBuffer")
-            .field("id", &self.0.id())
+            .field("id", &self.id())
             .field("size", &self.size())
             .finish_non_exhaustive()
     }

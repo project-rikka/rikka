@@ -1,4 +1,4 @@
-use ade_chat::{AskForm, Composer, Offering, attach, context_fill, outgoing_message};
+use ade_chat::{AskForm, Composer, Offering, Screen, attach, context_fill, outgoing_message};
 use ade_thread::{Attachment, Job, QueuedAsk, Summary, Thread};
 use rikka_app::prelude::*;
 use rikka_llm::{ModelInfo, Trouble};
@@ -31,6 +31,7 @@ pub(super) struct Composing<'a> {
     pub(super) waiting: &'a [QueuedAsk],
     pub(super) naming: Option<worktree::Naming<'a>>,
     pub(super) panels: Vec<Element>,
+    pub(super) screen: Option<Screen>,
     pub(super) terminal: Option<&'a Terminal>,
 }
 
@@ -47,6 +48,7 @@ pub(super) fn view(composing: Composing<'_>) -> impl View {
     .error(composing.error_message)
     .jobs(composing.jobs, composing.watching)
     .waiting(composing.waiting)
+    .screen(composing.screen)
     .panels(composing.panels);
     match (&composing.naming, composing.terminal) {
         (Some(naming), _) => composer = composer.instead(NAMING, worktree::form(naming)),

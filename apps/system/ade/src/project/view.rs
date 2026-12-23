@@ -12,7 +12,7 @@ use crate::project::runner::Runner;
 use crate::project::state::Project;
 use crate::project::tab::Tab;
 use crate::project::terminal::Terminal;
-use crate::project::{composer, file, git, palette, panel, sidebar};
+use crate::project::{composer, file, git, palette, screens, sidebar};
 use crate::workbench::{FrameId, Workbench};
 
 const FIND: &str = "ade-conversation-find";
@@ -101,8 +101,15 @@ pub(crate) fn place() -> Element {
     )
 }
 
-fn desk(project: &Project) -> Element {
-    panel::beside(project, component(|project: &Project| project, work))
+fn desk(project: &Project) -> impl View {
+    let (page, pane) = match screens::is_whole(project) {
+        true => (
+            1usize,
+            component(|project: &Project| project, screens::whole),
+        ),
+        false => (0, component(|project: &Project| project, work)),
+    };
+    page_stack(page, pane).grow(1.0).fill_height()
 }
 
 fn work(project: &Project) -> impl View {
@@ -261,6 +268,7 @@ fn composing(workbench: &Workbench) -> Element {
         waiting: runner.map(Runner::waiting).unwrap_or_default(),
         naming: project.naming(),
         panels,
+        screen: screens::dock(project),
         terminal: project.shell(),
     })
     .any()

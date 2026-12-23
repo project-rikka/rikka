@@ -84,6 +84,7 @@ impl Entry {
             && match &self.state {
                 State::Fed { feed, .. } => feed.is_abandoned(),
                 State::Received { computed, .. } => computed.is_abandoned(),
+                State::Handed { imported, .. } => !imported.needs_hidden_frame(),
                 _ => key.is_unreachable(),
             }
     }
@@ -332,7 +333,6 @@ impl ImageCache {
         self.receive(uploads, settled, updated);
         self.hand_over(uploads, settled, updated);
         self.advance(uploads, settled);
-        self.release_imported(uploads);
         self.evict(uploads);
         self.sweep(uploads);
         self.tick += 1;
@@ -529,6 +529,12 @@ impl ImageCache {
             else {
                 continue;
             };
+            if !entry.shown {
+                for spare in textures.extract_if(.., |held| Some(held.texture) != *current) {
+                    release_imported(uploads, spare);
+                }
+                continue;
+            }
             let Some(mut arrival) = imported.take() else {
                 continue;
             };
@@ -607,22 +613,6 @@ impl ImageCache {
             self.failures += 1;
             self.refile(&key);
             settled.push(key);
-        }
-    }
-
-    fn release_imported(&mut self, uploads: &Uploads) {
-        let evicted: Vec<SourceKey> = self
-            .live
-            .iter()
-            .filter(|key| {
-                self.entries.get(*key).is_some_and(|entry| {
-                    !entry.shown && matches!(entry.state, State::Handed { .. })
-                })
-            })
-            .cloned()
-            .collect();
-        for key in evicted {
-            self.discard(uploads, &key);
         }
     }
 

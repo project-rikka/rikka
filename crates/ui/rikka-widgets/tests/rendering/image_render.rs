@@ -1,9 +1,13 @@
 use crate::common;
 
 use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::common::{UNCOVERED, renderer};
+#[cfg(unix)]
+use rikka_picture::{ImportedFrame, ImportedPlane, Lease};
 use rikka_renderer::Scene;
 use rikka_test_renderer::TestRenderer;
 use rikka_theme::Theme;
@@ -238,6 +242,48 @@ fn a_still_feed_keeps_its_texture_exactly_as_long_as_it_is_held() {
     drop(source);
     cache.commit(&renderer, &mut settled, &mut updated);
     assert!(!cache.has_work(), "a dropped picture kept its texture");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_frame_given_while_hidden_waits_to_be_shown() {
+    let renderer = renderer();
+    let mut cache = ImageCache::keeping(0);
+    let released = Arc::new(AtomicBool::new(false));
+    let picture = ImportedBuffer::new();
+    let source = ImageSource::Imported(picture.clone());
+    let mut settled = Vec::new();
+    let mut updated = Vec::new();
+
+    assert!(cache.resolver().resolve(&source).is_none());
+    cache.commit(&renderer, &mut settled, &mut updated);
+    cache.shown(std::iter::empty());
+    let lease = Lease::new().on_released({
+        let released = Arc::clone(&released);
+        move || released.store(true, Ordering::Release)
+    });
+    picture.show(ImportedFrame {
+        buffer: 1,
+        width: 2,
+        height: 2,
+        fourcc: u32::from_le_bytes(*b"AB24"),
+        modifier: 0,
+        planes: vec![ImportedPlane {
+            fd: std::fs::File::open("/dev/null").unwrap().into(),
+            offset: 0,
+            stride: 8,
+        }],
+        lease: Some(lease),
+        damage: None,
+        pulse: None,
+    });
+    cache.commit(&renderer, &mut settled, &mut updated);
+
+    assert!(!cache.has_work(), "a superseded frame was kept");
+    assert!(
+        !released.load(Ordering::Acquire),
+        "a frame nobody saw was given back"
+    );
 }
 
 #[test]

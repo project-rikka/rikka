@@ -4,6 +4,7 @@ use rikka_widgets::column;
 
 use crate::notice::notice;
 use crate::project::live::{Canvas, Live};
+use crate::project::screens::Room;
 
 const EDGE: f32 = 8.0;
 
@@ -46,11 +47,15 @@ impl Machine {
     }
 }
 
-pub(super) fn view(machine: &Machine) -> Element {
+pub(super) fn view(machine: &Machine, room: Room) -> Element {
     let Some(display) = machine.standing.display() else {
         return Element::empty();
     };
-    column! {
+    let screen = match machine.lit {
+        true => screen(machine, display),
+        false => waiting(),
+    };
+    room.column(column! {
         collapsible(machine.lost.then(|| {
                 container(notice(
                     MaterialSymbol::VISIBILITY_OFF,
@@ -59,31 +64,19 @@ pub(super) fn view(machine: &Machine) -> Element {
                 ))
                 .padding(Inset::xy(EDGE, 0.0))
                 .fill_width()
-            })).fill_width();
-        match machine.lit {
-            true => screen(machine, display),
-            false => waiting(),
-        }
-        .keyed(SCREEN);
-    }
-    .grow(1.0)
-    .fill_width()
+            })).shrink(0.0).fill_width();
+        room.frame(screen).any().keyed(SCREEN);
+    })
     .any()
 }
 
 fn screen(machine: &Machine, display: Display) -> Element {
-    container(
-        Element::new(Live::new(
-            machine.canvas.clone(),
-            display.capture_size(),
-            !machine.lost,
-        ))
-        .fill(),
-    )
-    .padding(Space::SNUG)
-    .grow(1.0)
-    .fill_width()
-    .any()
+    Element::new(Live::new(
+        machine.canvas.clone(),
+        display.capture_size(),
+        !machine.lost,
+    ))
+    .fill()
 }
 
 fn waiting() -> Element {
@@ -96,7 +89,6 @@ fn waiting() -> Element {
         .align_items(Align::Center),
     )
     .center()
-    .grow(1.0)
-    .fill_width()
+    .fill()
     .any()
 }

@@ -13504,6 +13504,7 @@ dependencies = [
  "rikka-format",
  "rikka-i18n",
  "rikka-input",
+ "rikka-picture",
  "rikka-renderer",
  "rikka-sum-tree",
  "rikka-symbols",

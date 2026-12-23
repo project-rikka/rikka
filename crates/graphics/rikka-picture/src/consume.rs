@@ -26,6 +26,9 @@ pub trait FeedConsumer {
 
 pub trait ImportedConsumer {
     fn take(&self) -> Option<ImportedFrame>;
+
+    /// Whether the frame taken last is the only one there is to show again once hidden.
+    fn needs_hidden_frame(&self) -> bool;
 }
 
 pub trait ComputedConsumer {

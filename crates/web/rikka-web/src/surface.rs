@@ -27,6 +27,7 @@ use crate::runtime::EngineWindow;
 use crate::session::Session;
 
 const FLING_WINDOW: Duration = Duration::from_millis(60);
+const SMALLEST_REDUCTION: f32 = 0.25;
 
 type PassThrough = Arc<dyn Fn(&Event) -> bool + Send + Sync>;
 type Observer = Arc<dyn Fn(&Event) + Send + Sync>;
@@ -51,6 +52,7 @@ impl NavigationButton {
 #[derive(rikka_ui::Widget)]
 pub struct WebSurface {
     view: View,
+    least: Option<Size>,
     #[debug]
     reserved: Vec<Chord>,
     yielding: Option<PassThrough>,
@@ -93,6 +95,7 @@ impl WebSurface {
     fn of(view: View) -> WebSurface {
         WebSurface {
             view,
+            least: None,
             reserved: Vec::new(),
             yielding: None,
             observer: None,
@@ -100,6 +103,20 @@ impl WebSurface {
             on_navigation_button: Action::default(),
             style: Style::default(),
         }
+    }
+
+    /// The room the page gets at least; a smaller surface shows it reduced.
+    pub fn at_least(mut self, width: f32, height: f32) -> WebSurface {
+        self.least = Some(Size::new(width, height));
+        self
+    }
+
+    fn reduction(&self, room: Size) -> f32 {
+        self.least.map_or(1.0, |least| {
+            (room.width / least.width)
+                .min(room.height / least.height)
+                .clamp(SMALLEST_REDUCTION, 1.0)
+        })
     }
 
     pub fn reserve_shortcuts(mut self, chords: impl IntoIterator<Item = Chord>) -> WebSurface {
@@ -688,7 +705,8 @@ impl Widget for WebSurface {
             state.watching = true;
             ctx.request_build();
         }
-        self.view.place(bounds, ctx.scale());
+        self.view
+            .place(bounds, ctx.scale(), self.reduction(bounds.size));
         ctx.pulse(shared.pulse());
         let cursor = shared.state().cursor.clone();
         let pointer = state.pointer.position;

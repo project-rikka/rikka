@@ -38,11 +38,11 @@ accept = "OK"
 decline = "Cancel"
 outside = "Open in your default browser"
 
-[ade.panel]
-show = "Show the panel"
-hide = "Hide the panel"
-widen = "Fill the window"
-narrow = "Show beside the conversation"
+[ade.screens]
+fold = "Fold the screen"
+unfold = "Show the screen"
+widen = "Enlarge"
+narrow = "Show above the message box"
 close = "Close {app}"
 opening = "Opening {app}…"
 outside = "Open in a window of its own"

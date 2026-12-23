@@ -31,7 +31,47 @@ impl Layouts {
             let child = self.children[at][index];
             self.measure_heights(child);
         }
-        self.heights[at] = self.content_heights(node);
+        let content = self.content_heights(node);
+        self.heights[at] = self.proportioned(node).unwrap_or(content);
+    }
+
+    fn proportioned(&self, node: Node) -> Option<Heights> {
+        let at = node.index();
+        let style = &self.style[at];
+        let ratio = style.proportion()?;
+        let pad = self.edges(node).pad[Y];
+        let (min, max) = (style.min.height.fixed(), style.max.height.fixed());
+        let settle = |height: f32| clamp(height, min, max).max(pad);
+        let height = settle(self.size[at][X] / ratio);
+        Some(Heights {
+            least: settle(pad),
+            most: height,
+            offered: height,
+        })
+    }
+
+    pub(super) fn keep_proportion(&mut self, node: Node, height: f32) {
+        let at = node.index();
+        let Some(ratio) = self.style[at].proportion() else {
+            return;
+        };
+        let offered = self.laid[at].width;
+        let width = match height < self.settle(node, X, offered) / ratio {
+            true => clamp(
+                (height * ratio).max(self.edges(node).pad[X]),
+                self.style[at].min.width.fixed(),
+                Some(offered),
+            ),
+            false => offered,
+        };
+        if self.want[at][X] == width {
+            return;
+        }
+        let natural = self.heights[at];
+        self.lay_width(node, width);
+        self.measure_heights(node);
+        self.laid[at].width = offered;
+        self.heights[at] = natural;
     }
 
     fn content_heights(&mut self, node: Node) -> Heights {

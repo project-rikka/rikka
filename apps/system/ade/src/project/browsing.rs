@@ -5,7 +5,7 @@ use rikka_web::web_view;
 use rikka_widgets::{column, row};
 
 use crate::project::act::act;
-use crate::project::panel::{Closable, closable, tool, tool_when};
+use crate::project::screens::{CANVAS, Closable, Room, closable, tool, tool_when};
 use crate::project::state::Project;
 
 const DIALOG: &str = "ade-browser-dialog";
@@ -56,35 +56,29 @@ fn touch(event: &Event) -> Option<Touch> {
     }
 }
 
-pub(super) fn view(browsing: &Browsing, turns: &Turns) -> Element {
+pub(super) fn view(browsing: &Browsing, turns: &Turns, room: Room) -> Element {
     let Some(tab) = browsing.active() else {
         return Element::empty();
     };
     let turns = turns.clone();
-    column! {
+    let page = web_view(&tab.session)
+        .at_least(CANVAS.0 as f32, CANVAS.1 as f32)
+        .observe_input(move |event| {
+            if let Some(touch) = touch(event) {
+                turns.person(touch);
+            }
+        })
+        .fill();
+    room.column(column! {
         if browsing.tabs.len() > 1 {
-            motion::unfold(TABS, strip(&browsing.tabs));
+            motion::unfold(TABS, strip(&browsing.tabs)).shrink(0.0);
         }
         bar(tab, &browsing.address);
         if let Some(dialog) = &tab.dialog {
-            motion::unfold(DIALOG, asked(tab.id, dialog));
+            motion::unfold(DIALOG, asked(tab.id, dialog)).shrink(0.0);
         }
-        container(
-            web_view(&tab.session)
-                .observe_input(move |event| {
-                    if let Some(touch) = touch(event) {
-                        turns.person(touch);
-                    }
-                })
-                .fill(),
-        )
-            .grow(1.0)
-            .fill_width()
-            .any()
-            .keyed(tab.id);
-    }
-    .grow(1.0)
-    .fill_width()
+        room.frame(page).any().keyed(tab.id);
+    })
     .any()
 }
 
@@ -101,7 +95,7 @@ fn strip(tabs: &[ShownTab]) -> Element {
                 Closable {
                     symbol: None,
                     title: Label::from(title.clone()),
-                    closing: tr!("ade.panel.close", app = title),
+                    closing: tr!("ade.screens.close", app = title),
                     shown: tab.active,
                 },
                 move |project| project.browse(move |browser| browser.select(id)),
@@ -153,6 +147,7 @@ fn bar(tab: &ShownTab, address: &TextDocument) -> impl View {
     .gap(Space::HAIR)
     .align_items(Align::Center)
     .padding(Inset::edges(0.0, 6.0, 6.0, 6.0))
+    .shrink(0.0)
     .fill_width()
 }
 

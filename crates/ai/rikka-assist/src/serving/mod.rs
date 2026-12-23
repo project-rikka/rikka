@@ -60,11 +60,20 @@ impl ToolRegistration {
         for function in &functions {
             unwindowed(function)?;
         }
-        let registration = Registration::register(offering)?;
         let title = title.into();
-        let id = registration
-            .shared
-            .reseat(|seats| seats.add(title, functions));
+        let mut offered = OFFERED.lock();
+        if let Some(registration) = offered.upgrade() {
+            drop(offered);
+            registration.accepts(&offering)?;
+            let id = registration
+                .shared
+                .reseat(|seats| seats.add(title, functions));
+            return Ok(ToolRegistration { id, registration });
+        }
+        let mut seats = Seats::default();
+        let id = seats.add(title, functions);
+        let registration = Registration::start(offering, seats)?;
+        *offered = Arc::downgrade(&registration);
         Ok(ToolRegistration { id, registration })
     }
 
@@ -101,29 +110,27 @@ impl Drop for ToolRegistration {
 }
 
 impl Registration {
-    fn register(offering: Offering) -> Result<Arc<Registration>> {
-        let mut offerings = OFFERED.lock();
-        if let Some(registry) = offerings.upgrade() {
-            return match registry.shared.offering.kit() == offering.kit() {
-                true => Ok(registry),
-                false => Err(Error::Offered {
-                    offered: registry.shared.offering.kit().to_owned(),
-                    requested: offering.kit().to_owned(),
-                }),
-            };
+    fn accepts(&self, offering: &Offering) -> Result<()> {
+        let offered = self.shared.offering.kit();
+        match offered == offering.kit() {
+            true => Ok(()),
+            false => Err(Error::Offered {
+                offered: offered.to_owned(),
+                requested: offering.kit().to_owned(),
+            }),
         }
+    }
 
+    fn start(offering: Offering, seats: Seats) -> Result<Arc<Registration>> {
         let shared = Arc::new(Shared {
             offering,
-            seats: Mutex::new(Seats::default()),
+            seats: Mutex::new(seats),
             changes: watch::channel(()).0,
         });
-        let registry = Arc::new(Registration {
+        Ok(Arc::new(Registration {
             _host: Host::start(Arc::clone(&shared))?,
             shared,
-        });
-        *offerings = Arc::downgrade(&registry);
-        Ok(registry)
+        }))
     }
 }
 

@@ -41,6 +41,7 @@ pub struct Style {
     pub min_height: Option<Length>,
     pub max_width: Option<Length>,
     pub max_height: Option<Length>,
+    pub aspect_ratio: Option<f32>,
     pub grow: Option<f32>,
     pub shrink: Option<f32>,
     pub default_grow: Option<f32>,
@@ -62,6 +63,9 @@ impl Style {
         }
         if let Some(max_height) = self.max_height {
             layout.max.height = max_height;
+        }
+        if let Some(ratio) = self.aspect_ratio {
+            *layout = layout.aspect_ratio(ratio);
         }
         if let Some(grow) = self.grow {
             layout.grow = grow;
@@ -143,6 +147,13 @@ pub trait Styled: Sized {
     #[must_use]
     fn max_height(mut self, height: impl Into<Length>) -> Self {
         self.style_mut().max_height = Some(height.into());
+        self
+    }
+
+    /// Keeps the box `ratio` times as wide as high, narrower where the height runs out.
+    #[must_use]
+    fn aspect_ratio(mut self, ratio: f32) -> Self {
+        self.style_mut().aspect_ratio = Some(ratio);
         self
     }
 

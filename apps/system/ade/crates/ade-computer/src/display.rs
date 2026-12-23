@@ -8,7 +8,7 @@ impl Default for Display {
     fn default() -> Display {
         Display {
             width: 1280,
-            height: 800,
+            height: 720,
         }
     }
 }

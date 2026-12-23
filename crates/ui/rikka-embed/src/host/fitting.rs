@@ -8,19 +8,23 @@ const SMALLEST: f64 = 0.25;
 #[derive(Debug)]
 pub(super) struct Fit {
     pane: Pane,
+    floor: Size<i32, Logical>,
     least: Size<i32, Logical>,
     room: Pane,
     reduction: f64,
 }
 
 impl Fit {
-    pub(super) fn new(pane: Pane) -> Fit {
-        Fit {
+    pub(super) fn new(pane: Pane, floor: Size<i32, Logical>) -> Fit {
+        let mut fit = Fit {
             pane,
-            least: Size::zero(),
+            floor,
+            least: floor,
             room: pane,
             reduction: 1.0,
-        }
+        };
+        fit.solve();
+        fit
     }
 
     pub(super) fn room(&self) -> Pane {
@@ -32,7 +36,8 @@ impl Fit {
         self.solve()
     }
 
-    pub(super) fn hold(&mut self, least: Size<i32, Logical>) -> bool {
+    pub(super) fn hold(&mut self, wanted: Size<i32, Logical>) -> bool {
+        let least = Size::new(wanted.w.max(self.floor.w), wanted.h.max(self.floor.h));
         if self.least == least {
             return false;
         }

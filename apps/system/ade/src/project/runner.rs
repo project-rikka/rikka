@@ -22,7 +22,7 @@ use crate::project::browsing::Browsing;
 use crate::project::handle::ProjectHandle;
 use crate::project::machine::Machine;
 use crate::project::machine_input::MachineInput;
-use crate::project::panel::Exhibit;
+use crate::project::screens::Exhibit;
 use crate::project::state::Project;
 
 pub(crate) struct Runner {

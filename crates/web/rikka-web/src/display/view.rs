@@ -64,6 +64,7 @@ pub(crate) struct Desired {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) scale: f32,
+    pub(crate) reduction: f32,
     pub(crate) visible: bool,
     pub(crate) fullscreen: bool,
     pub(crate) focused: bool,
@@ -77,6 +78,7 @@ impl Desired {
             width: device_length(size.width, 1.0),
             height: device_length(size.height, 1.0),
             scale: 1.0,
+            reduction: 1.0,
             visible: true,
             fullscreen: false,
             focused: false,
@@ -119,6 +121,8 @@ pub(crate) struct ViewShared {
 
 impl ViewShared {
     fn new(hub: &Arc<Hub>, id: Option<ViewId>, desired: Desired) -> Arc<ViewShared> {
+        let imported = ImportedBuffer::new();
+        imported.keep_hidden(desired.visible);
         Arc::new_cyclic(|weak: &Weak<ViewShared>| {
             let beaten = weak.clone();
             let pulse = Pulse::new(move |tick| {
@@ -128,7 +132,7 @@ impl ViewShared {
             });
             ViewShared {
                 hub: Arc::clone(hub),
-                imported: ImportedBuffer::new(),
+                imported,
                 feed: Feed::new(),
                 pulse,
                 state: Mutex::new(ViewState {
@@ -277,13 +281,14 @@ impl View {
         self.send(|view| to_engine::Message::CloseView(CloseView { view }));
     }
 
-    pub(crate) fn place(&self, bounds: Rect, scale: f32) {
+    pub(crate) fn place(&self, bounds: Rect, scale: f32, reduction: f32) {
         self.desire(|desired| {
             desired.x = device_offset(bounds.origin.x, scale);
             desired.y = device_offset(bounds.origin.y, scale);
             desired.width = device_length(bounds.size.width, scale);
             desired.height = device_length(bounds.size.height, scale);
             desired.scale = scale;
+            desired.reduction = reduction;
         });
     }
 
@@ -340,6 +345,7 @@ impl View {
             change(&mut state.desired);
             (state.id, before, state.desired)
         };
+        self.0.imported.keep_hidden(after.visible);
         if let Some(id) = id {
             self.0.hub.configure(id, Some(before), after);
         }

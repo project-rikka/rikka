@@ -22,6 +22,7 @@ pub(crate) const DOCK: &str = "chat-dock";
 const FOOT: &str = "chat-foot";
 const BODY: &str = "chat-body";
 const DRAFT: &str = "chat-draft";
+const SCREEN: &str = "chat-screen";
 const TROUBLE: &str = "chat-trouble";
 const JOBS: &str = "chat-jobs";
 const ATTACHED: &str = "chat-attached";
@@ -40,6 +41,7 @@ const GAUGE: f32 = 18.0;
 const GLYPH: f32 = 20.0;
 
 const RISE: f32 = 8.0;
+const MOST_WITH_SCREEN: f32 = 0.75;
 
 const WRITING: usize = 1;
 
@@ -48,6 +50,15 @@ const ASKING: usize = 0;
 const SECRETS: usize = 2;
 
 const PASSWORD: usize = 3;
+
+/// What a [`Composer`] shows above the draft.
+///
+/// An open one gives way to the rest where the height runs out.
+#[derive(Debug)]
+pub struct Screen {
+    pub view: Element,
+    pub is_open: bool,
+}
 
 pub struct Composer<'a, C> {
     draft: &'a TextDocument,
@@ -62,6 +73,7 @@ pub struct Composer<'a, C> {
     jobs: &'a [Job],
     watching: Option<u64>,
     waiting: &'a [QueuedAsk],
+    screen: Option<Screen>,
     panels: Vec<Element>,
     chat: PhantomData<C>,
 }
@@ -82,6 +94,7 @@ impl<'a, C: Chat> Composer<'a, C> {
             jobs: &[],
             watching: None,
             waiting: &[],
+            screen: None,
             panels: Vec::new(),
             chat: PhantomData,
         }
@@ -143,37 +156,60 @@ impl<'a, C: Chat> Composer<'a, C> {
     }
 
     #[must_use]
+    pub fn screen(mut self, screen: Option<Screen>) -> Self {
+        self.screen = screen;
+        self
+    }
+
+    #[must_use]
     pub fn panels(mut self, panels: Vec<Element>) -> Self {
         self.panels = panels;
         self
     }
 
     pub fn view(mut self) -> impl View + use<C> {
-        let panels = match self.asking.is_none() && self.instead.is_none() {
+        let writing = self.asking.is_none() && self.instead.is_none();
+        let panels = match writing {
             true => std::mem::take(&mut self.panels),
             false => Vec::new(),
         };
+        let screen = self.screen.take();
+        let gives_way = screen.as_ref().is_some_and(|screen| screen.is_open);
         let offers = self.offering.map(picker::view::<C>);
-        let is_open = offers.is_some();
+        let offering = offers.is_some();
         let foot = self.foot();
 
         let dock = column! {
+            if let Some(screen) = screen {
+                column! {
+                    screen.view;
+                    rule();
+                }
+                .fill_width()
+                .any()
+                .keyed(SCREEN)
+                .transition(wipe(Wipe::Up));
+            }
             if let Some(offers) = offers {
                 offers;
             }
             foot.keyed(FOOT);
         }
         .fill_width();
+        let dock = match gives_way {
+            true => dock.justify(Justify::End).max_height(Length::FILL),
+            false => dock,
+        };
 
         let surface = container(dock)
             .surface()
-            .radius(radius(is_open))
+            .radius(radius(offering))
             .border(1.0, palette().outline)
             .resizing_upward()
             .max_width(READING)
             .fill_width();
 
-        container(
+        let composer = container(
             column! {
                 surface.build().keyed(DOCK);
                 for panel in panels {
@@ -184,7 +220,11 @@ impl<'a, C: Chat> Composer<'a, C> {
             .fill_width(),
         )
         .padding(Inset::edges(0.0, PANE, PANE, PANE))
-        .fill_width()
+        .fill_width();
+        match gives_way && writing && !offering {
+            true => composer.max_height(Length::portion(MOST_WITH_SCREEN)),
+            false => composer,
+        }
     }
 
     fn foot(self) -> Element {
@@ -246,6 +286,7 @@ impl<'a, C: Chat> Composer<'a, C> {
             .fill_width(),
         )
         .padding(Space::NORMAL)
+        .shrink(0.0)
         .fill_width()
         .any()
     }

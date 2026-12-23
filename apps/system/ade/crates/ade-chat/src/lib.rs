@@ -50,7 +50,7 @@ pub use card::{CARD_INSET, chevron};
 pub use chat::{AmendActions, Chat, Labels};
 pub use code::{CODE_ROW_HEIGHT, Ink, diff_counts, diff_stat, highlighted_code, line};
 pub use command::{Invoked, invoked};
-pub use composer::{Composer, attach, context_fill, outgoing_message};
+pub use composer::{Composer, Screen, attach, context_fill, outgoing_message};
 pub use drafts::{Draft, Drafts};
 pub use finding::Finding;
 pub use mcp::{

@@ -448,8 +448,14 @@ impl Reactor {
             );
             return;
         };
-        let scale = root.state().desired.scale;
-        let view = View::opened(&self.hub, opened.view, desired(bounds, scale));
+        let Desired {
+            scale, reduction, ..
+        } = root.state().desired;
+        let wanted = Desired {
+            reduction,
+            ..desired(bounds, scale)
+        };
+        let view = View::opened(&self.hub, opened.view, wanted);
         let shared = Arc::downgrade(view.shared());
         self.serve_surface(opened.view, |surface, _| surface.claim(shared));
         self.popups.insert(
@@ -608,6 +614,7 @@ fn desired(bounds: Rect, scale: f32) -> Desired {
         width: (bounds.size.width as u32).max(1),
         height: (bounds.size.height as u32).max(1),
         scale,
+        reduction: 1.0,
         visible: false,
         fullscreen: false,
         focused: false,

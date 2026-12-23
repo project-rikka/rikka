@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use rikka_embed::{Embed, embed_view};
+use rikka_embed::{Embed, EmbedBuilder, embed_view};
 use rikka_picture::SharedGpu;
 use rikka_renderer::Scene;
 use rikka_test_display::{Canvas, Client};
@@ -42,8 +42,12 @@ pub(crate) struct Pane {
 }
 
 impl Pane {
-    pub(crate) fn new((width, height): (f32, f32)) -> Pane {
-        let embed = Embed::builder()
+    pub(crate) fn new(size: (f32, f32)) -> Pane {
+        Pane::showing(Embed::builder(), size)
+    }
+
+    pub(crate) fn showing(builder: EmbedBuilder, (width, height): (f32, f32)) -> Pane {
+        let embed = builder
             .gpu(SharedGpu {
                 primary_node: None,
                 render_node: None,

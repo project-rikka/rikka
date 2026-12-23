@@ -44,6 +44,7 @@ const MILLIHERTZ: i32 = 60_000;
 
 pub(crate) struct Setup {
     pub(crate) pane: Pane,
+    pub(crate) least: (u32, u32),
     pub(crate) keyboard: KeyboardLayout,
     pub(crate) clipboard: Option<Clipboard>,
     pub(crate) gpu: Option<SharedGpu>,
@@ -106,9 +107,10 @@ impl Host {
 
         let mut seats = Seats::new();
         let seat = seats.add(&display, SEAT_NAME, keymap(setup.keyboard)?);
+        let fit = Fit::new(setup.pane, logical(setup.least));
         let mut outputs = Outputs::new();
         let output = outputs.connect(OUTPUT_NAME);
-        outputs.publish(&display, output, described(setup.pane));
+        outputs.publish(&display, output, described(fit.room()));
 
         let orders = reactor.mailbox(Host::serve)?;
         let shell = Shell::new(&display);
@@ -127,7 +129,7 @@ impl Host {
             clipboard: setup.clipboard,
             seat,
             output,
-            fit: Fit::new(setup.pane),
+            fit,
             windows: Windows::default(),
             pictures: Pictures::new(orders),
             input: Input::default(),
@@ -195,6 +197,11 @@ impl Host {
     fn room(&self) -> Rect<i32, Logical> {
         Rect::new(Point::zero(), self.size())
     }
+}
+
+fn logical((width, height): (u32, u32)) -> Size<i32, Logical> {
+    let length = |length: u32| i32::try_from(length).unwrap_or(i32::MAX);
+    Size::new(length(width), length(height))
 }
 
 fn described(pane: Pane) -> OutputInfo {

@@ -159,6 +159,7 @@ pub struct Layout {
     pub size: Extent,
     pub min: Extent,
     pub max: Extent,
+    pub aspect: Option<f32>,
     pub basis: Length,
     pub grow: f32,
     pub shrink: f32,
@@ -180,6 +181,7 @@ impl Layout {
         size: Extent::HUG,
         min: Extent::HUG,
         max: Extent::HUG,
+        aspect: None,
         basis: Length::HUG,
         grow: 0.0,
         shrink: 1.0,
@@ -279,6 +281,14 @@ impl Layout {
         self
     }
 
+    /// Keeps a hugging height at `width / ratio`. Where a row or column has less room than that,
+    /// the width gives way too, so the box keeps its shape.
+    #[must_use]
+    pub fn aspect_ratio(mut self, ratio: f32) -> Self {
+        self.aspect = Some(ratio).filter(|ratio| ratio.is_normal() && *ratio > 0.0);
+        self
+    }
+
     #[must_use]
     pub fn grow(mut self, factor: f32) -> Self {
         self.grow = factor.max(0.0);
@@ -318,6 +328,10 @@ impl Layout {
     pub fn with(mut self, props: &Style) -> Self {
         props.apply(&mut self);
         self
+    }
+
+    pub(crate) fn proportion(&self) -> Option<f32> {
+        self.aspect.filter(|_| self.size.height == Length::HUG)
     }
 
     pub(crate) fn anchored(mut self) -> Self {

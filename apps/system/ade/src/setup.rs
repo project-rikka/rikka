@@ -12,6 +12,8 @@ use rikka_llm_accounts::Llm;
 use rikka_settings::seam::Preferences;
 use rikka_settings::session::ime;
 
+use crate::project::CANVAS;
+
 const BROWSER_PROFILE: &str = "rikka-ade/browser";
 
 #[derive(Debug)]
@@ -51,7 +53,10 @@ fn engine() -> Engine {
 }
 
 fn embed() -> EmbedBuilder {
-    let builder = Embed::builder().keyboard(keyboard());
+    let (width, height) = CANVAS;
+    let builder = Embed::builder()
+        .keyboard(keyboard())
+        .at_least(width, height);
     match Clipboard::connect() {
         Ok(clipboard) => builder.clipboard(clipboard),
         Err(error) => {
