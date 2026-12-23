@@ -27,6 +27,27 @@ lost = "Lost connection to the screen"
 screen = "Computer"
 waiting = "Waiting for the screen…"
 
+[ade.browser]
+title = "Browser"
+back = "Back"
+forward = "Forward"
+reload = "Reload"
+stop = "Stop loading"
+address = "Search or enter an address"
+accept = "OK"
+decline = "Cancel"
+outside = "Open in your default browser"
+
+[ade.panel]
+show = "Show the panel"
+hide = "Hide the panel"
+widen = "Fill the window"
+narrow = "Show beside the conversation"
+close = "Close {app}"
+opening = "Opening {app}…"
+outside = "Open in a window of its own"
+unsaved = "{app} has unsaved changes. Save them, then try again."
+
 [ade.terminal]
 title = "Terminal"
 entering = "Starting the flake’s dev shell…"
@@ -48,6 +69,8 @@ move-down = "Move down"
 delete = "Delete"
 
 [ade.sidebar]
+show = "Show the sidebar"
+hide = "Hide the sidebar"
 files = "Files"
 threads = "Threads"
 git = "Git"

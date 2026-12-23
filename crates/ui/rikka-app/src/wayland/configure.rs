@@ -1,4 +1,4 @@
-use rikka_wayland_client::xdg_toplevel::State;
+use rikka_wayland_client::xdg_toplevel::{State, WmCapabilities};
 use rikka_wayland_client::zxdg_toplevel_decoration_v1::Mode;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,12 +30,28 @@ impl Tiled {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Offers {
+    pub(crate) minimize: bool,
+    pub(crate) maximize: bool,
+}
+
+impl Default for Offers {
+    fn default() -> Offers {
+        Offers {
+            minimize: true,
+            maximize: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Configured {
     pub(crate) serial: u32,
     pub(crate) size: Option<(u32, u32)>,
     pub(crate) states: States,
     pub(crate) bounds: Option<(u32, u32)>,
     pub(crate) server_side: Option<bool>,
+    pub(crate) offers: Offers,
 }
 
 #[derive(Debug, Default)]
@@ -44,9 +60,17 @@ pub(crate) struct Configuring {
     states: States,
     bounds: Option<(u32, u32)>,
     server_side: Option<bool>,
+    offers: Offers,
 }
 
 impl Configuring {
+    pub(crate) fn restart(&mut self) {
+        *self = Configuring {
+            offers: self.offers,
+            ..Configuring::default()
+        };
+    }
+
     pub(crate) fn toplevel(&mut self, width: i32, height: i32, states: &[u8]) {
         self.size = match (u32::try_from(width), u32::try_from(height)) {
             (Ok(width), Ok(height)) if width > 0 && height > 0 => Some((width, height)),
@@ -75,6 +99,20 @@ impl Configuring {
         };
     }
 
+    pub(crate) fn capable(&mut self, capabilities: &[u8]) {
+        self.offers = Offers {
+            minimize: false,
+            maximize: false,
+        };
+        for raw in capabilities.as_chunks::<4>().0 {
+            match WmCapabilities::try_from(u32::from_ne_bytes(*raw)) {
+                Ok(WmCapabilities::Minimize) => self.offers.minimize = true,
+                Ok(WmCapabilities::Maximize) => self.offers.maximize = true,
+                _ => {}
+            }
+        }
+    }
+
     pub(crate) fn decorated(&mut self, mode: Result<Mode, rikka_wayland_client::UnknownValue>) {
         self.server_side = match mode {
             Ok(Mode::ServerSide) => Some(true),
@@ -90,6 +128,7 @@ impl Configuring {
             states: self.states,
             bounds: self.bounds,
             server_side: self.server_side,
+            offers: self.offers,
         }
     }
 }

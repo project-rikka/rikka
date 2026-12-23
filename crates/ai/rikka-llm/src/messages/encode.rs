@@ -481,7 +481,10 @@ fn tool_result(result: &ToolResult, deferral: &Deferral<'_>, trailing: &mut Vec<
         "tool_use_id": result.id(),
         "content": content,
     });
-    if result.is_failed() {
+    let only_text = value["content"]
+        .as_array()
+        .is_some_and(|blocks| blocks.iter().all(|block| block["type"] == "text"));
+    if result.is_failed() && only_text {
         value["is_error"] = json!(true);
     }
     value

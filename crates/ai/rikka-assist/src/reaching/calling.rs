@@ -1,12 +1,44 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
 use rikka_mcp::protocol::Tool;
 use rikka_mcp::{Client, Failure};
 use rikka_tool::{Answer, Function, Handler, Progress, Reply, ToolKit};
 use serde_json::Value;
 
 use super::Described;
+use super::link::AppLink;
+
+type Opened = Pin<Box<dyn Future<Output = Result<AppLink, String>> + Send>>;
+
+/// How a tool call gets to its app, which it may have to open first.
+#[derive(Clone)]
+pub struct Opening(Arc<dyn Fn() -> Opened + Send + Sync>);
+
+impl Opening {
+    pub fn new<F>(open: impl Fn() -> F + Send + Sync + 'static) -> Opening
+    where
+        F: Future<Output = Result<AppLink, String>> + Send + 'static,
+    {
+        Opening(Arc::new(move || Box::pin(open())))
+    }
+
+    fn open(client: &Client) -> Opening {
+        let link = AppLink::new(client.clone());
+        Opening::new(move || std::future::ready(Ok(link.clone())))
+    }
+}
+
+impl std::fmt::Debug for Opening {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Opening").finish_non_exhaustive()
+    }
+}
 
 pub(super) fn kit(described: &Described, client: &Client) -> ToolKit {
     let app = &described.app;
+    let opening = Opening::open(client);
     ToolKit::new(&app.kit)
         .with_description(&app.about)
         .with_instructions(&described.instructions)
@@ -14,24 +46,25 @@ pub(super) fn kit(described: &Described, client: &Client) -> ToolKit {
             described
                 .tools
                 .iter()
-                .filter_map(|tool| function(&app.title, tool, client)),
+                .filter_map(|tool| function(&app.title, tool, &opening)),
         )
 }
 
-fn function(title: &str, tool: &Tool, client: &Client) -> Option<Function> {
-    let declared =
-        rikka_tool::Tool::from_schema(&tool.name, Value::Object(tool.input_schema.clone()))
-            .description(tool.description.as_deref().unwrap_or_default())
-            .build()
-            .inspect_err(|error| {
-                tracing::warn!("{title} offers invalid tool {}: {error}", tool.name);
-            })
-            .ok()?;
+pub(crate) fn declaration(title: &str, tool: &Tool) -> Option<rikka_tool::Tool> {
+    rikka_tool::Tool::from_schema(&tool.name, Value::Object(tool.input_schema.clone()))
+        .description(tool.description.as_deref().unwrap_or_default())
+        .build()
+        .inspect_err(|error| {
+            tracing::warn!("{title} offers invalid tool {}: {error}", tool.name);
+        })
+        .ok()
+}
 
+pub(crate) fn function(title: &str, tool: &Tool, opening: &Opening) -> Option<Function> {
     Some(Function::new(
-        declared,
+        declaration(title, tool)?,
         Calling {
-            client: client.clone(),
+            opening: opening.clone(),
             tool: tool.name.clone(),
             title: title.to_owned(),
         },
@@ -39,7 +72,7 @@ fn function(title: &str, tool: &Tool, client: &Client) -> Option<Function> {
 }
 
 struct Calling {
-    client: Client,
+    opening: Opening,
     tool: String,
     title: String,
 }
@@ -50,10 +83,10 @@ impl Handler for Calling {
     }
 
     fn call_reporting(&self, input: Value, progress: Progress) -> Answer {
-        let client = self.client.clone();
+        let opened = (self.opening.0)();
         let tool = self.tool.clone();
         let title = self.title.clone();
-        Box::pin(async move { called(&client, tool, &title, input, progress).await })
+        Box::pin(async move { called(opened.await?.client(), tool, &title, input, progress).await })
     }
 }
 

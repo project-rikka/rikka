@@ -9,6 +9,7 @@ const FOLDED: &str = "folded";
 const PINNED: &str = "pinned";
 const LAST: &str = "last";
 const TRUSTED: &str = "trusted";
+const SIDEBAR_HIDDEN: &str = "sidebar-hidden";
 
 const WORKTREES: &str = ".rikka/worktrees";
 
@@ -26,6 +27,7 @@ pub struct Config {
     pinned: Vec<Pin>,
     trusted: Vec<PathBuf>,
     last: Option<PathBuf>,
+    sidebar_hidden: bool,
 }
 
 impl Config {
@@ -47,6 +49,7 @@ impl Config {
             trusted: paths(TRUSTED),
             pinned: read_setting(settings.as_ref(), PINNED),
             last: (!last.is_empty()).then(|| PathBuf::from(last)),
+            sidebar_hidden: read_setting(settings.as_ref(), SIDEBAR_HIDDEN),
             settings,
         }
     }
@@ -78,6 +81,11 @@ impl Config {
             .key(
                 Key::string(LAST, "")
                     .summary("Project shown when ADE last opened a window")
+                    .role(Role::State),
+            )
+            .key(
+                Key::bool(SIDEBAR_HIDDEN, false)
+                    .summary("Whether the sidebar is hidden")
                     .role(Role::State),
             )
     }
@@ -217,6 +225,16 @@ impl Config {
         ) {
             write_setting(self.settings.as_mut(), PINNED, &self.pinned);
         }
+    }
+
+    #[must_use]
+    pub fn hides_sidebar(&self) -> bool {
+        self.sidebar_hidden
+    }
+
+    pub fn set_hides_sidebar(&mut self, hidden: bool) {
+        self.sidebar_hidden = hidden;
+        write_setting(self.settings.as_mut(), SIDEBAR_HIDDEN, &hidden);
     }
 
     #[must_use]

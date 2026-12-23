@@ -250,7 +250,7 @@ pub struct CapturedFrame<'a> {
     pub height: u32,
 }
 
-fn copy_rgba(frame: &CapturedFrame<'_>, out: &mut Vec<u8>) {
+pub(crate) fn copy_rgba(frame: &CapturedFrame<'_>, out: &mut Vec<u8>) {
     let (width, height) = (frame.width as usize, frame.height as usize);
     let stride = frame.stride as usize;
     let swap_red_blue = frame.format.is_bgr();

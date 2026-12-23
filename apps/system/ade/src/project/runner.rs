@@ -3,8 +3,10 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ade_browser::Browser;
 use ade_chat::{AskForm, QuestionQueue};
 use ade_computer::{Computer, Event};
+use ade_stage::{OpenedApp, Stage};
 use ade_thread::{
     Answer, Ask, Assistant, Desk, DeskEvent, Job, Notice, QueuedAsk, Replies, Reply, RunOutcome,
     Store, Subagent, Thread,
@@ -16,9 +18,11 @@ use rikka_llm_accounts::{ConnectedModel, Llm};
 use rikka_types::Modifiers;
 
 use crate::project::act::given;
+use crate::project::browsing::Browsing;
 use crate::project::handle::ProjectHandle;
 use crate::project::machine::Machine;
 use crate::project::machine_input::MachineInput;
+use crate::project::panel::Exhibit;
 use crate::project::state::Project;
 
 pub(crate) struct Runner {
@@ -27,6 +31,8 @@ pub(crate) struct Runner {
     desk: Desk,
     connection: Connection,
     machine: Tracked<Machine>,
+    apps: Tracked<Vec<OpenedApp>>,
+    browsing: Tracked<Browsing>,
     asks: Tracked<QuestionQueue>,
     running: Tracked<bool>,
     busy: Tracked<bool>,
@@ -71,6 +77,8 @@ impl Runner {
             desk,
             connection,
             machine: Tracked::default(),
+            apps: Tracked::default(),
+            browsing: Tracked::default(),
             asks: Tracked::default(),
             running: Tracked::new(false),
             busy: Tracked::new(false),
@@ -129,6 +137,53 @@ impl Runner {
 
     pub(crate) fn machine(&self) -> &Machine {
         &self.machine
+    }
+
+    pub(crate) fn apps(&self) -> &[OpenedApp] {
+        &self.apps
+    }
+
+    pub(crate) fn browser(&self) -> Option<&Browser> {
+        self.stage().map(Stage::browser)
+    }
+
+    pub(crate) fn browsing(&self) -> &Browsing {
+        &self.browsing
+    }
+
+    pub(crate) fn browsed(&mut self) -> bool {
+        match self.browser().map(Browser::tabs) {
+            Some(tabs) if self.browsing.shows(&tabs) => {
+                skip_view();
+                false
+            }
+            Some(tabs) => self.browsing.follow(tabs),
+            None => false,
+        }
+    }
+
+    pub(crate) fn close_browser(&self) {
+        if let Some(browser) = self.browser().cloned() {
+            spawn_blocking(move || browser.close_all(), |(): ()| skip_view());
+        }
+    }
+
+    pub(crate) fn staged(&mut self) -> Option<Exhibit> {
+        let opened = self.stage()?.apps().opened();
+        let arrived = opened
+            .iter()
+            .filter(|app| !self.apps.iter().any(|known| known.id == app.id))
+            .map(|app| Exhibit::App(app.id))
+            .next_back();
+        *self.apps = opened;
+        arrived
+    }
+
+    pub(crate) fn close_app(&self, id: u64) {
+        let Some(apps) = self.stage().map(|stage| stage.apps().clone()) else {
+            return;
+        };
+        spawn_blocking(move || apps.close(id), |(): ()| skip_view());
     }
 
     pub(crate) fn assistant(&self) -> Option<&Assistant> {
@@ -369,11 +424,7 @@ impl Runner {
     }
 
     pub(crate) fn is_idle(&self) -> bool {
-        self.desk.is_idle()
-            && !self.driving
-            && self
-                .computer()
-                .is_none_or(|computer| !computer.status().is_open())
+        self.desk.is_idle() && !self.driving && self.stage().is_none_or(|stage| !stage.is_open())
     }
 
     pub(crate) fn stop(&mut self) -> Vec<Ask> {
@@ -482,15 +533,18 @@ impl Runner {
         }
     }
 
-    fn computer(&self) -> Option<&Computer> {
-        self.desk.assistant()?.machine().and_then(Computer::of)
+    pub(crate) fn stage(&self) -> Option<&Stage> {
+        self.desk.assistant()?.machine().and_then(Stage::of)
     }
 
-    fn framed(&mut self) {
-        match self.machine.is_lit() {
-            true => skip_view(),
-            false => self.machine.light(),
-        }
+    fn computer(&self) -> Option<&Computer> {
+        self.stage().map(Stage::computer)
+    }
+
+    pub(crate) fn machine_stands(&mut self, standing: ade_computer::Status) -> bool {
+        let was_shown = self.machine.is_shown();
+        self.machine.stands(standing);
+        !was_shown && self.machine.is_shown()
     }
 
     fn drove(&mut self) {
@@ -541,19 +595,35 @@ impl Runner {
         }
 
         let notify = self.handle.clone();
-        let feed = self.machine.feed();
-        let Some(computer) = self.computer() else {
+        let canvas = self.machine.canvas();
+        let Some(stage) = self.stage() else {
             return;
         };
+        let staging = notify.clone();
+        let staged = thread.clone();
+        stage.apps().watch(move || {
+            let thread = staged.clone();
+            staging.say(move |project| project.staged(&thread));
+        });
+        let browsing = notify.clone();
+        let browsed = thread.clone();
+        stage.browser().watch(move || {
+            let thread = browsed.clone();
+            browsing.say(move |project| project.browsed(&thread));
+        });
+        let computer = stage.computer();
         computer.watch(move |screen| {
             let thread = thread.clone();
             match screen {
                 Event::Frame(frame) => {
-                    feed.show(frame.width(), frame.height(), frame.into_pixels());
-                    notify.say(move |project| project.with_runner(&thread, Runner::framed));
+                    if canvas.show(frame) {
+                        notify.say(move |project| {
+                            project.with_runner(&thread, |runner| runner.machine.light());
+                        });
+                    }
                 }
                 Event::Status(standing) => notify.say(move |project| {
-                    project.with_runner(&thread, |runner| runner.machine.stands(standing));
+                    project.machine_stands(&thread, standing);
                 }),
                 Event::Disconnected => {
                     notify.say(move |project| {
@@ -566,6 +636,11 @@ impl Runner {
 }
 
 fn apply_input(computer: &Computer, input: &MachineInput) {
+    match input.touch() {
+        Some(touch) => computer.turns().person(touch),
+        None if computer.turns().is_agents() => return,
+        None => {}
+    }
     let done = match input {
         MachineInput::PointerMove(x, y) => computer.move_to(*x, *y),
         MachineInput::PointerPress {

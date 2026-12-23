@@ -155,6 +155,11 @@ impl Session {
         self.core.view.set_visible(visible);
     }
 
+    /// Keeps the page drawing, slowly, while no view shows it.
+    pub fn draw_unseen(&self, draws: bool) {
+        self.core.view.shared().draw_unseen(draws);
+    }
+
     pub fn set_zoom(&self, zoom: f64) {
         self.core
             .order(move |tab| to_engine::Message::SetZoom(SetZoom { tab, factor: zoom }));

@@ -36,6 +36,7 @@ async fn tool_use_turn_round_trips() {
         .message(Message::tool_results([
             ToolResult::new("toolu_1", "28C"),
             ToolResult::failed("toolu_2", "no such city"),
+            ToolResult::failed("toolu_3", "the map did not load").image(Image::png([0x89, 0x50])),
         ]))
         .build();
     let body = sent(&model, &request, &server).await;
@@ -62,6 +63,11 @@ async fn tool_use_turn_round_trips() {
         })
     );
     assert_eq!(body["messages"][2]["content"][1]["is_error"], json!(true));
+    assert_eq!(
+        body["messages"][2]["content"][2].get("is_error"),
+        None,
+        "the provider takes pictures only in results that did not fail"
+    );
 }
 
 #[tokio::test]

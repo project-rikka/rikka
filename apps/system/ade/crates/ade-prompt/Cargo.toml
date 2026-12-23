@@ -8,6 +8,7 @@ visibility = ["apps/system/ade/**"]
 platforms = ["linux"]
 inputs = [
     "apps/system/ade/prompts/app.md",
+    "apps/system/ade/prompts/apps.md",
     "apps/system/ade/prompts/compact.md",
     "apps/system/ade/prompts/environment.md",
     "apps/system/ade/prompts/guides.md",

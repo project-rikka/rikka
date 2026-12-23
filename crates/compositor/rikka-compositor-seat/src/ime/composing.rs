@@ -42,7 +42,7 @@ pub(crate) fn begin<A: Access>(
         .active
         .replace((text_input, surface))
         .is_none();
-    if let Some(method) = &entry.ime.method {
+    if let Some(method) = entry.ime.method_client() {
         method.resource.activate();
     }
     if began {
@@ -57,7 +57,7 @@ pub(crate) fn end<A: Access>(state: &mut A, seat: SeatId) {
     if entry.ime.composing.active.take().is_none() {
         return;
     }
-    if let Some(method) = &entry.ime.method {
+    if let Some(method) = entry.ime.method_client() {
         method.resource.deactivate();
         method.resource.done();
     }

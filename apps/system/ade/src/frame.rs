@@ -372,6 +372,7 @@ fn bar(workbench: &Workbench, frame: FrameId) -> Option<CaptionBar> {
                     id,
                     Projects::project_of,
                     row! {
+                        project::sidebar_toggle(workbench);
                         icon(MaterialSymbol::FOLDER_OPEN).extent(Length::px(16.0));
                         text(root.as_deref().map(labels::file_name).unwrap_or_default())
                             .label()
@@ -383,7 +384,13 @@ fn bar(workbench: &Workbench, frame: FrameId) -> Option<CaptionBar> {
                     .align_items(Align::Center),
                 ))
                 .center(scope_keyed(id, Projects::project_of, project::heading()))
-                .trailing(settings_button(frame))
+                .trailing(
+                    row! {
+                        scope_keyed(id, Projects::project_of, project::panel_toggle());
+                        settings_button(frame);
+                    }
+                    .align_items(Align::Center),
+                )
         }
         (Screen::Work, None) => caption()
             .leading(

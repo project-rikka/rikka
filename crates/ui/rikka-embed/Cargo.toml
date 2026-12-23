@@ -1,0 +1,48 @@
+[package]
+name = "rikka-embed"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+rikka-clipboard.workspace = true
+rikka-compositor-geometry.workspace = true
+rikka-compositor-output.workspace = true
+rikka-compositor-pixels.workspace = true
+rikka-compositor-protocols.workspace = true
+rikka-compositor-reactor.workspace = true
+rikka-compositor-seat.workspace = true
+rikka-compositor-selection.workspace = true
+rikka-compositor-server.workspace = true
+rikka-compositor-shell.workspace = true
+rikka-compositor-surface.workspace = true
+rikka-compositor-types.workspace = true
+rikka-input.workspace = true
+rikka-picture.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rustix.workspace = true
+slotmap.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-renderer.workspace = true
+rikka-test-display.workspace = true
+rikka-theme.workspace = true
+rikka-wayland-client.workspace = true

@@ -79,8 +79,7 @@ impl Seat {
 
     pub(crate) fn input_method_client(&self) -> Option<ClientId> {
         self.ime
-            .method
-            .as_ref()
+            .method_client()
             .map(|method| method.resource.client())
     }
 }

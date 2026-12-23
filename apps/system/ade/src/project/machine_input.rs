@@ -1,3 +1,4 @@
+use ade_turns::Touch;
 use rikka_input::Chord;
 use rikka_types::{Modifiers, PointerButton};
 
@@ -20,4 +21,17 @@ pub(crate) enum MachineInput {
     },
     Key(Chord),
     Text(String),
+}
+
+impl MachineInput {
+    pub(super) fn touch(&self) -> Option<Touch> {
+        match self {
+            MachineInput::PointerMove(..) => None,
+            MachineInput::PointerPress { button, .. } => Some(Touch::Pressed(*button)),
+            MachineInput::PointerRelease { button, .. } => Some(Touch::Released(*button)),
+            MachineInput::Scroll { .. } | MachineInput::Key(_) | MachineInput::Text(_) => {
+                Some(Touch::Used)
+            }
+        }
+    }
 }

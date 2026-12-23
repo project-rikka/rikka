@@ -27,6 +27,27 @@ lost = "与屏幕的连接已断开"
 screen = "电脑"
 waiting = "正在等待画面…"
 
+[ade.browser]
+title = "浏览器"
+back = "后退"
+forward = "前进"
+reload = "重新加载"
+stop = "停止加载"
+address = "搜索或输入网址"
+accept = "确定"
+decline = "取消"
+outside = "在默认浏览器中打开"
+
+[ade.panel]
+show = "显示面板"
+hide = "隐藏面板"
+widen = "填满窗口"
+narrow = "在对话旁显示"
+close = "关闭 {app}"
+opening = "正在打开 {app}…"
+outside = "在独立窗口中打开"
+unsaved = "{app} 有未保存的更改。请先保存，然后重试。"
+
 [ade.terminal]
 title = "终端"
 entering = "正在启动 flake 的开发 shell…"
@@ -48,6 +69,8 @@ move-down = "下移"
 delete = "删除"
 
 [ade.sidebar]
+show = "显示侧边栏"
+hide = "隐藏侧边栏"
 files = "文件"
 threads = "会话"
 git = "Git"

@@ -12,7 +12,7 @@ use crate::project::runner::Runner;
 use crate::project::state::Project;
 use crate::project::tab::Tab;
 use crate::project::terminal::Terminal;
-use crate::project::{composer, file, git, palette, sidebar};
+use crate::project::{composer, file, git, palette, panel, sidebar};
 use crate::workbench::{FrameId, Workbench};
 
 const FIND: &str = "ade-conversation-find";
@@ -33,9 +33,8 @@ pub(crate) fn view(frame: FrameId) -> impl View {
         .justify(Justify::Center)
         .fill_width();
         row! {
-            component_with(|project: &Project| project, frame, sidebar::view);
-            rule_upright();
-            component(|project: &Project| project, work);
+            component_with(|workbench: &Workbench| workbench, frame, sidebar::beside);
+            component(|project: &Project| project, desk);
         }
         .grow(1.0)
         .fill_width();
@@ -52,6 +51,11 @@ pub(crate) fn view(frame: FrameId) -> impl View {
             Key::Char('e'),
             Modifiers::CONTROL | Modifiers::SHIFT,
             act(|project| project.turn_to(Tab::Files)),
+        )
+        .on_chord(
+            Key::Char('b'),
+            Modifiers::CONTROL,
+            |workbench: &mut Workbench| workbench.toggle_sidebar(),
         )
         .fill()
 }
@@ -95,6 +99,10 @@ pub(crate) fn place() -> Element {
             }))
         },
     )
+}
+
+fn desk(project: &Project) -> Element {
+    panel::beside(project, component(|project: &Project| project, work))
 }
 
 fn work(project: &Project) -> impl View {
@@ -245,12 +253,9 @@ fn composing(workbench: &Workbench) -> Element {
         model: setup
             .llm
             .model_of(project.thread().and_then(Thread::selection)),
-        answering: runner.is_some_and(Runner::is_running),
         asking: runner.and_then(Runner::asking),
         offering: project.offering(),
         error_message: project.error_message(),
-        machine: runner.map(Runner::machine),
-        folded: project.is_folded(),
         jobs: runner.map(Runner::jobs).unwrap_or_default(),
         watching: runner.and_then(Runner::watching),
         waiting: runner.map(Runner::waiting).unwrap_or_default(),

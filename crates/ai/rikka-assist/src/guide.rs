@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use rikka_tool::{Reply, Schema};
+use rikka_tool::{Function, Reply, Schema, Tool};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub(crate) const GUIDE: &str = "Guide";
@@ -15,7 +16,7 @@ pub struct Guide {
     pub document: &'static str,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Chapter {
     pub(crate) topic: String,
     pub(crate) about: String,
@@ -32,6 +33,10 @@ impl Handbook {
         Handbook {
             chapters: Arc::from(chapters),
         }
+    }
+
+    pub(crate) fn chapters(&self) -> &[Chapter] {
+        &self.chapters
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -52,6 +57,16 @@ impl Handbook {
         Schema::object()
             .param(TOPICS, Schema::array(Schema::string().enumerate(topics)))
             .into_value()
+    }
+
+    pub(crate) fn into_function(self, declared: Tool) -> Function {
+        Function::new(declared, move |input: Value| {
+            let read = match &input {
+                Value::Object(arguments) => self.read(arguments),
+                _ => self.read(&Map::new()),
+            };
+            async move { read }
+        })
     }
 
     pub(crate) fn read(&self, arguments: &Map<String, Value>) -> Result<Reply, String> {

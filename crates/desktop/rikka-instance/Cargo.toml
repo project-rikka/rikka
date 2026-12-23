@@ -6,6 +6,7 @@ autotests = false
 
 [package.metadata.rikka]
 visibility = [
+    "apps/system/ade/**",
     "benchmarks/**",
     "crates/**",
     "xtask/**",

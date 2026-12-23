@@ -19,7 +19,7 @@ pub use dialogs::{Dialog, DialogKind, SignIn};
 pub use event::{CloseReason, Event};
 pub use find::{Find, FindResult};
 pub use handle::{EditCommand, Session};
-pub use inspection::PageSource;
+pub use inspection::{Devtools, PageSource};
 pub use load::Load;
 pub use menu::{ContextMenu, EngineMenuItem, MenuCommand, MenuMedia, MenuRole};
 pub use navigation::{Disposition, LoadRequest, NewSessionRequest, Popup, Visit, VisitCause};

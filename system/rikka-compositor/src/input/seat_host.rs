@@ -53,6 +53,7 @@ fn event_seat(event: &SeatEvent) -> Option<SeatId> {
         | SeatEvent::Warp { seat, .. }
         | SeatEvent::Caret { seat, .. }
         | SeatEvent::TextEntry { seat, .. }
+        | SeatEvent::TextContent { seat, .. }
         | SeatEvent::InputPanel { seat, .. }
         | SeatEvent::InputPopup { seat, .. }
         | SeatEvent::InputPopupGone { seat, .. }

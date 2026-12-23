@@ -5,7 +5,6 @@ use rikka_llm::{ModelInfo, Trouble};
 use rikka_widgets::row;
 
 use crate::project::chat::AdeChat;
-use crate::project::machine::{self, Machine};
 use crate::project::runner::Runner;
 use crate::project::terminal::{self, Terminal};
 use crate::project::worktree;
@@ -24,12 +23,9 @@ pub(super) struct Composing<'a> {
     pub(super) draft: &'a TextDocument,
     pub(super) attached: &'a [Attachment],
     pub(super) model: Option<&'a ModelInfo>,
-    pub(super) answering: bool,
     pub(super) asking: Option<&'a AskForm>,
     pub(super) offering: Option<&'a Offering>,
     pub(super) error_message: Option<&'a Trouble>,
-    pub(super) machine: Option<&'a Machine>,
-    pub(super) folded: bool,
     pub(super) jobs: &'a [Job],
     pub(super) watching: Option<u64>,
     pub(super) waiting: &'a [QueuedAsk],
@@ -39,9 +35,6 @@ pub(super) struct Composing<'a> {
 }
 
 pub(super) fn view(composing: Composing<'_>) -> impl View {
-    let screen = composing
-        .machine
-        .and_then(|machine| machine::view(machine, composing.folded, !composing.answering));
     let mut composer = Composer::<AdeChat>::new(
         composing.draft,
         component(|workbench: &Workbench| workbench, controls),
@@ -55,9 +48,6 @@ pub(super) fn view(composing: Composing<'_>) -> impl View {
     .jobs(composing.jobs, composing.watching)
     .waiting(composing.waiting)
     .panels(composing.panels);
-    if let Some(screen) = screen {
-        composer = composer.screen(screen, !composing.folded);
-    }
     match (&composing.naming, composing.terminal) {
         (Some(naming), _) => composer = composer.instead(NAMING, worktree::form(naming)),
         (None, Some(terminal)) if terminal.is_shown() => {
@@ -94,13 +84,14 @@ fn controls(workbench: &Workbench) -> Element {
             motion::swap(WORKTREE, worktree::picker(choosing));
         }
         spacer().grow(1.0);
-        gauge.map(|gauge| motion::swap(GAUGE, gauge));
-        outgoing_message::<AdeChat>(
+        gauge.map(|gauge| container(motion::swap(GAUGE, gauge)).shrink(0.0));
+        container(outgoing_message::<AdeChat>(
             runner.is_some_and(Runner::is_shown_running),
             project.draft(),
             !project.attached().is_empty(),
             project.is_sending() || watching,
-        );
+        ))
+        .shrink(0.0);
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)

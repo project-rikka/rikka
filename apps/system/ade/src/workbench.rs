@@ -216,6 +216,16 @@ impl Workbench {
         self.core.projects.find(root)
     }
 
+    pub(crate) fn shows_sidebar(&self) -> bool {
+        !self.setup().config.hides_sidebar()
+    }
+
+    pub(crate) fn toggle_sidebar(&mut self) {
+        motion::reshape();
+        let config = &mut self.setup_mut().config;
+        config.set_hides_sidebar(!config.hides_sidebar());
+    }
+
     pub(crate) fn shelf(&self) -> &[PathBuf] {
         self.setup().config.projects()
     }

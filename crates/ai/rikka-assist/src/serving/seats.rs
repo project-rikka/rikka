@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use rikka_tool::Function;
 
+use crate::documents::Reading;
+
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
     next: u64,
@@ -13,6 +15,7 @@ pub(crate) struct SeatEntry {
     id: u64,
     title: String,
     functions: Arc<[Function]>,
+    documents: Option<Reading>,
 }
 
 impl SeatEntry {
@@ -39,6 +42,7 @@ impl Seats {
                 id,
                 title,
                 functions: Arc::from(functions),
+                documents: None,
             },
         );
         id
@@ -52,6 +56,20 @@ impl Seats {
         if let Some(seat) = self.seats.iter_mut().find(|seat| seat.id == id) {
             seat.title = title;
         }
+    }
+
+    pub(crate) fn read_documents(&mut self, id: u64, reading: Reading) {
+        if let Some(seat) = self.seats.iter_mut().find(|seat| seat.id == id) {
+            seat.documents = Some(reading);
+        }
+    }
+
+    pub(crate) fn documents(&self) -> Result<Vec<Reading>, String> {
+        self.seats
+            .iter()
+            .map(|seat| seat.documents.clone())
+            .collect::<Option<Vec<Reading>>>()
+            .ok_or_else(|| "this app does not tell what it has open".to_owned())
     }
 
     pub(crate) fn used(&mut self, id: u64) {

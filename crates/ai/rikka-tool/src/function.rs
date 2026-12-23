@@ -23,6 +23,12 @@ impl Function {
         }
     }
 
+    /// The same function under another declaration.
+    #[must_use]
+    pub fn declared_as(self, tool: Tool) -> Function {
+        Function { tool, ..self }
+    }
+
     #[must_use]
     pub fn survives_compaction(mut self) -> Function {
         self.lasting = true;

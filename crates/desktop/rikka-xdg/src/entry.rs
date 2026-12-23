@@ -38,6 +38,8 @@ pub struct DesktopEntry {
     pub not_show_in: Vec<String>,
     pub try_exec: Option<String>,
     pub terminal_args: TerminalArgs,
+    /// Whether the program describes tools for agents with `--describe` (`X-Rikka-AgentTools`).
+    pub agent_tools: bool,
 }
 
 impl DesktopEntry {
@@ -84,6 +86,7 @@ impl DesktopEntry {
                 .string("TryExec")
                 .filter(|program| !program.is_empty()),
             terminal_args: TerminalArgs::from_group(fields),
+            agent_tools: fields.boolean("X-Rikka-AgentTools"),
         })
     }
 

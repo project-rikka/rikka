@@ -158,6 +158,15 @@ impl Animator {
             Ok(recovery) => self.filing.recovery = Some(recovery),
             Err(error) => tracing::warn!(%error, "cannot keep a recovery file"),
         }
+        if !rikka_assist::is_hosted() {
+            self.look_for_recovery();
+        }
+        every_keyed(AUTOSAVING, AUTOSAVE, |animator: &mut Animator| {
+            animator.autosave()
+        });
+    }
+
+    fn look_for_recovery(&self) {
         spawn_blocking(
             recovery::find_stale,
             |animator: &mut Animator, stale| match stale {
@@ -172,9 +181,6 @@ impl Animator {
                 }
             },
         );
-        every_keyed(AUTOSAVING, AUTOSAVE, |animator: &mut Animator| {
-            animator.autosave()
-        });
     }
 
     fn autosave(&mut self) {

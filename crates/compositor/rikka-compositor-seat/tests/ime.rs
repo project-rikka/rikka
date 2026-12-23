@@ -4,7 +4,7 @@ use crate::common::Server;
 use crate::common::client::keymap_file;
 use crate::common::{A, KEYMAP, Q};
 use rikka_compositor_geometry::{Point, Rect, Size};
-use rikka_compositor_seat::{Caret, KeySource, SeatEvent};
+use rikka_compositor_seat::{Caret, ContentPurpose, KeySource, SeatEvent};
 use rikka_wayland_client::wl_keyboard::KeyState;
 use rikka_wayland_client::zwp_virtual_keyboard_manager_v1;
 use rikka_wayland_client::{zwp_input_method_manager_v2, zwp_input_method_v2};
@@ -139,6 +139,62 @@ fn text_input_exchanges_with_input_method() {
         [true, false],
         "a field is entered once and left once"
     );
+}
+
+#[test]
+fn the_host_composes_into_the_focused_field() {
+    let server = Server::start();
+    let mut app = server.connect();
+    let app_seat = app.seat(0);
+    let _keyboard = app_seat.get_keyboard().with_key(0u32);
+    let text_manager: zwp_text_input_manager_v3::ZwpTextInputManagerV3 = app.global(2);
+    let text_input = text_manager.get_text_input(&app_seat);
+    let field_id = app.mapped(200, 100).id;
+    let hosted = server.call(move |state| {
+        state.focus_keyboard(field_id);
+        state.seat_mut().host_input_method()
+    });
+    assert!(hosted);
+    app.roundtrip();
+    assert!(matches!(
+        app.received.text_input.as_slice(),
+        [zwp_text_input_v3::Event::Enter { .. }]
+    ));
+
+    text_input.enable();
+    text_input.set_content_type(
+        zwp_text_input_v3::ContentHint::empty(),
+        zwp_text_input_v3::ContentPurpose::Password,
+    );
+    text_input.commit();
+    app.roundtrip();
+    let purposes = server.call(|state| {
+        state.seat_mut().preedit("にほ", Some(3..6));
+        state.seat_mut().commit_text("日本");
+        state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                SeatEvent::TextContent { purpose, .. } => Some(*purpose),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(purposes, [ContentPurpose::Password]);
+    app.roundtrip();
+    assert!(matches!(
+        &app.received.text_input[1..],
+        [
+            zwp_text_input_v3::Event::PreeditString {
+                text: Some(preedit),
+                cursor_begin: 3,
+                cursor_end: 6,
+            },
+            zwp_text_input_v3::Event::Done { serial: 1 },
+            zwp_text_input_v3::Event::CommitString { text: Some(committed) },
+            zwp_text_input_v3::Event::Done { serial: 1 },
+        ] if preedit == "にほ" && committed == "日本"
+    ));
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::catalog::{listed, local};
 use crate::endpoint;
 use crate::error::{Error, Result};
 use crate::guide::GUIDE;
+use crate::manifest::describing;
 use crate::offering::Offering;
 use reach::Reach;
 
@@ -18,8 +19,18 @@ pub(crate) const RELAY_FLAG: &str = "--mcp";
 
 const RUNTIME_NAME: &str = "rikka-assist-relay";
 
+/// Whether this launch only serves the kit's tools or describes them, without a window.
+///
+/// Ask this first in `main`: it also takes over the line of a host that started the program,
+/// before another thread or child process can see it.
 #[must_use]
-pub fn relaying() -> bool {
+pub fn launched_for_tools() -> bool {
+    #[cfg(unix)]
+    crate::hosting::claim();
+    describing() || relaying()
+}
+
+fn relaying() -> bool {
     std::env::args_os()
         .nth(1)
         .is_some_and(|argument| argument == RELAY_FLAG)

@@ -1,6 +1,7 @@
 mod calling;
 mod connection;
 mod gist;
+mod link;
 mod watch;
 
 use rikka_sync::{Mutex, MutexGuard};
@@ -16,8 +17,12 @@ use serde_json::Value;
 use tokio::runtime::Runtime;
 
 use crate::catalog::gist_paths;
+use crate::manifest::Manifest;
 
+pub use calling::Opening;
+pub(crate) use calling::{declaration, function};
 pub use connection::Connection;
+pub use link::AppLink;
 
 #[derive(Clone, Debug, Default)]
 pub struct Apps {
@@ -99,6 +104,13 @@ impl Apps {
         pointed
     }
 
+    /// Lets [`Apps::used_tool`] name the tools of an app that is not running.
+    pub fn learn(&self, manifest: &Manifest) {
+        self.catalogue
+            .state()
+            .name_tools(manifest.title(), &manifest.tools);
+    }
+
     #[must_use]
     pub fn used_tool(&self, tool: &str) -> Option<UsedTool> {
         self.catalogue.state().used_tools.get(tool).cloned()
@@ -177,16 +189,7 @@ impl Catalogue {
         if known.is_some_and(|at| state.running[at].described == described) {
             return;
         }
-        for tool in &described.tools {
-            state.used_tools.insert(
-                tool.name.clone(),
-                UsedTool {
-                    app: described.app.title.clone(),
-                    tool: tool.title.clone().unwrap_or_else(|| tool.name.clone()),
-                    gist: gist_paths(tool),
-                },
-            );
-        }
+        state.name_tools(&described.app.title, &described.tools);
         let running = Running {
             path: path.to_path_buf(),
             kit: calling::kit(&described, client),
@@ -225,6 +228,19 @@ impl std::fmt::Debug for Catalogue {
 }
 
 impl CatalogueState {
+    fn name_tools(&mut self, app: &str, tools: &[Tool]) {
+        for tool in tools {
+            self.used_tools.insert(
+                tool.name.clone(),
+                UsedTool {
+                    app: app.to_owned(),
+                    tool: tool.title.clone().unwrap_or_else(|| tool.name.clone()),
+                    gist: gist_paths(tool),
+                },
+            );
+        }
+    }
+
     fn running_apps(&self) -> Vec<&Running> {
         let mut running_apps: Vec<&Running> = Vec::new();
         for running in &self.running {

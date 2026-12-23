@@ -8,12 +8,14 @@ use rikka_app::prelude::*;
 use crate::project::act::given_with_setup;
 use crate::project::assembly::Assembly;
 use crate::project::catalogs::Catalogs;
+use crate::project::tool_call::ToolCallLabels;
 use crate::project::workspace::Workspace;
 use crate::setup::Setup;
 
 use super::Project;
 
 const SERVERS: &str = "ade-mcp";
+const INSTALLED: &str = "ade-agent-apps";
 
 impl Project {
     pub(super) fn follow_servers(&mut self) {
@@ -27,13 +29,33 @@ impl Project {
         spawn(async move { hub.start().await }, |(): ()| skip_view());
     }
 
+    pub(super) fn follow_installed_apps(&self, setup: &Setup) {
+        match ade_browser::KIT.manifest(tr!("ade.browser.title").to_string()) {
+            Ok(manifest) => setup.apps.learn(&manifest),
+            Err(error) => tracing::error!(%error, "the browser's tools have no names"),
+        }
+        stream_keyed(
+            INSTALLED,
+            setup.installed.changes(),
+            given_with_setup(|project, setup: &mut Setup, (): ()| {
+                project.wither();
+                let labels = ToolCallLabels::new(setup.apps.clone());
+                project.transcript.summarize_with(labels);
+            }),
+        );
+    }
+
+    fn wither(&mut self) {
+        for workspace in self.workspaces.values_mut() {
+            workspace.wither();
+        }
+    }
+
     fn servers_changed(&mut self) {
         let instruction = self.hub.instruction();
         if instruction != self.instruction {
             self.instruction = instruction;
-            for workspace in self.workspaces.values_mut() {
-                workspace.wither();
-            }
+            self.wither();
         }
 
         let unreached: BTreeSet<String> = self
@@ -87,7 +109,7 @@ impl Project {
     }
 
     fn assembly(&self, setup: &Setup) -> Assembly {
-        Assembly::new(self.hub.clone(), &setup.llm)
+        Assembly::new(self.hub.clone(), setup)
     }
 
     pub(super) fn refresh(&mut self, root: &Path, setup: &Setup) {

@@ -10,6 +10,7 @@ use std::io;
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use rikka_clipboard::Clipboard;
 use rikka_engine_protocol::messages::text_input_changed::Type as TextType;
@@ -21,7 +22,7 @@ use rikka_engine_protocol::messages::{
 use rikka_engine_protocol::{Inbox, Packet, Queue, Receipt};
 use rikka_picture::Feed;
 use rikka_types::{CursorShape, Point, Rect, Size};
-use rikka_worker::{CommandReceiver, command_channel};
+use rikka_worker::{CommandReceiver, command_channel, saturating_timespec};
 use rustix::event::{PollFd, PollFlags, poll};
 use rustix::io::Errno;
 
@@ -202,8 +203,22 @@ impl Reactor {
             if let Flow::Stop = self.dispatch(ready) {
                 break;
             }
+            self.pass_unseen_frames();
         }
         (self.notify)(Notice::Disconnected);
+    }
+
+    fn pass_unseen_frames(&mut self) {
+        let now = Instant::now();
+        let due: Vec<ViewId> = self
+            .surfaces
+            .iter()
+            .filter(|(_, surface)| surface.unseen_at().is_some_and(|at| at <= now))
+            .map(|(view, _)| *view)
+            .collect();
+        for view in due {
+            self.serve_surface(view, |surface, _| surface.pass_unseen());
+        }
     }
 
     fn wait(&self) -> io::Result<Vec<(Source, PollFlags)>> {
@@ -226,8 +241,11 @@ impl Reactor {
                 fds.push(PollFd::from_borrowed_fd(fence, PollFlags::IN));
             }
         }
+        let unseen = self.surfaces.values().filter_map(Surface::unseen_at).min();
         loop {
-            match poll(&mut fds, None) {
+            let timeout =
+                unseen.map(|at| saturating_timespec(at.saturating_duration_since(Instant::now())));
+            match poll(&mut fds, timeout.as_ref()) {
                 Ok(_) => break,
                 Err(Errno::INTR) => {}
                 Err(error) => return Err(error.into()),

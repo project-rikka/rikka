@@ -22,7 +22,7 @@ rikka_app::global_allocator!();
 fn main() -> rikka_app::Result<()> {
     let doors = Doors::default();
     let workbench = Shared::new(Workbench::load(doors.clone()));
-    App::new("rikka-ade")
+    let ran = App::new("rikka-ade")
         .i18n(
             rikka_i18n::embedded!()
                 .embedded(ade_chat::CATALOGS)
@@ -31,5 +31,7 @@ fn main() -> rikka_app::Result<()> {
                 .embedded(rikka_usage_bar::CATALOGS),
         )
         .on_activate(move |request: LaunchRequest| doors.arrive(&workbench, request))
-        .run()
+        .run();
+    rikka_web::wait_for_closed_runtimes();
+    ran
 }

@@ -113,10 +113,6 @@ impl Project {
         *self.sending
     }
 
-    pub(in crate::project) fn is_folded(&self) -> bool {
-        *self.folded
-    }
-
     pub(in crate::project) fn picking_models(&self) -> Picking {
         *self.picking
     }

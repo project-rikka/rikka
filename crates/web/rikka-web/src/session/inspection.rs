@@ -2,10 +2,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine;
+use futures_channel::mpsc::UnboundedReceiver;
 use futures_channel::oneshot;
 use serde_json::{Value, json};
 
-use crate::cdp::Cdp;
+use crate::cdp::{Cdp, DevtoolsEvent};
 use crate::error::{Error, Result};
 use crate::session::handle::Session;
 
@@ -16,6 +17,27 @@ pub struct PageSource {
     pub text: String,
 }
 
+#[derive(Debug)]
+pub struct Devtools {
+    page: Inspection,
+}
+
+impl Devtools {
+    #[must_use]
+    pub fn session(&self) -> &str {
+        &self.page.session
+    }
+
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value> {
+        self.page.ask(method, params).await
+    }
+
+    pub async fn call_in(&self, session: &str, method: &str, params: Value) -> Result<Value> {
+        self.page.cdp.ask(Some(session), method, params).await
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Inspection {
     cdp: Arc<Cdp>,
     session: String,
@@ -68,6 +90,12 @@ impl Session {
             cdp,
             session: text(&mut attached["sessionId"])?,
         })
+    }
+
+    pub async fn devtools(&self) -> Result<(Devtools, UnboundedReceiver<DevtoolsEvent>)> {
+        let page = self.inspect().await?;
+        let events = page.cdp.follow(&page.session);
+        Ok((Devtools { page }, events))
     }
 
     pub async fn source(&self) -> Result<PageSource> {

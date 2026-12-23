@@ -242,6 +242,11 @@ impl Action {
         }
     }
 
+    pub(crate) fn uses_input(&self) -> bool {
+        matches!(self.effect(), Effect::Changes)
+            && !matches!(self, Action::Start(_) | Action::Wait(_))
+    }
+
     pub(crate) fn effect(&self) -> Effect {
         match self {
             Action::Screenshot | Action::Zoom(_) => Effect::Observes,

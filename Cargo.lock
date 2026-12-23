@@ -3,6 +3,26 @@
 version = 4
 
 [[package]]
+name = "ade-browser"
+version = "0.1.0"
+dependencies = [
+ "ade-turns",
+ "base64 0.23.1",
+ "futures-util",
+ "rikka-assist",
+ "rikka-assist-steps",
+ "rikka-omnibox",
+ "rikka-picture",
+ "rikka-sync",
+ "rikka-tool",
+ "rikka-types",
+ "rikka-web",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ade-chat"
 version = "0.1.0"
 dependencies = [
@@ -45,12 +65,14 @@ name = "ade-computer"
 version = "0.1.0"
 dependencies = [
  "ade-tools",
+ "ade-turns",
  "rikka-activation",
  "rikka-capture",
  "rikka-image",
  "rikka-ime",
  "rikka-input",
  "rikka-open",
+ "rikka-picture",
  "rikka-private-bus",
  "rikka-prompt",
  "rikka-seam",
@@ -197,6 +219,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "ade-stage"
+version = "0.1.0"
+dependencies = [
+ "ade-browser",
+ "ade-computer",
+ "ade-tools",
+ "futures-util",
+ "rikka-assist",
+ "rikka-embed",
+ "rikka-instance",
+ "rikka-open",
+ "rikka-picture",
+ "rikka-prompt",
+ "rikka-seam",
+ "rikka-sync",
+ "rikka-tool",
+ "rikka-xdg",
+ "rustix 1.1.6",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ade-test-mcp"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +313,14 @@ version = "0.1.0"
 dependencies = [
  "ade-watch",
  "tracing",
+]
+
+[[package]]
+name = "ade-turns"
+version = "0.1.0"
+dependencies = [
+ "rikka-types",
+ "tokio",
 ]
 
 [[package]]
@@ -8187,6 +8243,7 @@ dependencies = [
 name = "rikka-ade"
 version = "0.1.0"
 dependencies = [
+ "ade-browser",
  "ade-chat",
  "ade-command",
  "ade-computer",
@@ -8200,21 +8257,26 @@ dependencies = [
  "ade-prompt",
  "ade-scope",
  "ade-skill",
+ "ade-stage",
  "ade-thread",
  "ade-tools",
  "ade-tree",
+ "ade-turns",
  "ade-watch",
  "rikka-agent",
  "rikka-app",
+ "rikka-appearance",
  "rikka-assist",
  "rikka-battery",
  "rikka-clipboard",
  "rikka-dialog",
  "rikka-dirs",
+ "rikka-embed",
  "rikka-file-edit",
  "rikka-file-operations",
  "rikka-format",
  "rikka-i18n",
+ "rikka-ime",
  "rikka-input",
  "rikka-llm",
  "rikka-llm-accounts",
@@ -8230,8 +8292,10 @@ dependencies = [
  "rikka-types",
  "rikka-ui",
  "rikka-usage-bar",
+ "rikka-web",
  "rikka-widgets",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -8497,6 +8561,8 @@ dependencies = [
  "rikka-tool",
  "rikka-watch",
  "rikka-win32-identity",
+ "rustix 1.1.6",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -9457,6 +9523,37 @@ dependencies = [
  "rikka-types",
  "rikka-ui",
  "rikka-widgets",
+]
+
+[[package]]
+name = "rikka-embed"
+version = "0.1.0"
+dependencies = [
+ "rikka-clipboard",
+ "rikka-compositor-geometry",
+ "rikka-compositor-output",
+ "rikka-compositor-pixels",
+ "rikka-compositor-protocols",
+ "rikka-compositor-reactor",
+ "rikka-compositor-seat",
+ "rikka-compositor-selection",
+ "rikka-compositor-server",
+ "rikka-compositor-shell",
+ "rikka-compositor-surface",
+ "rikka-compositor-types",
+ "rikka-input",
+ "rikka-picture",
+ "rikka-renderer",
+ "rikka-sync",
+ "rikka-test-display",
+ "rikka-theme",
+ "rikka-types",
+ "rikka-ui",
+ "rikka-wayland-client",
+ "rustix 1.1.6",
+ "slotmap",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

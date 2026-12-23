@@ -9,9 +9,12 @@ mod objects;
 mod pixels;
 mod view;
 
+use std::path::Path;
+
 use paint_assistant::{Order, Request, ViewOrder};
 use paint_document::{Action, Region, Span};
 use rikka_app::prelude::*;
+use rikka_assist::Documents;
 use rikka_tool::Reply;
 
 use super::Paint;
@@ -67,6 +70,14 @@ impl Paint {
                 .collect::<Vec<String>>()
                 .join(", "),
         }
+    }
+
+    pub(crate) fn documents(&self) -> Documents {
+        Documents::of(
+            self.tabs
+                .iter()
+                .map(|tab| (tab.path().map(Path::to_owned), tab.is_modified())),
+        )
     }
 
     pub(super) fn retitle(&self) {

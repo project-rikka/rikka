@@ -26,19 +26,7 @@ impl BufferPool {
         constraints: &Constraints,
         count: usize,
     ) -> Result<BufferPool> {
-        let offered = constraints.dmabuf.as_ref().ok_or(Error::NoSharedBuffer)?;
-        let (format, modifiers) = offered.sampled_by(gpu).ok_or(Error::NoSharedBuffer)?;
-        let buffers = (0..count)
-            .map(|_| {
-                screen.dmabuf_buffer(
-                    offered.device,
-                    format,
-                    &modifiers,
-                    constraints.width,
-                    constraints.height,
-                )
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let buffers = screen.shared_buffers(constraints, gpu.dmabuf_texture_formats(), count)?;
         Ok(BufferPool::of(buffers, constraints.generation))
     }
 

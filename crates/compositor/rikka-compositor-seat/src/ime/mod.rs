@@ -1,5 +1,6 @@
 mod composing;
 mod focus;
+mod hosted;
 mod input_method;
 mod popup;
 mod text_input;
@@ -10,6 +11,7 @@ use rikka_compositor_surface::SurfaceId;
 
 pub(crate) use composing::Composing;
 pub(crate) use focus::{enter_focus, focus_entered, focus_left};
+pub(crate) use hosted::{commit_text, host_input_method, preedit};
 pub(crate) use input_method::{
     grab_destroyed, grab_request, input_method_destroyed, input_method_manager,
     input_method_request,
@@ -36,9 +38,31 @@ pub(crate) struct Composition {
 }
 
 #[derive(Debug)]
-pub(crate) struct InputMethod {
+pub(crate) struct MethodClient {
     pub(crate) resource: ZwpInputMethodV2,
     pub(crate) pending: Composition,
+}
+
+#[derive(Debug)]
+pub(crate) enum InputMethod {
+    Host,
+    Client(MethodClient),
+}
+
+impl InputMethod {
+    fn client(&self) -> Option<&MethodClient> {
+        match self {
+            InputMethod::Host => None,
+            InputMethod::Client(client) => Some(client),
+        }
+    }
+
+    fn client_mut(&mut self) -> Option<&mut MethodClient> {
+        match self {
+            InputMethod::Host => None,
+            InputMethod::Client(client) => Some(client),
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -50,4 +74,14 @@ pub(crate) struct Ime {
     pub(crate) composing: Composing,
     pub(crate) focus: Option<SurfaceId>,
     pub(crate) entered: bool,
+}
+
+impl Ime {
+    pub(crate) fn method_client(&self) -> Option<&MethodClient> {
+        self.method.as_ref().and_then(InputMethod::client)
+    }
+
+    pub(crate) fn method_client_mut(&mut self) -> Option<&mut MethodClient> {
+        self.method.as_mut().and_then(InputMethod::client_mut)
+    }
 }

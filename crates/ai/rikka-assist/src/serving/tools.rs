@@ -6,7 +6,8 @@ use rikka_tool::{Function, Progress, Reply};
 use serde_json::{Map, Value};
 use tokio::sync::watch;
 
-use crate::catalog::{WINDOWS, listed, local, taken_window};
+use crate::catalog::{DOCUMENTS, WINDOWS, listed, local, taken_window};
+use crate::documents::{Reading, read_all};
 use crate::guide::GUIDE;
 use crate::serving::Shared;
 
@@ -51,6 +52,12 @@ impl Tools for SeatTools {
             let read = self.shared.offering().handbook().read(&arguments);
             return Ok(Box::pin(async move { CallToolResult::from_answer(read) }));
         }
+        if tool == DOCUMENTS {
+            let windows = self.shared.seats().documents();
+            return Ok(Box::pin(async move {
+                CallToolResult::from_answer(told(windows).await)
+            }));
+        }
         let window = taken_window(&mut arguments);
 
         let seats = self.shared.seats();
@@ -88,4 +95,11 @@ impl Tools for SeatTools {
     fn changes(&self) -> Option<watch::Receiver<()>> {
         Some(self.shared.changes())
     }
+}
+
+async fn told(windows: Result<Vec<Reading>, String>) -> Result<Reply, String> {
+    let open = read_all(windows?).await?;
+    serde_json::to_string(&open)
+        .map(Reply::new)
+        .map_err(|error| error.to_string())
 }

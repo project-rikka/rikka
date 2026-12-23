@@ -6,9 +6,10 @@ use rikka_sync::{Mutex, MutexGuard};
 use std::sync::{Arc, Weak};
 
 use rikka_tool::Function;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use crate::catalog::unwindowed;
+use crate::documents::{Documents, Reading};
 use crate::error::{Error, Result};
 use crate::offering::Offering;
 use host::Host;
@@ -27,6 +28,20 @@ pub(crate) struct Shared {
     offering: Offering,
     seats: Mutex<Seats>,
     changes: watch::Sender<()>,
+}
+
+/// Whether another program started this one for its own use, so that it is not the app the
+/// person opened.
+#[must_use]
+pub fn is_hosted() -> bool {
+    #[cfg(unix)]
+    {
+        crate::hosting::is_hosted()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 #[must_use = "a window is offered only while its seat is held"]
@@ -58,6 +73,18 @@ impl ToolRegistration {
             .shared
             .seats()
             .retitle(self.id, title.into());
+    }
+
+    /// Lets the app's host learn what the window has open: `ask` hands the window where to answer.
+    pub fn with_documents<S>(
+        self,
+        ask: impl Fn(oneshot::Sender<Documents>) -> Result<(), S> + Send + Sync + 'static,
+    ) -> ToolRegistration {
+        self.registration
+            .shared
+            .seats()
+            .read_documents(self.id, Reading::new(ask));
+        self
     }
 
     pub fn mark_active(&self) {

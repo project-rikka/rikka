@@ -1,35 +1,27 @@
-use ade_chat::chevron;
 use ade_computer::{Display, Status};
 use rikka_app::prelude::*;
-use rikka_ui::Feed;
-use rikka_widgets::{column, row};
+use rikka_widgets::column;
 
 use crate::notice::notice;
-use crate::project::act::act;
-use crate::project::live::Live;
-
-const LEAST: f32 = 150.0;
+use crate::project::live::{Canvas, Live};
 
 const EDGE: f32 = 8.0;
 
 const SCREEN: &str = "ade-screen";
-const BODY: &str = "ade-screen-body";
 
 const GLYPH: f32 = 16.0;
-const SAID: f32 = 12.0;
-const CHEVRON: f32 = 18.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct Machine {
     standing: Status,
-    feed: Feed,
+    canvas: Canvas,
     lit: bool,
     lost: bool,
 }
 
 impl Machine {
-    pub(crate) fn feed(&self) -> Feed {
-        self.feed.clone()
+    pub(crate) fn canvas(&self) -> Canvas {
+        self.canvas.clone()
     }
 
     pub(crate) fn stands(&mut self, standing: Status) {
@@ -37,15 +29,16 @@ impl Machine {
         self.lost = false;
         if !standing.is_visible() {
             self.lit = false;
+            self.canvas.darken();
         }
+    }
+
+    pub(crate) fn is_shown(&self) -> bool {
+        self.standing.is_visible() && self.standing.display().is_some()
     }
 
     pub(crate) fn lost(&mut self) {
         self.lost = true;
-    }
-
-    pub(crate) fn is_lit(&self) -> bool {
-        self.lit
     }
 
     pub(crate) fn light(&mut self) {
@@ -53,58 +46,10 @@ impl Machine {
     }
 }
 
-pub(super) fn view(machine: &Machine, folded: bool, taking: bool) -> Option<Element> {
-    if !machine.standing.is_visible() {
-        return None;
-    }
-    let display = machine.standing.display()?;
-
-    let pane = column! {
-        if !folded {
-            body(machine, display, taking)
-                .build()
-                .keyed(BODY)
-                .transition(motion::drift(Edge::Bottom));
-        }
-        heading(folded);
-    }
-    .fill_width();
-    let pane = match folded {
-        true => pane,
-        false => pane.grow(1.0),
-    }
-    .transition(fade() + wipe(Wipe::Up));
-    Some(match folded {
-        true => pane.fill_width().any(),
-        false => pane.fill_width().grow(1.0).min_height(LEAST).any(),
-    })
-}
-
-fn heading(folded: bool) -> impl View {
-    row! {
-        icon(MaterialSymbol::COMPUTER)
-            .extent(Length::px(SAID))
-            .color(palette().text_muted);
-        text(tr!("ade.machine.screen")).caption().muted().grow(1.0);
-        button(icon(MaterialSymbol::POWER_SETTINGS_NEW).extent(Length::px(SAID)))
-            .icon_only()
-            .ghost()
-            .small()
-            .on_press(act(|project| project.close_machine()))
-            .tooltip(tr!("ade.machine.close"));
-        button(icon(chevron(folded)).extent(Length::px(CHEVRON)))
-            .icon_only()
-            .ghost()
-            .small()
-            .on_press(act(move |project| project.fold_screen(!folded)));
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
-    .padding(Inset::edges(4.0, 4.0, 4.0, EDGE))
-    .fill_width()
-}
-
-fn body(machine: &Machine, display: Display, taking: bool) -> impl View {
+pub(super) fn view(machine: &Machine) -> Element {
+    let Some(display) = machine.standing.display() else {
+        return Element::empty();
+    };
     column! {
         collapsible(machine.lost.then(|| {
                 container(notice(
@@ -116,21 +61,22 @@ fn body(machine: &Machine, display: Display, taking: bool) -> impl View {
                 .fill_width()
             })).fill_width();
         match machine.lit {
-            true => screen(machine, display, taking && !machine.lost),
+            true => screen(machine, display),
             false => waiting(),
         }
         .keyed(SCREEN);
     }
     .grow(1.0)
     .fill_width()
+    .any()
 }
 
-fn screen(machine: &Machine, display: Display, taking: bool) -> Element {
+fn screen(machine: &Machine, display: Display) -> Element {
     container(
         Element::new(Live::new(
-            machine.feed.clone(),
+            machine.canvas.clone(),
             display.capture_size(),
-            taking,
+            !machine.lost,
         ))
         .fill(),
     )

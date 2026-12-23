@@ -1,23 +1,66 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use ade_computer::Frame;
 use rikka_app::prelude::*;
 use rikka_input::Chord;
-use rikka_ui::Feed;
+use rikka_ui::{Feed, ImageSource, ImportedBuffer};
 
 use crate::project::act::act;
 use crate::project::machine_input::MachineInput;
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Canvas {
+    shared: ImportedBuffer,
+    copied: Feed,
+    copies: Arc<AtomicBool>,
+    lit: Arc<AtomicBool>,
+}
+
+impl Canvas {
+    pub(super) fn show(&self, frame: Frame) -> bool {
+        let copies = matches!(frame, Frame::Pixels { .. });
+        match frame {
+            Frame::Shared(frame) => self.shared.show(frame),
+            Frame::Pixels {
+                width,
+                height,
+                rgba,
+            } => self.copied.show(width, height, rgba),
+        }
+        self.copies.store(copies, Ordering::Release);
+        !self.lit.swap(true, Ordering::AcqRel)
+    }
+
+    pub(super) fn darken(&self) {
+        self.lit.store(false, Ordering::Release);
+    }
+
+    fn source(&self) -> ImageSource {
+        match self.copies.load(Ordering::Acquire) {
+            true => ImageSource::Feed(self.copied.clone()),
+            false => ImageSource::Imported(self.shared.clone()),
+        }
+    }
+}
+
 pub(super) struct Live {
-    feed: Feed,
+    canvas: Canvas,
     shot: (u32, u32),
     taking: bool,
 }
 
 impl Live {
-    pub(super) fn new(feed: Feed, shot: (u32, u32), taking: bool) -> Live {
-        Live { feed, shot, taking }
+    pub(super) fn new(canvas: Canvas, shot: (u32, u32), taking: bool) -> Live {
+        Live {
+            canvas,
+            shot,
+            taking,
+        }
     }
 
     fn screen(&self, bounds: Rect) -> Option<Rect> {
-        let shown = self.feed.size()?;
+        let shown = self.canvas.source().natural_size()?;
         let (width, height) = (shown.width, shown.height);
         if width <= 0.0 || height <= 0.0 || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
             return None;
@@ -60,7 +103,7 @@ impl Live {
 #[derive(Default)]
 pub(super) struct Driving {
     at: Option<(u32, u32)>,
-    pressed: bool,
+    pressed: Vec<PointerButton>,
 }
 
 impl Widget for Live {
@@ -72,7 +115,7 @@ impl Widget for Live {
             return;
         };
 
-        ctx.draw_image(screen, self.feed.clone());
+        ctx.draw_image(screen, self.canvas.source());
         ctx.draw_quad(
             Quad::new(screen)
                 .radius(Corner::Item)
@@ -87,8 +130,12 @@ impl Widget for Live {
             position, button, ..
         } = event
         {
-            ctx.release_pointer();
-            if !std::mem::take(&mut state.pressed) {
+            let held = state.pressed.len();
+            state.pressed.retain(|pressed| pressed != button);
+            if state.pressed.is_empty() {
+                ctx.release_pointer();
+            }
+            if state.pressed.len() == held {
                 return;
             }
             let Some(at) = self.edged(bounds, *position) else {
@@ -103,6 +150,16 @@ impl Widget for Live {
                     at,
                 },
             );
+            return;
+        }
+
+        if matches!(event, Event::PointerCancelled) {
+            let released = std::mem::take(&mut state.pressed);
+            if let Some(at) = state.at {
+                for button in released {
+                    forward_input(ctx, MachineInput::PointerRelease { button, at });
+                }
+            }
             return;
         }
 
@@ -133,7 +190,9 @@ impl Widget for Live {
                 ctx.request_focus();
                 ctx.set_handled();
                 state.at = Some(at);
-                state.pressed = true;
+                if !state.pressed.contains(button) {
+                    state.pressed.push(*button);
+                }
                 forward_input(
                     ctx,
                     MachineInput::PointerPress {

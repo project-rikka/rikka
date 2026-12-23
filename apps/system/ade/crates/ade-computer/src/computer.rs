@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use ade_tools::{Entry, Machine};
+use ade_turns::Turns;
 use rikka_capture::{Screen, ScreenWindow, Source};
 use rikka_input::Chord;
 use rikka_prompt::{Facts, Prompt};
@@ -38,6 +39,7 @@ struct Inner {
     state: Mutex<State>,
     settled: Condvar,
     watcher: Watcher,
+    turns: Turns,
     tool: OnceLock<String>,
 }
 
@@ -135,6 +137,12 @@ impl Computer {
             ));
         }
         self.inner.watcher.notify(Event::Status(state.status()));
+    }
+
+    /// Who is using the screen; the agent waits while the person does.
+    #[must_use]
+    pub fn turns(&self) -> &Turns {
+        &self.inner.turns
     }
 
     #[must_use]

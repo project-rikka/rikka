@@ -11,18 +11,26 @@ use crate::paint::{Answer, Paint};
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(180);
 
-pub(crate) fn serve_relay() -> rikka_app::Result<()> {
+pub(crate) fn serve_launch() -> rikka_app::Result<()> {
     rikka_i18n::embedded!().build()?.install();
-    if let Err(error) = KIT.relay(tr!("paint.title")) {
-        tracing::error!(%error, "failed to relay Paint's tools");
+    if let Err(error) = KIT.serve_launch(tr!("paint.title")) {
+        tracing::error!(%error, "failed to serve Paint's tools");
         std::process::exit(1);
     }
     Ok(())
 }
 
 pub(crate) fn seat(sender: Sender<Paint>, title: String) -> Option<ToolRegistration> {
-    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost { sender });
-    KIT.seat(tr!("paint.title").as_str(), title, functions(&host))
+    let host: Arc<dyn ToolHost> = Arc::new(WindowToolHost {
+        sender: sender.clone(),
+    });
+    let seat = KIT.seat(tr!("paint.title").as_str(), title, functions(&host))?;
+    Some(seat.with_documents(move |answer| {
+        sender.send(move |paint: &mut Paint| {
+            let _ = answer.send(paint.documents());
+            skip_view();
+        })
+    }))
 }
 
 struct WindowToolHost {

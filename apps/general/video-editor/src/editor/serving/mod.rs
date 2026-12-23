@@ -4,9 +4,11 @@ mod files;
 mod reads;
 mod view;
 
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use rikka_app::prelude::*;
+use rikka_assist::Documents;
 use rikka_tool::Reply;
 use video_editor_analysis::Analyses;
 use video_editor_assistant::{Clock, Order};
@@ -48,6 +50,10 @@ impl VideoEditor {
             seat.mark_active();
         }
         skip_view();
+    }
+
+    pub(crate) fn documents(&self) -> Documents {
+        Documents::of([(self.document.path().map(Path::to_owned), self.is_modified())])
     }
 
     pub(super) fn retitle(&self) {
