@@ -20,10 +20,11 @@ fn input() -> RawInput {
 impl Egui {
     fn render(&mut self) {
         let screen = &self.screen;
-        let output = self.context.run_ui(input(), |ui| match screen {
+        let mut output = self.context.run_ui(input(), |ui| match screen {
             Screen::Table(table) => ui_egui_views::table(ui, table),
             Screen::Grid(grid) => ui_egui_views::grid(ui, grid),
         });
+        output.textures_delta.clear();
         black_box(output.shapes);
     }
 }

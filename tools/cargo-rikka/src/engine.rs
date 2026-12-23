@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
@@ -12,13 +12,13 @@ use tokio::sync::oneshot;
 use crate::actions::rustc::{self, Artifact, Emit, Inputs, ScriptRun};
 use crate::actions::script::{self, Cfg, Part, Script};
 use crate::actions::tests::{self, Outcome, Suite};
-use crate::actions::{Action, chromium};
+use crate::actions::{Action, chromium, steady};
 use crate::diagnostics::{self, Unused};
 use crate::executor::{Executor, Finished, LostInputs, Origin};
 use crate::plan::{Archive, Directives, Goal, Mode, Plan};
 use crate::progress::Progress;
 use crate::toolchain::{LINUX, Toolchain};
-use crate::tree::Folder;
+use crate::tree::{File, Folder};
 
 #[derive(Clone, Debug)]
 pub(crate) enum Halt {
@@ -77,6 +77,7 @@ struct Shop {
     windows: Cfg,
     executor: Arc<Executor>,
     progress: Progress,
+    steady: OnceLock<File>,
     begun: Instant,
     steps: Mutex<Vec<Step>>,
 }
@@ -103,6 +104,7 @@ impl Engine {
                 toolchain,
                 executor,
                 progress: Progress::new(),
+                steady: OnceLock::new(),
                 begun: Instant::now(),
                 steps: Mutex::new(Vec::new()),
             }),
@@ -116,6 +118,7 @@ impl Engine {
     pub(crate) async fn run(&self, goal: &Goal, options: &TestOptions) -> Result<Built> {
         let shop = &self.shop;
         shop.executor.provide(&shop.plan.sources()).await?;
+        shop.prepare_steady().await?;
         let mut nodes: Vec<Nodes> = Vec::new();
         nodes.resize_with(shop.plan.units.len(), Nodes::default);
         for &index in &shop.plan.order {
@@ -174,9 +177,7 @@ impl Engine {
                         script: gather_one(script).await?,
                         ..Inputs::default()
                     };
-                    let action =
-                        rustc::compile(&shop.plan, &shop.toolchain, root, Emit::Lint, &inputs)
-                            .map_err(failed)?;
+                    let action = shop.compilation(root, Emit::Lint, &inputs)?;
                     let finished = shop.perform(&action).await.map_err(failed)?;
                     let lint = diagnostics::read(&finished.stderr);
                     if finished.exit_code != 0 || !lint.shown.is_empty() {
@@ -218,9 +219,7 @@ impl Engine {
                     script: gather_one(script).await?,
                     ..Inputs::default()
                 };
-                let action =
-                    rustc::compile(&shop.plan, &shop.toolchain, root, Emit::Document, &inputs)
-                        .map_err(failed)?;
+                let action = shop.compilation(root, Emit::Document, &inputs)?;
                 let finished = shop.perform(&action).await.map_err(failed)?;
                 shop.progress
                     .print(&diagnostics::read(&finished.stderr).shown);
@@ -484,9 +483,29 @@ impl Built {
 }
 
 impl Shop {
+    async fn prepare_steady(&self) -> Result<()> {
+        let action = steady::library(&self.toolchain)?;
+        let finished = self.perform(&action).await?;
+        let library = finished
+            .files
+            .get(steady::LIBRARY)
+            .with_context(|| format!("failed to {}:\n{}", action.label, finished.stderr))?;
+        self.steady.get_or_init(|| *library);
+        Ok(())
+    }
+
+    fn compilation(&self, index: usize, emit: Emit, inputs: &Inputs) -> Result<Action, Halt> {
+        let library = *self
+            .steady
+            .get()
+            .expect("the library is built before any compilation");
+        rustc::compile(&self.plan, &self.toolchain, index, emit, inputs)
+            .and_then(|action| action.steady(library))
+            .map_err(failed)
+    }
+
     async fn compile(&self, index: usize, emit: Emit, inputs: &Inputs) -> Result<Artifact, Halt> {
-        let action =
-            rustc::compile(&self.plan, &self.toolchain, index, emit, inputs).map_err(failed)?;
+        let action = self.compilation(index, emit, inputs)?;
         let finished = self.perform(&action).await.map_err(failed)?;
         self.artifact(index, emit, &action, &finished)
     }
@@ -497,9 +516,8 @@ impl Shop {
         inputs: &Inputs,
         ready: oneshot::Sender<Artifact>,
     ) -> Result<Artifact, Halt> {
-        let plan =
-            |emit| rustc::compile(&self.plan, &self.toolchain, index, emit, inputs).map_err(failed);
-        let (interface, object) = (plan(Emit::Interface)?, plan(Emit::Object)?);
+        let interface = self.compilation(index, Emit::Interface, inputs)?;
+        let object = self.compilation(index, Emit::Object, inputs)?;
         let (done, finished) = oneshot::channel();
         let started = self.begun.elapsed();
         let running = self.progress.start(&object.label);

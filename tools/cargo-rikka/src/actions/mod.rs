@@ -10,6 +10,7 @@ use crate::tree::{Blobs, Digest, File, Folder, Source, Tree, store};
 pub(crate) mod chromium;
 pub(crate) mod rustc;
 pub(crate) mod script;
+pub(crate) mod steady;
 pub(crate) mod tests;
 
 pub(crate) const ROOT: &str = "/buildbuddy-execroot";

@@ -207,14 +207,12 @@ let
 
   sandbox = {
     bwrap = lib.getExe bubblewrap;
-    accounts = "${
-      runCommandLocal "rikka-build-accounts" { } ''
-        cp -rL ${dockerTools.fakeNss}/etc $out
-        chmod u+w $out
-        echo "127.0.0.1 localhost" > $out/hosts
-        echo "::1 localhost" >> $out/hosts
-      ''
-    }";
+    accounts = "${runCommandLocal "rikka-build-accounts" { } ''
+      cp -rL ${dockerTools.fakeNss}/etc $out
+      chmod u+w $out
+      echo "127.0.0.1 localhost" > $out/hosts
+      echo "::1 localhost" >> $out/hosts
+    ''}";
   };
 
   bundle = name: paths: writeText "rikka-build-${name}.json" (builtins.toJSON paths);
