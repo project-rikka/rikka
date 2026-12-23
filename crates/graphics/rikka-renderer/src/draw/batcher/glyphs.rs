@@ -68,8 +68,7 @@ impl Batcher {
     }
 
     pub(super) fn draw_ahead(&mut self, sources: &Sources<'_>) {
-        if self.ahead.is_empty() || !sources.workers.available() {
-            self.ahead.clear();
+        if self.ahead.is_empty() {
             return;
         }
         {

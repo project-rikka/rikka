@@ -1,5 +1,6 @@
 mod cache;
 mod embedder;
+mod housekeeping;
 mod offscreens;
 mod painter;
 mod resources;

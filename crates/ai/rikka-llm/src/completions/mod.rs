@@ -74,7 +74,7 @@ impl Provider for Completions {
             decode::response(
                 &self
                     .transport
-                    .post(&body, request, &HeaderMap::new())
+                    .post(body, request, &HeaderMap::new())
                     .await?,
                 self.dialect,
             )
@@ -86,7 +86,7 @@ impl Provider for Completions {
             let body = self.body(request, true);
             let frames = self
                 .transport
-                .events(&body, request, &HeaderMap::new())
+                .events(body, request, &HeaderMap::new())
                 .await?;
             Ok(assembler::assemble(
                 frames,

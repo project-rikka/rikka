@@ -94,6 +94,7 @@ pub(crate) fn measure(plan: Plan, scenarios: &[Scenario]) -> Vec<Measured> {
             busy,
             cycles,
         ));
+        drop(seen);
         scenario.finish(&mut desk);
     }
     scenario::run(

@@ -10,6 +10,7 @@ use rikka_picture::{Pulse, RefreshRate, SharedGpu, Tick, Waking};
 use rikka_ui::consume::{any_offscreen_live, register_wake};
 use rikka_ui::{Rendering, RuntimeMessage, Ui};
 
+use crate::housekeeping::Housekeeping;
 use crate::painter::{PaintResult, Painter, Presenting};
 use crate::resources::{ResourceFrame, Resources};
 use crate::runner::{TaskRunner, TaskSink};
@@ -174,6 +175,7 @@ pub struct Embedder<K, S, W> {
     painter: Option<Painter<K, W>>,
     finished: Vec<(K, Option<RenderOutput>)>,
     wake: Option<Waking>,
+    housekeeping: Housekeeping,
 }
 
 impl<K, S, W> Embedder<K, S, W>
@@ -190,6 +192,7 @@ where
             painter: None,
             finished: Vec::new(),
             wake: None,
+            housekeeping: Housekeeping::default(),
         }
     }
 
@@ -344,8 +347,12 @@ where
             }
         }
         if rested {
-            rikka_heap::return_free_rust_memory();
+            match self.hosted.values().any(|entry| entry.resting.is_some()) {
+                true => rikka_heap::return_free_rust_memory(),
+                false => rikka_heap::return_free_memory(),
+            }
         }
+        self.housekeeping.run(now);
         self.spawn_tasks();
         let resources = self.commit_resources();
         self.follow_viewports();
@@ -392,6 +399,7 @@ where
         self.hosted
             .values()
             .flat_map(|entry| entry.unshown.into_iter().chain(entry.resting))
+            .chain(self.housekeeping.due())
             .map(|due| WakeHint::In(due.saturating_duration_since(now)))
             .fold(WakeHint::Idle, WakeHint::soonest)
     }
@@ -437,6 +445,7 @@ where
         let output = recorded.and_then(|recorded| {
             if recorded.is_presentable() {
                 entry.resting = Some(Instant::now() + TRIM_AFTER);
+                self.housekeeping.drew();
                 if let Some(presenting) = entry.presenting.clone() {
                     presenting(&mut entry.state);
                 }

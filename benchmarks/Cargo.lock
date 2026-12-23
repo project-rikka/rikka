@@ -7752,6 +7752,7 @@ version = "0.1.0"
 dependencies = [
  "futures-channel",
  "futures-util",
+ "rikka-heap",
  "rikka-sync",
  "rikka-worker",
  "serde",
@@ -8735,7 +8736,9 @@ version = "0.1.0"
 name = "rikka-nvml"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "nvml-wrapper",
+ "rikka-sync",
 ]
 
 [[package]]
@@ -9528,6 +9531,7 @@ dependencies = [
  "regex",
  "rikka-animation",
  "rikka-clipboard-core",
+ "rikka-heap",
  "rikka-i18n",
  "rikka-input",
  "rikka-picture",
@@ -9558,6 +9562,7 @@ dependencies = [
  "rikka-picture",
  "rikka-renderer",
  "rikka-sync",
+ "rikka-text",
  "rikka-theme",
  "rikka-types",
  "rikka-ui",

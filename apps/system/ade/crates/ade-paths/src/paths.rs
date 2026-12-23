@@ -7,7 +7,8 @@ use crate::walk;
 
 #[derive(Debug, Default)]
 pub struct Paths {
-    paths: Vec<String>,
+    text: Box<str>,
+    ends: Box<[u32]>,
 }
 
 impl Paths {
@@ -17,17 +18,39 @@ impl Paths {
         if truncated {
             tracing::info!(path = %root.display(), limit = walk::MOST, "path listing truncated");
         }
-        Paths { paths }
+        Paths::listed(paths)
     }
 
     #[must_use]
     pub fn listed(paths: Vec<String>) -> Paths {
-        Paths { paths }
+        let mut text = String::with_capacity(paths.iter().map(String::len).sum());
+        let ends = paths
+            .iter()
+            .map_while(|path| {
+                let end = u32::try_from(text.len() + path.len()).ok()?;
+                text.push_str(path);
+                Some(end)
+            })
+            .collect();
+        Paths {
+            text: text.into_boxed_str(),
+            ends,
+        }
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.paths.is_empty()
+        self.ends.is_empty()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &str> {
+        let mut start = 0;
+        self.ends.iter().map(move |end| {
+            let end = *end as usize;
+            let path = &self.text[start..end];
+            start = end;
+            path
+        })
     }
 
     #[must_use]
@@ -53,11 +76,7 @@ impl Paths {
     }
 
     fn ranked(&self, needle: &Needle, most: usize, keep: impl Fn(&str) -> bool) -> Vec<&str> {
-        let candidates = self
-            .paths
-            .iter()
-            .map(String::as_str)
-            .filter(|path| keep(path));
+        let candidates = self.iter().filter(|path| keep(path));
         if needle.is_empty() {
             return candidates.take(most).collect();
         }

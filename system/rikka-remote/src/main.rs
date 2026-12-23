@@ -47,10 +47,10 @@ fn main() -> ExitCode {
 fn keep_priority() {
     match rikka_rtkit::keep_sys_nice_to_this_process() {
         Ok(true) => media::raise("main"),
-        Ok(false) => return,
+        Ok(false) => {}
         Err(error) => tracing::warn!("cannot keep capabilities to this process: {error}"),
     }
-    if let Err(error) = media::reserve_priority() {
+    if let Err(error) = media::keep_gpu() {
         tracing::warn!("the GPU will work at normal priority: {error}");
     }
     if let Err(error) = rikka_rtkit::drop_sys_nice() {

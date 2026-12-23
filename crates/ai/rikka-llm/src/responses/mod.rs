@@ -66,7 +66,7 @@ impl Responses {
         let model = request.model.as_deref().unwrap_or(&self.model);
         let body = encode::body(request, model, false, self.dialect)?;
         let extra = self.headers_for(request)?;
-        let answer = self.transport.post(&body, request, &extra).await?;
+        let answer = self.transport.post(body, request, &extra).await?;
         decode::response(&answer, self.dialect.vendor())
     }
 }
@@ -94,7 +94,7 @@ impl Provider for Responses {
             let model = request.model.as_deref().unwrap_or(&self.model);
             let body = encode::body(request, model, true, self.dialect)?;
             let extra = self.headers_for(request)?;
-            let frames = self.transport.events(&body, request, &extra).await?;
+            let frames = self.transport.events(body, request, &extra).await?;
             Ok(assembler::assemble(
                 frames,
                 stream::Assembler::new(self.dialect.vendor()),

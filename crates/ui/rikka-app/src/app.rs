@@ -15,6 +15,7 @@ use crate::window::{IntoWindows, Opening};
 
 #[must_use]
 pub struct App {
+    program: String,
     name: String,
     device: Device,
     videos: Option<Box<dyn VideoPlayback>>,
@@ -29,8 +30,10 @@ pub struct App {
 
 impl App {
     pub fn new(name: impl Into<String>) -> Self {
+        let program = name.into();
         Self {
-            name: crate::instance::identity(name.into()),
+            name: crate::instance::identity(&program),
+            program,
             device: Device::default(),
             videos: None,
             theme: None,
@@ -151,7 +154,7 @@ impl App {
             _ => None,
         };
         let lifetime = Lifetime::new(self.residency);
-        let renderer = RendererStart::begin(self.device, &name);
+        let renderer = RendererStart::begin(self.device, &self.program);
 
         #[cfg(unix)]
         let language = self.i18n.is_some();

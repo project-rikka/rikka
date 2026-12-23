@@ -20,6 +20,7 @@ futures-util.workspace = true
 regex.workspace = true
 rikka-animation.workspace = true
 rikka-clipboard-core.workspace = true
+rikka-heap.workspace = true
 rikka-i18n.workspace = true
 rikka-input.workspace = true
 rikka-picture.workspace = true

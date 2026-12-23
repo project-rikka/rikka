@@ -1,7 +1,9 @@
-use rikka_sync::{Condvar, Mutex, MutexGuard};
 use std::collections::VecDeque;
+use std::io;
 use std::sync::{Arc, OnceLock};
 use std::thread;
+
+use rikka_sync::{Jobs, SpawnError, WorkQueue};
 
 const MAX_HELPERS: usize = 4;
 
@@ -9,12 +11,18 @@ const STACK: usize = 512 * 1024;
 
 type Job = Box<dyn FnOnce() + Send>;
 
+static WAITING: WorkQueue<Waiting> = WorkQueue::new(Waiting {
+    shared: Vec::new(),
+    jobs: VecDeque::new(),
+});
+
 pub(crate) trait Shared: Send + Sync {
     fn work_off(&self);
 }
 
 pub fn in_background(job: impl FnOnce() + Send + 'static) {
-    helpers().queue(Box::new(job));
+    let job: Job = Box::new(job);
+    submit(|waiting| waiting.jobs.push_back(job));
 }
 
 pub(crate) fn most_hands() -> usize {
@@ -26,77 +34,41 @@ pub(crate) fn most_hands() -> usize {
     })
 }
 
-pub(crate) fn helpers() -> &'static Helpers {
-    static HELPERS: OnceLock<Helpers> = OnceLock::new();
-    HELPERS.get_or_init(|| Helpers {
-        pool: Arc::new(Pool {
-            waiting: Mutex::new(Waiting::default()),
-            ready: Condvar::new(),
-        }),
-    })
+pub(crate) fn distribute(shared: &Arc<dyn Shared>, hands: usize) {
+    let shared = std::iter::repeat_n(Arc::clone(shared), hands);
+    submit(|waiting| waiting.shared.extend(shared));
 }
 
-#[derive(Debug)]
-pub(crate) struct Helpers {
-    pool: Arc<Pool>,
+pub(crate) fn withdraw(shared: &Arc<dyn Shared>) {
+    WAITING.with(|waiting| waiting.shared.retain(|queued| !Arc::ptr_eq(queued, shared)));
 }
 
-impl Helpers {
-    pub(crate) fn distribute(&self, shared: &Arc<dyn Shared>, hands: usize) {
-        let mut waiting = self.pool.waiting();
-        waiting
-            .shared
-            .extend(std::iter::repeat_n(Arc::clone(shared), hands));
-        let about = waiting.helpers;
-        let short_of = hands.saturating_sub(about);
-        waiting.helpers += short_of;
-        drop(waiting);
-        self.hire(about, short_of);
-        self.pool.ready.notify_all();
+fn submit(add: impl FnOnce(&mut Waiting)) {
+    if let Err(SpawnError { source, stranded }) =
+        WAITING.submit(most_hands().max(1), add, spawn_helper)
+    {
+        tracing::warn!("failed to spawn UI helper thread: {source}");
+        stranded.jobs.into_iter().for_each(|job| job());
     }
+}
 
-    pub(crate) fn withdraw(&self, shared: &Arc<dyn Shared>) {
-        self.pool
-            .waiting()
-            .shared
-            .retain(|queued| !Arc::ptr_eq(queued, shared));
-    }
-
-    fn queue(&self, job: Job) {
-        let mut waiting = self.pool.waiting();
-        waiting.jobs.push_back(job);
-        let about = waiting.helpers;
-        let short_of = usize::from(about == 0);
-        waiting.helpers += short_of;
-        drop(waiting);
-        self.hire(about, short_of);
-        self.pool.ready.notify_one();
-    }
-
-    fn hire(&self, about: usize, short_of: usize) {
-        for hand in 0..short_of {
-            if !self.pool.clone().hire(about + hand) {
-                self.pool.waiting().helpers -= 1;
-            }
-        }
-    }
+fn spawn_helper() -> io::Result<()> {
+    thread::Builder::new()
+        .name("rikka-ui-helper".to_owned())
+        .stack_size(STACK)
+        .spawn(|| {
+            WAITING.serve(|work| match work {
+                Work::Shared(shared) => shared.work_off(),
+                Work::Job(job) => job(),
+            });
+        })
+        .map(drop)
 }
 
 #[derive(Default)]
 struct Waiting {
     shared: Vec<Arc<dyn Shared>>,
     jobs: VecDeque<Job>,
-    helpers: usize,
-}
-
-impl std::fmt::Debug for Waiting {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Waiting")
-            .field("shared", &self.shared.len())
-            .field("jobs", &self.jobs.len())
-            .field("helpers", &self.helpers)
-            .finish()
-    }
 }
 
 enum Work {
@@ -104,50 +76,17 @@ enum Work {
     Job(Job),
 }
 
-#[derive(Debug)]
-struct Pool {
-    waiting: Mutex<Waiting>,
-    ready: Condvar,
-}
+impl Jobs for Waiting {
+    type Job = Work;
 
-impl Pool {
-    fn hire(self: Arc<Self>, hand: usize) -> bool {
-        match thread::Builder::new()
-            .name(format!("rikka-ui-helper-{hand}"))
-            .stack_size(STACK)
-            .spawn(move || self.serve())
-        {
-            Ok(_) => true,
-            Err(error) => {
-                tracing::warn!("failed to spawn UI helper thread: {error}");
-                false
-            }
-        }
+    fn waiting(&self) -> usize {
+        self.shared.len() + self.jobs.len()
     }
 
-    fn serve(self: Arc<Self>) {
-        loop {
-            match self.next() {
-                Work::Shared(shared) => shared.work_off(),
-                Work::Job(job) => job(),
-            }
-        }
-    }
-
-    fn waiting(&self) -> MutexGuard<'_, Waiting> {
-        self.waiting.lock()
-    }
-
-    fn next(&self) -> Work {
-        let mut waiting = self.waiting();
-        loop {
-            if let Some(shared) = waiting.shared.pop() {
-                return Work::Shared(shared);
-            }
-            if let Some(job) = waiting.jobs.pop_front() {
-                return Work::Job(job);
-            }
-            waiting = self.ready.wait(waiting);
-        }
+    fn take(&mut self) -> Option<Work> {
+        self.shared
+            .pop()
+            .map(Work::Shared)
+            .or_else(|| self.jobs.pop_front().map(Work::Job))
     }
 }

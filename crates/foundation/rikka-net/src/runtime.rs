@@ -12,6 +12,7 @@ pub(crate) fn shared() -> &'static Runtime {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(WORKER_THREADS)
             .thread_name("rikka-net")
+            .on_thread_park(rikka_heap::release_thread_memory)
             .enable_all()
             .build()
             .expect("failed to start rikka-net runtime")
@@ -61,6 +62,7 @@ impl ServiceRuntime {
                 tokio::runtime::Builder::new_multi_thread()
                     .worker_threads(WORKER_THREADS)
                     .thread_name(self.name)
+                    .on_thread_park(rikka_heap::release_thread_memory)
                     .enable_all()
                     .build()
                     .unwrap_or_else(|error| {

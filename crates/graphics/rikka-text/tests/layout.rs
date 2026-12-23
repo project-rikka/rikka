@@ -1,10 +1,24 @@
 use std::sync::Arc;
 
-use rikka_text::{TextSpec, Wrap, layout};
+use rikka_text::{TextSpec, Wrap, layout, sweep};
 
 const LINES: &str = "first line\nsecond line\nthird line";
 
 const WORDS: &str = "shaped once and laid out again for every width it is asked for";
+
+#[test]
+fn sweeping_drops_only_layouts_out_of_use() {
+    let lay = |text| TextSpec::new(text, 14.0).layout(None);
+    let held = lay("held");
+    let read = Arc::downgrade(&lay("read"));
+    let unused = Arc::downgrade(&lay("unused"));
+    for _ in 0..4 {
+        sweep();
+        assert!(std::ptr::eq(Arc::as_ptr(&lay("read")), read.as_ptr()));
+    }
+    assert!(Arc::ptr_eq(&lay("held"), &held));
+    assert_eq!(unused.strong_count(), 0);
+}
 
 #[test]
 fn rows_span_paragraphs_for_every_line_ending() {

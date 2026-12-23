@@ -13,6 +13,7 @@ pub fn work_runtime() -> &'static Runtime {
         Builder::new_multi_thread()
             .worker_threads(workers())
             .thread_name("rikka-work")
+            .on_thread_park(rikka_heap::release_thread_memory)
             .enable_all()
             .build()
             .expect("failed to start work runtime")

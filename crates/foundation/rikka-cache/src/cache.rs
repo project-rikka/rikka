@@ -76,6 +76,14 @@ impl<K: Clone + Eq + Hash, V> Cache<K, V> {
         Ok(shard.slot_mut(at))
     }
 
+    /// Drops every entry that was neither read nor written since the sweep before the last one,
+    /// unless `is_held` says that something else still holds its value.
+    pub fn sweep(&self, is_held: impl Fn(&V) -> bool) {
+        for shard in &self.shards {
+            shard.write().sweep(&is_held);
+        }
+    }
+
     #[must_use]
     pub fn budget(&self) -> usize {
         self.budget

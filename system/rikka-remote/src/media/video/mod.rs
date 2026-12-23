@@ -17,7 +17,7 @@ use crate::media::{Backlog, MediaError, MediaSink, Viewport, priority};
 use gpu::Gpu;
 use pipeline::Pipeline;
 
-pub(crate) use gpu::{Encodable, encodable, reserve_priority};
+pub(crate) use gpu::{Encodable, encodable, keep_gpu};
 pub(crate) use sizing::Size;
 
 const THREAD: &str = "rikka-remote-video";

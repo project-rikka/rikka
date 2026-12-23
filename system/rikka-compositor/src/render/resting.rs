@@ -48,6 +48,7 @@ impl Resting {
             Some(_) => {
                 self.drew = None;
                 backend.rest();
+                rikka_heap::return_free_glibc_memory();
             }
             None => {}
         }

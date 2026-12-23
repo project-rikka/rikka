@@ -4,6 +4,7 @@ mod request;
 mod selection;
 
 use std::ffi::CString;
+use std::sync::Arc;
 
 #[cfg(unix)]
 use ash::khr;
@@ -15,7 +16,7 @@ use crate::core::dmabuf_support::{DmabufSupport, DrmNodeIds};
 use crate::core::fault::FaultReport;
 use crate::core::instance::VulkanInstance;
 use crate::core::memory::{Allocation, DeviceMemory, HeapBudget, Placement};
-use crate::core::pipeline_cache::PipelineCache;
+use crate::core::pipeline_cache::{PersistentCache, PipelineCache};
 use crate::core::queue_lock::LockedQueue;
 use crate::core::ray_support::RayTracing;
 use crate::core::video_support::VideoSupport;
@@ -165,7 +166,11 @@ impl RenderDevice {
     }
 
     pub fn save_pipeline_cache_in_background(&self) {
-        crate::core::pipeline::save_in_background(self.pipeline_cache.persisted());
+        crate::core::pipeline::save_in_background(self.persisted_pipeline_cache());
+    }
+
+    pub(crate) fn persisted_pipeline_cache(&self) -> &Arc<PersistentCache> {
+        self.pipeline_cache.persisted()
     }
 
     pub fn save_pipeline_cache(&self) -> Result<()> {

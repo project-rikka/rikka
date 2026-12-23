@@ -8,7 +8,7 @@ pub use editing::{
     Affinity, Caret, Cursor, Movement, SelectionRect, TextSource, next_grapheme_boundary,
     next_word_boundary, previous_grapheme_boundary, previous_word_boundary, word_range_at,
 };
-pub use fonts::LocationId;
+pub use fonts::{LocationId, sweep};
 pub use layout::{
     Align, Decoration, DecorationKind, Glyph, GlyphRun, Glyphs, LayoutParams, ParagraphLayout, Row,
     Wrap,

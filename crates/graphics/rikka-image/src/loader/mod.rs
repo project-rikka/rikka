@@ -3,11 +3,12 @@ mod request;
 mod task;
 
 use std::collections::VecDeque;
+use std::io;
 use std::sync::Arc;
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread::JoinHandle;
 
-use rikka_sync::{Condvar, Mutex};
+use rikka_sync::{Mutex, SpawnError, WorkQueue};
 use rikka_types::Source;
 
 pub use handle::LoadHandle;
@@ -22,7 +23,7 @@ const MAX_DEFAULT_THREADS: usize = 8;
 
 #[derive(Debug)]
 pub struct ImageLoader {
-    shared: Arc<Shared>,
+    queue: Arc<WorkQueue<VecDeque<Job>>>,
     workers: Mutex<Vec<JoinHandle<()>>>,
     limit: usize,
     budget: Budget,
@@ -48,7 +49,7 @@ impl ImageLoader {
     #[must_use]
     pub fn with_threads(threads: usize) -> ImageLoader {
         ImageLoader {
-            shared: Arc::new(Shared::default()),
+            queue: Arc::default(),
             workers: Mutex::new(Vec::new()),
             limit: threads.max(1),
             budget: Budget::default(),
@@ -73,26 +74,15 @@ impl ImageLoader {
         &self.budget
     }
 
-    fn spawn_worker(&self) -> Result<(), Stalled> {
+    fn spawn_worker(&self) -> io::Result<()> {
+        let queue = Arc::clone(&self.queue);
+        let worker = std::thread::Builder::new()
+            .name("rikka-image".to_owned())
+            .spawn(move || queue.serve(Job::run))?;
         let mut workers = self.workers.lock();
-        if workers.len() == self.limit {
-            return Ok(());
-        }
-        let shared = Arc::clone(&self.shared);
-        match std::thread::Builder::new()
-            .name(format!("rikka-image-{}", workers.len()))
-            .spawn(move || run_worker(&shared))
-        {
-            Ok(worker) => {
-                workers.push(worker);
-                Ok(())
-            }
-            Err(error) if workers.is_empty() => Err(Stalled(error)),
-            Err(error) => {
-                tracing::warn!("failed to spawn image loader thread: {error}");
-                Ok(())
-            }
-        }
+        workers.retain(|worker| !worker.is_finished());
+        workers.push(worker);
+        Ok(())
     }
 
     pub fn read<'a>(&self, source: impl Into<Source<'a>>) -> LoadRequest<'_> {
@@ -105,12 +95,12 @@ impl ImageLoader {
 
     #[must_use]
     pub fn pending(&self) -> usize {
-        self.shared.queue.lock().jobs.len()
+        self.queue.with(|jobs| jobs.len())
     }
 
     #[must_use]
     pub fn threads(&self) -> usize {
-        self.workers.lock().len()
+        self.queue.threads()
     }
 }
 
@@ -122,8 +112,7 @@ impl Default for ImageLoader {
 
 impl Drop for ImageLoader {
     fn drop(&mut self) {
-        self.shared.queue.lock().shutdown = true;
-        self.shared.ready.notify_all();
+        self.queue.close();
         self.budget.close();
         for worker in self.workers.get_mut().drain(..) {
             if worker.join().is_err() {
@@ -137,8 +126,7 @@ fn submit(loader: &ImageLoader, task: Task) -> LoadHandle {
     let state = Arc::new(JobState::default());
     let (sender, receiver) = sync_channel(1);
 
-    let mut queue = loader.shared.queue.lock();
-    queue.jobs.push_back(Job {
+    let job = Job {
         task,
         delivery: Delivery {
             state: Arc::clone(&state),
@@ -146,34 +134,41 @@ fn submit(loader: &ImageLoader, task: Task) -> LoadHandle {
             budget: loader.budget.clone(),
             notice: loader.notice.clone(),
         },
-    });
-    let waiting = queue.jobs.len() <= queue.idle;
-    drop(queue);
-
-    if waiting {
-        loader.shared.ready.notify_one();
-    } else if let Err(Stalled(error)) = loader.spawn_worker() {
-        fail(loader, &state, error);
+    };
+    let submitted = loader.queue.submit(
+        loader.limit,
+        |jobs| jobs.push_back(job),
+        || loader.spawn_worker(),
+    );
+    if let Err(SpawnError { source, stranded }) = submitted {
+        tracing::warn!("failed to spawn image loader thread: {source}");
+        for job in stranded {
+            job.fail(io::Error::new(source.kind(), source.to_string()));
+        }
     }
 
     LoadHandle::new(receiver, state)
 }
 
-struct Stalled(std::io::Error);
+#[derive(Debug)]
+struct Job {
+    task: Task,
+    delivery: Delivery,
+}
 
-fn fail(loader: &ImageLoader, state: &Arc<JobState>, error: std::io::Error) {
-    let mut queue = loader.shared.queue.lock();
-    let Some(position) = queue
-        .jobs
-        .iter()
-        .position(|job| Arc::ptr_eq(&job.delivery.state, state))
-    else {
-        return;
-    };
-    let job = queue.jobs.remove(position);
-    drop(queue);
-    if let Some(Job { delivery, .. }) = job {
-        delivery
+impl Job {
+    fn run(self) {
+        let Job { task, delivery } = self;
+        if delivery.state.is_cancelled() {
+            return;
+        }
+        if let Some(decoded) = task.run(&delivery.budget, &delivery.state) {
+            delivery.result.send(decoded).ok();
+        }
+    }
+
+    fn fail(self, error: io::Error) {
+        self.delivery
             .result
             .send(Decoded {
                 image: Err(Error::Io(error)),
@@ -182,25 +177,6 @@ fn fail(loader: &ImageLoader, state: &Arc<JobState>, error: std::io::Error) {
             })
             .ok();
     }
-}
-
-#[derive(Debug, Default)]
-struct Shared {
-    queue: Mutex<Queue>,
-    ready: Condvar,
-}
-
-#[derive(Debug, Default)]
-struct Queue {
-    jobs: VecDeque<Job>,
-    shutdown: bool,
-    idle: usize,
-}
-
-#[derive(Debug)]
-struct Job {
-    task: Task,
-    delivery: Delivery,
 }
 
 #[derive(Debug)]
@@ -216,33 +192,6 @@ impl Drop for Delivery {
         self.state.finish();
         if let Some(Notice(notice)) = &self.notice {
             notice();
-        }
-    }
-}
-
-fn run_worker(shared: &Shared) {
-    loop {
-        let job = {
-            let mut queue = shared.queue.lock();
-            loop {
-                if let Some(job) = queue.jobs.pop_front() {
-                    break job;
-                }
-                if queue.shutdown {
-                    return;
-                }
-                queue.idle += 1;
-                queue = shared.ready.wait(queue);
-                queue.idle -= 1;
-            }
-        };
-
-        let Job { task, delivery } = job;
-        if delivery.state.is_cancelled() {
-            continue;
-        }
-        if let Some(decoded) = task.run(&delivery.budget, &delivery.state) {
-            delivery.result.send(decoded).ok();
         }
     }
 }

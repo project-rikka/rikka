@@ -21,8 +21,7 @@ pub(crate) use error::MediaError;
 pub(crate) use input::{InputCommand, InputHandle, InputWorker};
 pub(crate) use priority::raise;
 pub(crate) use video::{
-    Encodable, Formats, Recover, Size, VideoCommand, VideoControl, VideoSetup, encodable,
-    reserve_priority,
+    Encodable, Formats, Recover, Size, VideoCommand, VideoControl, VideoSetup, encodable, keep_gpu,
 };
 
 pub(crate) type MediaSink = tokio::sync::mpsc::UnboundedSender<MediaEvent>;

@@ -38,6 +38,11 @@ impl Preparer {
         }
     }
 
+    /// Drops the outlines and pictures kept for drawing glyphs, for a surface that came to rest.
+    pub fn rest(&mut self) {
+        self.raster = GlyphRaster::new();
+    }
+
     pub fn prepare(&mut self, scene: &mut Scene) -> Result<()> {
         scene.settle_order();
         let moved = self.shared.book.moved();

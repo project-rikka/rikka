@@ -18,5 +18,5 @@ pub use helpers::in_background;
 pub(crate) use effects::{
     Effects, Pending, acted, acting, changed, collecting, handling, plain, scoped_to,
 };
-pub(crate) use helpers::{Shared, helpers, most_hands};
+pub(crate) use helpers::{Shared, distribute, most_hands, withdraw};
 pub use work::work_runtime;

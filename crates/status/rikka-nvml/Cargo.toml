@@ -3,6 +3,9 @@ name = "rikka-nvml"
 version.workspace = true
 edition.workspace = true
 
+[package.metadata.rikka]
+platforms = ["linux"]
+
 [lints]
 workspace = true
 
@@ -11,4 +14,6 @@ test = false
 doctest = false
 
 [dependencies]
+libc.workspace = true
 nvml-wrapper.workspace = true
+rikka-sync.workspace = true

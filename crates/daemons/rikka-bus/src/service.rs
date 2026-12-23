@@ -108,7 +108,11 @@ impl<H: Handler> Stop for Jobs<H> {
 }
 
 fn run<H: Handler>(mut handler: H, jobs: &Receiver<Job<H>>, events: &EventSink<H::Event>) {
-    while let Ok(job) = jobs.recv() {
+    loop {
+        rikka_heap::release_thread_memory();
+        let Ok(job) = jobs.recv() else {
+            return;
+        };
         for job in drain_coalesced(job, jobs) {
             match job {
                 Job::Stop => return,

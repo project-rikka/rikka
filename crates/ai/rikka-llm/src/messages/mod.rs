@@ -174,7 +174,7 @@ impl Messages {
     async fn deliver<D: Deliver>(
         &self,
         request: &Request,
-        body: &Value,
+        body: Value,
         betas: &str,
     ) -> Result<D::Output, Failure> {
         let headers = headers::beta(betas)?;
@@ -214,28 +214,29 @@ impl Messages {
             .cloned()
         else {
             let body = self.body::<D>(request, model, Placement::Blocks, binding)?;
-            return self.plain::<D>(request, &body, &declared).await;
+            return self.plain::<D>(request, body, &declared).await;
         };
 
-        let mut body = self.body::<D>(request, model, Placement::Automatic, binding)?;
+        let encoded = || self.body::<D>(request, model, Placement::Automatic, binding);
+        let body = encoded()?;
         let betas = with_beta(&declared, thread::BETA);
         let ledger = Ledger::new(&body, &betas);
 
-        let recovered = match key.step(&ledger) {
-            Step::Create => false,
+        let (mut body, recovered) = match key.step(&ledger) {
+            Step::Create => (body, false),
             Step::Continue(open) => {
-                let continued = thread::continuation(&body, open.from(), open.id());
+                let continued = thread::continuation(body, open.from(), open.id());
                 let sent = Instant::now();
-                match self.deliver::<D>(request, &continued, &betas).await {
+                match self.deliver::<D>(request, continued, &betas).await {
                     Ok(output) => {
                         return Ok((output, Some(Recording::new(key, ledger, sent, false))));
                     }
                     Err(failure) => match thread::lapse(&failure) {
-                        Some(Lapse::Stale) => true,
-                        Some(Lapse::Missing) if !open.is_recovered() => true,
+                        Some(Lapse::Stale) => (encoded()?, true),
+                        Some(Lapse::Missing) if !open.is_recovered() => (encoded()?, true),
                         Some(Lapse::Missing | Lapse::Unsupported) => {
                             key.forsake();
-                            return self.plain::<D>(request, &body, &declared).await;
+                            return self.plain::<D>(request, encoded()?, &declared).await;
                         }
                         None => {
                             key.restore(open);
@@ -248,12 +249,11 @@ impl Messages {
 
         thread::creation(&mut body);
         let sent = Instant::now();
-        match self.deliver::<D>(request, &body, &betas).await {
+        match self.deliver::<D>(request, body, &betas).await {
             Ok(output) => Ok((output, Some(Recording::new(key, ledger, sent, recovered)))),
             Err(failure) if thread::lapse(&failure) == Some(Lapse::Unsupported) => {
                 key.forsake();
-                thread::unthreaded(&mut body);
-                self.plain::<D>(request, &body, &declared).await
+                self.plain::<D>(request, encoded()?, &declared).await
             }
             Err(failure) => Err(failure),
         }
@@ -262,7 +262,7 @@ impl Messages {
     async fn plain<D: Deliver>(
         &self,
         request: &Request,
-        body: &Value,
+        body: Value,
         declared: &str,
     ) -> Result<(D::Output, Option<Recording>), Failure> {
         let output = self.deliver::<D>(request, body, declared).await?;
@@ -284,7 +284,7 @@ trait Deliver {
 
     fn deliver<'a>(
         transport: &'a Transport,
-        body: &'a Value,
+        body: Value,
         request: &'a Request,
         headers: &'a HeaderMap,
     ) -> Delivery<'a, Self::Output>;
@@ -301,7 +301,7 @@ impl Deliver for Answer {
 
     fn deliver<'a>(
         transport: &'a Transport,
-        body: &'a Value,
+        body: Value,
         request: &'a Request,
         headers: &'a HeaderMap,
     ) -> Delivery<'a, Value> {
@@ -316,7 +316,7 @@ impl Deliver for Streamed {
 
     fn deliver<'a>(
         transport: &'a Transport,
-        body: &'a Value,
+        body: Value,
         request: &'a Request,
         headers: &'a HeaderMap,
     ) -> Delivery<'a, Events> {

@@ -24,6 +24,7 @@ rikka-image.workspace = true
 rikka-picture.workspace = true
 rikka-renderer.workspace = true
 rikka-sync.workspace = true
+rikka-text.workspace = true
 rikka-theme.workspace = true
 rikka-types.workspace = true
 rikka-ui.workspace = true
