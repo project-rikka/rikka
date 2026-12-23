@@ -331,10 +331,27 @@ impl Default for Toon {
     }
 }
 
+/// A surface that shows its base colour as it is, whatever light falls on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Unlit {
+    pub transparent_depth_write: bool,
+    pub render_order: i32,
+    pub surface: ToonSurface,
+}
+
+impl Unlit {
+    /// Whether it sorts among blended surfaces in a way glTF cannot describe.
+    #[must_use]
+    pub fn orders_transparency(&self) -> bool {
+        self.transparent_depth_write || self.render_order != 0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shading {
     Pbr(Pbr),
     Toon(Toon),
+    Unlit(Unlit),
 }
 
 impl Default for Shading {
@@ -546,7 +563,28 @@ impl Material {
     pub fn render_order(&self) -> i32 {
         match self.shading {
             Shading::Toon(toon) => toon.render_order,
+            Shading::Unlit(unlit) => unlit.render_order,
             Shading::Pbr(_) => 0,
+        }
+    }
+
+    /// Whether a blended surface still writes its depth.
+    #[must_use]
+    pub fn transparent_depth_write(&self) -> bool {
+        match self.shading {
+            Shading::Toon(toon) => toon.transparent_depth_write,
+            Shading::Unlit(unlit) => unlit.transparent_depth_write,
+            Shading::Pbr(_) => false,
+        }
+    }
+
+    /// The part of a character the material covers, when its shading tells parts apart.
+    #[must_use]
+    pub fn surface(&self) -> Option<ToonSurface> {
+        match self.shading {
+            Shading::Toon(toon) => Some(toon.surface),
+            Shading::Unlit(unlit) => Some(unlit.surface),
+            Shading::Pbr(_) => None,
         }
     }
 }

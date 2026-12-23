@@ -19,17 +19,9 @@ pub fn create_compute_pipeline(
         .stage(stage)
         .layout(layout);
 
-    let pipelines = unsafe {
-        device
-            .handle()
-            .create_compute_pipelines(device.pipeline_cache(), &[info], None)
-    };
+    let pipeline = device.build_compute_pipeline(&info);
     unsafe { device.handle().destroy_shader_module(module, None) };
-
-    match pipelines {
-        Ok(pipelines) => Ok(pipelines[0]),
-        Err((_, err)) => Err(err.into()),
-    }
+    pipeline
 }
 
 pub fn groups(total: u32, local: u32) -> u32 {

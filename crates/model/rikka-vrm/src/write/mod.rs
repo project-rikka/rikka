@@ -11,7 +11,7 @@ use rikka_model_core::ExportCtx;
 use rikka_model_core::Stage;
 use rikka_model_core::Warning;
 use rikka_model_core::{Error, Requirement, Result};
-use rikka_model_core::{HumanBone, Model};
+use rikka_model_core::{HumanBone, Model, Shading};
 
 use super::avatar::Vrm;
 use super::constraint::{Constraint, NodeConstraint};
@@ -34,6 +34,7 @@ pub(crate) fn write(model: &Model, ctx: &mut ExportCtx<'_>) -> Result<Vec<u8>> {
     if let Some(legacy) = model.extensions.get::<VrmLegacy>() {
         legacy_losses(legacy, vrm, ctx);
     }
+    unlit_losses(model, ctx);
     let extended = model.extensions.get::<ExtendedColliders>();
 
     let mut composition = rikka_gltf::compose(model, ctx, Container::Binary, Toon::Kept)?;
@@ -60,6 +61,19 @@ fn check(vrm: &Vrm, ctx: &mut ExportCtx<'_>) {
             "humanoid is missing required bone {}",
             missing.join(", ")
         )));
+    }
+}
+
+fn unlit_losses(model: &Model, ctx: &mut ExportCtx<'_>) {
+    for material in &model.materials {
+        if let Shading::Unlit(unlit) = material.shading
+            && unlit.orders_transparency()
+        {
+            ctx.warn(Warning::Unsupported(format!(
+                "material \"{}\": VRM 1.0 cannot store the depth writing and render order of unlit transparency",
+                material.name
+            )));
+        }
     }
 }
 

@@ -108,6 +108,7 @@ fn material(material: &rikka_model_core::Material, id: i64) -> Node {
     let (metallic, roughness) = match material.shading {
         Shading::Pbr(pbr) => (pbr.metallic, pbr.roughness),
         Shading::Toon(toon) => (0.0, 1.0 - toon.shading_toony),
+        Shading::Unlit(_) => (0.0, 1.0),
     };
     let color = material.base_color.truncate();
     let shininess = ((1.0 - roughness) / 0.1).powi(2);

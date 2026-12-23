@@ -35,9 +35,9 @@ fn toon_materials_shade_with_the_preset_of_their_format() {
                         material.name
                     );
                 }
-                Shading::Pbr(_) => {
+                Shading::Pbr(_) | Shading::Unlit(_) => {
                     assert_eq!(gpu.preset(id), None, "{name}: {}", material.name);
-                    assert_eq!(gpu.class(id), None, "{name}");
+                    assert_eq!(gpu.class(id), material.surface(), "{name}");
                 }
             }
         }

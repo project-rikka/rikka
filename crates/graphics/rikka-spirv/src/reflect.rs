@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{Error, Result};
 use crate::instruction::{instructions, literal_string};
+use crate::spec::{
+    DECORATION_BUILT_IN, OP_CAPABILITY, OP_DECORATE, OP_FUNCTION, OP_TYPE_INT, OP_TYPE_POINTER,
+    STORAGE_PHYSICAL_STORAGE_BUFFER,
+};
 
-const OP_CAPABILITY: u32 = 17;
 const OP_ENTRY_POINT: u32 = 15;
 const OP_TYPE_BOOL: u32 = 20;
-const OP_TYPE_INT: u32 = 21;
 const OP_TYPE_FLOAT: u32 = 22;
 const OP_TYPE_VECTOR: u32 = 23;
 const OP_TYPE_MATRIX: u32 = 24;
@@ -16,20 +18,16 @@ const OP_TYPE_SAMPLED_IMAGE: u32 = 27;
 const OP_TYPE_ARRAY: u32 = 28;
 const OP_TYPE_RUNTIME_ARRAY: u32 = 29;
 const OP_TYPE_STRUCT: u32 = 30;
-const OP_TYPE_POINTER: u32 = 32;
 const OP_CONSTANT: u32 = 43;
 const OP_SPEC_CONSTANT: u32 = 50;
 const OP_VARIABLE: u32 = 59;
-const OP_DECORATE: u32 = 71;
 const OP_MEMBER_DECORATE: u32 = 72;
-const OP_FUNCTION: u32 = 54;
 const OP_EXECUTION_MODE: u32 = 16;
 
 const MODE_LOCAL_SIZE: u32 = 17;
 
 const DECORATION_ARRAY_STRIDE: u32 = 6;
 const DECORATION_MATRIX_STRIDE: u32 = 7;
-const DECORATION_BUILT_IN: u32 = 11;
 const DECORATION_LOCATION: u32 = 30;
 const DECORATION_COMPONENT: u32 = 31;
 const DECORATION_BINDING: u32 = 33;
@@ -42,7 +40,6 @@ const STORAGE_UNIFORM: u32 = 2;
 const STORAGE_OUTPUT: u32 = 3;
 const STORAGE_PUSH_CONSTANT: u32 = 9;
 const STORAGE_STORAGE_BUFFER: u32 = 12;
-const STORAGE_PHYSICAL_STORAGE_BUFFER: u32 = 5349;
 
 const MODEL_VERTEX: u32 = 0;
 const MODEL_FRAGMENT: u32 = 4;

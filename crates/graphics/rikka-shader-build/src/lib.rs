@@ -175,27 +175,26 @@ impl Compiler {
     }
 
     fn finish(&self, shader: &Path, stage: Stage, object: PathBuf) -> Result<PathBuf> {
-        let vertex = stage == Stage::Vertex;
-        if !vertex && self.encoding == Encoding::Raw {
-            return Ok(object);
-        }
         let spirv_error = |source| Error::Spirv {
             path: object.clone(),
             source,
         };
-        let mut spirv = std::fs::read(&object).map_err(|source| Error::Read {
+        let compiled = std::fs::read(&object).map_err(|source| Error::Read {
             path: object.clone(),
             source,
         })?;
-        if vertex {
-            let mut words = rikka_spirv::words(&spirv).map_err(spirv_error)?;
-            if !rikka_spirv::invariant_position(&mut words) {
-                return Err(Error::MissingPosition(shader.to_owned()));
-            }
-            spirv = rikka_spirv::bytes(&words);
+        let mut words = rikka_spirv::words(&compiled).map_err(spirv_error)?;
+        if stage == Stage::Vertex && !rikka_spirv::invariant_position(&mut words) {
+            return Err(Error::MissingPosition(shader.to_owned()));
         }
+        rikka_spirv::integer_addresses(&mut words).map_err(spirv_error)?;
         let finished = object.with_extension(self.encoding.extension());
-        write(&finished, self.encoding.encode(spirv).map_err(spirv_error)?)?;
+        write(
+            &finished,
+            self.encoding
+                .encode(rikka_spirv::bytes(&words))
+                .map_err(spirv_error)?,
+        )?;
         if finished != object {
             std::fs::remove_file(&object).map_err(|source| Error::Write {
                 path: object.clone(),

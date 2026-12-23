@@ -155,7 +155,7 @@ pub(crate) fn save_in_background(cache: Weak<PersistentCache>) {
         let Some(cache) = cache.upgrade() else {
             return;
         };
-        if let Err(error) = cache.save() {
+        if let Err(error) = cache.save_if_idle() {
             tracing::warn!(%error, "failed to save pipeline cache");
         }
     });
@@ -314,19 +314,11 @@ fn build(
         .layout(layout)
         .push_next(&mut rendering);
 
-    let pipelines = unsafe {
-        device
-            .handle()
-            .create_graphics_pipelines(device.pipeline_cache(), &[pipeline_info], None)
-    };
-    match pipelines {
-        Ok(pipelines) => Ok(PipelineHandles {
-            layout,
-            pipeline: pipelines[0],
-        }),
-        Err((_, err)) => {
+    match device.build_graphics_pipeline(&pipeline_info) {
+        Ok(pipeline) => Ok(PipelineHandles { layout, pipeline }),
+        Err(error) => {
             unsafe { device.handle().destroy_pipeline_layout(layout, None) };
-            Err(err.into())
+            Err(error)
         }
     }
 }

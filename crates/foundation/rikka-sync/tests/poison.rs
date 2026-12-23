@@ -33,6 +33,10 @@ fn rw_lock_stays_usable_after_writer_panics() {
     assert_eq!(*lock.read(), 2);
     *lock.write() = 3;
     assert_eq!(lock.try_read().map(|guard| *guard), Some(3));
+    assert_eq!(lock.try_write().map(|guard| *guard), Some(3));
+    let reading = lock.read();
+    assert!(lock.try_write().is_none(), "a reader keeps writers out");
+    drop(reading);
     *lock.get_mut() = 4;
     assert_eq!(lock.into_inner(), 4);
 }

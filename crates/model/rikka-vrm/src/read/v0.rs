@@ -9,7 +9,7 @@ use rikka_model_core::ImportCtx;
 use rikka_model_core::Model;
 use rikka_model_core::Warning;
 use rikka_model_core::{
-    Alpha, Material, Outline, OutlineWidth, Shading, Toon, ToonSurface, UvTransform,
+    Alpha, Material, Outline, OutlineWidth, Shading, Toon, ToonSurface, Unlit, UvTransform,
 };
 
 use super::super::avatar::{Vrm, VrmVersion};
@@ -495,10 +495,10 @@ impl RenderQueues {
         for properties in &described.material_properties {
             let shader = properties.shader.as_deref().unwrap_or_default();
             let depth_written =
-                properties.float("_ZWrite") == Some(1.0) || shader == "VRM/UnlitTransparentZWrite";
+                properties.float("_ZWrite") == Some(1.0) || shader == raw::UNLIT_TRANSPARENT_DEPTH;
             let blended = properties.keyword("_ALPHABLEND_ON")
-                || shader == "VRM/UnlitTransparent"
-                || shader == "VRM/UnlitTransparentZWrite";
+                || shader == raw::UNLIT_TRANSPARENT
+                || shader == raw::UNLIT_TRANSPARENT_DEPTH;
             let Some(queue) = properties.render_queue.filter(|_| blended) else {
                 continue;
             };
@@ -615,20 +615,26 @@ fn unlit(
     queues: &RenderQueues,
 ) {
     let shader = properties.shader.as_deref().unwrap_or_default();
-    let depth_written = shader == "VRM/UnlitTransparentZWrite";
-    let blended = depth_written || shader == "VRM/UnlitTransparent";
+    let depth_written = shader == raw::UNLIT_TRANSPARENT_DEPTH;
+    let blended = depth_written || shader == raw::UNLIT_TRANSPARENT;
     surface(material, properties, texture_map, blended);
-    let base = material.base_color.truncate();
-    material.shading = Shading::Toon(Toon {
-        shade_color: base,
-        shading_toony: 1.0,
-        normal_scale: 1.0,
+    if shader == raw::UNLIT_CUTOUT {
+        material.alpha = cutout(properties);
+    }
+    material.shading = Shading::Unlit(Unlit {
         transparent_depth_write: depth_written,
-        render_order: queues.offset(properties.render_queue, depth_written),
+        render_order: match blended {
+            true => queues.offset(properties.render_queue, depth_written),
+            false => 0,
+        },
         surface: ToonSurface::classify(&material.name, None),
-        ..Toon::default()
     });
-    material.textures.shade = material.textures.base_color;
+}
+
+fn cutout(properties: &raw::MaterialProperties) -> Alpha {
+    Alpha::Mask {
+        cutoff: properties.float("_Cutoff").unwrap_or(0.5),
+    }
 }
 
 fn surface(
@@ -640,9 +646,7 @@ fn surface(
     let masked = properties.keyword("_ALPHATEST_ON");
     material.alpha = match (blended, masked) {
         (true, _) => Alpha::Blend,
-        (false, true) => Alpha::Mask {
-            cutoff: properties.float("_Cutoff").unwrap_or(0.5),
-        },
+        (false, true) => cutout(properties),
         (false, false) => Alpha::Opaque,
     };
     material.double_sided = properties.float("_CullMode").unwrap_or(2.0) == 0.0;

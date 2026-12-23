@@ -13,11 +13,18 @@ const FLATTEN_PASSES: [&core::ffi::CStr; 6] = [
     c"--eliminate-dead-code-aggressive",
 ];
 
-pub(crate) fn invariant_entry(mut entry: EntryPoint) -> EntryPoint {
+pub(crate) fn finish(mut entry: EntryPoint) -> Result<EntryPoint> {
     if entry.stage == Stage::Vertex {
         rikka_spirv::invariant_position(&mut entry.spirv);
     }
-    entry
+    rikka_spirv::integer_addresses(&mut entry.spirv).map_err(malformed)?;
+    Ok(entry)
+}
+
+pub(crate) fn malformed(error: rikka_spirv::Error) -> Error {
+    Error::Compile {
+        diagnostics: format!("libslang returned malformed SPIR-V: {error}"),
+    }
 }
 
 pub(crate) fn flatten(mut entry: EntryPoint) -> Result<EntryPoint> {

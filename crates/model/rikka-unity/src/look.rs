@@ -339,6 +339,7 @@ fn other(original: &Material, unity: &UnityMaterial) -> Look {
         match &mut material.shading {
             Shading::Pbr(pbr) => pbr.normal_scale = scale,
             Shading::Toon(toon) => toon.normal_scale = scale,
+            Shading::Unlit(_) => {}
         }
     }
     Look { material, textures }

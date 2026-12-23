@@ -1,5 +1,15 @@
 use std::fmt;
-use std::sync::{self, PoisonError, RwLockReadGuard, RwLockWriteGuard, TryLockError};
+use std::sync::{
+    self, PoisonError, RwLockReadGuard, RwLockWriteGuard, TryLockError, TryLockResult,
+};
+
+fn acquired<G>(attempt: TryLockResult<G>) -> Option<G> {
+    match attempt {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
 
 #[derive(Default)]
 pub struct RwLock<T: ?Sized>(sync::RwLock<T>);
@@ -24,11 +34,11 @@ impl<T: ?Sized> RwLock<T> {
     }
 
     pub fn try_read(&self) -> Option<RwLockReadGuard<'_, T>> {
-        match self.0.try_read() {
-            Ok(guard) => Some(guard),
-            Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => None,
-        }
+        acquired(self.0.try_read())
+    }
+
+    pub fn try_write(&self) -> Option<RwLockWriteGuard<'_, T>> {
+        acquired(self.0.try_write())
     }
 
     pub fn get_mut(&mut self) -> &mut T {

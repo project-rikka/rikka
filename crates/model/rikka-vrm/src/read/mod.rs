@@ -69,7 +69,10 @@ fn materials(
             continue;
         };
         match raw::MToon::deserialize(value) {
-            Ok(described) => mtoon::apply(material, &described, texture_map, ctx),
+            Ok(described) => {
+                let normal_scale = document.normal_scale(index);
+                mtoon::apply(material, &described, normal_scale, texture_map, ctx);
+            }
             Err(error) => ctx.warn(Warning::Repaired(format!(
                 "material \"{}\": invalid \"{}\", keeping glTF surface: {error}",
                 material.name,

@@ -22,6 +22,10 @@ pub(crate) const OUTLINE_WORLD_SCALE: f32 = 0.01;
 
 pub(crate) const OUTLINE_SCREEN_SCALE: f32 = 0.005;
 
+pub(crate) const UNLIT_CUTOUT: &str = "VRM/UnlitCutout";
+pub(crate) const UNLIT_TRANSPARENT: &str = "VRM/UnlitTransparent";
+pub(crate) const UNLIT_TRANSPARENT_DEPTH: &str = "VRM/UnlitTransparentZWrite";
+
 type Index = u32;
 
 pub(crate) fn bone_from_name(name: &str) -> Option<Bone> {

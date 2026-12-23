@@ -1,7 +1,7 @@
 use rikka_model_core::glam::{Vec2, Vec3, Vec4};
 use rikka_model_core::{
-    Export, ExportOptions, HumanBone, Import, Instance, Material, Mesh, Model, ModelBuilder,
-    MorphTarget, Node, OutlineWidth, Shading, Submesh, Transform, Vertices,
+    Alpha, Export, ExportOptions, HumanBone, Import, Instance, Material, Mesh, Model, ModelBuilder,
+    MorphTarget, Node, OutlineWidth, Shading, Submesh, ToonSurface, Transform, Unlit, Vertices,
 };
 use rikka_vrm::{ColliderShape, ExpressionPreset, Expressive, VrmVersion};
 use std::sync::Arc;
@@ -128,13 +128,17 @@ fn described() -> serde_json::Value {
 }
 
 fn legacy_avatar() -> Model {
+    legacy_avatar_described(described())
+}
+
+fn legacy_avatar_described(described: serde_json::Value) -> Model {
     let exported = Export::new(&legacy_model(), registry())
         .options(ExportOptions::new().embed_resources(true))
         .to_bytes("legacy.gltf")
         .expect("a glTF document");
     let mut document: serde_json::Value =
         serde_json::from_slice(&exported.bytes).expect("readable glTF");
-    document["extensions"] = serde_json::json!({ "VRM": described() });
+    document["extensions"] = serde_json::json!({ "VRM": described });
     document["extensionsUsed"] = serde_json::json!(["VRM"]);
 
     Import::named_bytes(
@@ -217,6 +221,42 @@ fn vrm0_reads_as_vrm1() {
     );
     assert!(close(toon.gi_equalization, 0.7));
     assert!(close(toon.rim_fresnel_power, 3.0) && close(toon.rim_lift, 0.1));
+}
+
+#[test]
+fn vrm0_unlit_shaders_ignore_light() {
+    let cases = [
+        ("VRM/UnlitTexture", Alpha::Opaque, false),
+        ("VRM/UnlitCutout", Alpha::Mask { cutoff: 0.3 }, false),
+        ("VRM/UnlitTransparent", Alpha::Blend, false),
+        ("VRM/UnlitTransparentZWrite", Alpha::Blend, true),
+    ];
+    for (shader, alpha, transparent_depth_write) in cases {
+        let mut described = described();
+        described["materialProperties"] = serde_json::json!([{
+            "name": "Body",
+            "shader": shader,
+            "renderQueue": 3000,
+            "floatProperties": { "_Cutoff": 0.3 },
+            "vectorProperties": { "_Color": [1.0, 0.0, 0.0, 1.0] },
+            "textureProperties": {},
+            "keywordMap": {},
+            "tagMap": {}
+        }]);
+        let model = legacy_avatar_described(described);
+        let material = &model.materials[0];
+        assert_eq!(
+            material.shading,
+            Shading::Unlit(Unlit {
+                transparent_depth_write,
+                render_order: 0,
+                surface: ToonSurface::Skin,
+            }),
+            "{shader}"
+        );
+        assert_eq!(material.alpha, alpha, "{shader}");
+        assert_eq!(material.base_color, Vec4::new(1.0, 0.0, 0.0, 1.0));
+    }
 }
 
 #[test]

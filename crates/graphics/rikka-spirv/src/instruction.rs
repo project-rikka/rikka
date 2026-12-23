@@ -1,13 +1,14 @@
 use crate::error::{Error, Result};
 
 const MAGIC: u32 = 0x0723_0203;
-const HEADER_WORDS: usize = 5;
+pub(crate) const HEADER_WORDS: usize = 5;
 const VERSION_WORD: usize = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Instruction<'a> {
     pub opcode: u32,
     pub operands: &'a [u32],
+    pub start: usize,
     pub end: usize,
 }
 
@@ -50,6 +51,7 @@ impl<'a> Iterator for Instructions<'a> {
         Some(Ok(Instruction {
             opcode: head & 0xffff,
             operands: &self.words[at + 1..end],
+            start: at,
             end,
         }))
     }

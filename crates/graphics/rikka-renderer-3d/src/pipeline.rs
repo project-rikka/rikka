@@ -577,15 +577,7 @@ fn assemble(
         .layout(layout)
         .push_next(&mut rendering);
 
-    let pipelines = unsafe {
-        device
-            .handle()
-            .create_graphics_pipelines(device.pipeline_cache(), &[info], None)
-    };
-    match pipelines {
-        Ok(pipelines) => Ok(pipelines[0]),
-        Err((_, err)) => Err(err.into()),
-    }
+    device.build_graphics_pipeline(&info)
 }
 
 fn rasterization_state(key: &PipelineKey) -> vk::PipelineRasterizationStateCreateInfo<'static> {
