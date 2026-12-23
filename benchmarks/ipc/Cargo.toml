@@ -24,7 +24,6 @@ name = "main"
 path = "tests/main.rs"
 
 [dependencies]
-async-io.workspace = true
 divan.workspace = true
 futures-util.workspace = true
 rikka-seam.workspace = true

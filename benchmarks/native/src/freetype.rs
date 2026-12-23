@@ -1,6 +1,6 @@
 use crate::{archive, c, watched};
 
-const UNITS: [&str; 42] = [
+const UNITS: [&str; 43] = [
     "autofit/autofit.c",
     "base/ftbase.c",
     "base/ftbbox.c",
@@ -28,6 +28,7 @@ const UNITS: [&str; 42] = [
     "cff/cff.c",
     "cid/type1cid.c",
     "gzip/ftgzip.c",
+    "hvf/hvf.c",
     "lzw/ftlzw.c",
     "pcf/pcf.c",
     "pfr/pfr.c",

@@ -16,9 +16,23 @@ pub(crate) struct Progress {
 }
 
 #[derive(Debug)]
+pub(crate) struct Running<'p> {
+    progress: &'p Progress,
+    number: usize,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.progress.change(|state| {
+            state.running.remove(&self.number);
+        });
+    }
+}
+
+#[derive(Debug)]
 struct State {
-    running: BTreeMap<String, Instant>,
-    done: usize,
+    running: BTreeMap<usize, String>,
+    started: usize,
     drawn: Instant,
 }
 
@@ -27,24 +41,24 @@ impl Progress {
         Self {
             state: Mutex::new(State {
                 running: BTreeMap::new(),
-                done: 0,
+                started: 0,
                 drawn: Instant::now(),
             }),
             terminal: std::io::stderr().is_terminal(),
         }
     }
 
-    pub(crate) fn start(&self, label: &str) {
+    pub(crate) fn start(&self, label: &str) -> Running<'_> {
+        let mut number = 0;
         self.change(|state| {
-            state.running.insert(label.to_owned(), Instant::now());
+            number = state.started;
+            state.started += 1;
+            state.running.insert(number, label.to_owned());
         });
-    }
-
-    pub(crate) fn end(&self, label: &str) {
-        self.change(|state| {
-            state.running.remove(label);
-            state.done += 1;
-        });
+        Running {
+            progress: self,
+            number,
+        }
     }
 
     pub(crate) fn print(&self, text: &str) {
@@ -77,22 +91,17 @@ impl Progress {
             return;
         }
         state.drawn = Instant::now();
-        let mut oldest: Vec<(&Instant, &String)> = state
+        let oldest: Vec<&str> = state
             .running
-            .iter()
-            .map(|(label, started)| (started, label))
-            .collect();
-        oldest.sort();
-        let names: Vec<&str> = oldest
-            .iter()
+            .values()
             .take(SHOWN)
-            .map(|(_, label)| label.as_str())
+            .map(String::as_str)
             .collect();
         let line: String = format!(
             "{} done, {} running: {}",
-            state.done,
+            state.started - state.running.len(),
             state.running.len(),
-            names.join(", ")
+            oldest.join(", ")
         )
         .chars()
         .take(WIDTH)

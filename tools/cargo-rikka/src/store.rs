@@ -250,7 +250,7 @@ impl Store {
         let new: Vec<u8> = digests
             .iter()
             .filter(|digest| present.insert(**digest))
-            .flat_map(Digest::to_bytes)
+            .flat_map(|digest| digest.to_bytes())
             .collect();
         if new.is_empty() {
             return Ok(());
@@ -267,8 +267,10 @@ impl Store {
     pub(crate) fn forget_remote(&self) -> Result<()> {
         self.present().clear();
         remove(&self.root.join(PRESENT))?;
+        let forgotten = self.work_folder()?;
         let results = self.root.join(Realm::Remote.folder());
-        remove(&results)?;
+        std::fs::rename(&results, forgotten.path())
+            .with_context(|| format!("failed to forget {}", results.display()))?;
         make_folder(&results)
     }
 

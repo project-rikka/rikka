@@ -62,18 +62,18 @@ fn style(style: &BoxStyle, container: bool) -> Style {
             width: gap,
             height: gap,
         },
-        align_items: Some(match style.align {
+        align_items: match style.align {
             Align::Start => AlignItems::START,
             Align::Center => AlignItems::CENTER,
             Align::End => AlignItems::END,
             Align::Stretch => AlignItems::STRETCH,
-        }),
-        justify_content: Some(match style.justify {
+        },
+        justify_content: match style.justify {
             Justify::Start => JustifyContent::START,
             Justify::Center => JustifyContent::CENTER,
             Justify::End => JustifyContent::END,
-        }),
-        align_content: Some(AlignContent::STRETCH),
+        },
+        align_content: AlignContent::STRETCH,
         ..Style::default()
     }
 }

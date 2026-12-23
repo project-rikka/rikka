@@ -12,11 +12,8 @@ const SCRIPTS: &str = "out";
 const DOCUMENTS: &str = "doc";
 const LINK_CPUS: usize = 2;
 
-const EVERY_CRATE: [&str; 3] = [
-    "-Zunstable-options",
-    "--jobs-frontend=3",
-    "-Zembed-metadata=no",
-];
+const EVERY_CRATE: [&str; 2] = ["-Zunstable-options", "-Zembed-metadata=no"];
+const UNREPEATABLE_FRONTEND: &str = "--jobs-frontend=3";
 const MEMBERS: [&str; 2] = ["-Zshare-generics=y", "-Zmir-move-elimination=yes"];
 const PORTABLE: &str = "-Ztranslate-remapped-path-to-local-path=no";
 const CRANELIFT: &str = "cranelift";
@@ -261,6 +258,9 @@ fn code_flags(plan: &Plan, toolchain: &Toolchain, index: usize, emit: Emit) -> V
     let id = &plan.ids[index];
     let test = unit.mode == Mode::Test;
     let mut flags: Vec<String> = EVERY_CRATE.map(str::to_owned).to_vec();
+    if !matches!(emit, Emit::Interface | Emit::Object) {
+        flags.push(UNREPEATABLE_FRONTEND.to_owned());
+    }
     flags.push(format!("--remap-path-prefix={ROOT}=."));
     flags.push(format!("-Cmetadata={id}"));
     flags.push(format!("-Cextra-filename=-{id}"));

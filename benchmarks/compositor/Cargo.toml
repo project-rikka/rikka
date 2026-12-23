@@ -1,0 +1,33 @@
+[package]
+name = "compositor-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "frame-cost"
+path = "main.rs"
+test = false
+
+[dependencies]
+libc.workspace = true
+rikka-compositor.workspace = true
+rikka-compositor-reactor.workspace = true
+rikka-gpu.workspace = true
+rikka-present.workspace = true
+rikka-renderer.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-sync.workspace = true
+rikka-test-display.workspace = true
+rikka-types.workspace = true
+rikka-wayland.workspace = true
+rikka-wayland-client.workspace = true
+rikka-window-view.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

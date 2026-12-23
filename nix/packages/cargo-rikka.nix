@@ -10,7 +10,7 @@
 let
   source = ../../tools/cargo-rikka;
 in
-stdenv.mkDerivation {
+stdenv.mkDerivation (finalAttrs: {
   pname = "cargo-rikka";
   version = (lib.importTOML (source + "/Cargo.toml")).package.version;
 
@@ -44,14 +44,23 @@ stdenv.mkDerivation {
     runHook postBuild
   '';
 
+  checkPhase = ''
+    runHook preCheck
+    cargo clippy --release --offline --all-targets --jobs "$NIX_BUILD_CORES" -- -Dwarnings
+    cargo test --release --offline --jobs "$NIX_BUILD_CORES"
+    runHook postCheck
+  '';
+
   installPhase = ''
     runHook preInstall
     install -D target/release/cargo-rikka "$out/bin/cargo-rikka"
     runHook postInstall
   '';
 
+  passthru.checked = finalAttrs.finalPackage.overrideAttrs { doCheck = true; };
+
   meta = {
     description = "Builds, checks and tests Rikka";
     mainProgram = "cargo-rikka";
   };
-}
+})

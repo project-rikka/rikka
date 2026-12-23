@@ -10,7 +10,7 @@ use futures_util::future::{BoxFuture, Shared, try_join_all};
 use tokio::sync::oneshot;
 
 use crate::actions::rustc::{self, Artifact, Emit, Inputs, ScriptRun};
-use crate::actions::script::{self, Cfg, Part};
+use crate::actions::script::{self, Cfg, Part, Script};
 use crate::actions::tests::{self, Outcome, Suite};
 use crate::actions::{Action, chromium};
 use crate::diagnostics::{self, Unused};
@@ -502,7 +502,7 @@ impl Shop {
         let (interface, object) = (plan(Emit::Interface)?, plan(Emit::Object)?);
         let (done, finished) = oneshot::channel();
         let started = self.begun.elapsed();
-        self.progress.start(&object.label);
+        let running = self.progress.start(&object.label);
         let hand_over = async {
             if let Ok(finished) = finished.await
                 && let Ok(artifact) = self.artifact(index, Emit::Interface, &interface, &finished)
@@ -512,7 +512,7 @@ impl Shop {
         };
         let run = self.executor.run_pipelined(&interface, &object, done);
         let (finished, ()) = tokio::join!(run, hand_over);
-        self.progress.end(&object.label);
+        drop(running);
         let finished = finished.map_err(failed)?;
         self.record(&object, &finished, started);
         self.artifact(index, Emit::Object, &object, &finished)
@@ -554,18 +554,18 @@ impl Shop {
             let folder = self.unpack(&name, &archive).await.map_err(failed)?;
             archives.push((name, folder));
         }
-        let archives = archives.as_slice();
+        let script = Script {
+            index,
+            program,
+            links,
+            archives: &archives,
+        };
         let Some(count) = declared.build_shards else {
-            return self
-                .run_part(index, program, links, archives, Part::Whole)
-                .await;
+            return self.run_part(script, Part::Whole).await;
         };
         let shards = try_join_all((0..count).map(|shard| {
             self.run_part(
-                index,
-                program,
-                links,
-                archives,
+                script,
                 Part::Shard {
                     index: shard,
                     count,
@@ -575,41 +575,26 @@ impl Shop {
         .await?;
         let made: Vec<Arc<Folder>> = shards.into_iter().map(|shard| shard.folder).collect();
         let made = Folder::merge(&made).map_err(failed)?;
-        self.run_part(index, program, links, archives, Part::Rest(Arc::new(made)))
-            .await
+        self.run_part(script, Part::Rest(Arc::new(made))).await
     }
 
-    async fn run_part(
-        &self,
-        index: usize,
-        program: &Artifact,
-        links: &[(String, ScriptRun)],
-        archives: &[(String, Arc<Folder>)],
-        part: Part,
-    ) -> Result<ScriptRun, Halt> {
-        let cfg = match self.plan.is_for_windows(index) {
+    async fn run_part(&self, script: Script<'_>, part: Part) -> Result<ScriptRun, Halt> {
+        let cfg = match self.plan.is_for_windows(script.index) {
             true => &self.windows,
             false => &self.linux,
         };
-        let action = script::run(
-            &self.plan,
-            &self.toolchain,
-            cfg,
-            index,
-            program,
-            links,
-            archives,
-            &part,
-        )
-        .map_err(failed)?;
-        self.read_script(index, &action).await
+        let action =
+            script::run(&self.plan, &self.toolchain, cfg, script, &part).map_err(failed)?;
+        self.read_script(script.index, &action).await
     }
 
     async fn unpack(&self, name: &str, archive: &Archive) -> Result<Arc<Folder>> {
+        let running = self.progress.start(&format!("download {name}"));
         let file = self
             .executor
             .download(&archive.url, &archive.sha256)
             .await?;
+        drop(running);
         let action = script::unpack(&self.toolchain, name, file)?;
         let finished = self.perform(&action).await?;
         if finished.exit_code != 0 {
@@ -749,9 +734,9 @@ impl Shop {
 
     async fn perform(&self, action: &Action) -> Result<Finished> {
         let started = self.begun.elapsed();
-        self.progress.start(&action.label);
+        let running = self.progress.start(&action.label);
         let finished = self.executor.run(action).await;
-        self.progress.end(&action.label);
+        drop(running);
         let finished = finished?;
         self.record(action, &finished, started);
         Ok(finished)

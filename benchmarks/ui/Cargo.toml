@@ -45,10 +45,12 @@ rikka-renderer.workspace = true
 rikka-theme.workspace = true
 rikka-ui.workspace = true
 rikka-widgets.workspace = true
-rustix.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 ui_compare.workspace = true
 ui_frontends.workspace = true
 ui_rikka_views.workspace = true
 ui_scene.workspace = true
+
+[dev-dependencies]
+rustix.workspace = true

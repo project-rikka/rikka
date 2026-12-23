@@ -38,14 +38,13 @@ impl Transport for DBus {
     fn serve() -> DBusServer {
         let (handshaken, accepted) = mpsc::channel();
         let listening = Listening::start("dbus", move |stream| {
-            let connection = zbus::block_on(async {
+            let connection = zbus::block_on(
                 Builder::unix_stream(stream)
-                    .server(Guid::generate())?
+                    .server(Guid::generate())
                     .p2p()
-                    .serve_at(PATH, Echo)?
-                    .build()
-                    .await
-            })
+                    .serve_at(PATH, Echo)
+                    .build(),
+            )
             .expect("D-Bus server handshake should succeed");
             let _ = handshaken.send(connection);
         });
@@ -78,21 +77,19 @@ impl Transport for DBus {
             &(text,),
         ))
         .expect("echo should answer")
-            .body()
-            .deserialize::<String>()
-            .expect("echo should be a string")
+        .body()
+        .deserialize::<String>()
+        .expect("echo should be a string")
     }
 
     fn echo_many(&mut self, text: &str, count: usize) -> usize {
         let connection = &self.client;
         zbus::block_on(async move {
-            let calls = (0..count).map(|_| {
-                async move {
-                    connection
-                        .call_method(None::<&str>, PATH, Some(INTERFACE), "Echo", &(text,))
-                        .await
-                        .expect("echo should answer")
-                }
+            let calls = (0..count).map(|_| async move {
+                connection
+                    .call_method(None::<&str>, PATH, Some(INTERFACE), "Echo", &(text,))
+                    .await
+                    .expect("echo should answer")
             });
             futures_util::future::join_all(calls).await.len()
         })

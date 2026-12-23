@@ -56,6 +56,7 @@ pub(crate) struct Tests {
     pub(crate) show_output: bool,
     pub(crate) system_gpu: bool,
     pub(crate) junit: Option<PathBuf>,
+    pub(crate) features: Vec<String>,
     pub(crate) arguments: Vec<String>,
 }
 
@@ -131,6 +132,9 @@ impl Workshop {
             let plan = Plan::new(&self.cargo(), goal, variant.clone(), packages)?;
             let engine = Engine::new(plan, self.toolchain.clone(), self.executor.clone())?;
             let built = engine.run(goal, options).await?;
+            if built.lost_inputs.is_some() {
+                self.executor.store().forget_remote()?;
+            }
             match &built.lost_inputs {
                 Some(_) if !retried => {
                     eprintln!("BuildBuddy dropped files of an earlier build; building them again");
@@ -197,15 +201,17 @@ pub(crate) async fn test(shop: &Workshop, packages: &[String], tests: Tests) -> 
     let goal = Goal::Test {
         compile_only: tests.no_run,
     };
+    let variant = Variant {
+        features: tests.features,
+        ..Variant::default()
+    };
     let options = TestOptions {
         arguments: tests.arguments,
         large: tests.large,
         system_gpu: tests.system_gpu,
         show_output: tests.show_output,
     };
-    let (_, built) = shop
-        .work(&goal, &Variant::default(), packages, &options)
-        .await?;
+    let (_, built) = shop.work(&goal, &variant, packages, &options).await?;
     if let Some(path) = &tests.junit {
         std::fs::write(path, report::junit(&built.tests))
             .with_context(|| format!("failed to write {}", path.display()))?;
@@ -412,9 +418,8 @@ fn folders() -> Result<(PathBuf, PathBuf)> {
         .context("no workspace of Rikka holds the current folder")?;
     let root = workspace
         .ancestors()
-        .filter(|folder| holds(folder, "[workspace.package]"))
-        .last()
-        .unwrap_or(workspace);
+        .find(|folder| folder.join(".git").exists())
+        .with_context(|| format!("{} lies in no Git checkout", workspace.display()))?;
     Ok((root.to_owned(), workspace.to_owned()))
 }
 

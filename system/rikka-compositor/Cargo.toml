@@ -3,10 +3,9 @@ name = "rikka-compositor"
 version.workspace = true
 edition.workspace = true
 autotests = false
-autobenches = false
 
 [package.metadata.rikka]
-visibility = ["system/**"]
+visibility = ["benchmarks/**", "system/**"]
 platforms = ["linux"]
 
 [package.metadata.rikka.test.main]
@@ -27,11 +26,6 @@ test = false
 [[test]]
 name = "main"
 path = "tests/main.rs"
-
-[[bench]]
-name = "frame_cost"
-path = "benches/frame_cost.rs"
-harness = false
 
 [dependencies]
 arc-swap.workspace = true
@@ -108,7 +102,6 @@ tracing.workspace = true
 zbus.workspace = true
 
 [dev-dependencies]
-libc.workspace = true
 rikka-clipboard.workspace = true
 rikka-test-display.workspace = true
 rikka-test-property.workspace = true

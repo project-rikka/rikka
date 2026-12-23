@@ -12,12 +12,16 @@ const FREETYPE_OPTIONS: [(&str, &str); 2] = [
     ("FT_CONFIG_MODULES_H", "<bui_ftmodule.h>"),
 ];
 
-const PROTOCOLS: [(&str, &str); 2] = [
+const PROTOCOLS: [(&str, &str); 3] = [
     (
         "xdg-decoration-unstable-v1",
-        "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml",
+        "protocols/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml",
     ),
-    ("xdg-shell", "stable/xdg-shell/xdg-shell.xml"),
+    ("xdg-shell", "protocols/stable/xdg-shell/xdg-shell.xml"),
+    (
+        "wlr-layer-shell-unstable-v1",
+        "wlr/wlr-layer-shell-unstable-v1.xml",
+    ),
 ];
 
 const CORE: [&str; 32] = [
@@ -73,7 +77,11 @@ const FREETYPE: [&str; 15] = [
     "truetype/truetype.c",
 ];
 
-const KIT: [&str; 32] = [
+const KIT: [&str; 48] = [
+    "a11y/a11y_off.c",
+    "anim/anim_off.c",
+    "audio/audio.c",
+    "audio/sound.c",
     "image/anim.c",
     "image/cache.c",
     "image/draw.c",
@@ -89,16 +97,20 @@ const KIT: [&str; 32] = [
     "kit_custom.c",
     "kit_draw.c",
     "kit_filebrowser.c",
+    "kit_fling.c",
     "kit_frame.c",
     "kit_icons_data.c",
     "kit_icons_svg.c",
     "kit_ime.c",
     "kit_ime_win32.c",
+    "kit_json.c",
     "kit_menus.c",
     "kit_nodes.c",
     "kit_regions.c",
     "kit_textarea.c",
+    "kit_theme.c",
     "kit_theme_presets.c",
+    "kit_touch.c",
     "kit_views.c",
     "kit_widgets.c",
     "kit_window_linux.c",
@@ -106,6 +118,26 @@ const KIT: [&str; 32] = [
     "kit_window_wayland.c",
     "kit_window_win32.c",
     "kit_window_x11.c",
+    "screen/area.c",
+    "screen/screen_draw.c",
+    "screen/screen_edit.c",
+    "screen/screen_geometry.c",
+    "screen/screen_layout.c",
+    "screen/screen_node.c",
+    "screen/screen_ops.c",
+    "shell/shell_off.c",
+];
+
+const GPU: [&str; 9] = [
+    "gpu_d3d11.c",
+    "gpu_d3d12.c",
+    "gpu_device.c",
+    "gpu_dx.c",
+    "gpu_effect.c",
+    "gpu_fonts.c",
+    "gpu_gl.c",
+    "gpu_null.c",
+    "gpu_raster.c",
 ];
 
 const KIT_LIBRARIES: [&str; 5] = [
@@ -196,10 +228,7 @@ pub fn bui(protocols: &Path) {
         .define("BUI_GPU_GL", "1")
         .define("BUI_SLUG_DEFAULT", "1")
         .define("BUI_TEXT_FT", "1")
-        .files(
-            ["gpu_d3d11.c", "gpu_gl.c", "gpu_null.c", "gpu_raster.c"]
-                .map(|source| tree.root.join("gpu/intern").join(source)),
-        );
+        .files(GPU.map(|source| tree.root.join("gpu/intern").join(source)));
     gpu.compile("bui_gpu");
 
     let mut freetype = c("gnu11");

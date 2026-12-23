@@ -22,7 +22,7 @@ pub struct Digest {
 impl Digest {
     pub(crate) const BYTES: usize = 40;
 
-    pub(crate) fn to_bytes(&self) -> [u8; Self::BYTES] {
+    pub(crate) fn to_bytes(self) -> [u8; Self::BYTES] {
         let mut bytes = [0; Self::BYTES];
         bytes[..32].copy_from_slice(&self.hash);
         bytes[32..].copy_from_slice(&self.size.to_le_bytes());

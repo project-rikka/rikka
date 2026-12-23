@@ -354,7 +354,11 @@ impl Plan {
                 false => others.extend(&self.closures[index]),
             }
         }
-        finals.retain(|index| !others.contains(index) && !self.roots.contains(index));
+        finals.retain(|index| {
+            !others.contains(index)
+                && !self.roots.contains(index)
+                && !self.units[*index].target.is_proc_macro()
+        });
         self.objects = wanted;
         self.bitcode_only = finals;
     }

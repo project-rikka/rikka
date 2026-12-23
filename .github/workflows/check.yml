@@ -31,6 +31,9 @@ jobs:
         with:
           free-disk: "false"
 
+      - name: Lint and test the build tool
+        run: nix build --no-link .#cargo-rikka.checked
+
       - name: Wait for the executor images this commit names
         timeout-minutes: 120
         run: |

@@ -43,6 +43,9 @@ const PARALLEL_DOWNLOADS: usize = 24;
 const CHUNKED_BYTES: u64 = 8 << 20;
 const CONNECTIONS: usize = 4;
 const EXECUTION_LIMIT: Duration = Duration::from_secs(1800);
+const CONNECT_LIMIT: Duration = Duration::from_secs(20);
+const PING_EVERY: Duration = Duration::from_secs(20);
+const PING_LIMIT: Duration = Duration::from_secs(20);
 const ATTEMPTS: usize = 4;
 const METADATA_HEADER: &str = "build.bazel.remote.execution.v2.requestmetadata-bin";
 const TOOL: &str = "cargo-rikka";
@@ -76,6 +79,9 @@ impl Remote {
             .map(|_| {
                 Ok(Endpoint::from_static(SERVICE)
                     .tls_config(ClientTlsConfig::new().with_enabled_roots())?
+                    .connect_timeout(CONNECT_LIMIT)
+                    .http2_keep_alive_interval(PING_EVERY)
+                    .keep_alive_timeout(PING_LIMIT)
                     .http2_adaptive_window(true)
                     .tcp_nodelay(true)
                     .connect_lazy())
@@ -191,7 +197,6 @@ impl Remote {
                     self.send_missing(&missing).await?;
                 }
                 Err(status) if is_missing_input(&status) => {
-                    self.store.forget_remote()?;
                     return Err(
                         anyhow!(LostInputs(status.message().to_owned())).context(format!(
                             "BuildBuddy no longer holds the inputs of {}",
@@ -267,8 +272,10 @@ impl Remote {
         let key = format!("remote-download-{sha256}");
         if let Some(bytes) = self.store.plan(&key)
             && let Ok(message) = reapi::Digest::decode(bytes.as_slice())
+            && let Ok(digest) = Digest::from_message(&message)
+            && self.store.is_present(&digest)
         {
-            return Ok(File::plain(Digest::from_message(&message)?));
+            return Ok(File::plain(digest));
         }
         let integrity = sri(sha256)?;
         let answer = FetchClient::new(self.channel())
@@ -294,6 +301,7 @@ impl Remote {
             self.upload(&Blobs::from([(digest, Source::Bytes(bytes))]))
                 .await?;
         }
+        self.store.remember_present(&[digest])?;
         self.store.remember_plan(&key, &message.encode_to_vec())?;
         Ok(File::plain(digest))
     }

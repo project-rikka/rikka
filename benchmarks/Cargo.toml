@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "cloth",
+    "compositor",
     "files",
     "ipc",
     "layout",
@@ -54,6 +55,8 @@ files-vfs = { path = "../apps/system/files/crates/files-vfs" }
 paint-document = { path = "../apps/general/paint/crates/paint-document" }
 rikka-app = { path = "../crates/ui/rikka-app" }
 rikka-color-lookup = { path = "../crates/foundation/rikka-color-lookup" }
+rikka-compositor = { path = "../system/rikka-compositor" }
+rikka-compositor-reactor = { path = "../crates/compositor/rikka-compositor-reactor" }
 rikka-file-operations = { path = "../crates/desktop/rikka-file-operations" }
 rikka-gpu = { path = "../crates/graphics/rikka-gpu" }
 rikka-humanoid = { path = "../crates/model/rikka-humanoid" }
@@ -76,6 +79,7 @@ rikka-physics-math = { path = "../crates/physics/rikka-physics-math" }
 rikka-physics-rigid = { path = "../crates/physics/rikka-physics-rigid" }
 rikka-physics-tailor = { path = "../crates/physics/rikka-physics-tailor" }
 rikka-png = { path = "../crates/graphics/rikka-png" }
+rikka-present = { path = "../crates/session/rikka-present" }
 rikka-psd = { path = "../crates/graphics/rikka-psd" }
 rikka-psd-render = { path = "../crates/graphics/rikka-psd-render" }
 rikka-renderer = { path = "../crates/graphics/rikka-renderer" }
@@ -89,6 +93,7 @@ rikka-shader-programs = { path = "../crates/graphics/rikka-shader-programs" }
 rikka-slang = { path = "../crates/graphics/rikka-slang" }
 rikka-sync = { path = "../crates/foundation/rikka-sync" }
 rikka-sysmon = { path = "../crates/status/rikka-sysmon" }
+rikka-test-display = { path = "../crates/compositor/rikka-test-display" }
 rikka-test-fonts = { path = "../crates/text/rikka-test-fonts" }
 rikka-test-renderer-3d = { path = "../crates/graphics/rikka-test-renderer-3d" }
 rikka-test-seam = { path = "../crates/session/rikka-test-seam" }
@@ -103,7 +108,10 @@ rikka-theme = { path = "../crates/graphics/rikka-theme" }
 rikka-types = { path = "../crates/foundation/rikka-types" }
 rikka-ui = { path = "../crates/ui/rikka-ui" }
 rikka-virtual-input = { path = "../crates/session/rikka-virtual-input" }
+rikka-wayland = { path = "../crates/foundation/rikka-wayland" }
+rikka-wayland-client = { path = "../crates/foundation/rikka-wayland-client" }
 rikka-widgets = { path = "../crates/ui/rikka-widgets" }
+rikka-window-view = { path = "../crates/session/rikka-window-view" }
 rikka-xdg = { path = "../crates/desktop/rikka-xdg" }
 shaders-3d = { path = "../crates/graphics/rikka-renderer-3d/shaders" }
 text_paragraphs = { path = "text/src/paragraphs" }

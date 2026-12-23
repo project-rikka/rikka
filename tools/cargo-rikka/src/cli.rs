@@ -81,6 +81,12 @@ enum Task {
         system_gpu: bool,
         #[arg(long, help = "write a JUnit report")]
         junit: Option<PathBuf>,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "features to turn on, as PACKAGE/FEATURE"
+        )]
+        features: Vec<String>,
         #[arg(help = "run only the tests whose name contains this")]
         name: Option<String>,
         #[arg(last = true, help = "arguments for the test programs")]
@@ -221,6 +227,7 @@ async fn run(arguments: Arguments) -> Result<bool> {
             show_output,
             system_gpu,
             junit,
+            features,
             name,
             arguments,
         } => {
@@ -233,6 +240,7 @@ async fn run(arguments: Arguments) -> Result<bool> {
                     show_output,
                     system_gpu,
                     junit,
+                    features,
                     arguments: name.into_iter().chain(arguments).collect(),
                 },
             )

@@ -26,6 +26,14 @@ pub(crate) enum Part {
     Rest(Arc<Folder>),
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Script<'a> {
+    pub(crate) index: usize,
+    pub(crate) program: &'a Artifact,
+    pub(crate) links: &'a [(String, ScriptRun)],
+    pub(crate) archives: &'a [(String, Arc<Folder>)],
+}
+
 pub(crate) fn replacement(plan: &Plan, toolchain: &Toolchain, index: usize) -> Option<Action> {
     let name = plan.placed(index).name.as_str();
     if BINDINGS.contains(&name) {
@@ -69,25 +77,28 @@ pub(crate) fn run(
     plan: &Plan,
     toolchain: &Toolchain,
     cfg: &Cfg,
-    index: usize,
-    program: &Artifact,
-    links: &[(String, ScriptRun)],
-    archives: &[(String, Arc<Folder>)],
+    script: Script<'_>,
     part: &Part,
 ) -> Result<Action> {
+    let Script {
+        index,
+        program,
+        links,
+        archives,
+    } = script;
     let unit = &plan.units[index];
     let placed = plan.placed(index);
     let package = plan.package(index);
     let folder = script_folder(plan, index);
     let for_windows = plan.is_for_windows(index);
 
-    let script = format!(
+    let start = format!(
         "mkdir -p \"$OUT_DIR\" && cd '{}' && exec {ROOT}/{}",
         placed.folder, program.path
     );
     let mut action = Action::new(
         format!("run {}'s build script", placed.name),
-        vec![toolchain.bash.clone(), "-c".to_owned(), script],
+        vec![toolchain.bash.clone(), "-c".to_owned(), start],
     );
     action.add_code(placed)?;
     action.inputs.insert_file(&program.path, program.file)?;
@@ -180,7 +191,7 @@ pub(crate) fn run(
             environment.extend(toolchain.windows_environment());
             action.image = Image::Cross;
         }
-        false => environment.extend(toolchain.environment()),
+        false => environment.extend(toolchain.script_environment()),
     }
     action.environment = environment;
     Ok(action)

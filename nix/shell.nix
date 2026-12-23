@@ -1,7 +1,7 @@
 {
   lib,
-  llvmPackages,
   mkShell,
+  rustPlatform,
   callPackage,
   cachix,
   curl,
@@ -47,12 +47,11 @@ in
   cargo = mkShell (
     development
     // {
-      nativeBuildInputs = env.nativeBuildInputs;
+      nativeBuildInputs = env.nativeBuildInputs ++ [ rustPlatform.bindgenHook ];
 
       inherit (env) buildInputs;
 
       env = development.env // {
-        LIBCLANG_PATH = "${lib.getLib llvmPackages.libclang}/lib";
         RIKKA_ICON_FONTS = env.shipped.icon-fonts;
         RIKKA_ICON_LISTINGS = env.shipped.icon-listings;
         RIKKA_SLANGC = env.slangc;

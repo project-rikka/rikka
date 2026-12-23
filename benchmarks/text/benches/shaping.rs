@@ -63,33 +63,31 @@ impl Shaper for HarfBuzz {
 }
 
 struct Harfrust {
-    engine: &'static HarfrustEngine<'static>,
-    shaper: harfrust::Shaper<'static>,
+    engine: &'static HarfrustEngine,
+    shaper: harfrust::ShaperFont<'static, 'static>,
     plan: harfrust::ShapePlan,
-    spare: Option<harfrust::UnicodeBuffer>,
+    buffer: harfrust::Buffer,
 }
 
 impl Shaper for Harfrust {
     fn new(prepared: &'static Prepared) -> Self {
-        let engine: &'static HarfrustEngine<'static> = Box::leak(Box::new(
+        let engine: &'static HarfrustEngine = Box::leak(Box::new(
             HarfrustEngine::new(prepared).expect("harfrust should accept the font"),
         ));
         let shaper = engine.shaper();
-        let plan = engine.plan(&shaper);
+        let plan = engine.plan();
         Self {
             engine,
             shaper,
             plan,
-            spare: Some(harfrust::UnicodeBuffer::new()),
+            buffer: harfrust::Buffer::new(),
         }
     }
 
     fn shape(&mut self, text: &str) -> usize {
-        let buffer = self.spare.take().unwrap_or_default();
-        let output = self.engine.shape(&self.shaper, &self.plan, text, buffer);
-        let glyphs = output.len();
-        self.spare = Some(output.clear());
-        glyphs
+        self.engine
+            .shape(&self.shaper, &self.plan, text, &mut self.buffer);
+        self.buffer.len()
     }
 }
 

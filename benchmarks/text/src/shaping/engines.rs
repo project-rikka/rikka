@@ -139,10 +139,8 @@ impl<'a> RikkaEngine<'a> {
     }
 }
 
-pub struct HarfrustEngine<'a> {
-    shaper_data: harfrust::ShaperData,
-    instance: harfrust::ShaperInstance,
-    font: harfrust::FontRef<'a>,
+pub struct HarfrustEngine {
+    font: harfrust::Font,
     features: Vec<harfrust::Feature>,
     direction: harfrust::Direction,
     script: Option<harfrust::Script>,
@@ -151,16 +149,17 @@ pub struct HarfrustEngine<'a> {
     text: String,
 }
 
-impl<'a> HarfrustEngine<'a> {
-    pub fn new(prepared: &'a Prepared) -> Option<Self> {
-        let font = harfrust::FontRef::from_index(prepared.data(), prepared.face_index()).ok()?;
-        let shaper_data = harfrust::ShaperData::new(&font);
+impl HarfrustEngine {
+    pub fn new(prepared: &Prepared) -> Option<Self> {
         let coords = prepared
             .location()
             .coords()
             .iter()
-            .map(|coord| harfrust::NormalizedCoord::from_bits(coord.0));
-        let instance = harfrust::ShaperInstance::from_coords(&font, coords);
+            .map(|coord| harfrust::font::variation::NormalizedCoord::from_bits(coord.0));
+        let font = harfrust::Font::new(prepared.data(), prepared.face_index())?
+            .instance_builder()
+            .normalized_coords(coords)
+            .build();
         let features = prepared
             .features
             .iter()
@@ -194,8 +193,6 @@ impl<'a> HarfrustEngine<'a> {
             flags |= harfrust::BufferFlags::PRODUCE_UNSAFE_TO_CONCAT;
         }
         Some(Self {
-            shaper_data,
-            instance,
             font,
             features,
             direction,
@@ -206,16 +203,13 @@ impl<'a> HarfrustEngine<'a> {
         })
     }
 
-    pub fn shaper(&self) -> harfrust::Shaper<'_> {
-        self.shaper_data
-            .shaper(&self.font)
-            .instance(Some(&self.instance))
-            .build()
+    pub fn shaper(&self) -> harfrust::ShaperFont<'_, 'static> {
+        harfrust::ShaperFont::new(&self.font)
     }
 
-    pub fn plan(&self, shaper: &harfrust::Shaper<'_>) -> harfrust::ShapePlan {
+    pub fn plan(&self) -> harfrust::ShapePlan {
         harfrust::ShapePlan::new(
-            shaper,
+            &self.font,
             self.direction,
             self.script,
             self.language.as_ref(),
@@ -225,27 +219,26 @@ impl<'a> HarfrustEngine<'a> {
 
     pub fn shape(
         &self,
-        shaper: &harfrust::Shaper<'_>,
+        shaper: &harfrust::ShaperFont<'_, '_>,
         plan: &harfrust::ShapePlan,
         text: &str,
-        mut buffer: harfrust::UnicodeBuffer,
-    ) -> harfrust::GlyphBuffer {
+        buffer: &mut harfrust::Buffer,
+    ) {
+        buffer.clear();
         buffer.push_str(text);
         buffer.set_direction(self.direction);
-        if let Some(script) = self.script {
-            buffer.set_script(script);
-        }
-        if let Some(language) = self.language.clone() {
-            buffer.set_language(language);
-        }
+        buffer.set_script(self.script);
+        buffer.set_language(self.language.clone());
         buffer.set_flags(self.flags);
-        shaper.shape_with_plan(plan, buffer, &self.features)
+        let options = harfrust::ShapeOptions::new()
+            .plan(Some(plan))
+            .features(&self.features);
+        harfrust::shape(shaper, buffer, options).expect("the plan matches the buffer");
     }
 
     pub fn shape_corpus_text(&self) -> Vec<ShapedGlyph> {
-        let shaper = self.shaper();
-        let plan = self.plan(&shaper);
-        let output = self.shape(&shaper, &plan, &self.text, harfrust::UnicodeBuffer::new());
+        let mut output = harfrust::Buffer::new();
+        self.shape(&self.shaper(), &self.plan(), &self.text, &mut output);
         output
             .glyph_infos()
             .iter()
@@ -264,7 +257,7 @@ impl<'a> HarfrustEngine<'a> {
     }
 }
 
-impl std::fmt::Debug for HarfrustEngine<'_> {
+impl std::fmt::Debug for HarfrustEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HarfrustEngine")
             .field("direction", &self.direction)

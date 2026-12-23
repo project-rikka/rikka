@@ -8,6 +8,7 @@ use crate::actions::owned;
 use crate::executor::Sandbox;
 
 pub(crate) const LINUX: &str = "x86_64-unknown-linux-gnu";
+const CC_READS_NIX_FLAGS: &str = "NIX_CC_WRAPPER_TARGET_HOST_x86_64_unknown_linux_gnu";
 const STORE: &str = "/nix/store/";
 const STORE_HASH: usize = 32;
 const INTERPRETER: &str = "/lib64/ld-linux-x86-64.so.2";
@@ -115,6 +116,12 @@ impl Toolchain {
             ("PATH", &self.path),
             ("PKG_CONFIG_PATH", &self.pkg_config_path),
         ])
+    }
+
+    pub(crate) fn script_environment(&self) -> Vec<(String, String)> {
+        let mut environment = self.environment();
+        environment.extend(owned([(CC_READS_NIX_FLAGS, "1")]));
+        environment
     }
 
     pub(crate) fn windows_environment(&self) -> Vec<(String, String)> {
