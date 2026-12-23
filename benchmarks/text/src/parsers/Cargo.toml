@@ -1,0 +1,18 @@
+[package]
+name = "text_parsers"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+rikka-test-fonts.workspace = true
+rikka-text-font.workspace = true
+skrifa.workspace = true
+ttf-parser.workspace = true

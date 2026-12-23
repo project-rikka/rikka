@@ -26,7 +26,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
   GH_TOKEN: ${{ github.token }}
   BUMP: ${{ inputs.bump }}
@@ -36,16 +35,72 @@ env:
   GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
 
 jobs:
-  packages:
-    name: Linux packages and the release commit
+  programs:
+    name: Linux programs, part ${{ matrix.part }}
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: ./.github/actions/nix
-      - run: nix develop .#bazel --command bazel run //xtask -- release-stage packages --bump "$BUMP" --work "$RUNNER_TEMP/release"
+        with:
+          build-cache: linux-${{ matrix.part }}
+      - run: >
+          nix develop --command cargo xtask release-stage compile --bump "$BUMP"
+          --share ${{ matrix.part }}/8 --work "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs-linux-${{ matrix.part }}
+          path: ${{ runner.temp }}/release/programs
+          compression-level: 1
+          retention-days: 1
+
+  windows-programs:
+    name: Windows programs, part ${{ matrix.part }}
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/nix
+        with:
+          build-cache: windows-${{ matrix.part }}
+      - run: >
+          nix develop --command cargo xtask release-stage compile-windows --bump "$BUMP"
+          --share ${{ matrix.part }}/4 --work "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs-windows-${{ matrix.part }}
+          path: ${{ runner.temp }}/release/programs
+          compression-level: 1
+          retention-days: 1
+
+  packages:
+    name: Linux packages and the release commit
+    needs: programs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/nix
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: programs-linux-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release/programs
+      - run: nix develop --command cargo xtask release-stage packages --bump "$BUMP" --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v7
         with:
           name: plan
@@ -56,14 +111,20 @@ jobs:
 
   assets:
     name: Windows ZIPs
+    needs: windows-programs
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
       - uses: ./.github/actions/nix
-      - run: nix develop .#bazel --command bazel run //xtask -- release-stage assets --bump "$BUMP" --work "$RUNNER_TEMP/release"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: programs-windows-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release/programs
+      - run: nix develop --command cargo xtask release-stage assets --bump "$BUMP" --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v7
         with:
           name: assets
@@ -86,7 +147,7 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/release
-      - run: nix develop .#bazel --command bazel run //xtask -- release-stage verify --work "$RUNNER_TEMP/release"
+      - run: nix develop --command cargo xtask release-stage verify --work "$RUNNER_TEMP/release"
 
   live:
     name: RikkaOS live medium
@@ -102,7 +163,7 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/release
-      - run: nix develop .#bazel --command bazel run //xtask -- release-stage live --work "$RUNNER_TEMP/release"
+      - run: nix develop --command cargo xtask release-stage live --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v7
         with:
           name: live
@@ -132,7 +193,7 @@ jobs:
         with:
           name: live
           path: ${{ runner.temp }}/release/live
-      - run: nix develop .#bazel --command bazel run //xtask -- release-stage publish --work "$RUNNER_TEMP/release" ${{ inputs.dry-run && '--dry-run' || '' }}
+      - run: nix develop --command cargo xtask release-stage publish --work "$RUNNER_TEMP/release" ${{ inputs.dry-run && '--dry-run' || '' }}
       - name: Point the websites' downloads at the new release
         if: ${{ !inputs.dry-run }}
         run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main

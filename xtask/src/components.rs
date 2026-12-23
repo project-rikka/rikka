@@ -1,3 +1,5 @@
+use cli_command::Shell;
+
 use crate::shipped::{
     APPLICATIONS_DIRECTORY, About, Completion, Component, Contents, DataFile, Offer, PORTALS,
     Program, SymbolicIcon, data_file, icon, named,
@@ -24,10 +26,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "browser",
         Offer::Selected,
-        &[named(
-            "//apps/system/browser:rikka-browser",
-            "rikka-browser",
-        )],
+        &[named("rikka-browser", "rikka-browser")],
         &[data_file(
             "apps/system/browser/rikka-browser.desktop",
             APPLICATIONS_DIRECTORY,
@@ -37,7 +36,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "viewer",
         Offer::Selected,
-        &[named("//apps/system/viewer:rikka-viewer", "rikka-viewer")],
+        &[named("rikka-viewer", "rikka-viewer")],
         &[
             data_file(
                 "apps/system/viewer/rikka-viewer.desktop",
@@ -50,10 +49,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "calculator",
         Offer::Selected,
-        &[named(
-            "//apps/system/calculator:rikka-calculator",
-            "rikka-calculator",
-        )],
+        &[named("rikka-calculator", "rikka-calculator")],
         &[data_file(
             "apps/system/calculator/rikka-calculator.desktop",
             APPLICATIONS_DIRECTORY,
@@ -63,10 +59,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "notepad",
         Offer::Selected,
-        &[named(
-            "//apps/system/notepad:rikka-notepad",
-            "rikka-notepad",
-        )],
+        &[named("rikka-notepad", "rikka-notepad")],
         &[data_file(
             "apps/system/notepad/rikka-notepad.desktop",
             APPLICATIONS_DIRECTORY,
@@ -76,7 +69,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "wine",
         Offer::Offered,
-        &[named("//apps/system/wine:rikka-wine", "rikka-wine")],
+        &[named("rikka-wine", "rikka-wine")],
         &[data_file(
             "apps/system/wine/rikka-wine.desktop",
             APPLICATIONS_DIRECTORY,
@@ -86,10 +79,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "task-manager",
         Offer::Selected,
-        &[named(
-            "//apps/system/task-manager:rikka-task-manager",
-            "rikka-task-manager",
-        )],
+        &[named("rikka-task-manager", "rikka-task-manager")],
         &[data_file(
             "apps/system/task-manager/rikka-task-manager.desktop",
             APPLICATIONS_DIRECTORY,
@@ -99,10 +89,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "packages",
         Offer::Selected,
-        &[named(
-            "//apps/system/packages:rikka-packages",
-            "rikka-packages",
-        )],
+        &[named("rikka-packages", "rikka-packages")],
         &[data_file(
             "apps/system/packages/rikka-packages.desktop",
             APPLICATIONS_DIRECTORY,
@@ -112,21 +99,18 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "video-editor",
         Offer::Selected,
-        &[named(
-            "//apps/general/video-editor:rikka-video-editor",
-            "rikka-video-editor",
-        )],
+        &[named("rikka-video-editor", "rikka-video-editor")],
         &[data_file(
             "apps/general/video-editor/rikka-video-editor.desktop",
             APPLICATIONS_DIRECTORY,
         )],
         &[icon("rikka-video-editor", "movie_edit")],
     )
-    .on_windows("//apps/general/video-editor:rikka-video-editor_windows_zip"),
+    .on_windows(),
     application(
         "music",
         Offer::Selected,
-        &[named("//apps/system/music:rikka-music", "rikka-music")],
+        &[named("rikka-music", "rikka-music")],
         &[data_file(
             "apps/system/music/rikka-music.desktop",
             APPLICATIONS_DIRECTORY,
@@ -136,7 +120,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "social",
         Offer::Selected,
-        &[named("//apps/system/social:rikka-social", "rikka-social")],
+        &[named("rikka-social", "rikka-social")],
         &[data_file(
             "apps/system/social/rikka-social.desktop",
             APPLICATIONS_DIRECTORY,
@@ -146,23 +130,20 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "paint",
         Offer::Selected,
-        &[named("//apps/general/paint:rikka-paint", "rikka-paint")],
+        &[named("rikka-paint", "rikka-paint")],
         &[data_file(
             "apps/general/paint/rikka-paint.desktop",
             APPLICATIONS_DIRECTORY,
         )],
         &[icon("rikka-paint", "brush")],
     )
-    .on_windows("//apps/general/paint:rikka-paint_windows_zip"),
+    .on_windows(),
     application(
         "ade",
         Offer::Offered,
         &[
-            named("//apps/system/ade:rikka-ade", "rikka-ade"),
-            named(
-                "//apps/system/ade/crates/ade-askpass:rikka-ade-askpass",
-                "rikka-ade-askpass",
-            ),
+            named("rikka-ade", "rikka-ade"),
+            named("rikka-ade-askpass", "rikka-ade-askpass"),
         ],
         &[data_file(
             "apps/system/ade/rikka-ade.desktop",
@@ -173,10 +154,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "animator",
         Offer::Offered,
-        &[named(
-            "//apps/general/animator:rikka-animator",
-            "rikka-animator",
-        )],
+        &[named("rikka-animator", "rikka-animator")],
         &[
             data_file(
                 "apps/general/animator/rikka-animator.desktop",
@@ -186,11 +164,11 @@ pub(crate) const COMPONENTS: &[Component] = &[
         ],
         &[icon("rikka-animator", "sprint")],
     )
-    .on_windows("//apps/general/animator:rikka-animator_windows_zip"),
+    .on_windows(),
     application(
         "proton",
         Offer::Offered,
-        &[named("//apps/system/proton:rikka-proton", "rikka-proton")],
+        &[named("rikka-proton", "rikka-proton")],
         &[data_file(
             "apps/system/proton/rikka-proton.desktop",
             APPLICATIONS_DIRECTORY,
@@ -200,17 +178,14 @@ pub(crate) const COMPONENTS: &[Component] = &[
     application(
         "remote-viewer",
         Offer::Offered,
-        &[named(
-            "//apps/general/remote:rikka-remote-viewer",
-            "rikka-remote-viewer",
-        )],
+        &[named("rikka-remote-viewer", "rikka-remote-viewer")],
         &[data_file(
             "apps/general/remote/rikka-remote-viewer.desktop",
             APPLICATIONS_DIRECTORY,
         )],
         &[icon("rikka-remote-viewer", "connected_tv")],
     )
-    .on_windows("//apps/general/remote:rikka-remote-viewer_windows_zip"),
+    .on_windows(),
     REMOTE,
     REPLAY,
     INSTALLER,
@@ -227,7 +202,7 @@ const fn application(
         id,
         about: About::Entry,
         offer,
-        windows: None,
+        windows: false,
         pam: &[],
         session: Contents {
             programs,
@@ -246,18 +221,15 @@ const BASE: Component = Component {
         summary: "Compositor, shell, keyring, screen sharing and system services",
     },
     offer: Offer::Required,
-    windows: None,
+    windows: false,
     pam: &["rikka-lock"],
     session: Contents {
         programs: &[
-            named("//system/rikka-cast:rikka-portal-cast", "rikka-portal-cast"),
-            named("//system/rikka-cli:rikka-cli", "rikka"),
-            named(
-                "//system/rikka-compositor:rikka-compositor",
-                "rikka-compositor",
-            ),
-            named("//system/rikka-keyring:rikka-keyring", "rikka-keyring"),
-            named("//system/rikka-shell:rikka-shell", "rikka-shell"),
+            named("rikka-portal-cast", "rikka-portal-cast"),
+            named("rikka-cli", "rikka"),
+            named("rikka-compositor", "rikka-compositor"),
+            named("rikka-keyring", "rikka-keyring"),
+            named("rikka-shell", "rikka-shell"),
         ],
         data: &[
             data_file("system/rikka-cast/rikka-cast.portal", PORTALS),
@@ -297,15 +269,18 @@ const BASE: Component = Component {
         ],
         completions: &[
             Completion {
-                target: "//system/rikka-cli/crates/cli-completions:bash",
+                shell: Shell::Bash,
+                file: "rikka",
                 into: "share/bash-completion/completions",
             },
             Completion {
-                target: "//system/rikka-cli/crates/cli-completions:fish",
+                shell: Shell::Fish,
+                file: "rikka.fish",
                 into: "share/fish/vendor_completions.d",
             },
             Completion {
-                target: "//system/rikka-cli/crates/cli-completions:zsh",
+                shell: Shell::Zsh,
+                file: "_rikka",
                 into: "share/zsh/site-functions",
             },
         ],
@@ -313,16 +288,10 @@ const BASE: Component = Component {
     },
     system: Contents {
         programs: &[
-            named("//system/rikka-boost:rikka-boost", "rikka-boost"),
-            named(
-                "//system/rikka-file-admin:rikka-file-admin",
-                "rikka-file-admin",
-            ),
-            named("//system/rikka-nixctl:rikka-nixctl", "rikka-nixctl"),
-            named(
-                "//system/rikka-pam-helper:rikka-pam-helper",
-                "rikka-pam-helper",
-            ),
+            named("rikka-boost", "rikka-boost"),
+            named("rikka-file-admin", "rikka-file-admin"),
+            named("rikka-nixctl", "rikka-nixctl"),
+            named("rikka-pam-helper", "rikka-pam-helper"),
         ],
         data: &[
             data_file(
@@ -374,24 +343,15 @@ const FILES: Component = Component {
     id: "files",
     about: About::Entry,
     offer: Offer::Required,
-    windows: None,
+    windows: false,
     pam: &[],
     session: Contents {
         programs: &[
-            named("//apps/system/files:rikka-files", "rikka-files"),
-            named("//apps/system/files:rikka-file-dialog", "rikka-file-dialog"),
-            named(
-                "//apps/system/files/crates/files-opener:rikka-open",
-                "rikka-open",
-            ),
-            named(
-                "//apps/system/files/crates/files-portal:rikka-portal-files",
-                "rikka-portal-files",
-            ),
-            named(
-                "//apps/system/files/crates/files-video-thumbnailer:rikka-video-thumbnailer",
-                "rikka-video-thumbnailer",
-            ),
+            named("rikka-files", "rikka-files"),
+            named("rikka-file-dialog", "rikka-file-dialog"),
+            named("rikka-open", "rikka-open"),
+            named("rikka-portal-files", "rikka-portal-files"),
+            named("rikka-video-thumbnailer", "rikka-video-thumbnailer"),
         ],
         data: &[
             data_file(
@@ -426,10 +386,7 @@ const FILES: Component = Component {
 const SETTINGS: Component = application(
     "settings",
     Offer::Required,
-    &[named(
-        "//apps/system/settings:rikka-settings",
-        "rikka-settings",
-    )],
+    &[named("rikka-settings", "rikka-settings")],
     &[data_file(
         "apps/system/settings/rikka-settings.desktop",
         APPLICATIONS_DIRECTORY,
@@ -440,10 +397,7 @@ const SETTINGS: Component = application(
 const UPDATES: Component = application(
     "updates",
     Offer::Required,
-    &[named(
-        "//apps/system/updates:rikka-updates",
-        "rikka-updates",
-    )],
+    &[named("rikka-updates", "rikka-updates")],
     &[data_file(
         "apps/system/updates/rikka-updates.desktop",
         APPLICATIONS_DIRECTORY,
@@ -454,10 +408,7 @@ const UPDATES: Component = application(
 const TERMINAL: Component = application(
     "terminal",
     Offer::Required,
-    &[named(
-        "//apps/system/terminal:rikka-terminal",
-        "rikka-terminal",
-    )],
+    &[named("rikka-terminal", "rikka-terminal")],
     &[data_file(
         "apps/system/terminal/rikka-terminal.desktop",
         APPLICATIONS_DIRECTORY,
@@ -472,13 +423,10 @@ const INSTALLER: Component = Component {
         summary: "Installs RikkaOS",
     },
     offer: Offer::Live,
-    windows: None,
+    windows: false,
     pam: &[],
     session: Contents {
-        programs: &[named(
-            "//apps/system/installer:rikka-installer",
-            "rikka-installer",
-        )],
+        programs: &[named("rikka-installer", "rikka-installer")],
         ..Contents::EMPTY
     },
     system: Contents::EMPTY,
@@ -491,10 +439,10 @@ const REMOTE: Component = Component {
         summary: "Shares this session with Rikka Remote Viewer",
     },
     offer: Offer::Offered,
-    windows: None,
+    windows: false,
     pam: &["rikka-remote"],
     session: Contents {
-        programs: &[named("//system/rikka-remote:rikka-remote", "rikka-remote")],
+        programs: &[named("rikka-remote", "rikka-remote")],
         templates: &[data_file(
             "system/rikka-remote/rikka-remote.service.in",
             USER_UNITS,
@@ -511,10 +459,10 @@ const REPLAY: Component = Component {
         summary: "Keeps the last few minutes of the screen in memory to save as a clip",
     },
     offer: Offer::Offered,
-    windows: None,
+    windows: false,
     pam: &[],
     session: Contents {
-        programs: &[named("//system/rikka-replay:rikka-replay", "rikka-replay")],
+        programs: &[named("rikka-replay", "rikka-replay")],
         templates: &[data_file(
             "system/rikka-replay/rikka-replay.service.in",
             USER_UNITS,

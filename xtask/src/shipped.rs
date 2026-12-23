@@ -1,8 +1,9 @@
+use cli_command::Shell;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Program {
-    pub(crate) target: &'static str,
+    pub(crate) name: &'static str,
     pub(crate) installed: &'static str,
 }
 
@@ -26,7 +27,8 @@ pub(crate) struct SymbolicIcon {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Completion {
-    pub(crate) target: &'static str,
+    pub(crate) shell: Shell,
+    pub(crate) file: &'static str,
     pub(crate) into: &'static str,
 }
 
@@ -72,7 +74,7 @@ pub(crate) struct Component {
     pub(crate) id: &'static str,
     pub(crate) about: About,
     pub(crate) offer: Offer,
-    pub(crate) windows: Option<&'static str>,
+    pub(crate) windows: bool,
     pub(crate) pam: &'static [&'static str],
     pub(crate) session: Contents,
     pub(crate) system: Contents,
@@ -85,9 +87,9 @@ impl Component {
         [self.session, self.system]
     }
 
-    pub(crate) const fn on_windows(self, zip: &'static str) -> Component {
+    pub(crate) const fn on_windows(self) -> Component {
         Component {
-            windows: Some(zip),
+            windows: true,
             ..self
         }
     }
@@ -97,11 +99,7 @@ impl Component {
 pub(crate) enum Provision {
     Flake,
     Asset,
-    Built {
-        development: &'static str,
-        package: &'static str,
-        runtime: &'static str,
-    },
+    Engine,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -116,46 +114,42 @@ pub(crate) struct Shared {
 pub(crate) const SHARED: &[Shared] = &[
     Shared {
         name: "chromium",
-        library: "//crates/web/rikka-web",
-        provision: Provision::Built {
-            development: "//engine/chromium:launcher",
-            package: "//engine/chromium:chromium",
-            runtime: "chromium-runtime",
-        },
+        library: "rikka-web",
+        provision: Provision::Engine,
         found_by: "RIKKA_CHROMIUM_PATH",
         into: "lib/rikka-chromium",
     },
     Shared {
         name: "grammars",
-        library: "//crates/foundation/rikka-grammars",
+        library: "rikka-grammars",
         provision: Provision::Asset,
         found_by: "RIKKA_GRAMMAR_PATH",
         into: "lib/rikka/grammars",
     },
     Shared {
         name: "hrtf",
-        library: "//crates/media/rikka-spatial-audio",
+        library: "rikka-spatial-audio",
         provision: Provision::Asset,
         found_by: "RIKKA_HRTF_PATH",
         into: "share/rikka/hrtf",
     },
     Shared {
         name: "icon-fonts",
-        library: "//crates/graphics/rikka-text",
+        library: "rikka-text",
         provision: Provision::Flake,
         found_by: "RIKKA_ICON_FONT_PATH",
         into: "share/rikka/fonts",
     },
     Shared {
         name: "mesa",
-        library: "//crates/graphics/rikka-gpu-drivers",
+        library: "rikka-gpu-drivers",
         provision: Provision::Flake,
         found_by: "RIKKA_MESA_PATH",
         into: "lib/rikka-mesa",
     },
     Shared {
         name: "wine",
-        library: "//apps/system/wine/crates/wine-launch",
+        library: "wine-launch",
         provision: Provision::Flake,
         found_by: "RIKKA_WINE_PATH",
         into: "lib/rikka-wine",
@@ -178,8 +172,8 @@ pub(crate) const APPLICATIONS_DIRECTORY: &str = "share/applications";
 
 pub(crate) const PORTALS: &str = "share/xdg-desktop-portal/portals";
 
-pub(crate) const fn named(target: &'static str, installed: &'static str) -> Program {
-    Program { target, installed }
+pub(crate) const fn named(name: &'static str, installed: &'static str) -> Program {
+    Program { name, installed }
 }
 
 pub(crate) const fn data_file(source: &'static str, into: &'static str) -> DataFile {

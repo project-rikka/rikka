@@ -1,0 +1,26 @@
+[package]
+name = "text_shaping"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka.archives.harfbuzz]
+url = "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz"
+sha256 = "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+harfrust.workspace = true
+rikka-test-fonts.workspace = true
+rikka-text-font.workspace = true
+rikka-text-shape.workspace = true
+rikka-text-unicode.workspace = true
+
+[build-dependencies]
+bench-native.workspace = true

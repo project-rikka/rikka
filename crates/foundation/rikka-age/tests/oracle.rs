@@ -3,7 +3,7 @@ use std::fs;
 use rikka_age::{Decryptor, Error};
 
 const PASSPHRASE: &str = "correct horse battery staple";
-const FOLDER: &str = "crates/foundation/rikka-age/tests/oracle";
+const FOLDER: &str = "tests/oracle";
 
 fn pattern(length: usize) -> Vec<u8> {
     (0..length).map(|at| ((at * 31 + 7) % 251) as u8).collect()

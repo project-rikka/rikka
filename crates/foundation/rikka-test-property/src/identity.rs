@@ -68,7 +68,7 @@ impl Identity {
             self.test.replace("::", "__").replace(['/', ':'], "_")
         );
         self.crate_tests()
-            .map(|tests| PathBuf::from(tests).join(REGRESSIONS).join(file))
+            .map(|_| PathBuf::from(TESTS).join(REGRESSIONS).join(file))
     }
 
     pub(crate) fn stored(&self) -> Vec<Vec<u64>> {
@@ -97,14 +97,9 @@ impl Identity {
     }
 
     pub(crate) fn reproduction(&self, choices: &[u64]) -> String {
-        let target = std::env::var("TEST_TARGET").unwrap_or_else(|_| {
-            let package = self.crate_tests().map_or("", |tests| {
-                tests.trim_end_matches(TESTS).trim_end_matches('/')
-            });
-            format!("//{package}:main")
-        });
+        let package = std::env::var("CARGO_PKG_NAME").unwrap_or_else(|_| "<package>".to_owned());
         format!(
-            "{REPLAY}={}={} bazel test {target} --test_arg={}",
+            "{REPLAY}={}={} cargo rikka test -p {package} {}",
             self.test,
             encode(choices),
             self.test

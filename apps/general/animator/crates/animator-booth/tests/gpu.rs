@@ -5,8 +5,8 @@ use animator_booth::{Booth, Order, Performer, Picture, Sitter};
 use rikka_model::ModelFile;
 use rikka_types::PixelSize;
 
-const FIGURE: &str = "crates/model/rikka-mmd/assets/mmd/miku.pmx";
-const MOTION: &str = "crates/model/rikka-mmd/assets/mmd/motion.vmd";
+const FIGURE: &str = "../../../../../crates/model/rikka-mmd/assets/mmd/miku.pmx";
+const MOTION: &str = "../../../../../crates/model/rikka-mmd/assets/mmd/motion.vmd";
 const PATIENCE: Duration = Duration::from_secs(50);
 const DIFFERENT: u32 = 40;
 const SHARE_DRAWN: f32 = 0.03;

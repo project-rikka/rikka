@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 pub(crate) fn data_path(name: &str) -> PathBuf {
-    PathBuf::from("apps/system/social/crates/twitter/twitter-web/tests/data").join(name)
+    PathBuf::from("tests/data").join(name)
 }
 
 pub(crate) fn data(name: &str) -> String {

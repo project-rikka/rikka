@@ -2,6 +2,10 @@ name: nix
 description: Installs Nix with the rikka Cachix cache as a substituter, first freeing the runner's disk unless asked not to.
 
 inputs:
+  build-cache:
+    description: a name under which to keep what `cargo rikka` built for later runs; empty keeps nothing
+    required: false
+    default: ""
   free-disk:
     description: whether to delete the runner's preinstalled toolchains (about 90 s) for jobs that build or store large trees
     required: false
@@ -29,3 +33,14 @@ runs:
         name: rikka
         authToken: ${{ inputs.cachix-token }}
         skipPush: ${{ inputs.cachix-token == '' }}
+
+    - name: Let builds isolate their steps
+      shell: bash
+      run: sudo sysctl --quiet kernel.apparmor_restrict_unprivileged_userns=0
+
+    - uses: actions/cache@v5
+      if: inputs.build-cache != ''
+      with:
+        path: ~/.cache/cargo-rikka
+        key: cargo-rikka-${{ inputs.build-cache }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: cargo-rikka-${{ inputs.build-cache }}-

@@ -1,0 +1,19 @@
+[package]
+name = "text_paragraphs"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+cosmic-text.workspace = true
+parley.workspace = true
+rikka-text-catalog.workspace = true
+rikka-text-layout.workspace = true
+text_samples.workspace = true

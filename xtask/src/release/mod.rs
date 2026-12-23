@@ -3,6 +3,7 @@ mod git;
 mod github;
 mod handoff;
 mod iso;
+mod share;
 mod verify;
 mod version;
 mod workflow;
@@ -12,12 +13,14 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 
+pub(crate) use self::share::Share;
 pub(crate) use self::version::{Bump, Version};
 
 use self::cachix::Cachix;
 use self::git::{BRANCH, Git};
 use self::github::{GithubRelease, State};
 use self::handoff::{Plan, Shipment};
+use crate::builder::{self, Built, Profile};
 use crate::components::COMPONENTS;
 use crate::dist::{self, RELEASE, Release};
 use crate::shipped::Component;
@@ -27,6 +30,8 @@ const PRODUCT: &str = "Rikka";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Stage {
+    Compile,
+    CompileWindows,
     Packages,
     Assets,
     Verify,
@@ -35,6 +40,8 @@ pub(crate) enum Stage {
 }
 
 struct Work {
+    linux: PathBuf,
+    exe: PathBuf,
     roots: PathBuf,
     release: PathBuf,
     index: PathBuf,
@@ -49,6 +56,8 @@ struct Work {
 impl Work {
     fn new(root: &Path) -> Work {
         Work {
+            linux: root.join("programs/linux"),
+            exe: root.join("programs/windows"),
             roots: root.join("roots"),
             release: root.join("release.json"),
             index: root.join("index"),
@@ -81,12 +90,15 @@ pub(crate) fn stage(
     workspace: &Path,
     stage: Stage,
     bump: Option<&Bump>,
+    share: Option<Share>,
     work: &Path,
     dry_run: bool,
 ) -> Result<()> {
     let work = Work::new(work);
     let bump = || bump.with_context(|| format!("the {stage:?} stage needs --bump"));
     match stage {
+        Stage::Compile => compile(workspace, bump()?, share, Profile::Dist, &work.linux),
+        Stage::CompileWindows => compile(workspace, bump()?, share, Profile::Windows, &work.exe),
         Stage::Packages => packages(workspace, bump()?, &work),
         Stage::Assets => assets(workspace, bump()?, &work),
         Stage::Verify => verify(workspace, &work),
@@ -107,6 +119,34 @@ fn title(version: Version) -> String {
     format!("{PRODUCT} {version}")
 }
 
+fn compile(
+    workspace: &Path,
+    bump: &Bump,
+    share: Option<Share>,
+    profile: Profile,
+    out: &Path,
+) -> Result<()> {
+    let share = share.context("the compile stages need --share")?;
+    let version = next_version(&Git::at(workspace), bump)?;
+    let programs = share.programs(COMPONENTS.iter().filter(|component| match profile {
+        Profile::Windows => component.windows,
+        _ => true,
+    }));
+    builder::build(
+        workspace,
+        profile,
+        Some(version),
+        programs,
+        &out.join(share.index.to_string()),
+    )
+    .map(drop)
+}
+
+fn compiled(folder: &Path) -> Result<Built> {
+    let shares = host::entries(folder)?;
+    Built::read(shares.iter().map(PathBuf::as_path))
+}
+
 fn packages(workspace: &Path, bump: &Bump, work: &Work) -> Result<()> {
     let git = Git::at(workspace);
     git.require_tip()?;
@@ -114,7 +154,13 @@ fn packages(workspace: &Path, bump: &Bump, work: &Work) -> Result<()> {
     let cachix = Cachix::new(workspace)?;
     host::reset_dir(&work.roots)?;
     let components: Vec<&'static Component> = COMPONENTS.iter().collect();
-    let distribution = dist::build(workspace, &components, version, &work.roots)?;
+    let distribution = dist::build(
+        workspace,
+        &compiled(&work.linux)?,
+        &components,
+        version,
+        &work.roots,
+    )?;
     cachix.push(distribution.sources.values().map(PathBuf::as_path))?;
 
     let mut release = Release::default();
@@ -138,7 +184,7 @@ fn assets(workspace: &Path, bump: &Bump, work: &Work) -> Result<()> {
     git.require_tip()?;
     let version = next_version(&git, bump)?;
     host::reset_dir(&work.windows)?;
-    let files = dist::windows(workspace, version, &work.windows)?
+    let files = dist::windows(workspace, &compiled(&work.exe)?, version, &work.windows)?
         .iter()
         .map(|file| {
             file.strip_prefix(&work.root)

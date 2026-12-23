@@ -1,0 +1,40 @@
+[package]
+name = "settings-catalog"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[package.metadata.rikka.test.main]
+inputs = ["nix/dist/settings.json"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "settings-catalog"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+ade-config.workspace = true
+animator-preferences.workspace = true
+browser-preferences.workspace = true
+discord-preferences.workspace = true
+files-config.workspace = true
+music-preferences.workspace = true
+notepad-preferences.workspace = true
+proton-config.workspace = true
+rikka-llm-accounts.workspace = true
+rikka-session.workspace = true
+rikka-settings.workspace = true
+rikka-terminal.workspace = true
+settings-backup.workspace = true
+shell-emoji.workspace = true
+social-translate.workspace = true
+video-editor-preferences.workspace = true
+youtube-preferences.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

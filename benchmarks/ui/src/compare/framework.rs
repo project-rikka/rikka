@@ -61,12 +61,8 @@ impl Framework {
     }
 
     pub fn program(self) -> Result<PathBuf, Error> {
-        let variable = self.program_variable();
-        let path = std::env::var_os(variable).ok_or(Error::Missing(variable))?;
-        std::fs::canonicalize(&path).map_err(|source| Error::Spawn {
-            program: PathBuf::from(path),
-            source,
-        })
+        let own = std::env::current_exe().map_err(Error::Unplaced)?;
+        Ok(own.with_file_name(self.program_name()))
     }
 
     #[must_use]
@@ -91,14 +87,14 @@ impl Framework {
         }
     }
 
-    fn program_variable(self) -> &'static str {
+    fn program_name(self) -> &'static str {
         match self {
-            Framework::Rikka => "UI_BENCH_RIKKA",
-            Framework::Gpui => "UI_BENCH_GPUI",
-            Framework::GpuiFast => "UI_BENCH_GPUI_FAST",
-            Framework::Bui | Framework::BuiGpu => "UI_BENCH_BUI",
-            Framework::Egui => "UI_BENCH_EGUI",
-            Framework::Iced => "UI_BENCH_ICED",
+            Framework::Rikka => "ui-app-rikka",
+            Framework::Gpui => "ui-app-gpui",
+            Framework::GpuiFast => "ui-app-gpui-fast",
+            Framework::Bui | Framework::BuiGpu => "ui-app-bui",
+            Framework::Egui => "ui-app-egui",
+            Framework::Iced => "ui-app-iced",
         }
     }
 }

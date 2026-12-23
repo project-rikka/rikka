@@ -17,3 +17,9 @@ test = false
 [dependencies]
 rustix.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+ade-tools.workspace = true
+rikka-llm.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

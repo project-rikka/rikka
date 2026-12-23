@@ -35,7 +35,7 @@ struct Member {
 
 impl Cast {
     pub(crate) fn new(renderer: &mut Renderer) -> Result<Cast> {
-        let root = Path::new("crates/model");
+        let root = Path::new("../crates/model");
         let miku = root.join("rikka-mmd/assets/mmd");
         let members = [
             (

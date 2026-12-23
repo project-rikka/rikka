@@ -1,4 +1,4 @@
-const VECTORS: &str = "crates/foundation/rikka-public-suffix/tests/test_psl.txt";
+const VECTORS: &str = "tests/test_psl.txt";
 const CALL: &str = "checkPublicSuffix(";
 
 fn argument(text: &str) -> Option<String> {

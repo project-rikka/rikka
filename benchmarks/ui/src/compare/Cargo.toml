@@ -1,0 +1,27 @@
+[package]
+name = "ui_compare"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+async-io.workspace = true
+futures-util.workspace = true
+libc.workspace = true
+rikka-nvml.workspace = true
+rikka-seam.workspace = true
+rikka-session.workspace = true
+rikka-sysmon.workspace = true
+rikka-types.workspace = true
+rikka-virtual-input.workspace = true
+rustix.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+ui_scene.workspace = true

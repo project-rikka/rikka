@@ -3,9 +3,6 @@ name = "rikka-animator"
 version.workspace = true
 edition.workspace = true
 
-[package.metadata.rikka]
-product = "Animator"
-
 [lints]
 workspace = true
 
@@ -90,3 +87,6 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+
+[build-dependencies]
+rikka-windows-resource.workspace = true

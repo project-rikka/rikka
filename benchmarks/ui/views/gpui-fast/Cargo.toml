@@ -1,0 +1,19 @@
+[package]
+name = "ui_gpui_fast"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+inputs = ["benchmarks/ui/views/gpui"]
+
+[lints]
+workspace = true
+
+[lib]
+path = "../gpui/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+gpui = { package = "gpui-fast", version = "=0.1.23", default-features = false, features = ["test-support", "wayland"] }
+ui_scene.workspace = true

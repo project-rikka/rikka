@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["apps/general/animator/**"]
+visibility = ["apps/general/animator/**", "xtask/**"]
 
 [lints]
 workspace = true

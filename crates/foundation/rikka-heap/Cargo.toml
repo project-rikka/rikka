@@ -20,11 +20,10 @@ name = "main"
 path = "tests/main.rs"
 
 [features]
-default = ["mimalloc"]
-mimalloc = ["dep:mimalloc"]
+system = []
 
 [dependencies]
-mimalloc = { workspace = true, optional = true }
+mimalloc.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true

@@ -8,8 +8,8 @@
 
 let
   crate = callPackage ./locked-crate.nix { };
-  spa = crate "libspa-sys";
-  pw = crate "pipewire-sys";
+  spa = crate "libspa-sys" { };
+  pw = crate "pipewire-sys" { };
 in
 stdenv.mkDerivation {
   pname = "rikka-pipewire-bindings";

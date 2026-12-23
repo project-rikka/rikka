@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["apps/system/social/crates/discord/**"]
+visibility = ["apps/system/social/crates/discord/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

@@ -1,0 +1,58 @@
+[package]
+name = "text-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "text-fonts"
+path = "benches/fonts.rs"
+test = false
+
+[[bin]]
+name = "text-paragraphs"
+path = "benches/paragraphs.rs"
+test = false
+
+[[bin]]
+name = "text-raster"
+path = "benches/raster.rs"
+test = false
+
+[[bin]]
+name = "text-shaping"
+path = "benches/shaping.rs"
+test = false
+
+[[bin]]
+name = "text-unicode"
+path = "benches/unicode.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+divan.workspace = true
+fontdue.workspace = true
+harfrust.workspace = true
+rikka-test-fonts.workspace = true
+rikka-text-font.workspace = true
+rikka-text-layout.workspace = true
+rikka-text-shape.workspace = true
+rikka-text-unicode.workspace = true
+skrifa.workspace = true
+swash.workspace = true
+text_paragraphs.workspace = true
+text_parsers.workspace = true
+text_raster.workspace = true
+text_samples.workspace = true
+text_shaping.workspace = true
+text_unicode.workspace = true
+ttf-parser.workspace = true

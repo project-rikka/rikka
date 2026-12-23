@@ -48,7 +48,7 @@ impl Package {
     }
 
     fn compiler(&self) -> Compiler {
-        Compiler::new(env!("SLANGC")).include(self.path("lib"))
+        Compiler::new(std::env::var_os("RIKKA_SLANGC").expect("the test names the compiler")).include(self.path("lib"))
     }
 
     fn module(&self, name: &str, relative: &str) -> Module {

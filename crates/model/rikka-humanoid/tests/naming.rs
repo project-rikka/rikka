@@ -2,7 +2,7 @@ use rikka_humanoid::Anatomy;
 use rikka_model_core::glam::Vec3;
 use rikka_model_core::{HumanBone, Model, Node, NodeId, Transform};
 
-const NAMES_PATH: &str = "crates/model/rikka-humanoid/tests/data/names.txt";
+const NAMES_PATH: &str = "tests/data/names.txt";
 
 use HumanBone as B;
 

@@ -1,4 +1,0 @@
-exports_files([
-    "application.manifest.in",
-    "resource.rc.in",
-])

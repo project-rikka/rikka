@@ -6,7 +6,7 @@ use wine_runners::{
 use wine_runtime::RuntimeId;
 
 fn cachyos() -> String {
-    std::fs::read_to_string("apps/system/wine/crates/wine-runners/tests/data/cachyos-releases.json")
+    std::fs::read_to_string("tests/data/cachyos-releases.json")
         .expect("the release sample is readable")
 }
 

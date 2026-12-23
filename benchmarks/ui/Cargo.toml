@@ -1,0 +1,54 @@
+[package]
+name = "ui-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[package.metadata.rikka]
+beside = [
+    "ui-app-bui",
+    "ui-app-egui",
+    "ui-app-gpui",
+    "ui-app-gpui-fast",
+    "ui-app-iced",
+    "ui-app-rikka",
+]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ui-frames"
+path = "benches/frames.rs"
+test = false
+
+[[bin]]
+name = "ui-runtime"
+path = "benches/runtime.rs"
+test = false
+
+[[bin]]
+name = "ui-compare"
+path = "benches/compare.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+divan.workspace = true
+rikka-gpu.workspace = true
+rikka-renderer.workspace = true
+rikka-theme.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+ui_compare.workspace = true
+ui_frontends.workspace = true
+ui_rikka_views.workspace = true
+ui_scene.workspace = true

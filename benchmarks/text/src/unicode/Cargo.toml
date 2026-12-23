@@ -1,0 +1,22 @@
+[package]
+name = "text_unicode"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+icu_normalizer.workspace = true
+icu_segmenter.workspace = true
+rikka-text-unicode.workspace = true
+text_samples.workspace = true
+unicode-bidi.workspace = true
+unicode-linebreak.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true

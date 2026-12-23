@@ -3,7 +3,9 @@ use discord_krisp::{FRAME, Module, SAMPLE_RATE, Sdk};
 const FRAMES: usize = 300;
 
 fn sdk() -> Sdk {
-    let module = Module::cached(std::path::Path::new(env!("RIKKA_DISCORD_KRISP"))).unwrap();
+    let module = Module::cached(std::path::Path::new(
+        &std::env::var_os("RIKKA_DISCORD_KRISP").expect("the test names the module"),
+    )).unwrap();
     let working = std::env::temp_dir().join("krisp");
     Sdk::load(&module, &working).unwrap()
 }

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["apps/system/proton/**"]
+visibility = ["apps/system/proton/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

@@ -19,7 +19,6 @@
   shared-mime-info,
   xwayland,
   nodejs,
-  importNpmLock,
 }:
 
 let
@@ -129,14 +128,5 @@ rec {
     (xwayland.override { libdecor = null; })
   ];
 
-  website = {
-    node = nodejs;
-    modules = importNpmLock.buildNodeModules {
-      package = lib.importJSON ../website/package.json;
-      packageLock = lib.importJSON ../website/package-lock.json;
-      inherit nodejs;
-    };
-  };
-
-  websiteTools = [ website.node ];
+  websiteTools = [ nodejs ];
 }

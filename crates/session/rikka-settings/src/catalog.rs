@@ -1,7 +1,5 @@
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::PathBuf;
-use std::process::ExitCode;
 
 use crate::atomic;
 use crate::domain::Domain;
@@ -207,22 +205,4 @@ impl Entry {
 #[must_use]
 pub fn instance_key(instance: &str, suffix: &str) -> String {
     format!("{instance}{INSTANCE_SEPARATOR}{suffix}")
-}
-
-pub fn print(catalog: impl Into<Catalog>) -> ExitCode {
-    let catalog: Catalog = catalog.into();
-    if let Err(error) = catalog.validate() {
-        eprintln!("invalid settings catalog: {error}");
-        return ExitCode::FAILURE;
-    }
-    match std::io::stdout()
-        .lock()
-        .write_all(catalog.to_json().as_bytes())
-    {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("failed to write the settings catalog: {error}");
-            ExitCode::FAILURE
-        }
-    }
 }

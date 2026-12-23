@@ -1,8 +1,0 @@
-load(":paths.bzl", "NIX")
-load("{toolchains}", "nix_toolchains")
-
-package(default_visibility = ["//visibility:public"])
-
-exports_files(["rust/host_tools"])
-
-nix_toolchains(NIX)

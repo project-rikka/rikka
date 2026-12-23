@@ -1,0 +1,24 @@
+[package]
+name = "ui-app-gpui-fast"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[package.metadata.rikka]
+inputs = ["benchmarks/ui/apps/gpui"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ui-app-gpui-fast"
+path = "../gpui/main.rs"
+test = false
+
+[dependencies]
+gpui = { package = "gpui-fast", version = "=0.1.23", default-features = false, features = ["test-support", "wayland"] }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.23", default-features = false, features = ["wayland"] }
+ui_gpui_views = { package = "ui_gpui_fast", path = "../../views/gpui-fast" }
+ui_scene.workspace = true

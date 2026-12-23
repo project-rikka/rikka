@@ -1,3 +1,6 @@
+[alias]
+xtask = "rikka run xtask --"
+
 [resolver]
 feature-unification = "workspace"
 

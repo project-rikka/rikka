@@ -4,16 +4,22 @@
 }:
 
 let
-  locked = (builtins.fromTOML (builtins.readFile ../../third_party/rust/Cargo.lock)).package;
+  locked = (lib.importTOML ../../Cargo.lock).package;
+
+  find =
+    name:
+    let
+      found = builtins.filter (package: package.name == name) locked;
+    in
+    assert lib.assertMsg (
+      builtins.length found == 1
+    ) "expected exactly one ${name} in Cargo.lock, found ${toString (builtins.length found)}";
+    builtins.head found;
 in
 name:
-let
-  found = builtins.filter (package: package.name == name) locked;
-  package = builtins.head found;
-in
-assert lib.assertMsg (
-  builtins.length found == 1
-) "expected exactly one ${name} in Cargo.lock, found ${toString (builtins.length found)}";
+{
+  package ? find name,
+}:
 {
   inherit (package) version;
   src = fetchurl {

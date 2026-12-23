@@ -5,7 +5,7 @@ use twitter_chat::{Event, Identity, Keys, decode_event_base64};
 
 pub(crate) fn vectors() -> Value {
     let text = std::fs::read_to_string(
-        "apps/system/social/crates/twitter/twitter-chat/tests/data/vectors.json",
+        "tests/data/vectors.json",
     )
     .expect("the vectors are readable");
     serde_json::from_str(&text).expect("the vectors are JSON")

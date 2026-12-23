@@ -4,6 +4,16 @@ version.workspace = true
 edition.workspace = true
 autotests = false
 
+[package.metadata.rikka.windows]
+libraries = [
+    "SPIRV-Tools-opt.dll",
+    "slang.dll",
+    "slang-compiler.dll",
+    "slang-glsl-module.dll",
+    "slang-glslang.dll",
+]
+licenses = ["slang", "spirv-tools"]
+
 [lints]
 workspace = true
 

@@ -4,6 +4,12 @@ version.workspace = true
 edition.workspace = true
 autotests = false
 
+[package.metadata.rikka.test.main]
+hrtf = true
+
+[package.metadata.rikka.windows]
+hrtf = true
+
 [lints]
 workspace = true
 

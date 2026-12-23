@@ -26,6 +26,11 @@ pub(crate) mod build {
             tonic::include_proto!("build.bazel.semver");
         }
         pub(crate) mod remote {
+            pub(crate) mod asset {
+                pub(crate) mod v1 {
+                    tonic::include_proto!("build.bazel.remote.asset.v1");
+                }
+            }
             pub(crate) mod execution {
                 pub(crate) mod v2 {
                     tonic::include_proto!("build.bazel.remote.execution.v2");
@@ -35,4 +40,5 @@ pub(crate) mod build {
     }
 }
 
+pub(crate) use build::bazel::remote::asset::v1 as asset;
 pub(crate) use build::bazel::remote::execution::v2 as reapi;

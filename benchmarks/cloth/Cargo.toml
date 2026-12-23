@@ -1,0 +1,26 @@
+[package]
+name = "cloth-lab"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "cloth-lab"
+path = "benches/lab.rs"
+test = false
+
+[dependencies]
+glam.workspace = true
+rikka-gpu.workspace = true
+rikka-humanoid.workspace = true
+rikka-mmd.workspace = true
+rikka-model-core.workspace = true
+rikka-physics-bones.workspace = true
+rikka-physics-cloth.workspace = true
+rikka-physics-tailor.workspace = true
+rikka-png.workspace = true

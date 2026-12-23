@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use memchr::memmem;
 
-use crate::bazel::{self, Profile};
+use crate::builder::{self, BUILD_FOLDER, Built, Profile};
 use crate::components::COMPONENTS;
 use crate::dist::about;
 use crate::dist::release::{Asset, Entry, Fragment, Link};
@@ -12,7 +12,7 @@ use crate::dist::store::{self, Stored};
 use crate::dist::windows::archive_name;
 use crate::release::Version;
 use crate::shipped::{Component, Contents, PORTALS, Provision, Shared};
-use crate::{host, nix, tree};
+use crate::{chromium, host, nix, tree};
 
 const PREFIX: &str = "@out@";
 
@@ -48,8 +48,7 @@ impl Distribution {
 struct Builder<'a> {
     workspace: &'a Path,
     version: Version,
-    settings: [String; 1],
-    built: bazel::BuildOutput,
+    built: &'a Built,
     revision: String,
     stage: PathBuf,
     out: &'a Path,
@@ -70,22 +69,36 @@ pub(crate) fn find(id: &str) -> Result<&'static Component> {
         })
 }
 
+pub(crate) fn compile(
+    workspace: &Path,
+    profile: Profile,
+    components: &[&Component],
+    version: Version,
+) -> Result<Built> {
+    let contents: Vec<Contents> = components
+        .iter()
+        .flat_map(|component| component.contents())
+        .collect();
+    builder::build(
+        workspace,
+        profile,
+        Some(version),
+        tree::programs(&contents),
+        &workspace.join(BUILD_FOLDER).join(profile.name()),
+    )
+}
+
 pub(crate) fn build(
     workspace: &Path,
+    built: &Built,
     components: &[&'static Component],
     version: Version,
     out: &Path,
 ) -> Result<Distribution> {
-    let parts: Vec<Contents> = components
-        .iter()
-        .flat_map(|component| component.contents())
-        .collect();
-    let settings = [bazel::version_setting(version)];
     let mut builder = Builder {
         workspace,
         version,
-        built: bazel::build_with(workspace, Profile::Dist, &settings, tree::targets(&parts))?,
-        settings,
+        built,
         revision: revision(workspace)?,
         stage: out.join(STAGE),
         out,
@@ -109,7 +122,7 @@ impl Builder<'_> {
         let tree = self.stage.join(component.id);
         let laid = tree::lay(
             self.workspace,
-            &self.built,
+            self.built,
             &component.contents(),
             Path::new(PREFIX),
             &tree,
@@ -117,13 +130,15 @@ impl Builder<'_> {
         refuse_store_paths(laid.files().map(Path::to_path_buf))?;
 
         let mut links = BTreeMap::new();
-        for shared in used(self.workspace, component)? {
+        for shared in used(self.built, component)? {
             let link = match shared.provision {
                 Provision::Flake => Link::Flake(shared.name.to_owned()),
                 Provision::Asset => self.asset(shared, |builder| builder.supplied(shared))?,
-                Provision::Built { package, .. } => {
-                    self.asset(shared, |builder| builder.packaged(package))?
-                }
+                Provision::Engine => self.asset(shared, |builder| {
+                    let folder = builder.stage.join(shared.name);
+                    chromium::unpack(builder.workspace, &folder)?;
+                    Ok(folder)
+                })?,
             };
             links.insert(shared.into.to_owned(), link);
         }
@@ -152,7 +167,7 @@ impl Builder<'_> {
             source: stored.artifact,
             windows: component
                 .windows
-                .map(|_| archive_name(component.id, self.version)),
+                .then(|| archive_name(component.id, self.version)),
         };
         let fragment = Fragment {
             id: component.id.to_owned(),
@@ -202,11 +217,6 @@ impl Builder<'_> {
             host::copy(&source, &folder.join(name))?;
         }
         Ok(folder)
-    }
-
-    fn packaged(&self, package: &str) -> Result<PathBuf> {
-        let built = bazel::build_with(self.workspace, Profile::Dist, &self.settings, [package])?;
-        Ok(built.only(package)?.to_owned())
     }
 }
 
@@ -270,14 +280,9 @@ fn entries_under(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
-fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>> {
-    let targets: Vec<&str> = component
-        .contents()
-        .iter()
-        .flat_map(|contents| contents.programs)
-        .map(|program| program.target)
-        .collect();
-    tree::shared_reached(workspace, &targets)
+fn used(built: &Built, component: &Component) -> Result<Vec<&'static Shared>> {
+    let programs: Vec<&str> = tree::programs(&component.contents()).collect();
+    tree::shared_reached(built, &programs)
 }
 
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {

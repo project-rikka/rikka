@@ -31,9 +31,7 @@
         overlays = [ self.overlays.default ];
       };
 
-      bazel = pkgs.callPackage ./nix/bazel.nix {
-        env = pkgs.callPackage ./nix/env.nix { };
-      };
+      build = pkgs.rikka-build;
 
       distribution = import ./nix/dist { inherit nixpkgs system self; };
     in
@@ -44,22 +42,22 @@
 
           rikka-fonts-conf = final.makeFontsConf { fontDirectories = final.rikka-fonts; };
 
-          rikka-bazel = final.callPackage ./nix/packages/bazel.nix { };
+          rikka-build = final.callPackage ./nix/build.nix {
+            env = final.callPackage ./nix/env.nix { };
+          };
         }
       );
 
       devShells.${system} = pkgs.callPackages ./nix/shell.nix { };
 
       packages.${system} = distribution.packages // {
-        rbe-image = bazel.image;
-        rbe-cross-image = bazel.crossImage;
-        rbe-website-image = bazel.websiteImage;
-        rbe-graphics-image = bazel.graphicsImage;
-        bazel-toolchain = bazel.toolchain;
-        inherit (pkgs) rikka-bazel;
+        rbe-image = build.image;
+        rbe-cross-image = build.crossImage;
+        rbe-graphics-image = build.graphicsImage;
+        inherit (build) cargo-rikka;
       };
 
-      legacyPackages.${system}.bazel = { inherit (bazel) description bundles shipped; };
+      legacyPackages.${system}.build = { inherit (build) description bundles shipped; };
 
       inherit (distribution) catalog nixosModules templates;
 

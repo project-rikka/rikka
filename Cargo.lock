@@ -2188,14 +2188,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cli-completions"
-version = "0.1.0"
-dependencies = [
- "clap",
- "cli-command",
-]
-
-[[package]]
 name = "cloth_kernels"
 version = "0.1.0"
 dependencies = [
@@ -6787,15 +6779,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "package"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "zip",
-]
-
-[[package]]
 name = "paint-assistant"
 version = "0.1.0"
 dependencies = [
@@ -8256,7 +8239,11 @@ dependencies = [
 name = "rikka-ade-askpass"
 version = "0.1.0"
 dependencies = [
+ "ade-tools",
+ "rikka-llm",
  "rustix 1.1.6",
+ "tempfile",
+ "tokio",
  "zeroize",
 ]
 
@@ -8371,6 +8358,7 @@ dependencies = [
  "rikka-video",
  "rikka-viewport",
  "rikka-widgets",
+ "rikka-windows-resource",
  "rustc-hash 2.1.4",
  "serde_json",
  "thiserror 2.0.21",
@@ -10846,6 +10834,7 @@ dependencies = [
  "rikka-types",
  "rikka-ui",
  "rikka-widgets",
+ "rikka-windows-resource",
  "rikka-xdg",
  "tracing",
 ]
@@ -11716,6 +11705,7 @@ dependencies = [
  "rikka-ui",
  "rikka-video",
  "rikka-widgets",
+ "rikka-windows-resource",
  "rikka-worker",
  "rustix 1.1.6",
  "thiserror 2.0.21",
@@ -12047,13 +12037,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "zeroize",
-]
-
-[[package]]
-name = "rikka-settings-catalog"
-version = "0.1.0"
-dependencies = [
- "rikka-settings",
 ]
 
 [[package]]
@@ -12760,6 +12743,7 @@ dependencies = [
  "rikka-theme",
  "rikka-types",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -13104,6 +13088,7 @@ dependencies = [
  "rikka-video",
  "rikka-waveform",
  "rikka-widgets",
+ "rikka-windows-resource",
  "rikka-worker",
  "rikka-xdg",
  "thiserror 2.0.21",
@@ -13401,6 +13386,13 @@ dependencies = [
  "rikka-types",
  "rikka-wayland",
  "rikka-wayland-client",
+]
+
+[[package]]
+name = "rikka-windows-resource"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -14052,6 +14044,30 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "settings-catalog"
+version = "0.1.0"
+dependencies = [
+ "ade-config",
+ "animator-preferences",
+ "browser-preferences",
+ "discord-preferences",
+ "files-config",
+ "music-preferences",
+ "notepad-preferences",
+ "proton-config",
+ "rikka-llm-accounts",
+ "rikka-session",
+ "rikka-settings",
+ "rikka-terminal",
+ "settings-backup",
+ "shell-emoji",
+ "social-translate",
+ "tempfile",
+ "video-editor-preferences",
+ "youtube-preferences",
 ]
 
 [[package]]
@@ -17087,6 +17103,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "cli-command",
  "memchr",
  "rikka-instance",
  "rikka-ltc",
@@ -17096,6 +17113,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "toml",
+ "zip",
 ]
 
 [[package]]

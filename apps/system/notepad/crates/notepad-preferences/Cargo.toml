@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["apps/system/notepad/**"]
+visibility = ["apps/system/notepad/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

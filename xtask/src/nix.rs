@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 
 use crate::host;
 
-const SHIPPED: &str = "bazel.shipped";
+const SHIPPED: &str = "build.shipped";
 
 const SHIPPED_PREFIX: &str = "-rikka-shipped-";
 

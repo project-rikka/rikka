@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use rikka_icons::{FALLBACK_THEME, Icons};
 use tempfile::TempDir;
 
-const FIXTURE: &str = "crates/graphics/rikka-icons/tests/data/cached";
+const FIXTURE: &str = "tests/data/cached";
 const CACHE: &str = "icon-theme.cache";
 const UNCACHED: &str = "48x48/apps/uncached.png";
 const SIZES: [u32; 4] = [16, 24, 48, 256];

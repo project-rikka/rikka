@@ -5,7 +5,7 @@ use rikka_blend::BlendImporter;
 use rikka_model_core::glam::{Mat4, Vec3};
 use rikka_model_core::{Import, Model, NodeId, Pose, Registry};
 
-const ASSETS: &str = "crates/model/rikka-blend/assets";
+const ASSETS: &str = "assets";
 
 pub(crate) fn asset(name: &str) -> PathBuf {
     PathBuf::from(ASSETS).join(name)

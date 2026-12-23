@@ -1,0 +1,50 @@
+[package]
+name = "render_bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[[bin]]
+name = "render-gpu"
+path = "benches/gpu.rs"
+test = false
+
+[[bin]]
+name = "render-scene"
+path = "benches/scene.rs"
+test = false
+
+[[bin]]
+name = "render-materials"
+path = "benches/materials.rs"
+test = false
+
+[dependencies]
+rikka-color-lookup.workspace = true
+rikka-gpu.workspace = true
+rikka-model.workspace = true
+rikka-model-gpu.workspace = true
+rikka-renderer.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-shader-compile.workspace = true
+rikka-shader-graph.workspace = true
+rikka-shader-presets-gpu.workspace = true
+rikka-shader-programs.workspace = true
+rikka-slang.workspace = true
+rikka-sync.workspace = true
+rikka-test-renderer-3d.workspace = true
+rikka-text.workspace = true
+rikka-types.workspace = true
+shaders-3d.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

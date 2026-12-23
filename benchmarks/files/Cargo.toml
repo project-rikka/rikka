@@ -1,0 +1,28 @@
+[package]
+name = "files-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "copies"
+path = "benches/copies.rs"
+test = false
+
+[[bin]]
+name = "listing"
+path = "benches/listing.rs"
+test = false
+
+[dependencies]
+files-core.workspace = true
+files-vfs.workspace = true
+rikka-file-operations.workspace = true
+rikka-mime.workspace = true
+rustix.workspace = true
+tempfile.workspace = true

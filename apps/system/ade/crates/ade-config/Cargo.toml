@@ -5,7 +5,7 @@ edition.workspace = true
 autotests = false
 
 [package.metadata.rikka]
-visibility = ["apps/system/ade/**"]
+visibility = ["apps/system/ade/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

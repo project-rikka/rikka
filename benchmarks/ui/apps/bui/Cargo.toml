@@ -1,0 +1,29 @@
+[package]
+name = "ui-app-bui"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[package.metadata.rikka]
+inputs = ["crates/foundation/rikka-wayland-protocols/xml"]
+
+[package.metadata.rikka.archives.bui]
+url = "https://github.com/ppmpreetham/BUI/archive/refs/tags/v0.6.0.tar.gz"
+sha256 = "f5b5be9b325177d8088e2111b63a3918750c655130381a540653958b506f151d"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ui-app-bui"
+path = "main.rs"
+test = false
+
+[dependencies]
+blenderui.workspace = true
+ui_scene.workspace = true
+
+[build-dependencies]
+bench-native.workspace = true

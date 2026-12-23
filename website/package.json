@@ -2,6 +2,14 @@
   "name": "rikka-website",
   "private": true,
   "type": "module",
+  "scripts": {
+    "check": "prettier --check . && astro check --root home --minimumFailingSeverity warning && astro check --root docs --minimumFailingSeverity warning && astro check --root animator --minimumFailingSeverity warning",
+    "format": "prettier --write .",
+    "build": "astro build --root home && astro build --root docs && astro build --root animator",
+    "dev:home": "astro dev --root home",
+    "dev:docs": "astro dev --root docs",
+    "dev:animator": "astro dev --root animator"
+  },
   "engines": {
     "node": ">=22.23.4"
   },

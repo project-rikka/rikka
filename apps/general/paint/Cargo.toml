@@ -3,9 +3,6 @@ name = "rikka-paint"
 version.workspace = true
 edition.workspace = true
 
-[package.metadata.rikka]
-product = "Paint"
-
 [lints]
 workspace = true
 
@@ -44,3 +41,6 @@ rikka-ui.workspace = true
 rikka-widgets.workspace = true
 rikka-xdg.workspace = true
 tracing.workspace = true
+
+[build-dependencies]
+rikka-windows-resource.workspace = true

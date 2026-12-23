@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-const DATA: &str = "apps/system/social/crates/youtube/youtube-api/tests/data";
+const DATA: &str = "tests/data";
 
 pub(crate) fn answer(name: &str) -> Value {
     let path = format!("{DATA}/{name}.json");

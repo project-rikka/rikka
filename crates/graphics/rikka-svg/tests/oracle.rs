@@ -6,7 +6,7 @@ use resvg::usvg::{FontdbResolver, Options, Resolvers, Tree, fontdb};
 use rikka_svg::{Bitmap, Svg};
 use rikka_text_catalog::{Family, Query, Weight, catalog};
 
-const FIXTURES: &str = "crates/graphics/rikka-svg/tests/fixtures";
+const FIXTURES: &str = "tests/fixtures";
 const SCALES: [f32; 2] = [1.0, 2.0];
 const OVERSAMPLING: u32 = 4;
 const CHANNEL_TOLERANCE: u8 = 24;

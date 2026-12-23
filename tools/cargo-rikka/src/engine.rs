@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -6,17 +7,18 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, anyhow};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared, try_join_all};
+use tokio::sync::oneshot;
 
-use crate::action::{Action, Finished, Origin, ROOT};
-use crate::cargo::Mode;
-use crate::plan::Plan;
-use crate::remote::Remote;
-use crate::rustc::{self, Artifact, Emit, Inputs, Part, ScriptRun};
-use crate::script::Directives;
-use crate::toolchain::Toolchain;
+use crate::actions::rustc::{self, Artifact, Emit, Inputs, ScriptRun};
+use crate::actions::script::{self, Cfg, Part};
+use crate::actions::tests::{self, Outcome, Suite};
+use crate::actions::{Action, chromium};
+use crate::diagnostics::{self, Unused};
+use crate::executor::{Executor, Finished, LostInputs, Origin};
+use crate::plan::{Archive, Directives, Goal, Mode, Plan};
+use crate::progress::Progress;
+use crate::toolchain::{LINUX, Toolchain};
 use crate::tree::Folder;
-
-const REPLACED_SCRIPTS: [&str; 2] = ["libspa-sys", "pipewire-sys"];
 
 #[derive(Clone, Debug)]
 pub(crate) enum Halt {
@@ -43,13 +45,38 @@ pub(crate) struct Step {
     pub(crate) ended: Duration,
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TestOptions {
+    pub(crate) arguments: Vec<String>,
+    pub(crate) large: bool,
+    pub(crate) system_gpu: bool,
+    pub(crate) show_output: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Tested {
+    pub(crate) label: String,
+    pub(crate) outcomes: Vec<(Outcome, Option<String>)>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Built {
+    pub(crate) artifacts: Vec<(usize, Artifact)>,
+    pub(crate) tests: Vec<Tested>,
+    pub(crate) unused: Vec<String>,
+    pub(crate) steps: Vec<Step>,
+    pub(crate) failures: usize,
+    pub(crate) lost_inputs: Option<Arc<anyhow::Error>>,
+}
+
 #[derive(Debug)]
 struct Shop {
     plan: Plan,
     toolchain: Toolchain,
-    lints: Vec<String>,
-    cfg: Vec<(String, Option<String>)>,
-    remote: Remote,
+    linux: Cfg,
+    windows: Cfg,
+    executor: Arc<Executor>,
+    progress: Progress,
     begun: Instant,
     steps: Mutex<Vec<Step>>,
 }
@@ -61,30 +88,21 @@ struct Nodes {
     script: Option<Pending<ScriptRun>>,
 }
 
-pub(crate) struct Built {
-    pub(crate) artifacts: Vec<(usize, Result<Artifact, Halt>)>,
-    pub(crate) steps: Vec<Step>,
-}
-
+#[derive(Debug)]
 pub(crate) struct Engine {
     shop: Arc<Shop>,
 }
 
 impl Engine {
-    pub(crate) fn new(
-        plan: Plan,
-        toolchain: Toolchain,
-        lints: Vec<String>,
-        remote: Remote,
-    ) -> Result<Self> {
-        let cfg = toolchain.target_cfg()?;
+    pub(crate) fn new(plan: Plan, toolchain: Toolchain, executor: Arc<Executor>) -> Result<Self> {
         Ok(Self {
             shop: Arc::new(Shop {
+                linux: toolchain.target_cfg(LINUX)?,
+                windows: toolchain.target_cfg(&toolchain.windows.target)?,
                 plan,
                 toolchain,
-                lints,
-                cfg,
-                remote,
+                executor,
+                progress: Progress::new(),
                 begun: Instant::now(),
                 steps: Mutex::new(Vec::new()),
             }),
@@ -95,40 +113,211 @@ impl Engine {
         &self.shop.plan
     }
 
-    pub(crate) fn remote(&self) -> &Remote {
-        &self.shop.remote
-    }
-
-    pub(crate) async fn build(&self, tests: Option<&[String]>) -> Result<Built> {
+    pub(crate) async fn run(&self, goal: &Goal, options: &TestOptions) -> Result<Built> {
         let shop = &self.shop;
-        shop.remote.provide(&shop.plan.sources()).await?;
+        shop.executor.provide(&shop.plan.sources()).await?;
         let mut nodes: Vec<Nodes> = Vec::new();
         nodes.resize_with(shop.plan.units.len(), Nodes::default);
         for &index in &shop.plan.order {
-            nodes[index] = self.start(index, &nodes);
+            nodes[index] = match goal {
+                Goal::Check | Goal::Document if self.is_leaf(index) => Nodes::default(),
+                _ => self.start(index, &nodes),
+            };
         }
-        let mut artifacts = Vec::new();
+        let mut built = Built::default();
+        match goal {
+            Goal::Check => self.lint(&nodes, &mut built).await,
+            Goal::Document => self.document(&nodes, &mut built).await,
+            Goal::Test {
+                compile_only: false,
+            } => self.test(&nodes, options, &mut built).await?,
+            Goal::Test { compile_only: true } | Goal::Build { .. } => {
+                for &root in &shop.plan.roots {
+                    let pending = nodes[root]
+                        .object
+                        .clone()
+                        .context("cargo asked for a target that produces nothing")?;
+                    match pending.await {
+                        Ok(artifact) => built.artifacts.push((root, artifact)),
+                        Err(halt) => built.fail(&halt),
+                    }
+                }
+            }
+        }
+        shop.progress.finish();
+        built.steps = std::mem::take(&mut *shop.steps());
+        Ok(built)
+    }
+
+    fn is_leaf(&self, index: usize) -> bool {
+        let unit = &self.shop.plan.units[index];
+        self.shop.plan.roots.contains(&index)
+            && unit.mode != Mode::RunCustomBuild
+            && !unit.target.is_library()
+    }
+
+    async fn lint(&self, nodes: &[Nodes], built: &mut Built) {
+        let shop = &self.shop;
+        let mut unused = Unused::default();
+        let mut pending = Vec::new();
         for &root in &shop.plan.roots {
-            if let (Mode::Test, Some(arguments)) = (shop.plan.units[root].mode, tests) {
-                artifacts.push((root, self.start_tests(root, &nodes, arguments)));
+            if !shop.plan.placed(root).member {
                 continue;
             }
-            let pending = nodes[root]
-                .object
-                .clone()
-                .or_else(|| nodes[root].interface.clone())
-                .context("cargo asked for a target that produces nothing")?;
-            artifacts.push((root, pending));
+            let (interfaces, _, script, _) = self.dependencies(root, nodes);
+            let shop = shop.clone();
+            pending.push((
+                root,
+                spawn(async move {
+                    let inputs = Inputs {
+                        interfaces: gather(interfaces).await?,
+                        script: gather_one(script).await?,
+                        ..Inputs::default()
+                    };
+                    let action =
+                        rustc::compile(&shop.plan, &shop.toolchain, root, Emit::Lint, &inputs)
+                            .map_err(failed)?;
+                    let finished = shop.perform(&action).await.map_err(failed)?;
+                    let lint = diagnostics::read(&finished.stderr);
+                    if finished.exit_code != 0 || !lint.shown.is_empty() {
+                        shop.progress.print(&lint.shown);
+                    }
+                    match finished.exit_code {
+                        0 => Ok(lint.unused),
+                        _ => Err(failed(anyhow!("{} failed", action.label))),
+                    }
+                }),
+            ));
         }
-        let mut finished = Vec::new();
-        for (root, pending) in artifacts {
-            finished.push((root, pending.await));
+        for (root, pending) in pending {
+            match pending.await {
+                Ok(found) => unused.add(&shop.plan, root, &found),
+                Err(halt) => built.fail(&halt),
+            }
         }
-        let steps = std::mem::take(&mut *shop.steps());
-        Ok(Built {
-            artifacts: finished,
-            steps,
-        })
+        if built.failures == 0 {
+            built.unused = unused.report(&shop.plan);
+        }
+    }
+
+    async fn document(&self, nodes: &[Nodes], built: &mut Built) {
+        let shop = &self.shop;
+        let mut pending = Vec::new();
+        for &root in &shop.plan.roots {
+            let is_public = shop.plan.placed(root).member
+                && shop.plan.is_linkable(root)
+                && shop.plan.package(root).declared().visibility.is_none();
+            if !is_public {
+                continue;
+            }
+            let (interfaces, _, script, _) = self.dependencies(root, nodes);
+            let shop = shop.clone();
+            pending.push(spawn(async move {
+                let inputs = Inputs {
+                    interfaces: gather(interfaces).await?,
+                    script: gather_one(script).await?,
+                    ..Inputs::default()
+                };
+                let action =
+                    rustc::compile(&shop.plan, &shop.toolchain, root, Emit::Document, &inputs)
+                        .map_err(failed)?;
+                let finished = shop.perform(&action).await.map_err(failed)?;
+                shop.progress
+                    .print(&diagnostics::read(&finished.stderr).shown);
+                match finished.exit_code {
+                    0 => Ok(()),
+                    _ => Err(failed(anyhow!("{} failed", action.label))),
+                }
+            }));
+        }
+        for pending in pending {
+            if let Err(halt) = pending.await {
+                built.fail(&halt);
+            }
+        }
+    }
+
+    async fn test(&self, nodes: &[Nodes], options: &TestOptions, built: &mut Built) -> Result<()> {
+        let shop = &self.shop;
+        let suites: Vec<(usize, _)> = shop
+            .plan
+            .roots
+            .iter()
+            .filter(|&&root| shop.plan.units[root].mode == Mode::Test)
+            .map(|&root| (root, shop.plan.declared_test(root)))
+            .filter(|(_, declared)| options.large || !declared.large)
+            .collect();
+        let engine = match suites.iter().any(|(_, declared)| declared.chromium) {
+            true => {
+                let shop = shop.clone();
+                Some(spawn(async move { shop.engine().await.map_err(failed) }))
+            }
+            false => None,
+        };
+        let mut pending = Vec::new();
+        for (root, declared) in suites {
+            let engine = engine.clone().filter(|_| declared.chromium);
+            for shard in 0..tests::shards(&declared, &options.arguments) {
+                let suite = Suite {
+                    index: root,
+                    shard,
+                    arguments: options.arguments.clone(),
+                    system_gpu: options.system_gpu,
+                };
+                pending.push(self.start_tests(suite, nodes, engine.clone(), options.show_output));
+            }
+        }
+        for pending in pending {
+            match pending.await {
+                Ok(tested) => {
+                    if tested.outcomes.iter().any(|(outcome, _)| !outcome.passed()) {
+                        built.failures += 1;
+                    }
+                    built.tests.push(tested);
+                }
+                Err(halt) => built.fail(&halt),
+            }
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::type_complexity,
+        reason = "one group of inputs per kind, taken apart at once"
+    )]
+    fn dependencies(
+        &self,
+        index: usize,
+        nodes: &[Nodes],
+    ) -> (
+        Vec<(usize, Pending<Artifact>)>,
+        Vec<(usize, Pending<Artifact>)>,
+        Option<Pending<ScriptRun>>,
+        Vec<Pending<ScriptRun>>,
+    ) {
+        let plan = &self.shop.plan;
+        let closure = &plan.closures[index];
+        let interfaces = closure
+            .iter()
+            .filter_map(|&unit| Some((unit, nodes[unit].interface.clone()?)))
+            .collect();
+        let objects = closure
+            .iter()
+            .filter(|&&unit| !plan.units[unit].target.is_proc_macro())
+            .filter_map(|&unit| Some((unit, nodes[unit].object.clone()?)))
+            .collect();
+        let script = plan
+            .script_run(index)
+            .and_then(|run| nodes[run].script.clone());
+        let runs: BTreeSet<usize> = closure
+            .iter()
+            .filter_map(|&unit| plan.script_run(unit))
+            .collect();
+        let scripts = runs
+            .into_iter()
+            .filter_map(|run| nodes[run].script.clone())
+            .collect();
+        (interfaces, objects, script, scripts)
     }
 
     fn start(&self, index: usize, nodes: &[Nodes]) -> Nodes {
@@ -140,47 +329,13 @@ impl Engine {
                 ..Nodes::default()
             };
         }
-        let closure = &shop.plan.closures[index];
-        let interfaces: Vec<(usize, Pending<Artifact>)> = closure
-            .iter()
-            .filter_map(|&unit| Some((unit, nodes[unit].interface.clone()?)))
-            .collect();
-        let script = shop
-            .plan
-            .script_run(index)
-            .and_then(|run| nodes[run].script.clone());
-
+        let (interfaces, objects, script, scripts) = self.dependencies(index, nodes);
         if shop.plan.is_linkable(index) && !unit.target.is_proc_macro() {
-            let compile = |emit| {
-                let (shop, interfaces, script) = (shop.clone(), interfaces.clone(), script.clone());
-                pending(async move {
-                    let inputs = Inputs {
-                        interfaces: gather(interfaces).await?,
-                        script: gather_one(script).await?,
-                        ..Inputs::default()
-                    };
-                    shop.compile(index, emit, &inputs).await
-                })
-            };
-            return Nodes {
-                interface: Some(compile(Emit::Interface)),
-                object: Some(compile(Emit::Object)),
-                script: None,
-            };
+            return self.start_library(index, interfaces, script);
         }
-
-        let objects: Vec<(usize, Pending<Artifact>)> = closure
-            .iter()
-            .filter(|&&unit| !shop.plan.units[unit].target.is_proc_macro())
-            .filter_map(|&unit| Some((unit, nodes[unit].object.clone()?)))
-            .collect();
-        let scripts: Vec<Pending<ScriptRun>> = closure
-            .iter()
-            .filter_map(|&unit| nodes[shop.plan.script_run(unit)?].script.clone())
-            .collect();
         let linked = {
             let shop = shop.clone();
-            pending(async move {
+            spawn(async move {
                 let inputs = Inputs {
                     interfaces: gather(interfaces).await?,
                     objects: gather(objects).await?,
@@ -197,57 +352,61 @@ impl Engine {
         }
     }
 
-    fn start_tests(
+    fn start_library(
         &self,
         index: usize,
-        nodes: &[Nodes],
-        arguments: &[String],
-    ) -> Pending<Artifact> {
-        let shop = self.shop.clone();
-        let arguments = arguments.to_vec();
-        let program = nodes[index].object.clone();
-        let programs: Vec<(String, Pending<Artifact>)> = shop.plan.units[index]
-            .dependencies
-            .iter()
-            .filter(|dependency| shop.plan.units[dependency.index].target.is("bin"))
-            .filter_map(|dependency| {
-                let name = shop.plan.units[dependency.index].target.name.clone();
-                Some((name, nodes[dependency.index].object.clone()?))
+        interfaces: Vec<(usize, Pending<Artifact>)>,
+        script: Option<Pending<ScriptRun>>,
+    ) -> Nodes {
+        let shop = &self.shop;
+        let wants_object = shop.plan.objects.contains(&index);
+        let compile = |emit| {
+            let (shop, interfaces, script) = (shop.clone(), interfaces.clone(), script.clone());
+            spawn(async move {
+                let inputs = Inputs {
+                    interfaces: gather(interfaces).await?,
+                    script: gather_one(script).await?,
+                    ..Inputs::default()
+                };
+                shop.compile(index, emit, &inputs).await
             })
-            .collect();
-        pending(async move {
-            let program = gather_one(program)
-                .await?
-                .context("a test was planned without its program")
-                .map_err(failed)?;
-            let mut beside = Vec::new();
-            for (name, pending) in programs {
-                beside.push((name, pending.await.map_err(blocked)?));
-            }
-            let action = rustc::run_tests(
-                &shop.plan,
-                &shop.toolchain,
-                index,
-                &program,
-                &beside,
-                &arguments,
-            )
-            .map_err(failed)?;
-            let finished = shop.perform(&action).await.map_err(failed)?;
-            if finished.exit_code != 0 {
-                eprint!("{}{}", finished.stdout, finished.stderr);
-                return Err(failed(anyhow!("{} failed", action.label)));
-            }
-            Ok(program)
-        })
+        };
+        if !wants_object || !shop.executor.is_local() {
+            return Nodes {
+                interface: Some(compile(Emit::Interface)),
+                object: wants_object.then(|| compile(Emit::Object)),
+                script: None,
+            };
+        }
+        let (ready, interface) = oneshot::channel();
+        let shop = shop.clone();
+        let object = spawn(async move {
+            let inputs = Inputs {
+                interfaces: gather(interfaces).await?,
+                script: gather_one(script).await?,
+                ..Inputs::default()
+            };
+            shop.compile_pipelined(index, &inputs, ready).await
+        });
+        let waited = object.clone();
+        Nodes {
+            interface: Some(spawn(async move {
+                match interface.await {
+                    Ok(artifact) => Ok(artifact),
+                    Err(_) => Err(waited.await.err().unwrap_or(Halt::Blocked)),
+                }
+            })),
+            object: Some(object),
+            script: None,
+        }
     }
 
     fn start_script(&self, index: usize, nodes: &[Nodes]) -> Pending<ScriptRun> {
         let shop = self.shop.clone();
-        let unit = &shop.plan.units[index];
-        if REPLACED_SCRIPTS.contains(&shop.plan.placed(index).package.name.as_str()) {
-            return pending(async move { shop.copy_bindings(index).await });
+        if let Some(action) = script::replacement(&shop.plan, &shop.toolchain, index) {
+            return spawn(async move { shop.read_script(index, &action).await });
         }
+        let unit = &shop.plan.units[index];
         let program = unit
             .dependencies
             .iter()
@@ -261,51 +420,117 @@ impl Engine {
             .iter()
             .filter_map(|dependency| {
                 let run = nodes[dependency.index].script.clone()?;
-                let links = shop.plan.placed(dependency.index).package.links.clone()?;
+                let links = shop.plan.package(dependency.index).links.clone()?;
                 Some((links, run))
             })
             .collect();
-        pending(async move {
-            let program = program.ok_or_else(|| {
-                Halt::Failed(Arc::new(anyhow!(
-                    "cargo planned a script run without a script"
-                )))
-            })?;
-            let program = program.await.map_err(blocked)?;
+        spawn(async move {
+            let program = gather_one(program)
+                .await?
+                .context("cargo planned a script run without a script")
+                .map_err(failed)?;
             let mut linked = Vec::new();
             for (name, run) in links {
-                let run = run.await.map_err(blocked)?;
-                linked.push((name, run.directives.clone(), run));
+                linked.push((name, run.await.map_err(blocked)?));
             }
             shop.run_script(index, &program, &linked).await
         })
+    }
+
+    fn start_tests(
+        &self,
+        suite: Suite,
+        nodes: &[Nodes],
+        engine: Option<Pending<Arc<Folder>>>,
+        show_output: bool,
+    ) -> Pending<Tested> {
+        let shop = self.shop.clone();
+        let program = nodes[suite.index].object.clone();
+        let programs: Vec<(String, Pending<Artifact>)> = shop.plan.units[suite.index]
+            .dependencies
+            .iter()
+            .filter(|dependency| shop.plan.units[dependency.index].target.is("bin"))
+            .filter_map(|dependency| {
+                let name = shop.plan.units[dependency.index].target.name.clone();
+                Some((name, nodes[dependency.index].object.clone()?))
+            })
+            .collect();
+        spawn(async move {
+            let program = gather_one(program)
+                .await?
+                .context("a test was planned without its program")
+                .map_err(failed)?;
+            let mut beside = Vec::new();
+            for (name, pending) in programs {
+                beside.push((name, pending.await.map_err(blocked)?));
+            }
+            let engine = gather_one(engine).await?;
+            shop.run_tests(&suite, &program, &beside, engine.as_ref(), show_output)
+                .await
+                .map_err(failed)
+        })
+    }
+}
+
+impl Built {
+    fn fail(&mut self, halt: &Halt) {
+        self.failures += 1;
+        if let Halt::Failed(error) = halt
+            && error.downcast_ref::<LostInputs>().is_some()
+        {
+            self.lost_inputs = Some(error.clone());
+        }
     }
 }
 
 impl Shop {
     async fn compile(&self, index: usize, emit: Emit, inputs: &Inputs) -> Result<Artifact, Halt> {
-        let action = rustc::compile(
-            &self.plan,
-            &self.toolchain,
-            &self.lints,
-            index,
-            emit,
-            inputs,
-        )
-        .map_err(failed)?;
+        let action =
+            rustc::compile(&self.plan, &self.toolchain, index, emit, inputs).map_err(failed)?;
         let finished = self.perform(&action).await.map_err(failed)?;
-        if emit != Emit::Object {
-            show_diagnostics(&finished.stderr);
+        self.artifact(index, emit, &action, &finished)
+    }
+
+    async fn compile_pipelined(
+        &self,
+        index: usize,
+        inputs: &Inputs,
+        ready: oneshot::Sender<Artifact>,
+    ) -> Result<Artifact, Halt> {
+        let plan =
+            |emit| rustc::compile(&self.plan, &self.toolchain, index, emit, inputs).map_err(failed);
+        let (interface, object) = (plan(Emit::Interface)?, plan(Emit::Object)?);
+        let (done, finished) = oneshot::channel();
+        let started = self.begun.elapsed();
+        self.progress.start(&object.label);
+        let hand_over = async {
+            if let Ok(finished) = finished.await
+                && let Ok(artifact) = self.artifact(index, Emit::Interface, &interface, &finished)
+            {
+                let _ = ready.send(artifact);
+            }
+        };
+        let run = self.executor.run_pipelined(&interface, &object, done);
+        let (finished, ()) = tokio::join!(run, hand_over);
+        self.progress.end(&object.label);
+        let finished = finished.map_err(failed)?;
+        self.record(&object, &finished, started);
+        self.artifact(index, Emit::Object, &object, &finished)
+    }
+
+    fn artifact(
+        &self,
+        index: usize,
+        emit: Emit,
+        action: &Action,
+        finished: &Finished,
+    ) -> Result<Artifact, Halt> {
+        if emit != Emit::Object || finished.exit_code != 0 {
+            let shown = diagnostics::read(&finished.stderr).shown;
+            self.progress.print(&shown);
         }
         if finished.exit_code != 0 {
-            if emit == Emit::Object {
-                show_diagnostics(&finished.stderr);
-            }
-            return Err(failed(anyhow!(
-                "{} failed with exit code {}",
-                action.label,
-                finished.exit_code
-            )));
+            return Err(failed(anyhow!("{} failed", action.label)));
         }
         let path = rustc::output(&self.plan, index, emit);
         let file = finished
@@ -321,61 +546,87 @@ impl Shop {
         &self,
         index: usize,
         program: &Artifact,
-        links: &[(String, Arc<Directives>, ScriptRun)],
+        links: &[(String, ScriptRun)],
     ) -> Result<ScriptRun, Halt> {
-        let run = async |part: Part| {
-            let action = rustc::run_script(
-                &self.plan,
-                &self.toolchain,
-                &self.cfg,
+        let declared = self.plan.package(index).declared();
+        let mut archives = Vec::new();
+        for (name, archive) in declared.archives {
+            let folder = self.unpack(&name, &archive).await.map_err(failed)?;
+            archives.push((name, folder));
+        }
+        let archives = archives.as_slice();
+        let Some(count) = declared.build_shards else {
+            return self
+                .run_part(index, program, links, archives, Part::Whole)
+                .await;
+        };
+        let shards = try_join_all((0..count).map(|shard| {
+            self.run_part(
                 index,
                 program,
                 links,
-                &part,
+                archives,
+                Part::Shard {
+                    index: shard,
+                    count,
+                },
             )
-            .map_err(failed)?;
-            self.read_script(index, &action).await
-        };
-        let Some(count) = self.plan.placed(index).build_shards else {
-            return run(Part::Whole).await;
-        };
-        let shards =
-            try_join_all((0..count).map(|index| run(Part::Shard { index, count }))).await?;
+        }))
+        .await?;
         let made: Vec<Arc<Folder>> = shards.into_iter().map(|shard| shard.folder).collect();
         let made = Folder::merge(&made).map_err(failed)?;
-        run(Part::Rest(Arc::new(made))).await
+        self.run_part(index, program, links, archives, Part::Rest(Arc::new(made)))
+            .await
     }
 
-    async fn copy_bindings(&self, index: usize) -> Result<ScriptRun, Halt> {
-        let folder = rustc::script_folder(&self.plan, index);
-        let mut environment = self.toolchain.environment();
-        environment.extend(self.toolchain.generators());
-        let name = &self.plan.placed(index).package.name;
-        let action = Action {
-            label: format!("copy the bindings of {name}"),
-            arguments: vec![
-                self.toolchain.bash.clone(),
-                "-euc".to_owned(),
-                format!(
-                    "mkdir -p {folder}\n\
-                     cp --no-preserve=mode \"$RIKKA_RUST_BINDINGS\"/{name}/* {folder}/\n\
-                     echo cargo::rustc-link-search=native={ROOT}/{folder}\n\
-                     while read -r library; do echo \"cargo::rustc-link-lib=$library\"; done <{folder}/links"
-                ),
-            ],
-            environment,
-            inputs: Default::default(),
-            lent: Vec::new(),
-            outputs: vec![folder],
+    async fn run_part(
+        &self,
+        index: usize,
+        program: &Artifact,
+        links: &[(String, ScriptRun)],
+        archives: &[(String, Arc<Folder>)],
+        part: Part,
+    ) -> Result<ScriptRun, Halt> {
+        let cfg = match self.plan.is_for_windows(index) {
+            true => &self.windows,
+            false => &self.linux,
         };
+        let action = script::run(
+            &self.plan,
+            &self.toolchain,
+            cfg,
+            index,
+            program,
+            links,
+            archives,
+            &part,
+        )
+        .map_err(failed)?;
         self.read_script(index, &action).await
+    }
+
+    async fn unpack(&self, name: &str, archive: &Archive) -> Result<Arc<Folder>> {
+        let file = self
+            .executor
+            .download(&archive.url, &archive.sha256)
+            .await?;
+        let action = script::unpack(&self.toolchain, name, file)?;
+        let finished = self.perform(&action).await?;
+        if finished.exit_code != 0 {
+            anyhow::bail!("failed to {}:\n{}", action.label, finished.stderr);
+        }
+        finished
+            .folders
+            .into_values()
+            .next()
+            .with_context(|| format!("unpacking {name} left nothing"))
     }
 
     async fn read_script(&self, index: usize, action: &Action) -> Result<ScriptRun, Halt> {
         let finished = self.perform(action).await.map_err(failed)?;
         if finished.exit_code != 0 {
             return Err(failed(anyhow!(
-                "{} failed with exit code {}\n{}{}",
+                "failed to {} (exit code {})\n{}{}",
                 action.label,
                 finished.exit_code,
                 finished.stdout,
@@ -383,14 +634,14 @@ impl Shop {
             )));
         }
         let directives = Directives::parse(&finished.stdout)
-            .with_context(|| format!("{} failed", action.label))
+            .with_context(|| format!("failed to {}", action.label))
             .map_err(failed)?;
         if self.plan.placed(index).member {
             for warning in &directives.warnings {
-                eprintln!("warning: {warning}");
+                self.progress.print(&format!("warning: {warning}\n"));
             }
         }
-        let folder: Arc<Folder> = finished
+        let folder = finished
             .folders
             .into_values()
             .next()
@@ -403,16 +654,116 @@ impl Shop {
         })
     }
 
+    async fn engine(&self) -> Result<Arc<Folder>> {
+        launcher(&self.plan, &self.toolchain, &self.executor).await
+    }
+
+    async fn run_tests(
+        &self,
+        suite: &Suite,
+        program: &Artifact,
+        programs: &[(String, Artifact)],
+        engine: Option<&Arc<Folder>>,
+        show_output: bool,
+    ) -> Result<Tested> {
+        let prepare = |passed: &[String]| {
+            tests::run(
+                &self.plan,
+                &self.toolchain,
+                suite,
+                program,
+                programs,
+                engine,
+                passed,
+            )
+        };
+        let whole = prepare(&[])?;
+        let key = whole.seal(&Default::default()).digest;
+        let store = self.executor.store();
+        let known = store.passed(&key);
+        let action = match known.is_empty() {
+            true => whole,
+            false => prepare(&known)?,
+        };
+        let finished = self.perform(&action).await?;
+        let mut outcomes = Outcome::parse(&finished.stdout)?;
+        if outcomes.is_empty() && finished.exit_code != 0 {
+            anyhow::bail!(
+                "{} did not run (exit code {})\n{}",
+                action.label,
+                finished.exit_code,
+                finished.stderr
+            );
+        }
+        if finished.exit_code != 0 {
+            let passed: Vec<String> = known
+                .iter()
+                .cloned()
+                .chain(
+                    outcomes
+                        .iter()
+                        .filter(|outcome| outcome.passed())
+                        .map(|outcome| outcome.name.clone()),
+                )
+                .collect();
+            store.remember_passed(&key, &passed)?;
+        }
+        let logs = finished.folders.values().next();
+        let mut tested = Tested {
+            label: action.label.clone(),
+            outcomes: Vec::new(),
+        };
+        outcomes.sort_by_key(|outcome| outcome.log);
+        for outcome in outcomes {
+            let wants_log = show_output || !outcome.passed();
+            let log = match logs.filter(|_| wants_log) {
+                Some(logs) => self.log(logs, outcome.log).await?,
+                None => None,
+            };
+            if let Some(log) = &log {
+                let verdict = match (outcome.passed(), outcome.timed_out()) {
+                    (true, _) => "passed",
+                    (false, true) => "timed out",
+                    (false, false) => "failed",
+                };
+                self.progress.print(&format!(
+                    "\n--- {} {} {verdict} after {:.2} s\n{}\n",
+                    action.label,
+                    outcome.name,
+                    outcome.took.as_secs_f64(),
+                    log.trim_end()
+                ));
+            }
+            tested.outcomes.push((outcome, log));
+        }
+        Ok(tested)
+    }
+
+    async fn log(&self, logs: &Folder, number: usize) -> Result<Option<String>> {
+        let Some(file) = logs.file(&number.to_string())? else {
+            return Ok(None);
+        };
+        let bytes = self.executor.read(&file.digest).await?;
+        Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
     async fn perform(&self, action: &Action) -> Result<Finished> {
         let started = self.begun.elapsed();
-        let finished = self.remote.run(action).await?;
+        self.progress.start(&action.label);
+        let finished = self.executor.run(action).await;
+        self.progress.end(&action.label);
+        let finished = finished?;
+        self.record(action, &finished, started);
+        Ok(finished)
+    }
+
+    fn record(&self, action: &Action, finished: &Finished, started: Duration) {
         self.steps().push(Step {
             label: action.label.clone(),
             origin: finished.origin,
             started,
             ended: self.begun.elapsed(),
         });
-        Ok(finished)
     }
 
     fn steps(&self) -> std::sync::MutexGuard<'_, Vec<Step>> {
@@ -422,7 +773,26 @@ impl Shop {
     }
 }
 
-fn pending<T: Clone + Send + Sync + 'static>(
+pub(crate) async fn launcher(
+    plan: &Plan,
+    toolchain: &Toolchain,
+    executor: &Executor,
+) -> Result<Arc<Folder>> {
+    let pin = chromium::Pin::read(&plan.root)?;
+    let archive = executor.download(&pin.url, &pin.sha256).await?;
+    let action = chromium::launcher(toolchain, archive)?;
+    let finished = executor.run(&action).await?;
+    if finished.exit_code != 0 {
+        anyhow::bail!("failed to {}:\n{}", action.label, finished.stderr);
+    }
+    finished
+        .folders
+        .get(chromium::LAUNCHER)
+        .cloned()
+        .context("unpacking Chromium left no launcher")
+}
+
+fn spawn<T: Clone + Send + Sync + 'static>(
     work: impl Future<Output = Result<T, Halt>> + Send + 'static,
 ) -> Pending<T> {
     let task = tokio::spawn(work);
@@ -450,28 +820,16 @@ async fn gather_one<T: Clone>(pending: Option<Pending<T>>) -> Result<Option<T>, 
     }
 }
 
-fn blocked(_: Halt) -> Halt {
-    Halt::Blocked
+fn blocked(halt: Halt) -> Halt {
+    match &halt {
+        Halt::Failed(error) if error.downcast_ref::<LostInputs>().is_some() => halt,
+        _ => Halt::Blocked,
+    }
 }
 
 fn failed(error: anyhow::Error) -> Halt {
-    eprintln!("error: {error:#}");
+    if error.downcast_ref::<LostInputs>().is_none() {
+        eprintln!("\x1b[2K\rerror: {error:#}");
+    }
     Halt::Failed(Arc::new(error))
-}
-
-fn show_diagnostics(stderr: &str) {
-    #[derive(serde::Deserialize)]
-    struct Diagnostic {
-        rendered: Option<String>,
-    }
-
-    for line in stderr.lines() {
-        match serde_json::from_str::<Diagnostic>(line) {
-            Ok(Diagnostic {
-                rendered: Some(rendered),
-            }) => eprint!("{rendered}"),
-            Ok(_) => {}
-            Err(_) => eprintln!("{line}"),
-        }
-    }
 }

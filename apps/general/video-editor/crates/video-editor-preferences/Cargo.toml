@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["apps/general/video-editor/**"]
+visibility = ["apps/general/video-editor/**", "xtask/**"]
 
 [lints]
 workspace = true

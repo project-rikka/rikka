@@ -1,6 +1,7 @@
 use std::error::Error;
 
-const PROTOCOLS: [&str; 2] = [
+const PROTOCOLS: [&str; 3] = [
+    "build/bazel/remote/asset/v1/remote_asset.proto",
     "build/bazel/remote/execution/v2/remote_execution.proto",
     "google/bytestream/bytestream.proto",
 ];

@@ -34,7 +34,8 @@ fn main() -> ExitCode {
     };
     let Some(compositor) = std::env::var_os(COMPOSITOR).map(PathBuf::from) else {
         eprintln!(
-            "{COMPOSITOR} is not set; run through `bazel run --config=bench //benchmarks/ui:compare`"
+            "{COMPOSITOR} is not set; build one with `cargo rikka build --release --program \
+             rikka-compositor --out <folder>` in the repository and name it"
         );
         return ExitCode::FAILURE;
     };

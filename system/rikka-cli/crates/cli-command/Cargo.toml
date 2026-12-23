@@ -5,7 +5,7 @@ edition.workspace = true
 autotests = false
 
 [package.metadata.rikka]
-visibility = ["system/rikka-cli/**"]
+visibility = ["system/rikka-cli/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

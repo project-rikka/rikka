@@ -6,7 +6,7 @@ use rikka_model_core::{
     Export, Exported, Import, ImportOptions, Model, NodeId, Pose, Registry, Result, Transform,
 };
 
-const DATA: &str = "crates/model/rikka-bvh/tests/data";
+const DATA: &str = "tests/data";
 
 const CLOSE: f32 = 1e-4;
 

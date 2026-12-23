@@ -1,0 +1,12 @@
+[package]
+name = "text_samples"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false

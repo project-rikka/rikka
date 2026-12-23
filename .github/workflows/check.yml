@@ -1,0 +1,82 @@
+name: check
+
+# Checks and tests every push to main on BuildBuddy, which also fills the remote cache branches
+# start from. Releases never use BuildBuddy: they compile on GitHub's own runners (release.yml).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check
+  cancel-in-progress: true
+
+env:
+  BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+  # How often to look for executor images rbe-image.yml has yet to publish.
+  IMAGE_POLL_SECONDS: 30
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/nix
+        with:
+          free-disk: "false"
+
+      - name: Wait for the executor images this commit names
+        timeout-minutes: 120
+        run: |
+          images="$(nix eval --raw .#build.description --apply \
+            'd: builtins.concatStringsSep " " [ d.image d.cross_image d.graphics_image ]')"
+          published() {
+            local repository="${1#ghcr.io/}"
+            local tag="${repository##*:}"
+            repository="${repository%:*}"
+            local token
+            token="$(curl --fail --silent "https://ghcr.io/token?scope=repository:$repository:pull" |
+              sed -E 's/.*"token":"([^"]+)".*/\1/')" || return 1
+            curl --fail --silent --head --output /dev/null \
+              --header "Authorization: Bearer $token" \
+              --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json' \
+              "https://ghcr.io/v2/$repository/manifests/$tag"
+          }
+          for image in $images; do
+            until published "$image"; do
+              echo "waiting for $image"
+              sleep "$IMAGE_POLL_SECONDS"
+            done
+          done
+
+      - name: Build on BuildBuddy
+        run: printf '[remote]\nenabled = true\n' > rikka-build.toml
+
+      - name: Check format, lints, layers and dependencies
+        run: nix develop --command cargo rikka check
+
+      - name: Check what Windows builds
+        run: nix develop --command cargo rikka check --windows
+
+      - name: Run every test
+        run: nix develop --command cargo rikka test --large --junit "$RUNNER_TEMP/tests.xml"
+
+      - name: Link every program
+        run: nix develop --command cargo rikka build
+
+      - name: Build the documentation of public libraries
+        run: nix develop --command cargo rikka doc
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tests
+          path: ${{ runner.temp }}/tests.xml
+          if-no-files-found: ignore
+          retention-days: 7

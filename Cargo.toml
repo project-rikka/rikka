@@ -22,22 +22,7 @@ members = [
     "apps/system/wine/crates/*",
     "crates/*/*/shaders",
     "crates/ai/providers/*",
-    "crates/ai/rikka-agent",
-    "crates/ai/rikka-assist",
-    "crates/ai/rikka-assist-connect",
-    "crates/ai/rikka-assist-effects",
-    "crates/ai/rikka-assist-fonts",
-    "crates/ai/rikka-assist-steps",
-    "crates/ai/rikka-llm",
-    "crates/ai/rikka-llm-accounts",
-    "crates/ai/rikka-llm-adapter",
-    "crates/ai/rikka-llm-providers",
-    "crates/ai/rikka-llm-settings",
-    "crates/ai/rikka-mcp",
-    "crates/ai/rikka-prompt",
-    "crates/ai/rikka-test-llm",
-    "crates/ai/rikka-tool",
-    "crates/ai/rikka-usage-bar",
+    "crates/ai/rikka-*",
     "crates/compositor/*",
     "crates/daemons/*",
     "crates/desktop/*",
@@ -58,7 +43,7 @@ members = [
     "system/*",
     "system/*/crates/*",
     "xtask",
-    "xtask/package",
+    "xtask/settings-catalog",
 ]
 
 [workspace.package]
@@ -555,6 +540,7 @@ rikka-widgets = { path = "crates/ui/rikka-widgets" }
 rikka-win32-identity = { path = "crates/win32/rikka-win32-identity" }
 rikka-window-view = { path = "crates/session/rikka-window-view" }
 rikka-worker = { path = "crates/foundation/rikka-worker" }
+rikka-windows-resource = { path = "crates/win32/rikka-windows-resource" }
 rikka-xcursor = { path = "crates/desktop/rikka-xcursor" }
 rikka-xdg = { path = "crates/desktop/rikka-xdg" }
 rikka-xml = { path = "crates/foundation/rikka-xml" }

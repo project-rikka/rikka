@@ -1,0 +1,17 @@
+[package]
+name = "ui_rikka_views"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+ui_scene.workspace = true

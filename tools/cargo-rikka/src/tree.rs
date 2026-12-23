@@ -1,30 +1,89 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use prost::Message;
+use sha2::{Digest as _, Sha256};
 
 use crate::protocol::reapi;
 
+const READ_CHUNK: usize = 1 << 18;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Digest {
+pub struct Digest {
     hash: [u8; 32],
     pub(crate) size: u64,
 }
 
 impl Digest {
-    pub(crate) fn of(bytes: &[u8]) -> Self {
+    pub(crate) const BYTES: usize = 40;
+
+    pub(crate) fn to_bytes(&self) -> [u8; Self::BYTES] {
+        let mut bytes = [0; Self::BYTES];
+        bytes[..32].copy_from_slice(&self.hash);
+        bytes[32..].copy_from_slice(&self.size.to_le_bytes());
+        bytes
+    }
+
+    pub(crate) fn from_bytes(bytes: &[u8; Self::BYTES]) -> Self {
+        let (hash, size) = bytes.split_at(32);
         Self {
-            hash: *blake3::hash(bytes).as_bytes(),
+            hash: hash.try_into().expect("the first part is the hash"),
+            size: u64::from_le_bytes(size.try_into().expect("the last part is the size")),
+        }
+    }
+
+    pub(crate) fn of_file(path: &Path) -> Result<Self> {
+        let failed = || format!("failed to read {}", path.display());
+        let mut file = std::fs::File::open(path).with_context(failed)?;
+        let mut hasher = Sha256::new();
+        let mut chunk = vec![0; READ_CHUNK];
+        let mut size = 0;
+        loop {
+            let read = file.read(&mut chunk).with_context(failed)?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&chunk[..read]);
+            size += read as u64;
+        }
+        Ok(Self {
+            hash: hasher.finalize().into(),
+            size,
+        })
+    }
+
+    pub fn of(bytes: &[u8]) -> Self {
+        Self {
+            hash: Sha256::digest(bytes).into(),
             size: bytes.len() as u64,
         }
     }
 
+    pub(crate) fn parse(hash: &str, size: u64) -> Option<Self> {
+        let digits = hash.as_bytes();
+        if digits.len() != 64 {
+            return None;
+        }
+        let mut parsed = [0; 32];
+        for (byte, pair) in parsed.iter_mut().zip(digits.chunks(2)) {
+            let digit = |digit: u8| char::from(digit).to_digit(16);
+            *byte = (digit(pair[0])? << 4 | digit(pair[1])?) as u8;
+        }
+        Some(Self { hash: parsed, size })
+    }
+
     pub(crate) fn hash(&self) -> String {
-        blake3::Hash::from_bytes(self.hash).to_hex().to_string()
+        let mut text = String::with_capacity(64);
+        for byte in self.hash {
+            text.push(char::from_digit(u32::from(byte >> 4), 16).expect("half a byte is a digit"));
+            text.push(char::from_digit(u32::from(byte & 15), 16).expect("half a byte is a digit"));
+        }
+        text
     }
 
     pub(crate) fn to_message(self) -> reapi::Digest {
@@ -35,12 +94,9 @@ impl Digest {
     }
 
     pub(crate) fn from_message(message: &reapi::Digest) -> Result<Self> {
-        let hash = blake3::Hash::from_hex(&message.hash)
-            .with_context(|| format!("`{}` is not a BLAKE3 hash", message.hash))?;
-        Ok(Self {
-            hash: *hash.as_bytes(),
-            size: u64::try_from(message.size_bytes).context("a digest has a negative size")?,
-        })
+        let size = u64::try_from(message.size_bytes).context("a digest has a negative size")?;
+        Self::parse(&message.hash, size)
+            .with_context(|| format!("`{}` is not a SHA-256 hash", message.hash))
     }
 }
 
@@ -58,10 +114,19 @@ pub(crate) enum Source {
 
 pub(crate) type Blobs = HashMap<Digest, Source>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct File {
-    pub(crate) digest: Digest,
-    pub(crate) executable: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct File {
+    pub digest: Digest,
+    pub executable: bool,
+}
+
+impl File {
+    pub fn plain(digest: Digest) -> Self {
+        Self {
+            digest,
+            executable: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -81,8 +146,37 @@ impl Tree {
         self.insert(path, Entry::File(file))
     }
 
+    pub(crate) fn insert_tree(&mut self, name: String, tree: Self) {
+        if !tree.entries.is_empty() {
+            self.entries.insert(name, Entry::Tree(tree));
+        }
+    }
+
     pub(crate) fn insert_folder(&mut self, path: &str, folder: Digest) -> Result<()> {
         self.insert(path, Entry::Sealed(folder))
+    }
+
+    pub(crate) fn visit(
+        &self,
+        messages: &impl Fn(&Digest) -> Option<Source>,
+        visitor: &mut impl Visitor,
+    ) -> Result<()> {
+        for (name, entry) in &self.entries {
+            match entry {
+                Entry::File(file) => visitor.file(name, file)?,
+                Entry::Sealed(digest) => {
+                    visitor.enter(name)?;
+                    visit_folder(digest, messages, visitor)?;
+                    visitor.leave();
+                }
+                Entry::Tree(tree) => {
+                    visitor.enter(name)?;
+                    tree.visit(messages, visitor)?;
+                    visitor.leave();
+                }
+            }
+        }
+        Ok(())
     }
 
     fn insert(&mut self, path: &str, entry: Entry) -> Result<()> {
@@ -155,6 +249,40 @@ impl Tree {
     }
 }
 
+pub(crate) trait Visitor {
+    fn enter(&mut self, folder: &str) -> Result<()>;
+    fn leave(&mut self);
+    fn file(&mut self, name: &str, file: &File) -> Result<()>;
+}
+
+pub(crate) fn visit_folder(
+    folder: &Digest,
+    messages: &impl Fn(&Digest) -> Option<Source>,
+    visitor: &mut impl Visitor,
+) -> Result<()> {
+    let Some(Source::Bytes(bytes)) = messages(folder) else {
+        bail!("an input folder lacks its listing {folder}");
+    };
+    let directory = reapi::Directory::decode(bytes)?;
+    for file in &directory.files {
+        let digest = file.digest.as_ref().context("a file has no digest")?;
+        visitor.file(
+            &file.name,
+            &File {
+                digest: Digest::from_message(digest)?,
+                executable: file.is_executable,
+            },
+        )?;
+    }
+    for inner in &directory.directories {
+        let digest = inner.digest.as_ref().context("a folder has no digest")?;
+        visitor.enter(&inner.name)?;
+        visit_folder(&Digest::from_message(digest)?, messages, visitor)?;
+        visitor.leave();
+    }
+    Ok(())
+}
+
 pub(crate) fn store(message: &impl Message, blobs: &mut Blobs) -> Digest {
     let bytes = Bytes::from(message.encode_to_vec());
     let digest = Digest::of(&bytes);
@@ -178,56 +306,4 @@ impl Folder {
         let digest = merged.seal(&mut blobs);
         Ok(Self { digest, blobs })
     }
-
-    pub(crate) fn read(root: &Path, skipped: impl Fn(&Path) -> bool) -> Result<Self> {
-        let mut blobs = Blobs::new();
-        let tree = read_tree(root, &skipped, &mut blobs)?;
-        let digest = tree.seal(&mut blobs);
-        Ok(Self { digest, blobs })
-    }
-}
-
-fn read_tree(folder: &Path, skipped: &impl Fn(&Path) -> bool, blobs: &mut Blobs) -> Result<Tree> {
-    let mut tree = Tree::default();
-    let listing = std::fs::read_dir(folder)
-        .with_context(|| format!("failed to read {}", folder.display()))?;
-    for entry in listing {
-        let entry = entry.with_context(|| format!("failed to read {}", folder.display()))?;
-        let path = entry.path();
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|name| anyhow::anyhow!("{} is not UTF-8", Path::new(&name).display()))?;
-        let metadata = std::fs::metadata(&path)
-            .with_context(|| format!("failed to inspect {}", path.display()))?;
-        if metadata.is_dir() {
-            if !skipped(&path) {
-                let inner = read_tree(&path, skipped, blobs)?;
-                if !inner.entries.is_empty() {
-                    tree.entries.insert(name, Entry::Tree(inner));
-                }
-            }
-        } else if metadata.is_file() {
-            tree.entries
-                .insert(name, Entry::File(read_file(&path, &metadata, blobs)?));
-        }
-    }
-    Ok(tree)
-}
-
-pub(crate) fn read_file(
-    path: &Path,
-    metadata: &std::fs::Metadata,
-    blobs: &mut Blobs,
-) -> Result<File> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let bytes =
-        std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
-    let digest = Digest::of(&bytes);
-    blobs.insert(digest, Source::File(path.to_owned()));
-    Ok(File {
-        digest,
-        executable: metadata.permissions().mode() & 0o111 != 0,
-    })
 }

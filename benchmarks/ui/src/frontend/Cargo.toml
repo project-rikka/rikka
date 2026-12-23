@@ -1,0 +1,31 @@
+[package]
+name = "ui_frontends"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+egui.workspace = true
+gpui-fast.workspace = true
+gpui-fast-wgpu.workspace = true
+gpui-pre.workspace = true
+gpui-pre-wgpu.workspace = true
+iced_core.workspace = true
+iced_runtime.workspace = true
+iced_tiny_skia.workspace = true
+rikka-renderer.workspace = true
+rikka-theme.workspace = true
+rikka-ui.workspace = true
+ui_egui_views.workspace = true
+ui_gpui_fast.workspace = true
+ui_gpui_upstream.workspace = true
+ui_iced_views.workspace = true
+ui_rikka_views.workspace = true
+ui_scene.workspace = true

@@ -1,0 +1,36 @@
+[package]
+name = "layout_bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[package.metadata.rikka.archives.yoga]
+url = "https://github.com/facebook/yoga/archive/refs/tags/v3.2.1.tar.gz"
+sha256 = "86b399ac31fd820d8ffa823c3fae31bb690b6fc45301b2a8a966c09b5a088b55"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[[bin]]
+name = "layout"
+path = "benches/layout.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+divan.workspace = true
+rikka-ui.workspace = true
+taffy.workspace = true
+
+[build-dependencies]
+bench-native.workspace = true

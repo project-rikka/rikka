@@ -17,6 +17,7 @@ test = false
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+cli-command.workspace = true
 memchr.workspace = true
 rikka-instance.workspace = true
 rikka-ltc.workspace = true
@@ -26,3 +27,5 @@ rikka-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+toml.workspace = true
+zip.workspace = true

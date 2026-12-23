@@ -8,6 +8,9 @@
 /Model.zip
 /Motion.zip
 /.env
-/.bazel/
-/user.bazelrc
+/rikka-build.toml
+/target/
+/tools/cargo-rikka/target/
+/benchmarks/target/
 __pycache__/
+/.bazel/

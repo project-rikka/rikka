@@ -1,8 +1,9 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::bazel::{self, BuildOutput};
+use crate::builder::{self, Built};
 use crate::shipped::{
     Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
     Supplied,
@@ -34,61 +35,45 @@ impl Laid {
     }
 }
 
-pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> + '_ {
-    let programs = parts
+pub(crate) fn programs(parts: &[Contents]) -> impl Iterator<Item = &'static str> + '_ {
+    parts
         .iter()
         .flat_map(|part| part.programs)
-        .map(|program| program.target);
-    let completions = parts
-        .iter()
-        .flat_map(|part| part.completions)
-        .map(|completion| completion.target);
-    programs.chain(completions)
+        .map(|program| program.name)
 }
 
-pub(crate) fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
-    let reached = bazel::reached(
-        workspace,
-        targets,
-        SHARED.iter().map(|shared| shared.library),
-    )?;
+pub(crate) fn shared_reached(built: &Built, programs: &[&str]) -> Result<Vec<&'static Shared>> {
+    let mut reached = BTreeSet::new();
+    for program in programs {
+        reached.extend(built.packages(program)?);
+    }
     Ok(SHARED
         .iter()
-        .filter(|shared| reached.contains(shared.library))
+        .filter(|shared| {
+            reached
+                .iter()
+                .any(|package| package.as_str() == shared.library)
+        })
         .collect())
-}
-
-pub(crate) fn development_targets(shared: &Shared) -> Vec<&'static str> {
-    match shared.provision {
-        Provision::Flake | Provision::Asset => Vec::new(),
-        Provision::Built {
-            development,
-            package,
-            ..
-        } => vec![development, package],
-    }
 }
 
 pub(crate) fn development_paths<'s>(
     workspace: &Path,
-    built: &BuildOutput,
     used: &[&'s Shared],
 ) -> Result<Vec<(&'s Shared, PathBuf)>> {
-    let realised: Vec<&str> = used
+    let supplied: Vec<&str> = used
         .iter()
-        .map(|shared| match shared.provision {
-            Provision::Flake | Provision::Asset => shared.name,
-            Provision::Built { runtime, .. } => runtime,
-        })
+        .filter(|shared| shared.provision != Provision::Engine)
+        .map(|shared| shared.name)
         .collect();
-    let mut trees = nix::shipped(workspace, &realised)?;
+    let mut trees = nix::shipped(workspace, &supplied)?;
     used.iter()
         .map(|&shared| {
             let path = match shared.provision {
                 Provision::Flake | Provision::Asset => trees
                     .remove(shared.name)
                     .context("every supplied tree was realised")?,
-                Provision::Built { development, .. } => built.folder(development)?,
+                Provision::Engine => builder::development_engine(workspace)?,
             };
             Ok((shared, path))
         })
@@ -97,7 +82,7 @@ pub(crate) fn development_paths<'s>(
 
 pub(crate) fn lay(
     workspace: &Path,
-    built: &BuildOutput,
+    built: &Built,
     parts: &[Contents],
     prefix: &Path,
     root: &Path,
@@ -116,7 +101,7 @@ pub(crate) fn lay(
         if let Some(symbols) = &symbols {
             laid.data.extend(icons_of(part, symbols, root)?);
         }
-        laid.data.extend(completions_of(part, built, root)?);
+        laid.data.extend(completions_of(part, root)?);
     }
     Ok(laid)
 }
@@ -150,11 +135,11 @@ impl Symbols {
     }
 }
 
-fn programs_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {
+fn programs_of(part: &Contents, built: &Built, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for program in part.programs {
         let install = root.join(BIN).join(program.installed);
-        host::copy(built.program(program)?, &install)?;
+        host::copy(built.program(program.name)?, &install)?;
         host::set_mode(&install, 0o755)?;
         laid.push(install);
     }
@@ -220,12 +205,13 @@ fn icons_of(part: &Contents, symbols: &Symbols, root: &Path) -> Result<Vec<PathB
     Ok(laid)
 }
 
-fn completions_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {
+fn completions_of(part: &Contents, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for completion in part.completions {
-        let script = built.only(completion.target)?;
-        let install = root.join(completion.into).join(file_name(script)?);
-        host::copy(script, &install)?;
+        let mut script = Vec::new();
+        cli_command::write_completions(completion.shell, &mut script);
+        let install = root.join(completion.into).join(completion.file);
+        host::write(&install, script)?;
         host::set_mode(&install, 0o644)?;
         laid.push(install);
     }

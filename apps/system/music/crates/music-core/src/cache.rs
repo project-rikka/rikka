@@ -149,8 +149,8 @@ impl Shared {
     }
 
     fn rescan(&self) {
-        let found = entries(&self.root);
-        self.index.lock().replace(found);
+        let mut index = self.index.lock();
+        index.replace(entries(&self.root));
     }
 
     fn overflowing(&self) -> bool {

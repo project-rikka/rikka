@@ -1,33 +1,36 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
-use crate::bazel::Profile;
-use crate::release::{Bump, Stage, Version};
+use crate::builder::Profile;
+use crate::release::{Bump, Share, Stage, Version};
 
-mod bazel;
-mod committed;
+mod builder;
+mod chromium;
 mod components;
 mod dist;
 mod environment;
 mod ffmpeg_layout;
+mod grammars;
 mod host;
 mod ltc;
 mod nix;
 mod public_suffix;
 mod release;
 mod run;
-mod settings;
 mod shipped;
-mod themes;
 mod tree;
 mod unicode;
 mod web;
 
+const SETTINGS: &str = "nix/dist/settings.json";
+
+const PALETTES: &str = "crates/graphics/rikka-theme/palettes.json";
+
 #[derive(Parser)]
 #[command(
-    bin_name = "bazel run //xtask --",
+    bin_name = "cargo xtask",
     about = "Rikka workspace tasks",
     arg_required_else_help = true
 )]
@@ -63,6 +66,8 @@ enum Task {
         stage: Stage,
         #[arg(long, help = "patch, minor, major or MAJOR.MINOR.PATCH")]
         bump: Option<Bump>,
+        #[arg(long, help = "which part of the programs this job compiles, as INDEX/COUNT")]
+        share: Option<Share>,
         #[arg(long, help = "folder the stages hand their files over in")]
         work: PathBuf,
         #[arg(long, help = "push, pin and publish nothing")]
@@ -115,6 +120,10 @@ enum Task {
         about = "regenerate the committed resolved palettes of the built-in themes the websites read"
     )]
     Themes,
+    #[command(
+        about = "regenerate the highlighting queries of the grammars nix/packages/grammars.json pins"
+    )]
+    GrammarQueries,
     #[command(about = "refresh the committed public suffix list and its test vectors")]
     PublicSuffix,
 }
@@ -180,7 +189,7 @@ impl BumpArgs {
 struct DevBuild {
     #[arg(
         long,
-        help = "build with `--config=release` instead of the development configuration"
+        help = "build with release optimizations instead of the development configuration"
     )]
     release: bool,
 }
@@ -194,9 +203,13 @@ impl DevBuild {
     }
 }
 
+fn invoked_at(path: &Path) -> Result<PathBuf> {
+    std::path::absolute(path).with_context(|| format!("failed to resolve {}", path.display()))
+}
+
 fn main() -> Result<()> {
     let task = Xtask::parse().task;
-    let workspace = bazel::workspace()?;
+    let workspace = builder::workspace()?;
     match task {
         Task::Dist(DistTask::Build {
             components,
@@ -207,34 +220,33 @@ fn main() -> Result<()> {
                 .iter()
                 .map(|id| dist::find(id))
                 .collect::<Result<Vec<_>>>()?;
-            dist::build(
-                &workspace,
-                &components,
-                Version::parse(&version)?,
-                &bazel::invoked_at(&out)?,
-            )
-            .map(drop)
+            let version = Version::parse(&version)?;
+            let out = invoked_at(&out)?;
+            let built = dist::compile(&workspace, Profile::Dist, &components, version)?;
+            dist::build(&workspace, &built, &components, version, &out).map(drop)
         }
         Task::Dist(DistTask::Publish { entries, into }) => {
-            dist::publish(&bazel::invoked_at(&entries)?, &bazel::invoked_at(&into)?)
+            dist::publish(&invoked_at(&entries)?, &invoked_at(&into)?)
         }
-        Task::Dist(DistTask::Windows { version, out }) => dist::windows(
-            &workspace,
-            Version::parse(&version)?,
-            &bazel::invoked_at(&out)?,
-        )
-        .map(drop),
+        Task::Dist(DistTask::Windows { version, out }) => {
+            let components: Vec<_> = dist::windows_components().collect();
+            let version = Version::parse(&version)?;
+            let built = dist::compile(&workspace, Profile::Windows, &components, version)?;
+            dist::windows(&workspace, &built, version, &invoked_at(&out)?).map(drop)
+        }
         Task::Release { bump, dry_run } => release::release(&workspace, &bump.bump()?, dry_run),
         Task::ReleaseStage {
             stage,
             bump,
+            share,
             work,
             dry_run,
         } => release::stage(
             &workspace,
             stage,
             bump.as_ref(),
-            &bazel::invoked_at(&work)?,
+            share,
+            &invoked_at(&work)?,
             dry_run,
         ),
         Task::Compositor { build, arguments } => {
@@ -256,8 +268,9 @@ fn main() -> Result<()> {
         Task::EmojiData => unicode::emoji(&workspace),
         Task::FfmpegLayout => ffmpeg_layout::run(&workspace),
         Task::Ltc => ltc::run(&workspace),
-        Task::Settings => settings::regenerate(&workspace),
-        Task::Themes => themes::regenerate(&workspace),
+        Task::Settings => builder::run(&workspace, "settings-catalog", &[&workspace.join(SETTINGS)]),
+        Task::Themes => builder::run(&workspace, "rikka-theme-palettes", &[&workspace.join(PALETTES)]),
+        Task::GrammarQueries => grammars::queries(&workspace),
         Task::PublicSuffix => public_suffix::refresh(&workspace),
     }
 }

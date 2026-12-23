@@ -8,7 +8,7 @@ use rikka_model::glam::Vec3;
 use rikka_model::humanoid::Anatomy;
 use rikka_model::mmd::Vmd;
 
-const MOTION: &str = "crates/model/rikka-mmd/assets/mmd/motion.vmd";
+const MOTION: &str = "../../../../../crates/model/rikka-mmd/assets/mmd/motion.vmd";
 const EYE: Vec3 = Vec3::new(0.0, 0.8, 3.6);
 
 fn bent(pose: &HumanPose, rest: &HumanPose) -> f32 {

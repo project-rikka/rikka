@@ -1,0 +1,55 @@
+[package]
+name = "physics_bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[package.metadata.rikka.archives.box3d]
+url = "https://github.com/erincatto/box3d/archive/acf14675405ef8071bdbfbf054b4d7ebb5a5bd1a.tar.gz"
+sha256 = "a244d1be30e1bd63ef3411af2c3fa85d2dfb3660d83a2fc86c505f219bc425dd"
+
+[package.metadata.rikka.archives.bullet]
+url = "https://github.com/bulletphysics/bullet3/archive/d3afe76132fc76b0f9b2359cbaef47a3766e7fbb.tar.gz"
+sha256 = "4ca2348c70ecdb675c8aff566569fb6a50c04d7c19acc8c045950d5429afac93"
+
+[package.metadata.rikka.archives.jolt]
+url = "https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.7.0.tar.gz"
+sha256 = "9a0a405f2375dc4bd9f72486c56e1cbc7794c6a62e42fc48fadea45dfc93dacc"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[[bin]]
+name = "physics-internals"
+path = "benches/internals.rs"
+test = false
+
+[[bin]]
+name = "rigid"
+path = "benches/rigid.rs"
+test = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+divan.workspace = true
+glam.workspace = true
+rapier3d.workspace = true
+rikka-physics-collision.workspace = true
+rikka-physics-core.workspace = true
+rikka-physics-geometry.workspace = true
+rikka-physics-math.workspace = true
+rikka-physics-rigid.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+bench-native.workspace = true

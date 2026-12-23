@@ -3,9 +3,6 @@ name = "rikka-video-editor"
 version.workspace = true
 edition.workspace = true
 
-[package.metadata.rikka]
-product = "Video Editor"
-
 [lints]
 workspace = true
 
@@ -59,3 +56,6 @@ video-editor-filmstrip.workspace = true
 video-editor-preferences.workspace = true
 video-editor-project.workspace = true
 video-editor-render.workspace = true
+
+[build-dependencies]
+rikka-windows-resource.workspace = true

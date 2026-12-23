@@ -1,0 +1,15 @@
+[package]
+name = "bench-native"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+cc.workspace = true

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use rikka_instance::TAG_ENV;
 
-use crate::bazel::{self, Profile};
+use crate::builder::{self, BUILD_FOLDER, Profile};
 use crate::components::COMPONENTS;
 use crate::shipped::{Component, Contents, Program, SHARED, Shared};
 use crate::{host, tree};
@@ -17,7 +17,7 @@ const DATA_DIRS_ENV: &str = "XDG_DATA_DIRS";
 
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
 
-const SESSION_TREES: &str = ".bazel/session";
+const SESSION_TREES: &str = "target/session";
 
 const STAGED: &str = "new";
 
@@ -35,12 +35,6 @@ pub(crate) fn installer(workspace: &Path, profile: Profile) -> Result<()> {
         .filter(|component| INSTALLER_SESSION.contains(&component.id))
         .map(|component| component.session)
         .collect();
-    let programs: Vec<&str> = session
-        .iter()
-        .flat_map(|contents| contents.programs)
-        .map(|program| program.target)
-        .collect();
-    let used = tree::shared_reached(workspace, &programs)?;
     let arguments: Vec<String> = INSTALLER_DEMO
         .iter()
         .map(|argument| (*argument).to_owned())
@@ -56,7 +50,7 @@ pub(crate) fn installer(workspace: &Path, profile: Profile) -> Result<()> {
         profile,
         &tree,
         &session,
-        &used,
+        Trees::Reached,
         &arguments,
         &environment,
     )
@@ -67,16 +61,21 @@ pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String
         .iter()
         .map(|component| component.session)
         .collect();
-    let used: Vec<&Shared> = SHARED.iter().collect();
     nest(
         workspace,
         profile,
         profile.name(),
         &session,
-        &used,
+        Trees::All,
         arguments,
         &[],
     )
+}
+
+#[derive(Clone, Copy)]
+enum Trees {
+    All,
+    Reached,
 }
 
 fn nest(
@@ -84,7 +83,7 @@ fn nest(
     profile: Profile,
     name: &str,
     session: &[Contents],
-    used: &[&Shared],
+    trees: Trees,
     arguments: &[String],
     environment: &[(&str, OsString)],
 ) -> Result<()> {
@@ -95,12 +94,20 @@ fn nest(
     let tree = workspace.join(SESSION_TREES).join(name);
     let staged = tree.with_extension(STAGED);
     host::reset_dir(&staged)?;
-    let shared = used
-        .iter()
-        .flat_map(|shared| tree::development_targets(shared));
-    let built = bazel::build(workspace, profile, tree::targets(session).chain(shared))?;
+    let programs: Vec<&str> = tree::programs(session).collect();
+    let built = builder::build(
+        workspace,
+        profile,
+        None,
+        programs.iter().copied(),
+        &workspace.join(BUILD_FOLDER).join(name),
+    )?;
+    let used: Vec<&Shared> = match trees {
+        Trees::All => SHARED.iter().collect(),
+        Trees::Reached => tree::shared_reached(&built, &programs)?,
+    };
     let laid = tree::lay(workspace, &built, session, &tree, &staged)?;
-    tree::link_shared(&staged, &tree::development_paths(workspace, &built, used)?)?;
+    tree::link_shared(&staged, &tree::development_paths(workspace, &used)?)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)
         .with_context(|| format!("failed to move {} to {}", staged.display(), tree.display()))?;
@@ -174,16 +181,15 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let used = tree::shared_reached(workspace, &[application.target])?;
-    let shared = used
-        .iter()
-        .flat_map(|shared| tree::development_targets(shared));
-    let built = bazel::build(
+    let built = builder::build(
         workspace,
         profile,
-        std::iter::once(application.target).chain(shared),
+        None,
+        [application.name],
+        &workspace.join(BUILD_FOLDER).join(profile.name()),
     )?;
-    let program = built.program(application)?;
+    let program = built.program(application.name)?;
+    let used = tree::shared_reached(&built, &[application.name])?;
 
     println!("\n===== starting {} as {TAG} =====", program.display());
     println!("  app id `{named}-{TAG}`; settings and data are shared with the installed {named}");
@@ -199,7 +205,7 @@ pub(crate) fn app(
 
     let mut command = host::clean_command(program);
     command.args(arguments).env(TAG_ENV, TAG);
-    for (shared, path) in tree::development_paths(workspace, &built, &used)? {
+    for (shared, path) in tree::development_paths(workspace, &used)? {
         command.env(shared.found_by, path);
     }
     host::exec(&mut command)

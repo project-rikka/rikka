@@ -7,6 +7,13 @@ edition.workspace = true
 visibility = ["crates/**"]
 platforms = ["windows"]
 
+[package.metadata.rikka.windows]
+licenses = ["inter", "jetbrains-mono"]
+
+[package.metadata.rikka.windows.icon-font-licenses]
+"FontAwesome-LICENSE.txt" = "licenses/font-awesome/LICENSE.txt"
+"MaterialSymbols-LICENSE.txt" = "licenses/material-symbols/LICENSE.txt"
+
 [lints]
 workspace = true
 

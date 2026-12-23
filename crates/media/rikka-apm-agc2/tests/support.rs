@@ -105,7 +105,7 @@ pub(crate) fn rms_dbfs(samples: &[f32]) -> f32 {
 }
 
 pub(crate) fn golden<T: std::str::FromStr>(name: &str) -> Vec<Vec<T>> {
-    let path = format!("crates/media/rikka-apm-agc2/tests/data/{name}.txt");
+    let path = format!("tests/data/{name}.txt");
     std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("failed to read {path}: {error}"))
         .lines()

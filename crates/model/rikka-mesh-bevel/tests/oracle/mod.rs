@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use glam::{Vec2, Vec3};
 
-const PATH: &str = "crates/model/rikka-mesh-bevel/tests/oracle/blender.txt";
+const PATH: &str = "tests/oracle/blender.txt";
 const MICRO: f32 = 1.0e-6;
 
 #[derive(Default)]

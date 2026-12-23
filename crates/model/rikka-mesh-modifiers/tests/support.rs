@@ -13,7 +13,7 @@ use serde_json::Value;
 
 const TOLERANCE: f32 = 1.0e-5;
 
-const DATA: &str = "crates/model/rikka-mesh-modifiers/tests/data";
+const DATA: &str = "tests/data";
 
 pub(crate) fn oracle<T: for<'de> Deserialize<'de>>(file: &str, name: &str) -> T {
     let path = format!("{DATA}/{file}.json");

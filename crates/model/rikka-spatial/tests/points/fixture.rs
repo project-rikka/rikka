@@ -1,6 +1,6 @@
 use glam::Vec3;
 
-const PATH: &str = "crates/model/rikka-spatial/tests/data/weld.txt";
+const PATH: &str = "tests/data/weld.txt";
 
 pub(crate) struct Fixture {
     pub(crate) distance: f32,

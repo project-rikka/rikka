@@ -1,0 +1,22 @@
+[package]
+name = "paint-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "paint-document-bench"
+path = "benches/document.rs"
+test = false
+
+[dependencies]
+paint-document.workspace = true
+rikka-image-edit.workspace = true
+rikka-parallel.workspace = true
+rikka-psd.workspace = true
+rikka-psd-render.workspace = true

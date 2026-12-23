@@ -1,0 +1,22 @@
+[package]
+name = "ui-app-rikka"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ui-app-rikka"
+path = "main.rs"
+test = false
+
+[dependencies]
+rikka-app.workspace = true
+rikka-ui.workspace = true
+rikka-widgets.workspace = true
+ui_rikka_views.workspace = true
+ui_scene.workspace = true

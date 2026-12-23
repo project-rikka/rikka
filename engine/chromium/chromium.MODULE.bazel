@@ -1,3 +1,0 @@
-chromium = use_extension("//bazel/chromium:extension.bzl", "chromium")
-chromium.pin(file = "//engine/chromium:upstream.json")
-use_repo(chromium, "rikka_chromium")

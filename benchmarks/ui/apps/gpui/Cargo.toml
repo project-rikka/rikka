@@ -1,0 +1,21 @@
+[package]
+name = "ui-app-gpui"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ui-app-gpui"
+path = "main.rs"
+test = false
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["test-support", "wayland"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["wayland"] }
+ui_gpui_views = { package = "ui_gpui_upstream", path = "../../views/gpui" }
+ui_scene.workspace = true

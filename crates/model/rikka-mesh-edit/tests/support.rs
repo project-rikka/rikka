@@ -8,7 +8,7 @@ use serde_json::Value;
 
 pub(crate) const TOLERANCE: f32 = 1.0e-4;
 
-const DATA: &str = "crates/model/rikka-mesh-edit/tests/data";
+const DATA: &str = "tests/data";
 
 #[derive(Deserialize)]
 pub(crate) struct Built {

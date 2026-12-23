@@ -3,9 +3,6 @@ name = "rikka-remote-viewer"
 version.workspace = true
 edition.workspace = true
 
-[package.metadata.rikka]
-product = "Remote Desktop"
-
 [lints]
 workspace = true
 
@@ -50,3 +47,6 @@ rustix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+
+[build-dependencies]
+rikka-windows-resource.workspace = true

@@ -1,0 +1,179 @@
+[workspace]
+resolver = "3"
+members = [
+    "cloth",
+    "files",
+    "ipc",
+    "layout",
+    "native",
+    "paint",
+    "physics",
+    "render",
+    "startup",
+    "text",
+    "text/src/paragraphs",
+    "text/src/parsers",
+    "text/src/raster",
+    "text/src/samples",
+    "text/src/shaping",
+    "text/src/unicode",
+    "ui",
+    "ui/apps/bui",
+    "ui/apps/egui",
+    "ui/apps/gpui",
+    "ui/apps/gpui-fast",
+    "ui/apps/iced",
+    "ui/apps/rikka",
+    "ui/scene",
+    "ui/src/compare",
+    "ui/src/frontend",
+    "ui/views/egui",
+    "ui/views/gpui",
+    "ui/views/gpui-fast",
+    "ui/views/iced",
+    "ui/views/rikka",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+missing_safety_doc = "allow"
+
+[workspace.dependencies]
+bench-native = { path = "native" }
+files-core = { path = "../apps/system/files/crates/files-core" }
+files-vfs = { path = "../apps/system/files/crates/files-vfs" }
+paint-document = { path = "../apps/general/paint/crates/paint-document" }
+rikka-app = { path = "../crates/ui/rikka-app" }
+rikka-color-lookup = { path = "../crates/foundation/rikka-color-lookup" }
+rikka-file-operations = { path = "../crates/desktop/rikka-file-operations" }
+rikka-gpu = { path = "../crates/graphics/rikka-gpu" }
+rikka-humanoid = { path = "../crates/model/rikka-humanoid" }
+rikka-i18n = { path = "../crates/foundation/rikka-i18n" }
+rikka-icons = { path = "../crates/graphics/rikka-icons" }
+rikka-image-edit = { path = "../crates/graphics/rikka-image-edit" }
+rikka-mime = { path = "../crates/desktop/rikka-mime" }
+rikka-mmd = { path = "../crates/model/rikka-mmd" }
+rikka-model = { path = "../crates/model/rikka-model" }
+rikka-model-core = { path = "../crates/model/rikka-model-core" }
+rikka-model-gpu = { path = "../crates/model/rikka-model-gpu" }
+rikka-nvml = { path = "../crates/status/rikka-nvml" }
+rikka-parallel = { path = "../crates/foundation/rikka-parallel" }
+rikka-physics-bones = { path = "../crates/physics/rikka-physics-bones" }
+rikka-physics-cloth = { path = "../crates/physics/rikka-physics-cloth" }
+rikka-physics-collision = { path = "../crates/physics/rikka-physics-collision" }
+rikka-physics-core = { path = "../crates/physics/rikka-physics-core" }
+rikka-physics-geometry = { path = "../crates/physics/rikka-physics-geometry" }
+rikka-physics-math = { path = "../crates/physics/rikka-physics-math" }
+rikka-physics-rigid = { path = "../crates/physics/rikka-physics-rigid" }
+rikka-physics-tailor = { path = "../crates/physics/rikka-physics-tailor" }
+rikka-png = { path = "../crates/graphics/rikka-png" }
+rikka-psd = { path = "../crates/graphics/rikka-psd" }
+rikka-psd-render = { path = "../crates/graphics/rikka-psd-render" }
+rikka-renderer = { path = "../crates/graphics/rikka-renderer" }
+rikka-renderer-3d = { path = "../crates/graphics/rikka-renderer-3d" }
+rikka-seam = { path = "../crates/session/rikka-seam" }
+rikka-session = { path = "../crates/session/rikka-session" }
+rikka-shader-compile = { path = "../crates/graphics/rikka-shader-compile" }
+rikka-shader-graph = { path = "../crates/graphics/rikka-shader-graph" }
+rikka-shader-presets-gpu = { path = "../crates/graphics/rikka-shader-presets-gpu" }
+rikka-shader-programs = { path = "../crates/graphics/rikka-shader-programs" }
+rikka-slang = { path = "../crates/graphics/rikka-slang" }
+rikka-sync = { path = "../crates/foundation/rikka-sync" }
+rikka-sysmon = { path = "../crates/status/rikka-sysmon" }
+rikka-test-fonts = { path = "../crates/text/rikka-test-fonts" }
+rikka-test-renderer-3d = { path = "../crates/graphics/rikka-test-renderer-3d" }
+rikka-test-seam = { path = "../crates/session/rikka-test-seam" }
+rikka-text = { path = "../crates/graphics/rikka-text" }
+rikka-text-catalog = { path = "../crates/text/rikka-text-catalog" }
+rikka-text-font = { path = "../crates/text/rikka-text-font" }
+rikka-text-layout = { path = "../crates/text/rikka-text-layout" }
+rikka-text-raster = { path = "../crates/text/rikka-text-raster" }
+rikka-text-shape = { path = "../crates/text/rikka-text-shape" }
+rikka-text-unicode = { path = "../crates/text/rikka-text-unicode" }
+rikka-theme = { path = "../crates/graphics/rikka-theme" }
+rikka-types = { path = "../crates/foundation/rikka-types" }
+rikka-ui = { path = "../crates/ui/rikka-ui" }
+rikka-virtual-input = { path = "../crates/session/rikka-virtual-input" }
+rikka-widgets = { path = "../crates/ui/rikka-widgets" }
+rikka-xdg = { path = "../crates/desktop/rikka-xdg" }
+shaders-3d = { path = "../crates/graphics/rikka-renderer-3d/shaders" }
+text_paragraphs = { path = "text/src/paragraphs" }
+text_parsers = { path = "text/src/parsers" }
+text_raster = { path = "text/src/raster" }
+text_samples = { path = "text/src/samples" }
+text_shaping = { path = "text/src/shaping" }
+text_unicode = { path = "text/src/unicode" }
+ui_compare = { path = "ui/src/compare" }
+ui_egui_views = { path = "ui/views/egui" }
+ui_frontends = { path = "ui/src/frontend" }
+ui_gpui_fast = { path = "ui/views/gpui-fast" }
+ui_gpui_upstream = { path = "ui/views/gpui" }
+ui_iced_views = { path = "ui/views/iced" }
+ui_rikka_views = { path = "ui/views/rikka" }
+ui_scene = { path = "ui/scene" }
+async-io = "2"
+blenderui = { version = "=0.6.0", default-features = false, features = ["freetype", "gpu", "slug", "svg"] }
+cc = { version = "1.2", features = ["parallel"] }
+cosmic-text = "0.19"
+divan = "0.1.21"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wayland", "wgpu"] }
+egui = "0.38"
+fontdue = "0.9"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+gpui-fast = { version = "=0.1.23", default-features = false, features = ["test-support", "wayland"] }
+gpui-fast-platform = { version = "=0.1.23", default-features = false, features = ["wayland"] }
+gpui-fast-wgpu = "=0.1.23"
+gpui-pre = { version = "=0.3.16", default-features = false, features = ["test-support", "wayland"] }
+gpui-pre-platform = { version = "=0.3.16", default-features = false, features = ["wayland"] }
+gpui-pre-wgpu = "=0.3.16"
+harfrust = "=0.16.2"
+iced = { version = "0.14", default-features = false, features = ["crisp", "lazy", "thread-pool", "tiny-skia", "wayland", "web-colors", "wgpu"] }
+iced_core = "0.14"
+iced_runtime = "0.14"
+iced_tiny_skia = { version = "0.14", default-features = false, features = ["wayland"] }
+iced_widget = { version = "0.14", features = ["lazy"] }
+icu_normalizer = "2.3"
+icu_segmenter = "2.3"
+libc = "0.2"
+parley = { version = "0.14", default-features = false, features = ["std"] }
+rapier3d = { version = "0.36", features = ["parallel", "simd8"] }
+rustix = { version = "1", features = ["event", "fs", "mm", "net", "param", "pipe", "process", "pty", "shm", "stdio", "system", "termios", "thread", "time"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+skrifa = "0.50"
+swash = "0.2.10"
+taffy = "0.16"
+tempfile = "3"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ttf-parser = "0.25"
+unicode-bidi = "0.3"
+unicode-linebreak = "0.1"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+zbus = { version = "6", features = ["p2p"] }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = "line-tables-only"

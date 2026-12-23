@@ -3,7 +3,7 @@ use rikka_spatial_audio::{Error, HrirSet, Hrtf, Measurement, SpatialPlacement, S
 
 use crate::synthetic::{self, AXES, arrival, ears, energy, impulse, octahedron, render};
 
-const FIXTURE: &str = "crates/media/rikka-spatial-audio/tests/data/octahedron.rhrtf";
+const FIXTURE: &str = "tests/data/octahedron.rhrtf";
 
 #[test]
 fn reads_the_table_written_by_the_converter() {
@@ -84,7 +84,8 @@ fn triangulations_that_do_not_cover_the_sphere_once_are_refused() {
 
 #[test]
 fn shipped_table_renders_plausible_binaural_cues() {
-    let path = std::env::var("RIKKA_SHIPPED_HRTF").expect("the test names the shipped table");
+    let folder = std::env::var("RIKKA_HRTF_PATH").expect("the test names the shipped tables");
+    let path = std::path::Path::new(&folder).join("sadie-ii-d1.rhrtf");
     let set = HrirSet::read(path).expect("the shipped table is valid");
     assert_eq!(set.sample_rate(), 48_000);
     assert_eq!(set.measurements().len(), 8802);

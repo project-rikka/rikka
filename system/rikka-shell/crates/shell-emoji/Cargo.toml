@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
-visibility = ["system/rikka-shell/**"]
+visibility = ["system/rikka-shell/**", "xtask/**"]
 platforms = ["linux"]
 
 [lints]

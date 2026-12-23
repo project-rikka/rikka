@@ -36,7 +36,7 @@ fn reproduction_line_replays_the_shrunk_case() {
     });
     let replay = line(&report, "replay: ");
     let (assignment, command) = replay.split_once(' ').expect("replay names a command");
-    assert!(command.starts_with("bazel test //"), "{replay}");
+    assert!(command.starts_with("cargo rikka test -p rikka-test-property "), "{replay}");
     let choices = assignment
         .rsplit('=')
         .next()

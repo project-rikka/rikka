@@ -8,6 +8,8 @@
 let
   crate = callPackage ./locked-crate.nix { };
 
+  pins = lib.importJSON ./grammars.json;
+
   grammars = {
     bash = [
       "tree-sitter-bash"
@@ -120,7 +122,7 @@ let
     let
       name = builtins.elemAt located 0;
       source = builtins.elemAt located 1;
-      pinned = crate name;
+      pinned = crate name { package = pins.${name}; };
       file = "libtree-sitter-${grammar}.so";
     in
     stdenv.mkDerivation {

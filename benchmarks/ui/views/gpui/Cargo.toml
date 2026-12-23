@@ -1,0 +1,16 @@
+[package]
+name = "ui_gpui_upstream"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.16", default-features = false, features = ["test-support", "wayland"] }
+ui_scene.workspace = true

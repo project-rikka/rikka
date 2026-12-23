@@ -28,7 +28,7 @@ const STEPPING: Antialiasing = Antialiasing::Upscale(Upscale {
     sharpness: Upscale::DEFAULT_SHARPNESS,
 });
 
-const MIKU: &str = "crates/model/rikka-mmd/assets/mmd/miku.pmx";
+const MIKU: &str = "../crates/model/rikka-mmd/assets/mmd/miku.pmx";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -251,8 +251,8 @@ impl Scenario {
             Scenario::LookLights => Ok(Running::Studio {
                 studio: Box::new(Studio::new(renderer, EXTENT, MULTISAMPLED)?.lights()),
             }),
-            Scenario::Fox => figures(renderer, "crates/model/rikka-gltf/assets/fox.glb", None),
-            Scenario::Knight => figures(renderer, "crates/model/rikka-fbx/assets/knight.fbx", None),
+            Scenario::Fox => figures(renderer, "../crates/model/rikka-gltf/assets/fox.glb", None),
+            Scenario::Knight => figures(renderer, "../crates/model/rikka-fbx/assets/knight.fbx", None),
             Scenario::Miku => figures(renderer, MIKU, None),
             Scenario::MikuStyled(style) => figures(renderer, MIKU, Some(style.preset())),
             Scenario::Skin => surfaced(renderer, EXTENT, Surfacing::Skin),

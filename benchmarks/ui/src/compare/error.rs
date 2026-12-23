@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 #[derive(Debug)]
 pub enum Error {
-    Missing(&'static str),
+    Unplaced(std::io::Error),
     Spawn {
         program: PathBuf,
         source: std::io::Error,
@@ -25,7 +25,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Missing(variable) => write!(formatter, "{variable} is not set"),
+            Error::Unplaced(source) => {
+                write!(formatter, "failed to find this program's folder: {source}")
+            }
             Error::Spawn { program, source } => {
                 write!(formatter, "failed to start {}: {source}", program.display())
             }

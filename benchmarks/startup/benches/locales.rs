@@ -4,19 +4,13 @@ use rikka_i18n::I18n;
 
 const SAMPLES: usize = 7;
 const ROUNDS: usize = 20;
-const WORKSPACE: &str = "BUILD_WORKSPACE_DIRECTORY";
-const CATALOGS: &str = "apps/system/settings/locales";
+const CATALOGS: &str = "../apps/system/settings/locales";
 const LOCALES: [&str; 2] = ["en", "ja"];
 
 fn main() {
-    let folder = std::env::args().nth(1).map_or_else(
-        || {
-            let workspace = std::env::var_os(WORKSPACE)
-                .expect("run through `bazel run`, or name a locales folder");
-            PathBuf::from(workspace).join(CATALOGS)
-        },
-        PathBuf::from,
-    );
+    let folder = std::env::args()
+        .nth(1)
+        .map_or_else(|| PathBuf::from(CATALOGS), PathBuf::from);
     let mut catalogs: Vec<(&'static str, &'static str)> = std::fs::read_dir(&folder)
         .expect("a locales folder")
         .map(|entry| {
