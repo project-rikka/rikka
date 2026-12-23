@@ -94,12 +94,13 @@ fn body(shell: &Shell, tab_entry: &Tab) -> Element {
         Page::Live(live) => {
             let surface = web_view(&live.view)
                 .reserve_shortcuts(keys::reserved(loading).chain(peek::reserved(shell, tab)))
+                .on_press(move |shell: &mut Shell| shell.focus_pane(tab))
                 .on_navigation_button(|shell: &mut Shell, button: NavigationButton| {
                     shell.navigation_button(button)
                 })
                 .fill();
             let caught = gestures::catch_gestures(
-                crate::split::focusing(surface, tab),
+                surface,
                 move |shell: &mut Shell, swipe: gestures::Swipe| shell.swiped(tab, swipe),
                 move |shell: &mut Shell, phase: GesturePhase, scale: f32| {
                     shell.pinched(tab, phase, scale)

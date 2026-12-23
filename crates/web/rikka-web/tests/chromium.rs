@@ -2,6 +2,7 @@ mod support;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_channel::mpsc::UnboundedReceiver;
@@ -16,7 +17,7 @@ use rikka_web::{
 };
 use serde_json::json;
 
-use crate::support::{block_on, headless, next, next_matching, next_matching_within};
+use crate::support::{PATIENCE, block_on, headless, next, next_matching, next_matching_within};
 
 const STARTUP: Duration = Duration::from_secs(45);
 
@@ -318,6 +319,23 @@ impl Surface {
         Surface { ui }
     }
 
+    fn until_views_shown(&mut self, count: usize) {
+        let (wake, woken) = std::sync::mpsc::channel();
+        self.ui.wakes_with(Arc::new(move || {
+            let _ = wake.send(());
+        }));
+        let mut pulses = Vec::new();
+        loop {
+            self.ui
+                .render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
+            self.ui.take_pulses(&mut pulses);
+            if pulses.len() == count {
+                return;
+            }
+            woken.recv_timeout(PATIENCE).expect("the engine shows it");
+        }
+    }
+
     fn click(&mut self, position: Point) {
         let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
         self.ui.handle_event(UiEvent::PointerMoved(position));
@@ -341,4 +359,16 @@ fn presses_on_the_surface_reach_the_page() {
     loaded(&session, &mut events, Load::html(page));
     Surface::new(&session).click(Point::new(60.0, 27.0));
     until_page(&session, &mut events, |page| page.title == "60 27");
+}
+
+#[test]
+fn lists_of_a_page_open_over_it() {
+    let (_engine, session, mut events) = opened();
+    let page = "<body style='margin:0'><select style='display:block;width:200px;height:20px' onchange='document.title = value'><option>one<option>two<option>three</select>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::new(&session);
+    surface.click(Point::new(60.0, 10.0));
+    surface.until_views_shown(2);
+    surface.click(Point::new(60.0, 50.0));
+    until_page(&session, &mut events, |page| page.title == "two");
 }

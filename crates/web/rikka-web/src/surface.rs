@@ -53,6 +53,7 @@ pub struct WebSurface {
     #[debug]
     reserved: Vec<Chord>,
     yielding: Option<PassThrough>,
+    on_press: Action,
     on_navigation_button: Action<(NavigationButton,)>,
     #[style]
     style: Style,
@@ -92,6 +93,7 @@ impl WebSurface {
             view,
             reserved: Vec::new(),
             yielding: None,
+            on_press: Action::default(),
             on_navigation_button: Action::default(),
             style: Style::default(),
         }
@@ -107,6 +109,11 @@ impl WebSurface {
         yielded: impl Fn(&Event) -> bool + Send + Sync + 'static,
     ) -> WebSurface {
         self.yielding = Some(Arc::new(yielded));
+        self
+    }
+
+    pub fn on_press<Marker>(mut self, handler: impl IntoHandler<(), (), Marker>) -> WebSurface {
+        self.on_press = Action::new(handler);
         self
     }
 
@@ -681,6 +688,9 @@ impl Widget for WebSurface {
 
     fn event(&self, state: &mut WebSurfaceState, event: &Event, ctx: &mut EventCtx<'_>) {
         self.follow_view(state);
+        if matches!(event, Event::PointerPressed { .. }) {
+            ctx.act(&self.on_press, ());
+        }
         if let Some((button, pressed)) = self.navigation(event) {
             ctx.set_handled();
             if pressed {

@@ -35,4 +35,4 @@ pub use session::{
 };
 pub use sign_in::SignInPortal;
 pub use storage::{Clear, ClearKinds, Cookie, Partition, SiteData, SitePermission};
-pub use surface::{NavigationButton, WebSurface, WebSurfaceState, engine_view, web_view};
+pub use surface::{NavigationButton, WebSurface, engine_view, web_view};
