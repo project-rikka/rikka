@@ -14,7 +14,7 @@ use super::textures::Look;
 use super::tree::{Placement, SurfaceTree, physical};
 use super::view::View;
 use super::window_shape::{Shaped, WindowShape};
-use crate::glass::{Frost, pane_key};
+use crate::glass::{KeyedShapes, pane_key};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Piece {
@@ -29,7 +29,7 @@ pub(crate) struct Frozen {
     pieces: Vec<Piece>,
     shape: Option<WindowShape>,
     caption: Option<CaptionPaint>,
-    frost: Frost,
+    panes: KeyedShapes,
     focus: f32,
 }
 
@@ -38,7 +38,7 @@ impl Frozen {
         tree: &SurfaceTree,
         view: View,
         geometry: Rect<i32, Logical>,
-        frost: Frost,
+        panes: KeyedShapes,
     ) -> Option<Self> {
         let View { area, scale } = view;
         if scale <= 0.0 {
@@ -74,9 +74,9 @@ impl Frozen {
             .as_ref()
             .filter(|caption| caption.translucent())
             .map(|caption| (pane_key(), caption.band(Point::zero())));
-        let frost: Frost = frost.into_iter().chain(band).collect();
+        let panes: KeyedShapes = panes.into_iter().chain(band).collect();
         let shape = tree.shape();
-        let frost = match shape
+        let panes = match shape
             .map(WindowShape::radius)
             .filter(|radius| *radius > 0.0)
         {
@@ -86,18 +86,18 @@ impl Frozen {
                     SceneRect::new(0.0, 0.0, size.w as f32, size.h as f32),
                     radius,
                 );
-                frost
+                panes
                     .into_iter()
                     .filter_map(|(key, shape)| shape.intersect(corners).map(|shape| (key, shape)))
                     .collect()
             }
-            None => frost,
+            None => panes,
         };
         (!pieces.is_empty()).then_some(Self {
             pieces,
             shape,
             caption,
-            frost,
+            panes,
             focus: tree.focus(),
         })
     }
@@ -115,8 +115,8 @@ impl Frozen {
         })
     }
 
-    pub(crate) fn frost(&self) -> &Frost {
-        &self.frost
+    pub(crate) fn panes(&self) -> &KeyedShapes {
+        &self.panes
     }
 
     pub(crate) fn looks(&self) -> impl Iterator<Item = Look> + '_ {

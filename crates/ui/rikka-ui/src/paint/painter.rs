@@ -8,7 +8,7 @@ use rikka_renderer::{Blur, Transform};
 use rikka_text::{ColorScheme, IconSpec, TextLayout, TextPaint};
 use rikka_theme::{Palette, Theme, Translucency};
 use rikka_types::{
-    Color, CornerRadii, Gradient, Lens, Mica, Point, Rect, RoundedRect, Size, WindowView,
+    Color, CornerRadii, Frost, Gradient, Lens, Point, Rect, RoundedRect, Size, WindowView,
 };
 
 use crate::icon_source::IconSource;
@@ -110,7 +110,7 @@ pub(crate) enum Primitive {
         stroke_gradient: Option<Box<Gradient>>,
         blur: Option<f32>,
         lens: Option<Lens>,
-        mica: Option<Mica>,
+        frost: Option<Frost>,
         cutout: Option<RoundedRect>,
         clip: Option<RoundedRect>,
         opacity: f32,
@@ -1028,36 +1028,30 @@ impl PaintCtx<'_> {
             self.draw_shadow(shape, Shadow::from(shadows));
         }
         let translucency = self.theme.translucency();
-        let frost = translucency
+        let blur = translucency
             .blur_radius()
             .map(|radius| Blur::with_radius(radius).sigma());
-        self.frost_quad(
-            Quad {
-                blur: frost,
-                ..quad
-            },
-            translucency.mica(),
+        self.push_quad(
+            Quad { blur, ..quad },
+            blur.and(translucency.pane_lens()),
+            blur.and(translucency.frost()),
         );
         self.pane(shape);
     }
 
     pub fn draw_scrim(&mut self, rect: Rect) {
-        let frost = Blur::with_radius(Translucency::SCRIM_BLUR).sigma();
-        self.push_quad(Quad::new(rect).blur(frost), None, None);
+        let sigma = Blur::with_radius(Translucency::SCRIM_BLUR).sigma();
+        self.push_quad(Quad::new(rect).blur(sigma), None, None);
     }
 
     pub fn draw_quad(&mut self, quad: Quad) {
-        self.frost_quad(quad, None);
+        let lens = quad.blur.and(self.theme.translucency().lens());
+        self.push_quad(quad, lens, None);
     }
 
-    fn frost_quad(&mut self, quad: Quad, mica: Option<Mica>) {
-        let lens = quad.blur.and(self.lens());
-        self.push_quad(quad, lens, mica);
-    }
-
-    fn push_quad(&mut self, quad: Quad, lens: Option<Lens>, mica: Option<Mica>) {
+    fn push_quad(&mut self, quad: Quad, lens: Option<Lens>, frost: Option<Frost>) {
         let scale = self.scale;
-        let frost = lens.map_or(1.0, Lens::frost);
+        let softening = lens.map_or(1.0, Lens::frost);
         let (stroke, stroke_gradient) = match quad.stroke {
             Some((width, ink)) => (Some((width * scale, ink.color())), ink.gradient()),
             None => (None, None),
@@ -1069,9 +1063,9 @@ impl PaintCtx<'_> {
             radii: quad.radii * scale,
             stroke,
             stroke_gradient,
-            blur: quad.blur.map(|sigma| sigma * scale * frost),
-            lens,
-            mica,
+            blur: quad.blur.map(|sigma| sigma * scale * softening),
+            lens: lens.map(|lens| lens.scaled(scale)),
+            frost,
             cutout: quad.cutout.map(|shape| self.place_shape(shape)),
             clip: self.physical_clip(),
             opacity: 1.0,
@@ -1255,10 +1249,6 @@ impl PaintCtx<'_> {
             IconSource::Picture(picture) => self.draw_image(rect, picture.clone()),
             IconSource::Mask(picture) => self.draw_mask(rect, picture.clone(), color),
         }
-    }
-
-    fn lens(&self) -> Option<Lens> {
-        Some(self.theme.translucency().lens()?.scaled(self.scale))
     }
 
     fn place(&self, rect: Rect) -> Rect {

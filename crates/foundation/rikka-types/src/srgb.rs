@@ -41,7 +41,19 @@ pub fn luminance([r, g, b]: [f32; 3]) -> f32 {
     LUMINANCE[0] * r + LUMINANCE[1] * g + LUMINANCE[2] * b
 }
 
+const VIEWING_FLARE: f32 = 0.05;
+
 #[must_use]
 pub fn contrast_ratio(first: f32, second: f32) -> f32 {
-    (first.max(second) + 0.05) / (first.min(second) + 0.05)
+    (first.max(second) + VIEWING_FLARE) / (first.min(second) + VIEWING_FLARE)
+}
+
+#[must_use]
+pub fn lighter_by(luminance: f32, ratio: f32) -> f32 {
+    (luminance + VIEWING_FLARE) * ratio - VIEWING_FLARE
+}
+
+#[must_use]
+pub fn darker_by(luminance: f32, ratio: f32) -> f32 {
+    (luminance + VIEWING_FLARE) / ratio - VIEWING_FLARE
 }

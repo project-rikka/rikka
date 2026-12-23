@@ -14,6 +14,7 @@ const LIQUID_RIM_SHARE: f32 = 0.7;
 struct Pane {
     glass_opacity: f32,
     liquid_opacity: f32,
+    frost_opacity: f32,
     rim_tone: f32,
     rim_alpha: f32,
 }
@@ -21,6 +22,7 @@ struct Pane {
 const DARK: Pane = Pane {
     glass_opacity: 0.42,
     liquid_opacity: 0.30,
+    frost_opacity: 0.24,
     rim_tone: 90.0,
     rim_alpha: 0.20,
 };
@@ -28,6 +30,7 @@ const DARK: Pane = Pane {
 const LIGHT: Pane = Pane {
     glass_opacity: 0.48,
     liquid_opacity: 0.36,
+    frost_opacity: 0.28,
     rim_tone: 30.0,
     rim_alpha: 0.16,
 };
@@ -44,7 +47,7 @@ impl ThemeSpec {
     pub fn glass(mut self) -> ThemeSpec {
         let pane = pane(self.variant);
         self.opacity = self.opacity.min(pane.glass_opacity);
-        self.mica = None;
+        self.frost = false;
         let border = rim(self.colors.accent(), pane);
         self.colors.set(Role::Border, border);
         self
@@ -58,6 +61,15 @@ impl ThemeSpec {
         spec.lens.get_or_insert_default();
         let border = rim(spec.colors.accent(), pane).scale_alpha(LIQUID_RIM_SHARE);
         spec.colors.set(Role::Border, border);
+        spec
+    }
+
+    #[must_use]
+    pub fn frost(self) -> ThemeSpec {
+        let mut spec = self.glass();
+        spec.opacity = spec.opacity.min(pane(spec.variant).frost_opacity);
+        spec.lens = None;
+        spec.frost = true;
         spec
     }
 }

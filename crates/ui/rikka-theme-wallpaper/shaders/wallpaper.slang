@@ -1,5 +1,6 @@
+import canvas.oklab;
 import noise;
-import oklab;
+import srgb;
 
 [[vk::binding(1, 0)]] [format("unknown")] WTexture2D<float4> images[];
 

@@ -616,7 +616,7 @@ fn build_node(prim: &Primitive, z: i32, resolved: Option<TextureId>) -> Node {
             stroke_gradient,
             blur,
             lens,
-            mica,
+            frost,
             cutout,
             clip,
             opacity,
@@ -635,7 +635,7 @@ fn build_node(prim: &Primitive, z: i32, resolved: Option<TextureId>) -> Node {
                 node = node.stroke_gradient(**gradient);
             }
             if let Some(sigma) = blur {
-                node = node.backdrop(Blur::new(*sigma).with_mica(*mica));
+                node = node.backdrop(Blur::new(*sigma).with_frost(*frost));
             }
             if let Some(lens) = lens {
                 node = node.lens(*lens);
@@ -784,7 +784,7 @@ fn update_in_place(
         (
             Primitive::Quad {
                 blur: old_blur,
-                mica: old_mica,
+                frost: old_frost,
                 ..
             },
             Primitive::Quad {
@@ -796,7 +796,7 @@ fn update_in_place(
                 stroke_gradient,
                 blur,
                 lens,
-                mica,
+                frost,
                 cutout,
                 clip,
                 opacity,
@@ -813,9 +813,9 @@ fn update_in_place(
                 .cut_out(*cutout)
                 .clip(*clip)
                 .opacity(*opacity);
-            if old_blur != blur || old_mica != mica {
+            if old_blur != blur || old_frost != frost {
                 match blur {
-                    Some(sigma) => node.backdrop(Blur::new(*sigma).with_mica(*mica)),
+                    Some(sigma) => node.backdrop(Blur::new(*sigma).with_frost(*frost)),
                     None => node.clear_backdrop(),
                 };
             }

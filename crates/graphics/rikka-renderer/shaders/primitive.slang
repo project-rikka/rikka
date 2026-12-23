@@ -162,10 +162,6 @@ float sd_arc(float2 p, float4 angles, float ra, float rb) {
     return d - rb;
 }
 
-float luminance(float3 c) {
-    return dot(c, float3(0.2126, 0.7152, 0.0722));
-}
-
 float dither(float2 p) {
     int2 c = int2(p) & 3;
     int a = c.x ^ c.y;

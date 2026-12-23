@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::joints;
 use super::painted::Painted;
-use super::pane_shapes::PaneShapes;
+use super::pane_shapes::{KeyedShapes, PaneShapes};
 use super::placed::{Material, Pane, Piece};
 use super::repaint::{Occupant, Repaint};
 use super::ring::Ring;
@@ -53,11 +53,11 @@ pub(crate) struct Panes {
     viewed: FxHashSet<(SurfaceId, ViewId)>,
     shown: FxHashMap<u64, PlacedPane>,
     turn: u64,
-    frost: Vec<(u64, RoundedRect)>,
+    wanted: KeyedShapes,
     placed: Vec<(usize, Pane)>,
     repaint: Repaint<Painted>,
     holds: Vec<u64>,
-    shapes: Vec<(u64, RoundedRect)>,
+    shapes: KeyedShapes,
     pieces: Vec<(u64, Piece)>,
     docked: Vec<RoundedRect>,
     ring: Option<Ring>,
@@ -137,20 +137,20 @@ impl Panes {
             self.viewed.insert((root, view));
         }
         let shapes = self.pane_shapes.entry((root, behind.view)).or_default();
-        let mut frost = std::mem::take(&mut self.frost);
-        frost.clear();
+        let mut wanted = std::mem::take(&mut self.wanted);
+        wanted.clear();
         match region {
-            Some(region) => frost.extend(shapes.panes(region, size)),
-            None => frost.extend(shapes.held()),
+            Some(region) => wanted.extend(shapes.panes(region, size)),
+            None => wanted.extend(shapes.held()),
         }
-        self.frost(scene, &frost, glass, behind, depth);
-        self.frost = frost;
+        self.frost(scene, &wanted, glass, behind, depth);
+        self.wanted = wanted;
     }
 
     pub(crate) fn frost(
         &mut self,
         scene: &mut Scene,
-        frost: &[(u64, RoundedRect)],
+        wanted: &[(u64, RoundedRect)],
         glass: Glass,
         behind: Behind,
         depth: &mut Depth,
@@ -162,16 +162,17 @@ impl Panes {
         let material = Material {
             radius: glass.radius() * density,
             lens: glass.lens(density),
-            mica: glass.mica(),
+            frost: glass.frost(),
         };
         self.shapes.clear();
-        self.shapes.extend(frost.iter().filter_map(|&(key, shape)| {
-            let placed = behind.place(shape);
-            match behind.clip {
-                Some(clip) => placed.intersect(clip).map(|shape| (key, shape)),
-                None => Some((key, placed)),
-            }
-        }));
+        self.shapes
+            .extend(wanted.iter().filter_map(|&(key, shape)| {
+                let placed = behind.place(shape);
+                match behind.clip {
+                    Some(clip) => placed.intersect(clip).map(|shape| (key, shape)),
+                    None => Some((key, placed)),
+                }
+            }));
         self.pieces.clear();
         match (behind.view, behind.clip) {
             (Some(_), Some(_)) => self.pieces.extend(
@@ -272,7 +273,7 @@ fn show(shown: &mut FxHashMap<u64, PlacedPane>, scene: &mut Scene, pane: Pane, z
             if was_material.lens != material.lens {
                 edit.lens(material.lens);
             }
-            if was_material.radius != material.radius || was_material.mica != material.mica {
+            if was_material.radius != material.radius || was_material.frost != material.frost {
                 edit.backdrop(material.blur());
             }
             if placed.z != z {

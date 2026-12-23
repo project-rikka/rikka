@@ -14,7 +14,7 @@ use super::preselection::Preselected;
 use super::shadow::Shading;
 use super::tree::Placement;
 use super::window_shape::WindowShape;
-use crate::glass::Frost;
+use crate::glass::KeyedShapes;
 use crate::wayland::ViewId;
 
 const TINIEST: f64 = 1e-3;
@@ -157,7 +157,7 @@ impl Panel {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Frosted {
-    pub(crate) panes: Arc<Frost>,
+    pub(crate) panes: Arc<KeyedShapes>,
     pub(crate) alpha: f32,
 }
 

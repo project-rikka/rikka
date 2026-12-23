@@ -20,12 +20,3 @@ float3 linear_from_oklab(float3 lab) {
         -1.2684380046 * cone.x + 2.6097574011 * cone.y - 0.3413193965 * cone.z,
         -0.0041960863 * cone.x - 0.7034186147 * cone.y + 1.7076147010 * cone.z);
 }
-
-float srgb_encode(float linear) {
-    float c = clamp(linear, 0.0, 1.0);
-    return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
-}
-
-float3 srgb_encode(float3 linear) {
-    return float3(srgb_encode(linear.r), srgb_encode(linear.g), srgb_encode(linear.b));
-}

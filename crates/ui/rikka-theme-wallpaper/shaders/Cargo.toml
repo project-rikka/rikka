@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [package.metadata.rikka]
+inputs = ["crates/graphics/rikka-renderer/shaders/lib"]
 visibility = ["crates/ui/rikka-theme-wallpaper"]
 
 [lints]

@@ -1,9 +1,9 @@
 use std::sync::LazyLock;
 
-use rikka_types::{Mica, Size};
+use rikka_types::{Frost, Size};
 
 use crate::fx::effect::{BackdropPass, BackdropShader, PassExtent, PassList, PostEffect};
-use crate::fx::mica;
+use crate::fx::frost;
 
 static DOWN_SHADER: LazyLock<BackdropShader> =
     LazyLock::new(|| BackdropShader::builtin(shaders::BLUR_DOWN_FRAG, "rikka.fx.blur_down"));
@@ -23,19 +23,19 @@ const MAX_STEPS: u32 = 6;
 #[must_use]
 pub struct Blur {
     sigma: f32,
-    mica: Option<Mica>,
+    frost: Option<Frost>,
 }
 
 impl Blur {
     pub fn new(sigma: f32) -> Self {
         Self {
             sigma: sigma.max(0.0),
-            mica: None,
+            frost: None,
         }
     }
 
-    pub fn with_mica(mut self, mica: Option<Mica>) -> Self {
-        self.mica = mica;
+    pub fn with_frost(mut self, frost: Option<Frost>) -> Self {
+        self.frost = frost;
         self
     }
 
@@ -110,16 +110,16 @@ const UP_MARGIN: f32 = 0.75;
 
 impl PostEffect for Blur {
     fn name(&self) -> &str {
-        match self.mica {
-            Some(_) => "mica",
+        match self.frost {
+            Some(_) => "frost",
             None => "blur",
         }
     }
 
     fn passes(&self, _region: Size, list: &mut PassList) {
         self.soften(list);
-        if let Some(mica) = self.mica {
-            mica::tint(mica, list);
+        if let Some(frost) = self.frost {
+            frost::tone(frost, list);
         }
     }
 }

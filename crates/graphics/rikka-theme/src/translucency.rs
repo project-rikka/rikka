@@ -1,18 +1,34 @@
-use rikka_types::{Color, Lens, Mica};
+use rikka_types::{Color, Frost, Lens};
 
+use crate::frost;
 use crate::palette::Palette;
 
-const GROUND: f32 = 1.0;
-const SURFACE: f32 = 0.88;
-const VARIANT: f32 = 0.80;
-const SELECTION: f32 = 0.55;
-const OUTLINE: f32 = 0.50;
+struct Shares {
+    surface: f32,
+    variant: f32,
+    selection: f32,
+    outline: f32,
+}
+
+const GLASS: Shares = Shares {
+    surface: 0.88,
+    variant: 0.80,
+    selection: 0.55,
+    outline: 0.50,
+};
+
+const FROSTED: Shares = Shares {
+    surface: 0.96,
+    variant: 0.92,
+    selection: 0.70,
+    outline: 0.25,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Material {
-    Frost,
+    Plain,
     Lens(Lens),
-    Mica(Mica),
+    Frost(Frost),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,7 +48,7 @@ impl Translucency {
         Translucency {
             opacity: 1.0,
             blur: None,
-            material: Material::Frost,
+            material: Material::Plain,
         }
     }
 
@@ -51,16 +67,16 @@ impl Translucency {
     pub fn with_lens(mut self, lens: Option<Lens>) -> Translucency {
         match lens {
             Some(lens) => self.material = Material::Lens(lens),
-            None if matches!(self.material, Material::Lens(_)) => self.material = Material::Frost,
+            None if matches!(self.material, Material::Lens(_)) => self.material = Material::Plain,
             None => {}
         }
         self
     }
 
-    pub fn with_mica(mut self, mica: Option<Mica>) -> Translucency {
-        match mica {
-            Some(mica) => self.material = Material::Mica(mica),
-            None if matches!(self.material, Material::Mica(_)) => self.material = Material::Frost,
+    pub(crate) fn with_frost(mut self, frost: Option<Frost>) -> Translucency {
+        match frost {
+            Some(frost) => self.material = Material::Frost(frost),
+            None if matches!(self.material, Material::Frost(_)) => self.material = Material::Plain,
             None => {}
         }
         self
@@ -68,7 +84,7 @@ impl Translucency {
 
     pub fn combine(self, session: Translucency) -> Translucency {
         let opacity = match (self.material, session.blur) {
-            (Material::Mica(_), None) => 1.0,
+            (Material::Frost(_), None) => 1.0,
             _ => self.opacity * session.opacity,
         };
         Translucency {
@@ -89,39 +105,40 @@ impl Translucency {
     }
 
     #[must_use]
-    pub fn blur_radius(self) -> Option<f32> {
-        let radius = match self.material {
-            Material::Mica(_) => self.blur.map(|_| Mica::BLUR_RADIUS),
-            Material::Frost | Material::Lens(_) => self.blur.filter(|radius| *radius > 0.0),
-        };
-        radius.filter(|_| self.is_translucent())
-    }
-
-    #[must_use]
-    pub fn lens(self) -> Option<Lens> {
-        self.declared_lens()
-            .filter(|_| self.blur_radius().is_some())
-    }
-
-    #[must_use]
-    pub fn declared_lens(self) -> Option<Lens> {
+    pub fn backdrop_radius(self) -> Option<f32> {
         match self.material {
-            Material::Lens(lens) => Some(lens),
-            Material::Frost | Material::Mica(_) => None,
+            Material::Frost(_) => self.blur.map(|_| Frost::BLUR_RADIUS),
+            Material::Plain | Material::Lens(_) => self.blur.filter(|radius| *radius > 0.0),
         }
     }
 
     #[must_use]
-    pub fn mica(self) -> Option<Mica> {
-        self.declared_mica()
-            .filter(|_| self.blur_radius().is_some())
+    pub fn blur_radius(self) -> Option<f32> {
+        self.backdrop_radius().filter(|_| self.is_translucent())
     }
 
     #[must_use]
-    pub fn declared_mica(self) -> Option<Mica> {
+    pub fn lens(self) -> Option<Lens> {
         match self.material {
-            Material::Mica(mica) => Some(mica),
-            Material::Frost | Material::Lens(_) => None,
+            Material::Lens(lens) => self.blur_radius().map(|_| lens),
+            Material::Plain | Material::Frost(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub fn pane_lens(self) -> Option<Lens> {
+        match self.material {
+            Material::Lens(lens) => Some(lens),
+            Material::Frost(_) => Some(frost::sheen()),
+            Material::Plain => None,
+        }
+    }
+
+    #[must_use]
+    pub fn frost(self) -> Option<Frost> {
+        match self.material {
+            Material::Frost(frost) => Some(frost),
+            Material::Plain | Material::Lens(_) => None,
         }
     }
 
@@ -129,13 +146,21 @@ impl Translucency {
         if !self.is_translucent() {
             return palette;
         }
+        let shares = self.shares();
         Palette {
-            background: self.fade(palette.background, GROUND),
-            surface: self.fade(palette.surface, SURFACE),
-            surface_variant: self.fade(palette.surface_variant, VARIANT),
-            selection: self.fade(palette.selection, SELECTION),
-            outline: self.fade(palette.outline, OUTLINE),
+            background: self.fade(palette.background, 1.0),
+            surface: self.fade(palette.surface, shares.surface),
+            surface_variant: self.fade(palette.surface_variant, shares.variant),
+            selection: self.fade(palette.selection, shares.selection),
+            outline: self.fade(palette.outline, shares.outline),
             ..palette
+        }
+    }
+
+    fn shares(self) -> &'static Shares {
+        match self.material {
+            Material::Frost(_) => &FROSTED,
+            Material::Plain | Material::Lens(_) => &GLASS,
         }
     }
 

@@ -4,7 +4,7 @@ use rikka_colorimetry::{
 use rikka_gpu::Pixels;
 use rikka_renderer::{AlphaMode, Blur, ImageColor, ImageSource, Node, Scene};
 use rikka_test_renderer::TestRenderer;
-use rikka_types::{Color, Rect};
+use rikka_types::{Color, Frost, LuminanceBound, Rect};
 
 const SIDE: u32 = 8;
 const HDR: HdrSpace = HdrSpace {
@@ -120,6 +120,42 @@ fn glass_over_hdr_content_blurs_in_the_blend_space() {
         Node::rect(whole()).fill(ground),
     );
     assert_near(blurred, plain, "a uniform ground blurs to itself");
+}
+
+#[test]
+fn frost_looks_alike_on_sdr_and_hdr_targets() {
+    let mut renderer = renderer();
+    for bound in [LuminanceBound::AtLeast(0.5), LuminanceBound::AtMost(0.11)] {
+        let frost = Frost::new(bound).with_saturation(1.3);
+        for ground in [
+            Color::rgb(0.5, 0.5, 0.5),
+            Color::rgb(0.9, 0.4, 0.1),
+            Color::rgb(0.2, 0.5, 0.95),
+        ] {
+            let mut frosted = |space: BlendSpace| {
+                let mut target = renderer.create_target(SIDE, SIDE).unwrap();
+                target.set_blend_space(space);
+                let mut scene = Scene::new();
+                scene.insert(Node::rect(whole()).fill(ground));
+                scene.insert(
+                    Node::rect(whole())
+                        .fill(Color::TRANSPARENT)
+                        .backdrop(Blur::new(2.0).with_frost(Some(frost)))
+                        .z(1),
+                );
+                renderer.draw(&mut scene, &mut target).unwrap();
+                centre(&renderer.read_pixels(&mut target).unwrap())
+            };
+            let [red, green, blue] = frosted(BlendSpace::Sdr);
+            let hdr = frosted(BlendSpace::Hdr(HDR));
+            let expected = drawn(
+                &mut renderer,
+                BlendSpace::Hdr(HDR),
+                Node::rect(whole()).fill(Color::rgb8(red, green, blue)),
+            );
+            assert_near(hdr, expected, &format!("{ground:?} under {bound:?}"));
+        }
+    }
 }
 
 #[test]

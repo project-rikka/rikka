@@ -1,6 +1,6 @@
 use rikka_compositor_geometry::{Physical, Point, Rect, Size};
 use rikka_renderer::{Blur, Body, Spread};
-use rikka_types::{Lens, Mica, Rect as SceneRect, RoundedRect};
+use rikka_types::{Frost, Lens, Rect as SceneRect, RoundedRect};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Piece {
@@ -31,12 +31,12 @@ impl Piece {
 pub(crate) struct Material {
     pub(crate) radius: f32,
     pub(crate) lens: Option<Lens>,
-    pub(crate) mica: Option<Mica>,
+    pub(crate) frost: Option<Frost>,
 }
 
 impl Material {
     pub(crate) fn blur(&self) -> Blur {
-        Blur::with_radius(self.radius).with_mica(self.mica)
+        Blur::with_radius(self.radius).with_frost(self.frost)
     }
 }
 
@@ -114,8 +114,8 @@ impl Pane {
         let Some(corners) = now.shape.changed_corners(&then.shape) else {
             return false;
         };
-        let bevel = self.material.lens.map_or(0.0, Lens::bevel);
-        reshaped.extend(corners.map(|corner| Rect::covering(corner.inflate(bevel))));
+        let lensed = self.material.lens.map_or(0.0, Lens::edge);
+        reshaped.extend(corners.map(|corner| Rect::covering(corner.inflate(lensed))));
         true
     }
 

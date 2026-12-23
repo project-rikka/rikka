@@ -2,7 +2,7 @@ use rikka_compositor_desktop::{SnapshotId, WindowId};
 use rikka_compositor_geometry::{Logical, Rect};
 
 use crate::context::WindowsCtx;
-use crate::glass::frosted;
+use crate::glass::glass_shapes;
 
 impl WindowsCtx<'_> {
     pub(crate) fn exit_animated(&mut self, window: WindowId) -> bool {
@@ -50,14 +50,14 @@ impl WindowsCtx<'_> {
         }
         let record = self.windows.desktop.window(window)?;
         let (root, geometry) = (record.surface()?, record.geometry());
-        let frosted = frosted(
+        let panes = glass_shapes(
             self.surfaces,
             root,
             record.surface_location() - geometry.loc,
         );
         let snapshot = self.animations.mint();
         self.scenes
-            .freeze(root, snapshot, geometry, &frosted)
+            .freeze(root, snapshot, geometry, &panes)
             .then_some((snapshot, geometry))
     }
 }

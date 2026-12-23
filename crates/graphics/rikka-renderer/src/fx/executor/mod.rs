@@ -20,7 +20,7 @@ use crate::fx::frame_target::FrameTarget;
 use crate::fx::pipelines::FxPipelines;
 use crate::fx::pool::{FX_FORMAT, FxTargetPool, HDR_FX_FORMAT};
 use crate::fx::recipe::Plan;
-use crate::fx::{blur, mica};
+use crate::fx::{blur, frost};
 use rikka_gpu::core::device::RenderDevice;
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::image::record_barriers;
@@ -50,7 +50,7 @@ fn family() -> Vec<(BackdropShader, vk::Format, Blend)> {
     let pq = OUTPUT_PQ_SHADER.clone();
     let mut family = Vec::new();
     for format in [FX_FORMAT, HDR_FX_FORMAT] {
-        for shader in blur::shaders().into_iter().chain([mica::shader()]) {
+        for shader in blur::shaders().into_iter().chain([frost::shader()]) {
             family.push((shader, format, Blend::Opaque));
         }
     }

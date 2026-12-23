@@ -11,7 +11,7 @@ use rikka_session::lock::LockState;
 use crate::animation::{Lowered, recedes};
 use crate::context::switcher_ctx;
 use crate::context::{LockCtx, WindowsCtx, lock_ctx, session_ctx, windows_ctx, windows_ref};
-use crate::glass::frosted;
+use crate::glass::glass_shapes;
 use crate::session::LOCKER_TIMEOUT;
 use crate::state::Compositor;
 
@@ -207,9 +207,9 @@ impl WindowsCtx<'_> {
                     continue;
                 };
                 bounds.loc += location;
-                let frost = frosted(self.surfaces, root, location - bounds.loc);
+                let panes = glass_shapes(self.surfaces, root, location - bounds.loc);
                 let snapshot = self.animations.mint();
-                if self.scenes.freeze(root, snapshot, bounds, &frost) {
+                if self.scenes.freeze(root, snapshot, bounds, &panes) {
                     lowered.push(Lowered {
                         snapshot,
                         rect: bounds,

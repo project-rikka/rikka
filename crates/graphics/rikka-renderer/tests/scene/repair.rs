@@ -35,7 +35,7 @@ enum Kind {
     Shadow,
     Image,
     Text(usize),
-    Glass { lens: bool },
+    Glass { lens: Option<Lens> },
 }
 
 impl Kind {
@@ -279,7 +279,7 @@ fn frosted(source: &mut Source) -> Session {
             at,
             Painted {
                 kind: Kind::Glass {
-                    lens: source.chance(0.3),
+                    lens: source.pick(&[None, None, Some(Lens::flat()), Some(Lens::new())]),
                 },
                 rect: Rect::new(
                     f32::from(source.int(0..=60u8)),
@@ -337,8 +337,8 @@ fn node(painted: &Painted, ids: &Ids, texture: TextureId) -> Node {
         Kind::Glass { lens } => {
             let pane = Node::rounded_rect(rect, painted.radii).backdrop(Blur::with_radius(6.0));
             match lens {
-                true => pane.lens(Lens::new()),
-                false => pane,
+                Some(lens) => pane.lens(lens),
+                None => pane,
             }
         }
         Kind::Circle => Node::circle(rect.center(), rect.size.min_side() * 0.5),

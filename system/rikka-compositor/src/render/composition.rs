@@ -584,7 +584,7 @@ impl Composition {
             geometry,
             shown,
         } = *leaving;
-        let Some(frost) = self.staged.frost(snapshot) else {
+        let Some(panes) = self.staged.panes(snapshot) else {
             return;
         };
         let stretch = shown.stretch(geometry);
@@ -602,7 +602,7 @@ impl Composition {
             clip: None,
         };
         self.panes
-            .frost(&mut self.scene, frost, glass, behind, depth);
+            .frost(&mut self.scene, panes, glass, behind, depth);
     }
 
     fn frost_over(&mut self, frosted: &Frosted, view: View, depth: &mut Depth) {

@@ -208,9 +208,7 @@ pub const BACKGROUND_GLASS: &str = "glass";
 
 pub const BACKGROUND_LIQUID: &str = "liquid";
 
-pub const BACKGROUND_MICA: &str = "mica";
-
-pub const BACKGROUND_MICA_ALT: &str = "mica-alt";
+pub const BACKGROUND_FROST: &str = "frost";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Background {
@@ -218,8 +216,7 @@ pub enum Background {
     Solid,
     Glass,
     Liquid,
-    Mica,
-    MicaAlt,
+    Frost,
 }
 
 impl Choice for Background {
@@ -227,8 +224,7 @@ impl Choice for Background {
         Background::Solid,
         Background::Glass,
         Background::Liquid,
-        Background::Mica,
-        Background::MicaAlt,
+        Background::Frost,
     ];
 
     fn slug(self) -> &'static str {
@@ -236,8 +232,7 @@ impl Choice for Background {
             Background::Solid => BACKGROUND_SOLID,
             Background::Glass => BACKGROUND_GLASS,
             Background::Liquid => BACKGROUND_LIQUID,
-            Background::Mica => BACKGROUND_MICA,
-            Background::MicaAlt => BACKGROUND_MICA_ALT,
+            Background::Frost => BACKGROUND_FROST,
         }
     }
 }
@@ -344,7 +339,7 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::choice::<Background>(BACKGROUND).summary(
-                "Surface background: solid color, glass, liquid glass, Mica or Mica Alt",
+                "Surface background: solid color, glass, liquid glass or frosted glass",
             ),
         )
         .key(
