@@ -12,16 +12,6 @@ pub(crate) const FLAT_TURN: f32 = 1e-6;
 
 pub(crate) const FRAME_SECONDS: f32 = 1.0 / FRAMES_PER_SECOND;
 
-pub(crate) const SECONDARY_STIFF_HZ: f32 = 12.0;
-
-pub(crate) const SECONDARY_SOFT_HZ: f32 = 3.0;
-
-pub(crate) const SECONDARY_DAMPING: f32 = 0.5;
-
-pub(crate) const SECONDARY_REACH_DEGREES: f32 = 25.0;
-
-pub(crate) const SECONDARY_TAIL_FRAMES: u32 = 30;
-
 pub(crate) const BLINK_GAP_SECONDS: (f32, f32) = (2.0, 6.0);
 
 pub(crate) const BLINK_CLOSING_FRAMES: f32 = 2.0;
@@ -45,9 +35,5 @@ pub(crate) const CONTACT_SPEED: f32 = 0.01;
 pub(crate) const CONTACT_FRAMES: usize = 3;
 
 pub(crate) const CONTACT_DRIFT: f32 = 0.01;
-
-pub(crate) const REDUCE_DEGREES: f32 = 0.5;
-
-pub(crate) const REDUCE_POSITION: f32 = 0.002;
 
 pub(crate) const FIT_RIDGE: f32 = 1e-3;

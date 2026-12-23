@@ -81,6 +81,7 @@ library = "ライブラリ"
 easy_mode = "かんたん編集"
 pin = "固定／固定解除"
 release_hold = "離す"
+refine_motion = "モーション補正"
 add_liquid = "液体を追加"
 duplicate_liquid = "液体を複製"
 add_stage = "ステージを追加…"
@@ -188,6 +189,9 @@ total_bytes = "{file} と関連ファイルの合計が大きすぎて開けま�
 vertices = "{file} は頂点が多すぎて開けません（{actual}、上限 {allowed}）。"
 indices = "{file} は三角形のインデックスが多すぎて開けません（{actual}、上限 {allowed}）。"
 keyframes = "{file} はキーフレームが多すぎて開けません（{actual}、上限 {allowed}）。"
+
+[animator.refining]
+edited = "補正中にモーションが変更されたため、補正結果を適用しませんでした。"
 
 [animator.reform]
 detail = "体の動きをボーンキーに変換中…"

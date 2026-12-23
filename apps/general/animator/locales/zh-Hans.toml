@@ -81,6 +81,7 @@ library = "素材库"
 easy_mode = "简易编辑"
 pin = "固定／取消固定"
 release_hold = "松开"
+refine_motion = "动作修正"
 add_liquid = "添加液体"
 duplicate_liquid = "复制液体"
 add_stage = "添加舞台…"
@@ -188,6 +189,9 @@ total_bytes = "{file} 及其文件总计过大，无法打开（{actual}，上�
 vertices = "{file} 顶点过多，无法打开（{actual}，上限 {allowed}）。"
 indices = "{file} 三角形索引过多，无法打开（{actual}，上限 {allowed}）。"
 keyframes = "{file} 关键帧过多，无法打开（{actual}，上限 {allowed}）。"
+
+[animator.refining]
+edited = "修正期间动作发生了变化，因此未应用修正结果。"
 
 [animator.reform]
 detail = "正在将身体动作转换为骨骼关键帧…"

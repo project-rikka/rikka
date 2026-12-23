@@ -1,7 +1,7 @@
 use animator_body::{Body, HumanPose};
+use animator_solve::Band;
 use rikka_model_core::glam::Vec3;
 
-use crate::band::Band;
 use crate::intrusion::Intrusion;
 use crate::mover::{MOST, Mover, Prepared, STILL, limited};
 use crate::physique::Physique;
@@ -263,7 +263,7 @@ impl Solver<'_> {
                 }
             }
         }
-        let solved = band.solve(right)?;
+        let solved = band.factored()?.solve(right);
         Some(
             (0..frames)
                 .map(|frame| {

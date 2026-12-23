@@ -2,7 +2,7 @@ use animator_body::{LEFT_ARM, Side};
 use animator_hold::{Hold, HoldTarget, Holder, Holds};
 use animator_motion::{
     Automation, CameraFile, CameraMotion, Error, Gaze, GazeMode, Goal, HumanMotion, Incoming,
-    Intensity, MorphKey, Part, PartKey, PartValues, Slope, Slopes, Tag, Take, TakeFile,
+    MorphKey, Part, PartKey, PartValues, Slope, Slopes, Tag, Take, TakeFile,
 };
 use animator_wardrobe::{Outfit, ShownKey, Slot};
 use rikka_mmd::{
@@ -20,21 +20,10 @@ const BENT: VmdCurve = VmdCurve {
 fn figure() -> Take {
     let mut human = HumanMotion::default();
     human.settings = Automation {
-        secondary: 0.6,
-        blink: false,
+        blink: true,
         limits: true,
         seed: 41,
-        fitting: false,
         jiggle: 0.75,
-        intensity: Intensity {
-            size: 1.5,
-            snap: 0.5,
-            torso: 1.25,
-            head: 0.75,
-            arms: 2.0,
-            legs: 0.0,
-            bounce: 1.75,
-        },
     };
     let keys = [
         PartKey {

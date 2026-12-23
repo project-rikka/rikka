@@ -72,6 +72,7 @@ fn muscles_bake_into_bone_keys_that_play_the_same_pose() {
     let boned = muscled.to_bones(&MODEL, &BODY, &bake);
     assert!(boned.human.is_none());
     assert!(boned.keys_body_bones(miku(true)));
+    assert_eq!(boned.last_frame(), muscled.last_frame());
     let height = height();
     for frame in (0..bake.frames()).step_by(FRAME_STRIDE) {
         let want = joints(&muscled, Some(&bake), frame);
@@ -105,12 +106,9 @@ fn bone_keys_become_muscles_as_faithfully_as_an_easy_import() {
     let muscled = boned.to_muscles(miku(true));
     let human = muscled.human.as_ref().expect("the dance moves the body");
     assert!(!human.is_empty());
-    assert_eq!(human.settings, Automation::neutral());
+    assert_eq!(human.settings, Automation::default());
     assert!(!muscled.keys_body_bones(miku(true)));
-    let mut imported = Take::from_vmd(miku(true), motion);
-    if let Some(human) = &mut imported.human {
-        human.settings = Automation::neutral();
-    }
+    let imported = Take::from_vmd(miku(true), motion);
     let converted = mean_miss(&boned, &muscled);
     let baseline = mean_miss(&boned, &imported);
     assert!(

@@ -5,7 +5,7 @@ use animator_body::{Body, Faces, Limb, Morph, MorphWeights, Side, muscle_of, mus
 use animator_cast::Subject;
 use animator_edit::{Change, Key};
 use animator_motion::{GazeMode, Goal, Part, PartKey, Pinned, PoseSample, Tag};
-use animator_solve::{DragScope, DragSession, Handle};
+use animator_solve::{DragScope, DragSession, Handle, ground};
 use rikka_model::glam::{EulerRot, Quat};
 use serde_json::json;
 
@@ -15,6 +15,7 @@ use crate::animator::posing::differs;
 use crate::animator::subject_motion::SubjectMotion;
 
 const REACHING: u32 = 12;
+const STANDING: [Part; 3] = [Part::Root, Part::LeftLeg, Part::RightLeg];
 
 struct TakePlayback {
     parts: Vec<Part>,
@@ -213,6 +214,13 @@ fn pose(
             pose_sample.pose = session.update(along - from, DragScope::FullBody);
         }
         reached.push(limb);
+    }
+
+    if STANDING
+        .iter()
+        .any(|part| differs(&before.values(*part), &pose_sample.values(*part)))
+    {
+        ground(body, &mut pose_sample.pose);
     }
 
     let worlds = body.fk(&pose_sample.pose);

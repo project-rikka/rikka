@@ -23,7 +23,7 @@ pub(crate) fn bar(animator: &Animator) -> Option<CaptionBar> {
                 false => menus(animator),
             };
             scene_title(animator);
-            if animator.is_loading() {
+            if animator.is_loading() || animator.is_refining() {
                 spinner().extent(Length::px(SPINNER));
             }
         }
@@ -171,6 +171,9 @@ fn menus(animator: &Animator) -> MenuBar {
                 entry(Command::ResetPose, tr!("animator.command.reset_pose")),
                 entry(Command::Pin, tr!("animator.command.pin")),
                 entry(Command::ReleaseHold, tr!("animator.command.release_hold")),
+                menu_separator(),
+                entry(Command::RefineMotion, tr!("animator.command.refine_motion"))
+                    .selected(animator.is_refining_open()),
                 menu_separator(),
                 entry(Command::AddTrack, tr!("animator.command.add_track")),
                 entry(

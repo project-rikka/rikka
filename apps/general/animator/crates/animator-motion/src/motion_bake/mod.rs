@@ -11,21 +11,27 @@ use animator_fit::Physique;
 use rikka_model_core::glam::Vec3;
 use rikka_model_core::{Pose, Transform};
 
-use crate::jiggle::settling_frames;
+use crate::jiggle::{Jiggles, settling_frames};
 use crate::motion::HumanMotion;
-use crate::secondary::Springs;
-use crate::tuning::{BAKE_TAIL_FRAMES, CHUNK_FRAMES, FRAMES_PER_SECOND, SECONDARY_TAIL_FRAMES};
+use crate::tuning::{BAKE_TAIL_FRAMES, CHUNK_FRAMES, FRAMES_PER_SECOND};
 
-use bakery::{BakeFrame, Bakery, Chunk, Unfitted};
-use finisher::{FIRST_PIECE_CHUNKS, Finisher};
+use bakery::{BakeFrame, Bakery, Chunk};
+use finisher::Finisher;
 use progress::Progress;
 
 type Slot = OnceLock<Result<Arc<Chunk>, Failed>>;
 
 const BAKE_THREAD: &str = "rikka-bake";
+const FIRST_PIECE_CHUNKS: u32 = 4;
 
 #[derive(Clone, Copy, Debug)]
 struct Failed;
+
+fn land(slots: &[Arc<Slot>], baked: Vec<Arc<Chunk>>) {
+    for (slot, chunk) in slots.iter().zip(baked) {
+        slot.get_or_init(|| Ok(chunk));
+    }
+}
 
 fn fail(slots: &[Arc<Slot>], progress: &Progress) {
     for slot in slots {
@@ -75,33 +81,35 @@ impl MotionBake {
             body: &body,
             physique: physique.as_deref(),
             motion,
+            eyes: &eyes,
         };
-        let head = match motion.settings.intensity.is_neutral() {
-            true => (FIRST_PIECE_CHUNKS as u32 * CHUNK_FRAMES + bakery.fit_reach())
-                .next_multiple_of(CHUNK_FRAMES)
-                .min(length),
-            false => length,
-        };
-        let head = bakery.evaluate(0..head, length, Springs::default(), &eyes);
+        let first = (FIRST_PIECE_CHUNKS * CHUNK_FRAMES).min(length);
+        let mut jiggles = Jiggles::default();
+        let baked = bakery.bake(0..first, &mut jiggles);
         let slots: Vec<Arc<Slot>> = (0..length.div_ceil(CHUNK_FRAMES))
             .map(|_| Arc::default())
             .collect();
+        let rest = baked.len();
+        land(&slots, baked);
         let progress = Arc::new(Progress::default());
-        let finisher = Finisher {
-            body: Arc::clone(&body),
-            physique: physique.clone(),
-            motion: motion.clone(),
-            eyes: Arc::clone(&eyes),
-            head,
-            slots: slots.clone(),
-            progress: Arc::clone(&progress),
-        };
-        if let Err(error) = thread::Builder::new()
-            .name(BAKE_THREAD.into())
-            .spawn(move || finisher.run())
-        {
-            tracing::error!(%error, "failed to spawn {BAKE_THREAD}");
-            fail(&slots, &progress);
+        if first < length {
+            let finisher = Finisher {
+                body: Arc::clone(&body),
+                physique: physique.clone(),
+                motion: motion.clone(),
+                eyes: Arc::clone(&eyes),
+                from: first,
+                jiggles,
+                slots: slots[rest..].to_vec(),
+                progress: Arc::clone(&progress),
+            };
+            if let Err(error) = thread::Builder::new()
+                .name(BAKE_THREAD.into())
+                .spawn(move || finisher.run())
+            {
+                tracing::error!(%error, "failed to spawn {BAKE_THREAD}");
+                fail(&slots, &progress);
+            }
         }
         Self {
             body,
@@ -134,54 +142,34 @@ impl MotionBake {
     ) -> Self {
         let length = length_of(motion);
         let eyes: Arc<[Vec3]> = (0..length).map(eye).collect();
-        let bakery = Bakery {
-            body: &self.body,
-            physique: self.physique.as_deref(),
-            motion,
-        };
-        let fit = bakery.fit_reach();
-        let lead = motion.settings.intensity.reach() + fit;
-        let first = (dirty.start.saturating_sub(lead) / CHUNK_FRAMES)
+        let first = (dirty.start / CHUNK_FRAMES)
             .min(self.chunks.len() as u32 - 1)
             .min((length - 1) / CHUNK_FRAMES);
         let stable_end = dirty
             .end
             .saturating_sub(1)
             .max(dirty.start)
-            .saturating_add(tail(motion) + lead);
+            .saturating_add(settling_frames(motion.settings.jiggle));
         let through = match length == self.length {
             true => stable_end.min(length - 1),
             false => length - 1,
         };
         let start = first * CHUNK_FRAMES;
         let end = ((through / CHUNK_FRAMES + 1) * CHUNK_FRAMES).min(length);
-        let after_end = match length == self.length {
-            true => (end + fit).min(length),
-            false => end,
+        let checkpoint = match start == 0 && end == length {
+            true => None,
+            false => self.chunk(first as usize),
         };
-        let (Some(before), Some(after), Some(checkpoint)) = (
-            self.unfitted_within(start.saturating_sub(fit)..start),
-            self.unfitted_within(end..after_end),
-            self.chunk(first as usize),
-        ) else {
+        let Some(checkpoint) = checkpoint else {
             return Self::baked(Arc::clone(&self.body), self.physique.clone(), motion, eyes);
         };
-        if start == 0 && end == length {
-            return Self::baked(Arc::clone(&self.body), self.physique.clone(), motion, eyes);
-        }
-        let evaluated = bakery.evaluate(start..end, length, checkpoint.springs.clone(), &eyes);
-        let mut unfitted = before;
-        let desired = unfitted.len()..unfitted.len() + evaluated.unfitted.len();
-        unfitted.extend(evaluated.unfitted);
-        unfitted.extend(after);
-        let mut jiggles = checkpoint.jiggles.clone();
-        let fresh = bakery.finish(
-            &unfitted,
-            start - desired.start as u32,
-            desired,
-            evaluated.springs,
-            &mut jiggles,
-        );
+        let bakery = Bakery {
+            body: &self.body,
+            physique: self.physique.as_deref(),
+            motion,
+            eyes: &eyes,
+        };
+        let fresh = bakery.bake(start..end, &mut checkpoint.jiggles.clone());
         let mut chunks: Vec<Arc<Slot>> = self.chunks[..first as usize].to_vec();
         chunks.extend(
             fresh
@@ -286,16 +274,6 @@ impl MotionBake {
         self.chunk((frame / CHUNK_FRAMES) as usize)
             .map(|chunk| &chunk.frames[(frame % CHUNK_FRAMES) as usize])
     }
-
-    fn unfitted_within(&self, range: Range<u32>) -> Option<Vec<Unfitted>> {
-        range
-            .map(|frame| self.frame(frame).map(|baked| baked.unfitted))
-            .collect()
-    }
-}
-
-fn tail(motion: &HumanMotion) -> u32 {
-    SECONDARY_TAIL_FRAMES.max(settling_frames(motion.settings.jiggle))
 }
 
 fn mixed(one: &Transform, two: &Transform, blend: f32) -> Transform {

@@ -9,7 +9,6 @@ use super::{
 use crate::PARALLEL;
 use crate::detail_playback::DetailPlayback;
 use crate::mode::Mode;
-use crate::motion::Automation;
 use crate::take::Take;
 use crate::tuning::FRAMES_PER_SECOND;
 
@@ -56,10 +55,7 @@ impl Take {
                 .filter_map(|key| Some((*driven.nodes.get(key.bone.as_str())?, key.frame)))
                 .collect(),
         };
-        let human = human_motion(source, body, &recording).map(|mut human| {
-            human.settings = Automation::neutral();
-            human
-        });
+        let human = human_motion(source, body, &recording);
         let keeps = |name: &str| !driven.names(name);
         Take {
             human,

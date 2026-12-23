@@ -80,6 +80,14 @@ impl FigureTarget {
         }
     }
 
+    pub(crate) fn performer(&self) -> Performer<'_> {
+        Performer {
+            body: self.body.as_ref(),
+            physique: self.physique.as_ref(),
+            faces: &self.faces,
+        }
+    }
+
     fn target(&self) -> Target<'_> {
         Target {
             model: &self.model,
@@ -662,32 +670,26 @@ impl Loader {
         );
         if let Some(incoming) = self.posed.take() {
             match self.target {
-                LoadTarget::Figure(FigureTarget {
-                    id,
-                    model,
-                    body,
-                    faces,
-                    physique,
-                    take: onto,
-                }) => {
-                    let performer = Performer {
-                        body: body.as_ref(),
-                        physique: physique.as_ref(),
-                        faces: &faces,
-                    };
+                LoadTarget::Figure(figure) => {
+                    let performer = figure.performer();
                     let reforming = Reforming {
-                        model: &model,
+                        model: &figure.model,
                         performer,
                         eye: &eye,
                         bake: None,
                     };
                     let incoming =
                         incoming.map(|take| reformed(&take, self.mode, reforming).unwrap_or(take));
-                    let take = Arc::new(incoming.onto(&onto));
+                    let take = Arc::new(incoming.onto(&figure.take));
                     self.arrivals.push(Arrival::Motion {
-                        figure: id,
-                        playback: Arc::new(TakePlayback::bind(&model, &take, performer, &eye)),
-                        onto,
+                        figure: figure.id,
+                        playback: Arc::new(TakePlayback::bind(
+                            &figure.model,
+                            &take,
+                            performer,
+                            &eye,
+                        )),
+                        onto: Arc::clone(&figure.take),
                         incoming: Box::new(incoming),
                         take,
                     });

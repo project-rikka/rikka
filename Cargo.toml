@@ -106,6 +106,7 @@ animator-motion-export = { path = "apps/general/animator/crates/animator-motion-
 animator-panorama = { path = "apps/general/animator/crates/animator-panorama" }
 animator-preferences = { path = "apps/general/animator/crates/animator-preferences" }
 animator-prop = { path = "apps/general/animator/crates/animator-prop" }
+animator-refine = { path = "apps/general/animator/crates/animator-refine" }
 animator-screen = { path = "apps/general/animator/crates/animator-screen" }
 animator-shader = { path = "apps/general/animator/crates/animator-shader" }
 animator-shader-editor = { path = "apps/general/animator/crates/animator-shader-editor" }

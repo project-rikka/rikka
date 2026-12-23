@@ -151,10 +151,11 @@ impl Animator {
             .figures()
             .iter()
             .any(|figure| figure.cloth.is_analyzing());
-        let Some(job) = self.job.as_mut().filter(|job| job.awaits_stage()) else {
+        if surveying || !self.job.as_ref().is_some_and(Job::awaits_stage) {
             return;
-        };
-        if !surveying {
+        }
+        self.show_refined();
+        if let Some(job) = &mut self.job {
             job.stage(animator_stage::replica(&self.stage, &self.render));
         }
     }

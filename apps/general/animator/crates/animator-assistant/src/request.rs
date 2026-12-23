@@ -9,6 +9,7 @@ use animator_library::Shelf;
 use animator_look::Target;
 use animator_motion::{GazeMode, Part, Tag};
 use animator_prop::PropSetting;
+use animator_refine::Recipe;
 use animator_screen::Fit;
 use animator_sheet::Lane;
 use animator_solve::EyeDirection;
@@ -73,6 +74,7 @@ pub enum Change {
         frame: Option<u32>,
     },
     Bones(BoneChange),
+    Refine(RefineChange),
     Clear {
         subject: String,
     },
@@ -240,6 +242,12 @@ pub struct ParentChange {
     pub bone: Option<String>,
     pub to: ParentTo,
     pub frame: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefineChange {
+    pub figure: String,
+    pub recipe: Recipe,
 }
 
 #[derive(Clone, Debug, PartialEq)]

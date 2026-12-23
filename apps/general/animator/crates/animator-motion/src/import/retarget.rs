@@ -9,7 +9,7 @@ use rikka_vrm::{Expressive, VrmAnimation};
 use super::clip::{self, Clip};
 use super::standard::STANDARD;
 use super::vmd::{self as vmd_import, plays_natively};
-use super::{Target, node_names};
+use super::{Target, adopted, node_names};
 use crate::detail_playback::DetailPlayback;
 use crate::morph_playback::MorphPlayback;
 use crate::sample::PoseSample;
@@ -212,7 +212,7 @@ impl Retarget {
     pub fn pose_at(&mut self, frame: f32, eye: Vec3) -> Option<HumanPose> {
         let body = self.recipient.body.as_deref()?;
         let pose_sample = match &mut self.rig {
-            Some(rig) => PoseSample::resting(&body.adopt(&rig.read(frame, body), &rig.body)),
+            Some(rig) => PoseSample::resting(&adopted(body, &rig.read(frame, body), &rig.body)),
             None if self.take.human.is_some() => self.take.sample(frame, body.rest_pose()),
             None => return None,
         };

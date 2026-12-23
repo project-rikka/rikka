@@ -114,23 +114,42 @@ mirror = "Copy to the other side"
 key = "Key"
 unregistered = "Not registered"
 automation = "Automation"
-secondary = "Follow-through"
+jiggle = "Bust bounce"
 auto_blink = "Auto blink"
 limits = "Joint limits"
 motion_paths = "Motion paths"
 
-[animator.style]
-heading = "Motion style"
-reset = "Reset"
-fitting = "Fit to body shape"
+[animator.refine]
+title = "Motion refinement"
+adjust = "Fine-tune"
+fits = "Fix body clipping"
+run = "Refine"
+again = "Refine again"
+stop = "Stop"
+show_original = "Show the original"
+restore = "Restore the original"
+
+[animator.refine.group]
+repair = "Repair"
+human = "Human touch"
+style = "Style"
+
+[animator.refine.preset]
+repair = "Repair only"
+natural = "Natural"
+lively = "Lively"
+
+[animator.refine.dial]
+steady = "Tremble"
+footing = "Footing"
+joints = "Joint strain"
+flow = "Ease"
+coordination = "Coordination"
+balance = "Balance"
+follow_through = "Follow-through"
+breath = "Breath"
 size = "Size"
 snap = "Snap"
-jiggle = "Bust bounce"
-torso = "Torso"
-head = "Head"
-arms = "Arms"
-legs = "Legs"
-bounce = "Bounce"
 
 [animator.wind]
 title = "Wind"

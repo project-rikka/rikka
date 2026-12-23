@@ -21,7 +21,7 @@ const STACK: &str = "animator.cards.stack";
 
 pub const CORNER: &str = "animator.cards.corner";
 const WIDTH: f32 = 288.0;
-const EDGE: f32 = 12.0;
+pub(crate) const EDGE: f32 = 12.0;
 
 pub fn cards(desk: Desk<'_>) -> Option<Element> {
     if !desk.is_easy_mode() || desk.transport().is_playing() {
@@ -104,7 +104,11 @@ fn card(reach: Reach, label: Label, body: impl View) -> impl View {
 }
 
 fn closable(heading: impl View, close: Handler<()>, body: impl View) -> impl View {
-    let header = row! {
+    frame(closing(heading, close), body)
+}
+
+pub(crate) fn closing(heading: impl View, close: Handler<()>) -> impl View {
+    row! {
         container(heading).grow(1.0);
         glyph(MaterialSymbol::CLOSE)
             .ghost()
@@ -113,8 +117,7 @@ fn closable(heading: impl View, close: Handler<()>, body: impl View) -> impl Vie
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)
-    .fill_width();
-    frame(header, body)
+    .fill_width()
 }
 
 fn frame(header: impl View, body: impl View) -> impl View {

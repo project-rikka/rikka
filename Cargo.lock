@@ -532,6 +532,7 @@ dependencies = [
  "animator-look",
  "animator-motion",
  "animator-prop",
+ "animator-refine",
  "animator-screen",
  "animator-shader",
  "animator-sheet",
@@ -606,6 +607,7 @@ dependencies = [
  "animator-look",
  "animator-motion",
  "animator-prop",
+ "animator-refine",
  "animator-sheet",
  "animator-sound",
  "animator-wardrobe",
@@ -791,6 +793,7 @@ dependencies = [
  "animator-hold",
  "animator-motion",
  "animator-prop",
+ "animator-refine",
  "animator-screen",
  "animator-solve",
  "animator-transport",
@@ -904,6 +907,7 @@ dependencies = [
  "animator-fit",
  "animator-hold",
  "animator-prop",
+ "animator-refine",
  "animator-solve",
  "animator-track",
  "animator-wardrobe",
@@ -913,7 +917,6 @@ dependencies = [
  "rikka-model",
  "rikka-model-core",
  "rikka-parallel",
- "rikka-physics-tailor",
  "rikka-sync",
  "rikka-vrm",
  "rustc-hash 2.1.4",
@@ -982,6 +985,20 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "animator-refine"
+version = "0.1.0"
+dependencies = [
+ "animator-body",
+ "animator-fit",
+ "animator-solve",
+ "rikka-humanoid",
+ "rikka-mmd",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-spatial",
 ]
 
 [[package]]
@@ -8376,6 +8393,7 @@ dependencies = [
  "animator-panorama",
  "animator-preferences",
  "animator-prop",
+ "animator-refine",
  "animator-screen",
  "animator-shader",
  "animator-shader-editor",

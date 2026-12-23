@@ -31,8 +31,8 @@ pub use request::{
     ImportFile, ImportRole, InspectRequest, ItemStep, JointRotation, KeySpan, KeysAction, KeysCopy,
     KeysRequest, KeysSubject, LaneRef, LibraryQuery, LiquidChange, LiquidShape, LiquidStep,
     MotionExport, OutfitChange, ParentChange, ParentTo, PieceRequest, Placement, PoseKey,
-    RenderRequest, RenderView, Resting, ScreenChange, ScreenShown, SpotChange, Step, TakeOffChange,
-    TimelineRequest, ToolRequest, VideoExport, WindEdit, WindKeyRequest,
+    RefineChange, RenderRequest, RenderView, Resting, ScreenChange, ScreenShown, SpotChange, Step,
+    TakeOffChange, TimelineRequest, ToolRequest, VideoExport, WindEdit, WindKeyRequest,
 };
 pub use sound::{SoundEdits, SoundMode, SoundOp, TrackRef};
 pub use tool_error::ToolError;

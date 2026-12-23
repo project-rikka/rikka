@@ -23,6 +23,7 @@ animator-garment.workspace = true
 animator-hold.workspace = true
 animator-motion.workspace = true
 animator-prop.workspace = true
+animator-refine.workspace = true
 animator-screen.workspace = true
 animator-solve.workspace = true
 animator-transport.workspace = true

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use animator_fluid::{Aim, EmitterSetting, Preset as LiquidPreset};
 use animator_prop::PropSetting;
+use animator_refine::{Dial, Preset as RefinePreset};
 use animator_screen::Fit;
 use animator_wardrobe::Slot;
 use rikka_assist_steps::{Fields, Parsed, change_name, steps, triple, unknown};
@@ -11,8 +12,8 @@ use serde_json::{Map, Value as Json, json};
 
 use crate::request::{
     BoneChange, BoneKey, BoneRef, Change, EditRequest, HoldChange, HolderRef, ItemStep,
-    LiquidChange, LiquidShape, LiquidStep, OutfitChange, ParentChange, ParentTo, Resting,
-    ScreenChange, ScreenShown, SpotChange, Step, TakeOffChange, ToolRequest,
+    LiquidChange, LiquidShape, LiquidStep, OutfitChange, ParentChange, ParentTo, RefineChange,
+    Resting, ScreenChange, ScreenShown, SpotChange, Step, TakeOffChange, ToolRequest,
 };
 use crate::steps::STEPS;
 use crate::vocabulary::side_named;
@@ -54,6 +55,52 @@ pub(crate) fn edit(input: Json) -> Parsed<ToolRequest> {
     Ok(ToolRequest::Edit(request))
 }
 
+fn refine(fields: &mut Fields) -> Parsed<Change> {
+    let presets = RefinePreset::ALL.map(|preset| (preset.name(), preset));
+    let mut recipe = fields
+        .choice("preset", &presets)?
+        .unwrap_or_default()
+        .recipe();
+    if let Some(fits) = fields.flag("fits")? {
+        recipe = recipe.fitting(fits);
+    }
+    let strengths = fields.read("strengths", |value| {
+        value
+            .as_object()
+            .ok_or_else(|| format!("takes strengths by name, not {value}"))?
+            .iter()
+            .map(|(name, value)| strength(name, value))
+            .collect::<Parsed<Vec<(Dial, f32)>>>()
+    })?;
+    for (dial, strength) in strengths.into_iter().flatten() {
+        recipe.set(dial, strength);
+    }
+    Ok(Change::Refine(RefineChange {
+        figure: fields.needed_text("figure")?,
+        recipe,
+    }))
+}
+
+fn strength(name: &str, value: &Json) -> Parsed<(Dial, f32)> {
+    let dial = Dial::ALL
+        .into_iter()
+        .find(|dial| dial.name() == name)
+        .ok_or_else(|| unknown("strength", name, Dial::ALL.into_iter().map(Dial::name)))?;
+    let range = dial.range();
+    let strength = value
+        .as_f64()
+        .map(|strength| strength as f32)
+        .filter(|strength| range.contains(strength))
+        .ok_or_else(|| {
+            format!(
+                "{name} takes a number from {} to {}, not {value}",
+                range.start(),
+                range.end()
+            )
+        })?;
+    Ok((dial, strength))
+}
+
 fn step(fields: &mut Fields) -> Parsed<Step> {
     let op = STEPS
         .iter()
@@ -69,6 +116,7 @@ fn step(fields: &mut Fields) -> Parsed<Step> {
             subject: fields.needed_text("subject")?,
             keys: listed(fields, "keys", bone_key)?,
         }),
+        ("motion", "refine") => refine(fields)?,
         ("motion", "clear") => Change::Clear {
             subject: fields.needed_text("subject")?,
         },

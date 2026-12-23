@@ -2,7 +2,6 @@ use rikka_model_core::glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::intensity::Intensity;
 use crate::motion::{Automation, HumanMotion};
 use crate::part::{Gaze, GazeMode, Goal, Part, PartKey, PartValues, Tag};
 use crate::slopes::{Slope, Slopes};
@@ -65,82 +64,31 @@ impl HumanFile {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsFile {
-    secondary: f32,
     blink: bool,
     limits: bool,
     seed: u64,
-    fitting: bool,
     jiggle: f32,
-    intensity: IntensityFile,
 }
 
 impl SettingsFile {
     fn from_settings(settings: &Automation) -> Self {
         Self {
-            secondary: settings.secondary,
             blink: settings.blink,
             limits: settings.limits,
             seed: settings.seed,
-            fitting: settings.fitting,
             jiggle: settings.jiggle,
-            intensity: IntensityFile::from_intensity(&settings.intensity),
         }
     }
 
     fn automation(self) -> Result<Automation> {
-        let share = |name: &'static str, value: f32| match (0.0..=1.0).contains(&value) {
-            true => Ok(value),
-            false => Err(Error::OutOfRange(name)),
-        };
+        if !(0.0..=1.0).contains(&self.jiggle) {
+            return Err(Error::OutOfRange("jiggle"));
+        }
         Ok(Automation {
-            secondary: share("secondary", self.secondary)?,
             blink: self.blink,
             limits: self.limits,
             seed: self.seed,
-            fitting: self.fitting,
-            jiggle: share("jiggle", self.jiggle)?,
-            intensity: self.intensity.intensity()?,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct IntensityFile {
-    size: f32,
-    snap: f32,
-    torso: f32,
-    head: f32,
-    arms: f32,
-    legs: f32,
-    bounce: f32,
-}
-
-impl IntensityFile {
-    fn from_intensity(intensity: &Intensity) -> Self {
-        Self {
-            size: intensity.size,
-            snap: intensity.snap,
-            torso: intensity.torso,
-            head: intensity.head,
-            arms: intensity.arms,
-            legs: intensity.legs,
-            bounce: intensity.bounce,
-        }
-    }
-
-    fn intensity(self) -> Result<Intensity> {
-        let gain = |name: &'static str, value: f32| match Intensity::RANGE.contains(&value) {
-            true => Ok(value),
-            false => Err(Error::OutOfRange(name)),
-        };
-        Ok(Intensity {
-            size: gain("size", self.size)?,
-            snap: gain("snap", self.snap)?,
-            torso: gain("torso", self.torso)?,
-            head: gain("head", self.head)?,
-            arms: gain("arms", self.arms)?,
-            legs: gain("legs", self.legs)?,
-            bounce: gain("bounce", self.bounce)?,
+            jiggle: self.jiggle,
         })
     }
 }

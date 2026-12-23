@@ -1,0 +1,37 @@
+[package]
+name = "animator-refine"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/animator/**"]
+
+[package.metadata.rikka.test.main]
+inputs = [
+    "crates/model/rikka-mmd/assets/mmd/miku.pmx",
+    "crates/model/rikka-mmd/assets/mmd/motion.vmd",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+animator-body.workspace = true
+animator-fit.workspace = true
+animator-solve.workspace = true
+rikka-mmd.workspace = true
+rikka-model-core.workspace = true
+rikka-parallel.workspace = true
+rikka-spatial.workspace = true
+
+[dev-dependencies]
+rikka-humanoid.workspace = true

@@ -17,8 +17,8 @@ pub use labels::{
     slot_label, sound_setting_label, wind_setting_label,
 };
 pub use rows::{
-    LABEL_WIDTH, choice, fold, folding, framed, glyph, glyph_menu, heading, key_controls, labelled,
-    toggle,
+    LABEL_WIDTH, choice, fold, folding, foldout, framed, glyph, glyph_menu, heading, key_controls,
+    labelled, toggle,
 };
 pub use screen::{ScreenPick, screen_fit_label, screen_picks, screen_source_label};
 

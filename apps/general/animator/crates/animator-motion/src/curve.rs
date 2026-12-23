@@ -1,5 +1,6 @@
 use std::f32::consts::TAU;
 
+use animator_solve::smoothstep;
 use rikka_model_core::glam::{Quat, Vec3};
 
 use crate::part::{PartKey, Tag};
@@ -95,7 +96,7 @@ impl<'a> Curve<'a> {
             Place::Before | Place::After { .. } => weight(self.held_key()),
             Place::Between { at, s } => {
                 let (from, to) = (weight(&self.keys[at]), weight(&self.keys[at + 1]));
-                from + (to - from) * smoothstep(s)
+                from + (to - from) * smoothstep((0.0, 1.0), s)
             }
         }
     }
@@ -255,7 +256,7 @@ impl<V: Fn(usize) -> f32, S: Fn(&Slopes) -> Option<Slope>> Rule<'_, V, S> {
         amplitude
             * (-seconds / SETTLE_DECAY).exp()
             * (TAU * seconds / SETTLE_PERIOD).sin()
-            * (1.0 - smoothstep(seconds / fade))
+            * (1.0 - smoothstep((0.0, fade), seconds))
     }
 }
 
@@ -273,9 +274,4 @@ fn hermite(from: f32, to: f32, leaving: f32, arriving: f32, s: f32) -> f32 {
         + (cube - 2.0 * square + s) * leaving
         + (-2.0 * cube + 3.0 * square) * to
         + (cube - square) * arriving
-}
-
-pub(crate) fn smoothstep(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
 }

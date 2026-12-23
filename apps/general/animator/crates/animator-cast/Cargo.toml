@@ -32,6 +32,7 @@ animator-hold.workspace = true
 animator-look.workspace = true
 animator-motion.workspace = true
 animator-prop.workspace = true
+animator-refine.workspace = true
 animator-sheet.workspace = true
 animator-sound.workspace = true
 animator-wardrobe.workspace = true

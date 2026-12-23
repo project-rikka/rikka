@@ -1,11 +1,20 @@
-pub(crate) struct Band {
+/// A symmetric positive definite matrix whose entries all lie within `width` of the diagonal.
+#[derive(Clone, Debug)]
+pub struct Band {
     size: usize,
     width: usize,
     cells: Vec<f64>,
 }
 
+/// The Cholesky factor of a [`Band`], ready to solve any number of right-hand sides.
+#[derive(Clone, Debug)]
+pub struct BandFactor {
+    band: Band,
+}
+
 impl Band {
-    pub(crate) fn new(size: usize, width: usize) -> Self {
+    #[must_use]
+    pub fn new(size: usize, width: usize) -> Self {
         Self {
             size,
             width,
@@ -13,7 +22,7 @@ impl Band {
         }
     }
 
-    pub(crate) fn add(&mut self, row: usize, column: usize, value: f64) {
+    pub fn add(&mut self, row: usize, column: usize, value: f64) {
         let (row, column) = (row.max(column), row.min(column));
         let apart = row - column;
         debug_assert!(apart <= self.width);
@@ -24,7 +33,9 @@ impl Band {
         self.cells[row * (self.width + 1) + row - column]
     }
 
-    pub(crate) fn solve(mut self, mut solved: Vec<f64>) -> Option<Vec<f64>> {
+    /// Factors the matrix, or returns nothing when it is not positive definite.
+    #[must_use]
+    pub fn factored(mut self) -> Option<BandFactor> {
         let width = self.width;
         for row in 0..self.size {
             let from = row.saturating_sub(width);
@@ -44,16 +55,25 @@ impl Band {
                 }
             }
         }
-        for row in 0..self.size {
+        Some(BandFactor { band: self })
+    }
+}
+
+impl BandFactor {
+    #[must_use]
+    pub fn solve(&self, mut right: Vec<f64>) -> Vec<f64> {
+        let band = &self.band;
+        let width = band.width;
+        for row in 0..band.size {
             let from = row.saturating_sub(width);
-            let dot: f64 = (from..row).map(|at| self.at(row, at) * solved[at]).sum();
-            solved[row] = (solved[row] - dot) / self.at(row, row);
+            let dot: f64 = (from..row).map(|at| band.at(row, at) * right[at]).sum();
+            right[row] = (right[row] - dot) / band.at(row, row);
         }
-        for row in (0..self.size).rev() {
-            let to = (row + width + 1).min(self.size);
-            let dot: f64 = (row + 1..to).map(|at| self.at(at, row) * solved[at]).sum();
-            solved[row] = (solved[row] - dot) / self.at(row, row);
+        for row in (0..band.size).rev() {
+            let to = (row + width + 1).min(band.size);
+            let dot: f64 = (row + 1..to).map(|at| band.at(at, row) * right[at]).sum();
+            right[row] = (right[row] - dot) / band.at(row, row);
         }
-        Some(solved)
+        right
     }
 }

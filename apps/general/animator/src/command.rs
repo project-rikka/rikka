@@ -1,5 +1,4 @@
 use animator_inspector::ClothEditing;
-use animator_inspector::SurfacePicking;
 use animator_library_browser::Shelving;
 use animator_mmd_layout::{Shortcut, Viewpoint};
 use std::sync::LazyLock;
@@ -29,7 +28,7 @@ pub(crate) enum Command {
     AddCamera,
     AddBoard,
     AddMirror,
-    CancelPick,
+    Cancel,
     LookThrough,
     AddLiquid,
     DuplicateLiquid,
@@ -74,6 +73,7 @@ pub(crate) enum Command {
     SwitchMode,
     Pin,
     ReleaseHold,
+    RefineMotion,
     NodeDock,
     SoundDock,
     SplitDock,
@@ -137,7 +137,7 @@ const BINDINGS: [(Modifiers, Key, Command); 45] = [
     (SHIFT_CONTROL, Key::Char('g'), Command::NodeDock),
     (SHIFT_CONTROL, Key::Char('u'), Command::SoundDock),
     (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
-    (Modifiers::NONE, Key::Escape, Command::CancelPick),
+    (Modifiers::NONE, Key::Escape, Command::Cancel),
 ];
 
 const MMD_BINDINGS: [(Modifiers, Key, Command); 46] = [
@@ -270,7 +270,7 @@ const MMD_BINDINGS: [(Modifiers, Key, Command); 46] = [
     (Modifiers::CONTROL, Key::Char('l'), Command::Library),
     (Modifiers::CONTROL, Key::Char('e'), Command::SwitchMode),
     (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
-    (Modifiers::NONE, Key::Escape, Command::CancelPick),
+    (Modifiers::NONE, Key::Escape, Command::Cancel),
 ];
 
 fn keymap(bindings: &[(Modifiers, Key, Command)]) -> ActionMap<Command> {
@@ -353,7 +353,7 @@ impl Command {
             Self::AddCamera => animator.add_camera(),
             Self::AddBoard => animator.add_board(),
             Self::AddMirror => animator.add_mirror(),
-            Self::CancelPick => animator.cancel_surface_pick(),
+            Self::Cancel => animator.cancel(),
             Self::LookThrough => animator.toggle_look_through(),
             Self::AddLiquid => animator.add_liquid(),
             Self::DuplicateLiquid => animator.duplicate_liquid(),
@@ -398,6 +398,7 @@ impl Command {
             Self::SwitchMode => animator.switch_mode(),
             Self::Pin => animator.pin_chosen(),
             Self::ReleaseHold => animator.release_holds(),
+            Self::RefineMotion => animator.toggle_refining(),
             Self::NodeDock => animator.toggle_node_dock(),
             Self::SoundDock => animator.toggle_sound_dock(),
             Self::SplitDock => animator.split_dock(),
@@ -431,7 +432,7 @@ impl Command {
             Self::SaveCloth => animator.can_save_cloth(),
             Self::ExportVideo => animator.can_export(),
             Self::LookThrough => animator.can_look_through(),
-            Self::CancelPick => animator.picking_surface().is_some(),
+            Self::Cancel => animator.can_cancel(),
             Self::ShowReference | Self::StartReferenceHere | Self::ClearReference => {
                 animator.reference().video().is_some()
             }
@@ -448,6 +449,7 @@ impl Command {
             Self::ResetPose => animator.can_reset_pose(),
             Self::Pin => animator.can_pin(),
             Self::ReleaseHold => animator.can_release_hold(),
+            Self::RefineMotion => animator.can_refine(),
             Self::DuplicateLiquid => animator.can_duplicate_liquid(),
             Self::RecomputeLiquids => animator.can_recompute_liquids(),
             Self::Add

@@ -1,20 +1,20 @@
 use std::sync::Arc;
 
-use animator_body::{HumanBone, HumanPose, LEFT_LEG, Side, TORSO};
-use animator_motion::{Evaluator, Goal, HumanMotion, MotionBake, Part, PartKey, PoseSample, Tag};
+use animator_body::{HumanBone, HumanPose, LEFT_LEG, TORSO};
+use animator_motion::{Goal, HumanMotion, MotionBake, Part, PartKey, PoseSample, Tag};
 use rikka_model_core::glam::{Quat, Vec3};
 
 use crate::support::BODY;
 
-pub(crate) fn rest() -> HumanPose {
+fn rest() -> HumanPose {
     *BODY.rest_pose()
 }
 
-pub(crate) fn eye(_: u32) -> Vec3 {
+fn eye(_: u32) -> Vec3 {
     Vec3::new(0.0, 1.5, 3.0)
 }
 
-pub(crate) fn keyed(
+fn keyed(
     part: Part,
     frame: u32,
     tag: Tag,
@@ -32,26 +32,12 @@ pub(crate) fn keyed(
     }
 }
 
-pub(crate) fn motion(keys: impl IntoIterator<Item = PartKey>) -> HumanMotion {
+fn motion(keys: impl IntoIterator<Item = PartKey>) -> HumanMotion {
     let mut motion = HumanMotion::default();
     for key in keys {
         motion.insert(key);
     }
     motion
-}
-
-fn soles(pose: &HumanPose) -> Vec<f32> {
-    let worlds = BODY.fk(pose);
-    Side::BOTH
-        .into_iter()
-        .flat_map(|side| {
-            let sole = BODY.sole(side);
-            [
-                worlds.point(side.foot(), sole.heel).y,
-                worlds.point(side.toes(), sole.toe).y,
-            ]
-        })
-        .collect()
 }
 
 #[test]
@@ -81,10 +67,10 @@ fn pinned_foot_holds_through_span() {
         root(0, Vec3::ZERO),
         root(30, Vec3::new(0.06, -0.04, 0.05)),
     ]);
-    let mut evaluator = Evaluator::new(&BODY, &motion);
     let placed: Vec<Vec3> = (0..=45)
         .map(|frame| {
-            let pose = evaluator.evaluate(frame, eye(frame));
+            let sample = motion.sample(frame as f32, BODY.rest_pose());
+            let pose = sample.reached(&BODY, || eye(frame));
             BODY.fk(&pose).position(HumanBone::LeftFoot)
         })
         .collect();
@@ -101,29 +87,7 @@ fn pinned_foot_holds_through_span() {
     );
 }
 
-#[test]
-fn evaluated_feet_stay_above_floor() {
-    let scale = BODY.scale();
-    let sink = |frame: u32, depth: f32| {
-        keyed(Part::Root, frame, Tag::Smooth, &rest(), |pose_sample| {
-            pose_sample.pose.root_pos.y -= depth / scale;
-            pose_sample.pose.root_rot = Quat::from_rotation_x(depth);
-        })
-    };
-    let motion = motion([sink(0, 0.0), sink(20, 0.25), sink(40, 0.05)]);
-    let mut evaluator = Evaluator::new(&BODY, &motion);
-    for frame in 0..=40 {
-        let pose = evaluator.evaluate(frame, eye(frame));
-        for height in soles(&pose) {
-            assert!(
-                height > -1e-4,
-                "a sole sinks to {height} m at frame {frame}"
-            );
-        }
-    }
-}
-
-pub(crate) fn dancing(torso: f32) -> HumanMotion {
+fn dancing(torso: f32) -> HumanMotion {
     let mut keys = Vec::new();
     for (step, frame) in (0..=400).step_by(40).enumerate() {
         let swing = if step % 2 == 0 { 0.3 } else { -0.3 };
@@ -150,17 +114,11 @@ pub(crate) fn dancing(torso: f32) -> HumanMotion {
         ));
     }
     let mut motion = motion(keys);
-    motion.settings.secondary = 0.5;
+    motion.settings.jiggle = 0.5;
     motion
 }
 
-pub(crate) fn baked(motion_bake: MotionBake) -> MotionBake {
-    motion_bake.wait();
-    assert!(motion_bake.is_complete());
-    motion_bake
-}
-
-pub(crate) fn same(one: &MotionBake, two: &MotionBake) {
+fn same(one: &MotionBake, two: &MotionBake) {
     assert_eq!(one.frames(), two.frames());
     for (one, two) in poses(one).iter().zip(poses(two)) {
         for (a, b) in one.muscles.iter().zip(&two.muscles) {
@@ -172,7 +130,7 @@ pub(crate) fn same(one: &MotionBake, two: &MotionBake) {
     }
 }
 
-pub(crate) fn poses(motion_bake: &MotionBake) -> Vec<HumanPose> {
+fn poses(motion_bake: &MotionBake) -> Vec<HumanPose> {
     motion_bake.wait();
     (0..motion_bake.frames())
         .map(|frame| *motion_bake.baked_pose_at(frame).expect("a baked frame"))

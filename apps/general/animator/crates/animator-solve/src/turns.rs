@@ -15,7 +15,9 @@ pub(crate) fn is_short(vector: Vec3) -> bool {
     vector.length() <= SHORT
 }
 
-pub(crate) fn parent_turn(body: &Body, worlds: &Worlds, bone: HumanBone) -> Quat {
+/// The world rotation of the joint `bone` hangs from.
+#[must_use]
+pub fn parent_turn(body: &Body, worlds: &Worlds, bone: HumanBone) -> Quat {
     body.parent(bone)
         .map_or(Quat::IDENTITY, |parent| worlds.rotation(parent))
 }

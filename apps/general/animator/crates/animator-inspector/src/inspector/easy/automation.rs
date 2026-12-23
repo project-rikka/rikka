@@ -1,16 +1,28 @@
-use animator_cast::Tuning;
-use animator_ui::{heading, toggle};
+use animator_ui::{heading, labelled, toggle};
 use rikka_app::prelude::*;
 use rikka_widgets::column;
 
 use crate::Desk;
-use crate::inspector::style::tuned;
 
 pub(super) fn automation(desk: Desk<'_>) -> impl View {
     let automation = desk.automation().unwrap_or_default();
+    let jiggle = desk.controls().jiggle_draft.unwrap_or(automation.jiggle);
     column! {
         heading(tr!("animator.easy.automation"));
-        tuned(desk, Tuning::Secondary);
+        labelled(
+            tr!("animator.easy.jiggle"),
+            slider(jiggle)
+                .control_size(ControlSize::Small)
+                .on_change(desk.act_with(move |studio, jiggle: f32| {
+                    studio.controls_mut().jiggle_draft = Some(jiggle);
+                }))
+                .on_commit(desk.act_with(move |studio, jiggle: f32| {
+                    studio.controls_mut().jiggle_draft = None;
+                    studio.automate(&mut |automation| automation.jiggle = jiggle);
+                }))
+                .fill_width(),
+            None,
+        );
         toggle(
             tr!("animator.easy.auto_blink"),
             automation.blink,

@@ -1,9 +1,9 @@
 use animator_body::{Expression, HandPreset, Panel, Side};
-use animator_cast::Tuning;
 use animator_cloth::{Field, Knob, PhysicsMode, Tool, preset_id};
 use animator_edit::Channel;
 use animator_fluid::{Aim, Preset, Property, Shape};
 use animator_motion::{GazeMode, Tag};
+use animator_refine::{Dial, Preset as RefinePreset};
 use rikka_i18n::{Label, tr};
 use rikka_physics_tailor::Quality;
 
@@ -40,17 +40,26 @@ pub(crate) fn tag(tag: Tag) -> Label {
     }
 }
 
-pub(crate) fn tuning(tuning: Tuning) -> Label {
-    match tuning {
-        Tuning::Secondary => tr!("animator.easy.secondary"),
-        Tuning::Size => tr!("animator.style.size"),
-        Tuning::Snap => tr!("animator.style.snap"),
-        Tuning::Jiggle => tr!("animator.style.jiggle"),
-        Tuning::Torso => tr!("animator.style.torso"),
-        Tuning::Head => tr!("animator.style.head"),
-        Tuning::Arms => tr!("animator.style.arms"),
-        Tuning::Legs => tr!("animator.style.legs"),
-        Tuning::Bounce => tr!("animator.style.bounce"),
+pub(crate) fn refine_dial(dial: Dial) -> Label {
+    match dial {
+        Dial::Steady => tr!("animator.refine.dial.steady"),
+        Dial::Footing => tr!("animator.refine.dial.footing"),
+        Dial::Joints => tr!("animator.refine.dial.joints"),
+        Dial::Flow => tr!("animator.refine.dial.flow"),
+        Dial::Coordination => tr!("animator.refine.dial.coordination"),
+        Dial::Balance => tr!("animator.refine.dial.balance"),
+        Dial::FollowThrough => tr!("animator.refine.dial.follow_through"),
+        Dial::Breath => tr!("animator.refine.dial.breath"),
+        Dial::Size => tr!("animator.refine.dial.size"),
+        Dial::Snap => tr!("animator.refine.dial.snap"),
+    }
+}
+
+pub(crate) fn refine_preset(preset: RefinePreset) -> Label {
+    match preset {
+        RefinePreset::Repair => tr!("animator.refine.preset.repair"),
+        RefinePreset::Natural => tr!("animator.refine.preset.natural"),
+        RefinePreset::Lively => tr!("animator.refine.preset.lively"),
     }
 }
 

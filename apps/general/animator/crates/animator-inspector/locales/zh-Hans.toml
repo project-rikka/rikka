@@ -114,23 +114,42 @@ mirror = "复制到另一侧"
 key = "关键帧"
 unregistered = "未注册"
 automation = "自动化"
-secondary = "二次动作"
+jiggle = "胸部晃动"
 auto_blink = "自动眨眼"
 limits = "关节限制"
 motion_paths = "运动路径"
 
-[animator.style]
-heading = "动作调整"
-reset = "重置"
-fitting = "按体型修正"
+[animator.refine]
+title = "动作修正"
+adjust = "细调"
+fits = "修正穿模"
+run = "修正"
+again = "重新修正"
+stop = "停止"
+show_original = "显示修正前"
+restore = "恢复到修正前"
+
+[animator.refine.group]
+repair = "修复"
+human = "人性化"
+style = "风格"
+
+[animator.refine.preset]
+repair = "仅修复"
+natural = "自然"
+lively = "生动"
+
+[animator.refine.dial]
+steady = "消除抖动"
+footing = "脚部着地"
+joints = "关节过度"
+flow = "缓急"
+coordination = "身体联动"
+balance = "重心移动"
+follow_through = "余韵"
+breath = "呼吸"
 size = "幅度"
 snap = "力度"
-jiggle = "胸部晃动"
-torso = "躯干"
-head = "头部"
-arms = "手臂"
-legs = "腿部"
-bounce = "上下起伏"
 
 [animator.wind]
 title = "风"

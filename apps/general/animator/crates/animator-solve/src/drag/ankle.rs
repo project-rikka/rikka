@@ -3,6 +3,7 @@ use rikka_model_core::glam::{Quat, Vec3};
 
 use crate::drag::Start;
 use crate::extent::Extent;
+use crate::smoothstep::smoothstep;
 use crate::two_bone::orient;
 
 const LIFTING: f32 = 0.05;
@@ -15,11 +16,6 @@ pub(super) struct Ankle {
     rest_height: f32,
     rise: (f32, f32),
     offset: Quat,
-}
-
-fn smoothstep((from, to): (f32, f32), value: f32) -> f32 {
-    let along = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    along * along * (3.0 - 2.0 * along)
 }
 
 fn shin(worlds: &Worlds, limb: Limb) -> Vec3 {

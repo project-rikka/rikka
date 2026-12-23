@@ -90,6 +90,33 @@ pub fn fold(open: bool) -> Button {
         .focusless()
 }
 
+pub fn foldout<M>(
+    title: Label,
+    open: bool,
+    toggle: impl IntoHandler<(), (), M>,
+    trailing: Option<Element>,
+    body: Option<Element>,
+) -> Element {
+    let title = button(
+        row_of([twistie(open, GLYPH, palette().text).any(), heading(title)])
+            .gap(Space::TIGHT)
+            .align_items(Align::Center),
+    )
+    .ghost()
+    .small()
+    .focusless()
+    .on_press(toggle);
+    let header = [title.any(), spacer().grow(1.0).any()]
+        .into_iter()
+        .chain(trailing);
+    column_of([
+        row_of(header).align_items(Align::Center).fill_width().any(),
+        collapsible(body).lead(Space::TIGHT).fill_width().any(),
+    ])
+    .fill_width()
+    .any()
+}
+
 pub fn key_controls<K, C>(
     here: bool,
     keyed: bool,

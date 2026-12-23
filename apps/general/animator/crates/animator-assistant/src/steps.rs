@@ -2,6 +2,7 @@ use animator_body::{Expression, HandPreset, Side};
 use animator_cloth::{Knob, PhysicsMode, preset_id};
 use animator_fluid::{Aim, EmitterSetting, Preset as LiquidPreset};
 use animator_motion::{GazeMode, Part, Tag};
+use animator_refine::{Dial, Preset as RefinePreset};
 use animator_sound::SoundSetting;
 use animator_wardrobe::Slot;
 use animator_wind::WindSetting;
@@ -52,6 +53,14 @@ fn settings<'a>(names: impl IntoIterator<Item = &'a str>) -> Schema {
 
 fn feel() -> Schema {
     settings(Knob::ALL.map(Knob::id))
+}
+
+fn strengths() -> Schema {
+    settings(Dial::ALL.map(Dial::name))
+}
+
+fn refine_preset() -> Schema {
+    choice(RefinePreset::ALL.map(RefinePreset::name))
 }
 
 fn wind() -> Schema {
@@ -415,6 +424,16 @@ pub(crate) static STEPS: &[Op] = &[
         "bones.key",
         "Keys bones of a stage, accessory or figure directly.",
         &[&[SUBJECT, field("keys", bone_keys).needed()]],
+    ),
+    Op::new(
+        "motion.refine",
+        "Rewrites a figure's whole body motion to move like a person.",
+        &[&[
+            FIGURE,
+            field("preset", refine_preset).about("\"natural\" if omitted"),
+            field("strengths", strengths).about("0–1 over the preset; size and snap 0–2, 1 as is"),
+            field("fits", flag).about("moves limbs out of the body"),
+        ]],
     ),
     Op::new(
         "motion.clear",

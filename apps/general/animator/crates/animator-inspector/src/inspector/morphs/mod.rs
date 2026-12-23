@@ -3,17 +3,16 @@ mod bar;
 use animator_body::{Morph, MorphWeights, Panel, SidedMorph, group_sides};
 use animator_cast::Figure;
 use animator_motion::Morphs;
-use animator_ui::{fold, glyph};
+use animator_ui::{fold, foldout, glyph};
 use rikka_app::prelude::*;
-use rikka_widgets::{column, row};
+use rikka_widgets::column;
 
-use crate::{Desk, Reach, wording};
+use crate::{Desk, wording};
 use bar::MorphBar;
 
 const ROW: f32 = 24.0;
 const EXPANDER: f32 = 24.0;
 const INDENT: f32 = 12.0;
-const GLYPH: f32 = 16.0;
 const RESTING: f32 = 0.35;
 
 struct Facts<'a> {
@@ -42,24 +41,32 @@ impl Facts<'_> {
 
 pub(super) fn morphs(desk: Desk<'_>) -> Option<Element> {
     let figure = desk.chosen_figure()?;
-    let (header, body) = match desk.morphs_open() {
-        false => (
-            header(desk.reach(), false, !desk.unregistered_morphs().is_empty()),
-            None,
-        ),
+    let open = desk.morphs_open();
+    let (is_pending, body) = match open {
+        false => (!desk.unregistered_morphs().is_empty(), None),
         true => {
             let (weights, pending) = desk.morphs_now()?;
             (
-                header(desk.reach(), true, !pending.is_empty()),
+                !pending.is_empty(),
                 Some(body(desk, figure, weights, pending)),
             )
         }
     };
-    Some(
-        column_of([header, collapsible(body).fill_width().any()])
-            .fill_width()
-            .any(),
-    )
+    let revert = glyph(MaterialSymbol::RESTART_ALT)
+        .ghost()
+        .enabled(is_pending)
+        .on_press(desk.act(move |studio| studio.revert_morphs()))
+        .tooltip(tr!("animator.tip.revert_expressions"));
+    Some(foldout(
+        tr!("animator.morph.title"),
+        open,
+        desk.act(move |studio| {
+            motion::reshape();
+            studio.show_morphs(!open);
+        }),
+        Some(revert.any()),
+        body,
+    ))
 }
 
 fn body(desk: Desk<'_>, figure: &Figure, weights: MorphWeights, pending: MorphWeights) -> Element {
@@ -70,13 +77,9 @@ fn body(desk: Desk<'_>, figure: &Figure, weights: MorphWeights, pending: MorphWe
         .filter(|morph| morph.panel().is_some())
         .collect();
     if listed.is_empty() {
-        return container(text(tr!("animator.morph.none")).caption().muted())
-            .padding(Inset::edges(
-                Space::TIGHT,
-                Space::NONE,
-                Space::NONE,
-                Space::NONE,
-            ))
+        return text(tr!("animator.morph.none"))
+            .caption()
+            .muted()
             .fill_width()
             .any();
     }
@@ -149,43 +152,6 @@ fn body(desk: Desk<'_>, figure: &Figure, weights: MorphWeights, pending: MorphWe
         list;
     }
     .gap(Space::TIGHT)
-    .padding(Inset::edges(
-        Space::TIGHT,
-        Space::NONE,
-        Space::NONE,
-        Space::NONE,
-    ))
-    .fill_width()
-    .any()
-}
-
-fn header(reach: Reach, open: bool, pending: bool) -> Element {
-    let title = button(
-        row! {
-            twistie(open, GLYPH, palette().text);
-            text(tr!("animator.morph.title")).bold().no_wrap();
-        }
-        .gap(Space::TIGHT)
-        .align_items(Align::Center),
-    )
-    .ghost()
-    .small()
-    .focusless()
-    .on_press(reach.act(move |studio| {
-        motion::reshape();
-        studio.show_morphs(!open);
-    }));
-    row! {
-        title;
-        spacer().grow(1.0);
-        glyph(MaterialSymbol::RESTART_ALT)
-            .ghost()
-            .enabled(pending)
-            .on_press(reach.act(move |studio| studio.revert_morphs()))
-            .tooltip(tr!("animator.tip.revert_expressions"));
-    }
-    .gap(Space::TIGHT)
-    .align_items(Align::Center)
     .fill_width()
     .any()
 }

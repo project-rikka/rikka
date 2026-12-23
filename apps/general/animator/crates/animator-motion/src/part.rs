@@ -38,6 +38,17 @@ impl Part {
         Self::RightLeg,
         Self::Gaze,
     ];
+    pub(crate) const BODY: [Self; PART_COUNT - 1] = [
+        Self::Root,
+        Self::Torso,
+        Self::Head,
+        Self::LeftArm,
+        Self::RightArm,
+        Self::LeftFingers,
+        Self::RightFingers,
+        Self::LeftLeg,
+        Self::RightLeg,
+    ];
 
     #[must_use]
     pub fn index(self) -> usize {

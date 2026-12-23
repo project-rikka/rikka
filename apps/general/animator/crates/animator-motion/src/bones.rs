@@ -38,8 +38,9 @@ impl Take {
         posed.sort_unstable();
         posed.dedup();
         let reaches = reaches(model, body);
-        let frames = bake.frames().max(self.last_frame() + 1) as usize;
-        let rows: Vec<Vec<Transform>> =
+        let keyed = self.last_frame() as usize + 1;
+        let frames = keyed.max(bake.frames() as usize);
+        let mut rows: Vec<Vec<Transform>> =
             PARALLEL
                 .grain(FRAMES_PER_WORKER)
                 .concat_chunks(frames, |range| {
@@ -62,6 +63,9 @@ impl Take {
                         })
                         .collect()
                 });
+        while rows.len() > keyed && rows[rows.len() - 1] == rows[rows.len() - 2] {
+            rows.pop();
+        }
         let columns = posed.iter().chain(reaches.iter().map(|reach| &reach.node));
         let mut replaced = FxHashSet::default();
         let mut keys = Vec::new();

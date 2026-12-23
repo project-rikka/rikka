@@ -253,6 +253,9 @@ impl Animator {
                 animator.record(Subject::Look, Edit::Mode(Pair::new(animator.mode, mode)));
                 animator.set_mode(mode);
                 for reformed in ready {
+                    animator
+                        .refinery
+                        .reformed(reformed.id, &reformed.before, &reformed.after);
                     animator.set_take(reformed.id, Arc::clone(&reformed.after));
                     animator.record(
                         Subject::Figure(reformed.id),

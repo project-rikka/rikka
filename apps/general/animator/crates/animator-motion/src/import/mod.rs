@@ -10,7 +10,8 @@ mod vmd;
 
 use std::sync::Arc;
 
-use animator_body::{Body, Faces, HumanPose, Limb, Side, Worlds};
+use animator_body::{Body, Faces, HumanPose, Limb, Worlds};
+use animator_solve::ground;
 use animator_track::Tracks;
 use rikka_mmd::{VmdBoneFrame, VmdPropertyFrame};
 use rikka_model_core::{Model, NodeId};
@@ -21,9 +22,11 @@ use crate::part::{Goal, Part};
 use crate::sample::{Pinned, PoseSample};
 use crate::{FRAMES_PER_WORKER, PARALLEL};
 
-use contact::{Footing, footing};
+use contact::standing;
 use reduce::reduce;
-use seeds::Seeds;
+
+pub(crate) use reduce::Precision;
+pub(crate) use seeds::Seeds;
 
 pub use clip::Clip;
 pub use retarget::{Recipient, Retarget};
@@ -127,59 +130,88 @@ struct Recording {
 
 fn human_motion(source: Source<'_>, target: &Body, recording: &Recording) -> Option<HumanMotion> {
     let seeds = Seeds::new(source.model, source.body, &recording.keyed);
-    let mut human = HumanMotion::default();
     let poses: Vec<HumanPose> = PARALLEL
         .grain(FRAMES_PER_WORKER)
         .collect(recording.poses.len(), |frame| {
-            target.adopt(&recording.poses[frame], source.body)
+            adopted(target, &recording.poses[frame], source.body)
         });
-    add_body(&mut human, target, &poses, &seeds);
+    let acting = Acting {
+        poses: &poses,
+        parts: &Part::ALL,
+        pinned: None,
+        seeds: &seeds,
+        precision: Precision::IMPORTED,
+    };
+    let human = acting.keyed(target);
     (!human.is_empty()).then_some(human)
 }
 
-fn add_body(human: &mut HumanMotion, body: &Body, poses: &[HumanPose], seeds: &Seeds) {
-    let worlds: Vec<Worlds> = PARALLEL
-        .grain(FRAMES_PER_WORKER)
-        .collect(poses.len(), |frame| body.fk(&poses[frame]));
-    let feet = Side::BOTH.map(|side| footing(body, &worlds, side));
-    let footing_of = |limb: Limb| match limb {
-        Limb::LeftLeg => Some(&feet[0]),
-        Limb::RightLeg => Some(&feet[1]),
-        Limb::LeftArm | Limb::RightArm => None,
-    };
-    let scale = body.scale();
-    let pose_sample: Vec<PoseSample> =
-        PARALLEL
+fn adopted(target: &Body, pose: &HumanPose, source: &Body) -> HumanPose {
+    let mut adopted = target.adopt(pose, source);
+    if !std::ptr::eq(target, source) {
+        ground(target, &mut adopted);
+    }
+    adopted
+}
+
+pub(crate) struct Acting<'a> {
+    pub(crate) poses: &'a [HumanPose],
+    pub(crate) parts: &'a [Part],
+    pub(crate) pinned: Option<&'a [[bool; 2]]>,
+    pub(crate) seeds: &'a Seeds,
+    pub(crate) precision: Precision,
+}
+
+impl Acting<'_> {
+    pub(crate) fn keyed(&self, body: &Body) -> HumanMotion {
+        let poses = self.poses;
+        let worlds: Vec<Worlds> = PARALLEL
             .grain(FRAMES_PER_WORKER)
-            .collect(poses.len(), |frame| {
-                let mut pose_sample = PoseSample::resting(&poses[frame]);
-                for limb in Limb::ALL {
-                    pose_sample.pins[limb.index()] = match footing_of(limb) {
-                        Some(footing) => Pinned::new(footing.pinned[frame], footing.goals[frame]),
-                        None => Pinned::new(false, Goal::from_worlds(&worlds[frame], limb, scale)),
-                    };
-                }
-                pose_sample
-            });
-    let reduced = PARALLEL.map(Part::ALL, |part| {
-        let values: Vec<_> = pose_sample
-            .iter()
-            .map(|sample| sample.values(part))
-            .collect();
-        let pinned: &[bool] = part
-            .limb()
-            .and_then(footing_of)
-            .map_or(&[], |footing: &Footing| footing.pinned.as_slice());
-        reduce(
-            part,
-            &values,
-            &switches(pinned),
-            pinned,
-            seeds.keyed_frames(part),
-        )
-    });
-    for key in reduced.into_iter().flatten() {
-        human.insert(key);
+            .collect(poses.len(), |frame| body.fk(&poses[frame]));
+        let pins: [Vec<bool>; 4] = Limb::ALL.map(|limb| match (limb.is_leg(), self.pinned) {
+            (true, _) => standing(body, &worlds, limb.side()),
+            (false, Some(pinned)) => pinned
+                .iter()
+                .map(|pinned| pinned[limb.side() as usize])
+                .collect(),
+            (false, None) => vec![false; poses.len()],
+        });
+        let scale = body.scale();
+        let pose_sample: Vec<PoseSample> =
+            PARALLEL
+                .grain(FRAMES_PER_WORKER)
+                .collect(poses.len(), |frame| {
+                    let mut pose_sample = PoseSample::resting(&poses[frame]);
+                    for limb in Limb::ALL {
+                        pose_sample.pins[limb.index()] = Pinned::new(
+                            pins[limb.index()][frame],
+                            Goal::from_worlds(&worlds[frame], limb, scale),
+                        );
+                    }
+                    pose_sample
+                });
+        let reduced = PARALLEL.map(self.parts.iter().copied(), |part| {
+            let values: Vec<_> = pose_sample
+                .iter()
+                .map(|sample| sample.values(part))
+                .collect();
+            let pinned: &[bool] = part
+                .limb()
+                .map_or(&[], |limb| pins[limb.index()].as_slice());
+            reduce(
+                part,
+                &values,
+                &switches(pinned),
+                pinned,
+                self.seeds.keyed_frames(part),
+                self.precision,
+            )
+        });
+        let mut human = HumanMotion::default();
+        for key in reduced.into_iter().flatten() {
+            human.insert(key);
+        }
+        human
     }
 }
 
