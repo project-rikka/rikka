@@ -63,25 +63,26 @@ impl UiTree {
         let touched = self.take_touched();
         if resized || touched || self.layouts.needs_solve(root) {
             self.warm_measurements(resized);
-            self.record_scroll_anchors(resized || touched);
+            self.record_scroll_anchors();
             self.solve();
         }
         self.pin_anchors();
         for _ in 0..REARRANGED {
             if !self.notify_arranged() {
-                break;
+                return;
             }
             self.rebuild_asked(scene, state);
             if self.root.is_none() {
                 return;
             }
             self.refresh_lengths();
-            let touched = self.take_touched();
+            self.take_touched();
             self.warm_measurements(false);
-            self.record_scroll_anchors(touched);
+            self.record_scroll_anchors();
             self.solve();
             self.pin_anchors();
         }
+        self.notify_arranged();
     }
 
     fn take_touched(&mut self) -> bool {
@@ -125,7 +126,8 @@ impl UiTree {
             let lane = self.layouts.lane(node);
             let anchor = self.scroll_anchors.take(&self.layouts, node);
             let instance = self.table.get_mut(node);
-            let room = match instance.layout.scrolls {
+            let scrolls = instance.layout.scrolls;
+            let room = match scrolls {
                 Some(Axis::Horizontal) => {
                     Rect::new(0.0, 0.0, rect.width(), (rect.height() - lane).max(0.0))
                 }
@@ -145,7 +147,7 @@ impl UiTree {
                 instance.asked_build = true;
                 rearranged.push(node);
             }
-            if anchor.is_some() {
+            if scrolls.is_some() {
                 self.table.mark(&self.layouts, node, PAINT);
             }
         }

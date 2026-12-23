@@ -1,5 +1,3 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -8,6 +6,8 @@ use rikka_theme::Theme;
 use rikka_types::{Gesture, GesturePhase, Modifiers, Point, PointerButton, ScrollDelta, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
+
+use super::drawn::{Drawn, DrawnRow};
 
 const ROOM: Size = Size::new(400.0, 600.0);
 const FRAME: Duration = Duration::from_millis(16);
@@ -19,50 +19,18 @@ const STROKE: f32 = 40.0;
 const STROKES: usize = 8;
 const PIXEL: f32 = 1.0;
 
-#[derive(Default)]
-struct Tops(RefCell<HashMap<usize, f32>>);
-
-struct Row {
-    index: usize,
-    tops: Rc<Tops>,
-}
-
-impl Widget for Row {
-    type State = ();
-
-    fn behavior(&self, _state: &()) -> Behavior {
-        Behavior::PAINTS_OFFSCREEN | Behavior::TRACKS_PLACE
-    }
-
-    fn layout(&self) -> Layout {
-        Layout::row().size(Length::FILL, Length::px(ROW))
-    }
-
-    fn event(&self, (): &mut (), event: &Event, ctx: &mut EventCtx<'_>) {
-        if let Event::PointerPressed { .. } = event {
-            ctx.set_handled();
-        }
-    }
-
-    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
-        self.tops
-            .0
-            .borrow_mut()
-            .insert(self.index, ctx.bounds().y());
-    }
-}
-
 #[derive(State)]
 struct Rows {
-    tops: Rc<Tops>,
+    drawn: Rc<Drawn<usize>>,
 }
 
 fn rows_view(rows: &Rows) -> Element {
-    let tops = Rc::clone(&rows.tops);
+    let drawn = Rc::clone(&rows.drawn);
     lazy_column(ROWS, move |slot| {
-        Element::new(Row {
-            index: slot.index,
-            tops: Rc::clone(&tops),
+        Element::new(DrawnRow {
+            name: slot.index,
+            height: ROW,
+            drawn: Rc::clone(&drawn),
         })
     })
     .estimate(Length::px(ROW))
@@ -79,7 +47,7 @@ struct Pad {
 impl Pad {
     fn open() -> Pad {
         let rows = Rows {
-            tops: Rc::default(),
+            drawn: Rc::default(),
         };
         let mut ui = TypedUi::new(rows, rows_view, Theme::dark());
         ui.set_viewport(ROOM, 1.0);
@@ -135,13 +103,13 @@ impl Pad {
     }
 
     fn offset(&self) -> f32 {
-        let tops = self.ui.state().tops.0.borrow();
-        let (index, top) = tops
+        let rects = self.ui.state().drawn.rects();
+        let (index, rect) = rects
             .iter()
-            .filter(|&(_, &top)| top > -ROW && top < ROOM.height)
-            .min_by_key(|&(&index, _)| index)
+            .filter(|(_, rect)| rect.y() > -ROW && rect.y() < ROOM.height)
+            .min_by_key(|(index, _)| **index)
             .expect("a row in view");
-        *index as f32 * ROW - top
+        *index as f32 * ROW - rect.y()
     }
 
     fn coast(&mut self) -> Vec<f32> {

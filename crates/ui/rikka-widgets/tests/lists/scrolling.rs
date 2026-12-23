@@ -1,6 +1,4 @@
 use rikka_types::{Modifiers, PointerButton};
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -10,6 +8,8 @@ use rikka_theme::Theme;
 use rikka_types::{Point, Size};
 use rikka_ui::*;
 use rikka_widgets::{column, *};
+
+use super::drawn::{Drawn, DrawnRow};
 
 const VIEW: Size = Size::new(600.0, 300.0);
 
@@ -301,39 +301,11 @@ const NOTICED: f32 = 4.0;
 const ESTIMATE: f32 = 120.0;
 const GLIDE_ROOMS: f32 = 2.0;
 
-#[derive(Default)]
-struct Tops(RefCell<HashMap<usize, f32>>);
-
-struct Row {
-    index: usize,
-    height: f32,
-    tops: Rc<Tops>,
-}
-
-impl Widget for Row {
-    type State = ();
-
-    fn behavior(&self, _state: &()) -> Behavior {
-        Behavior::PAINTS_OFFSCREEN | Behavior::TRACKS_PLACE
-    }
-
-    fn layout(&self) -> Layout {
-        Layout::row().size(Length::FILL, Length::px(self.height))
-    }
-
-    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
-        self.tops
-            .0
-            .borrow_mut()
-            .insert(self.index, ctx.bounds().y());
-    }
-}
-
 #[derive(State)]
 struct Chat {
     lazy: bool,
     grown: Vec<f32>,
-    tops: Rc<Tops>,
+    drawn: Rc<Drawn<usize>>,
 }
 
 impl Chat {
@@ -343,15 +315,15 @@ impl Chat {
 }
 
 fn chat_view(chat: &Chat) -> Element {
-    let tops = Rc::clone(&chat.tops);
+    let drawn = Rc::clone(&chat.drawn);
     let heights: Vec<f32> = (0..chat.grown.len())
         .map(|index| chat.height(index))
         .collect();
     let row = move |index: usize| {
-        Element::new(Row {
-            index,
+        Element::new(DrawnRow {
+            name: index,
             height: heights[index],
-            tops: Rc::clone(&tops),
+            drawn: Rc::clone(&drawn),
         })
     };
     let count = chat.grown.len();
@@ -418,7 +390,7 @@ impl Feed {
         let chat = Chat {
             lazy,
             grown: vec![0.0; OPENING_ROWS],
-            tops: Rc::default(),
+            drawn: Rc::default(),
         };
         let mut ui = TypedUi::new(chat, chat_view, Theme::dark());
         ui.set_viewport(FEED, 1.0);
@@ -447,17 +419,17 @@ impl Feed {
     }
 
     fn in_view(&self) -> usize {
-        let chat = self.ui.state();
-        let tops = chat.tops.0.borrow();
-        tops.iter()
-            .filter(|&(&index, &top)| top < FEED.height && top + chat.height(index) > 0.0)
-            .map(|(&index, _)| index)
+        let rects = self.ui.state().drawn.rects();
+        rects
+            .iter()
+            .filter(|(_, rect)| rect.y() < FEED.height && rect.max_y() > 0.0)
+            .map(|(index, _)| *index)
             .min()
             .expect("a row in view")
     }
 
     fn top(&self, index: usize) -> Option<f32> {
-        self.ui.state().tops.0.borrow().get(&index).copied()
+        self.ui.state().drawn.top(index)
     }
 
     fn last(&self) -> usize {

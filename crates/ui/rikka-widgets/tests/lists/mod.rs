@@ -1,5 +1,6 @@
 mod coasting;
 mod conversation;
+mod drawn;
 mod growing;
 mod highlights;
 mod history;
@@ -10,5 +11,6 @@ mod regrouping;
 mod reordering;
 mod scrolling;
 mod seats;
+mod steadiness;
 mod typeahead;
 mod unfolding;

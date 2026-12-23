@@ -250,6 +250,7 @@ enum Drive {
 pub struct Scroll {
     target: f32,
     rendered: f32,
+    drawn: f32,
     shifted: f32,
     impulse: f32,
     jumped: bool,
@@ -267,6 +268,12 @@ impl Scroll {
 
     pub fn rendered(&self) -> f32 {
         self.rendered
+    }
+
+    /// The offset of the last frame, in the coordinates the content has now: unlike
+    /// [`rendered`](Scroll::rendered) it ignores input that no frame has shown yet.
+    pub fn drawn(&self) -> f32 {
+        self.drawn
     }
 
     pub fn ready_for(&self) -> f32 {
@@ -291,6 +298,13 @@ impl Scroll {
             self.ease();
         }
         self.target = offset;
+    }
+
+    pub(crate) fn leap_within(&mut self, offset: f32, room: f32) {
+        let near = self.rendered.clamp(offset - room, offset + room);
+        if near != self.rendered {
+            self.snap(near);
+        }
     }
 
     pub fn snap(&mut self, offset: f32) {
@@ -402,14 +416,12 @@ impl Scroll {
         self.snap(stand.offset);
         Some(stand)
     }
+
     pub fn heed(&mut self, place: Option<&Place>, furthest: f32, room: f32) -> bool {
         if !place.is_some_and(Place::take_end) {
             return false;
         }
-        let near = (furthest - room).max(0.0);
-        if self.target < near {
-            self.snap(near);
-        }
+        self.leap_within(furthest, room);
         self.aim(furthest);
         true
     }
@@ -436,6 +448,7 @@ impl Scroll {
     pub fn shift(&mut self, delta: f32) {
         self.target += delta;
         self.rendered += delta;
+        self.drawn += delta;
         self.shifted += delta;
         self.hand.shift(delta);
     }
@@ -452,9 +465,16 @@ impl Scroll {
         next != from
     }
 
+    fn stop_at_edges(&mut self, furthest: f32) {
+        let within = self.rendered.clamp(0.0, furthest);
+        self.jumped |= within != self.rendered;
+        self.rendered = within;
+    }
+
     pub fn advance(&mut self, ctx: &mut PaintCtx<'_>, axis: Axis, furthest: f32) -> f32 {
         let key = ("scroll", lane_name(axis));
         self.target = self.target.clamp(0.0, furthest);
+        self.stop_at_edges(furthest);
         if matches!(self.drive, Drive::Held | Drive::Lifted) {
             self.hand.add(ctx.now(), self.target);
         }
@@ -477,14 +497,17 @@ impl Scroll {
             Drive::Coasting => motion::COAST,
             Drive::Eased | Drive::Held | Drive::Lifted => motion::SCROLL,
         };
-        self.rendered = ctx
-            .animate_curve(key, self.target, curve)
-            .clamp(0.0, furthest);
+        self.rendered = ctx.animate_curve(key, self.target, curve);
+        self.stop_at_edges(furthest);
+        if std::mem::take(&mut self.jumped) {
+            ctx.jump(key, self.rendered);
+        }
         if self.drive == Drive::Coasting && (self.target - self.rendered).abs() < COAST_REST {
             self.rendered = self.target;
             ctx.jump(key, self.target);
             self.ease();
         }
+        self.drawn = self.rendered;
         self.rendered
     }
 }
