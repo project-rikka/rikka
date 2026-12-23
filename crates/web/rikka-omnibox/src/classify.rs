@@ -232,6 +232,7 @@ fn explicit(text: &str, scheme: &str, rest: &str, engines: &SearchEngines) -> Op
         "javascript" => Resolved::Search(None),
         "http" | "https" => web(text),
         "file" | "data" | "blob" => plain(text),
+        "chrome" | "chrome-extension" if rest.starts_with("//") => plain(text),
         "about" => about(rest),
         "view-source" => view_source(rest, engines),
         "rikka" => internal(rest),

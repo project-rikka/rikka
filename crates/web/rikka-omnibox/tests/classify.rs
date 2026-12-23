@@ -149,6 +149,14 @@ fn classifies_real_world_inputs() {
             "file:///etc/hosts",
             Navigate("file:///etc/hosts", NotApplicable),
         ),
+        ("chrome://gpu", Navigate("chrome://gpu", NotApplicable)),
+        (
+            "chrome-extension://cjpalhdlnbpafiamejdnhcphjbkeiagm/options.html",
+            Navigate(
+                "chrome-extension://cjpalhdlnbpafiamejdnhcphjbkeiagm/options.html",
+                NotApplicable,
+            ),
+        ),
         ("about:blank", Navigate("about:blank", NotApplicable)),
         ("about:", Navigate("about:blank", NotApplicable)),
         (
@@ -217,6 +225,7 @@ fn classifies_real_world_inputs() {
         ("what is rust?", Search("what is rust?")),
         ("what?", Search("what?")),
         ("c++", Search("c++")),
+        ("chrome: tips", Search("chrome: tips")),
         ("3.14", Search("3.14")),
         ("2024", Search("2024")),
         ("1.2.3", Search("1.2.3")),
