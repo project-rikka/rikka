@@ -1,12 +1,13 @@
 use std::any::Any;
 use std::collections::VecDeque;
+use std::io;
 use std::mem;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::thread;
 
-use rikka_sync::{Condvar, Mutex};
+use rikka_sync::{Condvar, Mutex, WorkQueue};
 
 use crate::Threads;
 use crate::nesting::{enter_worker, inside};
@@ -16,90 +17,53 @@ const THREAD_NAME: &str = "rikka-parallel";
 type Payload = Box<dyn Any + Send>;
 type Task<'a> = dyn Fn(usize) + Sync + 'a;
 
+static TICKETS: WorkQueue<VecDeque<Arc<Job>>> = WorkQueue::new(VecDeque::new());
+
 pub(crate) fn join_all(count: usize, task: &Task<'_>) {
     match count {
         0 => {}
         1 => task(0),
-        _ => Pool::get().join_all(count, task),
+        _ => share_out(count, task),
     }
 }
 
-struct Pool {
-    queue: Mutex<VecDeque<Arc<Job>>>,
-    ready: Condvar,
-    helpers: usize,
-}
-
-impl Pool {
-    fn get() -> &'static Pool {
-        static POOL: OnceLock<&'static Pool> = OnceLock::new();
-        POOL.get_or_init(|| {
-            let pool: &'static Pool = Box::leak(Box::new(Pool {
-                queue: Mutex::new(VecDeque::new()),
-                ready: Condvar::new(),
-                helpers: Threads::available().get() - 1,
-            }));
-            for _ in 0..pool.helpers {
-                let spawned = thread::Builder::new()
-                    .name(THREAD_NAME.into())
-                    .spawn(move || pool.serve());
-                if let Err(error) = spawned {
-                    tracing::warn!("failed to spawn {THREAD_NAME} worker: {error}");
-                    break;
-                }
-            }
-            pool
+fn spawn_helper() -> io::Result<()> {
+    thread::Builder::new()
+        .name(THREAD_NAME.into())
+        .spawn(|| {
+            enter_worker();
+            TICKETS.serve(|job| job.run_claimed());
         })
-    }
+        .map(drop)
+}
 
-    fn join_all(&self, count: usize, task: &Task<'_>) {
-        let task = unsafe { mem::transmute::<&Task<'_>, &'static Task<'static>>(task) };
-        let job = Arc::new(Job {
-            next: AtomicUsize::new(1),
-            count,
-            task,
-            stopped: AtomicBool::new(false),
-            progress: Mutex::new(Progress {
-                done: 0,
-                failure: None,
-            }),
-            finished: Condvar::new(),
-        });
-        let tickets = (count - 1).min(self.helpers);
-        self.queue
-            .lock()
-            .extend((0..tickets).map(|_| Arc::clone(&job)));
-        for _ in 0..tickets {
-            self.ready.notify_one();
-        }
-        let completion = Completion(&job);
-        inside(|| {
-            job.run(0);
-            job.run_claimed();
-        });
-        self.queue
-            .lock()
-            .retain(|queued| !Arc::ptr_eq(queued, &job));
-        drop(completion);
-        if let Some(payload) = job.progress.lock().failure.take() {
-            panic::resume_unwind(payload);
-        }
+fn share_out(count: usize, task: &Task<'_>) {
+    let task = unsafe { mem::transmute::<&Task<'_>, &'static Task<'static>>(task) };
+    let job = Arc::new(Job {
+        next: AtomicUsize::new(1),
+        count,
+        task,
+        stopped: AtomicBool::new(false),
+        progress: Mutex::new(Progress {
+            done: 0,
+            failure: None,
+        }),
+        finished: Condvar::new(),
+    });
+    let helpers = Threads::available().get() - 1;
+    let tickets = (0..(count - 1).min(helpers)).map(|_| Arc::clone(&job));
+    if let Err(error) = TICKETS.submit(helpers, |queued| queued.extend(tickets), spawn_helper) {
+        tracing::warn!("failed to spawn {THREAD_NAME} worker: {}", error.source);
     }
-
-    fn serve(&'static self) {
-        enter_worker();
-        loop {
-            let job = {
-                let mut queue = self.queue.lock();
-                loop {
-                    if let Some(job) = queue.pop_front() {
-                        break job;
-                    }
-                    queue = self.ready.wait(queue);
-                }
-            };
-            job.run_claimed();
-        }
+    let completion = Completion(&job);
+    inside(|| {
+        job.run(0);
+        job.run_claimed();
+    });
+    TICKETS.with(|queued| queued.retain(|queued| !Arc::ptr_eq(queued, &job)));
+    drop(completion);
+    if let Some(payload) = job.progress.lock().failure.take() {
+        panic::resume_unwind(payload);
     }
 }
 

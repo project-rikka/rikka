@@ -1,11 +1,24 @@
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use rikka_renderer::{Node, Scene};
 use rikka_types::{Color, Rect};
+use rikka_watch::{Reach, Watcher};
 
 const HEADER_SIZE: usize = 32;
 
 const APP: &str = "rikka-pipeline-cache-test";
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+fn scratch_home() -> (PathBuf, PathBuf) {
+    let home = std::env::temp_dir().join(format!("rikka-pipeline-cache-{}", std::process::id()));
+    let directory = home.join("rikka").join("renderer").join(APP);
+    std::fs::create_dir_all(&directory).expect("a scratch cache home");
+    unsafe { std::env::set_var("XDG_CACHE_HOME", &home) };
+    (home, directory)
+}
 
 fn draw_and_save() {
     let mut renderer = rikka_test_renderer::renderer(APP)
@@ -39,12 +52,34 @@ fn saved_caches(directory: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
+fn pipeline_cache_is_saved_once_builds_settle() {
+    rikka_test_renderer::init_tracing();
+    let (home, directory) = scratch_home();
+    let (changed, changes) = channel();
+    let watcher = Watcher::spawn(move |_| {
+        let _ = changed.send(());
+    })
+    .expect("a file watcher");
+    watcher
+        .watch(&directory, Reach::Contents)
+        .expect("the cache folder is watched");
+
+    let renderer = rikka_test_renderer::renderer(APP)
+        .expect("a Vulkan 1.3 device is required for these tests");
+    while saved_caches(&directory).is_empty() {
+        changes
+            .recv_timeout(PATIENCE)
+            .expect("the cache is saved while the renderer lives");
+    }
+
+    drop(renderer);
+    std::fs::remove_dir_all(&home).expect("the scratch cache home is removed");
+}
+
+#[test]
 fn pipeline_cache_persists_across_renderers() {
     rikka_test_renderer::init_tracing();
-    let home = std::env::temp_dir().join(format!("rikka-pipeline-cache-{}", std::process::id()));
-    std::fs::create_dir_all(&home).expect("a scratch cache home");
-    unsafe { std::env::set_var("XDG_CACHE_HOME", &home) };
-    let directory = home.join("rikka").join("renderer").join(APP);
+    let (home, directory) = scratch_home();
 
     draw_and_save();
     let [cache] = saved_caches(&directory)

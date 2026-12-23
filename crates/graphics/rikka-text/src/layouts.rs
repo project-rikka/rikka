@@ -3,7 +3,7 @@ use std::sync::{Arc, LazyLock};
 use rikka_cache::Cache;
 
 use crate::front;
-use crate::shapes::{SHARDS, shaped};
+use crate::shapes::{self, SHARDS, shaped};
 use crate::shaping::{LayoutRequest, TextShape};
 use crate::text_layout::TextLayout;
 
@@ -38,6 +38,17 @@ pub fn layout_approx(shape: TextShape<'_>, width: Option<f32>) -> Arc<TextLayout
 pub fn recent_layout(shape: TextShape<'_>, width: Option<f32>) -> Option<Arc<TextLayout>> {
     let (key, request) = layout_key(&shape, width);
     recall(front_key(key, width), &shape, &request)
+}
+
+/// Drops the layouts, shapes and font instances that nothing asked for since the sweep before the
+/// last one and that nothing else holds.
+///
+/// A host calls this now and then, so the caches keep what it shows and not all it ever showed.
+pub fn sweep() {
+    LAYOUT_CACHE.sweep(|widths| widths.iter().any(|layout| Arc::strong_count(layout) > 1));
+    front::expire();
+    shapes::sweep();
+    rikka_text_layout::sweep();
 }
 
 fn layout_key(shape: &TextShape<'_>, width: Option<f32>) -> (u64, LayoutRequest) {

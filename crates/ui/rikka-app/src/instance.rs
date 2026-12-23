@@ -80,11 +80,10 @@ impl Inbox {
     }
 }
 
-pub(crate) fn identity(name: String) -> String {
-    match asked_tag() {
-        Some(tag) => tagged(&name, &tag).unwrap_or(name),
-        None => name,
-    }
+pub(crate) fn identity(program: &str) -> String {
+    asked_tag()
+        .and_then(|tag| tagged(program, &tag))
+        .unwrap_or_else(|| program.to_owned())
 }
 
 fn asked_tag() -> Option<String> {

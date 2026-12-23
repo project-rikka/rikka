@@ -116,7 +116,7 @@ impl Transport {
 
     pub(crate) async fn post(
         &self,
-        body: &Value,
+        body: Value,
         request: &Request,
         extra: &HeaderMap,
     ) -> Result<Value> {
@@ -125,7 +125,7 @@ impl Transport {
 
     pub(crate) async fn try_post(
         &self,
-        body: &Value,
+        body: Value,
         request: &Request,
         extra: &HeaderMap,
     ) -> Result<Value, Failure> {
@@ -133,7 +133,8 @@ impl Transport {
             .client
             .post(self.endpoint.clone())
             .headers(self.assembled(extra).await?)
-            .json(body);
+            .json(&body);
+        drop(body);
 
         if let Some(token) = &request.cancel {
             call = call.cancel_token(token.clone());
@@ -147,7 +148,7 @@ impl Transport {
 
     pub(crate) async fn events(
         &self,
-        body: &Value,
+        body: Value,
         request: &Request,
         extra: &HeaderMap,
     ) -> Result<Events> {
@@ -156,7 +157,7 @@ impl Transport {
 
     pub(crate) async fn try_events(
         &self,
-        body: &Value,
+        body: Value,
         request: &Request,
         extra: &HeaderMap,
     ) -> Result<Events, Failure> {
@@ -174,7 +175,8 @@ impl Transport {
             .client
             .post(self.endpoint.clone())
             .headers(headers)
-            .json(body);
+            .json(&body);
+        drop(body);
 
         if let Some(token) = &request.cancel {
             call = call.cancel_token(token.clone());

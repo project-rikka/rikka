@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 
 use rikka_cache::Cache;
 
@@ -84,6 +85,51 @@ fn failed_creation_inserts_nothing() {
     let mut cache: Cache<u8, u8> = Cache::new(100);
     let failed = cache.get_or_try_insert_mut(1, || Err("unreadable"), |_| 1);
     assert_eq!(failed, Err("unreadable"));
+    assert!(cache.is_empty());
+}
+
+#[test]
+fn sweeping_drops_what_two_sweeps_found_unused() {
+    let cache = Cache::new(100);
+    let unheld = |_: &()| false;
+    cache.insert(1u8, (), 10);
+    cache.insert(2u8, (), 10);
+    cache.sweep(unheld);
+    assert_eq!(cache.len(), 2);
+    assert_eq!(cache.get(&1), Some(()));
+    cache.sweep(unheld);
+    assert_eq!((cache.get(&2), cache.cost()), (None, 10));
+    cache.sweep(unheld);
+    cache.sweep(unheld);
+    assert_eq!((cache.is_empty(), cache.cost()), (true, 0));
+}
+
+#[test]
+fn sweeping_keeps_what_making_room_passed_over() {
+    let cache = Cache::new(30);
+    let unheld = |_: &()| false;
+    cache.insert(1u8, (), 10);
+    cache.insert(2u8, (), 10);
+    cache.sweep(unheld);
+    assert_eq!((cache.get(&1), cache.get(&2)), (Some(()), Some(())));
+    cache.insert(3u8, (), 10);
+    cache.insert(4u8, (), 10);
+    cache.sweep(unheld);
+    assert_eq!((cache.get(&1), cache.get(&2)), (Some(()), Some(())));
+}
+
+#[test]
+fn sweeping_keeps_held_values_until_they_are_released() {
+    let cache = Cache::new(30);
+    let is_held = |value: &Arc<()>| Arc::strong_count(value) > 1;
+    let held = Arc::new(());
+    cache.insert(1u8, Arc::clone(&held), 10);
+    for _ in 0..4 {
+        cache.sweep(is_held);
+    }
+    assert_eq!(cache.len(), 1);
+    drop(held);
+    cache.sweep(is_held);
     assert!(cache.is_empty());
 }
 

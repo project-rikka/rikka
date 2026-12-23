@@ -271,7 +271,7 @@ struct Painting<'a, K, W> {
 fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
     let mut mirror = Scene::new();
     let mut drew = None;
-    while let Some(first) = next_order(painting.receiver, painting.renderer, &mut drew) {
+    while let Some(first) = next_order(&mut painting, &mut drew) {
         let mut received = false;
         let mut present = None;
         let mut next = Some(first);
@@ -324,11 +324,11 @@ fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
     }
 }
 
-fn next_order<W>(
-    receiver: &Receiver<Order<W>>,
-    renderer: &Mutex<Renderer>,
+fn next_order<K, W>(
+    painting: &mut Painting<'_, K, W>,
     drew: &mut Option<Instant>,
 ) -> Option<Order<W>> {
+    let receiver = painting.receiver;
     loop {
         let Some(at) = *drew else {
             return receiver.recv().ok();
@@ -337,7 +337,9 @@ fn next_order<W>(
         match receiver.recv_timeout(left) {
             Ok(order) => return Some(order),
             Err(RecvTimeoutError::Timeout) => {
-                renderer.lock().trim();
+                painting.renderer.lock().trim();
+                painting.preparer.rest();
+                rikka_heap::release_thread_memory();
                 *drew = None;
             }
             Err(RecvTimeoutError::Disconnected) => return None,

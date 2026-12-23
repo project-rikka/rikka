@@ -264,7 +264,10 @@ impl StagingBelt {
     }
 
     pub(crate) fn empty(&mut self, completed: u64) {
-        self.chunks.retain(|chunk| chunk.used_by > completed);
+        self.chunks.sort_by_key(|chunk| chunk.buffer.size());
+        let mut kept = false;
+        self.chunks
+            .retain(|chunk| chunk.used_by > completed || !std::mem::replace(&mut kept, true));
         self.dedicated
             .retain(|dedicated| dedicated.used_by > completed);
         self.unneeded.clear();

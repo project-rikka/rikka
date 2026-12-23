@@ -1,22 +1,38 @@
 use std::borrow::Borrow;
 use std::hash::Hash;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use rustc_hash::FxHashMap;
+
+const SWEEPS_SURVIVED: u8 = 1;
+
+const SINCE_HAND: u8 = 1;
+
+const SINCE_SWEEP: u8 = 2;
+
+const TOUCHED: u8 = SINCE_HAND | SINCE_SWEEP;
 
 struct Slot<K, V> {
     key: K,
     value: V,
     cost: usize,
-    recent: AtomicBool,
+    used: AtomicU8,
+    idle_sweeps: u8,
 }
 
 impl<K, V> Slot<K, V> {
     #[inline]
     fn touch(&self) {
-        if !self.recent.load(Ordering::Relaxed) {
-            self.recent.store(true, Ordering::Relaxed);
+        if self.used.load(Ordering::Relaxed) != TOUCHED {
+            self.used.store(TOUCHED, Ordering::Relaxed);
         }
+    }
+
+    fn take_use(&mut self, since: u8) -> bool {
+        let used = self.used.get_mut();
+        let was = *used & since != 0;
+        *used &= !since;
+        was
     }
 }
 
@@ -58,7 +74,7 @@ impl<K: Clone + Eq + Hash, V> Shard<K, V> {
         let slot = &mut self.slots[at];
         self.cost = self.cost - slot.cost + cost;
         slot.cost = cost;
-        *slot.recent.get_mut() = true;
+        *slot.used.get_mut() = TOUCHED;
         &mut slot.value
     }
 
@@ -74,7 +90,8 @@ impl<K: Clone + Eq + Hash, V> Shard<K, V> {
             key,
             value,
             cost,
-            recent: AtomicBool::new(false),
+            used: AtomicU8::new(0),
+            idle_sweeps: 0,
         });
         at
     }
@@ -95,11 +112,30 @@ impl<K: Clone + Eq + Hash, V> Shard<K, V> {
         self.cost
     }
 
+    pub(crate) fn sweep(&mut self, is_held: impl Fn(&V) -> bool) {
+        let mut at = 0;
+        while let Some(slot) = self.slots.get_mut(at) {
+            if slot.take_use(SINCE_SWEEP) {
+                slot.idle_sweeps = 0;
+            } else if slot.idle_sweeps < SWEEPS_SURVIVED {
+                slot.idle_sweeps += 1;
+            } else if !is_held(&slot.value) {
+                self.index.remove(&self.slots[at].key);
+                self.remove(at);
+                continue;
+            }
+            at += 1;
+        }
+        if self.slots.len() <= self.slots.capacity() / 4 {
+            self.slots.shrink_to_fit();
+            self.index.shrink_to_fit();
+        }
+    }
+
     fn make_room(&mut self, cost: usize) {
         while self.cost + cost > self.budget && !self.slots.is_empty() {
             let at = self.hand % self.slots.len();
-            if *self.slots[at].recent.get_mut() {
-                *self.slots[at].recent.get_mut() = false;
+            if self.slots[at].take_use(SINCE_HAND) {
                 self.hand = at + 1;
                 continue;
             }

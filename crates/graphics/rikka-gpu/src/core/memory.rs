@@ -267,7 +267,7 @@ impl DeviceMemory {
         {
             requirements.memory_type_bits &= self.staging_types;
         }
-        let scheme = match prefers_dedicated(&dedicated) {
+        let scheme = match placement == Placement::Staging || prefers_dedicated(&dedicated) {
             true => AllocationScheme::DedicatedBuffer(buffer),
             false => AllocationScheme::GpuAllocatorManaged,
         };

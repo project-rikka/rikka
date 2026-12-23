@@ -21,6 +21,7 @@ path = "tests/main.rs"
 [dependencies]
 futures-channel.workspace = true
 futures-util.workspace = true
+rikka-heap.workspace = true
 rikka-sync.workspace = true
 rikka-worker.workspace = true
 serde.workspace = true

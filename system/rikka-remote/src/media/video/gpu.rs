@@ -1,5 +1,6 @@
 use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
+use std::time::Duration;
 
 use rikka_gpu::{VideoChroma, VideoDepth, VideoFormat};
 use rikka_sync::{Mutex, MutexGuard};
@@ -8,7 +9,8 @@ use rikka_vulkan_video::{Codec, Encoder};
 use crate::media::MediaError;
 
 const APP: &str = "rikka-remote";
-const BUILDER_THREAD: &str = "rikka-remote-gpu";
+const KEEPER_THREAD: &str = "rikka-remote-gpu";
+const UNUSED_KEPT: Duration = Duration::from_secs(30);
 const PREFERENCE: [Codec; 2] = [Codec::H265, Codec::H264];
 const FORMATS: [VideoFormat; 4] = [
     VideoFormat {
@@ -29,33 +31,59 @@ const FORMATS: [VideoFormat; 4] = [
     },
 ];
 
-static BUILDER: OnceLock<Sender<Order>> = OnceLock::new();
+static KEEPER: OnceLock<Sender<Order>> = OnceLock::new();
 static DEVICE: Mutex<Option<rikka_gpu::Gpu>> = Mutex::new(None);
 static ENCODABLE: OnceLock<Vec<Encodable>> = OnceLock::new();
 
-struct Order(SyncSender<rikka_gpu::Result<rikka_gpu::Gpu>>);
+enum Order {
+    Build(SyncSender<rikka_gpu::Result<rikka_gpu::Gpu>>),
+    Released,
+}
 
-pub(crate) fn reserve_priority() -> std::io::Result<()> {
+pub(crate) fn keep_gpu() -> std::io::Result<()> {
     let (orders, received) = channel();
     std::thread::Builder::new()
-        .name(BUILDER_THREAD.to_owned())
-        .spawn(move || build_on_order(&received))?;
-    if BUILDER.set(orders).is_err() {
-        tracing::debug!("the GPU builder already runs");
+        .name(KEEPER_THREAD.to_owned())
+        .spawn(move || keep(&received))?;
+    if KEEPER.set(orders).is_err() {
+        tracing::debug!("the GPU keeper already runs");
     }
     Ok(())
 }
 
-fn build_on_order(orders: &Receiver<Order>) {
-    while let Ok(Order(reply)) = orders.recv() {
-        let built = build();
-        let done = built.is_ok();
-        if reply.send(built).is_err() {
-            tracing::debug!("nobody waits for the GPU any more");
-        } else if done {
-            return;
-        }
+fn keep(orders: &Receiver<Order>) {
+    let mut unused = false;
+    loop {
+        let order = match unused {
+            true => orders.recv_timeout(UNUSED_KEPT),
+            false => orders.recv().map_err(RecvTimeoutError::from),
+        };
+        unused = match order {
+            Ok(Order::Build(reply)) => {
+                if reply.send(build()).is_err() {
+                    tracing::debug!("nobody waits for the GPU any more");
+                }
+                false
+            }
+            Ok(Order::Released) => true,
+            Err(RecvTimeoutError::Timeout) => {
+                close_unused();
+                false
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
     }
+}
+
+fn close_unused() {
+    let Some(mut held) = DEVICE.try_lock() else {
+        return;
+    };
+    if held.take().is_some() {
+        tracing::info!("closed the unused GPU device");
+    }
+    drop(held);
+    rikka_heap::return_free_memory();
 }
 
 fn build() -> rikka_gpu::Result<rikka_gpu::Gpu> {
@@ -69,9 +97,9 @@ fn build() -> rikka_gpu::Result<rikka_gpu::Gpu> {
 
 fn build_privileged() -> rikka_gpu::Result<rikka_gpu::Gpu> {
     let (reply, built) = sync_channel(1);
-    let ordered = BUILDER
+    let ordered = KEEPER
         .get()
-        .is_some_and(|orders| orders.send(Order(reply)).is_ok());
+        .is_some_and(|orders| orders.send(Order::Build(reply)).is_ok());
     match ordered.then(|| built.recv()) {
         Some(Ok(built)) => built,
         Some(Err(_)) | None => build(),
@@ -79,6 +107,17 @@ fn build_privileged() -> rikka_gpu::Result<rikka_gpu::Gpu> {
 }
 
 pub(crate) struct Gpu(MutexGuard<'static, Option<rikka_gpu::Gpu>>);
+
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        let released = KEEPER
+            .get()
+            .is_some_and(|orders| orders.send(Order::Released).is_ok());
+        if !released {
+            tracing::debug!("nobody closes the GPU device once it is unused");
+        }
+    }
+}
 
 impl Gpu {
     pub(crate) fn lock() -> Result<Gpu, MediaError> {

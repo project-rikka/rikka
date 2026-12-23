@@ -29,6 +29,14 @@ struct Live {
     prune_at: usize,
 }
 
+impl Live {
+    fn prune(&mut self) {
+        self.instances
+            .retain(|_, instance| instance.strong_count() > 0);
+        self.prune_at = (self.instances.len() * 2).max(FEWEST_PRUNED);
+    }
+}
+
 static BY_MATCH: LazyLock<Cache<FaceMatch, Option<InstanceKey>>> =
     LazyLock::new(|| Cache::new(KEPT_MATCHES));
 static KEPT: LazyLock<Cache<InstanceKey, Arc<FaceInstance>>> =
@@ -50,6 +58,13 @@ pub(crate) fn face_instance(face_match: &FaceMatch) -> Option<Arc<FaceInstance>>
     let instance = live_instance(key)?;
     KEPT.insert(key, Arc::clone(&instance), ENTRY_COST);
     Some(instance)
+}
+
+/// Drops the font instances that no text was shaped with since the sweep before the last one and
+/// that no shaped text holds.
+pub fn sweep() {
+    KEPT.sweep(|instance| Arc::strong_count(instance) > 1);
+    LIVE.lock().prune();
 }
 
 fn resolve(face_match: &FaceMatch) -> Option<InstanceKey> {
@@ -86,9 +101,7 @@ fn live_instance(key: InstanceKey) -> Option<Arc<FaceInstance>> {
         catalog.face(key.face).is_color(),
     ));
     if live.instances.len() >= live.prune_at {
-        live.instances
-            .retain(|_, instance| instance.strong_count() > 0);
-        live.prune_at = (live.instances.len() * 2).max(FEWEST_PRUNED);
+        live.prune();
     }
     live.instances.insert(key, Arc::downgrade(&instance));
     Some(instance)

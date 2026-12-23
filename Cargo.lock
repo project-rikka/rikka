@@ -8864,6 +8864,7 @@ version = "0.1.0"
 dependencies = [
  "futures-channel",
  "futures-util",
+ "rikka-heap",
  "rikka-sync",
  "rikka-test-bus",
  "rikka-test-objects",
@@ -10653,6 +10654,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "rikka-fs",
+ "rikka-heap",
  "rikka-sync",
  "rikka-types",
  "rustls",
@@ -10834,7 +10836,9 @@ dependencies = [
 name = "rikka-nvml"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "nvml-wrapper",
+ "rikka-sync",
 ]
 
 [[package]]
@@ -11855,6 +11859,7 @@ dependencies = [
  "rikka-test-renderer",
  "rikka-text",
  "rikka-types",
+ "rikka-watch",
  "rustc-hash 2.1.4",
  "shaders",
  "shaders-gpu",
@@ -13016,6 +13021,7 @@ dependencies = [
  "regex",
  "rikka-animation",
  "rikka-clipboard-core",
+ "rikka-heap",
  "rikka-i18n",
  "rikka-input",
  "rikka-picture",
@@ -13047,6 +13053,7 @@ dependencies = [
  "rikka-picture",
  "rikka-renderer",
  "rikka-sync",
+ "rikka-text",
  "rikka-theme",
  "rikka-types",
  "rikka-ui",

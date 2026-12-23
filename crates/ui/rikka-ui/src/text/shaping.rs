@@ -8,7 +8,7 @@ use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::paint::measure_key;
-use crate::task::{Shared, helpers, most_hands};
+use crate::task::{Shared, distribute, most_hands, withdraw};
 use crate::text::TextRun;
 
 const WORTH_SHARING: usize = 12;
@@ -28,11 +28,10 @@ pub(crate) fn warm(requests: Vec<ShapeRequest>) {
     let hands = (lays / WORTH_SHARING).min(most_hands());
     let batch = Arc::new(Batch::new(requests));
     let shared: Arc<dyn Shared> = batch.clone();
-    let helpers = helpers();
-    helpers.distribute(&shared, hands);
+    distribute(&shared, hands);
     batch.work_off();
     batch.wait();
-    helpers.withdraw(&shared);
+    withdraw(&shared);
 }
 
 fn merged(requests: Vec<ShapeRequest>) -> Vec<ShapeRequest> {

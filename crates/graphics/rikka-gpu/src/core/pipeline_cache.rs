@@ -4,7 +4,9 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use ash::vk;
 use rikka_sync::Mutex;
@@ -12,6 +14,10 @@ use rikka_sync::Mutex;
 use crate::error::{Error, Result};
 
 const HEADER_SIZE: usize = 32;
+
+const SETTLED_SAVES_APART: Duration = Duration::from_secs(30);
+
+const READS_CACHE_BESIDE_BUILDS: bool = cfg!(unix);
 
 const LARGEST_READ: u64 = 512 * 1024 * 1024;
 const CACHE_FOLDER: &str = "renderer";
@@ -64,7 +70,14 @@ pub(crate) struct PersistentCache {
     device: ash::Device,
     handle: vk::PipelineCache,
     path: Option<PathBuf>,
-    saved: Mutex<Option<usize>>,
+    saved: Mutex<Option<Written>>,
+    unfinished_builds: AtomicUsize,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Written {
+    bytes: usize,
+    at: Option<Instant>,
 }
 
 impl PipelineCache {
@@ -105,7 +118,11 @@ impl PipelineCache {
                 device: device.clone(),
                 handle,
                 path,
-                saved: Mutex::new(Some(initial.len())),
+                saved: Mutex::new(Some(Written {
+                    bytes: initial.len(),
+                    at: None,
+                })),
+                unfinished_builds: AtomicUsize::new(0),
             }),
         })
     }
@@ -114,8 +131,8 @@ impl PipelineCache {
         self.handle
     }
 
-    pub(crate) fn persisted(&self) -> Weak<PersistentCache> {
-        Arc::downgrade(&self.persisted)
+    pub(crate) fn persisted(&self) -> &Arc<PersistentCache> {
+        &self.persisted
     }
 
     pub(crate) fn save(&self) -> Result<()> {
@@ -141,11 +158,36 @@ impl PersistentCache {
         self.write(&mut self.saved.lock())
     }
 
-    fn write(&self, saved: &mut Option<usize>) -> Result<()> {
+    pub(crate) fn build_queued(&self) {
+        self.unfinished_builds.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn build_finished(&self) -> Result<()> {
+        match self.unfinished_builds.fetch_sub(1, Ordering::Relaxed) {
+            1 => self.save_settled(),
+            _ => Ok(()),
+        }
+    }
+
+    fn save_settled(&self) -> Result<()> {
+        if !READS_CACHE_BESIDE_BUILDS {
+            return Ok(());
+        }
+        let mut saved = self.saved.lock();
+        let recent = saved
+            .and_then(|written| written.at)
+            .is_some_and(|at| at.elapsed() < SETTLED_SAVES_APART);
+        match recent {
+            true => Ok(()),
+            false => self.write(&mut saved),
+        }
+    }
+
+    fn write(&self, saved: &mut Option<Written>) -> Result<()> {
         let (Some(path), Some(written)) = (&self.path, *saved) else {
             return Ok(());
         };
-        if self.size()? <= written {
+        if self.size()? <= written.bytes {
             return Ok(());
         }
         let data = unsafe { self.device.get_pipeline_cache_data(self.handle) }?;
@@ -153,7 +195,10 @@ impl PersistentCache {
             path: path.clone(),
             source,
         })?;
-        *saved = Some(data.len());
+        *saved = Some(Written {
+            bytes: data.len(),
+            at: Some(Instant::now()),
+        });
         tracing::debug!(bytes = data.len(), path = %path.display(), "pipeline cache saved");
         Ok(())
     }

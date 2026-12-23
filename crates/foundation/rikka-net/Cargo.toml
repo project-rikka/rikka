@@ -25,6 +25,7 @@ mime_guess.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rikka-fs.workspace = true
+rikka-heap.workspace = true
 rikka-sync.workspace = true
 rikka-types.workspace = true
 rustls-native-certs.workspace = true

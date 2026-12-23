@@ -28,6 +28,11 @@ pub fn shaped(shape: TextShape<'_>) -> Arc<Shaped> {
     shaped
 }
 
+pub(crate) fn sweep() {
+    SHAPED_CACHE.sweep(|shaped| Arc::strong_count(shaped) > 1);
+    LINE_CACHE.sweep(|line| Arc::strong_count(line) > 1);
+}
+
 fn shape_line(request: LineRequest<'_>) -> Arc<ShapedLine> {
     let key = request.digest();
     if let Some(found) = LINE_CACHE.get(&key).filter(|cached| cached.is(&request)) {

@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
+use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 
-use rikka_sync::{Condvar, Mutex};
+use rikka_sync::{Jobs, Mutex, SpawnError, WorkQueue};
 use rikka_text::{CurveBlob, GlyphRaster};
 
 use crate::text::atlas::{AtlasKey, RasterizedGlyph, SharedAtlas, draw};
@@ -19,24 +19,33 @@ const AHEAD_BATCH: usize = 8;
 const MAX_AHEAD: usize = 512;
 
 pub(crate) struct GlyphWorkers {
-    queue: Arc<Queue>,
+    queue: Arc<WorkQueue<GlyphJobs>>,
     atlas: SharedAtlas,
     timeline: Arc<FrameTimeline>,
     threads: Mutex<Vec<JoinHandle<()>>>,
-    spawned: AtomicUsize,
+    most: usize,
 }
 
 #[derive(Default)]
-struct Queue {
-    jobs: Mutex<Jobs>,
-    wake: Condvar,
-}
-
-#[derive(Default)]
-struct Jobs {
+struct GlyphJobs {
     urgent: VecDeque<Urgent>,
     ahead: VecDeque<AtlasKey>,
-    closed: bool,
+}
+
+impl Jobs for GlyphJobs {
+    type Job = Job;
+
+    fn waiting(&self) -> usize {
+        self.urgent.len() + self.ahead.len().div_ceil(AHEAD_BATCH)
+    }
+
+    fn take(&mut self) -> Option<Job> {
+        if let Some(urgent) = self.urgent.pop_front() {
+            return Some(Job::Urgent(urgent));
+        }
+        let batch = self.ahead.len().min(AHEAD_BATCH);
+        (batch > 0).then(|| Job::Ahead(self.ahead.drain(..batch).collect()))
+    }
 }
 
 struct Urgent {
@@ -56,32 +65,22 @@ impl GlyphWorkers {
             atlas,
             timeline,
             threads: Mutex::new(Vec::new()),
-            spawned: AtomicUsize::new(0),
+            most: std::thread::available_parallelism()
+                .map_or(1, |cores| cores.get() / 2)
+                .clamp(1, MAX_WORKERS),
         }
-    }
-
-    pub(crate) fn available(&self) -> bool {
-        self.spawned() > 0
     }
 
     pub(crate) fn draw_ahead(&self, keys: impl IntoIterator<Item = AtlasKey>) {
         let mut dropped = Vec::new();
-        {
-            let mut jobs = self.queue.jobs.lock();
-            let before = jobs.ahead.len();
+        self.submit(|jobs| {
             jobs.ahead.extend(keys);
-            if jobs.ahead.len() == before {
-                return;
-            }
-            if jobs.ahead.len() > MAX_AHEAD {
-                let drop_count = jobs.ahead.len() - MAX_AHEAD;
-                dropped.extend(jobs.ahead.drain(..drop_count));
-            }
-        }
+            let excess = jobs.ahead.len().saturating_sub(MAX_AHEAD);
+            dropped.extend(jobs.ahead.drain(..excess));
+        });
         if !dropped.is_empty() {
             self.atlas.lock().cancel_warming(&dropped);
         }
-        self.queue.wake.notify_all();
     }
 
     pub(crate) fn draw_all(
@@ -90,32 +89,24 @@ impl GlyphWorkers {
         keys: Vec<AtlasKey>,
     ) -> Vec<RasterizedGlyph> {
         let mut blob = CurveBlob::new();
-        let helpers = match keys.len() >= SHARED_FROM {
-            true => self.spawned(),
-            false => 0,
-        };
-        if helpers == 0 {
+        if keys.len() < SHARED_FROM {
             return keys
                 .into_iter()
                 .map(|key| draw(raster, &mut blob, key))
                 .collect();
         }
-        let share = keys.len().div_ceil(helpers + 1);
+        let share = keys.len().div_ceil(self.most + 1);
         let mut chunks = keys.chunks(share);
         let own = chunks.next().unwrap_or_default();
         let (reply, replies) = channel();
         let sent: Vec<&[AtlasKey]> = chunks.collect();
-        {
-            let mut jobs = self.queue.jobs.lock();
-            for chunk in &sent {
-                jobs.urgent.push_back(Urgent {
-                    keys: chunk.to_vec(),
-                    reply: reply.clone(),
-                });
-            }
-        }
+        self.submit(|jobs| {
+            jobs.urgent.extend(sent.iter().map(|chunk| Urgent {
+                keys: chunk.to_vec(),
+                reply: reply.clone(),
+            }));
+        });
         drop(reply);
-        self.queue.wake.notify_all();
         let mut drawn: Vec<RasterizedGlyph> = own
             .iter()
             .map(|&key| draw(raster, &mut blob, key))
@@ -137,95 +128,64 @@ impl GlyphWorkers {
         drawn
     }
 
-    fn spawned(&self) -> usize {
-        let count = self.spawned.load(Ordering::Acquire);
-        if count > 0 {
-            return count;
+    fn submit(&self, add: impl FnOnce(&mut GlyphJobs)) {
+        let submitted = self.queue.submit(self.most, add, || self.spawn_worker());
+        if let Err(SpawnError { source, stranded }) = submitted {
+            tracing::warn!("failed to spawn glyph worker: {source}");
+            self.atlas.lock().cancel_warming(&Vec::from(stranded.ahead));
         }
+    }
+
+    fn spawn_worker(&self) -> io::Result<()> {
+        let queue = Arc::clone(&self.queue);
+        let atlas = Arc::clone(&self.atlas);
+        let timeline = Arc::clone(&self.timeline);
+        let thread = std::thread::Builder::new()
+            .name(String::from("rikka-glyphs"))
+            .spawn(move || work(&queue, &atlas, &timeline))?;
         let mut threads = self.threads.lock();
-        if threads.is_empty() {
-            let count = std::thread::available_parallelism()
-                .map_or(1, |cores| cores.get() / 2)
-                .clamp(1, MAX_WORKERS);
-            for _ in 0..count {
-                let queue = Arc::clone(&self.queue);
-                let atlas = Arc::clone(&self.atlas);
-                let timeline = Arc::clone(&self.timeline);
-                let spawned = std::thread::Builder::new()
-                    .name(String::from("rikka-glyphs"))
-                    .spawn(move || work(&queue, &atlas, &timeline));
-                match spawned {
-                    Ok(thread) => threads.push(thread),
-                    Err(error) => {
-                        tracing::warn!("failed to spawn glyph worker: {error}");
-                        break;
-                    }
-                }
-            }
-            self.spawned.store(threads.len(), Ordering::Release);
-        }
-        threads.len()
+        threads.retain(|thread| !thread.is_finished());
+        threads.push(thread);
+        Ok(())
     }
 }
 
 impl Drop for GlyphWorkers {
     fn drop(&mut self) {
-        self.queue.jobs.lock().closed = true;
-        self.queue.wake.notify_all();
+        self.queue.with(std::mem::take);
+        self.queue.close();
         for thread in self.threads.get_mut().drain(..) {
             let _ = thread.join();
         }
     }
 }
 
-fn work(queue: &Queue, atlas: &SharedAtlas, timeline: &FrameTimeline) {
+fn work(queue: &WorkQueue<GlyphJobs>, atlas: &SharedAtlas, timeline: &FrameTimeline) {
     let mut raster = GlyphRaster::new();
     let mut blob = CurveBlob::new();
-    while let Some(job) = next(queue) {
-        match job {
-            Job::Urgent(urgent) => {
-                let drawn = urgent
-                    .keys
-                    .into_iter()
-                    .map(|key| draw(&mut raster, &mut blob, key))
-                    .collect();
-                let _ = urgent.reply.send(drawn);
-            }
-            Job::Ahead(mut keys) => {
-                {
-                    let mut atlas = atlas.lock();
-                    keys.retain(|key| atlas.is_wanted(key));
-                }
-                if keys.is_empty() {
-                    continue;
-                }
-                let drawn: Vec<RasterizedGlyph> = keys
-                    .into_iter()
-                    .map(|key| draw(&mut raster, &mut blob, key))
-                    .collect();
-                let completed = timeline.completed();
+    let mut draw_each = |keys: Vec<AtlasKey>| -> Vec<RasterizedGlyph> {
+        keys.into_iter()
+            .map(|key| draw(&mut raster, &mut blob, key))
+            .collect()
+    };
+    queue.serve(|job| match job {
+        Job::Urgent(urgent) => {
+            let _ = urgent.reply.send(draw_each(urgent.keys));
+        }
+        Job::Ahead(mut keys) => {
+            {
                 let mut atlas = atlas.lock();
-                for drawn in drawn {
-                    atlas.warmed(drawn, completed);
-                }
+                keys.retain(|key| atlas.is_wanted(key));
+            }
+            if keys.is_empty() {
+                return;
+            }
+            let drawn = draw_each(keys);
+            let completed = timeline.completed();
+            let mut atlas = atlas.lock();
+            for drawn in drawn {
+                atlas.warmed(drawn, completed);
             }
         }
-    }
-}
-
-fn next(queue: &Queue) -> Option<Job> {
-    let mut jobs = queue.jobs.lock();
-    loop {
-        if jobs.closed {
-            return None;
-        }
-        if let Some(urgent) = jobs.urgent.pop_front() {
-            return Some(Job::Urgent(urgent));
-        }
-        if !jobs.ahead.is_empty() {
-            let take = jobs.ahead.len().min(AHEAD_BATCH);
-            return Some(Job::Ahead(jobs.ahead.drain(..take).collect()));
-        }
-        jobs = queue.wake.wait(jobs);
-    }
+    });
 }

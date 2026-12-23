@@ -40,7 +40,7 @@ impl Profile {
         match self {
             Self::Release => &["--release"],
             Self::Dev => &[],
-            Self::Heap => &["--release", "--features=rikka-heap/system"],
+            Self::Heap => &["--features=rikka-heap/system"],
             Self::Dist => &["--release", "--portable"],
             Self::Windows => &["--release", "--windows"],
         }

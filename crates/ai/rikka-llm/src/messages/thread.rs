@@ -210,25 +210,15 @@ pub(super) fn creation(body: &mut Value) {
     body["thread"] = json!({ "type": "create" });
 }
 
-pub(super) fn unthreaded(body: &mut Value) {
-    if let Some(fields) = body.as_object_mut() {
-        fields.remove("thread");
-    }
-}
-
-pub(super) fn continuation(body: &Value, from: usize, id: &str) -> Value {
-    let mut continued = Map::new();
-    for (name, value) in body.as_object().into_iter().flatten() {
-        match name.as_str() {
-            "messages" => {
-                let fresh = value.as_array().map(|messages| messages[from..].to_vec());
-                continued.insert(name.clone(), Value::Array(fresh.unwrap_or_default()));
-            }
-            name if CREATE_ONLY_FIELDS.contains(&name) => {}
-            _ => {
-                continued.insert(name.clone(), value.clone());
-            }
-        }
+pub(super) fn continuation(body: Value, from: usize, id: &str) -> Value {
+    let mut continued = match body {
+        Value::Object(fields) => fields,
+        _ => Map::new(),
+    };
+    continued.retain(|name, _| !CREATE_ONLY_FIELDS.contains(&name.as_str()));
+    if let Some(Value::Array(messages)) = continued.get_mut("messages") {
+        messages.drain(..from);
+        messages.shrink_to_fit();
     }
     continued.insert(
         "thread".to_owned(),

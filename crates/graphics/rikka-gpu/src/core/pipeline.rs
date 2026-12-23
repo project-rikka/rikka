@@ -110,6 +110,9 @@ impl<T: Send + 'static> Compiling<T> {
         let shared = Arc::clone(&self.shared);
         let build = self.build.clone();
         let device = Arc::downgrade(&self.device);
+        let cache = self.device.persisted_pipeline_cache();
+        cache.build_queued();
+        let cache = Arc::downgrade(cache);
         PIPELINES.enqueue(move || {
             let ran = shared.slot.run(|| {
                 let device = device
@@ -121,6 +124,8 @@ impl<T: Send + 'static> Compiling<T> {
             if ran {
                 shared.release_watchers();
             }
+            drop(shared);
+            save(&cache, PersistentCache::build_finished);
         });
     }
 }
@@ -150,15 +155,18 @@ fn describe(error: &Error) -> String {
     text
 }
 
-pub(crate) fn save_in_background(cache: Weak<PersistentCache>) {
-    PIPELINES.enqueue(move || {
-        let Some(cache) = cache.upgrade() else {
-            return;
-        };
-        if let Err(error) = cache.save() {
-            tracing::warn!(%error, "failed to save pipeline cache");
-        }
-    });
+pub(crate) fn save_in_background(cache: &Arc<PersistentCache>) {
+    let cache = Arc::downgrade(cache);
+    PIPELINES.enqueue(move || save(&cache, PersistentCache::save));
+}
+
+fn save(cache: &Weak<PersistentCache>, write: fn(&PersistentCache) -> Result<()>) {
+    let Some(cache) = cache.upgrade() else {
+        return;
+    };
+    if let Err(error) = write(&cache) {
+        tracing::warn!(%error, "failed to save pipeline cache");
+    }
 }
 
 #[derive(
