@@ -97,20 +97,13 @@ pub(crate) struct EngineForms {
     pub(crate) bypass: TextDocument,
     #[untracked]
     pub(crate) style: TextDocument,
-    remote_dns: Tracked<bool>,
     custom_resolver: Tracked<bool>,
     proxy_mode: Tracked<ProxyMode>,
     problem: Tracked<Option<(Input, InputError)>>,
 }
 
 fn endpoint_text(endpoint: Option<&Endpoint>) -> String {
-    match endpoint {
-        Some(endpoint) if endpoint.host.contains(':') => {
-            format!("[{}]:{}", endpoint.host, endpoint.port)
-        }
-        Some(endpoint) => format!("{}:{}", endpoint.host, endpoint.port),
-        None => String::new(),
-    }
+    endpoint.map(Endpoint::to_string).unwrap_or_default()
 }
 
 impl EngineForms {
@@ -123,7 +116,6 @@ impl EngineForms {
             socks: TextDocument::new(""),
             bypass: TextDocument::new(""),
             style: TextDocument::new(""),
-            remote_dns: Tracked::new(false),
             custom_resolver: Tracked::new(false),
             proxy_mode: Tracked::new(ProxyMode::System),
             problem: Tracked::new(None),
@@ -151,7 +143,6 @@ impl EngineForms {
         self.https.reset(endpoint_text(manual.https.as_ref()));
         self.socks.reset(endpoint_text(manual.socks.as_ref()));
         self.bypass.reset(manual.bypass.join(", "));
-        self.remote_dns.set(manual.socks_resolves_names);
         self.proxy_mode.set(ProxyMode::of(&settings.proxy));
         self.style.reset(&settings.user_style);
         self.problem.set(None);
@@ -163,10 +154,6 @@ impl EngineForms {
 
     pub(crate) fn custom_resolver(&self) -> bool {
         *self.custom_resolver
-    }
-
-    pub(crate) fn remote_dns(&self) -> bool {
-        *self.remote_dns
     }
 
     pub(crate) fn problem(&self, input: Input) -> Option<InputError> {
@@ -183,10 +170,6 @@ impl EngineForms {
     pub(crate) fn choose_custom_resolver(&mut self, custom: bool) {
         self.custom_resolver.set(custom);
         self.problem.set(None);
-    }
-
-    pub(crate) fn set_remote_dns(&mut self, on: bool) {
-        self.remote_dns.set(on);
     }
 
     fn failed<T>(&mut self, input: Input, parsed: Result<T, InputError>) -> Option<T> {
@@ -223,7 +206,6 @@ impl EngineForms {
                     http,
                     https,
                     socks,
-                    socks_resolves_names: *self.remote_dns,
                     bypass: parse_bypass(&self.bypass.text()),
                 }))
             }

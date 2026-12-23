@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use rikka_gecko_protocol::rikka::user_content::{
-    self as wire, Frames, InjectAt, SetUserContent, StyleLevel,
-};
+use rikka_engine_protocol::messages::{self as wire, user_content};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum World {
@@ -16,49 +14,26 @@ impl World {
         World::Isolated(name.into())
     }
 
-    pub(crate) fn wire(&self) -> Option<String> {
+    pub(crate) fn wire(&self) -> String {
         match self {
-            World::Page => None,
-            World::Isolated(name) => Some(name.clone()),
+            World::Page => String::new(),
+            World::Isolated(name) => name.clone(),
         }
-    }
-
-    pub(crate) fn from_name(world: Option<String>) -> World {
-        world.map_or(World::Page, World::Isolated)
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Matching {
-    frames: Option<Frames>,
-    allow: Vec<String>,
-    block: Vec<String>,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum InjectAt {
+    #[default]
+    Start,
+    End,
 }
 
-macro_rules! matching {
-    ($owner:ident) => {
-        impl $owner {
-            pub fn frames(mut self, frames: Frames) -> $owner {
-                self.matching.frames = Some(frames);
-                self
-            }
-
-            pub fn allow(mut self, pattern: impl Into<String>) -> $owner {
-                self.matching.allow.push(pattern.into());
-                self
-            }
-
-            pub fn block(mut self, pattern: impl Into<String>) -> $owner {
-                self.matching.block.push(pattern.into());
-                self
-            }
-
-            #[must_use]
-            pub fn id(&self) -> &str {
-                &self.id
-            }
-        }
-    };
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Frames {
+    #[default]
+    All,
+    Top,
 }
 
 #[must_use]
@@ -68,7 +43,7 @@ pub struct UserScript {
     source: Arc<str>,
     at: InjectAt,
     world: World,
-    matching: Matching,
+    frames: Frames,
 }
 
 impl UserScript {
@@ -78,7 +53,7 @@ impl UserScript {
             source: source.into(),
             at: InjectAt::Start,
             world: World::Page,
-            matching: Matching::default(),
+            frames: Frames::All,
         }
     }
 
@@ -92,28 +67,17 @@ impl UserScript {
         self
     }
 
-    fn wire(&self) -> wire::UserScript {
-        wire::UserScript {
-            id: self.id.clone(),
-            source: self.source.as_ref().to_owned(),
-            inject_at: self.at,
-            frames: self.matching.frames.unwrap_or(Frames::All),
-            world: self.world.wire(),
-            allow: self.matching.allow.clone(),
-            block: self.matching.block.clone(),
-        }
+    pub fn frames(mut self, frames: Frames) -> UserScript {
+        self.frames = frames;
+        self
     }
 }
-
-matching!(UserScript);
 
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserStyle {
     id: String,
     source: Arc<str>,
-    level: StyleLevel,
-    matching: Matching,
 }
 
 impl UserStyle {
@@ -121,29 +85,9 @@ impl UserStyle {
         UserStyle {
             id: id.into(),
             source: source.into(),
-            level: StyleLevel::User,
-            matching: Matching::default(),
-        }
-    }
-
-    pub fn level(mut self, level: StyleLevel) -> UserStyle {
-        self.level = level;
-        self
-    }
-
-    fn wire(&self) -> wire::UserStyle {
-        wire::UserStyle {
-            id: self.id.clone(),
-            source: self.source.as_ref().to_owned(),
-            frames: self.matching.frames.unwrap_or(Frames::All),
-            level: self.level,
-            allow: self.matching.allow.clone(),
-            block: self.matching.block.clone(),
         }
     }
 }
-
-matching!(UserStyle);
 
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,14 +119,6 @@ impl MessageHandler {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    fn wire(&self) -> wire::MessageHandler {
-        wire::MessageHandler {
-            name: self.name.clone(),
-            world: self.world.wire(),
-            replying: self.replies,
-        }
     }
 }
 
@@ -229,11 +165,35 @@ impl UserContent {
         self.scripts.is_empty() && self.styles.is_empty() && self.handlers.is_empty()
     }
 
-    pub(crate) fn wire(&self) -> SetUserContent {
-        SetUserContent {
-            scripts: self.scripts.iter().map(UserScript::wire).collect(),
-            styles: self.styles.iter().map(UserStyle::wire).collect(),
-            handlers: self.handlers.iter().map(MessageHandler::wire).collect(),
+    pub(crate) fn wire(&self) -> wire::UserContent {
+        wire::UserContent {
+            scripts: self
+                .scripts
+                .iter()
+                .map(|script| user_content::Script {
+                    source: script.source.to_string(),
+                    world: script.world.wire(),
+                    at_end: script.at == InjectAt::End,
+                    top_frame_only: script.frames == Frames::Top,
+                })
+                .collect(),
+            styles: self
+                .styles
+                .iter()
+                .map(|style| user_content::Style {
+                    id: style.id.clone(),
+                    source: style.source.to_string(),
+                })
+                .collect(),
+            handlers: self
+                .handlers
+                .iter()
+                .map(|handler| user_content::Handler {
+                    name: handler.name.clone(),
+                    world: handler.world.wire(),
+                    replies: handler.replies,
+                })
+                .collect(),
         }
     }
 }

@@ -1,31 +1,59 @@
-use rikka_gecko_protocol::rikka::downloads::DownloadId;
+use rikka_types::Size;
 
+use crate::display::View;
 use crate::downloads::Download;
-use crate::extensions::{
-    ActionChange, ExtensionChange, InstallFailure, InstallRequest, NewTabRequest,
-    OptionalPermissionsRequest, OptionsPageRequest, UpdateRequest,
-};
-use crate::notifications::Notification;
+use crate::extensions::{Extension, ExtensionAction};
 use crate::process::supervise::Exit;
-use crate::runtime::open_window::OpenWindowRequest;
+use crate::session::{NewSessionRequest, Session};
 
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RuntimeEvent {
-    Started { version: String },
-    Incompatible { protocol: u32 },
+    Started,
     Exited(Exit),
+    Session(NewSessionRequest),
+    Window(EngineWindow),
     Download(Download),
-    DownloadRemoved(DownloadId),
-    Notification(Notification),
-    NotificationWithdrawn(String),
-    ExtensionInstall(InstallRequest),
-    ExtensionUpdate(UpdateRequest),
-    ExtensionPermissions(OptionalPermissionsRequest),
-    Extension(ExtensionChange),
-    ExtensionInstallFailed(InstallFailure),
-    ExtensionAction(ActionChange),
-    ExtensionTab(NewTabRequest),
-    ExtensionOptions(OptionsPageRequest),
-    OpenWindow(OpenWindowRequest),
+    DownloadRemoved(String),
+    Extensions(Vec<Extension>),
+    ExtensionActions {
+        session: Session,
+        actions: Vec<ExtensionAction>,
+    },
+}
+
+#[derive(Debug, PartialEq)]
+pub struct EngineWindow {
+    pub size: Size,
+    pub extension: Option<String>,
+    pub beside: Option<Session>,
+    pub(crate) view: OwnedView,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct OwnedView(View);
+
+impl EngineWindow {
+    pub(crate) fn new(view: View, size: Size) -> EngineWindow {
+        EngineWindow {
+            size,
+            extension: None,
+            beside: None,
+            view: OwnedView(view),
+        }
+    }
+
+    pub(crate) fn view(&self) -> &View {
+        &self.view.0
+    }
+
+    pub fn on_close(&self, closed: impl FnOnce() + Send + 'static) {
+        self.view.0.shared().on_close(closed);
+    }
+}
+
+impl Drop for OwnedView {
+    fn drop(&mut self) {
+        self.0.close();
+    }
 }

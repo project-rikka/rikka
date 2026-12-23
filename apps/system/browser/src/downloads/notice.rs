@@ -1,10 +1,9 @@
 use rikka_app::prelude::*;
 use rikka_notify::{DEFAULT_ACTION, Icon, Notification};
 
-use crate::alerts::{ActiveNotification, ENTRY, activate};
+use crate::alerts::{DownloadNotice, ENTRY, activate};
 use crate::shell::Shell;
 use browser_model::DownloadKey;
-use browser_model::WindowId;
 
 const SHOW: &str = "show-downloads";
 
@@ -30,13 +29,12 @@ impl Shell {
             .default_action(tr!("browser.downloads.open").to_string())
             .action(SHOW, tr!("browser.downloads.show").to_string());
         let window = self.id();
-        self.post(desktop, ActiveNotification::Download { item, window });
+        self.post(desktop, DownloadNotice { item, window });
     }
 
     pub(crate) fn download_notice_answered(
         &mut self,
-        item: DownloadKey,
-        window: WindowId,
+        DownloadNotice { item, window }: DownloadNotice,
         key: &str,
         token: Option<String>,
     ) {

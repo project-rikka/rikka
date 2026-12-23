@@ -68,7 +68,9 @@ pub(crate) struct PendingCommand {
 impl PendingCommand {
     pub(crate) fn send(self) {
         for watcher in self.watchers {
-            watcher.reply.send(self.command.answer(&watcher.frame));
+            watcher
+                .reply
+                .send_script(self.command.answer(&watcher.frame));
         }
     }
 }

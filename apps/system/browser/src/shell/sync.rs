@@ -2,7 +2,6 @@ use rikka_app::prelude::*;
 use rikka_web::{Event, Load, SavedState, Session};
 
 use crate::page::Activation;
-use crate::requests::DropdownOwner;
 use crate::shell::Shell;
 use browser_model::TabId;
 
@@ -11,14 +10,13 @@ const WIRE: &str = "rikka-browser-tab";
 pub(crate) fn activate(view: &Session, activation: Activation, referred: Option<Load>) {
     match activation {
         Activation::Load(address) => view.load(referred.unwrap_or_else(|| Load::uri(address))),
-        Activation::Restore { session, address } => match SavedState::from_bytes(&session) {
-            Ok(state) if !state.is_empty() => view.restore(&state),
-            Ok(_) => view.load(address),
-            Err(error) => {
-                tracing::debug!(%error, "failed to decode saved tab state");
-                view.load(address);
+        Activation::Restore { session, address } => {
+            let state = SavedState::new(session);
+            match state.is_empty() {
+                true => view.load(address),
+                false => view.restore(&state),
             }
-        },
+        }
     }
 }
 
@@ -38,7 +36,7 @@ impl Shell {
         self.forget_referrers();
         self.light(active);
         self.show(active, &partners);
-        self.sync_devtools();
+        self.arrange_strip();
         self.wire();
         self.prepare_page(active, &partners);
         self.follow_fullscreen(active);
@@ -105,16 +103,16 @@ impl Shell {
         for (hidden, old) in &before {
             if !after.contains(&old) {
                 old.set_visible(false);
-                old.set_high_priority(false);
-                self.dismiss_dropdown(DropdownOwner::Tab(*hidden));
                 self.capture_state(*hidden);
             }
         }
         for shown in after {
             if !before.iter().any(|(_, old)| old == shown) {
                 shown.set_visible(true);
-                shown.set_high_priority(true);
             }
+        }
+        if let Some((_, view)) = &view {
+            view.activate();
         }
         self.shown = view;
         self.beside = beside;

@@ -1,23 +1,20 @@
-use std::os::unix::net::UnixStream;
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use rikka_clipboard::Clipboard;
-use rikka_gecko_protocol::Target;
 use rikka_picture::SharedGpu;
 
-use crate::display::{self, Display};
+use crate::display::Display;
 use crate::error::{Error, Result};
-use crate::preferences::{Locales, Preferences};
-use crate::process::launch::{Endpoints, launch};
+use crate::preferences::Preferences;
+use crate::process::launch::{Launch, launch};
 use crate::process::locate;
 use crate::process::profile::{Profile, ProfileFolder};
 use crate::process::supervise::{self, Exit, Lifetime};
 use crate::runtime::core::RuntimeCore;
-use crate::runtime::dispatch::LISTENED;
 use crate::runtime::handle::Runtime;
-use crate::wire::{Link, reader, writer};
 
 const GPU_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -25,7 +22,7 @@ const GPU_PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Debug, Default)]
 pub struct RuntimeBuilder {
     profile: Profile,
-    locales: Locales,
+    language: Option<String>,
     preferences: Preferences,
     gpu: Option<SharedGpu>,
     clipboard: Option<Clipboard>,
@@ -37,8 +34,8 @@ impl RuntimeBuilder {
         self
     }
 
-    pub fn locales(mut self, locales: Locales) -> RuntimeBuilder {
-        self.locales = locales;
+    pub fn language(mut self, language: impl Into<String>) -> RuntimeBuilder {
+        self.language = Some(language.into());
         self
     }
 
@@ -61,70 +58,36 @@ impl RuntimeBuilder {
         let program = locate::program()?;
         let ephemeral = self.profile.is_ephemeral();
         let folder = self.profile.prepare()?;
-        let (channel, engine_channel) = UnixStream::pair().map_err(Error::Spawn)?;
-        let (display_socket, engine_display) = display::pair().map_err(Error::Spawn)?;
+        let (socket, engine_socket) = rikka_engine_protocol::pair().map_err(Error::Spawn)?;
         let routed: Arc<OnceLock<Weak<RuntimeCore>>> = Arc::new(OnceLock::new());
         let notified = Arc::clone(&routed);
-        let display = Display::start(display_socket, self.session_clipboard(), move |event| {
+        let clipboard = self.session_clipboard();
+        let display = Display::start(socket, clipboard, move |notice| {
             if let Some(core) = notified.get().and_then(Weak::upgrade) {
-                core.display_event(event);
+                RuntimeCore::notice(&core, notice);
             }
         })
-        .map_err(Error::Display)?;
-
-        let reading = channel.try_clone().map_err(Error::Spawn)?;
-        let writing = channel.try_clone().map_err(Error::Spawn)?;
-        let (outgoing, writer) = writer::spawn(writing).map_err(Error::Spawn)?;
-        let link = Arc::new(Link::new(channel, outgoing));
-        let core = Arc::new(RuntimeCore::new(Arc::clone(&link), display, ephemeral));
-        let _ = routed.set(Arc::downgrade(&core));
-        core.adopt_thread(writer);
-
-        link.listen(Target::Runtime, LISTENED);
-        let mut preferences = self.preferences.with_toolkit_scrolling();
-        if ephemeral {
-            preferences = preferences.set("browser.privatebrowsing.autostart", true);
-        }
-        link.send(Target::Runtime, &preferences.defaults());
-        if !self.locales.is_empty() {
-            link.send(Target::Runtime, &self.locales.wire());
-        }
-
-        let weak_core = Arc::downgrade(&core);
-        let ended = Arc::downgrade(&core);
-        let reader = reader::spawn(
-            reading,
-            move |message| {
-                if let Some(core) = weak_core.upgrade() {
-                    RuntimeCore::handle_message(&core, message);
-                }
-            },
-            move |reason| {
-                if let Some(core) = ended.upgrade() {
-                    core.disconnected(&reason);
-                }
-            },
-        )
         .map_err(Error::Spawn)?;
-        core.adopt_thread(reader);
+        let core = Arc::new(RuntimeCore::new(display, ephemeral));
+        let _ = routed.set(Arc::downgrade(&core));
+        let runtime = Runtime(core);
+        runtime.set_preferences(&self.preferences.over(Preferences::base()));
 
         let launcher = Launcher {
             program,
             folder,
-            endpoints: Endpoints {
-                channel: engine_channel.into(),
-                display: engine_display,
-            },
+            language: self.language,
+            socket: engine_socket,
             gpu: self.gpu,
-            core: Arc::downgrade(&core),
-            lifetime: Arc::clone(&core.lifetime),
+            core: Arc::downgrade(&runtime.0),
+            lifetime: Arc::clone(&runtime.0.lifetime),
         };
         let launching = std::thread::Builder::new()
-            .name("rikka-gecko-launch".into())
+            .name("rikka-web-launch".into())
             .spawn(move || launcher.run())
             .map_err(Error::Spawn)?;
         supervise::close_later(launching);
-        Ok(Runtime(core))
+        Ok(runtime)
     }
 
     fn session_clipboard(&self) -> Option<Clipboard> {
@@ -132,7 +95,7 @@ impl RuntimeBuilder {
             Some(clipboard) => Some(clipboard.share()),
             None => Clipboard::connect()
                 .inspect_err(|error| {
-                    tracing::debug!(%error, "engine display has no session clipboard");
+                    tracing::debug!(%error, "the engine has no session clipboard");
                 })
                 .ok(),
         }
@@ -142,7 +105,8 @@ impl RuntimeBuilder {
 struct Launcher {
     program: PathBuf,
     folder: ProfileFolder,
-    endpoints: Endpoints,
+    language: Option<String>,
+    socket: OwnedFd,
     gpu: Option<SharedGpu>,
     core: Weak<RuntimeCore>,
     lifetime: Arc<Lifetime>,
@@ -156,47 +120,36 @@ impl Launcher {
         if gpu.is_none() {
             tracing::info!("no GPU published, the engine renders in software");
         }
-        if let Some(core) = self.core.upgrade() {
-            core.set_gpu(gpu.clone());
-        }
         if self.lifetime.is_abandoned() {
-            drop(self.endpoints);
             self.lifetime.fail();
             return;
         }
-        let launched = launch(
-            &self.program,
-            self.folder.path(),
-            &self.endpoints,
-            gpu.as_ref(),
-        );
-        drop(self.endpoints);
-        let child = match launched {
-            Ok(child) => child,
-            Err(error) => {
-                tracing::error!(%error, "failed to launch the engine");
-                unlaunched(&self.core, &self.lifetime);
-                return;
-            }
-        };
-        let watched = self.core.clone();
-        match supervise::watch(child, self.folder, move |exit| {
-            if let Some(core) = watched.upgrade() {
-                core.exited(exit);
-            }
-        }) {
+        let launched = launch(&Launch {
+            program: &self.program,
+            folder: &self.folder,
+            language: self.language.as_deref(),
+            socket: &self.socket,
+            gpu: gpu.as_ref(),
+        });
+        drop(self.socket);
+        let core = self.core.clone();
+        let watched = launched.and_then(|child| {
+            supervise::watch(child, self.folder, move |exit| {
+                if let Some(core) = core.upgrade() {
+                    core.exited(exit);
+                }
+            })
+            .map_err(Error::Spawn)
+        });
+        match watched {
             Ok(watch) => self.lifetime.watch(watch),
             Err(error) => {
-                tracing::error!(%error, "failed to watch the engine");
-                unlaunched(&self.core, &self.lifetime);
+                tracing::error!(%error, "failed to launch the engine");
+                if let Some(core) = self.core.upgrade() {
+                    core.exited(Exit::Unlaunched);
+                }
+                self.lifetime.fail();
             }
         }
     }
-}
-
-fn unlaunched(core: &Weak<RuntimeCore>, lifetime: &Lifetime) {
-    if let Some(core) = core.upgrade() {
-        core.exited(Exit::Unlaunched);
-    }
-    lifetime.fail();
 }

@@ -1,0 +1,201 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// What outlives windows: preferences, permissions, stored data, downloads and extensions.
+
+// Host to engine.
+
+// Sets a preference of Chromium, of the profile or the whole browser, whichever knows the name.
+message SetPreference {
+  string name = 1;
+  // JSON; empty for Chromium's default.
+  string value = 2;
+}
+
+enum Permission {
+  PERMISSION_UNSPECIFIED = 0;
+  PERMISSION_ASK = 1;
+  PERMISSION_ALLOW = 2;
+  PERMISSION_BLOCK = 3;
+}
+
+message SetPermission {
+  // Name of the content setting, such as "geolocation".
+  string name = 1;
+  // Every site without it.
+  string origin = 2;
+  // Unspecified forgets what the site was given.
+  Permission permission = 3;
+  // For the incognito windows, until the last one closes. Needs an origin.
+  bool incognito = 4;
+}
+
+// Answered by Permissions.
+message ListPermissions {
+  uint32 request = 1;
+  bool incognito = 2;
+}
+
+// Answered by DataCleared.
+message ClearData {
+  uint32 request = 1;
+  // Milliseconds since the Unix epoch.
+  int64 from = 2;
+  int64 to = 3;
+  // A registrable domain or host; every site without it.
+  string site = 4;
+  bool cookies = 5;
+  bool storage = 6;
+  bool cache = 7;
+  bool history = 8;
+  bool permissions = 9;
+  bool form_data = 10;
+  // What the incognito windows stored, and nothing else.
+  bool incognito = 11;
+}
+
+message CommandDownload {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_PAUSE = 1;
+    COMMAND_RESUME = 2;
+    COMMAND_CANCEL = 3;
+    // Forgets the download and leaves its file.
+    COMMAND_REMOVE = 4;
+    // Keeps a file that Chromium holds back as dangerous.
+    COMMAND_KEEP = 5;
+  }
+  string download = 1;
+  Command command = 2;
+}
+
+message CommandExtension {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_ENABLE = 1;
+    COMMAND_DISABLE = 2;
+    COMMAND_UNINSTALL = 3;
+    COMMAND_ALLOW_INCOGNITO = 4;
+    COMMAND_FORBID_INCOGNITO = 5;
+  }
+  string extension = 1;
+  Command command = 2;
+}
+
+// Presses the extension's button for the tab.
+message ClickExtension {
+  int32 tab = 1;
+  string extension = 2;
+}
+
+// Connects to the site that the person is likely to go to next.
+message Preconnect {
+  string url = 1;
+  bool incognito = 2;
+}
+
+// Replaces the filter lists. Until the host sends some, nothing is blocked.
+message SetFilterLists {
+  message List {
+    uint32 fd = 1;
+    // Lets the list use scriptlets that reach into pages deeply.
+    bool trusted = 2;
+  }
+  repeated List lists = 1;
+  // JSON of the scriptlets and stand-ins that lists name, as adblock-rust reads it.
+  optional uint32 resources = 2;
+}
+
+message ConfigureBlocking {
+  bool enabled = 1;
+  // Registrable domains whose pages keep everything.
+  repeated string allowed_sites = 2;
+  // Those that keep everything in incognito windows alone.
+  repeated string allowed_incognito_sites = 3;
+}
+
+// Engine to host.
+
+message Permissions {
+  message Entry {
+    string name = 1;
+    string origin = 2;
+    Permission permission = 3;
+  }
+  uint32 request = 1;
+  repeated Entry entries = 2;
+}
+
+message DataCleared {
+  uint32 request = 1;
+}
+
+message DownloadChanged {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_RUNNING = 1;
+    STATE_PAUSED = 2;
+    STATE_FINISHED = 3;
+    STATE_CANCELLED = 4;
+    STATE_FAILED = 5;
+  }
+  string download = 1;
+  // Zero for a download that no tab started.
+  int32 tab = 2;
+  State state = 3;
+  string url = 4;
+  // Where the file ends up; empty until that is decided.
+  bytes path = 5;
+  string mime_type = 6;
+  uint64 received = 7;
+  // Zero while unknown.
+  uint64 total = 8;
+  // Held back until the host keeps it.
+  bool dangerous = 9;
+  bool incognito = 10;
+}
+
+message DownloadRemoved {
+  string download = 1;
+}
+
+// The look of the desktop, which pages and Chromium's own pages follow.
+message SetAppearance {
+  bool dark = 1;
+}
+
+message Extension {
+  string extension = 1;
+  string name = 2;
+  string version = 3;
+  string description = 4;
+  bool enabled = 5;
+  // The person may not turn it off.
+  bool required = 6;
+  bool allowed_incognito = 7;
+  string options_url = 8;
+  // PNG.
+  bytes icon = 9;
+}
+
+// All installed extensions, at the start and after every change.
+message Extensions {
+  repeated Extension extensions = 1;
+}
+
+message ExtensionAction {
+  string extension = 1;
+  string title = 2;
+  bool enabled = 3;
+  // PNG with the badge drawn in, at twice its size.
+  bytes icon = 4;
+}
+
+// The buttons of extensions as they are for the tab, which is the active one of its window, whenever they change.
+message ExtensionActions {
+  int32 tab = 1;
+  repeated ExtensionAction actions = 2;
+}

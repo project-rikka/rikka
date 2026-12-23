@@ -38,7 +38,7 @@ jobs:
         timeout-minutes: 120
         run: |
           images="$(nix eval --raw .#bazel.description --apply \
-            'd: builtins.concatStringsSep " " [ d.image d.cross_image d.website_image d.graphics_image d.gecko_image ]')"
+            'd: builtins.concatStringsSep " " [ d.image d.cross_image d.website_image d.graphics_image ]')"
           published() {
             local repository="${1#ghcr.io/}"
             local tag="${repository##*:}"

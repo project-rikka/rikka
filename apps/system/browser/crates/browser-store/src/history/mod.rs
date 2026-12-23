@@ -1,6 +1,5 @@
 mod frecency;
 mod text;
-mod visited;
 
 use std::collections::HashSet;
 

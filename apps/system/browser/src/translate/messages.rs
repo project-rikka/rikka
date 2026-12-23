@@ -64,7 +64,7 @@ impl Shell {
         let translations = self.browser().translations();
         let answer = decide::answer(translations.tabs().session(tab), watch);
         match answer {
-            Some(command) => reply.send(command.answer(watch)),
+            Some(command) => reply.send_script(command.answer(watch)),
             None => {
                 let evicted = translations.tabs_mut().hold(tab, *watch, reply);
                 if let Some(evicted) = evicted {

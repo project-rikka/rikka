@@ -1,146 +1,240 @@
-use std::time::Duration;
-
-use rikka_gecko_protocol::{EmbedderMessage, Target};
-use rikka_web::{
-    CloseReason, Error, Event, Find, Load, SessionSettings, Trust, UserContent, UserScript,
+use rikka_engine_protocol::messages::{
+    NavigationFinished, NavigationStarted, TabOpened, TabSaved, TabState, from_engine, to_engine,
+    window_opened,
 };
-use serde_json::json;
+use rikka_web::{
+    CloseReason, Disposition, Event, Popup, RuntimeEvent, SavedState, SessionSettings, WindowKey,
+};
 
-use crate::fake::FakeGecko;
-use crate::support::{block_on, next_matching};
+use crate::fake::FakeEngine;
+use crate::support::{next, next_matching};
 
-#[test]
-fn window_commands_wait_for_ready_in_order() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let session = runtime
-        .session(SessionSettings::new())
-        .expect("a session opens");
-    let window = gecko.opened();
-
-    session.set_user_content(UserContent::new().script(UserScript::new("probe", "1")));
-    session.load(Load::uri("https://rikka.test/"));
-    let early = gecko.quiet_for(Duration::from_millis(300));
-    assert!(
-        early.iter().all(|message| !matches!(message,
-            EmbedderMessage::Event(event) if event.target != Target::Runtime)),
-        "nothing reaches the window before it is ready: {early:?}"
+fn navigate(engine: &mut FakeEngine, navigation: i64, url: &str, error: i32) {
+    engine.send(from_engine::Message::NavigationStarted(NavigationStarted {
+        tab: 1,
+        navigation,
+        url: url.to_owned(),
+        same_document: false,
+    }));
+    engine.change(
+        1,
+        TabState {
+            url: url.to_owned(),
+            loading: true,
+            ..TabState::default()
+        },
     );
-
-    gecko.ready(&window);
-    let first = gecko.receive_until(|message| match message {
-        EmbedderMessage::Event(event) if event.target != Target::Runtime => Some(event),
-        _ => None,
-    });
-    assert_eq!(first.event, "Rikka:UserContent:Set");
-    assert_eq!(first.target, Target::Window(window.clone()));
-    let second = gecko.receive_until(|message| match message {
-        EmbedderMessage::Event(event) => Some(event),
-        _ => None,
-    });
-    assert_eq!(second.event, "GeckoView:LoadUri");
-    assert_eq!(
-        second.data.expect("a load")["uri"],
-        json!("https://rikka.test/")
+    engine.send(from_engine::Message::NavigationFinished(
+        NavigationFinished {
+            tab: 1,
+            navigation,
+            url: url.to_owned(),
+            listed: error == 0,
+            error,
+            redirects: vec![url.to_owned()],
+            ..NavigationFinished::default()
+        },
+    ));
+    engine.change(
+        1,
+        TabState {
+            url: url.to_owned(),
+            ..TabState::default()
+        },
     );
 }
 
 #[test]
-fn closed_window_ends_session_and_calls() {
-    for closed_by_app in [false, true] {
-        let (runtime, mut gecko) = FakeGecko::started();
-        let session = runtime
-            .session(SessionSettings::new())
-            .expect("a session opens");
-        let mut events = session.events().expect("the first to ask takes the events");
-        let window = gecko.opened();
-        gecko.ready(&window);
+fn orders_wait_for_the_engine_and_for_the_tab() {
+    let (runtime, mut engine) = FakeEngine::start();
+    let session = runtime
+        .session(
+            SessionSettings::new()
+                .window(WindowKey::new(7))
+                .private(true),
+        )
+        .expect("a session");
+    session.load("https://first.test/");
+    session.set_zoom(2.0);
+    engine.send(from_engine::Message::Ready(
+        rikka_engine_protocol::messages::Ready {},
+    ));
 
-        let finding = std::thread::spawn({
-            let session = session.clone();
-            move || block_on(session.find(Find::text("rikka")))
-        });
-        gecko.next_event("GeckoView:FindInPage");
-        if closed_by_app {
-            session.close();
-            let closed = gecko.receive_until(|message| match message {
-                EmbedderMessage::Close(close) => Some(close.window),
-                _ => None,
-            });
-            assert_eq!(closed, window);
-        } else {
-            gecko.closed(&window);
+    let asked = engine.asked_tab();
+    assert_eq!(
+        asked.window_key,
+        WindowKey::new(7).number().map_or(0, |key| key + 2)
+    );
+    assert!(asked.incognito);
+    assert!(
+        asked.url.is_empty(),
+        "the page loads once scripts are in place"
+    );
+    engine.open_tab(TabOpened {
+        tab: 1,
+        request: asked.request,
+        ..TabOpened::default()
+    });
+    let first = engine.next(|message| match message {
+        to_engine::Message::Navigate(navigate) => Some(navigate),
+        to_engine::Message::SetZoom(_) => panic!("orders keep their order"),
+        _ => None,
+    });
+    assert_eq!((first.tab, first.url.as_str()), (1, "https://first.test/"));
+    let zoom = engine.next(|message| match message {
+        to_engine::Message::SetZoom(zoom) => Some(zoom.factor),
+        _ => None,
+    });
+    assert!((zoom - 2.0).abs() < f64::EPSILON);
+}
+
+#[test]
+fn only_wanted_pages_are_reported() {
+    let (runtime, mut engine) = FakeEngine::ready();
+    let session = runtime.session(SessionSettings::new()).expect("a session");
+    let mut events = session.events().expect("the first to ask takes the events");
+    session.load("https://page.test/");
+    engine.open(1);
+    navigate(&mut engine, 1, "about:blank", 0);
+    navigate(&mut engine, 2, "https://page.test/", 0);
+    navigate(&mut engine, 3, "https://broken.test/", -105);
+
+    let mut seen = Vec::new();
+    while seen.len() < 5 {
+        match next(&mut events) {
+            Event::PageStarted(uri) => seen.push(format!("start {uri}")),
+            Event::PageStopped { success } => seen.push(format!("stop {success}")),
+            Event::Visit(visit) => seen.push(format!("visit {}", visit.uri)),
+            _ => {}
         }
+    }
+    assert_eq!(
+        seen,
+        [
+            "start https://page.test/",
+            "visit https://page.test/",
+            "stop true",
+            "start https://broken.test/",
+            "stop false",
+        ]
+    );
+}
 
-        assert!(matches!(
-            finding.join().expect("the find thread"),
-            Err(Error::Closed)
-        ));
-        let reason = next_matching(&mut events, |event| match event {
-            Event::Closed(reason) => Some(reason),
+#[test]
+fn saved_state_names_its_page_and_opens_a_tab_again() {
+    let (runtime, mut engine) = FakeEngine::ready();
+    let session = runtime.session(SessionSettings::new()).expect("a session");
+    let mut events = session.events().expect("the first to ask takes the events");
+    session.save();
+    engine.open(1);
+    navigate(&mut engine, 2, "https://page.test/", 0);
+    engine.send(from_engine::Message::TabSaved(TabSaved {
+        tab: 1,
+        saved: b"history".to_vec(),
+    }));
+    let saved = next_matching(&mut events, |event| match event {
+        Event::Saved(saved) => Some(saved),
+        _ => None,
+    });
+    assert_eq!(
+        (saved.uri(), saved.as_bytes()),
+        ("https://page.test/", &b"history"[..])
+    );
+
+    let again = runtime.session(SessionSettings::new()).expect("a session");
+    again.restore(&SavedState::new(saved.bytes()));
+    assert_eq!(engine.asked_tab().saved, b"history");
+}
+
+#[test]
+fn tabs_of_the_engine_say_where_they_belong() {
+    let (runtime, mut engine) = FakeEngine::ready();
+    let mut arrivals = runtime.events().expect("the first to ask takes the events");
+    let session = runtime
+        .session(SessionSettings::new().window(WindowKey::new(3)))
+        .expect("a session");
+    let mut events = session.events().expect("the first to ask takes the events");
+    session.load("https://opener.test/");
+    let key = engine.asked_tab();
+    engine.window(10, window_opened::Kind::Normal, key.window_key);
+    engine.window(11, window_opened::Kind::Popup, 0);
+    engine.window(12, window_opened::Kind::Devtools, 0);
+    engine.open_tab(TabOpened {
+        tab: 1,
+        window: 10,
+        request: key.request,
+        ..TabOpened::default()
+    });
+
+    let popup = Disposition::Popup(Popup {
+        width: 400,
+        height: 300,
+    });
+    for (tab, window, active, disposition) in [
+        (2, 10, true, Disposition::Tab),
+        (3, 10, false, Disposition::BackgroundTab),
+        (4, 11, true, popup),
+    ] {
+        engine.open_tab(TabOpened {
+            tab,
+            window,
+            active,
+            opener: 1,
+            ..TabOpened::default()
+        });
+        engine.change(
+            tab,
+            TabState {
+                url: "https://opened.test/".to_owned(),
+                ..TabState::default()
+            },
+        );
+        let request = next_matching(&mut events, |event| match event {
+            Event::NewSession(request) => Some(request),
             _ => None,
         });
-        assert_eq!(reason, CloseReason::Requested);
-        assert!(!session.is_open());
+        assert_eq!(
+            (request.uri.as_str(), request.disposition),
+            ("https://opened.test/", disposition)
+        );
+        request.deny();
+        let closed = engine.next(|message| match message {
+            to_engine::Message::CloseTab(close) => Some(close.tab),
+            _ => None,
+        });
+        assert_eq!(closed, tab, "a refused tab closes");
     }
+
+    engine.open_tab(TabOpened {
+        tab: 5,
+        window: 12,
+        active: true,
+        ..TabOpened::default()
+    });
+    engine.change(5, TabState::default());
+    let unowned = next_matching(&mut arrivals, |event| match event {
+        RuntimeEvent::Session(request) => Some(request),
+        _ => None,
+    });
+    assert_eq!(
+        (unowned.disposition, unowned.window),
+        (Disposition::DevTools, None)
+    );
 }
 
 #[test]
-fn failed_certificate_can_be_trusted() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let session = runtime
-        .session(SessionSettings::new())
-        .expect("a session opens");
+fn sessions_end_with_the_engine() {
+    let (runtime, mut engine) = FakeEngine::ready();
+    let session = runtime.session(SessionSettings::new()).expect("a session");
     let mut events = session.events().expect("the first to ask takes the events");
-    let window = gecko.opened();
-    gecko.ready(&window);
-    let target = Target::Window(window);
-
-    gecko.event(
-        target.clone(),
-        "Rikka:View:CertificateError",
-        json!({"uri": "https://self-signed.test:8443/", "host": "self-signed.test", "port": 8443,
-               "certificate": "AQID", "overridable": true}),
-        None,
-    );
-    gecko.event(
-        target,
-        "GeckoView:OnLoadError",
-        json!({"uri": "https://self-signed.test:8443/", "error": 2153390067u32,
-               "errorModule": 21, "errorClass": 2}),
-        Some(3),
-    );
-    let error = next_matching(&mut events, |event| match event {
-        Event::LoadError(error) => Some(error),
+    session.load("https://page.test/");
+    engine.open(1);
+    drop(engine);
+    let reason = next_matching(&mut events, |event| match event {
+        Event::Closed(reason) => Some(reason),
         _ => None,
     });
-    assert_eq!(error.class, Some(rikka_web::ErrorClass::BadCertificate));
-    let certificate = error
-        .certificate
-        .clone()
-        .expect("the certificate came along");
-    assert_eq!(
-        (
-            certificate.host.as_str(),
-            certificate.port,
-            certificate.der.as_slice()
-        ),
-        ("self-signed.test", 8443, [1, 2, 3].as_slice())
-    );
-    error.show_nothing();
-
-    let trusting = std::thread::spawn({
-        let session = session.clone();
-        move || block_on(session.allow_certificate(&certificate, Trust::Temporary))
-    });
-    let event = gecko.next_event("Rikka:View:AllowCertificate");
-    assert_eq!(
-        event.data.expect("an exception"),
-        json!({"host": "self-signed.test", "port": 8443, "certificate": "AQID", "permanent": false})
-    );
-    gecko.reply(event.callback.expect("a call"), true, json!(null));
-    trusting
-        .join()
-        .expect("the trusting thread")
-        .expect("the exception is kept");
-    gecko.next_event("GeckoView:Reload");
+    assert_eq!(reason, CloseReason::EngineExited);
+    assert!(!session.is_open());
+    assert!(runtime.session(SessionSettings::new()).is_err());
 }

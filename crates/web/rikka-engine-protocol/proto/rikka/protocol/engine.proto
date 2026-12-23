@@ -1,0 +1,132 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+import "rikka/protocol/browser.proto";
+import "rikka/protocol/profile.proto";
+import "rikka/protocol/request.proto";
+import "rikka/protocol/script.proto";
+import "rikka/protocol/transfer.proto";
+import "rikka/protocol/view.proto";
+
+// The connection between a host and its engine: a SOCK_SEQPACKET socket whose descriptor number the host leaves in
+// the environment variable RIKKA_ENGINE_SOCKET. The host's first packet is Start.
+//
+// A packet is one byte and a message. Byte 0 is followed by the message itself; byte 1 says that the message fills
+// the memory file passed as the last file descriptor, for messages too long for a packet.
+
+message Start {
+  repeated Screen screens = 1;
+}
+
+message Screens {
+  repeated Screen screens = 1;
+}
+
+// A message of the Chrome DevTools Protocol, in JSON. The connection starts at the browser target; sessions of other
+// targets are flat.
+message Devtools {
+  string message = 1;
+}
+
+message ToEngine {
+  oneof message {
+    Start start = 1;
+    Screens screens = 2;
+    ConfigureView configure_view = 3;
+    FocusView focus_view = 4;
+    CloseView close_view = 5;
+    PointerEvent pointer = 6;
+    WheelEvent wheel = 8;
+    TouchpadScrollEvent touchpad_scroll = 9;
+    TouchpadPinchEvent touchpad_pinch = 10;
+    KeyEvent key = 11;
+    Compose compose = 12;
+    CommitText commit_text = 13;
+
+    SelectionOffered selection_offered = 50;
+    SelectionData selection_data = 51;
+    DragEntered drag_entered = 52;
+    DragMoved drag_moved = 53;
+    DragLeft drag_left = 54;
+    DragDropped drag_dropped = 55;
+    DragEnded drag_ended = 56;
+
+    OpenTab open_tab = 100;
+    CloseTab close_tab = 102;
+    ActivateTab activate_tab = 103;
+    MoveTab move_tab = 104;
+    ConfigureTab configure_tab = 105;
+    Navigate navigate = 106;
+    GoToEntry go_to_entry = 107;
+    CommandTab command_tab = 108;
+    SetZoom set_zoom = 109;
+    Find find = 110;
+    SaveTab save_tab = 111;
+
+    Answer answer = 150;
+    Devtools devtools = 151;
+    SetUserContent set_user_content = 152;
+    Evaluate evaluate = 153;
+    AnswerScript answer_script = 154;
+
+    SetPreference set_preference = 200;
+    SetPermission set_permission = 201;
+    ListPermissions list_permissions = 202;
+    ClearData clear_data = 203;
+    CommandDownload command_download = 205;
+    CommandExtension command_extension = 206;
+    ClickExtension click_extension = 207;
+    Preconnect preconnect = 208;
+    SetFilterLists set_filter_lists = 209;
+    ConfigureBlocking configure_blocking = 210;
+    SetAppearance set_appearance = 211;
+  }
+}
+
+message FromEngine {
+  oneof message {
+    ViewOpened view_opened = 1;
+    ViewClosed view_closed = 2;
+    ViewRequested view_requested = 3;
+    SurfaceOpened surface_opened = 4;
+    CursorChanged cursor_changed = 5;
+    PointerLockChanged pointer_lock_changed = 6;
+    TextInputChanged text_input_changed = 7;
+    CaretMoved caret_moved = 8;
+
+    SelectionPublished selection_published = 50;
+    SelectionWanted selection_wanted = 51;
+    DragStarted drag_started = 52;
+    DragAccepted drag_accepted = 53;
+
+    Ready ready = 100;
+    WindowOpened window_opened = 101;
+    WindowClosed window_closed = 102;
+    TabOpened tab_opened = 103;
+    TabChanged tab_changed = 104;
+    TabRefused tab_refused = 105;
+    TabActivated tab_activated = 106;
+    TabClosed tab_closed = 107;
+    TabSaved tab_saved = 108;
+    NavigationStarted navigation_started = 109;
+    NavigationFinished navigation_finished = 110;
+    FindResult find_result = 111;
+    SidePanelOpened side_panel_opened = 113;
+
+    Request request = 150;
+    RequestWithdrawn request_withdrawn = 151;
+    Devtools devtools = 152;
+    ScriptMessage script_message = 153;
+    Evaluated evaluated = 154;
+
+    Permissions permissions = 200;
+    DataCleared data_cleared = 201;
+    DownloadChanged download_changed = 202;
+    DownloadRemoved download_removed = 203;
+    Extensions extensions = 204;
+    ExtensionActions extension_actions = 205;
+  }
+}

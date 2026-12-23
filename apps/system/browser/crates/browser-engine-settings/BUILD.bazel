@@ -7,6 +7,7 @@ rikka_library(
         "//apps/system/browser:__subpackages__",
     ],
     deps = [
+        "//crates/foundation/rikka-types",
         "//crates/web/rikka-web",
         "@crates//:serde",
         "@crates//:thiserror",

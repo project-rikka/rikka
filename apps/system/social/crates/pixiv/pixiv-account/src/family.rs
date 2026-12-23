@@ -9,7 +9,7 @@ use rikka_sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 const FOLDER: &str = "pixiv";
-const BROWSERS: &str = "browsers";
+const BROWSERS: &str = "chromium";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {

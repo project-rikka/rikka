@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use browser_store::{Download, DownloadId, DownloadState, Timestamp};
 use rikka_ui::Revision;
-use rikka_web::DownloadId as WebId;
 
 use crate::{ProfileId, ProfileKey};
 
@@ -27,7 +26,7 @@ pub enum DownloadPhase {
 pub struct DownloadItem {
     pub key: DownloadKey,
     pub profile: ProfileKey,
-    pub web: Option<WebId>,
+    pub web: Option<String>,
     pub url: String,
     pub path: Option<PathBuf>,
     pub name: String,
@@ -35,17 +34,8 @@ pub struct DownloadItem {
     pub total: Option<u64>,
     pub received: u64,
     pub state: DownloadPhase,
+    pub dangerous: bool,
     pub started: Timestamp,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct StartedDownload {
-    pub profile: ProfileKey,
-    pub url: String,
-    pub name: String,
-    pub mime: String,
-    pub total: Option<u64>,
-    pub stored: Option<DownloadId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,9 +86,10 @@ impl DownloadPhase {
         }
     }
 
-    fn from_web(state: rikka_web::DownloadState) -> DownloadPhase {
-        match state {
-            rikka_web::DownloadState::Downloading => DownloadPhase::Running,
+    fn from_web(download: &rikka_web::Download) -> DownloadPhase {
+        match download.state {
+            rikka_web::DownloadState::Running if download.path.is_none() => DownloadPhase::Choosing,
+            rikka_web::DownloadState::Running => DownloadPhase::Running,
             rikka_web::DownloadState::Paused => DownloadPhase::Paused,
             rikka_web::DownloadState::Finished => DownloadPhase::Finished,
             rikka_web::DownloadState::Failed => DownloadPhase::Failed,
@@ -128,6 +119,7 @@ impl DownloadItem {
             total: download.total,
             received: download.received,
             state: DownloadPhase::from_stored(download.state),
+            dangerous: false,
             started: download.started_at,
         }
     }
@@ -166,12 +158,6 @@ impl Downloads {
         self.items.iter().find(|item| item.key == key)
     }
 
-    pub fn claims(&self, path: &Path) -> bool {
-        self.items
-            .iter()
-            .any(|item| !item.state.ended() && item.path.as_deref() == Some(path))
-    }
-
     pub fn activity(&self, profile: ProfileKey) -> DownloadActivity {
         let running: Vec<&DownloadItem> = self
             .items(profile)
@@ -194,8 +180,19 @@ impl Downloads {
         self.loaded.insert(profile)
     }
 
-    pub fn begin(&mut self, begun: StartedDownload) -> DownloadKey {
-        let key = match begun.stored {
+    pub fn knows(&self, web: &str) -> bool {
+        self.items
+            .iter()
+            .any(|item| item.web.as_deref() == Some(web))
+    }
+
+    pub fn begin(
+        &mut self,
+        profile: ProfileKey,
+        download: &rikka_web::Download,
+        stored: Option<DownloadId>,
+    ) {
+        let key = match stored {
             Some(id) => DownloadKey::StoredDownload(id),
             None => {
                 self.private += 1;
@@ -206,47 +203,36 @@ impl Downloads {
             0,
             DownloadItem {
                 key,
-                profile: begun.profile,
-                web: None,
-                url: begun.url,
+                profile,
+                web: Some(download.id.clone()),
+                url: download.uri.clone(),
                 path: None,
-                name: begun.name,
-                mime: begun.mime,
-                total: begun.total,
+                name: download_name(Path::new(""), &download.uri),
+                mime: download.mime_type.clone(),
+                total: download.total,
                 received: 0,
                 state: DownloadPhase::Choosing,
+                dangerous: download.dangerous,
                 started: Timestamp::now(),
             },
         );
         self.revision.changed();
-        key
     }
 
-    pub fn chosen(&mut self, key: DownloadKey, path: &Path) -> Option<StoredDownload> {
-        let item = self.items.iter_mut().find(|item| item.key == key)?;
-        item.state = DownloadPhase::Running;
-        item.name = download_name(path, &item.url);
-        item.path = Some(path.to_owned());
-        self.revision.changed();
-        stored(item, true)
-    }
-
-    pub fn update_progress(&mut self, download: &rikka_web::Download) -> Option<ProgressUpdate> {
-        let item = self.items.iter_mut().find(|item| {
-            item.web.as_ref() == Some(&download.id)
-                || (item.web.is_none()
-                    && !item.state.ended()
-                    && item.path.as_deref() == Some(download.path.as_path()))
-        })?;
-        item.web = Some(download.id.clone());
-        let moved = item.path.as_deref() != Some(download.path.as_path());
-        item.path = Some(download.path.clone());
-        item.name = download_name(&download.path, &item.url);
-        item.received = download.received;
-        if download.total.is_some() {
-            item.total = download.total;
+    pub fn follow(&mut self, download: &rikka_web::Download) -> Option<ProgressUpdate> {
+        let item = self
+            .items
+            .iter_mut()
+            .find(|item| item.web.as_deref() == Some(&download.id))?;
+        let moved = item.path != download.path;
+        if let Some(path) = &download.path {
+            item.name = download_name(path, &item.url);
         }
-        let state = DownloadPhase::from_web(download.state);
+        item.path.clone_from(&download.path);
+        item.received = download.received;
+        item.total = download.total.or(item.total);
+        item.dangerous = download.dangerous;
+        let state = DownloadPhase::from_web(download);
         let finished = state == DownloadPhase::Finished && item.state != DownloadPhase::Finished;
         item.state = state;
         if finished {
@@ -261,11 +247,33 @@ impl Downloads {
         })
     }
 
-    pub fn unlink(&mut self, web: &WebId) {
+    pub fn interrupt(&mut self, profile: ProfileId) -> Vec<StoredDownload> {
+        let interrupted: Vec<StoredDownload> = self
+            .items
+            .iter_mut()
+            .filter(|item| item.web.is_some())
+            .filter(|item| match item.profile {
+                ProfileKey::Persistent(owner) => owner == profile,
+                ProfileKey::Private => true,
+            })
+            .filter_map(|item| {
+                item.web = None;
+                if item.state.ended() {
+                    return None;
+                }
+                item.state = DownloadPhase::Failed;
+                stored(item, false)
+            })
+            .collect();
+        self.revision.changed();
+        interrupted
+    }
+
+    pub fn unlink(&mut self, web: &str) {
         if let Some(item) = self
             .items
             .iter_mut()
-            .find(|item| item.web.as_ref() == Some(web))
+            .find(|item| item.web.as_deref() == Some(web))
         {
             item.web = None;
             self.revision.changed();

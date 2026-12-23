@@ -35,7 +35,7 @@ pub struct Browser {
 #[derive(Debug)]
 pub struct Page {
     session: Session,
-    held: Arc<Held>,
+    _held: Arc<Held>,
 }
 
 impl Browsers {
@@ -105,7 +105,10 @@ impl Browser {
     pub fn open(&self, settings: SessionSettings) -> rikka_web::Result<Page> {
         let held = self.browsers.hold(&self.key)?;
         let session = held.runtime().session(settings)?;
-        Ok(Page { session, held })
+        Ok(Page {
+            session,
+            _held: held,
+        })
     }
 }
 
@@ -116,11 +119,7 @@ impl Page {
     }
 
     pub async fn cookies(&self, site: &str) -> rikka_web::Result<Vec<Cookie>> {
-        self.held
-            .runtime()
-            .storage()
-            .cookies(site, &self.session.partition())
-            .await
+        self.session.cookies(site).await
     }
 }
 

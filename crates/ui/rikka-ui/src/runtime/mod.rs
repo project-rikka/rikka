@@ -34,7 +34,8 @@ use std::time::Instant;
 
 use rikka_input::Command;
 use rikka_types::{
-    Color, CursorShape, Point, Rect, RoundedRect, Size, Stylus, WindowIdentifier, WindowView,
+    Color, CursorShape, Point, Rect, RoundedRect, Size, Stylus, TextTarget, WindowIdentifier,
+    WindowView,
 };
 use rustc_hash::FxHashMap;
 
@@ -312,7 +313,11 @@ impl Ui {
     }
 
     pub fn caret(&self) -> Option<Rect> {
-        self.tree.caret()
+        self.text_target().map(|target| target.caret)
+    }
+
+    pub fn text_target(&self) -> Option<TextTarget> {
+        self.tree.text_target()
     }
 
     pub fn grabs_keys(&self) -> bool {

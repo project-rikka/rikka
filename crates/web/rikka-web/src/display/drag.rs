@@ -1,162 +1,176 @@
-use std::fs::File;
-use std::io::Write;
-use std::os::fd::{AsFd, OwnedFd};
-use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 use rikka_clipboard::Offer;
-use rikka_gecko_protocol::display::{self, DRAG_MARKER, DragActions, EmbedderMessage};
-use rikka_picture::Feed;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::io::Errno;
-use rustix::pipe::{PipeFlags, pipe_with};
+use rikka_engine_protocol::messages::{
+    DragActions, DragDropped, DragEntered, DragLeft, DragMoved, Modifiers, Point, TransferData,
+    to_engine,
+};
+use rikka_engine_protocol::{MAX_DESCRIPTORS, Packet, memory, messages::FromEngine};
+use rikka_sync::Mutex;
+use rikka_ui::DragOffer;
 
-use crate::display::hub::Hub;
-use crate::display::surface::read_image;
-use crate::display::view::{DragIcon, OutgoingDrag, ViewShared};
+use crate::display::view::{View, ViewShared};
 
-const GATHER_PATIENCE: Duration = Duration::from_secs(3);
-const GATHER_LIMIT: usize = 64 * 1024 * 1024;
-const CHUNK: usize = 64 * 1024;
+pub(crate) fn read_offer(data: Vec<TransferData>, packet: &Packet<FromEngine>) -> Offer {
+    data.into_iter().fold(Offer::new(), |offer, entry| {
+        let file = packet
+            .descriptors
+            .get(entry.fd as usize)
+            .and_then(Option::as_ref);
+        match file.map(memory::read) {
+            Some(Ok(data)) => offer.with(entry.mime_type, data),
+            Some(Err(error)) => {
+                tracing::warn!(%error, mime = entry.mime_type, "failed to read engine data");
+                offer
+            }
+            None => offer,
+        }
+    })
+}
 
-pub(crate) fn outgoing(
-    shared: &Arc<ViewShared>,
-    serial: u32,
-    mimes: Vec<String>,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Hover {
+    pub(crate) position: Point,
+    pub(crate) modifiers: Modifiers,
+}
+
+#[derive(Debug)]
+enum Stage {
+    Reading,
+    Inside,
+    Left,
+    Dropped,
+}
+
+#[derive(Debug)]
+struct Progress {
+    stage: Stage,
+    hover: Hover,
+}
+
+#[derive(Debug)]
+pub(crate) struct IncomingDrag {
+    view: View,
     actions: DragActions,
-    icon: Option<display::DragIcon>,
-) {
-    let hub = Arc::clone(shared.hub());
-    hub.drags().outgoing = Some(serial);
-    let icon = icon.and_then(|icon| {
-        let image = icon.image;
-        match read_image(icon.pixels.as_fd(), image.width, image.height) {
-            Ok(rgba) => {
-                let feed = Feed::new();
-                feed.show(image.width, image.height, rgba);
-                Some(DragIcon { feed, image })
-            }
-            Err(error) => {
-                tracing::debug!(%error, "failed to read the engine's drag icon");
-                None
-            }
-        }
-    });
-    shared.change(|state| {
-        state.drag = Some(OutgoingDrag {
-            serial,
-            actions,
-            offer: None,
-            icon,
-            entered: false,
-        });
-        true
-    });
-    let weak = Arc::downgrade(shared);
-    let spawned = std::thread::Builder::new()
-        .name("rikka-web-drag".into())
-        .spawn(move || gather(&hub, &weak, serial, mimes));
-    if let Err(error) = spawned {
-        tracing::warn!(%error, "failed to read the engine's drag data");
-    }
+    progress: Arc<Mutex<Progress>>,
 }
 
-pub(crate) fn serve_drop(hub: &Hub, serial: u32, mime: String, fd: OwnedFd) {
-    let Some(offer) = hub
-        .drags()
-        .incoming
-        .as_ref()
-        .filter(|(incoming, _)| *incoming == serial)
-        .map(|(_, offer)| offer.clone())
-    else {
-        return;
-    };
-    let spawned = std::thread::Builder::new()
-        .name("rikka-web-drop".into())
-        .spawn(move || {
-            let Some(data) = offer.read(&mime) else {
-                return;
-            };
-            if let Err(error) = File::from(fd).write_all(&data) {
-                tracing::debug!(%error, "engine closed the drop pipe");
-            }
-        });
-    if let Err(error) = spawned {
-        tracing::warn!(%error, "failed to serve dropped data");
-    }
-}
-
-fn gather(hub: &Hub, shared: &Weak<ViewShared>, serial: u32, mimes: Vec<String>) {
-    let deadline = Instant::now() + GATHER_PATIENCE;
-    let mut offer = Offer::new().with(DRAG_MARKER, hub.marker(serial));
-    let mut gathered = 0;
-    for mime in mimes {
-        let (reading, writing) = match pipe_with(PipeFlags::CLOEXEC) {
-            Ok(pipe) => pipe,
-            Err(error) => {
-                tracing::warn!(%error, "failed to open a drag pipe");
-                return;
-            }
-        };
-        hub.send(EmbedderMessage::DragSend {
-            serial,
-            mime: mime.clone(),
-            fd: writing,
-        });
-        match read_until(&reading, deadline, GATHER_LIMIT - gathered) {
-            Some(data) => {
-                gathered += data.len();
-                offer = offer.with(mime, data);
-            }
-            None => break,
-        }
-    }
-    let Some(shared) = shared.upgrade() else {
-        return;
-    };
-    shared.change(|state| {
-        let Some(drag) = state.drag.as_mut().filter(|drag| drag.serial == serial) else {
-            return false;
-        };
-        drag.offer = Some(offer);
-        true
-    });
-}
-
-fn read_until(reading: &OwnedFd, deadline: Instant, limit: usize) -> Option<Vec<u8>> {
-    let mut data = Vec::new();
-    let mut chunk = vec![0; CHUNK];
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            tracing::debug!("engine drag data took too long");
-            return None;
-        }
-        let timeout = Timespec::try_from(remaining).ok()?;
-        let mut fds = [PollFd::new(reading, PollFlags::IN)];
-        match poll(&mut fds, Some(&timeout)) {
-            Ok(0) => continue,
-            Ok(_) => {}
-            Err(Errno::INTR) => continue,
-            Err(error) => {
-                tracing::debug!(%error, "failed to wait for engine drag data");
-                return None;
-            }
-        }
-        match rustix::io::read(reading, &mut chunk) {
-            Ok(0) => return Some(data),
-            Ok(read) => {
-                if data.len() + read > limit {
-                    tracing::debug!("engine drag data exceeds the limit");
-                    return None;
+impl IncomingDrag {
+    pub(crate) fn enter(
+        view: &View,
+        offer: DragOffer,
+        actions: DragActions,
+        hover: Hover,
+    ) -> IncomingDrag {
+        let progress = Arc::new(Mutex::new(Progress {
+            stage: Stage::Reading,
+            hover,
+        }));
+        let entering = Arc::clone(&progress);
+        let shared = Arc::downgrade(view.shared());
+        let hub = Arc::clone(view.hub());
+        let spawned = std::thread::Builder::new()
+            .name("rikka-web-drop".into())
+            .spawn(move || {
+                let (data, files) = gather(&offer);
+                let Some(view) = shared.upgrade().and_then(|shared| opened(&shared)) else {
+                    return;
+                };
+                let mut progress = entering.lock();
+                if matches!(progress.stage, Stage::Left) {
+                    return;
                 }
-                data.extend_from_slice(&chunk[..read]);
-            }
-            Err(Errno::INTR | Errno::AGAIN) => {}
-            Err(error) => {
-                tracing::debug!(%error, "failed to read engine drag data");
-                return None;
-            }
+                let Hover {
+                    position,
+                    modifiers,
+                } = progress.hover;
+                hub.send_with(
+                    to_engine::Message::DragEntered(DragEntered {
+                        view,
+                        position: Some(position),
+                        actions: Some(actions),
+                        modifiers: Some(modifiers),
+                        data,
+                    }),
+                    files,
+                );
+                match progress.stage {
+                    Stage::Dropped => hub.send(dropped(view, modifiers)),
+                    _ => progress.stage = Stage::Inside,
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "failed to read dragged data");
+        }
+        IncomingDrag {
+            view: view.clone(),
+            actions,
+            progress,
         }
     }
+
+    pub(crate) fn hover(&self, hover: Hover) {
+        let mut progress = self.progress.lock();
+        progress.hover = hover;
+        if matches!(progress.stage, Stage::Inside) {
+            self.view.send(|view| {
+                to_engine::Message::DragMoved(DragMoved {
+                    view,
+                    position: Some(hover.position),
+                    actions: Some(self.actions),
+                    modifiers: Some(hover.modifiers),
+                })
+            });
+        }
+    }
+
+    pub(crate) fn leave(self) {
+        let mut progress = self.progress.lock();
+        if matches!(progress.stage, Stage::Inside) {
+            self.view
+                .send(|view| to_engine::Message::DragLeft(DragLeft { view }));
+        }
+        progress.stage = Stage::Left;
+    }
+
+    pub(crate) fn drop_here(self, hover: Hover) {
+        self.hover(hover);
+        let mut progress = self.progress.lock();
+        if matches!(progress.stage, Stage::Inside) {
+            self.view.send(|view| dropped(view, hover.modifiers));
+        }
+        progress.stage = Stage::Dropped;
+    }
+}
+
+fn opened(shared: &Arc<ViewShared>) -> Option<u32> {
+    shared.state().id
+}
+
+fn dropped(view: u32, modifiers: Modifiers) -> to_engine::Message {
+    to_engine::Message::DragDropped(DragDropped {
+        view,
+        modifiers: Some(modifiers),
+    })
+}
+
+fn gather(offer: &DragOffer) -> (Vec<TransferData>, Vec<std::os::fd::OwnedFd>) {
+    let mut data = Vec::new();
+    let mut files = Vec::new();
+    for mime in offer.mimes().iter().take(MAX_DESCRIPTORS - 1) {
+        let Some(bytes) = offer.read(mime) else {
+            continue;
+        };
+        match memory::write(&bytes) {
+            Ok(file) => {
+                data.push(TransferData {
+                    mime_type: mime.clone(),
+                    fd: u32::try_from(files.len()).unwrap_or(u32::MAX),
+                });
+                files.push(file);
+            }
+            Err(error) => tracing::warn!(%error, "failed to hand over dragged data"),
+        }
+    }
+    (data, files)
 }

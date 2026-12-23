@@ -13,7 +13,7 @@ _EDITION = "2024"
 
 _LINTS = Label("//bazel/rust:lints")
 
-_GECKO_LAUNCHER = Label("//engine/gecko:launcher")
+_CHROMIUM_LAUNCHER = Label("//engine/chromium:launcher")
 
 _PROGRAM = "program"
 
@@ -112,15 +112,15 @@ def rikka_proc_macro(name, **kwargs):
     kwargs = _layout(kwargs, "src", "src/lib.rs")
     rust_proc_macro(name = name, **_crate(kwargs, cranelift = False))
 
-def _with_gecko(kwargs):
+def _with_chromium(kwargs):
     return kwargs | {
-        "data": kwargs.get("data", []) + [str(_GECKO_LAUNCHER)],
+        "data": kwargs.get("data", []) + [str(_CHROMIUM_LAUNCHER)],
         "env": kwargs.get("env", {}) | {
-            "RIKKA_GECKO_PATH": "{}/{}".format(_GECKO_LAUNCHER.package, _GECKO_LAUNCHER.name),
+            "RIKKA_CHROMIUM_PATH": "{}/{}".format(_CHROMIUM_LAUNCHER.package, _CHROMIUM_LAUNCHER.name),
         },
     }
 
-def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
+def rikka_binary(name, cranelift = True, chromium = False, **kwargs):
     """An executable linked with the session's RUNPATH.
 
     Its sources are `src/**/*.rs` with `src/main.rs` as the crate root unless named. The
@@ -130,12 +130,12 @@ def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
     Args:
         name: target name and the built executable's file name.
         cranelift: whether development builds use the Cranelift backend.
-        gecko: the program starts Gecko, which `RIKKA_GECKO_PATH` names through the development launcher.
+        chromium: the program starts the Chromium engine, which `RIKKA_CHROMIUM_PATH` names through the development launcher.
         **kwargs: passed to `rust_binary`.
     """
     kwargs = _layout(kwargs, "src", "src/main.rs")
-    if gecko:
-        kwargs = _with_gecko(kwargs)
+    if chromium:
+        kwargs = _with_chromium(kwargs)
     kwargs["env"] = SHIPPED_ENV | kwargs.get("env", {})
     kwargs["tags"] = kwargs.get("tags", []) + [_PROGRAM]
     rust_binary(name = name, **_crate(kwargs, cranelift, linked = True))
@@ -146,7 +146,7 @@ def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
         testonly = kwargs.get("testonly", False),
     )
 
-def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, limit = 60, shards = 1, **kwargs):
+def rikka_test(name, gpu = False, chromium = False, shared = False, large = False, limit = 60, shards = 1, **kwargs):
     """A crate's test binary, run hermetically and remotely.
 
     Its sources are `tests/**/*.rs` with `tests/<name>.rs` as the crate root, and every other
@@ -158,7 +158,7 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
     Args:
         name: target name.
         gpu: the tests need a Vulkan device; they run on the graphics executors against lavapipe.
-        gecko: the tests start Gecko, which `RIKKA_GECKO_PATH` names through the development
+        chromium: the tests start the Chromium engine, which `RIKKA_CHROMIUM_PATH` names through the development
             launcher; they run on the graphics executors, which carry the engine's libraries.
         shared: run every test in one process.
         large: the tests are heavy (oracle sweeps, long simulations, exhaustive corpora); they run
@@ -171,8 +171,8 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
     kwargs = _layout(kwargs, "tests", "tests/" + name + ".rs")
     if "data" not in kwargs:
         kwargs = kwargs | {"data": native.glob(["tests/**"], allow_empty = True, exclude = ["tests/**/*.rs"])}
-    if gecko:
-        kwargs = _with_gecko(kwargs)
+    if chromium:
+        kwargs = _with_chromium(kwargs)
     tags = kwargs.pop("tags", [])
     visibility = kwargs.pop("visibility", None)
     rust_test(
@@ -184,7 +184,7 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
     hermetic_test(
         name = name,
         binary = ":" + name + "_bin",
-        graphics = gpu or gecko,
+        graphics = gpu or chromium,
         jobs = 1 if shared else _TEST_JOBS,
         large = large,
         limit = limit,

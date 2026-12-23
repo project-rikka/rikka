@@ -6,7 +6,7 @@ use rikka_animation::Motion;
 use rikka_input::Command;
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Color, CursorShape, Point, Rect, RoundedRect, Size, WindowView};
+use rikka_types::{Color, CursorShape, Point, Rect, RoundedRect, Size, TextTarget, WindowView};
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
@@ -119,7 +119,7 @@ pub(crate) struct UiTree {
     wakes: FxHashMap<u64, Instant>,
     repaint_all: bool,
     revisit_all: bool,
-    caret: Option<Rect>,
+    text_target: Option<TextTarget>,
     grabs: bool,
     spare: Spare,
     walked: WalkResult,
@@ -226,7 +226,7 @@ impl UiTree {
             graveyard: Graveyard::default(),
             arranging: Vec::new(),
             arranged_rects: Vec::new(),
-            caret: None,
+            text_target: None,
             grabs: false,
         }
     }
@@ -799,23 +799,28 @@ impl UiTree {
         }
     }
 
-    pub(crate) fn caret(&self) -> Option<Rect> {
-        self.caret
+    pub(crate) fn text_target(&self) -> Option<TextTarget> {
+        self.text_target
     }
 
     pub(crate) fn grabs_keys(&self) -> bool {
         self.grabs
     }
 
-    pub(super) fn settle_caret(&mut self) {
+    pub(super) fn settle_text_target(&mut self) {
         let focused = self.focus.and_then(|id| self.live(id));
-        self.caret = focused.and_then(|node| {
+        self.text_target = focused.and_then(|node| {
             let instance = self.table.get(node);
             let within =
                 instance
                     .widget
-                    .caret(instance.state.as_ref(), &self.theme, &instance.env)?;
-            Some(within.translate(self.table.bounds(&self.layouts, node).origin))
+                    .text_target(instance.state.as_ref(), &self.theme, &instance.env)?;
+            Some(TextTarget {
+                caret: within
+                    .caret
+                    .translate(self.table.bounds(&self.layouts, node).origin),
+                ..within
+            })
         });
         self.grabs =
             focused.is_some_and(|node| self.table.behavior(node).has(Behavior::GRABS_KEYS));
@@ -933,7 +938,7 @@ impl UiTree {
             self.needs_frame = true;
         }
         self.collect_hosted(scene, background);
-        self.settle_caret();
+        self.settle_text_target();
     }
 
     fn wake_due(&mut self, now: Instant) {

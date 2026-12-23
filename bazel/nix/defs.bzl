@@ -10,7 +10,6 @@ REALISED = struct(
     cross = Label("@nix_cross//:realised"),
     website = Label("@nix_website//:realised"),
     graphics = Label("@nix_graphics//:realised"),
-    gecko = Label("@nix_gecko//:realised"),
 )
 
 def realising(*bundles):

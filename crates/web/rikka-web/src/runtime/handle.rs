@@ -1,22 +1,26 @@
 use std::sync::Arc;
 
 use futures_channel::mpsc::UnboundedReceiver;
-use rikka_gecko_protocol::Target;
-use rikka_gecko_protocol::rikka::network::Preconnect;
+use rikka_engine_protocol::messages::{Preconnect, to_engine};
 
-use crate::devtools::DevTools;
-use crate::downloads::Downloads;
 use crate::error::Result;
-use crate::extensions::Extensions;
-use crate::preferences::{Locales, Preferences};
+use crate::preferences::Preferences;
 use crate::runtime::builder::RuntimeBuilder;
 use crate::runtime::core::RuntimeCore;
 use crate::runtime::event::RuntimeEvent;
 use crate::session::{Session, SessionSettings};
-use crate::storage::Storage;
+use crate::storage::Partition;
 
 #[derive(Clone, Debug)]
 pub struct Runtime(pub(crate) Arc<RuntimeCore>);
+
+impl PartialEq for Runtime {
+    fn eq(&self, other: &Runtime) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Runtime {}
 
 impl Runtime {
     pub fn builder() -> RuntimeBuilder {
@@ -29,60 +33,42 @@ impl Runtime {
     }
 
     pub fn session(&self, settings: SessionSettings) -> Result<Session> {
-        let window = self.0.next_window_id();
-        RuntimeCore::open_session(&self.0, window, settings)
-    }
-
-    #[must_use]
-    pub fn extensions(&self) -> Extensions {
-        Extensions::new(&self.0.link)
-    }
-
-    #[must_use]
-    pub fn storage(&self) -> Storage {
-        Storage::new(&self.0.link)
-    }
-
-    #[must_use]
-    pub fn devtools(&self) -> DevTools {
-        DevTools::new(&self.0.link, &self.0.devtools)
-    }
-
-    #[must_use]
-    pub fn downloads(&self) -> Downloads {
-        Downloads::new(&self.0.link)
+        RuntimeCore::session(&self.0, settings)
     }
 
     pub fn set_preferences(&self, preferences: &Preferences) {
-        self.0.link.send(Target::Runtime, &preferences.defaults());
+        for message in preferences.messages() {
+            self.send(message);
+        }
     }
 
-    pub fn set_locales(&self, locales: &Locales) {
-        self.0.link.send(Target::Runtime, &locales.wire());
+    pub async fn user_agent(&self) -> Result<String> {
+        let version = self
+            .0
+            .cdp
+            .ask(None, "Browser.getVersion", serde_json::json!({}))
+            .await?;
+        Ok(version["userAgent"].as_str().unwrap_or_default().to_owned())
     }
 
-    pub fn preconnect(&self, uri: impl Into<String>) {
-        self.0.link.send(
-            Target::Runtime,
-            &Preconnect {
-                uri: uri.into(),
-                private: self.0.ephemeral,
-            },
-        );
-    }
-
-    #[must_use]
-    pub fn version(&self) -> Option<String> {
-        self.0.version()
+    pub fn preconnect(&self, partition: Partition, uri: impl Into<String>) {
+        self.send(to_engine::Message::Preconnect(Preconnect {
+            url: uri.into(),
+            incognito: partition.is_private(),
+        }));
     }
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        !self.0.link.is_disconnected()
+        self.0.is_running()
     }
 
     #[must_use]
     pub fn is_ephemeral(&self) -> bool {
         self.0.ephemeral
+    }
+
+    pub(crate) fn send(&self, message: to_engine::Message) {
+        self.0.gate.send(message);
     }
 }

@@ -16,7 +16,7 @@ rikka_library(
         "//crates/graphics/rikka-gpu-drivers",
         "//crates/graphics/rikka-picture",
         "//crates/ui/rikka-ui",
-        "//crates/web/rikka-gecko-protocol",
+        "//crates/web/rikka-engine-protocol",
         "@crates//:base64",
         "@crates//:futures-channel",
         "@crates//:percent-encoding",
@@ -34,12 +34,8 @@ rikka_test(
     deps = [
         ":rikka-web",
         "//crates/foundation/rikka-sync",
-        "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-picture",
-        "//crates/graphics/rikka-renderer",
-        "//crates/graphics/rikka-theme",
-        "//crates/ui/rikka-ui",
-        "//crates/web/rikka-gecko-protocol",
+        "//crates/web/rikka-engine-protocol",
         "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:rustix",
@@ -50,19 +46,19 @@ rikka_test(
 )
 
 rikka_test(
-    name = "gecko",
-    gecko = True,
+    name = "chromium",
+    chromium = True,
     deps = [
         ":rikka-web",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-picture",
-        "//crates/graphics/rikka-png",
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-theme",
         "//crates/ui/rikka-ui",
         "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:serde_json",
+        "@crates//:tempfile",
         "@crates//:tokio",
     ],
 )

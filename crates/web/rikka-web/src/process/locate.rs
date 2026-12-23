@@ -4,13 +4,13 @@ use rikka_shipped::Shipped;
 
 use crate::error::{Error, Result};
 
-const GECKO: Shipped = Shipped {
-    variable: "RIKKA_GECKO_PATH",
-    installed: "lib/rikka-gecko",
+const CHROMIUM: Shipped = Shipped {
+    variable: "RIKKA_CHROMIUM_PATH",
+    installed: "lib/rikka-chromium",
 };
 
-const PROGRAM: &str = "rikka-gecko";
+const PROGRAM: &str = "chrome";
 
 pub(crate) fn program() -> Result<PathBuf> {
-    GECKO.find(PROGRAM).ok_or(Error::NotInstalled)
+    CHROMIUM.find(PROGRAM).ok_or(Error::NotInstalled)
 }

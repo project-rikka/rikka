@@ -115,15 +115,15 @@ pub(crate) struct Shared {
 
 pub(crate) const SHARED: &[Shared] = &[
     Shared {
-        name: "gecko",
+        name: "chromium",
         library: "//crates/web/rikka-web",
         provision: Provision::Built {
-            development: "//engine/gecko:launcher",
-            package: "//engine/gecko:gecko",
-            runtime: "gecko-runtime",
+            development: "//engine/chromium:launcher",
+            package: "//engine/chromium:chromium",
+            runtime: "chromium-runtime",
         },
-        found_by: "RIKKA_GECKO_PATH",
-        into: "lib/rikka-gecko",
+        found_by: "RIKKA_CHROMIUM_PATH",
+        into: "lib/rikka-chromium",
     },
     Shared {
         name: "grammars",

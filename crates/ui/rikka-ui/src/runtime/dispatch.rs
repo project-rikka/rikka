@@ -192,7 +192,7 @@ impl UiTree {
         self.settle_requests(shared);
         self.refresh_cursor();
         self.collect(shared);
-        self.settle_caret();
+        self.settle_text_target();
         handled
     }
 
@@ -345,7 +345,7 @@ impl UiTree {
         }
         self.settle_requests(shared);
         self.collect(shared);
-        self.settle_caret();
+        self.settle_text_target();
     }
 
     fn collect(&mut self, shared: &mut Shared<'_>) {

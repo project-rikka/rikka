@@ -9,6 +9,7 @@ use crate::widgets::favicon;
 
 const GLYPH: f32 = 15.0;
 const TOOL: f32 = 18.0;
+const DEVTOOLS: &str = "devtools://";
 
 pub(crate) fn view(_: &Shell) -> Element {
     let layers = column_of([
@@ -37,6 +38,11 @@ fn site(shell: &Shell) -> Element {
     let Some(tab_entry) = model.active(shell.id()) else {
         return Element::empty();
     };
+    if tab_entry.meta.url.starts_with(DEVTOOLS) {
+        return container(text((*tab_entry.meta.title).clone()).label().no_wrap())
+            .padding(Inset::xy(Space::SNUG, Space::NONE))
+            .any();
+    }
     let (symbol, tint) = security_glyph(&tab_entry.meta.security);
     let shown = crate::address::display_address(&tab_entry.meta.url);
     let web = browser_pages::web_host(&tab_entry.meta.url).is_some();
@@ -55,10 +61,15 @@ fn site(shell: &Shell) -> Element {
 }
 
 fn tools(shell: &Shell) -> Element {
-    let loading = shell
-        .model()
+    let model = shell.model();
+    let Some(tab_entry) = model
         .active(shell.id())
-        .is_some_and(|tab_entry| *tab_entry.meta.loading);
+        .filter(|tab_entry| !tab_entry.meta.url.starts_with(DEVTOOLS))
+    else {
+        return Element::empty();
+    };
+    let loading = *tab_entry.meta.loading;
+    drop(model);
     let reload = match loading {
         true => button(icon(MaterialSymbol::CLOSE).extent(Length::px(TOOL)))
             .on_press(|shell: &mut Shell| shell.stop()),

@@ -1,30 +1,17 @@
-use browser_pages::{Arrival, Cause, VisitTracker, Visited};
+use browser_pages::{Cause, VisitTracker};
 use browser_store::Transition;
 
-const PAGE: Arrival = Arrival {
-    top_level: true,
-    failed: false,
-    redirect_source: false,
-    redirect_target: false,
-};
-const REDIRECTING: Arrival = Arrival {
-    redirect_source: true,
-    ..PAGE
-};
-const REDIRECTED: Arrival = Arrival {
-    redirect_target: true,
-    ..PAGE
-};
-const HOP: Arrival = Arrival {
-    redirect_source: true,
-    redirect_target: true,
-    ..PAGE
-};
-
-fn seen(tracker: &mut VisitTracker, url: &str, arrival: Arrival) -> Option<Transition> {
+fn seen(
+    tracker: &mut VisitTracker,
+    chain: &[&str],
+    found: Option<Transition>,
+) -> Vec<(String, Transition)> {
+    let chain: Vec<String> = chain.iter().map(|url| (*url).to_owned()).collect();
     tracker
-        .visited(url, arrival)
-        .map(|Visited { transition, .. }| transition)
+        .visited(&chain, found)
+        .into_iter()
+        .map(|visited| (visited.url, visited.transition))
+        .collect()
 }
 
 #[test]
@@ -41,15 +28,23 @@ fn the_cause_set_by_the_app_names_the_next_visit_only() {
         let mut tracker = VisitTracker::default();
         tracker.set_cause(cause);
         tracker.set_cause_if_unset(Cause::Generated);
+        let first = seen(
+            &mut tracker,
+            &["https://a.example/"],
+            Some(Transition::Link),
+        );
         assert_eq!(
-            seen(&mut tracker, "https://a.example/", PAGE),
+            first.first().map(|(_, transition)| *transition),
             expected,
             "{cause:?}"
         );
-        tracker.navigation_started();
         assert_eq!(
-            seen(&mut tracker, "https://a.example/next", PAGE),
-            Some(Transition::Link),
+            seen(
+                &mut tracker,
+                &["https://a.example/next"],
+                Some(Transition::Link)
+            ),
+            [("https://a.example/next".to_owned(), Transition::Link)],
             "{cause:?} is spent"
         );
     }
@@ -60,20 +55,20 @@ fn a_redirect_chain_keeps_the_cause_for_its_last_page() {
     let mut tracker = VisitTracker::default();
     tracker.set_cause(Cause::Typed);
     assert_eq!(
-        seen(&mut tracker, "http://a.example/", REDIRECTING),
-        Some(Transition::Redirect)
-    );
-    assert_eq!(
-        seen(&mut tracker, "https://a.example/", HOP),
-        Some(Transition::Redirect)
-    );
-    assert_eq!(
-        seen(&mut tracker, "https://www.a.example/", REDIRECTED),
-        Some(Transition::Typed)
-    );
-    tracker.navigation_started();
-    assert_eq!(
-        seen(&mut tracker, "https://www.a.example/about", PAGE),
-        Some(Transition::Link)
+        seen(
+            &mut tracker,
+            &[
+                "http://a.example/",
+                "about:blank",
+                "https://a.example/",
+                "https://www.a.example/"
+            ],
+            None
+        ),
+        [
+            ("http://a.example/".to_owned(), Transition::Redirect),
+            ("https://a.example/".to_owned(), Transition::Redirect),
+            ("https://www.a.example/".to_owned(), Transition::Typed),
+        ]
     );
 }

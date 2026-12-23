@@ -36,7 +36,6 @@ pub(crate) fn view(section: Option<Section>) -> Element {
         }
         Section::Translation => component(|shell: &Shell| shell, crate::sections::translation_view),
         Section::Extensions => component(|shell: &Shell| shell, crate::extensions::section),
-        Section::HttpsOnly => component(|shell: &Shell| shell, crate::sections::https_view),
         Section::Sites => component(|shell: &Shell| shell, crate::internal::sites::view),
         Section::Downloads => {
             component(|shell: &Shell| shell, crate::internal::downloads::settings)
@@ -97,7 +96,6 @@ fn destination(section: Section, chosen: bool) -> Element {
         ),
         Section::Translation => (MaterialSymbol::TRANSLATE, tr!("browser.translate.title")),
         Section::Extensions => (MaterialSymbol::EXTENSION, tr!("browser.extensions.title")),
-        Section::HttpsOnly => (MaterialSymbol::LOCK, tr!("browser.https.title")),
         Section::Sites => (MaterialSymbol::TUNE, tr!("browser.sites.title")),
         Section::Downloads => (MaterialSymbol::DOWNLOAD, tr!("browser.downloads.settings")),
         Section::ClearData => (MaterialSymbol::DELETE_SWEEP, tr!("browser.clear.title")),

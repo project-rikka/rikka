@@ -1,5 +1,5 @@
 use rikka_app::prelude::*;
-use rikka_web::{AuthFlags, SignIn};
+use rikka_web::SignIn;
 use rikka_widgets::{column, row};
 
 use crate::requests::sheets::framed;
@@ -16,16 +16,11 @@ pub(crate) struct Signing {
 
 impl Signing {
     fn new(request: SignIn) -> Signing {
-        let user = TextDocument::new(request.username.clone().unwrap_or_default());
         Signing {
             request,
-            user,
+            user: TextDocument::new(""),
             password: TextDocument::new(""),
         }
-    }
-
-    fn asks_user(&self) -> bool {
-        !self.request.flags.contains(AuthFlags::ONLY_PASSWORD)
     }
 }
 
@@ -52,63 +47,45 @@ impl Shell {
             return;
         };
         if !answered {
-            signing.request.dismiss();
             return;
         }
-        let user = signing.asks_user().then(|| signing.user.text());
-        let password = signing.password.text();
+        let (user, password) = (signing.user.text(), signing.password.text());
         signing.request.submit(user, password);
     }
 }
 
-fn place(request: &SignIn) -> String {
-    request
-        .uri
-        .as_deref()
-        .and_then(|uri| url::Url::parse(uri).ok())
-        .and_then(|parsed| {
-            let host = parsed.host_str()?.to_owned();
-            Some(match parsed.port() {
-                Some(port) => format!("{host}:{port}"),
-                None => host,
-            })
-        })
-        .unwrap_or_default()
+fn place(origin: &str) -> String {
+    origin
+        .split_once("://")
+        .map_or(origin, |(_, place)| place)
+        .to_owned()
 }
 
 pub(crate) fn card(signing: &Signing, tab: TabId) -> Element {
     let request = &signing.request;
-    let title = match request.flags.contains(AuthFlags::PROXY) {
+    let title = match request.proxy {
         true => tr!("browser.sign-in.proxy-title"),
         false => tr!("browser.sign-in.title"),
     };
-    let message = request
-        .message
-        .clone()
-        .filter(|message| !message.is_empty());
-    let failed = request.flags.contains(AuthFlags::PREVIOUS_FAILED);
-    let user = signing.asks_user().then(|| {
-        text_field(&signing.user)
-            .placeholder(tr!("browser.sign-in.user"))
-            .claims_focus(true)
-            .on_submit(move |shell: &mut Shell| shell.answer_sign_in(tab, true))
-            .fill_width()
-    });
+    let realm = request.realm.clone();
     let card = framed(
         column! {
             text(title).label().semibold();
-            text(place(request)).caption().muted();
-            message.map(|message| text(message).caption().muted());
-            failed.then(|| {
-                text(tr!("browser.sign-in.failed"))
+            text(place(&request.origin)).caption().muted();
+            (!realm.is_empty()).then(|| text(realm).caption().muted());
+            request.insecure.then(|| {
+                text(tr!("browser.sign-in.insecure"))
                     .caption()
                     .color(palette().danger)
             });
-            user;
+            text_field(&signing.user)
+                .placeholder(tr!("browser.sign-in.user"))
+                .claims_focus(true)
+                .on_submit(move |shell: &mut Shell| shell.answer_sign_in(tab, true))
+                .fill_width();
             text_field(&signing.password)
                 .placeholder(tr!("browser.sign-in.password"))
                 .secret(true)
-                .claims_focus(!signing.asks_user())
                 .on_submit(move |shell: &mut Shell| shell.answer_sign_in(tab, true))
                 .fill_width();
             row! {

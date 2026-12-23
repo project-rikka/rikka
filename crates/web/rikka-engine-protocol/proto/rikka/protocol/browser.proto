@@ -1,0 +1,305 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// Windows and tabs. A window is a row of tabs without looks of its own; each tab shows its page in one view.
+// The ids of windows and tabs are those that extensions see.
+
+// Host to engine.
+
+message OpenTab {
+  // Comes back in TabOpened or TabRefused.
+  uint32 request = 1;
+  // The host's own name for a window, not zero. A window opens under it unless one is open.
+  uint32 window_key = 2;
+  // What the window is when it opens for this tab.
+  bool incognito = 3;
+  // An empty page without it.
+  string url = 4;
+  // TabSaved.saved of an earlier tab, whose history the tab continues.
+  bytes saved = 5;
+  bool active = 6;
+  // Where the tab goes among the others; at the end without it.
+  optional uint32 index = 7;
+  // Asks before each navigation of the tab, see NavigationRequest.
+  bool asks_navigation = 8;
+}
+
+message CloseTab {
+  int32 tab = 1;
+  // Closes the tab without asking its page.
+  bool force = 2;
+}
+
+message ActivateTab {
+  int32 tab = 1;
+}
+
+message MoveTab {
+  int32 tab = 1;
+  // A window opens under the key unless one is open.
+  uint32 window_key = 2;
+  uint32 index = 3;
+}
+
+message ConfigureTab {
+  int32 tab = 1;
+  bool asks_navigation = 2;
+}
+
+message Navigate {
+  message Header {
+    string name = 1;
+    string value = 2;
+  }
+  int32 tab = 1;
+  string url = 2;
+  string referrer = 3;
+  repeated Header headers = 4;
+  // The person followed a link, instead of naming the address.
+  bool link = 5;
+}
+
+message GoToEntry {
+  int32 tab = 1;
+  uint32 index = 2;
+}
+
+message CommandTab {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_BACK = 1;
+    COMMAND_FORWARD = 2;
+    COMMAND_RELOAD = 3;
+    COMMAND_RELOAD_BYPASSING_CACHE = 4;
+    COMMAND_STOP = 5;
+    COMMAND_EXIT_FULLSCREEN = 6;
+    COMMAND_MUTE = 7;
+    COMMAND_UNMUTE = 8;
+    COMMAND_PLAY = 9;
+    COMMAND_PAUSE = 10;
+    COMMAND_STOP_CAPTURE = 11;
+    // Forgets every entry of the history but the present one.
+    COMMAND_CLEAR_HISTORY = 12;
+    // The DevTools dock to the page unless the person gave them a window.
+    COMMAND_TOGGLE_DEVTOOLS = 13;
+    COMMAND_SHOW_CONSOLE = 14;
+    COMMAND_PICK_ELEMENT = 15;
+
+    COMMAND_UNDO = 20;
+    COMMAND_REDO = 21;
+    COMMAND_CUT = 22;
+    COMMAND_COPY = 23;
+    COMMAND_PASTE = 24;
+    COMMAND_PASTE_PLAIN = 25;
+    COMMAND_DELETE = 26;
+    COMMAND_SELECT_ALL = 27;
+    COMMAND_OPEN_BLOCKED_POPUPS = 28;
+  }
+  int32 tab = 1;
+  Command command = 2;
+}
+
+message SetZoom {
+  int32 tab = 1;
+  double factor = 2;
+}
+
+message Find {
+  int32 tab = 1;
+  // Empty text ends the search.
+  string text = 2;
+  bool backward = 3;
+  bool match_case = 4;
+}
+
+// Answered by TabSaved.
+message SaveTab {
+  int32 tab = 1;
+}
+
+// Engine to host.
+
+// The engine takes requests about tabs from now on.
+message Ready {}
+
+message WindowOpened {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_NORMAL = 1;
+    KIND_POPUP = 2;
+    KIND_APP = 3;
+    KIND_DEVTOOLS = 4;
+  }
+  int32 window = 1;
+  Kind kind = 2;
+  bool incognito = 3;
+  // Zero for a window that the engine opened.
+  uint32 window_key = 4;
+  // What the page asked for, in the pixels of a page without zoom.
+  uint32 width = 5;
+  uint32 height = 6;
+}
+
+message WindowClosed {
+  int32 window = 1;
+}
+
+message TabOpened {
+  int32 tab = 1;
+  int32 window = 2;
+  uint32 view = 3;
+  uint32 index = 4;
+  // Zero for a tab that no request of the host opened.
+  uint32 request = 5;
+  // The tab that this one was opened from.
+  int32 opener = 6;
+  // The tab's target in the DevTools protocol.
+  string target = 7;
+  bool active = 8;
+}
+
+// No tab opened for the request.
+message TabRefused {
+  uint32 request = 1;
+}
+
+// Something other than the host switched to the tab.
+message TabActivated {
+  int32 tab = 1;
+}
+
+message TabClosed {
+  int32 tab = 1;
+}
+
+message TabState {
+  enum Playback {
+    PLAYBACK_NONE = 0;
+    PLAYBACK_PAUSED = 1;
+    PLAYBACK_PLAYING = 2;
+  }
+  string url = 1;
+  string title = 2;
+  bool loading = 3;
+  // From 0 to 1.
+  double progress = 4;
+  bool can_go_back = 5;
+  bool can_go_forward = 6;
+  bool crashed = 7;
+  bool fullscreen = 8;
+  double zoom = 9;
+  string hovered_link = 10;
+  bool audible = 11;
+  bool muted = 12;
+  Playback playback = 13;
+  bool captures_camera = 14;
+  bool captures_microphone = 15;
+  bool captures_screen = 16;
+  // Requests of the page that filter lists kept back.
+  uint32 blocked = 17;
+  // Windows that the page asked for without the person asking the page.
+  uint32 blocked_popups = 18;
+}
+
+message TabIcons {
+  message Icon {
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_FAVICON = 1;
+      KIND_TOUCH = 2;
+    }
+    string url = 1;
+    Kind kind = 2;
+    // Edge lengths in pixels.
+    repeated uint32 sizes = 3;
+  }
+  repeated Icon icons = 1;
+}
+
+message TabSecurity {
+  enum Level {
+    LEVEL_NONE = 0;
+    LEVEL_SECURE = 1;
+    LEVEL_WARNING = 2;
+    LEVEL_DANGEROUS = 3;
+  }
+  Level level = 1;
+  // DER.
+  bytes certificate = 2;
+  // The person went on in spite of the certificate's errors.
+  bool certificate_overridden = 3;
+  bool mixed_display = 4;
+  bool mixed_active = 5;
+}
+
+message TabHistory {
+  message Entry {
+    string url = 1;
+    string title = 2;
+  }
+  repeated Entry entries = 1;
+  uint32 index = 2;
+}
+
+// Follows TabOpened with every part, and then holds those that changed.
+message TabChanged {
+  int32 tab = 1;
+  TabState state = 2;
+  TabSecurity security = 3;
+  TabHistory history = 4;
+  TabIcons icons = 5;
+}
+
+message TabSaved {
+  int32 tab = 1;
+  bytes saved = 2;
+}
+
+message NavigationStarted {
+  int32 tab = 1;
+  int64 navigation = 2;
+  string url = 3;
+  bool same_document = 4;
+}
+
+message NavigationFinished {
+  enum Cause {
+    CAUSE_OTHER = 0;
+    CAUSE_LINK = 1;
+    CAUSE_TYPED = 2;
+    CAUSE_RELOAD = 3;
+    CAUSE_HISTORY = 4;
+    CAUSE_FORM = 5;
+  }
+  int32 tab = 1;
+  int64 navigation = 2;
+  string url = 3;
+  bool same_document = 4;
+  // Code of //net/base/net_error_list.h; zero without an error.
+  int32 error = 5;
+  Cause cause = 6;
+  // Every address on the way, the last one being `url`.
+  repeated string redirects = 7;
+  // Whether histories list the visit.
+  bool listed = 8;
+}
+
+message FindResult {
+  int32 tab = 1;
+  uint32 matches = 2;
+  // Counted from one; zero while there is none.
+  uint32 active = 3;
+  // More counts of the same search may follow a result that is not final.
+  bool final = 4;
+}
+
+// A panel beside the pages of a window, which an extension fills. Closing the view closes the panel.
+message SidePanelOpened {
+  // The window's active tab.
+  int32 tab = 1;
+  uint32 view = 2;
+  string extension = 3;
+}

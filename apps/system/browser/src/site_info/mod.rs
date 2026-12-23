@@ -1,21 +1,17 @@
 mod view;
 
-pub(crate) use view::{
-    ask_name, badge, capturing, decision_at, decision_choices, decision_index, peek_badge,
-    security_glyph, view,
-};
+pub(crate) use view::{badge, blocked_popups, capturing, peek_badge, security_glyph, view};
 
-use browser_pages::Origin;
-use browser_store::Decision;
 use rikka_app::prelude::*;
-use rikka_web::ClearFlags;
+use rikka_web::{Clear, ClearKinds, PermissionState, SitePermission};
 
-use crate::requests::decided_here;
+use crate::permissions::{POPUPS, of_site, origin_of};
 use crate::shell::Shell;
 use browser_model::TabId;
-use browser_model::{Ask, Requester};
 
 pub(crate) const BADGE: &str = "rikka-browser-site-badge";
+const PERMISSIONS: &str = "rikka-browser-site-permissions";
+const CLEARING: &str = "rikka-browser-site-clearing";
 pub(crate) const PEEK_BADGE: &str = "rikka-browser-peek-badge";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,18 +20,14 @@ pub(crate) enum Clearing {
     Idle,
     Busy,
     Done,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Capture {
-    Screen,
-    Devices,
+    Failed,
 }
 
 #[derive(State)]
 pub(crate) struct SiteInfo {
     certificate: Tracked<bool>,
     clearing: Tracked<Clearing>,
+    permissions: Tracked<Vec<SitePermission>>,
 }
 
 impl SiteInfo {
@@ -43,6 +35,7 @@ impl SiteInfo {
         SiteInfo {
             certificate: Tracked::new(false),
             clearing: Tracked::new(Clearing::Idle),
+            permissions: Tracked::new(Vec::new()),
         }
     }
 
@@ -52,6 +45,10 @@ impl SiteInfo {
 
     pub(crate) fn clearing(&self) -> Clearing {
         *self.clearing
+    }
+
+    pub(crate) fn permissions(&self) -> &[SitePermission] {
+        &self.permissions
     }
 
     pub(crate) fn toggle_certificate(&mut self) {
@@ -70,9 +67,30 @@ impl std::fmt::Debug for SiteInfo {
 }
 
 impl Shell {
-    pub(crate) fn reset_site_info(&mut self) {
+    pub(crate) fn show_site_info(&mut self, tab: TabId) {
+        cancel(CLEARING);
         self.overlays.site.certificate.set(false);
         self.overlays.site.clearing.set(Clearing::Idle);
+        let asked = self
+            .model()
+            .tab(tab)
+            .and_then(|tab_entry| Some((tab_entry.profile, origin_of(&tab_entry.meta.url)?)));
+        let Some((key, origin)) = asked else {
+            self.overlays.site.permissions.set(Vec::new());
+            return;
+        };
+        self.overlays.site.permissions.set(of_site(&[], &origin));
+        let Some(runtime) = self.browser().running_engine(key) else {
+            return;
+        };
+        spawn_keyed(
+            PERMISSIONS,
+            async move { runtime.permissions(key.partition()).await },
+            move |shell: &mut Shell, kept: rikka_web::Result<Vec<SitePermission>>| match kept {
+                Ok(kept) => shell.overlays.site.permissions.set(of_site(&kept, &origin)),
+                Err(error) => tracing::warn!(%error, "failed to read site permissions"),
+            },
+        );
     }
 
     pub(crate) fn clear_site_data(&mut self, tab: TabId) {
@@ -94,51 +112,67 @@ impl Shell {
             }
         };
         self.overlays.site.clearing.set(Clearing::Busy);
-        spawn(
+        spawn_keyed(
+            CLEARING,
             async move {
-                runtime
-                    .storage()
-                    .clear_base_domain(site, ClearFlags::SITE_DATA)
-                    .await
+                let clear = Clear::new(ClearKinds::SITE_DATA)
+                    .site(site)
+                    .partition(key.partition());
+                runtime.clear(clear).await
             },
             move |shell: &mut Shell, cleared: rikka_web::Result<()>| {
-                if let Err(error) = cleared {
-                    tracing::warn!(%error, "failed to clear site data");
-                }
-                shell.overlays.site.clearing.set(Clearing::Done);
+                shell.overlays.site.clearing.set(match cleared {
+                    Ok(()) => Clearing::Done,
+                    Err(error) => {
+                        tracing::warn!(%error, "failed to clear site data");
+                        Clearing::Failed
+                    }
+                });
             },
         );
     }
 
-    pub(crate) fn stop_capture(&mut self, tab: TabId, capture: Capture) {
-        let Some(view) = self.view_of(tab) else {
-            return;
-        };
-        match capture {
-            Capture::Screen => view.stop_screen_sharing(),
-            Capture::Devices => view.stop_capture(),
-        }
-    }
-
-    pub(crate) fn set_site_permission(&mut self, tab: TabId, ask: Ask, decision: Option<Decision>) {
-        let Some(origin) = self
+    fn allow_popups(&mut self, tab: TabId) {
+        let Some((key, origin)) = self
             .model()
             .tab(tab)
-            .and_then(|tab_entry| Origin::parse(&tab_entry.meta.url))
+            .and_then(|tab_entry| Some((tab_entry.profile, origin_of(&tab_entry.meta.url)?)))
         else {
             return;
         };
-        let Some(scope) = self.scope_of(tab) else {
-            return;
-        };
-        self.remember_decision(scope, &Requester::origin(origin.to_string()), ask, decision);
+        self.browser().permit(
+            key,
+            &SitePermission {
+                name: POPUPS.to_owned(),
+                origin,
+                state: PermissionState::Allow,
+            },
+        );
+        self.open_popups(tab);
+        self.show_site_info(tab);
     }
 
-    pub(crate) fn site_permission(&self, tab: TabId, ask: Ask) -> Option<Decision> {
-        let origin = self
-            .model()
-            .tab(tab)
-            .and_then(|tab_entry| Origin::parse(&tab_entry.meta.url))?;
-        decided_here(self, tab, &origin.to_string(), ask)
+    fn open_popups(&mut self, tab: TabId) {
+        if let Some(view) = self.view_of(tab) {
+            view.open_blocked_popups();
+        }
+    }
+
+    fn permit_site(&mut self, tab: TabId, at: usize, state: PermissionState) {
+        let Some(key) = self.model().tab(tab).map(|tab_entry| tab_entry.profile) else {
+            return;
+        };
+        let changed = self
+            .overlays
+            .site
+            .permissions
+            .get_mut(at)
+            .map(|permission| {
+                permission.state = state;
+                permission.clone()
+            });
+        if let Some(permission) = changed {
+            self.browser().permit(key, &permission);
+        }
     }
 }

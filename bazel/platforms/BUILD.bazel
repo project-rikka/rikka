@@ -35,23 +35,6 @@ constraint_value(
 )
 
 constraint_setting(
-    name = "gecko",
-    default_constraint_value = ":with_gecko",
-)
-
-constraint_value(
-    name = "with_gecko",
-    constraint_setting = ":gecko",
-    visibility = ["//visibility:public"],
-)
-
-constraint_value(
-    name = "without_gecko",
-    constraint_setting = ":gecko",
-    visibility = ["//visibility:public"],
-)
-
-constraint_setting(
     name = "graphics",
     default_constraint_value = ":with_graphics",
 )
@@ -105,7 +88,6 @@ platform(
     name = "rbe",
     constraint_values = [
         ":without_cross",
-        ":without_gecko",
         ":without_graphics",
         ":without_website",
     ],
@@ -121,7 +103,6 @@ platform(
 platform(
     name = "rbe_cross",
     constraint_values = [
-        ":without_gecko",
         ":without_graphics",
         ":without_website",
     ],
@@ -138,7 +119,6 @@ platform(
     name = "rbe_website",
     constraint_values = [
         ":without_cross",
-        ":without_gecko",
         ":without_graphics",
     ],
     exec_properties = {
@@ -154,7 +134,6 @@ platform(
     name = "rbe_graphics",
     constraint_values = [
         ":without_cross",
-        ":without_gecko",
         ":without_website",
     ],
     exec_properties = {
@@ -163,36 +142,5 @@ platform(
         "network": "off",
     },
     parents = [":linux"],
-    visibility = ["//visibility:public"],
-)
-
-platform(
-    name = "rbe_gecko",
-    constraint_values = [
-        ":without_cross",
-        ":without_graphics",
-        ":without_website",
-    ],
-    exec_properties = {
-        "EstimatedCPU": "16",
-        "EstimatedFreeDiskBytes": "100GB",
-        "EstimatedMemory": "32GB",
-        "OSFamily": "Linux",
-        "container-image": "docker://" + NIX["gecko_image"],
-        "default-timeout": "3h",
-        "network": "off",
-        "recycle-runner": "true",
-        "workload-isolation-type": "firecracker",
-    },
-    parents = [":linux"],
-    visibility = ["//visibility:public"],
-)
-
-platform(
-    name = "windows",
-    constraint_values = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
     visibility = ["//visibility:public"],
 )

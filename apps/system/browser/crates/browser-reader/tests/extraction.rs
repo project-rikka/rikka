@@ -44,7 +44,7 @@ fn read(html: &str, url: &str) -> Page {
         tokio::time::timeout(STARTUP, async {
             while let Some(event) = started.next().await {
                 match event {
-                    RuntimeEvent::Started { .. } => return,
+                    RuntimeEvent::Started => return,
                     RuntimeEvent::Exited(exit) => panic!("engine exited: {exit:?}"),
                     _ => {}
                 }
@@ -63,9 +63,6 @@ fn read(html: &str, url: &str) -> Page {
                     Event::PageStopped { success: true } => return,
                     Event::PageStopped { success: false } => panic!("page load failed"),
                     Event::Closed(reason) => panic!("session closed: {reason:?}"),
-                    Event::LoadError(failure) => {
-                        panic!("page load failed: {:?}", failure.error)
-                    }
                     _ => {}
                 }
             }

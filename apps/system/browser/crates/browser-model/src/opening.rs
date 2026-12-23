@@ -153,8 +153,7 @@ impl<L: LivePage> Model<L> {
         }
     }
 
-    pub fn complete_leaving(&mut self, leaving: Leaving, session: Option<Vec<u8>>) {
-        let session: Option<Arc<[u8]>> = session.filter(|bytes| !bytes.is_empty()).map(Into::into);
+    pub fn complete_leaving(&mut self, leaving: Leaving, session: Option<Arc<[u8]>>) {
         match leaving {
             Leaving::Archived {
                 space,
@@ -223,7 +222,7 @@ impl<L: LivePage> Model<L> {
                 self.tabs.get(*tab).is_some_and(|tab_entry| {
                     tab_entry.last_active < before
                         && *tab_entry.meta.sound == crate::Sound::Silent
-                        && *tab_entry.meta.capture == crate::Capturing::default()
+                        && *tab_entry.meta.capture == rikka_web::Capture::default()
                 })
             })
             .collect();

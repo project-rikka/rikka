@@ -1,87 +1,171 @@
-use rikka_gecko_protocol::geckoview::content::ContextMenu as WireMenu;
-use rikka_gecko_protocol::rikka::editing::{
-    ContextMenu as RichMenu, NodeReference, Spelling as WireSpelling,
-};
+use rikka_engine_protocol::messages::menu_request::item::{Kind, Role};
+use rikka_engine_protocol::messages::menu_request::{Item, Media};
+use rikka_engine_protocol::messages::{MenuAnswer, MenuRequest, answer};
 use rikka_types::Point;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum MenuTarget {
-    Page,
+use crate::runtime::requests::{Pending, RequestId};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MenuMedia {
+    #[default]
+    None,
     Image,
     Video,
     Audio,
-    Other(String),
+    Canvas,
+    Other,
 }
 
-impl MenuTarget {
-    fn from_element_type(element_type: String) -> MenuTarget {
-        match element_type.as_str() {
-            "none" => MenuTarget::Page,
-            "HTMLImageElement" => MenuTarget::Image,
-            "HTMLVideoElement" => MenuTarget::Video,
-            "HTMLAudioElement" => MenuTarget::Audio,
-            _ => MenuTarget::Other(element_type),
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MenuCommand(i32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MenuRole {
+    Suggestion,
+    AddToDictionary,
+    SaveLink,
+    SaveImage,
+    CopyImage,
+    SaveMedia,
+    PictureInPicture,
+    Loop,
+    Controls,
+    CopyLinkToText,
+    ReloadFrame,
+    Inspect,
+}
+
+impl MenuRole {
+    fn from_wire(role: Role) -> Option<MenuRole> {
+        Some(match role {
+            Role::None => return None,
+            Role::Suggestion => MenuRole::Suggestion,
+            Role::AddToDictionary => MenuRole::AddToDictionary,
+            Role::SaveLink => MenuRole::SaveLink,
+            Role::SaveImage => MenuRole::SaveImage,
+            Role::CopyImage => MenuRole::CopyImage,
+            Role::SaveMedia => MenuRole::SaveMedia,
+            Role::PictureInPicture => MenuRole::PictureInPicture,
+            Role::Loop => MenuRole::Loop,
+            Role::Controls => MenuRole::Controls,
+            Role::CopyLinkToText => MenuRole::CopyLinkToText,
+            Role::ReloadFrame => MenuRole::ReloadFrame,
+            Role::Inspect => MenuRole::Inspect,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineMenuItem {
+    Command {
+        command: MenuCommand,
+        role: Option<MenuRole>,
+        label: String,
+        enabled: bool,
+        checked: Option<bool>,
+        icon: Option<Vec<u8>>,
+        foreign: bool,
+    },
+    Submenu {
+        label: String,
+        items: Vec<EngineMenuItem>,
+        icon: Option<Vec<u8>>,
+        foreign: bool,
+    },
+    Title(String),
+    Separator,
+}
+
+impl EngineMenuItem {
+    fn from_wire(item: Item) -> Option<EngineMenuItem> {
+        let icon = (!item.icon.is_empty()).then(|| item.icon.clone());
+        Some(match item.kind() {
+            Kind::Unspecified => return None,
+            Kind::Separator => EngineMenuItem::Separator,
+            Kind::Title => EngineMenuItem::Title(item.label),
+            Kind::Submenu => EngineMenuItem::Submenu {
+                label: item.label,
+                items: items(item.items),
+                icon,
+                foreign: item.foreign,
+            },
+            kind @ (Kind::Command | Kind::Check | Kind::Radio) => EngineMenuItem::Command {
+                command: MenuCommand(item.command),
+                role: MenuRole::from_wire(item.role()),
+                label: item.label,
+                enabled: item.enabled,
+                checked: (kind != Kind::Command).then_some(item.checked),
+                icon,
+                foreign: item.foreign,
+            },
+        })
+    }
+
+    #[must_use]
+    pub fn is_foreign(&self) -> bool {
+        match self {
+            EngineMenuItem::Command { foreign, .. } => *foreign,
+            EngineMenuItem::Submenu { foreign, items, .. } => {
+                *foreign || items.iter().any(EngineMenuItem::is_foreign)
+            }
+            EngineMenuItem::Title(_) | EngineMenuItem::Separator => false,
         }
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Spelling {
-    pub misspelling: String,
-    pub suggestions: Vec<String>,
+fn items(items: Vec<Item>) -> Vec<EngineMenuItem> {
+    items
+        .into_iter()
+        .filter_map(EngineMenuItem::from_wire)
+        .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub struct ContextMenu {
     pub at: Point,
-    pub target: MenuTarget,
-    pub base_uri: Option<String>,
+    pub media: MenuMedia,
     pub link_uri: Option<String>,
-    pub link_text: Option<String>,
     pub source_uri: Option<String>,
-    pub title: Option<String>,
-    pub alt: Option<String>,
-    pub text: Option<String>,
     pub selection: Option<String>,
     pub editable: bool,
-    pub spelling: Option<Spelling>,
-    pub node: Option<NodeReference>,
+    pub items: Vec<EngineMenuItem>,
+    pending: Pending,
 }
 
 impl ContextMenu {
-    pub(crate) fn from_wire(menu: WireMenu) -> ContextMenu {
+    pub(crate) fn new(request: MenuRequest, scale: f32, pending: Pending) -> ContextMenu {
+        let filled = |text: String| (!text.is_empty()).then_some(text);
+        let at = request.position.unwrap_or_default();
         ContextMenu {
-            at: Point::new(menu.screen_x as f32, menu.screen_y as f32),
-            target: MenuTarget::from_element_type(menu.element_type),
-            base_uri: menu.base_uri,
-            link_uri: menu.uri,
-            link_text: menu.link_text,
-            source_uri: menu.element_src,
-            title: menu.title,
-            alt: menu.alt,
-            text: menu.text_content,
-            selection: None,
-            editable: false,
-            spelling: None,
-            node: None,
+            at: Point::new(at.x / scale, at.y / scale),
+            media: match request.media() {
+                Media::None => MenuMedia::None,
+                Media::Image => MenuMedia::Image,
+                Media::Video => MenuMedia::Video,
+                Media::Audio => MenuMedia::Audio,
+                Media::Canvas => MenuMedia::Canvas,
+                Media::File | Media::Plugin => MenuMedia::Other,
+            },
+            link_uri: filled(request.link_url),
+            source_uri: filled(request.source_url),
+            selection: filled(request.selection),
+            editable: request.editable,
+            items: items(request.items),
+            pending,
         }
     }
 
-    pub(crate) fn rich(menu: RichMenu) -> ContextMenu {
-        ContextMenu {
-            selection: menu.selection,
-            editable: menu.editable,
-            node: menu.node,
-            spelling: menu.spelling.map(
-                |WireSpelling {
-                     misspelling,
-                     suggestions,
-                 }| Spelling {
-                    misspelling,
-                    suggestions,
-                },
-            ),
-            ..ContextMenu::from_wire(menu.menu)
-        }
+    #[must_use]
+    pub fn id(&self) -> RequestId {
+        self.pending.id()
+    }
+
+    pub fn choose(self, command: MenuCommand) {
+        self.pending
+            .answer(answer::Content::Menu(MenuAnswer { command: command.0 }));
+    }
+
+    pub fn dismiss(self) {
+        drop(self);
     }
 }

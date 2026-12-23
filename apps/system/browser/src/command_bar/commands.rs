@@ -1,4 +1,3 @@
-use browser_devtools_ui::Panel;
 use rikka_app::prelude::*;
 use rikka_omnibox::{Candidate, Candidates};
 
@@ -184,19 +183,9 @@ fn entries(shell: &Shell, model: &Model) -> Vec<Entry> {
                 "inspect element pick devtools",
             ),
             run(
-                Command::DevToolsPanel(Panel::Console),
-                tr!("browser.command.web-console"),
+                Command::Console,
+                tr!("browser.command.console"),
                 "console javascript devtools",
-            ),
-            run(
-                Command::DevToolsPanel(Panel::Network),
-                tr!("browser.command.network"),
-                "network requests devtools",
-            ),
-            run(
-                Command::ResponsiveDesign,
-                tr!("browser.command.responsive"),
-                "responsive mobile device viewport devtools",
             ),
             Entry {
                 act: Act::CopyAddress,

@@ -1,98 +1,68 @@
-mod dialog;
+mod crash;
 mod dispatch;
-mod dropdowns;
-mod files;
 mod menus;
 mod permissions;
-mod prompts;
-mod sharing;
 mod sheets;
 mod signing;
 mod view;
 
-pub(crate) use dropdowns::{DropdownOwner, DropdownSlot, view as dropdown_view};
-pub(crate) use permissions::{decided_here, prompt};
-pub(crate) use sharing::{share, share_all};
-pub(crate) use sheets::{framed as framed_card, scrimmed};
+pub(crate) use permissions::prompt;
 pub(crate) use view::{Mark, framed};
 
-use browser_model::{Ask, Requester};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use rikka_app::prelude::*;
-use rikka_web::{Choose, ContextMenu, MediaRequest, PermissionRequest};
+use rikka_web::{ContextMenu, Dialog, PermissionRequest, RequestId};
 
 use crate::find::Find;
-use crate::interstitial::Failure;
-use crate::requests::dialog::{Dialog, Dialogs};
+use crate::requests::crash::Crash;
 use crate::requests::signing::Signing;
 use browser_model::TabId;
 
 #[derive(Debug)]
-pub(crate) enum Asking {
-    Content(PermissionRequest),
-    Media(MediaRequest),
-}
-
-impl Asking {
-    pub(crate) fn allow(self) {
-        match self {
-            Asking::Content(request) => request.allow(),
-            Asking::Media(request) => {
-                let video = request.video.first().cloned();
-                let audio = request.audio.first().cloned();
-                request.grant(video.as_ref(), audio.as_ref());
-            }
-        }
-    }
-
-    pub(crate) fn deny(self) {
-        match self {
-            Asking::Content(request) => request.deny(),
-            Asking::Media(request) => request.deny(),
-        }
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct PermissionPrompt {
-    pub(crate) request: Asking,
-    pub(crate) asks: Vec<Ask>,
-    pub(crate) requester: Requester,
-}
-
-#[derive(Debug)]
 pub(crate) struct ContextMenuRequest {
     pub(crate) menu: ContextMenu,
-    pub(crate) selected: Option<String>,
-    pub(crate) opened: u64,
-}
-
-#[derive(Debug)]
-pub(crate) struct ChoiceRequest {
-    pub(crate) prompt: Choose,
-    pub(crate) chosen: Vec<String>,
     pub(crate) opened: u64,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct TabRequests {
-    pub(crate) dialogs: Dialogs,
+    pub(crate) dialogs: VecDeque<Dialog>,
     pub(crate) answer: TextDocument,
-    pub(crate) checked: bool,
-    pub(crate) prompts: std::collections::VecDeque<PermissionPrompt>,
+    pub(crate) prompts: VecDeque<PermissionRequest>,
     pub(crate) signing: Option<Signing>,
     pub(crate) pointing: Option<ContextMenuRequest>,
-    pub(crate) choosing: Option<ChoiceRequest>,
-    pub(crate) dropdown: DropdownSlot,
-    pub(crate) failure: Failure,
+    pub(crate) crash: Option<Crash>,
     pub(crate) find: Find,
-    pub(crate) picking_files: bool,
 }
 
 impl TabRequests {
-    pub(crate) fn holds_page_focus(&self) -> bool {
-        self.dropdown.is_open() || self.dialogs.current().is_some_and(Dialog::picks_for_field)
+    pub(crate) fn awaits_answer(&self) -> bool {
+        !self.dialogs.is_empty() || !self.prompts.is_empty() || self.signing.is_some()
+    }
+
+    fn holds(&self, id: RequestId) -> bool {
+        self.dialogs.iter().any(|dialog| dialog.id() == id)
+            || self.prompts.iter().any(|prompt| prompt.id() == id)
+            || self
+                .signing
+                .as_ref()
+                .is_some_and(|signing| signing.request.id() == id)
+            || self
+                .pointing
+                .as_ref()
+                .is_some_and(|pointing| pointing.menu.id() == id)
+    }
+
+    fn withdraw(&mut self, id: RequestId) {
+        self.prompts.retain(|prompt| prompt.id() != id);
+        self.signing.take_if(|signing| signing.request.id() == id);
+        self.pointing.take_if(|pointing| pointing.menu.id() == id);
+        let current = self.dialogs.front().is_some_and(|dialog| dialog.id() == id);
+        self.dialogs.retain(|dialog| dialog.id() != id);
+        if current {
+            self.prepare_dialog();
+        }
     }
 }
 
@@ -124,20 +94,27 @@ impl Requests {
         self.tabs.get_mut(&tab)
     }
 
+    pub(crate) fn withdraw(&mut self, tab: TabId, id: RequestId) {
+        if let Some(tab_requests) = self
+            .tabs
+            .get_mut(&tab)
+            .filter(|tab_requests| tab_requests.holds(id))
+        {
+            tab_requests.withdraw(id);
+            self.revision.changed();
+        }
+    }
+
     pub(crate) fn next_opening(&mut self) -> u64 {
         self.opened += 1;
         self.opened
     }
 
-    pub(crate) fn release(&mut self, gone: impl Fn(TabId) -> bool) -> Vec<TabRequests> {
-        let leaving: Vec<TabId> = self.tabs.keys().copied().filter(|tab| gone(*tab)).collect();
-        if leaving.is_empty() {
-            return Vec::new();
+    pub(crate) fn release(&mut self, gone: impl Fn(TabId) -> bool) {
+        let before = self.tabs.len();
+        self.tabs.retain(|tab, _| !gone(*tab));
+        if self.tabs.len() != before {
+            self.revision.changed();
         }
-        self.revision.changed();
-        leaving
-            .into_iter()
-            .filter_map(|tab| self.tabs.remove(&tab))
-            .collect()
     }
 }

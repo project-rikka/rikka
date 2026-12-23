@@ -120,8 +120,8 @@
     }
     if (command.do !== "translate") return false;
     if (!translator) {
-      if (typeof command.translator !== "string") return false;
-      translator = (0, eval)(command.translator)(host);
+      if (typeof command.translator !== "function") return false;
+      translator = command.translator(host);
     }
     stopResampling();
     return translator.handle(command);

@@ -10,13 +10,13 @@ A Linux-only operating system built around its own Wayland compositor. This file
 - Changing `nix/`, the flake, the toolchain or `third_party/rust/Cargo.lock` changes the executor images: push and wait for `rbe-image.yml` instead of building locally. Keep the `core` bundle lean; paths only programs run here need go in their own bundle or in `shipped` in `nix/bazel.nix`. Run `nix flake check --no-build` after shell or flake changes.
 - Rust targets use `rikka_library`, `rikka_proc_macro`, `rikka_binary` and `rikka_test` from `//bazel/rust:defs.bzl`, never `rust_*`. Name `srcs`, `crate_root` or `data` only when they differ from the default layout, and list exactly the crates a target's own sources use.
 - Third-party crates are declared once in `third_party/rust/crates.MODULE.bazel` and used as `@crates//:<name>`. After changing one, repin with `bazel build --nobuild --repo_env=CARGO_BAZEL_REPIN=1 //...`.
-- Product code is Rust. The exceptions are Slang shaders (`rikka_shaders` from `//bazel/slang`, in `<crate>/shaders/`), the Astro websites (`//bazel/astro`), the Gecko engine, scripts that run inside web pages, and the comparators of `benchmarks/`. Generated code comes from small `rikka_binary` tools through `run_binary`.
+- Product code is Rust. The exceptions are Slang shaders (`rikka_shaders` from `//bazel/slang`, in `<crate>/shaders/`), the Astro websites (`//bazel/astro`), the Chromium engine, scripts that run inside web pages, and the comparators of `benchmarks/`. Generated code comes from small `rikka_binary` tools through `run_binary`.
 
 ## Layout
 
 - Libraries live only in `crates/<layer>/rikka-<name>`, named after their folder; app-private ones in `apps/<group>/<app>/crates/`, grouped as `crates/<prefix>/<prefix>-<name>` with visibility per group where an app's crates span several prefixes (Social's services). Executables live only in `apps/system/` (Linux-only session apps), `apps/general/` (also Windows) and `system/` (compositor, shell, services).
 - Layers are Bazel visibility: internal crates serve only `crates/`, `benchmarks/` and `xtask`; public crates are `//visibility:public`; app-private crates serve only their app. There is no facade crate.
-- `engine/gecko/` builds Gecko from source. Change `rikka-gecko-protocol` and `rikka-web` together, and edit patches through `xtask gecko`.
+- `engine/chromium/` pins a release of the Chromium engine, which [rikka-chromium](https://github.com/project-rikka/rikka-chromium) builds on GitHub Actions. Change its protocol there first, then copy the `.proto` files into `rikka-engine-protocol` and adapt `rikka-web`; `chromium-follow` proposes both.
 - `benchmarks/` is outside the product build: `bench_*` macros from `//benchmarks:defs.bzl`, comparator crates from `@bench_crates`.
 - Only `apps/general/` and the crates they reach build for Windows. Split platforms into `#[cfg(unix)]` / `#[cfg(windows)]` modules behind one API, take Windows APIs only from `@crates//:windows`, `select` on `@platforms//os:*`, and give Linux-only targets `target_compatible_with = ["@platforms//os:linux"]`.
 
@@ -26,7 +26,7 @@ A Linux-only operating system built around its own Wayland compositor. This file
 
 ## Tests
 
-- Tests live only in a crate's `tests/`: `main.rs` with one `mod` per topic, heavy suites in `large.rs` (`large = True`, run by `--config=full`), Gecko suites in `gecko.rs` (`gecko = True`). `src/` holds no test code.
+- Tests live only in a crate's `tests/`: `main.rs` with one `mod` per topic, heavy suites in `large.rs` (`large = True`, run by `--config=full`), suites on the real engine in `chromium.rs` (`chromium = True`). `src/` holds no test code.
 - Test through the public API. Never widen visibility for a test; extract the logic into its own crate (an app's into an app-private crate).
 - Tests are hermetic and run remotely, so none needs this machine's hardware; test through seams (fake devices, `rikka-test-bus`, the headless compositor). `gpu = True` suites run on lavapipe, so they may not depend on vendor output or on Vulkan Video, DRM nodes or dmabufs.
 - Each test has 60 s (`limit` raises it). Near-identical cases are one table-driven test, big expected data lives in `tests/data/`, and shared helpers are `testonly` `rikka-test-*` crates.

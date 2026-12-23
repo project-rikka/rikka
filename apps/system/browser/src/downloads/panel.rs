@@ -1,5 +1,6 @@
 use rikka_app::prelude::*;
 use rikka_format::format_bytes;
+use rikka_web::DownloadCommand;
 use rikka_widgets::{column, row};
 
 use crate::command::Command;
@@ -59,6 +60,9 @@ fn moved(item: &DownloadItem) -> String {
 
 pub(crate) fn status(item: &DownloadItem) -> String {
     match item.state {
+        _ if item.dangerous && !item.state.ended() => {
+            tr!("browser.downloads.dangerous").to_string()
+        }
         DownloadPhase::Choosing => tr!("browser.downloads.starting").to_string(),
         DownloadPhase::Running => moved(item),
         DownloadPhase::Paused => {
@@ -74,6 +78,7 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
     let key = item.key;
     let symbol = match item.state {
         DownloadPhase::Failed | DownloadPhase::Cancelled => MaterialSymbol::ERROR,
+        _ if item.dangerous => MaterialSymbol::WARNING,
         _ => MaterialSymbol::DESCRIPTION,
     };
     let running = !item.state.ended();
@@ -82,25 +87,24 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
     let close = action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
         shell.forget_download(key)
     });
+    let command = |symbol: MaterialSymbol, command: DownloadCommand| {
+        action(symbol, move |shell: &mut Shell| {
+            shell.command_download(key, command)
+        })
+    };
+    let cancel = || command(MaterialSymbol::CLOSE, DownloadCommand::Cancel);
     let actions: Vec<Element> = match item.state {
-        DownloadPhase::Choosing => vec![action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
-            shell.cancel_download(key)
-        })],
+        _ if item.dangerous && running => {
+            vec![command(MaterialSymbol::CHECK, DownloadCommand::Keep), close]
+        }
+        DownloadPhase::Choosing => vec![cancel()],
         DownloadPhase::Running => vec![
-            action(MaterialSymbol::PAUSE, move |shell: &mut Shell| {
-                shell.pause_download(key)
-            }),
-            action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
-                shell.cancel_download(key)
-            }),
+            command(MaterialSymbol::PAUSE, DownloadCommand::Pause),
+            cancel(),
         ],
         DownloadPhase::Paused => vec![
-            action(MaterialSymbol::PLAY_ARROW, move |shell: &mut Shell| {
-                shell.resume_download(key)
-            }),
-            action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
-                shell.cancel_download(key)
-            }),
+            command(MaterialSymbol::PLAY_ARROW, DownloadCommand::Resume),
+            cancel(),
         ],
         DownloadPhase::Finished => vec![
             action(MaterialSymbol::FOLDER_OPEN, move |shell: &mut Shell| {
@@ -108,10 +112,8 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
             }),
             close,
         ],
-        DownloadPhase::Failed | DownloadPhase::Cancelled if retriable => vec![
-            action(MaterialSymbol::REFRESH, move |shell: &mut Shell| {
-                shell.resume_download(key)
-            }),
+        DownloadPhase::Failed if retriable => vec![
+            command(MaterialSymbol::REFRESH, DownloadCommand::Resume),
             close,
         ],
         DownloadPhase::Failed | DownloadPhase::Cancelled => vec![close],

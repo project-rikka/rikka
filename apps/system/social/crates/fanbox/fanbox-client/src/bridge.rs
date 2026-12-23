@@ -219,6 +219,7 @@ async fn gather(page: &Page) -> Result<Credentials> {
         .map_err(Error::unreachable)?;
     let agent = page
         .session()
+        .runtime()
         .user_agent()
         .await
         .map_err(Error::unreachable)?;

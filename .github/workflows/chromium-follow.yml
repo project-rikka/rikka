@@ -1,0 +1,69 @@
+name: chromium-follow
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: chromium-follow
+  cancel-in-progress: false
+
+jobs:
+  follow:
+    name: Pin the newest release of rikka-chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      ENGINE: project-rikka/rikka-chromium
+      PIN: engine/chromium/upstream.json
+      PROTOCOL: crates/web/rikka-engine-protocol/proto/rikka/protocol
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pin the release and its protocol
+        id: follow
+        run: |
+          gh api "repos/$ENGINE/releases/latest" --jq '{
+            release: .tag_name,
+            url: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .browser_download_url),
+            sha256: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .digest | ltrimstr("sha256:"))
+          }' > "$PIN"
+          jq --exit-status 'all(.[]; . != null and . != "")' "$PIN" > /dev/null || {
+            echo "::error::the newest release of $ENGINE has no package"
+            exit 1
+          }
+          release=$(jq --raw-output .release "$PIN")
+          if git diff --quiet -- "$PIN"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rm --recursive "$PROTOCOL"
+          mkdir --parents "$PROTOCOL"
+          gh api "repos/$ENGINE/tarball/$release" | tar --extract --gzip --directory "$PROTOCOL" \
+            --strip-components 3 --wildcards '*/rikka/protocol/*.proto'
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - name: Propose the update
+        if: steps.follow.outputs.changed == 'true'
+        env:
+          RELEASE: ${{ steps.follow.outputs.release }}
+        run: |
+          branch="chromium/$RELEASE"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "$branch already proposes $RELEASE"
+            exit 0
+          fi
+          git switch --create "$branch"
+          git add --all "$PIN" "$PROTOCOL"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet --message "Follow Chromium $RELEASE"
+          git push --quiet origin "$branch"
+          gh pr create --head "$branch" --title "Follow Chromium $RELEASE" \
+            --body "Moves the engine onto [\`$RELEASE\`](https://github.com/$ENGINE/releases/tag/$RELEASE) and takes its protocol along."

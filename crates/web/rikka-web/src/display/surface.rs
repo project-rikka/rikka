@@ -4,16 +4,17 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
-use rikka_gecko_protocol::display::{DeviceRect, ViewId};
-use rikka_gecko_protocol::packet::Message;
-use rikka_gecko_protocol::surface::{BufferId, EmbedderMessage, Format, GeckoMessage, Plane};
-use rikka_picture::{ImportedFrame, ImportedPlane, Lease, SharedGpu};
+use rikka_engine_protocol::messages::{
+    self as wire, FrameLatched, FramePresented, FromSurface, SurfaceBuffer, SurfaceFrame,
+    ToSurface, from_surface, surface_buffer, to_surface,
+};
+use rikka_engine_protocol::{Inbox, Packet, Queue, Receipt, memory};
+use rikka_picture::{ImportedFrame, ImportedPlane, Lease, Tick};
 use rikka_types::Rect;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::display::hub::{Command, Hub};
-use crate::display::socket::{Inbox, Queue, Receipt};
-use crate::display::view::{Content, ViewShared, replace};
+use crate::display::view::{Content, ViewId, ViewShared, monotonic_nanos, replace};
 
 const MAX_EXTENT: u32 = 16384;
 const MAX_PLANES: usize = 4;
@@ -21,76 +22,72 @@ const BYTES_PER_PIXEL: u32 = 4;
 
 static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
-enum Buffer {
+struct Plane {
+    descriptor: OwnedFd,
+    offset: u32,
+    stride: u32,
+}
+
+enum Storage {
     Dmabuf {
         identity: u64,
-        width: u32,
-        height: u32,
-        format: Format,
+        format: u32,
+        modifier: u64,
         planes: Vec<Plane>,
     },
-    Shm {
-        width: u32,
-        height: u32,
+    Memory {
+        file: OwnedFd,
         stride: u32,
-        memory: OwnedFd,
     },
 }
 
-struct Presentation {
-    buffer: BufferId,
-    damage: Vec<DeviceRect>,
+struct Buffer {
+    width: u32,
+    height: u32,
+    storage: Storage,
+}
+
+struct Frame {
+    id: u32,
+    buffer: u32,
+    damage: Option<wire::Rect>,
     fence: Option<OwnedFd>,
 }
 
 pub(crate) struct Surface {
     view: ViewId,
-    shared: Weak<ViewShared>,
+    shared: Option<Weak<ViewShared>>,
     hub: Arc<Hub>,
     socket: OwnedFd,
     generation: u64,
-    buffers: HashMap<BufferId, Buffer>,
-    presentations: VecDeque<Presentation>,
-    outgoing: Queue<EmbedderMessage>,
+    buffers: HashMap<u32, Buffer>,
+    arriving: VecDeque<Frame>,
+    held: Vec<u32>,
+    unlatched: VecDeque<u32>,
+    unpresented: Vec<u32>,
+    outgoing: Queue<ToSurface>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SurfaceError {
     #[error("engine surface i/o failed: {0}")]
     Io(#[from] io::Error),
-    #[error("engine sent a malformed surface packet: {0}")]
-    Packet(#[from] rikka_gecko_protocol::packet::PacketError),
     #[error("engine surface closed")]
     Closed,
     #[error("engine described an invalid buffer {0}")]
-    InvalidBuffer(BufferId),
-    #[error("engine presented unknown buffer {0}")]
-    UnknownBuffer(BufferId),
+    InvalidBuffer(u32),
+    #[error("engine showed unknown buffer {0}")]
+    UnknownBuffer(u32),
 }
 
 impl Surface {
     pub(crate) fn new(
         view: ViewId,
-        shared: Weak<ViewShared>,
+        shared: Option<Weak<ViewShared>>,
         hub: Arc<Hub>,
         socket: OwnedFd,
         generation: u64,
-        gpu: Option<&SharedGpu>,
     ) -> Surface {
-        let mut outgoing = Queue::default();
-        let formats = gpu
-            .filter(|gpu| gpu.render_node.is_some())
-            .map(|gpu| {
-                gpu.texture_formats
-                    .iter()
-                    .map(|format| Format {
-                        fourcc: format.fourcc,
-                        modifier: format.modifier,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        outgoing.push(EmbedderMessage::Formats { formats });
         Surface {
             view,
             shared,
@@ -98,9 +95,17 @@ impl Surface {
             socket,
             generation,
             buffers: HashMap::new(),
-            presentations: VecDeque::new(),
-            outgoing,
+            arriving: VecDeque::new(),
+            held: Vec::new(),
+            unlatched: VecDeque::new(),
+            unpresented: Vec::new(),
+            outgoing: Queue::default(),
         }
+    }
+
+    pub(crate) fn claim(&mut self, shared: Weak<ViewShared>) -> Result<(), SurfaceError> {
+        self.shared = Some(shared);
+        self.advance()
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -116,192 +121,234 @@ impl Surface {
     }
 
     pub(crate) fn fence(&self) -> Option<BorrowedFd<'_>> {
-        self.presentations.front()?.fence.as_ref().map(AsFd::as_fd)
-    }
-
-    pub(crate) fn release(&mut self, buffer: BufferId) {
-        self.outgoing.push(EmbedderMessage::Released { buffer });
+        self.shared.as_ref()?;
+        self.arriving.front()?.fence.as_ref().map(AsFd::as_fd)
     }
 
     pub(crate) fn flush(&mut self) -> Result<(), SurfaceError> {
-        Ok(self.outgoing.flush(self.socket.as_fd())?)
+        Ok(self.outgoing.flush(&self.socket)?)
     }
 
     pub(crate) fn receive(&mut self, inbox: &mut Inbox) -> Result<(), SurfaceError> {
         loop {
-            let message = match inbox.receive(self.socket.as_fd())? {
-                Receipt::Packet { bytes, fds } => GeckoMessage::decode(bytes, fds)?,
+            match inbox.receive::<FromSurface>(&self.socket)? {
+                Receipt::Packet(packet) => self.handle(packet)?,
                 Receipt::Drained => break,
                 Receipt::Closed => return Err(SurfaceError::Closed),
-            };
-            self.handle(message)?;
+            }
         }
         self.advance()
     }
 
     pub(crate) fn advance(&mut self) -> Result<(), SurfaceError> {
-        while let Some(front) = self.presentations.front() {
-            if front
-                .fence
-                .as_ref()
-                .is_some_and(|fence| !signaled(fence.as_fd()))
-            {
-                break;
+        while self.shared.is_some()
+            && self
+                .arriving
+                .front()
+                .is_some_and(|frame| frame.fence.as_ref().is_none_or(signaled))
+        {
+            if let Some(frame) = self.arriving.pop_front() {
+                self.show(&frame)?;
             }
-            let Some(presentation) = self.presentations.pop_front() else {
-                break;
-            };
-            self.show(presentation)?;
         }
         self.flush()
     }
 
-    fn handle(&mut self, message: GeckoMessage) -> Result<(), SurfaceError> {
-        match message {
-            GeckoMessage::Dmabuf {
-                buffer,
-                width,
-                height,
-                format,
-                planes,
-            } => {
-                if !within_extent(width, height) || planes.is_empty() || planes.len() > MAX_PLANES {
-                    return Err(SurfaceError::InvalidBuffer(buffer));
-                }
-                self.buffers.insert(
-                    buffer,
-                    Buffer::Dmabuf {
-                        identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
-                        width,
-                        height,
-                        format,
-                        planes,
-                    },
-                );
-            }
-            GeckoMessage::Shm {
-                buffer,
-                width,
-                height,
-                stride,
-                memory,
-            } => {
-                if !valid_layout(width, height, stride) {
-                    return Err(SurfaceError::InvalidBuffer(buffer));
-                }
-                self.buffers.insert(
-                    buffer,
-                    Buffer::Shm {
-                        width,
-                        height,
-                        stride,
-                        memory,
-                    },
-                );
-            }
-            GeckoMessage::Present {
-                buffer,
-                damage,
-                fence,
-            } => {
-                if !self.buffers.contains_key(&buffer) {
-                    return Err(SurfaceError::UnknownBuffer(buffer));
-                }
-                self.presentations.push_back(Presentation {
-                    buffer,
-                    damage,
-                    fence,
-                });
-            }
-            GeckoMessage::Destroy { buffer } => {
-                self.buffers.remove(&buffer);
-                self.presentations
-                    .retain(|presentation| presentation.buffer != buffer);
+    pub(crate) fn released(&mut self, frame: u32) -> Result<(), SurfaceError> {
+        self.held.retain(|held| *held != frame);
+        self.latch()?;
+        self.flush()
+    }
+
+    pub(crate) fn presented(&mut self, tick: Tick) -> Result<(), SurfaceError> {
+        self.present(
+            monotonic_nanos(tick.at),
+            u64::try_from(tick.period.as_nanos()).unwrap_or(0),
+        )
+    }
+
+    pub(crate) fn hidden(&mut self) -> Result<(), SurfaceError> {
+        self.present(0, 0)
+    }
+
+    fn present(&mut self, time: u64, refresh: u64) -> Result<(), SurfaceError> {
+        let latest = self.unpresented.last().copied();
+        for frame in std::mem::take(&mut self.unpresented) {
+            let seen = Some(frame) == latest;
+            self.reply(to_surface::Message::Presented(FramePresented {
+                frame,
+                time: if seen { time } else { 0 },
+                refresh: if seen { refresh } else { 0 },
+            }))?;
+        }
+        self.flush()
+    }
+
+    fn latch(&mut self) -> Result<(), SurfaceError> {
+        while let Some(frame) = self
+            .unlatched
+            .front()
+            .copied()
+            .filter(|frame| self.held.iter().all(|held| held == frame))
+        {
+            self.unlatched.pop_front();
+            self.reply(to_surface::Message::Latched(FrameLatched {
+                frame,
+                release_fd: None,
+            }))?;
+            if self.held.contains(&frame) {
+                break;
             }
         }
         Ok(())
     }
 
-    fn show(&mut self, presentation: Presentation) -> Result<(), SurfaceError> {
-        let Some(buffer) = self.buffers.get(&presentation.buffer) else {
-            return Err(SurfaceError::UnknownBuffer(presentation.buffer));
-        };
-        let Some(shared) = self.shared.upgrade() else {
-            self.release(presentation.buffer);
-            return Ok(());
-        };
-        match buffer {
-            Buffer::Dmabuf {
-                identity,
-                width,
-                height,
-                format,
-                planes,
-            } => {
-                let imported_planes = planes
+    fn reply(&mut self, message: to_surface::Message) -> Result<(), SurfaceError> {
+        Ok(self.outgoing.push(Packet::new(ToSurface {
+            message: Some(message),
+        }))?)
+    }
+
+    fn handle(&mut self, mut packet: Packet<FromSurface>) -> Result<(), SurfaceError> {
+        match packet.message.message.take() {
+            Some(from_surface::Message::Buffer(buffer)) => {
+                let id = buffer.buffer;
+                let buffer =
+                    read_buffer(buffer, &mut packet).ok_or(SurfaceError::InvalidBuffer(id))?;
+                self.buffers.insert(id, buffer);
+            }
+            Some(from_surface::Message::BufferDropped(dropped)) => {
+                self.buffers.remove(&dropped.buffer);
+            }
+            Some(from_surface::Message::Frame(SurfaceFrame {
+                frame,
+                buffer,
+                damage,
+                fence_fd,
+                ..
+            })) => {
+                if !self.buffers.contains_key(&buffer) {
+                    return Err(SurfaceError::UnknownBuffer(buffer));
+                }
+                self.arriving.push_back(Frame {
+                    id: frame,
+                    buffer,
+                    damage,
+                    fence: fence_fd.and_then(|index| packet.take(index)),
+                });
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    fn show(&mut self, frame: &Frame) -> Result<(), SurfaceError> {
+        let buffer = self
+            .buffers
+            .get(&frame.buffer)
+            .ok_or(SurfaceError::UnknownBuffer(frame.buffer))?;
+        let (width, height) = (buffer.width, buffer.height);
+        self.unlatched.push_back(frame.id);
+        self.unpresented.push(frame.id);
+        if let Some(shared) = self.shared.as_ref().and_then(Weak::upgrade) {
+            let content = match &buffer.storage {
+                Storage::Dmabuf {
+                    identity,
+                    format,
+                    modifier,
+                    planes,
+                } => {
+                    let planes = planes
+                        .iter()
+                        .map(|plane| {
+                            Ok(ImportedPlane {
+                                fd: plane.descriptor.try_clone()?,
+                                offset: plane.offset,
+                                stride: plane.stride,
+                            })
+                        })
+                        .collect::<io::Result<Vec<ImportedPlane>>>()?;
+                    let hub = Arc::clone(&self.hub);
+                    let (view, generation, id) = (self.view, self.generation, frame.id);
+                    self.held.push(id);
+                    shared.imported.show(ImportedFrame {
+                        buffer: *identity,
+                        width,
+                        height,
+                        fourcc: *format,
+                        modifier: *modifier,
+                        planes,
+                        lease: Some(Lease::new().on_released(move || {
+                            hub.command(Command::Released {
+                                view,
+                                generation,
+                                frame: id,
+                            });
+                        })),
+                        damage: partial_damage(frame.damage, width, height),
+                        pulse: Some(shared.pulse().clone()),
+                    });
+                    Content::Imported { width, height }
+                }
+                Storage::Memory { file, stride } => {
+                    let pixels = read_pixels(file, width, height, *stride)?;
+                    shared.feed.show(width, height, pixels);
+                    Content::Feed { width, height }
+                }
+            };
+            shared.change(|state| replace(&mut state.content, content));
+        }
+        self.latch()
+    }
+}
+
+fn read_buffer(buffer: SurfaceBuffer, packet: &mut Packet<FromSurface>) -> Option<Buffer> {
+    let (width, height) = (buffer.width, buffer.height);
+    if !(1..=MAX_EXTENT).contains(&width) || !(1..=MAX_EXTENT).contains(&height) {
+        return None;
+    }
+    let storage = match buffer.storage? {
+        surface_buffer::Storage::Dmabuf(dmabuf) => {
+            if !(1..=MAX_PLANES).contains(&dmabuf.planes.len()) {
+                return None;
+            }
+            Storage::Dmabuf {
+                identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
+                format: dmabuf.format,
+                modifier: dmabuf.modifier,
+                planes: dmabuf
+                    .planes
                     .iter()
                     .map(|plane| {
-                        Ok(ImportedPlane {
-                            fd: plane.fd.try_clone()?,
+                        Some(Plane {
+                            descriptor: packet.take(plane.fd)?,
                             offset: plane.offset,
                             stride: plane.stride,
                         })
                     })
-                    .collect::<io::Result<Vec<ImportedPlane>>>()?;
-                let hub = Arc::clone(&self.hub);
-                let (view, generation, released) =
-                    (self.view, self.generation, presentation.buffer);
-                let lease = Lease::new().on_released(move || {
-                    hub.command(Command::Released {
-                        view,
-                        generation,
-                        buffer: released,
-                    });
-                });
-                let (width, height) = (*width, *height);
-                shared.imported.show(ImportedFrame {
-                    buffer: *identity,
-                    width,
-                    height,
-                    fourcc: format.fourcc,
-                    modifier: format.modifier,
-                    planes: imported_planes,
-                    lease: Some(lease),
-                    damage: partial_damage(&presentation.damage, width, height),
-                    pulse: Some(shared.pulse().clone()),
-                });
-                shared.change(|state| {
-                    replace(&mut state.content, Content::Imported { width, height })
-                });
-            }
-            Buffer::Shm {
-                width,
-                height,
-                stride,
-                memory,
-            } => {
-                let (width, height) = (*width, *height);
-                let rgba = read_pixels(memory.as_fd(), width, height, *stride)?;
-                self.release(presentation.buffer);
-                shared.feed.show(width, height, rgba);
-                shared.change(|state| replace(&mut state.content, Content::Feed { width, height }));
+                    .collect::<Option<Vec<Plane>>>()?,
             }
         }
-        Ok(())
-    }
+        surface_buffer::Storage::Memory(memory) => {
+            let row = width * BYTES_PER_PIXEL;
+            if !(row..=MAX_EXTENT * BYTES_PER_PIXEL).contains(&memory.stride) {
+                return None;
+            }
+            Storage::Memory {
+                file: packet.take(memory.fd)?,
+                stride: memory.stride,
+            }
+        }
+    };
+    Some(Buffer {
+        width,
+        height,
+        storage,
+    })
 }
 
-fn within_extent(width: u32, height: u32) -> bool {
-    (1..=MAX_EXTENT).contains(&width) && (1..=MAX_EXTENT).contains(&height)
-}
-
-fn valid_layout(width: u32, height: u32, stride: u32) -> bool {
-    within_extent(width, height)
-        && (width * BYTES_PER_PIXEL..=MAX_EXTENT * BYTES_PER_PIXEL).contains(&stride)
-}
-
-fn signaled(fence: BorrowedFd<'_>) -> bool {
-    let mut fds = [PollFd::new(&fence, PollFlags::IN)];
+fn signaled(fence: &OwnedFd) -> bool {
+    let mut fds = [PollFd::new(fence, PollFlags::IN)];
     let immediately = Timespec {
         tv_sec: 0,
         tv_nsec: 0,
@@ -309,63 +356,47 @@ fn signaled(fence: BorrowedFd<'_>) -> bool {
     matches!(poll(&mut fds, Some(&immediately)), Ok(ready) if ready > 0)
 }
 
-fn partial_damage(damage: &[DeviceRect], width: u32, height: u32) -> Option<Vec<Rect>> {
-    let covers = damage.iter().any(|rect| {
-        rect.x <= 0
-            && rect.y <= 0
-            && i64::from(rect.x) + i64::from(rect.width) >= i64::from(width)
-            && i64::from(rect.y) + i64::from(rect.height) >= i64::from(height)
-    });
-    (!damage.is_empty() && !covers).then(|| {
-        damage
-            .iter()
-            .map(|rect| {
-                Rect::new(
-                    rect.x as f32,
-                    rect.y as f32,
-                    rect.width as f32,
-                    rect.height as f32,
-                )
-            })
-            .collect()
-    })
+fn partial_damage(damage: Option<wire::Rect>, width: u32, height: u32) -> Option<Vec<Rect>> {
+    let damage = damage.filter(|damage| {
+        damage.x > 0 || damage.y > 0 || damage.width < width || damage.height < height
+    })?;
+    Some(vec![Rect::new(
+        damage.x as f32,
+        damage.y as f32,
+        damage.width as f32,
+        damage.height as f32,
+    )])
 }
 
-fn read_pixels(
-    memory: BorrowedFd<'_>,
+pub(crate) fn read_pixels(
+    file: &OwnedFd,
     width: u32,
     height: u32,
     stride: u32,
 ) -> io::Result<Vec<u8>> {
-    if !valid_layout(width, height, stride) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "engine pixel buffer has an invalid layout",
-        ));
-    }
-    let length = stride as usize * height as usize;
-    let mut bytes = vec![0; length];
-    let mut filled = 0;
-    while filled < length {
-        let read = rustix::io::pread(memory, &mut bytes[filled..], filled as u64)?;
-        if read == 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "engine pixel buffer is shorter than announced",
-            ));
-        }
-        filled += read;
-    }
-    let row = width as usize * BYTES_PER_PIXEL as usize;
+    let bytes = memory::read_prefix(file, stride as usize * height as usize)?;
+    let row = (width * BYTES_PER_PIXEL) as usize;
     let mut rgba = Vec::with_capacity(row * height as usize);
-    for line in bytes.chunks(stride as usize).take(height as usize) {
-        for pixel in line[..row].as_chunks::<4>().0 {
-            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+    for line in bytes.chunks_exact(stride as usize) {
+        for [blue, green, red, alpha] in line[..row].as_chunks::<4>().0 {
+            rgba.extend_from_slice(&[*red, *green, *blue, *alpha]);
         }
     }
     Ok(rgba)
 }
 
-pub(crate) fn read_image(memory: BorrowedFd<'_>, width: u32, height: u32) -> io::Result<Vec<u8>> {
-    read_pixels(memory, width, height, width.saturating_mul(BYTES_PER_PIXEL))
+pub(crate) fn read_bitmap(
+    bitmap: &wire::Bitmap,
+    descriptor: Option<OwnedFd>,
+) -> io::Result<Vec<u8>> {
+    if !(1..=MAX_EXTENT).contains(&bitmap.width) || !(1..=MAX_EXTENT).contains(&bitmap.height) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let file = descriptor.ok_or(io::ErrorKind::InvalidData)?;
+    read_pixels(
+        &file,
+        bitmap.width,
+        bitmap.height,
+        bitmap.width * BYTES_PER_PIXEL,
+    )
 }

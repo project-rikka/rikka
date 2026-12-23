@@ -4,63 +4,44 @@ use std::path::{Path, PathBuf};
 
 use rikka_web::{Profile, Runtime, RuntimeBuilder};
 
-use browser_model::{ProfileId, ProfileKey};
+use browser_model::ProfileId;
 
-const PROFILES: &str = "browser/profiles";
+const PROFILES: &str = "browser/chromium";
 
 #[derive(Debug, Default)]
 pub(crate) struct Engines {
-    persistent: HashMap<ProfileId, Runtime>,
-    private: Option<Runtime>,
+    started: HashMap<ProfileId, Runtime>,
 }
 
 impl Engines {
-    pub(crate) fn running(&self, key: ProfileKey) -> Option<Runtime> {
-        let registered = match key {
-            ProfileKey::Persistent(id) => self.persistent.get(&id),
-            ProfileKey::Private => self.private.as_ref(),
-        };
-        registered.filter(|runtime| runtime.is_running()).cloned()
+    pub(crate) fn running(&self, profile: ProfileId) -> Option<Runtime> {
+        self.started
+            .get(&profile)
+            .filter(|runtime| runtime.is_running())
+            .cloned()
     }
 
     pub(crate) fn start(
         &mut self,
-        key: ProfileKey,
+        profile: ProfileId,
         prepare: impl FnOnce(RuntimeBuilder) -> RuntimeBuilder,
     ) -> rikka_web::Result<Runtime> {
-        let profile = match key {
-            ProfileKey::Persistent(id) => Profile::Persistent(folder(id)?),
-            ProfileKey::Private => Profile::Ephemeral,
-        };
-        let runtime = prepare(Runtime::builder().profile(profile)).start()?;
-        match key {
-            ProfileKey::Persistent(id) => {
-                self.persistent.insert(id, runtime.clone());
-            }
-            ProfileKey::Private => self.private = Some(runtime.clone()),
-        }
+        let builder = Runtime::builder().profile(Profile::Persistent(folder(profile)?));
+        let runtime = prepare(builder).start()?;
+        self.started.insert(profile, runtime.clone());
         Ok(runtime)
     }
 
-    pub(crate) fn alive(&self) -> Vec<(ProfileKey, Runtime)> {
-        self.persistent
+    pub(crate) fn alive(&self) -> Vec<(ProfileId, Runtime)> {
+        self.started
             .iter()
-            .map(|(id, runtime)| (ProfileKey::Persistent(*id), runtime.clone()))
-            .chain(
-                self.private
-                    .clone()
-                    .map(|runtime| (ProfileKey::Private, runtime)),
-            )
             .filter(|(_, runtime)| runtime.is_running())
+            .map(|(profile, runtime)| (*profile, runtime.clone()))
             .collect()
     }
 
     pub(crate) fn forget(&mut self, profile: ProfileId) {
-        self.persistent.remove(&profile);
-    }
-
-    pub(crate) fn forget_private(&mut self) {
-        self.private = None;
+        self.started.remove(&profile);
     }
 }
 

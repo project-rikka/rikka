@@ -1,20 +1,18 @@
-use browser_store::Decision;
 use rikka_app::prelude::*;
 use rikka_format::format_bytes;
-use rikka_web::Partition;
+use rikka_web::Capture;
 use rikka_widgets::{column, row};
 
+use crate::permissions::{choice, name, origin_of};
 use crate::shell::Shell;
-use crate::site_info::{BADGE, Capture, Clearing, PEEK_BADGE};
-use browser_model::{Ask, SITE_ASKS};
-use browser_model::{Capturing, ProfileKey, Security, TabId};
+use crate::site_info::{BADGE, Clearing, PEEK_BADGE};
+use browser_model::{ProfileKey, Security, TabId};
 use browser_pages::Certificate;
 use browser_pages::{Internal, Section};
 
 const GLYPH: f32 = 15.0;
 const SITE_DATA: &str = "rikka-browser-site-data";
 const WIDTH: f32 = 340.0;
-const CHOICE: f32 = 120.0;
 
 pub(crate) fn security_glyph(security: &Security) -> (MaterialSymbol, Color) {
     match security {
@@ -52,7 +50,7 @@ pub(crate) fn peek_badge(tab: TabId, security: &Security, size: f32) -> Element 
         .keyed(PEEK_BADGE)
 }
 
-pub(crate) fn capturing(capture: Capturing) -> Option<Element> {
+pub(crate) fn capturing(capture: Capture) -> Option<Element> {
     let devices: Vec<MaterialSymbol> = [
         (capture.screen, MaterialSymbol::SCREEN_SHARE),
         (capture.camera, MaterialSymbol::VIDEOCAM),
@@ -83,40 +81,22 @@ pub(crate) fn capturing(capture: Capturing) -> Option<Element> {
     ))
 }
 
-pub(crate) fn ask_name(ask: Ask) -> Label {
-    match ask {
-        Ask::Location => tr!("browser.site.location"),
-        Ask::Camera => tr!("browser.site.camera"),
-        Ask::Microphone => tr!("browser.site.microphone"),
-        Ask::Notifications => tr!("browser.site.notifications"),
-        Ask::Screen => tr!("browser.site.screen"),
-        Ask::ProtectedMedia => tr!("browser.site.protected-media"),
-        Ask::StorageAccess => tr!("browser.site.storage-access"),
-    }
-}
-
-pub(crate) fn decision_choices() -> [Label; 3] {
-    [
-        tr!("browser.site.ask"),
-        tr!("browser.site.allow"),
-        tr!("browser.site.block"),
-    ]
-}
-
-pub(crate) fn decision_at(at: usize) -> Option<Decision> {
-    match at {
-        1 => Some(Decision::Allow),
-        2 => Some(Decision::Deny),
-        _ => None,
-    }
-}
-
-pub(crate) fn decision_index(decision: Option<Decision>) -> usize {
-    match decision {
-        None => 0,
-        Some(Decision::Allow) => 1,
-        Some(Decision::Deny) => 2,
-    }
+pub(crate) fn blocked_popups(blocked: u32) -> Option<Element> {
+    (blocked > 0).then(|| {
+        motion::mark(
+            "blocked-popups",
+            button(
+                icon(MaterialSymbol::WEB_ASSET_OFF)
+                    .extent(Length::px(GLYPH))
+                    .color(palette().text_muted),
+            )
+            .ghost()
+            .icon_only()
+            .small()
+            .focusless()
+            .on_press(|shell: &mut Shell| shell.open_site_info()),
+        )
+    })
 }
 
 pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
@@ -128,6 +108,7 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     let security = (*tab_entry.meta.security).clone();
     let capture = *tab_entry.meta.capture;
     let zoom = *tab_entry.meta.zoom;
+    let popups = *tab_entry.meta.blocked_popups;
     let persistent = tab_entry.profile != ProfileKey::Private;
     drop(model);
     let host = crate::address::display_address(&url).host;
@@ -135,7 +116,9 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     column! {
         text(host).label().semibold().no_wrap();
         connection(&security, shell.overlays.site.certificate_open());
-        capture_rows(tab, capture).map(|rows| motion::unfold("capture", rows));
+        capture_row(tab, capture).map(|row| motion::unfold("capture", row));
+        popups_row(tab, popups).map(|row| motion::unfold("popups", row));
+        blocking_row(shell, tab, &url).map(|row| motion::unfold("blocking", row));
         permissions(shell, tab);
         data_row(shell, tab, clearing);
         ((zoom - 1.0).abs() > 0.001).then(|| motion::unfold("zoom", zoom_row(zoom)));
@@ -263,63 +246,111 @@ pub(crate) fn details(certificate: &Certificate) -> Element {
     .any()
 }
 
-fn capture_rows(tab: TabId, capture: Capturing) -> Option<Element> {
-    let devices = match (capture.camera, capture.microphone) {
-        (true, true) => Some(tr!("browser.site.using-camera-microphone")),
-        (true, false) => Some(tr!("browser.site.using-camera")),
-        (false, true) => Some(tr!("browser.site.using-microphone")),
-        (false, false) => None,
+fn capture_row(tab: TabId, capture: Capture) -> Option<Element> {
+    let label = match (capture.screen, capture.camera, capture.microphone) {
+        (true, _, _) => tr!("browser.site.sharing-screen"),
+        (false, true, true) => tr!("browser.site.using-camera-microphone"),
+        (false, true, false) => tr!("browser.site.using-camera"),
+        (false, false, true) => tr!("browser.site.using-microphone"),
+        (false, false, false) => return None,
     };
-    let rows: Vec<Element> = [
-        (
-            capture.screen.then(|| tr!("browser.site.sharing-screen")),
-            tr!("browser.site.stop-sharing"),
-            Capture::Screen,
-        ),
-        (devices, tr!("browser.site.stop-capture"), Capture::Devices),
-    ]
-    .into_iter()
-    .filter_map(|(label, stop, what)| {
-        let label = label?;
-        Some(
-            row! {
-                text(label).color(palette().danger).grow(1.0).min_width(0.0);
-                button(text(stop))
-                    .secondary()
-                    .small()
-                    .focusless()
-                    .on_press(move |shell: &mut Shell| shell.stop_capture(tab, what));
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .fill_width()
-            .any(),
-        )
-    })
-    .collect();
-    (!rows.is_empty()).then(|| column_of(rows).gap(Space::SNUG).fill_width().any())
-}
-
-fn permissions(shell: &Shell, tab: TabId) -> Element {
-    let decided_only = [Ask::ProtectedMedia]
-        .into_iter()
-        .filter(|ask| shell.site_permission(tab, *ask).is_some());
-    let rows = SITE_ASKS.into_iter().chain(decided_only).map(|ask| {
-        let chosen = decision_index(shell.site_permission(tab, ask));
+    Some(
         row! {
-            text(ask_name(ask)).grow(1.0).min_width(0.0);
-            combo(Some(chosen))
-                .options(decision_choices())
-                .on_select(move |shell: &mut Shell, at: usize| {
-                    shell.set_site_permission(tab, ask, decision_at(at));
-                })
-                .width(CHOICE);
+            text(label).color(palette().danger).grow(1.0).min_width(0.0);
+            button(text(tr!("browser.site.stop-capture")))
+                .secondary()
+                .small()
+                .focusless()
+                .on_press(move |shell: &mut Shell| {
+                    if let Some(view) = shell.view_of(tab) {
+                        view.stop_capture();
+                    }
+                });
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width()
-        .any()
-    });
+        .any(),
+    )
+}
+
+fn popups_row(tab: TabId, blocked: u32) -> Option<Element> {
+    if blocked == 0 {
+        return None;
+    }
+    let summary = tr!("browser.site.blocked-popups", count = i64::from(blocked));
+    let choice = |label: Label| button(text(label)).secondary().small().focusless();
+    Some(
+        row! {
+            text(summary).grow(1.0).min_width(0.0);
+            choice(tr!("browser.site.open-popups"))
+                .on_press(move |shell: &mut Shell| shell.open_popups(tab));
+            choice(tr!("browser.site.allow-popups"))
+                .on_press(move |shell: &mut Shell| shell.allow_popups(tab));
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width()
+        .any(),
+    )
+}
+
+fn blocking_row(shell: &Shell, tab: TabId, url: &str) -> Option<Element> {
+    let site = browser_pages::registrable_site(url)?;
+    let (key, blocked) = {
+        let model = shell.model();
+        let tab_entry = model.tab(tab)?;
+        (tab_entry.profile, *tab_entry.meta.blocked)
+    };
+    if !shell.browser().engine_settings(key).block_ads {
+        return None;
+    }
+    let blocks = shell.browser().blocks_on(key, &site);
+    let summary = match blocks {
+        true => tr!("browser.site.blocked", count = i64::from(blocked)),
+        false => tr!("browser.site.unblocked"),
+    };
+    Some(
+        row! {
+            column! {
+                text(tr!("browser.protection.blocking"));
+                motion::roll(
+                    summary.as_str().to_owned(),
+                    text(summary).caption().muted(),
+                );
+            }
+            .gap(Space::HAIR)
+            .grow(1.0)
+            .min_width(0.0);
+            switch(blocks)
+                .on_toggle(move |shell: &mut Shell, on: bool| shell.block_on_site(tab, on));
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width()
+        .any(),
+    )
+}
+
+fn permissions(shell: &Shell, tab: TabId) -> Element {
+    let rows = shell
+        .overlays
+        .site
+        .permissions()
+        .iter()
+        .enumerate()
+        .map(|(at, permission)| {
+            row! {
+                text(name(&permission.name)).grow(1.0).min_width(0.0);
+                choice(permission.state, move |shell: &mut Shell, state| {
+                    shell.permit_site(tab, at, state)
+                });
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .fill_width()
+            .any()
+        });
     column! {
         text(tr!("browser.site.permissions")).caption().muted();
         column_of(rows).gap(Space::TIGHT).fill_width();
@@ -330,34 +361,22 @@ fn permissions(shell: &Shell, tab: TabId) -> Element {
 }
 
 fn stored(shell: &Shell, tab: TabId) -> Label {
-    let Some((key, url)) = shell
-        .model()
-        .tab(tab)
-        .map(|tab_entry| (tab_entry.profile, (*tab_entry.meta.url).clone()))
-    else {
+    let view = shell.view_of(tab);
+    let Some((view, origin)) = view.and_then(|view| {
+        let origin = origin_of(&view.page().uri)?;
+        Some((view, origin))
+    }) else {
         return tr!("browser.site.data-kept");
     };
-    let (Some(site), Some(runtime)) = (
-        browser_pages::registrable_site(&url),
-        shell.browser().running_engine(key),
-    ) else {
-        return tr!("browser.site.data-kept");
-    };
-    let storage = runtime.storage();
-    let partition = Partition {
-        context: None,
-        private: runtime.is_ephemeral(),
-    };
-    let asked = site.clone();
-    match fetch((SITE_DATA, key, site), move || async move {
-        storage.site_data(asked, &partition).await
+    match fetch((SITE_DATA, tab, origin.clone()), move || async move {
+        view.site_data(&origin).await
     }) {
         Fetch::Ready(data) if data.cookies == 0 && data.usage == 0 => {
             tr!("browser.site.no-data")
         }
         Fetch::Ready(data) => tr!(
             "browser.site.data-amount",
-            cookies = i64::from(data.cookies),
+            cookies = i64::try_from(data.cookies).unwrap_or(i64::MAX),
             size = &format_bytes(data.usage)
         ),
         Fetch::Loading | Fetch::Failed(_) => tr!("browser.site.data-kept"),
@@ -369,6 +388,7 @@ fn data_row(shell: &Shell, tab: TabId, clearing: Clearing) -> Element {
         Clearing::Idle => stored(shell, tab),
         Clearing::Busy => tr!("browser.site.clearing"),
         Clearing::Done => tr!("browser.site.cleared"),
+        Clearing::Failed => tr!("browser.site.clearing-failed"),
     };
     column! {
         text(tr!("browser.site.data")).caption().muted();

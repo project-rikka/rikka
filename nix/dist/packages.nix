@@ -8,9 +8,9 @@ let
   portable = pkgs.callPackage ./portable.nix { };
 
   packagers = {
-    gecko = {
-      package = ./gecko.nix;
-      license = lib.licenses.mpl20;
+    chromium = {
+      package = ./chromium.nix;
+      license = lib.licenses.bsd3;
     };
   };
 

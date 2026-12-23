@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use rikka_types::{CursorShape, KeyboardState, Rect};
+use rikka_types::{CursorShape, KeyboardState, TextTarget};
 use rikka_wayland::{Display, Recorder, SerialKind, Serials};
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_pointer::WlPointer;
@@ -249,14 +249,17 @@ impl Seats {
         }
     }
 
-    pub fn update_text_input_rects(&mut self, mut caret: impl FnMut(&WlSurface) -> Option<Rect>) {
+    pub fn follow_text_targets(
+        &mut self,
+        mut target: impl FnMut(&WlSurface) -> Option<TextTarget>,
+    ) {
         for text_input in self
             .seats
             .iter_mut()
             .filter_map(|seat| seat.text_input.as_mut())
         {
-            let shown = text_input.focus.as_ref().and_then(&mut caret);
-            text_input.set_cursor_rect(shown);
+            let shown = text_input.focus.as_ref().and_then(&mut target);
+            text_input.follow(shown);
         }
     }
 

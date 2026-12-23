@@ -53,9 +53,9 @@ impl Loaded {
         for profile in &profiles {
             favorites.extend(store.favorites(profile.id)?);
             let hosts: HashMap<String, f64> = store
-                .sites_with_settings(profile.id)?
+                .zooms(profile.id)?
                 .into_iter()
-                .filter_map(|site| Some((site.host, site.zoom?)))
+                .map(|site| (site.host, site.zoom))
                 .collect();
             zooms.insert(profile.id, hosts);
         }

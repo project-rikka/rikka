@@ -87,19 +87,9 @@ impl Shell {
     }
 
     pub(crate) fn toggle_mute(&mut self, tab: TabId) {
-        let page = {
-            let mut model = self.browser.edit();
-            let Some(live) = model
-                .tab_mut(tab)
-                .and_then(|tab_entry| tab_entry.live_mut())
-            else {
-                return;
-            };
-            live.muted = !live.muted;
-            live.view.media(rikka_web::MediaCommand::Mute(live.muted));
-            live.view.page()
-        };
-        self.follow(tab, &page);
+        if let Some(view) = self.view_of(tab) {
+            view.set_muted(!view.page().muted);
+        }
     }
 
     pub(crate) fn copy_link(&mut self, tab: TabId) {

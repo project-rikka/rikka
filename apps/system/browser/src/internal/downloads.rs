@@ -142,6 +142,7 @@ pub(crate) fn settings(shell: &Shell) -> Element {
                 tr!("browser.downloads.ask"),
                 switch(asks).on_toggle(|shell: &mut Shell, on: bool| {
                     shell.browser().preferences().set_download_asks(on);
+                    shell.browser().refresh_engines();
                 }),
             );
         }
@@ -171,6 +172,7 @@ impl Shell {
                 };
                 if let Some(folder) = folder {
                     shell.browser().preferences().set_download_folder(&folder);
+                    shell.browser().refresh_engines();
                 }
             },
         );

@@ -9,7 +9,6 @@ rikka_library(
     deps = [
         "//apps/system/browser/crates/browser-store",
         "//crates/foundation/rikka-public-suffix",
-        "//crates/web/rikka-web",
         "@crates//:base64",
         "@crates//:percent-encoding",
         "@crates//:url",

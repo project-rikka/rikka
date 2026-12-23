@@ -35,7 +35,7 @@ impl Portal {
     }
 
     pub(crate) fn posted(&self, message: &ScriptMessage) -> Option<String> {
-        if message.name != self.request.message() || message.world != World::Page {
+        if message.name != self.request.message() {
             return None;
         }
         message

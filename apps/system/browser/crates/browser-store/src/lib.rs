@@ -17,12 +17,12 @@ mod records;
 mod schema;
 mod sequence;
 mod session;
-mod site_settings;
 mod spaces;
 mod store;
 mod time;
 mod url;
 mod writer;
+mod zooms;
 
 pub use archive::{ArchiveScope, ArchivedTab};
 pub use clearing::DataKinds;
@@ -47,7 +47,7 @@ pub use session::{
     Session, SessionSplit, SessionTab, SessionWindow, SpaceSession, SplitAxis, SplitMember,
     WindowBounds,
 };
-pub use site_settings::{Decision, OriginDecision, Permission, SiteSettings};
 pub use spaces::{Space, SpaceFields, SpaceIcon};
 pub use store::Store;
 pub use time::{TimeRange, Timestamp};
+pub use zooms::SiteZoom;

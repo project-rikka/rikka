@@ -9,9 +9,8 @@ const BASE64: &str = "base64";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IconCandidate<'a> {
     pub url: &'a str,
-    pub rel: &'a str,
-    pub sizes: &'a [String],
-    pub mime_type: Option<&'a str>,
+    pub touch: bool,
+    pub sizes: &'a [u32],
 }
 
 #[must_use]
@@ -63,35 +62,21 @@ fn usable(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://") || url.starts_with("data:image/")
 }
 
-fn fit(icon: &IconCandidate<'_>) -> (u32, u32) {
-    let touch = u32::from(icon.rel.to_ascii_lowercase().contains("apple-touch"));
-    let vector = icon.mime_type.is_some_and(|mime| mime.contains("svg"))
-        || icon
-            .sizes
-            .iter()
-            .any(|size| size.eq_ignore_ascii_case("any"));
+fn fit(icon: &IconCandidate<'_>) -> (bool, u32) {
+    let vector = icon.url.contains(".svg") || icon.url.starts_with("data:image/svg");
     let distance = match vector {
         true => 0,
         false => icon
             .sizes
             .iter()
-            .filter_map(|size| side(size))
-            .map(|side| match side >= WANTED {
+            .map(|side| match *side >= WANTED {
                 true => side - WANTED,
                 false => (WANTED - side) * 4,
             })
             .min()
             .unwrap_or(WANTED * 2),
     };
-    (touch, distance)
-}
-
-fn side(size: &str) -> Option<u32> {
-    let (width, height) = size
-        .to_ascii_lowercase()
-        .split_once('x')
-        .map(|(width, height)| (width.parse::<u32>().ok(), height.parse::<u32>().ok()))?;
-    Some(width?.max(height?))
+    (icon.touch, distance)
 }
 
 fn fallback(page: &str) -> Option<String> {

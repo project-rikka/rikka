@@ -1,10 +1,11 @@
 use browser_model::Favicon;
 use rikka_app::prelude::*;
+use rikka_web::Capture;
 
 use crate::address;
 use crate::internal::route::Presented;
 use crate::model::{Model, Tab};
-use browser_model::{Capturing, Saved, Slot, Sound, TabId, WindowId};
+use browser_model::{Saved, Slot, Sound, TabId, WindowId};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Face {
@@ -15,7 +16,7 @@ pub(crate) struct Face {
     pub(crate) lit: bool,
     pub(crate) loading: bool,
     pub(crate) sound: Sound,
-    pub(crate) capture: Capturing,
+    pub(crate) capture: Capture,
     pub(crate) discarded: bool,
 }
 
@@ -73,7 +74,7 @@ impl Face {
             lit: false,
             loading: false,
             sound: Sound::Silent,
-            capture: Capturing::default(),
+            capture: Capture::default(),
             discarded: false,
         }
     }

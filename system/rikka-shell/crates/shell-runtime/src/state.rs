@@ -297,10 +297,10 @@ impl ShellState {
 
     fn follow_carets(&mut self) {
         let surfaces = &self.surfaces;
-        self.seats.update_text_input_rects(|surface| {
+        self.seats.follow_text_targets(|surface| {
             surfaces
                 .hosted(&surface.object_id())
-                .and_then(|hosted| hosted.ui.caret())
+                .and_then(|hosted| hosted.ui.text_target())
         });
     }
 }

@@ -8,7 +8,7 @@ use browser_model::ProfileId;
 
 pub(crate) const CHOICE: f32 = 260.0;
 
-pub(crate) fn edited_profile(shell: &Shell) -> Option<ProfileId> {
+fn edited_profile(shell: &Shell) -> ProfileId {
     let key = shell.model().profile_here(shell.id());
     shell.browser().settings_profile(key)
 }
@@ -19,17 +19,18 @@ pub(crate) fn current(shell: &Shell) -> EngineSettings {
 }
 
 pub(crate) fn change(shell: &Shell, change: impl FnOnce(&mut EngineSettings)) {
-    if let Some(profile) = edited_profile(shell) {
-        shell.browser().change_engine_settings(profile, change);
-    }
+    shell
+        .browser()
+        .change_engine_settings(edited_profile(shell), change);
+    shell.refresh_filters();
 }
 
 pub(crate) fn title(shell: &Shell, title: Label) -> Label {
     let model = shell.model();
     let profiles = model.profiles.list();
-    let named = edited_profile(shell)
-        .filter(|_| profiles.len() > 1)
-        .and_then(|profile| model.profiles.get(profile))
+    let named = (profiles.len() > 1)
+        .then(|| model.profiles.get(edited_profile(shell)))
+        .flatten()
         .map(|profile| profile_name(&profile.name));
     match named {
         Some(profile) => tr!(

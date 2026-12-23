@@ -1,22 +1,19 @@
 use std::cell::{Ref, RefCell, RefMut};
 use std::collections::HashMap;
 
-use browser_store::SiteSettings;
 use rikka_web::{Runtime, RuntimeEvent};
 
 use crate::alerts::Alerts;
 use crate::browser::Browser;
 use crate::internal::Sources;
 use crate::relay::WindowFeed;
-use crate::requests::{Requests, share_all};
+use crate::requests::Requests;
 use browser_model::Downloads;
-use browser_model::{Grants, Scope};
-use browser_model::{ProfileKey, WindowId};
+use browser_model::{ProfileId, ProfileKey, WindowId};
 
 #[derive(Debug, Default)]
 pub(crate) struct PageServices {
     requests: RefCell<Requests>,
-    grants: RefCell<Grants>,
     downloads: RefCell<Downloads>,
     alerts: RefCell<Alerts>,
     sources: RefCell<Sources>,
@@ -25,7 +22,7 @@ pub(crate) struct PageServices {
 
 #[derive(Debug, Default)]
 struct Feeds {
-    runtimes: HashMap<ProfileKey, WindowFeed<RuntimeEvent>>,
+    runtimes: HashMap<ProfileId, WindowFeed<RuntimeEvent>>,
     alerts: Option<WindowFeed<rikka_notify::Event>>,
 }
 
@@ -36,42 +33,23 @@ impl Browser {
 }
 
 impl PageServices {
-    pub(crate) fn attach_runtime(
-        &self,
-        key: ProfileKey,
-        runtime: &Runtime,
-        sites: &[SiteSettings],
-    ) {
+    pub(crate) fn attach_runtime(&self, profile: ProfileId, runtime: &Runtime) {
         if let Some(events) = runtime.events() {
             self.feeds
                 .borrow_mut()
                 .runtimes
-                .insert(key, WindowFeed::new(events));
+                .insert(profile, WindowFeed::new(events));
         }
-        let ProfileKey::Persistent(id) = key else {
-            return;
-        };
-        let decisions = sites
-            .iter()
-            .flat_map(|site| site.permissions.iter().cloned())
-            .collect();
-        self.grants.borrow_mut().load(id, decisions);
-        share_all(runtime, &self.grants.borrow(), Scope::Profile(id));
     }
 
-    pub(crate) fn left(&self, window: WindowId) {
-        self.grants.borrow_mut().forget_scope(Scope::Window(window));
+    pub(crate) fn forget_profile(&self, profile: ProfileId) {
+        self.feeds.borrow_mut().runtimes.remove(&profile);
+        self.forget(ProfileKey::Persistent(profile));
     }
 
     pub(crate) fn forget(&self, key: ProfileKey) {
-        self.feeds.borrow_mut().runtimes.remove(&key);
         self.downloads.borrow_mut().forget(key);
         self.sources.borrow_mut().forget(key);
-        if let ProfileKey::Persistent(profile) = key {
-            self.grants
-                .borrow_mut()
-                .forget_scope(Scope::Profile(profile));
-        }
     }
 
     pub(crate) fn requests(&self) -> Ref<'_, Requests> {
@@ -80,14 +58,6 @@ impl PageServices {
 
     pub(crate) fn requests_mut(&self) -> RefMut<'_, Requests> {
         self.requests.borrow_mut()
-    }
-
-    pub(crate) fn grants(&self) -> Ref<'_, Grants> {
-        self.grants.borrow()
-    }
-
-    pub(crate) fn grants_mut(&self) -> RefMut<'_, Grants> {
-        self.grants.borrow_mut()
     }
 
     pub(crate) fn downloads(&self) -> Ref<'_, Downloads> {
@@ -115,14 +85,14 @@ impl PageServices {
         window: WindowId,
         alive: &[WindowId],
     ) -> Vec<(
-        ProfileKey,
+        ProfileId,
         impl futures_util::Stream<Item = RuntimeEvent> + Send + 'static + use<>,
     )> {
         self.feeds
             .borrow_mut()
             .runtimes
             .iter_mut()
-            .filter_map(|(key, feed)| Some((*key, feed.subscribe(window, alive)?)))
+            .filter_map(|(profile, feed)| Some((*profile, feed.subscribe(window, alive)?)))
             .collect()
     }
 

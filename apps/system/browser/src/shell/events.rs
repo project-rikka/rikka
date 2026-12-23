@@ -1,25 +1,15 @@
-use browser_pages::{Arrival, Cause, IconCandidate, Visited, best_icon, is_recorded_scheme};
-use browser_store::{Picture, TimeRange, Timestamp, Visit};
+use browser_pages::{Cause, IconCandidate, Visited, best_icon, is_recorded_scheme};
+use browser_store::{Picture, Transition, Visit};
 use rikka_app::prelude::*;
 use rikka_web::{
-    Event, HostVisitedQuery, Load, LoadRequest, NewSessionRequest, OpenLink, PageState, VisitFlags,
-    VisitedQuery,
+    CloseReason, Disposition, Event, LoadRequest, NewSessionRequest, PageState, VisitCause,
 };
 
-use crate::link::{self, Opening};
 use crate::page::{Live, LiveIcon};
-use crate::shell::sync::activate;
-use crate::shell::{Shell, WindowContent, window};
-use browser_model::Favicon;
-use browser_model::{Placement, ProfileId, TabId};
+use crate::shell::Shell;
+use browser_model::{Favicon, Placement, ProfileKey, TabId};
 
 const FAVICON: &str = "rikka-browser-favicon";
-const KEPT_OPENINGS: usize = 8;
-
-enum Referral {
-    Opener,
-    Load(Load),
-}
 
 enum FaviconUpdate {
     Fetch(String),
@@ -33,35 +23,16 @@ impl Shell {
             Event::Changed => {
                 if let Some(page) = self.page_of(tab) {
                     self.follow(tab, &page);
+                    self.follow_crash(tab, page.crashed);
                 }
             }
-            Event::PageStarted(uri) => self.started(tab, &uri),
+            Event::PageStarted(_) => self.started(tab),
             Event::PageStopped { .. } => self.stopped(tab),
             Event::LoadRequest(request) => self.decide(tab, request),
-            Event::NewSession(request) => self.adopt_new_session(tab, request),
-            Event::OpenLink(link) => self.follow_link(tab, link),
-            Event::CloseRequested => self.close(tab),
-            Event::Visit(visit) => {
-                let visited = self.browser.edit().tab_mut(tab).and_then(|tab_entry| {
-                    tab_entry
-                        .visit_tracker
-                        .visited(&visit.uri, arrival(visit.flags))
-                });
-                let profile = self
-                    .model()
-                    .tab(tab)
-                    .and_then(|tab_entry| tab_entry.persistent_profile());
-                let recorded = match (profile, visited) {
-                    (Some(profile), Some(visited)) => {
-                        self.record(profile, visited);
-                        true
-                    }
-                    _ => false,
-                };
-                visit.answer(recorded);
-            }
-            Event::VisitedQuery(query) => self.visited_query(tab, query),
-            Event::HostVisitedQuery(query) => self.host_visited_query(tab, query),
+            Event::NewSession(request) => self.session_opened(tab, request),
+            Event::Closed(CloseReason::Page) => self.close(tab),
+            Event::Saved(state) => self.state_captured(tab, &state),
+            Event::Visit(visit) => self.visited(tab, visit),
             Event::ScriptMessage(message)
                 if crate::translate::is_translation_message(&message.name) =>
             {
@@ -84,8 +55,7 @@ impl Shell {
         };
         let title = (*tab_entry.meta.title).clone();
         let url = (*tab_entry.meta.url).clone();
-        let muted = tab_entry.page().live().is_some_and(|live| live.muted);
-        tab_entry.meta.follow(page, muted);
+        tab_entry.meta.follow(page);
         let moved = url != *tab_entry.meta.url || title != *tab_entry.meta.title;
         let rehosted =
             browser_pages::web_host(&url) != browser_pages::web_host(&tab_entry.meta.url);
@@ -108,9 +78,8 @@ impl Shell {
                 &page.uri,
                 page.icons.iter().map(|icon| IconCandidate {
                     url: &icon.url,
-                    rel: &icon.rel,
+                    touch: icon.touch,
                     sizes: &icon.sizes,
-                    mime_type: icon.mime_type.as_deref(),
                 }),
                 !page.loading,
             ),
@@ -193,12 +162,8 @@ impl Shell {
         model.remember_home(tab);
     }
 
-    fn started(&mut self, tab: TabId, uri: &str) {
-        if let Some(tab_entry) = self.browser.edit().tab_mut(tab) {
-            tab_entry.visit_tracker.navigation_started();
-            tab_entry.meta.tooltip.set(None);
-        }
-        self.page_started(tab, uri);
+    fn started(&mut self, tab: TabId) {
+        self.page_started(tab);
         self.reader_started(tab);
         self.translation_started(tab);
     }
@@ -206,209 +171,96 @@ impl Shell {
     fn stopped(&mut self, tab: TabId) {
         self.probe_reader(tab);
         self.capture_state(tab);
-        self.deliver_profile(tab);
     }
 
-    fn record(&self, profile: ProfileId, visited: Visited) {
-        let Visited { url, transition } = visited;
-        self.model()
-            .store()
-            .record_visit(profile, Visit::new(url, transition));
-    }
-
-    fn visited_query(&mut self, tab: TabId, query: VisitedQuery) {
-        let Some(profile) = self
-            .model()
-            .tab(tab)
-            .and_then(|tab_entry| tab_entry.persistent_profile())
-        else {
-            let unvisited = vec![false; query.uris.len()];
-            query.answer(unvisited);
+    fn visited(&mut self, tab: TabId, visit: rikka_web::Visit) {
+        if self.page_of(tab).is_some_and(|page| !page.loading) {
+            self.capture_state(tab);
+        }
+        let found = match visit.cause {
+            VisitCause::Typed => Transition::Typed,
+            VisitCause::Reload => Transition::Reload,
+            VisitCause::History => Transition::BackForward,
+            VisitCause::Form => Transition::Form,
+            VisitCause::Link | VisitCause::Other => Transition::Link,
+        };
+        let chain = match visit.redirects.is_empty() {
+            true => vec![visit.uri],
+            false => visit.redirects,
+        };
+        let mut model = self.browser.edit();
+        let store = model.store().clone();
+        let Some(tab_entry) = model.tab_mut(tab) else {
             return;
         };
-        let store = self.browser.store();
-        spawn_blocking(
-            move || match store.visited(profile, &query.uris) {
-                Ok(visited) => query.answer(visited),
-                Err(error) => tracing::debug!(%error, "failed to read visited links"),
-            },
-            |_: &mut Shell, (): ()| {},
-        );
-    }
-
-    fn host_visited_query(&mut self, tab: TabId, query: HostVisitedQuery) {
-        let Some(profile) = self
-            .model()
-            .tab(tab)
-            .and_then(|tab_entry| tab_entry.persistent_profile())
-        else {
-            query.answer(false);
-            return;
-        };
-        let store = self.browser.store();
-        spawn_blocking(
-            move || {
-                let range = TimeRange::new(
-                    Timestamp::from_unix_millis(query.after),
-                    Timestamp::from_unix_millis(query.before),
-                );
-                let visited = store.host_visited(profile, &query.host, range);
-                query.answer(visited.unwrap_or(false));
-            },
-            |_: &mut Shell, (): ()| {},
-        );
+        let visited = tab_entry.visit_tracker.visited(&chain, Some(found));
+        if let Some(profile) = tab_entry.persistent_profile() {
+            for Visited { url, transition } in visited {
+                store.record_visit(profile, Visit::new(url, transition));
+            }
+        }
     }
 
     fn decide(&mut self, tab: TabId, request: LoadRequest) {
-        let opening = link::opening(request.target);
-        let elsewhere = request.target.opens_new_session();
-        match opening {
-            Opening::BackgroundTab | Opening::ForegroundTab => {
-                let uri = request.uri.clone();
-                request.deny();
-                self.open_link(tab, uri, opening, Referral::Opener);
-            }
-            Opening::Here if !elsewhere && self.peeks(tab, &request) => {
-                let uri = request.uri.clone();
-                request.deny();
-                self.peek_from(tab, uri);
-            }
-            Opening::Here if !elsewhere => {
-                if let Some(tab_entry) = self.browser.edit().tab_mut(tab) {
-                    tab_entry
-                        .visit_tracker
-                        .policy_decided(&request.uri, request.user_gesture);
-                }
-                request.allow();
-            }
-            Opening::Here | Opening::Window => {
-                if let Some(live) = self
-                    .browser
-                    .edit()
-                    .tab_mut(tab)
-                    .and_then(|tab_entry| tab_entry.live_mut())
-                {
-                    if live.openings.len() == KEPT_OPENINGS {
-                        live.openings.pop_front();
-                    }
-                    live.openings.push_back((request.uri.clone(), opening));
-                }
-                request.allow();
-            }
-        }
-    }
-
-    fn follow_link(&mut self, opener: TabId, link: OpenLink) {
-        match link::opening(link.target) {
-            Opening::Here => {
-                if let Some(view) = self.view_of(opener) {
-                    view.load(link.load());
-                }
-            }
-            Opening::Window => open_window(window(
-                self.browser(),
-                self.private(),
-                WindowContent::Addresses(vec![link.uri]),
-            )),
-            opening => {
-                let load = link.load();
-                self.open_link(opener, link.uri, opening, Referral::Load(load));
-            }
-        }
-    }
-
-    fn open_link(&mut self, opener: TabId, uri: String, opening: Opening, referral: Referral) {
-        if self.little_link(&uri, opening) {
+        if !self.peeks(tab, &request) {
+            request.allow();
             return;
         }
-        let focus = opening != Opening::BackgroundTab;
-        let opened = {
-            let mut model = self.browser.edit();
-            let opened = model.open_tab(self.id, Some(uri), Placement::After(opener), focus);
-            if let Some(tab_entry) = opened.and_then(|tab| model.tab_mut(tab)) {
-                tab_entry.visit_tracker.set_cause(Cause::Link);
-            }
-            opened
-        };
-        if let Some(opened) = opened {
-            match referral {
-                Referral::Opener => self.refer(opened, opener),
-                Referral::Load(load) => self.refer_with(opened, load),
-            }
-            if !focus {
-                self.activate_in_background(opened);
-            }
-        }
-        self.changed();
-    }
-
-    fn activate_in_background(&mut self, tab: TabId) {
-        if let Ok(Some((view, activation))) = self.browser.activate(tab) {
-            view.set_visible(false);
-            activate(&view, activation, self.referred_load(tab));
-        }
-    }
-
-    fn take_opening(&mut self, opener: TabId, uri: &str) -> Opening {
-        let mut model = self.browser.edit();
-        let Some(live) = model
-            .tab_mut(opener)
-            .and_then(|tab_entry| tab_entry.live_mut())
-        else {
-            return Opening::Here;
-        };
-        match live
-            .openings
-            .iter()
-            .rposition(|(candidate, _)| candidate == uri)
-        {
-            Some(at) => live
-                .openings
-                .remove(at)
-                .map_or(Opening::Here, |(_, opening)| opening),
-            None => Opening::Here,
-        }
-    }
-
-    fn adopt_new_session(&mut self, opener: TabId, request: NewSessionRequest) {
         let uri = request.uri.clone();
-        let popup = request.popup;
-        let opening = self.take_opening(opener, &uri);
-        let session = match request.open() {
-            Ok(session) => session,
-            Err(error) => {
-                tracing::warn!(%error, "failed to open new window");
-                return;
-            }
-        };
-        let live = Live::adopt(session);
-        if let Some(key) = self.model().tab(opener).map(|tab_entry| tab_entry.profile) {
-            self.browser.dress(key, &live.view);
-        }
-        let Some(live) = self.route_new_window(opener, live, &uri, opening, popup) else {
+        request.deny();
+        self.peek_from(tab, uri);
+    }
+
+    fn session_opened(&mut self, opener: TabId, request: NewSessionRequest) {
+        let Some(key) = self.model().tab(opener).map(|tab_entry| tab_entry.profile) else {
+            request.deny();
             return;
         };
-        let tab = {
+        let (uri, disposition) = (request.uri.clone(), request.disposition);
+        let live = self.dressed(key, request);
+        if let Some(live) = self.route_new_window(opener, key, live, &uri, disposition) {
+            self.adopt(Placement::After(opener), live, uri, disposition);
+        }
+    }
+
+    pub(crate) fn adopt_from_engine(&mut self, key: ProfileKey, request: NewSessionRequest) {
+        let (uri, disposition) = (request.uri.clone(), request.disposition);
+        let live = self.dressed(key, request);
+        match disposition {
+            Disposition::Tab | Disposition::BackgroundTab if !self.little() => {
+                self.adopt(Placement::Top, live, uri, disposition);
+            }
+            _ => self.open_apart(key, live, uri, disposition),
+        }
+    }
+
+    fn dressed(&self, key: ProfileKey, request: NewSessionRequest) -> Live {
+        if request.disposition == Disposition::DevTools {
+            return Live::untouched(request.open());
+        }
+        let live = Live::adopt(request.open());
+        self.browser.dress(key, &live.view);
+        live
+    }
+
+    pub(crate) fn adopt(
+        &mut self,
+        placement: Placement,
+        live: Live,
+        uri: String,
+        disposition: Disposition,
+    ) {
+        let focus = disposition != Disposition::BackgroundTab;
+        let adopted = {
             let mut model = self.browser.edit();
-            let tab = model.adopt_tab(self.id, live, uri, Placement::After(opener), true);
+            let tab = model.adopt_tab(self.id, live, uri, placement, focus);
             if let Some(tab_entry) = tab.and_then(|tab| model.tab_mut(tab)) {
                 tab_entry.visit_tracker.set_cause(Cause::Link);
             }
             tab
         };
-        if tab.is_some() {
+        if adopted.is_some() {
             self.changed();
         }
-    }
-}
-
-fn arrival(flags: VisitFlags) -> Arrival {
-    Arrival {
-        top_level: flags.contains(VisitFlags::TOP_LEVEL),
-        failed: flags.contains(VisitFlags::UNRECOVERABLE_ERROR),
-        redirect_source: flags.contains(VisitFlags::REDIRECT_SOURCE)
-            || flags.contains(VisitFlags::REDIRECT_SOURCE_PERMANENT),
-        redirect_target: flags.contains(VisitFlags::REDIRECT_TEMPORARY)
-            || flags.contains(VisitFlags::REDIRECT_PERMANENT),
     }
 }

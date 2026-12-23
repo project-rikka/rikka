@@ -1,3 +1,0 @@
-firefox = use_extension("//bazel/gecko:extension.bzl", "firefox")
-firefox.pin(file = "//engine/gecko:upstream.json")
-use_repo(firefox, "firefox_source")

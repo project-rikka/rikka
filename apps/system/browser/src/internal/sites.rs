@@ -1,26 +1,32 @@
+use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use browser_pages::Origin;
-use browser_store::{OriginDecision, ProfileId, SiteSettings, Store};
+use browser_store::{ProfileId, SiteZoom};
 use rikka_app::prelude::*;
-use rikka_web::{Partition, PermissionValue, Runtime};
+use rikka_web::{Partition, PermissionState, Runtime, SitePermission};
 use rikka_widgets::{column, row};
 
+use crate::browser::Browser;
 use crate::internal::status::Status;
+use crate::permissions::{choice, name};
 use crate::shell::Shell;
-use crate::site_info::{ask_name, decision_at, decision_choices, decision_index};
 use browser_model::ProfileKey;
-use browser_model::{Ask, Requester, Scope};
 
 const LOAD: &str = "rikka-browser-sites";
-const SCHEMES: [&str; 2] = ["https", "http"];
-const CHOICE: f32 = 120.0;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Site {
+    host: String,
+    permissions: Vec<SitePermission>,
+    zoom: Option<f64>,
+}
 
 #[derive(State)]
 pub(crate) struct SitesPage {
     #[untracked]
     profile: Option<ProfileId>,
-    sites: Tracked<Arc<Vec<SiteSettings>>>,
+    sites: Tracked<Arc<Vec<Site>>>,
     status: Tracked<Status>,
 }
 
@@ -33,37 +39,75 @@ impl SitesPage {
         }
     }
 
-    pub(crate) fn open(&mut self, store: Store, profile: Option<ProfileId>) {
+    pub(crate) fn open(&mut self, browser: &Browser, profile: Option<ProfileId>) {
         self.profile = profile;
-        match profile {
-            Some(profile) => load(store, profile),
-            None => self.status.set(Status::Ready),
-        }
+        let Some(profile) = profile else {
+            self.status.set(Status::Ready);
+            return;
+        };
+        let runtime = match browser.engine(ProfileKey::Persistent(profile)) {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                tracing::warn!(%error, "failed to read site permissions");
+                self.status.set(Status::Failed);
+                return;
+            }
+        };
+        let store = browser.store();
+        spawn_blocking_keyed(
+            LOAD,
+            move || {
+                store.flush()?;
+                store.zooms(profile)
+            },
+            move |page: &mut SitesPage, zooms: browser_store::Result<Vec<SiteZoom>>| match zooms {
+                Ok(zooms) => page.read_permissions(runtime.clone(), zooms),
+                Err(error) => {
+                    tracing::warn!(%error, "failed to read site zooms");
+                    page.status.set(Status::Failed);
+                }
+            },
+        );
     }
 
-    fn loaded(&mut self, read: browser_store::Result<Vec<SiteSettings>>) {
-        match read {
-            Ok(sites) => {
-                self.sites.set(Arc::new(sites));
-                self.status.set(Status::Ready);
-            }
-            Err(error) => {
-                tracing::warn!(%error, "failed to read site settings");
-                self.status.set(Status::Failed);
-            }
-        }
+    fn read_permissions(&mut self, runtime: Runtime, zooms: Vec<SiteZoom>) {
+        spawn_keyed(
+            LOAD,
+            async move { runtime.permissions(Partition::Regular).await },
+            move |page: &mut SitesPage, kept: rikka_web::Result<Vec<SitePermission>>| match kept {
+                Ok(kept) => {
+                    page.sites.set(Arc::new(sites(kept, zooms.clone())));
+                    page.status.set(Status::Ready);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "failed to read site permissions");
+                    page.status.set(Status::Failed);
+                }
+            },
+        );
     }
 }
 
-fn load(store: Store, profile: ProfileId) {
-    spawn_blocking_keyed(
-        LOAD,
-        move || {
-            store.flush()?;
-            store.sites_with_settings(profile)
-        },
-        |page: &mut SitesPage, read: browser_store::Result<Vec<SiteSettings>>| page.loaded(read),
-    );
+fn sites(kept: Vec<SitePermission>, zooms: Vec<SiteZoom>) -> Vec<Site> {
+    let mut by_host: BTreeMap<String, Site> = BTreeMap::new();
+    let decided = kept
+        .into_iter()
+        .filter(|permission| permission.state != PermissionState::Ask);
+    for permission in decided {
+        let host = crate::address::display_address(&permission.origin).host;
+        by_host
+            .entry(host)
+            .or_default()
+            .permissions
+            .push(permission);
+    }
+    for SiteZoom { host, zoom } in zooms {
+        by_host.entry(host).or_default().zoom = Some(zoom);
+    }
+    by_host
+        .into_iter()
+        .map(|(host, site)| Site { host, ..site })
+        .collect()
 }
 
 impl std::fmt::Debug for SitesPage {
@@ -77,127 +121,63 @@ impl std::fmt::Debug for SitesPage {
 
 impl Shell {
     fn sites_changed(&mut self) {
+        let (browser, profile) = (Rc::clone(self.browser()), self.persistent_profile());
+        self.pages_mut().sites.open(&browser, profile);
+    }
+
+    fn permit_origin(&mut self, permission: &SitePermission, state: PermissionState) {
         if let Some(profile) = self.persistent_profile() {
-            load(self.browser().store(), profile);
+            let permission = SitePermission {
+                state,
+                ..permission.clone()
+            };
+            self.browser()
+                .permit(ProfileKey::Persistent(profile), &permission);
         }
     }
 
-    fn set_origin_permission(&mut self, requester: &Requester, ask: Ask, at: usize) {
-        let Some(profile) = self.persistent_profile() else {
-            return;
-        };
-        self.remember_decision(Scope::Profile(profile), requester, ask, decision_at(at));
-        self.sites_changed();
-    }
-
-    fn reset_site_zoom(&mut self, host: String) {
-        let Some(profile) = self.persistent_profile() else {
-            return;
-        };
-        self.browser().edit().zooms.set(profile, &host, None);
-        self.browser().store().clear_zoom(profile, &host);
-        self.refit_zoom();
-        self.sites_changed();
-    }
-
-    fn forbid_http_from_settings(&mut self, host: String) {
+    fn forget_zoom(&mut self, host: &str) {
         if let Some(profile) = self.persistent_profile() {
-            self.browser().forbid_http(profile, &host);
-            self.sites_changed();
+            self.browser().edit().zooms.set(profile, host, None);
+            self.browser().store().clear_zoom(profile, host);
+            self.refit_zoom();
         }
     }
 
-    fn reset_site(&mut self, site: SiteSettings) {
-        let Some(profile) = self.persistent_profile() else {
-            return;
-        };
-        let host = site.host.clone();
-        if site.https_only_exception {
-            self.browser().forbid_http(profile, &host);
+    fn reset_site(&mut self, site: &Site) {
+        self.forget_zoom(&site.host);
+        for permission in &site.permissions {
+            self.permit_origin(permission, PermissionState::Ask);
         }
-        let forgotten = self
-            .browser()
-            .page_services()
-            .grants_mut()
-            .forget_site(Scope::Profile(profile), &host);
-        match self.browser().engine(ProfileKey::Persistent(profile)) {
-            Ok(runtime) => {
-                for (requester, ask) in forgotten {
-                    crate::requests::share(&runtime, &requester, ask, None);
-                }
-                reset_engine_permissions(&runtime, host.clone());
-            }
-            Err(error) => tracing::warn!(%error, "failed to reset site permissions"),
-        }
-        self.browser().edit().zooms.set(profile, &host, None);
-        self.browser().store().clear_site(profile, &host);
-        self.refit_zoom();
         self.sites_changed();
     }
 }
 
-fn reset_engine_permissions(runtime: &Runtime, host: String) {
-    let storage = runtime.storage();
-    let partition = Partition {
-        context: None,
-        private: runtime.is_ephemeral(),
-    };
-    spawn(
-        async move {
-            for scheme in SCHEMES {
-                let uri = format!("{scheme}://{host}");
-                for permission in storage.permissions_for(uri, &partition).await? {
-                    storage.set_permission(&permission, PermissionValue::Unknown, false);
-                }
-            }
-            Ok(())
-        },
-        |_: &mut Shell, reset: rikka_web::Result<()>| {
-            if let Err(error) = reset {
-                tracing::warn!(%error, "failed to reset site permissions");
-            }
-        },
-    );
+fn origin_label(origin: &str, host: &str) -> Option<String> {
+    (origin.strip_prefix("https://") != Some(host)).then(|| origin.to_owned())
 }
 
-fn origin_label(decided: &OriginDecision, host: &str) -> Option<String> {
-    if let Some(top) = &decided.top_site {
-        return Some(tr!("browser.sites.embedded", site = top).to_string());
-    }
-    let origin = Origin::parse(&decided.origin)?;
-    let plain = origin.scheme == "https" && origin.port.is_none() && origin.host == host;
-    (!plain).then(|| decided.origin.clone())
+fn permission_row(permission: &SitePermission, host: &str) -> Element {
+    let changed = permission.clone();
+    field(
+        name(&permission.name),
+        row! {
+            origin_label(&permission.origin, host)
+                .map(|origin| text(origin).caption().muted().no_wrap().shrink(1.0).min_width(0.0));
+            choice(permission.state, move |shell: &mut Shell, state| {
+                shell.permit_origin(&changed, state);
+                shell.sites_changed();
+            });
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center),
+    )
+    .any()
 }
 
-fn site_card(site: &SiteSettings) -> Element {
-    let host = site.host.clone();
-    let permissions = site.permissions.iter().filter_map(|decided| {
-        let ask = Ask::from_stored(decided.permission)?;
-        let requester = Requester {
-            origin: decided.origin.clone(),
-            top_site: decided.top_site.clone(),
-        };
-        let named = origin_label(decided, &site.host);
-        Some(
-            field(
-                ask_name(ask),
-                row! {
-                    named.map(|named| text(named).caption().muted().no_wrap().shrink(1.0).min_width(0.0));
-                    combo(Some(decision_index(Some(decided.decision))))
-                        .options(decision_choices())
-                        .on_select(move |shell: &mut Shell, at: usize| {
-                            shell.set_origin_permission(&requester, ask, at)
-                        })
-                        .width(CHOICE);
-                }
-                .gap(Space::SNUG)
-                .align_items(Align::Center),
-            )
-            .any(),
-        )
-    });
+fn site_card(site: &Site) -> Element {
     let zoom = site.zoom.map(|zoom| {
-        let host = host.clone();
+        let host = site.host.clone();
         motion::unfold(
             "zoom",
             field(
@@ -208,36 +188,30 @@ fn site_card(site: &SiteSettings) -> Element {
                 button(text(tr!("browser.site.reset")))
                     .secondary()
                     .small()
-                    .on_press(move |shell: &mut Shell| shell.reset_site_zoom(host.clone())),
-            ),
-        )
-    });
-    let http = site.https_only_exception.then(|| {
-        let host = host.clone();
-        motion::unfold(
-            "http",
-            field(
-                tr!("browser.sites.http"),
-                switch(true).on_toggle(move |shell: &mut Shell, on: bool| {
-                    if !on {
-                        shell.forbid_http_from_settings(host.clone());
-                    }
-                }),
+                    .on_press(move |shell: &mut Shell| {
+                        shell.forget_zoom(&host);
+                        shell.sites_changed();
+                    }),
             ),
         )
     });
     let reset = site.clone();
+    let permissions = site.permissions.iter().map(|permission| {
+        motion::unfold(
+            (permission.name.clone(), permission.origin.clone()),
+            permission_row(permission, &site.host),
+        )
+    });
     section(
         site.host.clone(),
         column! {
             column_of(permissions).gap(Space::TIGHT).fill_width();
             zoom;
-            http;
             row! {
                 button(text(tr!("browser.sites.reset")))
                     .secondary()
                     .small()
-                    .on_press(move |shell: &mut Shell| shell.reset_site(reset.clone()));
+                    .on_press(move |shell: &mut Shell| shell.reset_site(&reset));
             };
         }
         .gap(Space::TIGHT)

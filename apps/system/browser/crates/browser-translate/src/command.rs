@@ -19,13 +19,19 @@ pub enum Command {
 }
 
 impl Command {
+    /// The answer to a frame as a script expression, with the translator in it for a frame that needs it.
     #[must_use]
-    pub fn answer(&self, frame: &Watch) -> Value {
-        let mut answer = self.to_json();
-        if matches!(self, Command::Translate { .. }) && !frame.translator {
-            answer["translator"] = Value::from(TRANSLATOR_SCRIPT);
+    pub fn answer(&self, frame: &Watch) -> String {
+        let command = self.to_json();
+        match self.brings_translator(frame) {
+            true => format!("{{...{command}, translator: ({TRANSLATOR_SCRIPT})}}"),
+            false => command.to_string(),
         }
-        answer
+    }
+
+    #[must_use]
+    pub fn brings_translator(&self, frame: &Watch) -> bool {
+        matches!(self, Command::Translate { .. }) && !frame.translator
     }
 
     fn to_json(&self) -> Value {

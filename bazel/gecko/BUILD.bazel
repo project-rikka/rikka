@@ -1,5 +1,0 @@
-exports_files([
-    "build.py",
-    "defs.bzl",
-    "session.sh",
-])
