@@ -30,3 +30,6 @@ rikka-polymesh.workspace = true
 rikka-types.workspace = true
 rustc-hash.workspace = true
 zstd.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

@@ -1,8 +1,7 @@
-use std::time::Duration;
-
 use animator_library::{Details, Entry, Fit, Mismatch, Shelf, ThumbnailSize};
 use rikka_app::prelude::*;
 use rikka_format::format_duration;
+use rikka_types::saturating_seconds;
 
 pub(super) fn shelf(shelf: Shelf) -> Label {
     match shelf {
@@ -135,5 +134,5 @@ pub(super) fn summary(entry: &Entry) -> Label {
 const COMMENT: usize = 160;
 
 fn clock(seconds: f32) -> String {
-    format_duration(Duration::from_secs_f32(seconds.max(0.0)))
+    format_duration(saturating_seconds(seconds))
 }

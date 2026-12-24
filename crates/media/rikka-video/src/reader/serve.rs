@@ -37,7 +37,8 @@ pub(super) fn serve<T: Clone + Send + 'static>(
         state.cache.take()
     };
     drop(cached);
-    if let Some(wake) = shared.state.lock().ready.clone() {
+    let ready = shared.state.lock().ready.clone();
+    if let Some(wake) = ready {
         wake();
     }
 }

@@ -45,8 +45,9 @@ const PLACED: u8 = 1 << 3;
 const ARRANGED: u8 = 1 << 4;
 const QUEUED: u8 = 1 << 5;
 const PLACED_OUT: u8 = 1 << 6;
+const STARVED: u8 = 1 << 7;
 
-const SETTLE: usize = 3;
+const SETTLE: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Fix {
@@ -422,6 +423,7 @@ impl Layouts {
         }
         if self.style[at] != style {
             self.style[at] = style;
+            self.flags[at] &= !STARVED;
             self.adopt_style(at);
             self.mark(node);
         }
@@ -508,7 +510,7 @@ impl Layouts {
             || edges::main_axis(style) != axis;
         match floors {
             true => value.max(edges::Edges::new(style, self.lane[node.index()]).pad[axis]),
-            false => value,
+            false => value.max(0.0),
         }
     }
 

@@ -141,6 +141,25 @@ fn invalid_entries_and_files_skip_only_themselves() {
 }
 
 #[test]
+fn an_unreadable_file_is_kept_beside_what_replaces_it() {
+    let (_, system, user) = store();
+    let written = "scientific = true\nprecision = = 4\n";
+    put(&user, written);
+    let (mut store, _) = reload(&system, &user);
+
+    for precision in [8, 9] {
+        store.set("precision", precision).unwrap();
+        rikka_settings::flush_pending_writes();
+    }
+
+    let file = user.path().join("com.example.calculator.toml");
+    let contents = std::fs::read_to_string(&file).unwrap();
+    assert!(contents.contains("precision = 9"), "{contents}");
+    let kept = std::fs::read_to_string(file.with_extension("toml.unreadable")).unwrap();
+    assert_eq!(kept, written);
+}
+
+#[test]
 fn unknown_setting_survives_write() {
     let (_, system, user) = store();
     put(&user, "precision = 12\ntheme-tint = 'warm'\n");

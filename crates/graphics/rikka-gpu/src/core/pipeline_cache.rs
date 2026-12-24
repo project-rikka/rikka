@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
@@ -61,6 +61,8 @@ impl Identity {
 
 pub(crate) struct PipelineCache {
     handle: vk::PipelineCache,
+    compiler_ran: AtomicBool,
+    first_compile: Mutex<()>,
     persisted: Arc<PersistentCache>,
 }
 
@@ -113,6 +115,8 @@ impl PipelineCache {
 
         Ok(Self {
             handle,
+            compiler_ran: AtomicBool::new(false),
+            first_compile: Mutex::new(()),
             persisted: Arc::new(PersistentCache {
                 device: device.clone(),
                 handle,
@@ -131,9 +135,21 @@ impl PipelineCache {
         self.handle
     }
 
-    pub(crate) fn build<T>(&self, create: impl FnOnce(vk::PipelineCache) -> T) -> T {
+    pub(crate) fn build<T>(
+        &self,
+        create: impl FnOnce(vk::PipelineCache, &mut vk::PipelineCreationFeedback) -> T,
+    ) -> T {
         let _building = self.persisted.building.read();
-        create(self.handle)
+        let mut feedback = vk::PipelineCreationFeedback::default();
+        if self.compiler_ran.load(Ordering::Acquire) {
+            return create(self.handle, &mut feedback);
+        }
+        let _alone = self.first_compile.lock();
+        let built = create(self.handle, &mut feedback);
+        if !was_cached(feedback) {
+            self.compiler_ran.store(true, Ordering::Release);
+        }
+        built
     }
 
     pub(crate) fn persisted(&self) -> &Arc<PersistentCache> {
@@ -243,6 +259,13 @@ impl PersistentCache {
         .result()?;
         Ok(size)
     }
+}
+
+fn was_cached(feedback: vk::PipelineCreationFeedback) -> bool {
+    feedback.flags.contains(
+        vk::PipelineCreationFeedbackFlags::VALID
+            | vk::PipelineCreationFeedbackFlags::APPLICATION_PIPELINE_CACHE_HIT,
+    )
 }
 
 fn cache_directory(app_name: &str) -> Option<PathBuf> {

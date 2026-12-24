@@ -116,3 +116,17 @@ fn save_replaces_file_atomically() {
     let leftovers = std::fs::read_dir(path.parent().unwrap()).unwrap().count();
     assert_eq!(leftovers, 1);
 }
+
+#[test]
+fn a_document_that_would_not_open_leaves_the_file_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("scale.rnotes");
+    let accept = |_: Vec<f32>| Ok::<_, &str>(());
+    NOTES.save_document(&path, &vec![1.5_f32], accept).unwrap();
+
+    let broken = NOTES.save_document(&path, &vec![f32::NAN], accept);
+    let refused = NOTES.save_document(&path, &vec![2.0_f32], |_| Err("too large"));
+    assert!(matches!(broken, Err(Error::Unopenable { .. })));
+    assert!(matches!(refused, Err(Error::Unopenable { reason, .. }) if reason == "too large"));
+    assert_eq!(NOTES.load::<Vec<f32>>(&path).unwrap(), [1.5]);
+}

@@ -27,9 +27,7 @@ pub(crate) fn prepare_destination(path: &Path, overwrite: Overwrite) -> Result<b
 }
 
 pub(crate) fn apply_mode(path: &Path, mode: u32) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-
-    fs::set_permissions(path, fs::Permissions::from_mode(mode & ACCESS_BITS))
+    rikka_fs::set_mode(path, mode & ACCESS_BITS)
 }
 
 pub(crate) fn apply_modified(path: &Path, modified: SystemTime) -> io::Result<()> {

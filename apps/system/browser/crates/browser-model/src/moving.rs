@@ -85,18 +85,16 @@ impl<L: LivePage> Model<L> {
     }
 
     fn add_pin(&mut self, space: SpaceId, place: PinPlace, saved: Saved) -> Option<PinnedTabId> {
+        if !self.pinned.accepts(space, place) {
+            return None;
+        }
         let title = Some(saved.title.clone()).filter(|title| !title.is_empty());
         let id = self
             .store
             .pin_tab(kept_place(space, place), saved.url.clone(), title);
-        if self
-            .pinned
+        self.pinned
             .insert(space, place, Node::Pin(Pin { id, saved }))
-        {
-            return Some(id);
-        }
-        self.store.unpin_tab(id);
-        None
+            .then_some(id)
     }
 
     pub fn move_to_space(&mut self, window: WindowId, tab: TabId, space: SpaceId) -> bool {
@@ -110,7 +108,11 @@ impl<L: LivePage> Model<L> {
             return false;
         }
         let neighbour = self.next_after(window, tab);
-        let Some(layout) = self.windows.get_mut(window) else {
+        let Some(layout) = self
+            .windows
+            .get_mut(window)
+            .filter(|layout| !layout.private)
+        else {
             return false;
         };
         let was_active = layout.active() == Some(tab);
@@ -176,6 +178,7 @@ impl<L: LivePage> Model<L> {
             layout.insert_today(space, at, tab);
             layout.set_active(Some(tab));
         }
+        self.gather_split(window, tab);
         true
     }
 
@@ -313,6 +316,9 @@ impl<L: LivePage> Model<L> {
         let Some(profile) = self.spaces.get(space).map(|space| space.profile) else {
             return false;
         };
+        if !self.pinned.accepts(space, place) {
+            return false;
+        }
         let Some((_, _, removed)) = self.favorites.remove(favorite) else {
             return false;
         };

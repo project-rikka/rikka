@@ -4,6 +4,7 @@ mod housekeeping;
 mod offscreens;
 mod painter;
 mod resources;
+mod retired;
 mod runner;
 mod tasks;
 mod video;

@@ -8,6 +8,7 @@ title = "查看器"
 [viewer.text]
 lines = "{count} 行"
 truncated = "仅前 32 MiB"
+damaged = "含无法读取的字符（保存后将丢失）"
 caret = "第 {line} 行，第 {column} 列"
 modified = "未保存"
 saving = "正在保存…"

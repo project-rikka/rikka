@@ -175,6 +175,16 @@ impl Editing {
         ctx.request_paint();
     }
 
+    pub(crate) fn dismiss_outdated(&self, state: &mut EditingState, ctx: &mut EventCtx<'_>) {
+        let outdated = state
+            .completing
+            .as_ref()
+            .is_some_and(|completing| !completing.follows(&self.document.content()));
+        if outdated {
+            self.dismiss(state, ctx);
+        }
+    }
+
     fn in_prose(&self, state: &mut EditingState) -> bool {
         let content = self.document.content();
         let caret = content.caret();
@@ -201,7 +211,7 @@ impl Editing {
         let unmoved = state
             .completing
             .as_ref()
-            .is_some_and(|completing| completing.trigger == trigger);
+            .is_some_and(|completing| completing.follows(&self.document.content()));
         if cause.is_none() && unmoved {
             return;
         }

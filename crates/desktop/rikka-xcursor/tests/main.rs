@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use rikka_test_property::Property;
 use rikka_xcursor::{Cursor, Error};
 
 struct Image {
@@ -134,4 +135,30 @@ fn damaged_files_are_refused() {
             ..
         })
     ));
+}
+
+#[test]
+fn table_repeating_one_image_is_refused() {
+    let mut file = xcursor(&[still(24, 1), still(24, 2)]);
+    let (first, second) = (16 + 12 + 8, 16 + 2 * 12 + 8);
+    file.copy_within(first..first + 4, second);
+    assert_eq!(Cursor::parse(&file, 24).unwrap().frames.len(), 2);
+
+    let mut file = xcursor(&[still(24, 1), still(24, 2), still(24, 3)]);
+    for entry in 2..=3 {
+        file.copy_within(first..first + 4, 16 + entry * 12 + 8);
+    }
+    file.truncate(16 + 4 * 12 + 24 + 36 + 24 * 24 * 4);
+    assert!(matches!(Cursor::parse(&file, 24), Err(Error::Overlapping)));
+}
+
+#[test]
+fn damaged_files_never_panic() {
+    let original = xcursor(&[still(24, 1), still(32, 2), still(32, 3)]);
+    Property::new().cases(1024).check(
+        |source| source.damage(&original),
+        |damaged| {
+            let _ = Cursor::parse(&damaged.0, 32);
+        },
+    );
 }

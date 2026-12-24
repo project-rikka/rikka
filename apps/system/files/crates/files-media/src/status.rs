@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rikka_types::saturating_seconds;
 use rikka_worker::{Observable, Stop};
 
 use crate::error::Error;
@@ -56,7 +57,7 @@ impl Status {
     pub fn remaining(&self) -> Option<Duration> {
         let total = self.total?;
         let rate = self.rate.filter(|rate| *rate > 0.0)?;
-        Some(Duration::from_secs_f64(
+        Some(saturating_seconds(
             total.saturating_sub(self.done) as f64 / rate,
         ))
     }

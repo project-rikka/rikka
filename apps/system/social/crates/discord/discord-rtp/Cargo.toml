@@ -28,4 +28,5 @@ rikka-annexb.workspace = true
 rikka-rate-control.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 rikka-types.workspace = true

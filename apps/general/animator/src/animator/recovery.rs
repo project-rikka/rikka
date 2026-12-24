@@ -102,6 +102,9 @@ impl Recovery {
 
 impl Drop for Recovery {
     fn drop(&mut self) {
+        if rikka_app::is_interrupted() && self.scene.exists() {
+            return;
+        }
         remove(&self.scene);
         remove(&self.lock_path);
     }

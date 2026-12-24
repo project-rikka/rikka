@@ -1,6 +1,6 @@
 use youtube_stream::{Codec, Master};
 
-const RECORDED: &str = "tests/data/master.m3u8";
+pub(crate) const RECORDED: &str = "tests/data/master.m3u8";
 
 fn master() -> Master {
     Master::parse(&std::fs::read_to_string(RECORDED).expect("the recorded manifest is readable"))

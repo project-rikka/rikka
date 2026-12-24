@@ -55,6 +55,7 @@ A Linux-only operating system built around its own Wayland compositor. This file
 | Run a program | `cargo rikka run <program> [-- <arguments>]` |
 | Run the compositor and shell in a window | `cargo xtask compositor` |
 | Run an app as a dev instance | `cargo xtask app <program>` |
+| Press random keys and buttons in a sandboxed program or desktop | `cargo xtask monkey [<program>] [--open <file>]` |
 | Benchmarks | in `benchmarks/`: `cargo rikka test`, `cargo rikka run --release <program>` |
 | Websites | in `website/`: `npm run check`, `npm run dev:<site>` |
 | Release on GitHub Actions (the only way to make a version) | `cargo xtask release (--patch \| --minor \| --major \| --version <x.y.z>) [--dry-run]` |

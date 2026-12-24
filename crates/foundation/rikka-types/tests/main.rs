@@ -7,5 +7,6 @@ mod gradient;
 mod lens;
 mod locale;
 mod scroll_delta;
+mod seconds;
 mod transform;
 mod window_identifier;

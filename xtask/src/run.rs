@@ -11,9 +11,9 @@ use crate::{host, tree};
 
 const TAG: &str = "dev";
 
-const COMPOSITOR: &str = "rikka-compositor";
+pub(crate) const COMPOSITOR: &str = "rikka-compositor";
 
-const DATA_DIRS_ENV: &str = "XDG_DATA_DIRS";
+pub(crate) const DATA_DIRS_ENV: &str = "XDG_DATA_DIRS";
 
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
 
@@ -73,7 +73,7 @@ pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String
 }
 
 #[derive(Clone, Copy)]
-enum Trees {
+pub(crate) enum Trees {
     All,
     Reached,
 }
@@ -91,6 +91,28 @@ fn nest(
         bail!("no Wayland session to nest in; run inside one or pass `-- --headless`");
     };
 
+    let tree = lay(workspace, profile, name, session, trees)?;
+    let compositor = tree.join(tree::BIN).join(COMPOSITOR);
+    let data = data_dirs(&tree.join("share"))?;
+    println!("\n===== starting {} =====", compositor.display());
+    if mode == DisplayMode::Window {
+        println!("  nested in this session with a private session bus; settings are shared");
+    }
+    host::exec(
+        host::clean_command(&compositor)
+            .args(arguments)
+            .env(DATA_DIRS_ENV, data)
+            .envs(environment.iter().map(|(name, value)| (*name, value))),
+    )
+}
+
+pub(crate) fn lay(
+    workspace: &Path,
+    profile: Profile,
+    name: &str,
+    session: &[Contents],
+    trees: Trees,
+) -> Result<PathBuf> {
     let tree = workspace.join(SESSION_TREES).join(name);
     let staged = tree.with_extension(STAGED);
     host::reset_dir(&staged)?;
@@ -118,19 +140,7 @@ fn nest(
         laid.programs.len(),
         laid.data.len()
     );
-
-    let compositor = tree.join(tree::BIN).join(COMPOSITOR);
-    let data = data_dirs(&tree.join("share"))?;
-    println!("\n===== starting {} =====", compositor.display());
-    if mode == DisplayMode::Window {
-        println!("  nested in this session with a private session bus; settings are shared");
-    }
-    host::exec(
-        host::clean_command(&compositor)
-            .args(arguments)
-            .env(DATA_DIRS_ENV, data)
-            .envs(environment.iter().map(|(name, value)| (*name, value))),
-    )
+    Ok(tree)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -151,7 +161,7 @@ fn display_mode(arguments: &[String]) -> Option<DisplayMode> {
     nests.then_some(DisplayMode::Window)
 }
 
-fn data_dirs(share: &Path) -> Result<OsString> {
+pub(crate) fn data_dirs(share: &Path) -> Result<OsString> {
     let inherited = std::env::var_os(DATA_DIRS_ENV)
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| DEFAULT_DATA_DIRS.into());
@@ -162,26 +172,31 @@ fn data_dirs(share: &Path) -> Result<OsString> {
         .with_context(|| format!("failed to add {} to {DATA_DIRS_ENV}", share.display()))
 }
 
+pub(crate) fn session_program(named: &str) -> Result<(&'static Component, &'static Program)> {
+    let programs = || {
+        COMPONENTS.iter().flat_map(|component| {
+            let programs = component.session.programs.iter();
+            programs.map(move |program| (component, program))
+        })
+    };
+    programs()
+        .find(|(_, program)| program.installed == named)
+        .with_context(|| {
+            let names: Vec<&str> = programs().map(|(_, program)| program.installed).collect();
+            format!(
+                "unknown program `{named}`; expected one of {}",
+                names.join(", ")
+            )
+        })
+}
+
 pub(crate) fn app(
     workspace: &Path,
     named: &str,
     profile: Profile,
     arguments: &[String],
 ) -> Result<()> {
-    let programs = || {
-        COMPONENTS
-            .iter()
-            .flat_map(|component| component.session.programs)
-    };
-    let Some(application) = programs().find(|program| program.installed == named) else {
-        let names: Vec<&str> = programs()
-            .map(|program: &Program| program.installed)
-            .collect();
-        bail!(
-            "unknown program `{named}`; expected one of {}",
-            names.join(", ")
-        );
-    };
+    let (_, application) = session_program(named)?;
     let built = builder::build(
         workspace,
         profile,

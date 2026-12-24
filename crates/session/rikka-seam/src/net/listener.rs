@@ -4,6 +4,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener as StdUnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use rikka_worker::Worker;
@@ -24,6 +25,7 @@ const SOCKET_MODE: u32 = 0o600;
 
 const IN_FLIGHT: usize = 64;
 const SUBSCRIPTIONS: usize = 64;
+const ACCEPT_PAUSE: Duration = Duration::from_millis(200);
 
 #[derive(Debug)]
 pub struct SocketListener {
@@ -138,7 +140,10 @@ async fn accept_forever(listener: UnixListener, client: SeamClient) {
             Ok((stream, _)) => {
                 tokio::task::spawn(converse(stream, client.clone()));
             }
-            Err(error) => tracing::warn!("failed to accept seam connection: {error}"),
+            Err(error) => {
+                tracing::warn!("failed to accept seam connection: {error}");
+                tokio::time::sleep(ACCEPT_PAUSE).await;
+            }
         }
     }
 }
@@ -212,11 +217,11 @@ impl Connection {
                 let reply = self.client.call(request);
                 let outgoing = self.outgoing.clone();
                 tokio::task::spawn(async move {
-                    let frame = match reply.await {
-                        Ok(payload) => Frame::Reply { id, payload },
-                        Err(error) => refusal(id, &error),
-                    };
-                    let _ = outgoing.send(frame.into()).await;
+                    let answer = reply
+                        .await
+                        .and_then(|payload| frame::encoded(&Frame::Reply { id, payload }))
+                        .unwrap_or_else(|error| refusal(id, &error).into());
+                    let _ = outgoing.send(answer).await;
                     drop(permit);
                 });
                 true

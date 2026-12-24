@@ -1,6 +1,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
+use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use rikka_net::Url;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -10,6 +12,7 @@ use crate::error::{Error, Result};
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 const REQUEST_LINE_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_LINE_LIMIT: u64 = 64 * 1024;
+const MOST_CONNECTIONS: usize = 32;
 
 #[must_use]
 #[derive(Debug, Clone)]
@@ -112,9 +115,16 @@ impl Redirect {
     }
 
     async fn serve(&self, state: Option<&str>) -> Result<Callback> {
+        let mut arriving = FuturesUnordered::new();
         loop {
-            let stream = self.accept().await?;
-            let Some((target, mut stream)) = request_target(stream).await else {
+            let request = tokio::select! {
+                stream = self.accept(), if arriving.len() < MOST_CONNECTIONS => {
+                    arriving.push(request_target(stream?));
+                    continue;
+                }
+                Some(request) = arriving.next() => request,
+            };
+            let Some((target, mut stream)) = request else {
                 continue;
             };
 

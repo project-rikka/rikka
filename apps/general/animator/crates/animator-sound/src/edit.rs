@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::arrangement::Arrangement;
 use crate::clip::{ClipEdge, SoundClip};
 use crate::clipboard::ClipBoard;
@@ -123,9 +125,8 @@ impl Arrangement {
                 Applied::Done
             }
             SoundEdit::SplitClips { clips, time } => {
-                let cut: Vec<ClipId> = clips
-                    .iter()
-                    .copied()
+                let cut: Vec<ClipId> = distinct(clips)
+                    .into_iter()
                     .filter(|clip| {
                         self.clip(*clip).is_some_and(|(_, held)| {
                             *time >= held.start() + SoundClip::SHORTEST
@@ -140,8 +141,8 @@ impl Arrangement {
                 Applied::Clips(tails)
             }
             SoundEdit::RemoveClips(clips) => {
-                for clip in clips {
-                    self.remove_clip(*clip)?;
+                for clip in distinct(clips) {
+                    self.remove_clip(clip)?;
                 }
                 Applied::Done
             }
@@ -158,4 +159,8 @@ impl Arrangement {
             }
         })
     }
+}
+
+fn distinct(clips: &[ClipId]) -> BTreeSet<ClipId> {
+    clips.iter().copied().collect()
 }

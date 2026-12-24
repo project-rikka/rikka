@@ -1,0 +1,26 @@
+[package]
+name = "launcher-sums"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["system/rikka-shell/**"]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+fend-core.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

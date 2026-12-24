@@ -21,6 +21,7 @@ rikka-format.workspace = true
 rikka-i18n.workspace = true
 rikka-open.workspace = true
 rikka-picture.workspace = true
+rikka-types.workspace = true
 rikka-ui.workspace = true
 rikka-widgets.workspace = true
 tokio.workspace = true

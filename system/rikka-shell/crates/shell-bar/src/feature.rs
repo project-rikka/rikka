@@ -69,6 +69,7 @@ impl Feature for Taskbar {
             recording: self.recording,
             taskbar_layout,
             shelf: shelf.clone(),
+            usage: usage.clone(),
             percentage: Percentage::default(),
             feeds,
         };

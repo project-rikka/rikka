@@ -2,11 +2,13 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rikka_format::numbered_name;
+use rikka_format::{numbered_name_within, shortened_name};
 
 use crate::error::{Error, Result};
-use crate::info::{Info, info_name};
+use crate::info::{INFO_SUFFIX, Info, info_name};
 use crate::store::Store;
+
+const LONGEST_NAME: usize = 255 - INFO_SUFFIX.len();
 
 #[derive(Clone, Debug)]
 pub struct TrashEntry {
@@ -53,9 +55,13 @@ pub fn trash(path: &Path) -> Result<PathBuf> {
 }
 
 fn reserve_name(store: &Store, original: &OsStr) -> Result<(OsString, PathBuf)> {
-    let readable = original.to_string_lossy().into_owned();
-    let candidates = std::iter::once(original.to_owned())
-        .chain((2..).map(|index| OsString::from(numbered_name(&readable, index))));
+    let readable = original.to_string_lossy();
+    let first = match original.len() <= LONGEST_NAME {
+        true => original.to_owned(),
+        false => OsString::from(shortened_name(&readable, LONGEST_NAME)),
+    };
+    let numbered = |index| OsString::from(numbered_name_within(&readable, index, LONGEST_NAME));
+    let candidates = std::iter::once(first).chain((2..).map(numbered));
     for candidate in candidates {
         if std::fs::symlink_metadata(store.files().join(&candidate)).is_ok() {
             continue;

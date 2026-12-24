@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use crate::silence::execute;
 use crate::source::Source;
 
-const SHRINK_TIME: Duration = Duration::from_secs(20);
+pub(crate) const SHRINK_TIME: Duration = Duration::from_secs(20);
 const SPANS: [usize; 5] = [8, 4, 3, 2, 1];
 const PAIR_GAPS: [usize; 3] = [1, 2, 3];
 const DUPLICATE_POSITIONS: usize = 16;
@@ -19,13 +19,17 @@ impl Failure {
         trim(&mut choices);
         Failure { choices, message }
     }
+
+    fn place(&self) -> &str {
+        place_in(&self.message)
+    }
 }
 
-pub(crate) fn shrink(case: &dyn Fn(&mut Source), failure: Failure) -> Failure {
+pub(crate) fn shrink(case: &dyn Fn(&mut Source), failure: Failure, within: Duration) -> Failure {
     let mut shrinker = Shrinker {
         case,
         best: failure,
-        deadline: Instant::now() + SHRINK_TIME,
+        deadline: Instant::now() + within,
     };
     loop {
         let before = shrinker.best.choices.clone();
@@ -39,6 +43,12 @@ pub(crate) fn shrink(case: &dyn Fn(&mut Source), failure: Failure) -> Failure {
             return shrinker.best;
         }
     }
+}
+
+fn place_in(message: &str) -> &str {
+    message
+        .rsplit_once(" at ")
+        .map_or(message, |(_, place)| place)
 }
 
 fn trim(choices: &mut Vec<u64>) {
@@ -72,11 +82,11 @@ impl Shrinker<'_> {
         }
         let mut source = Source::replaying(candidate);
         match execute(self.case, &mut source) {
-            Some(message) => {
+            Some(message) if place_in(&message) == self.best.place() => {
                 self.best = Failure::new(source.into_choices(), message);
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 

@@ -294,16 +294,32 @@ impl Session {
     }
 
     fn run(mut self, frames: &AtomicU64) -> Result<RecordSummary> {
-        loop {
-            if self.commands.drain().any(|Command::Stop| true) {
-                break;
+        let interrupted = self.record(frames).and_then(|()| self.drain_audio()).err();
+        let Session { encoder, path, .. } = self;
+        let encoded = match (interrupted, encoder.finish()) {
+            (None, finished) => finished?,
+            (Some(error), Ok(encoded)) if encoded.frames > 0 => {
+                tracing::warn!("recording cut short: {error}");
+                encoded
             }
-            if self.frames.is_stopped() {
-                break;
+            (Some(error), _) => return Err(error),
+        };
+        Ok(RecordSummary {
+            path,
+            frames: encoded.frames,
+            duration: encoded.duration,
+            audio: encoded.audio,
+        })
+    }
+
+    fn record(&mut self, frames: &AtomicU64) -> Result<()> {
+        loop {
+            if self.commands.drain().any(|Command::Stop| true) || self.frames.is_stopped() {
+                return Ok(());
             }
             if !self.reallocate()? {
                 tracing::info!("recorded source resized, stopping recording");
-                break;
+                return Ok(());
             }
             let due = self.started + self.encoder.next_frame_at();
             let now = Instant::now();
@@ -330,18 +346,9 @@ impl Session {
             }
             self.drain_audio()?;
             if ended {
-                break;
+                return Ok(());
             }
         }
-        self.drain_audio()?;
-        let Session { encoder, path, .. } = self;
-        let encoded = encoder.finish()?;
-        Ok(RecordSummary {
-            path,
-            frames: encoded.frames,
-            duration: encoded.duration,
-            audio: encoded.audio,
-        })
     }
 
     fn reallocate(&mut self) -> Result<bool> {

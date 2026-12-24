@@ -9,6 +9,9 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    #[error("the cache database is corrupt")]
+    Corrupt,
+
     #[error("failed to open cache database: {0}")]
     Database(String),
 
@@ -24,7 +27,10 @@ pub enum Error {
 
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Error {
-        Error::Database(error.to_string())
+        match rikka_sqlite::is_corrupt(&error) {
+            true => Error::Corrupt,
+            false => Error::Database(error.to_string()),
+        }
     }
 }
 

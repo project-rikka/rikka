@@ -158,7 +158,9 @@ pub fn save(project: &Project, path: &Path) -> Result<()> {
         })?
         .parent()
         .map(Path::to_path_buf);
-    Ok(FORMAT.save(path, &stored(project, folder.as_deref()))?)
+    let folder = folder.as_deref();
+    let reopen = |stored| restored(stored, folder.unwrap_or(Path::new("."))).map(drop);
+    Ok(FORMAT.save_document(path, &stored(project, folder), reopen)?)
 }
 
 pub(super) fn is_span(frames: i64) -> bool {

@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use rikka_types::saturating_seconds;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Status {
     Playing,
@@ -71,6 +73,19 @@ pub struct Track {
     pub art: Option<Art>,
     pub url: Option<String>,
     pub number: Option<u32>,
+}
+
+pub(crate) fn position_after(
+    position: Duration,
+    elapsed: Duration,
+    rate: f64,
+    track: Option<&Track>,
+) -> Duration {
+    let reached = position.saturating_add(saturating_seconds(elapsed.as_secs_f64() * rate));
+    match track.and_then(|track| track.length) {
+        Some(length) => reached.min(length),
+        None => reached,
+    }
 }
 
 impl Track {

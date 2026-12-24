@@ -111,7 +111,10 @@ pub(crate) fn text_input_request<A: Access>(
             width,
             height,
         } => stage(state, seat, &text_input, |pending| {
-            pending.rect = Some(Rect::new(Point::new(x, y), Size::new(width, height)));
+            pending.rect = Some(Rect::new(
+                Point::new(x, y),
+                Size::new(width.max(0), height.max(0)),
+            ));
         }),
         protocol::Request::SetAvailableActions { available_actions } => {
             if !valid_actions(available_actions) {

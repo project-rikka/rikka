@@ -76,7 +76,7 @@ fn worth_joining<S>(a: Rect<i32, S>, b: Rect<i32, S>) -> bool {
     }
     let shared = a.intersection(b).map_or(0, area);
     let covered = area(a) + area(b) - shared;
-    area(a.merge(b)) * 2 <= covered * 3
+    area(a.merge(b)).saturating_mul(2) <= covered.saturating_mul(3)
 }
 
 fn area<S>(rect: Rect<i32, S>) -> i64 {

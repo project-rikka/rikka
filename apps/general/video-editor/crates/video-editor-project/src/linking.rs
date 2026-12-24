@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::clip::{Clip, ClipId, Source};
+use crate::clip::{Clip, ClipId, Source, distinct};
 use crate::edit::Applied;
 use crate::error::{Error, Result};
 use crate::footage::Mix;
@@ -80,13 +80,8 @@ impl Project {
 
     #[must_use]
     pub fn partners(&self, clips: &[ClipId], follow: Follow) -> Vec<ClipId> {
-        let mut grouped: Vec<ClipId> = Vec::with_capacity(clips.len());
-        let mut seen = BTreeSet::new();
-        for id in clips {
-            if seen.insert(*id) {
-                grouped.push(*id);
-            }
-        }
+        let mut grouped = distinct(clips);
+        let mut seen: BTreeSet<ClipId> = grouped.iter().copied().collect();
         let groups = self.link_groups();
         for id in clips {
             let Some((_, asked)) = self.locate(*id) else {
@@ -180,15 +175,14 @@ impl Project {
 
     pub(crate) fn link(&mut self, clips: &[ClipId]) -> Result<Applied> {
         self.check_unlocked(clips)?;
-        let unique: BTreeSet<ClipId> = clips.iter().copied().collect();
-        if unique.len() < 2 {
+        if clips.len() < 2 {
             return Err(Error::NothingToLink);
         }
         let link = LinkId(self.next_id());
-        for id in &unique {
+        for id in clips {
             self.held_mut(*id)?.link = Some(link);
         }
-        Ok(Applied::selecting(unique.into_iter().collect()))
+        Ok(Applied::selecting(clips.to_vec()))
     }
 
     pub(crate) fn unlink(&mut self, clips: &[ClipId]) -> Result<Applied> {

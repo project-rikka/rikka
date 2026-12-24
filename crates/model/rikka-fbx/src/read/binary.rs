@@ -23,7 +23,6 @@ pub(crate) fn parse(bytes: &[u8], ctx: &mut ImportCtx<'_>) -> Result<(u32, Vec<N
     cursor.seek(HEADER)?;
     let mut reader = Reader {
         cursor,
-        length: bytes.len(),
         wide: version >= WIDE_VERSION,
         values: 0,
         compressed: Vec::new(),
@@ -85,7 +84,6 @@ impl Compressed<'_> {
 
 struct Reader<'a> {
     cursor: ByteReader<'a>,
-    length: usize,
     wide: bool,
     values: usize,
     compressed: Vec<Compressed<'a>>,
@@ -100,7 +98,7 @@ impl<'a> Reader<'a> {
         }
         let mut nodes = Vec::new();
         while self.cursor.position() + self.sentinel() <= end {
-            match self.node(depth, ctx)? {
+            match self.node(end, depth, ctx)? {
                 Some(node) => nodes.push(node),
                 None => break,
             }
@@ -108,7 +106,12 @@ impl<'a> Reader<'a> {
         Ok(nodes)
     }
 
-    fn node(&mut self, depth: usize, ctx: &mut ImportCtx<'_>) -> Result<Option<Node>> {
+    fn node(
+        &mut self,
+        limit: usize,
+        depth: usize,
+        ctx: &mut ImportCtx<'_>,
+    ) -> Result<Option<Node>> {
         ctx.checkpoint()?;
         let (end_offset, value_count, value_bytes) = match self.wide {
             true => (self.cursor.u64()?, self.cursor.u64()?, self.cursor.u64()?),
@@ -123,10 +126,9 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
         let end = usize::try_from(end_offset).unwrap_or(usize::MAX);
-        if end > self.length || end < self.cursor.position() {
+        if end > limit || end < self.cursor.position() {
             return Err(Error::Damaged(format!(
-                "record end offset {end_offset} exceeds {} byte document",
-                self.length
+                "record end offset {end_offset} is outside its parent, which ends at {limit}"
             )));
         }
 
@@ -139,6 +141,11 @@ impl<'a> Reader<'a> {
         for _ in 0..value_count {
             values.push(self.value(ctx)?);
             self.values += 1;
+        }
+        if self.cursor.position() > end {
+            return Err(Error::Damaged(format!(
+                "values of record \"{name}\" exceed its end offset {end_offset}"
+            )));
         }
         self.cursor
             .seek(values_end.clamp(self.cursor.position(), end))?;

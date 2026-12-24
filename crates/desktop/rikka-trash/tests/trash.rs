@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use rikka_trash::{Error, entries, erase, restore, trash};
@@ -87,6 +88,27 @@ fn trash_records_info_and_restores() {
 
     std::fs::write(trash_dir.join("files").join("stray.png"), b"stray").expect("no record");
     assert_eq!(trashed_originals(), [raw]);
+
+    let longest = pictures.join("名".repeat(85));
+    for _ in 0..2 {
+        std::fs::write(&longest, b"long").expect("a file with the longest name");
+        let sent = trash(&longest).expect("it is trashed under a shorter name");
+        assert!(trashed_originals().contains(&longest));
+        assert_eq!(restore(&sent).expect("it comes back"), longest);
+        trash(&longest).expect("it is trashed again");
+    }
+    assert_eq!(
+        entries()
+            .iter()
+            .filter(|entry| entry.original == longest)
+            .count(),
+        2
+    );
+    let mode = std::fs::metadata(trash_dir.join("files"))
+        .expect("the folder of trashed files")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700, "nobody else reads what was trashed");
 
     assert!(matches!(
         trash(Path::new("/nowhere/at/all/桜.png")),

@@ -37,5 +37,6 @@ libc.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

@@ -131,7 +131,8 @@ pub(crate) fn virtual_pointer_request<A: Access>(
                 stage(state, key, time, |axis| {
                     let motion = orientation.motion_mut(axis);
                     motion.value += value;
-                    motion.v120 = Some(motion.v120.unwrap_or(0) + discrete.saturating_mul(120));
+                    let steps = discrete.saturating_mul(120);
+                    motion.v120 = Some(motion.v120.unwrap_or(0).saturating_add(steps));
                 });
             }
             return;

@@ -5,8 +5,6 @@ use rikka_file_format::{Error, JsonFormat};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-const UNREADABLE_EXTENSION: &str = "unreadable.json";
-
 #[must_use]
 pub fn load<T: DeserializeOwned + Default>(
     format: JsonFormat,
@@ -19,13 +17,11 @@ pub fn load<T: DeserializeOwned + Default>(
         Ok(document) => document,
         Err(Error::Read { source, .. }) if source.kind() == ErrorKind::NotFound => T::default(),
         Err(error) => {
-            let aside = path.with_extension(UNREADABLE_EXTENSION);
-            tracing::warn!(
-                "failed to read {what}, keeping it as {}: {error}",
-                aside.display()
-            );
-            if let Err(error) = std::fs::rename(&path, &aside) {
-                tracing::warn!("failed to keep the unreadable {what}: {error}");
+            tracing::warn!("failed to read {what}: {error}");
+            match rikka_fs::set_aside(&path, &[]) {
+                Ok(Some(kept)) => tracing::warn!("kept {what} as {}", kept.display()),
+                Ok(None) => {}
+                Err(error) => tracing::warn!("failed to keep the unreadable {what}: {error}"),
             }
             T::default()
         }

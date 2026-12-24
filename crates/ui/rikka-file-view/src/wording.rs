@@ -4,6 +4,7 @@ use rikka_format::{format_bytes, format_duration, group_digits};
 use rikka_i18n::tr;
 use rikka_model::mmd::Vmd;
 use rikka_model::{Error, Limit, Model};
+use rikka_types::saturating_seconds;
 use rikka_ui::Label;
 
 /// Says that a file could not be read, with every cause of `error`.
@@ -43,7 +44,7 @@ pub(crate) fn motion(motion: &Model) -> Label {
             .animations
             .first()
             .map_or(Duration::ZERO, |animation| {
-                Duration::from_secs_f32(animation.duration().max(0.0))
+                saturating_seconds(animation.duration())
             }),
     );
 

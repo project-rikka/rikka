@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::fmt;
 use std::ops::Range;
 
 use rikka_test_property::{Property, Source};
@@ -206,26 +205,12 @@ fn corrupted_cff2_tables_never_panic() {
     );
 }
 
-struct Damaged(Vec<u8>);
-
-impl fmt::Debug for Damaged {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} damaged bytes", self.0.len())
-    }
-}
-
 #[test]
 fn mutated_and_truncated_files_never_panic() {
     let original = rikka_test_fonts::font_bytes("JetBrainsMono-Regular.ttf");
     let scratch = RefCell::new(OutlineScratch::new());
     Property::new().cases(96).check(
-        |source| {
-            let damaged = match source.bool() {
-                true => source.mutate(&original),
-                false => original[..source.below(original.len() + 1)].to_vec(),
-            };
-            (Damaged(damaged), probes(source))
-        },
+        |source| (source.damage(&original), probes(source)),
         |(damaged, probes)| {
             if let Ok(file) = FontFile::new(&damaged.0)
                 && let Ok(font) = file.face(0)

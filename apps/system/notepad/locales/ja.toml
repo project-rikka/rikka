@@ -108,6 +108,7 @@ cyrillic = "キリル文字"
 
 [notepad.notice]
 dismiss = "閉じる"
+damaged = "{encoding} では読み取れない文字があります。保存すると失われます。"
 changed = "このファイルはほかのアプリで変更されました。"
 reload = "再読み込み"
 keep = "編集中の内容を残す"

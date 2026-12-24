@@ -7,7 +7,7 @@ use rikka_sum_tree::SumTree;
 use rikka_text::{Text, TextShape};
 use rikka_ui::Family;
 use rikka_ui::in_background;
-use rikka_ui::text::{BULLET, DisplayText, TextRun};
+use rikka_ui::text::{BULLET, DisplayRevision, DisplayText, Splice, TextRun};
 use rustc_hash::FxHashMap;
 
 const WIDEST_ADVANCE_PER_BYTE: f32 = 1.0;
@@ -42,9 +42,9 @@ impl Shaping {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Read {
+    shown: DisplayRevision,
     revision: u64,
     composing: Option<usize>,
-    composed: u64,
 }
 
 #[derive(Debug, Default)]
@@ -128,9 +128,9 @@ impl Rows {
             bullets: shown.is_secret(),
         };
         let read = Read {
+            shown: shown.revision(),
             revision: shown.content().revision(),
             composing: shown.composing_line(),
-            composed: shown.content().preedit_revision(),
         };
         let mut counting = RowMeasurer::new(template, width, std::mem::take(&mut self.measured));
         match &self.shaping {
@@ -332,32 +332,31 @@ impl Rows {
         let Some(mut splices) = shown.content().changes_since(cached.revision) else {
             return false;
         };
+        let mut composed = cached.composing;
         match (splices.next(), splices.next()) {
             (Some(only), None) => {
-                let first = only.start_place.row;
-                let before = only.old_end_place.row + 1 - first;
-                let now = only.new_end_place.row + 1 - first;
-                let counted: Vec<LineRows> = (first..first + now)
+                let replaced = Replaced::by(&only);
+                let counted: Vec<LineRows> = (replaced.first..replaced.first + replaced.now)
                     .map(|line| LineRows::counted(counting.rows(shown, line, read.composing)))
                     .collect();
-                self.index.splice(first, before, counted);
+                self.index.splice(replaced.first, replaced.before, counted);
+                composed = composed.and_then(|line| replaced.moved(line));
             }
             (Some(one), Some(two)) => {
                 for splice in [one, two].into_iter().chain(splices) {
-                    let first = splice.start_place.row;
-                    let before = splice.old_end_place.row + 1 - first;
-                    let now = splice.new_end_place.row + 1 - first;
+                    let replaced = Replaced::by(&splice);
                     self.index.splice(
-                        first,
-                        before,
-                        std::iter::repeat_n(LineRows::guessed(1), now),
+                        replaced.first,
+                        replaced.before,
+                        std::iter::repeat_n(LineRows::guessed(1), replaced.now),
                     );
+                    composed = composed.and_then(|line| replaced.moved(line));
                 }
             }
             (None, _) => {}
         }
 
-        for line in [cached.composing, read.composing].into_iter().flatten() {
+        for line in [composed, read.composing].into_iter().flatten() {
             if line < self.lines {
                 let rows = counting.rows(shown, line, read.composing);
                 self.index.settle(line, rows);
@@ -401,6 +400,31 @@ impl Rows {
             return (line, 0);
         }
         self.index.at(row, self.lines)
+    }
+}
+
+struct Replaced {
+    first: usize,
+    before: usize,
+    now: usize,
+}
+
+impl Replaced {
+    fn by(splice: &Splice) -> Replaced {
+        let first = splice.start_place.row;
+        Replaced {
+            first,
+            before: splice.old_end_place.row + 1 - first,
+            now: splice.new_end_place.row + 1 - first,
+        }
+    }
+
+    fn moved(&self, line: usize) -> Option<usize> {
+        match line {
+            line if line < self.first => Some(line),
+            line if line < self.first + self.before => None,
+            line => Some(line - self.before + self.now),
+        }
     }
 }
 

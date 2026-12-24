@@ -53,7 +53,15 @@ const ATTEMPTS: u32 = 5;
 const FIRST_PAUSE: Duration = Duration::from_millis(200);
 const METADATA_HEADER: &str = "build.bazel.remote.execution.v2.requestmetadata-bin";
 const TOOL: &str = "cargo-rikka";
+const FRESH_RUNNERS: usize = 3;
 const CANNOT_START: std::ops::RangeInclusive<i32> = 126..=127;
+const TOOLCHAIN_UNREADABLE: [&str; 5] = [
+    r"executable file `\/nix\/store\/",
+    "unsupported builtin codegen backend",
+    "can't find crate for `core`",
+    "can't find crate for `std`",
+    "mkdir: command not found",
+];
 
 #[derive(Debug)]
 pub(crate) struct Remote {
@@ -153,9 +161,12 @@ impl Remote {
     }
 
     pub(crate) async fn run(&self, action: &Action) -> Result<Finished> {
-        let finished = self.run_on(action, Runner::Recycled).await?;
-        if CANNOT_START.contains(&finished.exit_code) {
-            return self.run_on(action, Runner::Fresh).await;
+        let mut finished = self.run_on(action, Runner::Recycled).await?;
+        for _ in 0..FRESH_RUNNERS {
+            if !is_runner_broken(&finished) {
+                break;
+            }
+            finished = self.run_on(action, Runner::Fresh).await?;
         }
         Ok(finished)
     }
@@ -664,6 +675,14 @@ fn worker_time(result: &reapi::ActionResult) -> Duration {
 
 fn is_missing_blob(status: &tonic::Status) -> bool {
     status.code() == Code::FailedPrecondition || status.code() == Code::NotFound
+}
+
+fn is_runner_broken(finished: &Finished) -> bool {
+    CANNOT_START.contains(&finished.exit_code)
+        || finished.exit_code != 0
+            && TOOLCHAIN_UNREADABLE
+                .iter()
+                .any(|sign| finished.stderr.contains(sign))
 }
 
 fn is_transient(status: &tonic::Status) -> bool {

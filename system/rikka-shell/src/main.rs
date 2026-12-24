@@ -38,6 +38,9 @@ rikka_heap::global_allocator!();
 fn main() -> Result<()> {
     rikka_heap::return_large_glibc_blocks();
     logging::install();
+    if let Err(error) = rikka_open_files::raise_limit() {
+        tracing::warn!("cannot raise the limit of open files: {error}");
+    }
 
     shell_runtime::run(NAME, || match Profile::from_environment() {
         Profile::Full => desktop(),

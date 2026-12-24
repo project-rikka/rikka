@@ -43,3 +43,18 @@ fn schema_change_keeps_listening_data() {
     assert_eq!(songs[0].listening.plays, 1);
     assert!(!songs[1].listening.favourite);
 }
+
+#[test]
+fn a_corrupt_library_is_kept_beside_a_new_one() {
+    let fixture = Fixture::new();
+    let broken = "no database at all".repeat(400);
+    std::fs::create_dir_all(fixture.database().parent().unwrap()).unwrap();
+    std::fs::write(fixture.database(), &broken).unwrap();
+
+    let library = fixture.open();
+    assert!(library.songs(Songs::default()).unwrap().is_empty());
+
+    let mut kept = fixture.database().as_os_str().to_owned();
+    kept.push(".unreadable");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), broken);
+}

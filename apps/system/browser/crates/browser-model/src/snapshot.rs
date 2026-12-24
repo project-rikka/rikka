@@ -1,7 +1,7 @@
 use browser_store::{Session, SessionTab, SessionWindow, SpaceSession, WindowBounds};
 
 use crate::page::LivePage;
-use crate::{Home, Layout, Model, Slot, SpaceId, TabId};
+use crate::{Home, Layout, Model, ProfileId, Slot, SpaceId, TabId};
 
 impl<L: LivePage> Model<L> {
     pub fn session(&self) -> Session {
@@ -23,16 +23,24 @@ impl<L: LivePage> Model<L> {
                 .pins(space.id)
                 .into_iter()
                 .filter_map(|pin| layout.tab_in_slot(Slot::Pinned(pin)));
-            let tabs: Vec<SessionTab> = pinned
+            let favorites = self
+                .favorites
+                .for_profile(space.profile)
+                .iter()
+                .filter(|_| self.keeper_of_favorites(layout, space.profile) == Some(space.id))
+                .filter_map(|favorite| layout.tab_in_slot(Slot::Favorite(favorite.id)));
+            let tabs: Vec<SessionTab> = favorites
+                .chain(pinned)
                 .chain(layout.today(Some(space.id)).iter().copied())
                 .filter_map(|tab| self.tab_session(tab))
                 .collect();
-            if tabs.is_empty() {
+            let active = self.shown_in(layout, space.id);
+            if tabs.is_empty() && active.is_none() {
                 continue;
             }
             spaces.push(SpaceSession {
                 space: space.id,
-                active: self.shown_in(layout, space.id),
+                active,
                 tabs,
             });
         }
@@ -47,6 +55,15 @@ impl<L: LivePage> Model<L> {
             spaces,
             splits: self.window_splits(layout.id),
         }
+    }
+
+    fn keeper_of_favorites(&self, layout: &Layout, profile: ProfileId) -> Option<SpaceId> {
+        let shown = layout.space().and_then(|space| self.spaces.get(space));
+        shown
+            .into_iter()
+            .chain(self.spaces.list())
+            .find(|space| space.profile == profile)
+            .map(|space| space.id)
     }
 
     fn shown_in(&self, layout: &Layout, space: SpaceId) -> Option<TabId> {

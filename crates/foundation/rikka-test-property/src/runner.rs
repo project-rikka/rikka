@@ -2,16 +2,18 @@ use std::cell::RefCell;
 use std::fmt::Debug;
 use std::ops::{Bound, RangeBounds};
 use std::panic::Location;
+use std::time::{Duration, Instant};
 
 use crate::identity::{Identity, encode};
 use crate::machine::StateMachine;
 use crate::random::SplitMix;
-use crate::shrink::{Failure, shrink};
+use crate::shrink::{Failure, SHRINK_TIME, shrink};
 use crate::silence::execute;
 use crate::source::Source;
 
 const DEFAULT_CASES: usize = 128;
 const DEFAULT_STEPS: (usize, usize) = (1, 48);
+const SECONDS: &str = "RIKKA_PROPERTY_SECONDS";
 
 #[derive(Clone, Copy, Debug)]
 #[must_use]
@@ -123,6 +125,7 @@ impl Property {
                     describe,
                     "the replayed case".to_owned(),
                     failure,
+                    asked_time().unwrap_or(SHRINK_TIME),
                 );
             }
             return;
@@ -131,21 +134,32 @@ impl Property {
             if let Some(failure) = attempt(Source::replaying(choices)) {
                 let path = identity.regressions().unwrap_or_default();
                 let origin = format!("stored case {} of {}", index + 1, path.display());
-                report(identity, case, describe, origin, failure);
+                report(identity, case, describe, origin, failure, SHRINK_TIME);
             }
         }
         let mut seeds = SplitMix::new(identity.seed());
-        for index in 0..self.cases {
+        let searching = asked_time().map(|time| Instant::now() + time);
+        for index in (0..).take_while(|&index| {
+            index < self.cases || searching.is_some_and(|until| Instant::now() < until)
+        }) {
             let source = match index {
                 0 => Source::replaying(Vec::new()),
                 _ => Source::recording(seeds.next_u64()),
             };
             if let Some(failure) = attempt(source) {
-                let origin = format!("case {} of {}", index + 1, self.cases);
-                report(identity, case, describe, origin, failure);
+                let origin = format!("case {} of {}", index + 1, self.cases.max(index + 1));
+                report(identity, case, describe, origin, failure, SHRINK_TIME);
             }
         }
     }
+}
+
+fn asked_time() -> Option<Duration> {
+    let seconds = std::env::var(SECONDS).ok()?;
+    let seconds = seconds
+        .parse()
+        .unwrap_or_else(|_| panic!("{SECONDS} is not a number of seconds: {seconds}"));
+    Some(Duration::from_secs(seconds))
 }
 
 fn report(
@@ -154,9 +168,10 @@ fn report(
     describe: &dyn Fn(&[u64]) -> String,
     origin: String,
     failure: Failure,
+    shrinking: Duration,
 ) -> ! {
     let first = failure.message.clone();
-    let shrunk = shrink(case, failure);
+    let shrunk = shrink(case, failure, shrinking);
     let mut lines = vec![
         format!("property {} failed on {origin}", identity.test),
         describe(&shrunk.choices),

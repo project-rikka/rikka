@@ -1,6 +1,7 @@
 use std::path::Path;
 
-const LONGEST_FILE_NAME: usize = 200;
+const LONGEST_NAME: usize = 255;
+const LONGEST_FOREIGN_NAME: usize = 200;
 const LONGEST_EXTENSION: usize = 20;
 
 const WINDOWS_FORBIDDEN: &str = "<>:\"|?*";
@@ -17,9 +18,21 @@ pub fn display_file_name(path: &Path) -> String {
     )
 }
 
+/// `name` with `index` before its extension, shortened where a file system would refuse the length.
 #[must_use]
 pub fn numbered_name(name: &str, index: usize) -> String {
-    with_stem(name, |stem| format!("{stem} ({index})"))
+    numbered_name_within(name, index, LONGEST_NAME)
+}
+
+/// `name` with `index` before its extension, in at most `longest` bytes.
+#[must_use]
+pub fn numbered_name_within(name: &str, index: usize, longest: usize) -> String {
+    let number = format!(" ({index})");
+    let name = shortened_name(name, longest.saturating_sub(number.len()));
+    match split(&name) {
+        (stem, Some(extension)) => format!("{stem}{number}.{extension}"),
+        (stem, None) => format!("{stem}{number}"),
+    }
 }
 
 #[must_use]
@@ -57,7 +70,7 @@ pub fn safe_file_name(suggested: &str) -> Option<String> {
             },
         )
         .collect();
-    let name = shortened(name.trim());
+    let name = shortened_name(name.trim(), LONGEST_FOREIGN_NAME);
     let name = match cfg!(windows) {
         true => windows_name(&name),
         false => name,
@@ -72,17 +85,19 @@ fn is_direction_control(character: char) -> bool {
     )
 }
 
-fn shortened(name: &str) -> String {
-    if name.len() <= LONGEST_FILE_NAME {
+/// `name` in at most `longest` bytes, cut before its extension.
+#[must_use]
+pub fn shortened_name(name: &str, longest: usize) -> String {
+    if name.len() <= longest {
         return name.to_owned();
     }
     match split(name) {
-        (stem, Some(extension)) if extension.len() <= LONGEST_EXTENSION => {
-            let room = LONGEST_FILE_NAME - extension.len() - 1;
+        (stem, Some(extension)) if extension.len() <= LONGEST_EXTENSION.min(longest / 2) => {
+            let room = longest - extension.len() - 1;
             let stem = &stem[..stem.floor_char_boundary(room)];
             format!("{}.{extension}", stem.trim_end())
         }
-        _ => name[..name.floor_char_boundary(LONGEST_FILE_NAME)]
+        _ => name[..name.floor_char_boundary(longest)]
             .trim_end()
             .to_owned(),
     }
@@ -100,15 +115,6 @@ fn windows_name(name: &str) -> String {
     match is_port || WINDOWS_DEVICES.contains(&base.as_str()) {
         true => format!("_{name}"),
         false => name.to_owned(),
-    }
-}
-
-#[must_use]
-pub fn with_stem(name: &str, make: impl Fn(&str) -> String) -> String {
-    let (stem, extension) = split(name);
-    match extension {
-        Some(extension) => format!("{}.{extension}", make(stem)),
-        None => make(stem),
     }
 }
 

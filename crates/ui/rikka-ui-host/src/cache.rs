@@ -20,6 +20,7 @@ use rikka_ui::{ImageDocument, ImageSource, SourceKey, TextureResolver};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::resources::warn_video_unresolved;
+use crate::retired::RetiredTextures;
 
 const DEFAULT_OFF_SCREEN: usize = 64 * 1024 * 1024;
 
@@ -44,7 +45,7 @@ pub struct ImageCache {
     hidden_bytes: usize,
     in_flight: Vec<SourceKey>,
     backlog: bool,
-    tick: u64,
+    retired: RetiredTextures,
     touched: bool,
     off_screen: usize,
     failures: usize,
@@ -163,15 +164,14 @@ impl Uploaded {
         (self.width, self.height)
     }
 
-    fn destroy(self, uploads: &Uploads) {
-        uploads.destroy(self.id);
+    fn retire(self, retired: &mut RetiredTextures) {
+        retired.retire(self.id, None);
     }
 }
 
-fn release_imported(uploads: &Uploads, imported: ImportedTexture) {
-    uploads.destroy(imported.texture);
-    if let Some(lease) = imported.lease {
-        uploads.reclaimer().defer_drop(lease);
+impl ImportedTexture {
+    fn retire(self, retired: &mut RetiredTextures) {
+        retired.retire(self.texture, self.lease);
     }
 }
 
@@ -225,7 +225,7 @@ impl ImageCache {
             hidden_bytes: 0,
             in_flight: Vec::new(),
             backlog: false,
-            tick: 0,
+            retired: RetiredTextures::default(),
             touched: false,
             off_screen,
             failures: 0,
@@ -243,7 +243,7 @@ impl ImageCache {
 
     pub fn shown<'a>(&mut self, drawn: impl Iterator<Item = &'a SourceKey>) {
         self.touched = false;
-        let tick = self.tick;
+        let tick = self.retired.commits();
         let now = Instant::now();
         let mut seen = std::mem::take(&mut self.seen);
         seen.clear();
@@ -311,9 +311,9 @@ impl ImageCache {
         Some(entry)
     }
 
-    fn discard(&mut self, uploads: &Uploads, key: &SourceKey) {
+    fn discard(&mut self, key: &SourceKey) {
         if let Some(entry) = self.take(key) {
-            self.forget(uploads, entry);
+            self.forget(entry);
         }
     }
 
@@ -327,15 +327,33 @@ impl ImageCache {
         settled: &mut Vec<SourceKey>,
         updated: &mut Vec<TextureId>,
     ) {
-        let uploads = uploads.as_ref();
+        self.commit_beside(None, uploads.as_ref(), settled, updated);
+    }
+
+    pub(crate) fn commits(&self) -> u64 {
+        self.retired.commits()
+    }
+
+    pub(crate) fn retire(&mut self, texture: TextureId) {
+        self.retired.retire(texture, None);
+    }
+
+    pub(crate) fn commit_beside(
+        &mut self,
+        painted_from: Option<u64>,
+        uploads: &Uploads,
+        settled: &mut Vec<SourceKey>,
+        updated: &mut Vec<TextureId>,
+    ) {
         self.uploads = Some(uploads.clone());
         self.feed(uploads, settled, updated);
         self.receive(uploads, settled, updated);
         self.hand_over(uploads, settled, updated);
         self.advance(uploads, settled);
-        self.evict(uploads);
-        self.sweep(uploads);
-        self.tick += 1;
+        self.evict();
+        self.sweep();
+        self.retired.committed();
+        self.retired.destroy_before(painted_from, uploads);
     }
 
     fn advance(&mut self, uploads: &Uploads, settled: &mut Vec<SourceKey>) {
@@ -368,10 +386,10 @@ impl ImageCache {
                         entry.state = State::Pending { image, reservation };
                     }
                     Some(Err(error)) => {
-                        tracing::warn!("failed to decode image: {error}");
+                        tracing::warn!(source = ?key, "failed to decode image: {error}");
                         entry.state = State::Failed { at: Instant::now() };
                         if let Some(stale) = entry.stale.take() {
-                            stale.destroy(uploads);
+                            stale.retire(&mut self.retired);
                         }
                         self.failures += 1;
                         settled.push(key);
@@ -407,14 +425,14 @@ impl ImageCache {
                 }
             }
             if let Some(stale) = entry.stale.take() {
-                stale.destroy(uploads);
+                stale.retire(&mut self.retired);
             }
             settled.push(key);
         }
 
         self.in_flight = flying;
         for key in given_up {
-            self.discard(uploads, &key);
+            self.discard(&key);
         }
     }
 
@@ -456,7 +474,7 @@ impl ImageCache {
                 continue;
             }
             if let Some(stale) = texture.take() {
-                stale.uploaded.destroy(uploads);
+                stale.uploaded.retire(&mut self.retired);
             }
             let made = match arrival.content {
                 Content::Video(frame) => uploads
@@ -498,7 +516,13 @@ impl ImageCache {
             let State::Received { computed, texture } = &mut entry.state else {
                 continue;
             };
-            let took = take_frame(uploads, computed, texture, &mut entry.bytes);
+            let took = take_frame(
+                uploads,
+                computed,
+                texture,
+                &mut entry.bytes,
+                &mut self.retired,
+            );
             if took.made {
                 settled.push(key.clone());
             }
@@ -531,7 +555,7 @@ impl ImageCache {
             };
             if !entry.shown {
                 for spare in textures.extract_if(.., |held| Some(held.texture) != *current) {
-                    release_imported(uploads, spare);
+                    spare.retire(&mut self.retired);
                 }
                 continue;
             }
@@ -595,7 +619,7 @@ impl ImageCache {
                 }
             }
             while textures.len() > RING_KEPT {
-                release_imported(uploads, textures.remove(0));
+                textures.remove(0).retire(&mut self.retired);
             }
         }
         self.repainted |= repainted;
@@ -606,7 +630,7 @@ impl ImageCache {
             };
             if let State::Handed { textures, .. } = &mut entry.state {
                 for imported in std::mem::take(textures) {
-                    release_imported(uploads, imported);
+                    imported.retire(&mut self.retired);
                 }
             }
             entry.state = State::Failed { at: Instant::now() };
@@ -629,6 +653,7 @@ impl ImageCache {
     pub fn has_work(&self) -> bool {
         !self.in_flight.is_empty()
             || !self.live.is_empty()
+            || !self.retired.is_empty()
             || self.owes_eviction()
             || self.sweep_due()
     }
@@ -642,8 +667,9 @@ impl ImageCache {
         self.watched.clear();
         self.hidden_bytes = 0;
         for (_, entry) in std::mem::take(&mut self.entries) {
-            self.forget(uploads, entry);
+            self.forget(entry);
         }
+        self.retired.destroy_before(None, uploads);
     }
 
     pub fn take_repainted(&mut self) -> bool {
@@ -678,7 +704,7 @@ impl ImageCache {
             loader,
             entries,
             in_flight,
-            tick,
+            retired,
             touched,
             failures,
             uploads,
@@ -693,7 +719,7 @@ impl ImageCache {
                 if let (State::Received { computed, texture }, Some(uploads)) =
                     (&mut state, uploads.as_ref())
                 {
-                    take_frame(uploads, computed, texture, &mut bytes);
+                    take_frame(uploads, computed, texture, &mut bytes, retired);
                 }
                 match state {
                     State::Loading(_) | State::Pending { .. } => {
@@ -708,7 +734,7 @@ impl ImageCache {
                 vacant.insert(Entry {
                     state,
                     bytes,
-                    last_used: *tick,
+                    last_used: retired.commits(),
                     shown: false,
                     counted: 0,
                     asked: *scheme,
@@ -717,7 +743,7 @@ impl ImageCache {
                 })
             }
         };
-        entry.last_used = *tick;
+        entry.last_used = retired.commits();
         let revealed = !entry.shown;
         *touched |= revealed;
         entry.shown = true;
@@ -749,7 +775,7 @@ impl ImageCache {
         resolved
     }
 
-    fn evict(&mut self, uploads: &Uploads) {
+    fn evict(&mut self) {
         let forsaken: Vec<SourceKey> = self
             .watched
             .iter()
@@ -757,7 +783,7 @@ impl ImageCache {
             .cloned()
             .collect();
         for key in forsaken {
-            self.discard(uploads, &key);
+            self.discard(&key);
         }
 
         if self.hidden_bytes <= self.off_screen {
@@ -774,7 +800,7 @@ impl ImageCache {
             if self.hidden_bytes <= self.off_screen {
                 break;
             }
-            self.discard(uploads, &key);
+            self.discard(&key);
         }
     }
 
@@ -788,25 +814,26 @@ impl ImageCache {
         self.hidden_bytes > self.off_screen || self.watched.iter().any(|key| self.is_forsaken(key))
     }
 
-    fn forget(&mut self, uploads: &Uploads, entry: Entry) {
+    fn forget(&mut self, entry: Entry) {
+        let retired = &mut self.retired;
         if let Some(stale) = entry.stale {
-            stale.destroy(uploads);
+            stale.retire(retired);
         }
         match entry.state {
-            State::Ready(texture) => texture.destroy(uploads),
+            State::Ready(texture) => texture.retire(retired),
             State::Fed { texture, .. } => {
                 if let Some(kept) = texture {
-                    kept.uploaded.destroy(uploads);
+                    kept.uploaded.retire(retired);
                 }
             }
             State::Received { texture, .. } => {
                 if let Some(texture) = texture {
-                    texture.destroy(uploads);
+                    texture.retire(retired);
                 }
             }
             State::Handed { textures, .. } => {
                 for imported in textures {
-                    release_imported(uploads, imported);
+                    imported.retire(retired);
                 }
             }
             State::Failed { .. } => self.failures -= 1,
@@ -814,7 +841,7 @@ impl ImageCache {
         }
     }
 
-    fn sweep(&mut self, uploads: &Uploads) {
+    fn sweep(&mut self) {
         if !self.sweep_due() {
             return;
         }
@@ -828,7 +855,7 @@ impl ImageCache {
             .map(|(key, _)| key.clone())
             .collect();
         for key in expired {
-            self.discard(uploads, &key);
+            self.discard(&key);
         }
     }
 
@@ -869,10 +896,12 @@ fn take_frame(
     computed: &ComputedImage,
     texture: &mut Option<Uploaded>,
     bytes: &mut usize,
+    retired: &mut RetiredTextures,
 ) -> ComputedOutcome {
     let mut took = ComputedOutcome::default();
     let has_texture = texture.is_some();
-    let upload = |frame: ComputedFrame| took = upload_frame(uploads, &frame, texture, bytes);
+    let upload =
+        |frame: ComputedFrame| took = upload_frame(uploads, &frame, texture, bytes, retired);
     match has_texture {
         true => computed.upload_when_ready(upload),
         false => computed.upload_now(upload),
@@ -885,6 +914,7 @@ fn upload_frame(
     frame: &ComputedFrame,
     texture: &mut Option<Uploaded>,
     bytes: &mut usize,
+    retired: &mut RetiredTextures,
 ) -> ComputedOutcome {
     let mut took = ComputedOutcome::default();
     let (width, height) = (frame.width(), frame.height());
@@ -893,7 +923,7 @@ fn upload_frame(
         .is_some_and(|uploaded| uploaded.dimensions() == (width, height));
     if !shaped {
         if let Some(stale) = texture.take() {
-            stale.destroy(uploads);
+            stale.retire(retired);
         }
         match uploads.create_compute_target(width, height) {
             Ok(id) => {

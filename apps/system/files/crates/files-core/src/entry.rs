@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use rikka_file_operations::{EntryKind, Item, Link};
+use rikka_file_operations::{Attributes, EntryKind, Item, Link};
 use rikka_mime::MimeType;
 
 use crate::family::Family;
@@ -69,5 +69,9 @@ impl Item for Entry {
 
     fn size(&self) -> u64 {
         self.size
+    }
+
+    fn attributes(&self) -> Attributes {
+        Attributes::new(self.mode, self.modified)
     }
 }

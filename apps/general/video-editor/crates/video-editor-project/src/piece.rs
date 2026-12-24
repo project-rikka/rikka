@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::animation_presets::AnimationPresets;
 use crate::camera::Camera;
-use crate::clip::{ClipId, Source};
+use crate::clip::{ClipId, Source, distinct};
 use crate::effect_slot::EffectSlot;
 use crate::footage::Treatment;
 use crate::graphic::Graphic;
@@ -56,9 +56,9 @@ pub struct Piece {
 impl Project {
     #[must_use]
     pub fn pieces(&self, clips: &[ClipId]) -> Vec<Piece> {
-        let selected: Vec<_> = clips
-            .iter()
-            .filter_map(|id| self.locate(*id))
+        let selected: Vec<_> = distinct(clips)
+            .into_iter()
+            .filter_map(|id| self.locate(id))
             .filter_map(|(layer, clip)| {
                 let content = match &clip.source {
                     Source::Footage {

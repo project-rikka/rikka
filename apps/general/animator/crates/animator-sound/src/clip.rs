@@ -39,6 +39,7 @@ pub struct SoundClip {
 
 impl SoundClip {
     pub const SHORTEST: f64 = 0.001;
+    pub const LATEST_END: f64 = 1_000_000.0;
     pub const GAIN: RangeInclusive<f32> = SILENCE_DB..=24.0;
 
     #[must_use]
@@ -184,7 +185,7 @@ impl SoundClip {
     pub(crate) fn move_start(&mut self, at: f64) {
         let by = at - self.start;
         self.start = at;
-        self.source_in += by;
+        self.source_in = (self.source_in + by).max(0.0);
         self.length -= by;
     }
 
@@ -207,9 +208,15 @@ impl SoundClip {
         if self.length < Self::SHORTEST - TIME_EPSILON {
             return Err(Error::TooShort);
         }
-        if self.source_in < 0.0 || self.source_in + self.length > self.media_length + TIME_EPSILON {
+        if self.end() > Self::LATEST_END {
+            return Err(Error::TooLate);
+        }
+        if self.source_in < -TIME_EPSILON
+            || self.source_in + self.length > self.media_length + TIME_EPSILON
+        {
             return Err(Error::OutsideMedia);
         }
+        self.source_in = self.source_in.max(0.0);
         if !Self::GAIN.contains(&self.gain_db) {
             return Err(Error::GainOutOfRange(self.gain_db));
         }

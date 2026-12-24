@@ -27,6 +27,7 @@ rikka-dirs.workspace = true
 rikka-fs.workspace = true
 rikka-image.workspace = true
 rikka-pool.workspace = true
+rikka-sqlite.workspace = true
 rikka-sync.workspace = true
 rikka-types.workspace = true
 rikka-watch.workspace = true

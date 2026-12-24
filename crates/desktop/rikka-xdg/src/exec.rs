@@ -88,7 +88,7 @@ impl Exec {
                     }
                     started = true;
                 }
-                ch if ch.is_whitespace() && !quoted => {
+                ch if ch.is_ascii_whitespace() && !quoted => {
                     if started || !word.is_empty() {
                         parts.push(std::mem::take(&mut word));
                         started = false;

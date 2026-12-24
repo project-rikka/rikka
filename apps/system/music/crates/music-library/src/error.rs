@@ -7,6 +7,9 @@ pub enum Error {
     #[error("cannot open music library: {0}")]
     Open(String),
 
+    #[error("the music library is corrupt")]
+    Corrupt,
+
     #[error("music library database error: {0}")]
     Database(String),
 
@@ -27,6 +30,9 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Error {
-        Error::Database(error.to_string())
+        match rikka_sqlite::is_corrupt(&error) {
+            true => Error::Corrupt,
+            false => Error::Database(error.to_string()),
+        }
     }
 }

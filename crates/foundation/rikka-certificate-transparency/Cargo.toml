@@ -41,5 +41,6 @@ x509-cert.workspace = true
 
 [dev-dependencies]
 rikka-test-certificate-transparency.workspace = true
+rikka-test-property.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

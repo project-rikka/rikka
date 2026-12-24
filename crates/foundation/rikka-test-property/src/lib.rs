@@ -11,4 +11,4 @@ mod text;
 pub use machine::StateMachine;
 pub use numbers::{Float, Int};
 pub use runner::{Property, check, check_machine};
-pub use source::Source;
+pub use source::{Damaged, Source};

@@ -24,3 +24,6 @@ path = "tests/main.rs"
 
 [dependencies]
 rikka-model-core.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

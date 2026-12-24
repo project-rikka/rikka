@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::path::Path;
 
 use serde::de::DeserializeOwned;
@@ -71,13 +72,45 @@ impl JsonFormat {
         }
     }
 
-    pub fn save<T: Serialize + ?Sized>(&self, path: impl AsRef<Path>, content: &T) -> Result<()> {
-        let path = path.as_ref();
+    /// Encodes a document and refuses it when `reopen` could not take the written text back,
+    /// so a value the format cannot hold is told while the document is still in memory.
+    pub fn encode_document<T, E>(
+        &self,
+        content: &T,
+        reopen: impl FnOnce(T) -> Result<(), E>,
+    ) -> Result<String>
+    where
+        T: Serialize + DeserializeOwned,
+        E: Display,
+    {
         let json = self.encode(content)?;
-        rikka_fs::replace(path, json).map_err(|source| Error::Write {
-            path: path.to_path_buf(),
-            source,
-        })
+        let refused = |reason: String| Error::Unopenable {
+            format: self.name,
+            reason,
+        };
+        let written = self
+            .decode(&json)
+            .map_err(|error| refused(error.to_string()))?;
+        reopen(written).map_err(|error| refused(error.to_string()))?;
+        Ok(json)
+    }
+
+    pub fn save<T: Serialize + ?Sized>(&self, path: impl AsRef<Path>, content: &T) -> Result<()> {
+        write(path.as_ref(), self.encode(content)?)
+    }
+
+    /// Saves a document as `encode_document` encodes it; a refused one leaves the file as it was.
+    pub fn save_document<T, E>(
+        &self,
+        path: impl AsRef<Path>,
+        content: &T,
+        reopen: impl FnOnce(T) -> Result<(), E>,
+    ) -> Result<()>
+    where
+        T: Serialize + DeserializeOwned,
+        E: Display,
+    {
+        write(path.as_ref(), self.encode_document(content, reopen)?)
     }
 
     pub fn load<T: DeserializeOwned>(&self, path: impl AsRef<Path>) -> Result<T> {
@@ -103,4 +136,11 @@ impl JsonFormat {
             _ => Ok(()),
         }
     }
+}
+
+fn write(path: &Path, json: String) -> Result<()> {
+    rikka_fs::replace(path, json).map_err(|source| Error::Write {
+        path: path.to_path_buf(),
+        source,
+    })
 }

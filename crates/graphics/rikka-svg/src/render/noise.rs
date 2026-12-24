@@ -8,7 +8,7 @@ const MULTIPLIER: i32 = 16_807;
 const QUOTIENT: i32 = 127_773;
 const REMAINDER: i32 = 2_836;
 const LATTICE: usize = 0x100;
-const MASK: i32 = 0xFF;
+const MASK: i64 = 0xFF;
 const PERLIN: i32 = 0x1000;
 
 struct Lattice {
@@ -18,10 +18,10 @@ struct Lattice {
 
 #[derive(Clone, Copy)]
 struct Stitch {
-    width: i32,
-    height: i32,
-    wrap_x: i32,
-    wrap_y: i32,
+    width: i64,
+    height: i64,
+    wrap_x: i64,
+    wrap_y: i64,
 }
 
 fn random(seed: i32) -> i32 {
@@ -72,10 +72,11 @@ impl Lattice {
     fn noise(&self, channel: usize, x: f64, y: f64, stitch: Option<Stitch>) -> f64 {
         let shifted_x = x + f64::from(PERLIN);
         let shifted_y = y + f64::from(PERLIN);
-        let (mut x0, mut y0) = (shifted_x as i32, shifted_y as i32);
+        let (cell_x, cell_y) = (shifted_x as i32, shifted_y as i32);
+        let fraction_x = shifted_x - f64::from(cell_x);
+        let fraction_y = shifted_y - f64::from(cell_y);
+        let (mut x0, mut y0) = (i64::from(cell_x), i64::from(cell_y));
         let (mut x1, mut y1) = (x0 + 1, y0 + 1);
-        let fraction_x = shifted_x - f64::from(shifted_x as i32);
-        let fraction_y = shifted_y - f64::from(shifted_y as i32);
         if let Some(stitch) = stitch {
             if x0 >= stitch.wrap_x {
                 x0 -= stitch.width;
@@ -170,13 +171,14 @@ pub(crate) fn turbulence(
         base_y = stitched(base_y, tile_height);
         let width = (tile_width * base_x + 0.5) as i32;
         let height = (tile_height * base_y + 0.5) as i32;
+        let wrap = |start: f32, base: f64, size: i32| {
+            i64::from((f64::from(start) * base + f64::from(PERLIN) + f64::from(size)) as i32)
+        };
         Stitch {
-            width,
-            height,
-            wrap_x: (f64::from(tile.min_x()) * base_x + f64::from(PERLIN) + f64::from(width))
-                as i32,
-            wrap_y: (f64::from(tile.min_y()) * base_y + f64::from(PERLIN) + f64::from(height))
-                as i32,
+            width: i64::from(width),
+            height: i64::from(height),
+            wrap_x: wrap(tile.min_x(), base_x, width),
+            wrap_y: wrap(tile.min_y(), base_y, height),
         }
     });
     for (index, pixel) in image.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -198,9 +200,9 @@ pub(crate) fn turbulence(
                 ratio *= 2.0;
                 if let Some(stitch) = &mut stitch {
                     stitch.width *= 2;
-                    stitch.wrap_x = 2 * stitch.wrap_x - PERLIN;
+                    stitch.wrap_x = 2 * stitch.wrap_x - i64::from(PERLIN);
                     stitch.height *= 2;
-                    stitch.wrap_y = 2 * stitch.wrap_y - PERLIN;
+                    stitch.wrap_y = 2 * stitch.wrap_y - i64::from(PERLIN);
                 }
             }
             let scaled = match fractal {

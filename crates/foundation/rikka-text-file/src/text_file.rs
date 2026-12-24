@@ -15,6 +15,8 @@ pub struct TextFile {
     pub text: String,
     pub format: Format,
     pub truncated: bool,
+    /// Whether some bytes could not be read in this encoding, so that writing `text` loses them.
+    pub damaged: bool,
     pub stamp: Stamp,
 }
 
@@ -46,6 +48,7 @@ impl TextFile {
             text: decoded.text,
             format: Format::new(decoded.encoding, decoded.bom),
             truncated,
+            damaged: decoded.damaged && !truncated,
             stamp: Stamp::from(&metadata),
         })
     }

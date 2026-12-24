@@ -60,5 +60,5 @@ fn unreadable_file_is_kept_aside() {
     std::fs::write(folder.path().join("saves.json"), "not json").expect("written");
     let saves = Saves::open(folder.path());
     assert!(saves.items().is_empty());
-    assert!(folder.path().join("saves.unreadable.json").exists());
+    assert!(folder.path().join("saves.json.unreadable").exists());
 }

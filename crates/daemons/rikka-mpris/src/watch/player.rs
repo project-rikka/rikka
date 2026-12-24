@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::track::{Abilities, Repeat, Status, Track};
+use crate::track::{Abilities, Repeat, Status, Track, position_after};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlayerId(pub(crate) String);
@@ -52,12 +52,12 @@ impl Player {
         if !self.is_playing() {
             return self.position;
         }
-        let elapsed = now.saturating_duration_since(self.read_at).as_secs_f64() * self.rate;
-        let position = self.position + Duration::from_secs_f64(elapsed.max(0.0));
-        match self.track.as_ref().and_then(|track| track.length) {
-            Some(length) => position.min(length),
-            None => position,
-        }
+        position_after(
+            self.position,
+            now.saturating_duration_since(self.read_at),
+            self.rate,
+            self.track.as_ref(),
+        )
     }
 
     #[must_use]

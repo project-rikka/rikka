@@ -3,6 +3,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::attributes::Attributes;
 use crate::error::{Error, Result};
 use crate::item::{EntryKind, Item, Link};
 
@@ -75,6 +76,10 @@ impl Item for Entry {
 
     fn size(&self) -> u64 {
         self.size
+    }
+
+    fn attributes(&self) -> Attributes {
+        Attributes::new(self.mode, self.modified)
     }
 }
 

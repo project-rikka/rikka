@@ -374,6 +374,8 @@ fn wires_are_drawn_wherever_their_curve_is_in_view() {
             ScrollSource::Continuous(ScrollPhase::Moved),
         );
         view = view.panned(viewing.pan);
+        ui.handle_event(Event::PointerLeft);
+        ui.render(&mut scene);
 
         let mut renderer = renderer.borrow_mut();
         let mut target = target.borrow_mut();

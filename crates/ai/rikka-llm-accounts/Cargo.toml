@@ -38,4 +38,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 rikka-test-keyring.workspace = true
+rikka-worker.workspace = true
 tempfile.workspace = true

@@ -64,7 +64,9 @@ impl PropLevels {
                 return;
             }
         };
-        *slot = value;
+        if !value.is_nan() {
+            *slot = setting.nearest(value);
+        }
     }
 
     #[must_use]
@@ -86,15 +88,18 @@ impl PropLevels {
     pub fn placed_at(self, placement: Mat4) -> Self {
         let (_, rotation, at) = placement.to_scale_rotation_translation();
         let (yaw, pitch, roll) = rotation.to_euler(EulerRot::YXZ);
-        Self {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            pitch: pitch.to_degrees(),
-            yaw: yaw.to_degrees(),
-            roll: roll.to_degrees(),
-            ..self
+        let mut levels = self;
+        for (setting, value) in [
+            (PropSetting::X, at.x),
+            (PropSetting::Y, at.y),
+            (PropSetting::Z, at.z),
+            (PropSetting::Pitch, pitch.to_degrees()),
+            (PropSetting::Yaw, yaw.to_degrees()),
+            (PropSetting::Roll, roll.to_degrees()),
+        ] {
+            levels.set(setting, value);
         }
+        levels
     }
 
     #[must_use]

@@ -18,6 +18,7 @@ use rikka_types::WindowIdentifier;
 use rikka_wayland_client::{Proxy as _, Queue};
 
 use crate::tasks::WindowId;
+use crate::wayland::client::Unmapping;
 use crate::wayland::runner::Runner;
 
 pub(crate) fn listen(queue: &mut Queue<Runner>) {
@@ -92,7 +93,7 @@ fn on_xdg_surface(runner: &mut Runner, proxy: XdgSurface, event: xdg_surface::Ev
         return;
     };
     if let Some(window) = runner.window_mut(id) {
-        window.arrived = Some(window.incoming.done(serial));
+        window.configured(serial);
     }
 }
 
@@ -177,11 +178,15 @@ fn on_wl_surface(runner: &mut Runner, proxy: WlSurface, event: wl_surface::Event
 }
 
 fn on_wl_callback(runner: &mut Runner, proxy: WlCallback, event: wl_callback::Event) {
-    let Some(id) = proxy.key::<WindowId>() else {
+    let wl_callback::Event::Done { .. } = event else {
         return;
     };
-    if let wl_callback::Event::Done { .. } = event {
+    if let Some(id) = proxy.key::<WindowId>() {
         runner.frame_answered(id);
+    } else if let Some(Unmapping(id)) = proxy.key::<Unmapping>()
+        && let Some(window) = runner.window_mut(id)
+    {
+        window.unmapped();
     }
 }
 

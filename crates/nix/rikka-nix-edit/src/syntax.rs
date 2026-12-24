@@ -3,8 +3,14 @@ use rnix::{Root, SyntaxKind, TextRange};
 use rowan::ast::AstNode;
 
 use crate::error::{Error, Result};
+use crate::nesting;
+
+const DEEPEST: usize = 400;
 
 pub(crate) fn parse(source: &str) -> Result<rnix::Parse<Root>> {
+    if nesting::depth(source) > DEEPEST {
+        return Err(Error::Nesting(DEEPEST));
+    }
     let parsed = Root::parse(source);
     match parsed.errors().first() {
         None => Ok(parsed),

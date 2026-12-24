@@ -15,6 +15,7 @@ use crate::watch::player::{Control, Player, PlayerId};
 use crate::watch::state::State;
 use rikka_bus::{EventSink, Handler, Notifier, Properties, StartError, Watch};
 
+const FASTEST: f64 = 64.0;
 const PATIENCE: Duration = Duration::from_secs(2);
 const DRIFT: Duration = Duration::from_millis(500);
 
@@ -182,7 +183,7 @@ impl Mpris {
             rate: player
                 .double("Rate")
                 .filter(|rate| *rate > 0.0)
-                .unwrap_or(1.0),
+                .map_or(1.0, |rate| rate.min(FASTEST)),
             volume: player.double("Volume"),
             shuffle: player.boolean("Shuffle"),
             repeat: player.string_ref("LoopStatus").and_then(Repeat::named),

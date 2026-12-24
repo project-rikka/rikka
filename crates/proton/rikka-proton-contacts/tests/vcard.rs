@@ -1,6 +1,6 @@
 use rikka_proton_contacts::{Error, Property, VCard, Version, parse_vcf, prepare_for_saving};
 
-const RFC_6350_EXAMPLE: &str = "BEGIN:VCARD\r
+pub(crate) const RFC_6350_EXAMPLE: &str = "BEGIN:VCARD\r
 VERSION:4.0\r
 FN:Simon Perreault\r
 N:Perreault;Simon;;;ing. jr,M.Sc.\r

@@ -49,15 +49,20 @@ impl Service for Counter {
     }
 }
 
+const MORE_THAN_A_FRAME: usize = (32 << 20) + 1;
+
 struct Echo;
 
 impl Service for Echo {
     fn manifest(&self) -> Manifest {
-        Manifest::new("example.echo", Version::new(1, 0)).method(MethodInfo::new("echo"))
+        Manifest::new("example.echo", Version::new(1, 0))
+            .method(MethodInfo::new("echo"))
+            .method(MethodInfo::new("flood"))
     }
 
     fn call(&mut self, _: &mut (), method: Method, call: Call) {
         match (&*method, call.decode::<serde_json::Value>()) {
+            ("flood", Ok(_)) => call.encode(&"x".repeat(MORE_THAN_A_FRAME)),
             ("echo", Ok(value)) => call.encode(&value),
             ("echo", Err(error)) => call.fail(error),
             _ => call.unknown_method(),
@@ -477,4 +482,31 @@ async fn oversized_frame_closes_only_that_peer() {
         .await
         .expect("counter should still reply");
     assert_eq!(total.decode::<i64>().unwrap(), 0);
+}
+
+#[test]
+fn too_large_messages_fail_alone() {
+    let directory = tempfile::tempdir().expect("a folder");
+    let host = Host::start(&directory);
+    let connection = connect(&host);
+    let client = connection.client();
+
+    let held = client.call(Request::new("example.sink", "hold"));
+    let large = Request::new("example.echo", "echo").encode(&"x".repeat(MORE_THAN_A_FRAME));
+    for refused in [large, Request::new("example.echo", "flood")] {
+        let error = client
+            .call(refused)
+            .blocking_wait()
+            .expect_err("the message is too large");
+        assert!(error.to_string().contains("too large"), "{error}");
+    }
+
+    let total: i64 = client
+        .call(Request::new("example.counter", "total"))
+        .blocking_wait()
+        .and_then(|reply| reply.decode())
+        .expect("the connection survives");
+    assert_eq!(total, 0);
+    assert!(connection.is_connected());
+    drop(held);
 }

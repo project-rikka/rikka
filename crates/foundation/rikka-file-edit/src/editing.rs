@@ -60,7 +60,7 @@ impl Files {
         let newline = text.ends_with_newline() || rewritten.ends_with('\n');
 
         let edited = Edited::apply(&relative_path, before, &returns, joined_lines(&rewritten));
-        if edited.is_unchanged() {
+        if edited.is_unchanged() && newline == text.ends_with_newline() {
             return Err(Error::Unchanged {
                 path: relative_path.clone(),
                 report: "The edits leave the file as it is.".to_owned(),

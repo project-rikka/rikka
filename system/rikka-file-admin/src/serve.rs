@@ -43,7 +43,7 @@ pub(crate) async fn run() -> Result<()> {
                         close_sessions_of(&connection, &sessions, name.as_str()).await;
                     }
                 }
-                Err(error) => eprintln!("failed to read NameOwnerChanged: {error}"),
+                Err(error) => tracing::warn!("failed to read NameOwnerChanged: {error}"),
             },
             Either::Left((None, _)) => return Ok(()),
             Either::Right(_) => {
@@ -61,7 +61,7 @@ async fn close_sessions_of(connection: &Connection, sessions: &Sessions, owner: 
     for path in sessions.owned_by(owner) {
         sessions.release(&path);
         if let Err(error) = connection.object_server().remove::<Session, _>(&path).await {
-            eprintln!("failed to close session {path}: {error}");
+            tracing::warn!("failed to close session {path}: {error}");
         }
     }
 }

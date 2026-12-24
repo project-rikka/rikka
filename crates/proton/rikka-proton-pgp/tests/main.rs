@@ -1,3 +1,4 @@
+mod damaged;
 mod forwarding;
 mod key_changes;
 mod pgp;

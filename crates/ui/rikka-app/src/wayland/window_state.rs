@@ -67,6 +67,7 @@ pub(crate) struct WindowState {
     inhibitor: Option<ShortcutInhibitor>,
     withheld: bool,
     hidden: Option<Hidden>,
+    unmapping: u32,
     hiding: bool,
     restored: Option<(u32, u32)>,
 }
@@ -141,6 +142,7 @@ impl WindowState {
             inhibitor: None,
             withheld: false,
             hidden: None,
+            unmapping: 0,
             hiding: false,
             restored: None,
         }
@@ -154,7 +156,17 @@ impl WindowState {
         std::mem::take(&mut self.hiding)
     }
 
-    pub(crate) fn hide(&mut self, ui: &mut Ui) -> Option<Handler> {
+    pub(crate) fn configured(&mut self, serial: u32) {
+        if self.hidden.is_none() && self.unmapping == 0 {
+            self.arrived = Some(self.incoming.done(serial));
+        }
+    }
+
+    pub(crate) fn unmapped(&mut self) {
+        self.unmapping = self.unmapping.saturating_sub(1);
+    }
+
+    pub(crate) fn hide(&mut self, ui: &mut Ui, client: &Client) -> Option<Handler> {
         if self.hidden.is_some() {
             return None;
         }
@@ -165,6 +177,8 @@ impl WindowState {
             self.restored = self.size;
         }
         self.toplevel.unmap();
+        client.watch_unmap(self.id);
+        self.unmapping += 1;
         self.size = None;
         self.states = States::default();
         self.configures = Configures::new();

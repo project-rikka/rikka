@@ -24,7 +24,7 @@ const BLENDER_TO_UNITY: CoordinateSystem = CoordinateSystem {
     forward: Axis::NegY,
 };
 
-fn packed(file: &Path, bytes: &[u8]) {
+pub(crate) fn packed(file: &Path, bytes: &[u8]) {
     let winter = Outfit {
         model: MODEL,
         hidden: &[JACKET_OBJECT],

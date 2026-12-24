@@ -21,6 +21,7 @@ path = "tests/main.rs"
 [dependencies]
 rikka-activation.workspace = true
 rikka-dirs.workspace = true
+rikka-open-files.workspace = true
 rikka-open.workspace = true
 rikka-secrets-protocol.workspace = true
 rikka-session.workspace = true

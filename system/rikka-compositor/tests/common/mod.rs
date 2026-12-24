@@ -1,6 +1,7 @@
 pub(crate) mod capture;
 pub(crate) mod client;
 pub(crate) mod input;
+pub(crate) mod protocols;
 pub(crate) mod shell;
 pub(crate) mod shortcuts;
 
@@ -172,6 +173,17 @@ impl Harness {
             .ok()
             .unwrap();
         answer.recv_timeout(PATIENCE).unwrap()
+    }
+
+    pub(crate) fn is_running(&self) -> bool {
+        let (reply, answer) = mpsc::channel();
+        let task: Task = Box::new(move |_| {
+            let _ = reply.send(());
+        });
+        self.tasks
+            .as_ref()
+            .is_some_and(|tasks| tasks.send(task).is_ok())
+            && answer.recv_timeout(PATIENCE).is_ok()
     }
 
     pub(crate) fn socket(&self) -> &std::path::Path {

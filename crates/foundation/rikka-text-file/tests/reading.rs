@@ -21,6 +21,17 @@ fn reopening_with_encoding_reinterprets_bytes() {
 }
 
 #[test]
+fn unreadable_bytes_are_told() {
+    let path = scratch("damaged");
+    fs::write(&path, SHIFT_JIS.encode("吾輩は猫である。").0).unwrap();
+
+    let guessed = TextFile::read(&path).expect("a readable file");
+    assert!(!guessed.damaged, "{:?}", guessed.text);
+    let misread = TextFile::read_as(&path, UTF_8).expect("a readable file");
+    assert!(misread.damaged, "{:?}", misread.text);
+}
+
+#[test]
 fn oversized_file_reads_truncated() {
     let path = scratch("oversized");
     let limit = usize::try_from(TextFile::LIMIT).unwrap();

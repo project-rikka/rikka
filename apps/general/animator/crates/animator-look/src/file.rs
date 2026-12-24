@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use rikka_mmd::VmdCurve;
@@ -107,14 +107,10 @@ impl LookFile {
             slots: Slots::default(),
             keys: Keys::default(),
         };
-        let mut slots = Vec::new();
+        let mut slots = Vec::with_capacity(self.slots.len());
+        let mut dressed = HashSet::with_capacity(self.slots.len());
         for file in &self.slots {
-            if look.slots.slot(file.figure, file.material).is_some()
-                || slots.iter().any(|edit| {
-                    matches!(edit, SlotEdit::Replace { figure, material, .. }
-                        if *figure == file.figure && *material == file.material)
-                })
-            {
+            if !dressed.insert((file.figure, file.material)) {
                 return Err(Error::DuplicateSlot {
                     figure: file.figure.to_string(),
                     material: file.material,
@@ -132,13 +128,10 @@ impl LookFile {
         }
         look.slots.apply(SlotEdit::Batch(slots));
         let mut keys = KeyEdit::default();
+        let mut keyed = HashSet::with_capacity(self.keys.len());
         for file in &self.keys {
             check_key(&look, library, file)?;
-            if keys
-                .added
-                .iter()
-                .any(|key| key.target == file.target && key.frame == file.frame)
-            {
+            if !keyed.insert((&file.target, file.frame)) {
                 return Err(Error::DuplicateKey {
                     target: file.target.to_string(),
                     frame: file.frame,

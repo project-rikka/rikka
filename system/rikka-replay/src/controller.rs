@@ -7,13 +7,14 @@ use rikka_seam::{Call, CallMessage, Publisher, SeamError};
 use rikka_session::replay::{BufferedSubject, CHANGED, Draft, Keep, ReplayStatus, Save, Saved};
 use rikka_session::toplevels::{State, Toplevel};
 use rikka_settings::seam::{Announcement, Settings};
+use rikka_types::saturating_seconds;
 
 use crate::clock;
 use crate::engine::{Engine, WindowInfo, display_subject, window_subject};
 use crate::error::{Error, Result};
 use crate::folder::{self, Drafts};
 use crate::options::Options;
-use crate::saving::{self, Recording};
+use crate::saving::{self, Recording, Saves};
 use crate::sound::Sound;
 use crate::store::{DESKTOP, Entry, MICROPHONE, SharedStore, Store};
 
@@ -22,7 +23,7 @@ pub(crate) enum Message {
     Settings(Announcement),
     Toplevels(State),
     StateChanged,
-    SessionEnded,
+    Ended,
 }
 
 impl CallMessage for Message {
@@ -39,6 +40,7 @@ impl CallMessage for Message {
 }
 
 pub(crate) struct Controller {
+    saves: Saves,
     sound: Option<Sound>,
     engine: Option<Engine>,
     settings: Settings,
@@ -60,6 +62,7 @@ impl Controller {
             .ok();
         let options = Options::read(&settings);
         let mut controller = Controller {
+            saves: Saves::default(),
             sound: None,
             engine: None,
             store: Store::shared(options.length, options.budget),
@@ -150,7 +153,7 @@ impl Controller {
         }
     }
 
-    pub(crate) fn save(&self, call: Call) {
+    pub(crate) fn save(&mut self, call: Call) {
         let save: Save = match call.decode() {
             Ok(save) => save,
             Err(error) => return call.fail(error),
@@ -161,7 +164,7 @@ impl Controller {
         };
         let folder = self.options.folder.clone();
         let (_, responder) = call.defer();
-        saving::in_background(move || {
+        self.saves.start(move || {
             let saved = folder::output_folder(folder.as_deref())
                 .and_then(|folder| {
                     folder::write_new_file(&folder, |file| saving::write(&recording, file))
@@ -214,7 +217,7 @@ impl Controller {
         self.draft = Some(file.clone());
         let latest = Arc::clone(&self.draft_serial);
         let (_, responder) = call.defer();
-        saving::in_background(move || {
+        self.saves.start(move || {
             let written = saving::write(&recording, &file).and_then(|()| {
                 if latest.load(Ordering::SeqCst) == serial {
                     return Ok(());
@@ -232,7 +235,7 @@ impl Controller {
         });
     }
 
-    pub(crate) fn keep(&self, call: Call) {
+    pub(crate) fn keep(&mut self, call: Call) {
         let keep: Keep = match call.decode() {
             Ok(keep) => keep,
             Err(error) => return call.fail(error),
@@ -242,9 +245,8 @@ impl Controller {
         }
         let folder = self.options.folder.clone();
         let (_, responder) = call.defer();
-        saving::in_background(move || {
-            let span = std::time::Duration::from_secs_f64(keep.from.max(0.0))
-                ..std::time::Duration::from_secs_f64(keep.to.max(keep.from).max(0.0));
+        self.saves.start(move || {
+            let span = saturating_seconds(keep.from)..saturating_seconds(keep.to.max(keep.from));
             let saved = folder::output_folder(folder.as_deref())
                 .and_then(|folder| {
                     folder::write_new_file(&folder, |file| {
@@ -373,9 +375,7 @@ impl Controller {
         let keep = clock::micros(self.options.length);
         let span = store.ring.span(entry.pictures).ok_or(Error::Empty)?;
         let from = match seconds {
-            Some(seconds) => {
-                now - clock::micros(std::time::Duration::from_secs_f64(seconds.max(0.0))).min(keep)
-            }
+            Some(seconds) => now - clock::micros(saturating_seconds(seconds)).min(keep),
             None => (now - keep).max(span.from_us),
         };
         let clip = store

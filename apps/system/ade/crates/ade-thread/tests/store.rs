@@ -1,3 +1,4 @@
+use std::io::Write as _;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -224,4 +225,47 @@ fn truncated_journal_line_is_skipped() {
     let read = read_back(folder.path(), &thread);
     assert_eq!(read.turns().len(), 2, "what was whole is still there");
     assert_eq!(read.turns()[1].body().text(), "done");
+}
+
+#[test]
+fn a_failed_write_costs_no_later_turn() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let store = Store::new(folder.path());
+    let mut thread = going("first");
+    let settle = |thread: &mut Thread, text: &str| {
+        let mut answer = Answer::new("scripted");
+        answer.apply(&Reply::Delta(text.to_owned()));
+        let (text, rounds) = answer.finished();
+        thread.answer(text, rounds);
+        store.keep(thread);
+    };
+    let (failing, failed) = std::sync::mpsc::channel();
+    store.watch(move |error| failing.send(error).expect("the test listens"));
+    settle(&mut thread, "one");
+    store
+        .read(thread.id())
+        .expect("conversation should read back");
+
+    let blobs = folder.path().join(thread.id()).join("blobs");
+    std::fs::remove_dir_all(&blobs).expect("blobs should be removable");
+    std::fs::write(&blobs, "in the way").expect("the way should be blocked");
+    thread.push_ask("second");
+    settle(&mut thread, "two");
+    failed.recv().expect("the write should fail");
+    let mut journal_file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(journal(folder.path(), &thread))
+        .expect("journal should open");
+    journal_file
+        .write_all(b"{\"turn\":{\"speaker\":\"per")
+        .expect("a cut line should be written");
+    std::fs::remove_file(&blobs).expect("the way should be free");
+
+    thread.push_ask("third");
+    settle(&mut thread, "three");
+    drop(store);
+    assert_eq!(
+        read_back(folder.path(), &thread).all_turns(),
+        thread.all_turns()
+    );
 }

@@ -48,6 +48,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true
+rikka-png.workspace = true
 rikka-renderer.workspace = true
 rikka-theme.workspace = true
 tokio.workspace = true

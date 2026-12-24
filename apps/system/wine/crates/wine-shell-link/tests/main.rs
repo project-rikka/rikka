@@ -1,3 +1,4 @@
+use rikka_test_property::Property;
 use wine_shell_link::{Error, IconLocation, ShellLink};
 
 const CLSID: [u8; 16] = [
@@ -93,6 +94,23 @@ fn reads_unicode_link_with_link_info() {
                 index: -101,
             }),
         }
+    );
+}
+
+#[test]
+fn damaged_links_never_panic() {
+    let mut original = header(0x2 | 0x4 | 0x10 | 0x20 | 0x40 | 0x80, -101);
+    original.extend(link_info("C:\\Games\\Game.exe", "C:\\Games\\Game.exe"));
+    for text in ["Play", "C:\\Games", "-windowed", "C:\\Games\\icon.ico"] {
+        original.extend(unicode_string(text));
+    }
+    original.extend(environment_block(0xa000_0001, "%WINDIR%\\Game.exe"));
+    original.extend_from_slice(&0_u32.to_le_bytes());
+    Property::new().cases(2048).check(
+        |source| source.damage(&original),
+        |damaged| {
+            let _ = ShellLink::parse(&damaged.0);
+        },
     );
 }
 

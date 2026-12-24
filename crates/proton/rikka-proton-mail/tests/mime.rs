@@ -1,6 +1,6 @@
 use rikka_proton_mail::{Disposition, MimeMessage};
 
-const ALTERNATIVE: &str = "From: =?UTF-8?B?w4lsaXNl?= <elise@example.test>\r\n\
+pub(crate) const ALTERNATIVE: &str = "From: =?UTF-8?B?w4lsaXNl?= <elise@example.test>\r\n\
 To: \"Doe, John\" <john@example.test>, team: ana@example.test, (Bo) bo@example.test;\r\n\
 Subject: =?ISO-8859-1?Q?Caf=E9_?=\r\n =?ISO-8859-1?Q?ouvert?=\r\n\
 MIME-Version: 1.0\r\n\
@@ -21,7 +21,7 @@ PHA+TGUgY2Fmw6kgZXN0IDxiPm91dmVydDwvYj48L3A+\r\n\
 --alt--\r\n\
 epilogue\r\n";
 
-const RELATED: &str = "Content-Type: multipart/mixed; boundary=outer\n\
+pub(crate) const RELATED: &str = "Content-Type: multipart/mixed; boundary=outer\n\
 \n\
 --outer\n\
 Content-Type: multipart/related; boundary=inner; type=\"text/html\"\n\
@@ -54,7 +54,7 @@ From: someone@example.test\n\
 the forwarded body\n\
 --outer--\n";
 
-const PROTECTED: &str = "Content-Type: multipart/mixed; boundary=\"p\"; protected-headers=\"v1\"\r\n\
+pub(crate) const PROTECTED: &str = "Content-Type: multipart/mixed; boundary=\"p\"; protected-headers=\"v1\"\r\n\
 Subject: Hidden subject\r\n\
 From: ana@example.test\r\n\
 \r\n\
@@ -69,7 +69,7 @@ Content-Type: text/plain; charset=utf-8\r\n\
 the real body\r\n\
 --p--\r\n";
 
-const LEGACY: &str = "Content-Type: multipart/mixed; boundary=\"q\"\r\n\
+pub(crate) const LEGACY: &str = "Content-Type: multipart/mixed; boundary=\"q\"\r\n\
 \r\n\
 --q\r\n\
 Content-Type: text/rfc822-headers\r\n\

@@ -106,10 +106,7 @@ impl CastStreamState {
                     is_fresh: false,
                 }),
                 Err(error) => {
-                    eprintln!(
-                        "rikka-portal-cast: {}: no cursor capture: {error}",
-                        source.id
-                    );
+                    tracing::warn!("{}: no cursor capture: {error}", source.id);
                     None
                 }
             },
@@ -255,14 +252,14 @@ impl CastStreamState {
         let allocated = match allocated {
             Ok(allocated) => allocated,
             Err(error) => {
-                eprintln!("rikka-portal-cast: {}: {error}", self.source.id);
+                tracing::warn!("{}: {error}", self.source.id);
                 return;
             }
         };
 
         if !unsafe { meta::attach(buffer, &allocated) } {
-            eprintln!(
-                "rikka-portal-cast: {}: PipeWire buffer does not match capture buffer",
+            tracing::warn!(
+                "{}: PipeWire buffer does not match capture buffer",
                 self.source.id
             );
             return;
@@ -310,7 +307,7 @@ impl CastStreamState {
                 continue;
             };
             if let Err(error) = self.frames.capture(&entry.buffer) {
-                eprintln!("rikka-portal-cast: {}: {error}", self.source.id);
+                tracing::warn!("{}: {error}", self.source.id);
                 unsafe {
                     meta::empty(buffer);
                     self.stream.queue_raw_buffer(buffer);
@@ -353,8 +350,8 @@ impl CastStreamState {
         if self.shm_only || self.gpu_failures < MAX_GPU_FAILURES || !self.is_dmabuf() {
             return;
         }
-        eprintln!(
-            "rikka-portal-cast: {}: {MAX_GPU_FAILURES} dmabuf frames failed; falling back to shm",
+        tracing::warn!(
+            "{}: {MAX_GPU_FAILURES} dmabuf frames failed; falling back to shm",
             self.source.id
         );
         self.shm_only = true;
@@ -448,10 +445,7 @@ impl CastStreamState {
             }
         }
         if let Err(error) = self.stream.update_params(&mut pods) {
-            eprintln!(
-                "rikka-portal-cast: {}: cannot update stream params: {error}",
-                self.source.id
-            );
+            tracing::warn!("{}: cannot update stream params: {error}", self.source.id);
         }
     }
 
@@ -485,7 +479,7 @@ impl CursorStream {
             match screen.shm_buffer(format, constraints.width, constraints.height) {
                 Ok(buffer) => self.buffer = Some(buffer),
                 Err(error) => {
-                    eprintln!("rikka-portal-cast: cannot allocate cursor buffer: {error}");
+                    tracing::warn!("cannot allocate cursor buffer: {error}");
                     return;
                 }
             }
@@ -499,7 +493,7 @@ impl CursorStream {
             return;
         }
         if let Err(error) = self.frames.frames().capture(buffer) {
-            eprintln!("rikka-portal-cast: cannot capture cursor: {error}");
+            tracing::warn!("cannot capture cursor: {error}");
         }
     }
 

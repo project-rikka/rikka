@@ -22,6 +22,7 @@ struct GroupClip {
 
 static const float4 UNCLIPPED = float4(0.0, 0.0, -1.0, -1.0);
 static const float TURNED_EDGE = 1.0;
+static const float LEAST_OVERLAP = 1.0 / 256.0;
 
 float4 rounding_within(float4 shape, float4 radii, float2 from, float2 to) {
     float2 near = from - shape.xy;
@@ -68,6 +69,23 @@ BoundClip bound_clip(Instance inst, uint flags, float2 shift) {
                          rounding_within(outer, held.clip_radii, from, to));
     return { clip, min(rounded, float4(min(clip.z, clip.w) * 0.5)), false };
 }
+
+float2 half_reach(Instance inst, uint flags) {
+    float2 half_size = inst.bounds.zw * 0.5;
+    if ((flags & FLAG_TURNED) == 0u) {
+        return half_size;
+    }
+    float2 turn = abs(inst.turn.xy);
+    return float2(half_size.x * turn.x + half_size.y * turn.y,
+                  half_size.x * turn.y + half_size.y * turn.x) + TURNED_EDGE;
+}
+
+bool misses(float4 clip, float2 center, float2 reach) {
+    float2 from = max(clip.xy, center - reach);
+    float2 to = min(clip.xy + clip.zw, center + reach);
+    return any(to - from < min(float2(LEAST_OVERLAP), reach));
+}
+
 [shader("vertex")]
 Varyings vertex(int vertex_index : SV_VulkanVertexID, int instance_index : SV_VulkanInstanceID) {
     Varyings out;
@@ -83,19 +101,19 @@ Varyings vertex(int vertex_index : SV_VulkanVertexID, int instance_index : SV_Vu
     float2 group_offset = group_offsets[inst.group];
     float2 clip_shift = (inst.clip_group == inst.group) ? group_offset : group_offsets[inst.clip_group];
     BoundClip bound = bound_clip(inst, flags, clip_shift);
-    if (bound.culled) {
+    float2 shift = group_offset + node_moves[inst.shown];
+    float2 center = inst.bounds.xy + shift + inst.bounds.zw * 0.5;
+    if (bound.culled || (bound.clip.z >= 0.0 && misses(bound.clip, center - clip_shift, half_reach(inst, flags)))) {
         out.position = float4(2.0, 2.0, 0.0, 1.0);
         return out;
     }
 
     float2 corner = float2(float(vertex_index >> 1), float(vertex_index & 1));
-    float2 shift = group_offset + node_moves[inst.shown];
     float2 pos = inst.bounds.xy + shift + corner * inst.bounds.zw;
     float2 spot = (corner - 0.5) * inst.bounds.zw;
     if ((flags & FLAG_TURNED) != 0u) {
         spot = (corner - 0.5) * (inst.bounds.zw + 2.0 * TURNED_EDGE);
         corner = spot / max(inst.bounds.zw, float2(1.0e-6)) + 0.5;
-        float2 center = inst.bounds.xy + shift + inst.bounds.zw * 0.5;
         pos = center + float2(inst.turn.x * spot.x - inst.turn.y * spot.y,
                               inst.turn.y * spot.x + inst.turn.x * spot.y);
     }

@@ -144,9 +144,14 @@ impl RenderDevice {
         info: &vk::GraphicsPipelineCreateInfo<'_>,
     ) -> Result<vk::Pipeline> {
         self.pipeline_cache
-            .build(|cache| unsafe {
-                self.device
-                    .create_graphics_pipelines(cache, std::slice::from_ref(info), None)
+            .build(|cache, feedback| {
+                let mut asked = vk::PipelineCreationFeedbackCreateInfo::default()
+                    .pipeline_creation_feedback(feedback);
+                let info = info.push_next(&mut asked);
+                unsafe {
+                    self.device
+                        .create_graphics_pipelines(cache, std::slice::from_ref(&info), None)
+                }
             })
             .map(|pipelines| pipelines[0])
             .map_err(|(_, error)| error.into())
@@ -157,9 +162,14 @@ impl RenderDevice {
         info: &vk::ComputePipelineCreateInfo<'_>,
     ) -> Result<vk::Pipeline> {
         self.pipeline_cache
-            .build(|cache| unsafe {
-                self.device
-                    .create_compute_pipelines(cache, std::slice::from_ref(info), None)
+            .build(|cache, feedback| {
+                let mut asked = vk::PipelineCreationFeedbackCreateInfo::default()
+                    .pipeline_creation_feedback(feedback);
+                let info = info.push_next(&mut asked);
+                unsafe {
+                    self.device
+                        .create_compute_pipelines(cache, std::slice::from_ref(&info), None)
+                }
             })
             .map(|pipelines| pipelines[0])
             .map_err(|(_, error)| error.into())

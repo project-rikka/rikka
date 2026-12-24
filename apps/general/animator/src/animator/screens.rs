@@ -479,13 +479,8 @@ impl Animator {
         let at = eye + flat * distance;
         let at = Vec3::new(at.x, 0.0, at.z);
         let toward = eye - at;
-        PropLevels {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            yaw: toward.x.atan2(toward.z).to_degrees(),
-            ..PropLevels::default()
-        }
+        let turn = Quat::from_rotation_y(toward.x.atan2(toward.z));
+        PropLevels::default().placed_at(Mat4::from_rotation_translation(turn, at))
     }
 
     fn hand_hold(

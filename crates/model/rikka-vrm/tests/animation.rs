@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rikka_model_core::glam::Quat;
 use rikka_model_core::{Error, HumanBone, Import, Model, Pose, Registry};
+use rikka_test_glb::glb;
 use rikka_vrm::{ExpressionName, ExpressionPreset, VrmAnimation, VrmAnimationImporter};
 use serde_json::{Value, json};
 
@@ -56,29 +57,6 @@ impl Buffer {
         self.accessors.push(accessor);
         self.accessors.len() - 1
     }
-}
-
-fn glb(document: &Value, binary: &[u8]) -> Vec<u8> {
-    let mut json = serde_json::to_vec(document).expect("a JSON document");
-    while !json.len().is_multiple_of(4) {
-        json.push(b' ');
-    }
-    let mut binary = binary.to_vec();
-    while !binary.len().is_multiple_of(4) {
-        binary.push(0);
-    }
-    let length = 12 + 8 + json.len() + 8 + binary.len();
-    let mut bytes = Vec::with_capacity(length);
-    bytes.extend_from_slice(b"glTF");
-    bytes.extend_from_slice(&2u32.to_le_bytes());
-    bytes.extend_from_slice(&(length as u32).to_le_bytes());
-    bytes.extend_from_slice(&(json.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(b"JSON");
-    bytes.extend_from_slice(&json);
-    bytes.extend_from_slice(&(binary.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(b"BIN\0");
-    bytes.extend_from_slice(&binary);
-    bytes
 }
 
 fn dance(spec_version: &str, extended: bool) -> Vec<u8> {
@@ -163,7 +141,7 @@ fn dance(spec_version: &str, extended: bool) -> Vec<u8> {
             }
         });
     }
-    glb(&document, &buffer.bytes)
+    glb(document.to_string().as_bytes(), &buffer.bytes)
 }
 
 fn read(bytes: Vec<u8>) -> Result<Model, Error> {

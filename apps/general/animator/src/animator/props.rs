@@ -109,12 +109,9 @@ impl Animator {
 
     pub(super) fn viewing_levels(&self) -> PropLevels {
         let view = self.stage.lock().view_placement();
-        let fov = PropSetting::Fov.range();
-        PropLevels {
-            fov: view.fov().to_degrees().clamp(*fov.start(), *fov.end()),
-            ..PropLevels::default()
-        }
-        .placed_at(view.placement())
+        let mut levels = PropLevels::default().placed_at(view.placement());
+        levels.set(PropSetting::Fov, view.fov().to_degrees());
+        levels
     }
 
     pub(crate) fn add_board(&mut self) {
@@ -278,8 +275,7 @@ impl Animator {
     pub(crate) fn arrange(&mut self, role: PropRole, settings: &[(PropSetting, f32)]) {
         self.in_undo_group(|animator| {
             for (setting, value) in settings {
-                let range = setting.range();
-                animator.apply(role, *setting, value.clamp(*range.start(), *range.end()));
+                animator.apply(role, *setting, setting.nearest(*value));
             }
         });
     }

@@ -8,6 +8,7 @@ title = "ビューアー"
 [viewer.text]
 lines = "{count} 行"
 truncated = "先頭 32 MiB のみ"
+damaged = "読み取れない文字あり（保存すると失われます）"
 caret = "{line} 行 {column} 列"
 modified = "未保存"
 saving = "保存中…"

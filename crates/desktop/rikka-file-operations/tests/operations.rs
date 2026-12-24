@@ -1,6 +1,10 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::sync::Arc;
 
-use rikka_file_operations::{Resolution, Task};
+use rikka_file_operations::{Error, Resolution, Task};
 
 use crate::support::{Gate, Sandbox, finish, read, run, wait_for_conflict};
 
@@ -20,6 +24,104 @@ fn copy_preserves_tree() {
     assert_eq!(read(&sandbox.at("dst/src/one.txt")), b"one");
     assert_eq!(read(&sandbox.at("dst/src/deep/two.txt")), b"two");
     assert!(sandbox.at("src/one.txt").exists(), "source kept");
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::metadata(path)
+        .expect("the entry")
+        .permissions()
+        .mode()
+        & 0o7777
+}
+
+fn change_mode(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+}
+
+#[test]
+fn copy_drops_set_user_id() {
+    let sandbox = Sandbox::new();
+    change_mode(&sandbox.file("src/program", b"x"), 0o4751);
+    sandbox.dir("dst");
+
+    let outcome = finish(Task::Copy {
+        sources: vec![sandbox.at("src")],
+        into: sandbox.at("dst"),
+    });
+
+    assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+    assert_eq!(mode(&sandbox.at("dst/src/program")), 0o751);
+}
+
+#[test]
+fn merge_keeps_mode_of_existing_folder() {
+    let sandbox = Sandbox::new();
+    sandbox.file("src/one.txt", b"one");
+    change_mode(&sandbox.at("src"), 0o755);
+    change_mode(&sandbox.dir("dst/src"), 0o1700);
+
+    let outcome = finish(Task::Copy {
+        sources: vec![sandbox.at("src")],
+        into: sandbox.at("dst"),
+    });
+
+    assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+    assert_eq!(read(&sandbox.at("dst/src/one.txt")), b"one");
+    assert_eq!(mode(&sandbox.at("dst/src")), 0o1700);
+}
+
+#[test]
+fn names_that_are_not_unicode_survive() {
+    let sandbox = Sandbox::new();
+    let folder = OsStr::from_bytes(b"\x83t\x83H\x83\x8b\x83_");
+    let file = OsStr::from_bytes(b"\x93\xfa\x96{.txt");
+    let source = sandbox.dir("src").join(folder);
+    std::fs::create_dir(&source).expect("a folder");
+    std::fs::write(source.join(file), b"sjis").expect("a file");
+    for (into, task) in [
+        (
+            sandbox.dir("copied"),
+            Task::Copy {
+                sources: vec![source.clone()],
+                into: sandbox.at("copied"),
+            },
+        ),
+        (
+            sandbox.dir("moved"),
+            Task::Move {
+                sources: vec![source.clone()],
+                into: sandbox.at("moved"),
+            },
+        ),
+    ] {
+        let outcome = finish(task);
+        assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+        assert_eq!(read(&into.join(folder).join(file)), b"sjis");
+    }
+}
+
+#[test]
+fn pipe_in_tree_is_reported_and_rest_copied() {
+    let sandbox = Sandbox::new();
+    sandbox.file("src/one.txt", b"one");
+    let pipe = sandbox.at("src/pipe");
+    rustix::fs::mkfifoat(rustix::fs::CWD, &pipe, rustix::fs::Mode::RWXU).expect("a pipe");
+    sandbox.dir("dst");
+
+    let outcome = finish(Task::Copy {
+        sources: vec![sandbox.at("src")],
+        into: sandbox.at("dst"),
+    });
+
+    assert!(
+        matches!(
+            outcome.failures.as_slice(),
+            [failure] if failure.at == pipe && matches!(failure.error, Error::WrongKind { .. })
+        ),
+        "{:?}",
+        outcome.failures
+    );
+    assert_eq!(sandbox.names("dst/src"), ["one.txt"]);
 }
 
 #[test]

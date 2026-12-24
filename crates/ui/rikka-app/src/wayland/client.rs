@@ -1,8 +1,9 @@
 use rikka_seat::Seats;
 use rikka_wayland::{Display, Host};
-use rikka_wayland_client::{Connection, Queue};
+use rikka_wayland_client::{Connection, Key, Queue, Route};
 
 use crate::error::{Error, Result};
+use crate::tasks::WindowId;
 use crate::wayland::dispatch;
 use crate::wayland::globals::Globals;
 use crate::wayland::outputs::Outputs;
@@ -15,6 +16,20 @@ pub(crate) struct Client {
     pub(crate) globals: Globals,
     pub(crate) outputs: Outputs,
     pub(crate) seats: Seats,
+    route: Route,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Unmapping(pub(crate) WindowId);
+
+impl Key for Unmapping {
+    fn into_raw(self) -> u64 {
+        self.0.into_raw()
+    }
+
+    fn from_raw(raw: u64) -> Unmapping {
+        Unmapping(WindowId::from_raw(raw))
+    }
 }
 
 impl Client {
@@ -40,8 +55,13 @@ impl Client {
                 globals,
                 outputs: Outputs::default(),
                 seats,
+                route,
             },
             queue,
         ))
+    }
+
+    pub(crate) fn watch_unmap(&self, id: WindowId) {
+        self.host.display().sync(&self.route).set_key(Unmapping(id));
     }
 }

@@ -104,7 +104,8 @@ impl Editing {
             return;
         };
         completing.panel = None;
-        if !ctx.focused() || completing.offered.is_empty() {
+        let hidden = completing.offered.is_empty() || !completing.follows(shown.content());
+        if hidden || !ctx.focused() {
             return;
         }
         let Some((x, y)) =

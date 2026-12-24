@@ -1,7 +1,7 @@
 use rikka_sync::{Mutex, MutexGuard};
 use std::collections::HashSet;
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -174,14 +174,17 @@ impl HistoryState {
         })?;
         line.push(b'\n');
         std::fs::create_dir_all(&self.folder).map_err(|error| io(&self.folder, &error))?;
+        self.entries()?;
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(&index)
             .map_err(|error| io(&index, &error))?;
-        file.write_all(&line)
-            .and_then(|()| file.sync_data())
-            .map_err(|error| io(&index, &error))?;
+        let written = file.write_all(&line).and_then(|()| file.sync_data());
+        if let Err(error) = written {
+            self.entries = None;
+            return Err(io(&index, &error));
+        }
         self.entries()?.push(entry);
         Ok(())
     }
@@ -221,30 +224,32 @@ impl HistoryState {
 }
 
 fn read_index(path: &Path) -> Result<Vec<Entry>> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(io(path, &error)),
+    let Some(bytes) = read_current(path)? else {
+        return Ok(Vec::new());
     };
-    let lines = BufReader::new(file)
-        .split(b'\n')
-        .collect::<std::io::Result<Vec<_>>>()
-        .map_err(|error| io(path, &error))?;
-    let last = lines.len().saturating_sub(1);
-    let mut entries = Vec::with_capacity(lines.len());
-    for (index, line) in lines.iter().enumerate() {
-        match serde_json::from_slice::<Entry>(line) {
-            Ok(entry) => entries.push(entry),
-            Err(_) if index == last => {}
-            Err(error) => {
-                return Err(Error::Io {
-                    path: path.display().to_string(),
-                    reason: format!("line {}: {error}", index + 1),
-                });
-            }
-        }
+    let whole = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |end| end + 1);
+    if whole < bytes.len() {
+        drop_cut_line(path, whole as u64).map_err(|error| io(path, &error))?;
     }
-    Ok(entries)
+    bytes[..whole]
+        .split_inclusive(|byte| *byte == b'\n')
+        .enumerate()
+        .map(|(index, line)| {
+            serde_json::from_slice(line).map_err(|error| Error::Io {
+                path: path.display().to_string(),
+                reason: format!("line {}: {error}", index + 1),
+            })
+        })
+        .collect()
+}
+
+fn drop_cut_line(path: &Path, whole: u64) -> std::io::Result<()> {
+    let index = OpenOptions::new().write(true).open(path)?;
+    index.set_len(whole)?;
+    index.sync_data()
 }
 
 fn remove_if_exists(path: &Path) -> Result<()> {

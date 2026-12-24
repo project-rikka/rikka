@@ -58,11 +58,15 @@ impl Cursor {
             .map(|(nominal, _)| *nominal)
             .min_by_key(|nominal| nominal.abs_diff(size))
             .ok_or(Error::NoImage)?;
-        let frames = images
-            .iter()
-            .filter(|(nominal, _)| *nominal == nearest)
-            .map(|(_, position)| frame(file, *position))
-            .collect::<Result<_>>()?;
+        let mut frames = Vec::new();
+        let mut unread = file.len();
+        for (_, position) in images.iter().filter(|(nominal, _)| *nominal == nearest) {
+            let frame = frame(file, *position)?;
+            unread = unread
+                .checked_sub(IMAGE_HEADER + frame.bgra.len())
+                .ok_or(Error::Overlapping)?;
+            frames.push(frame);
+        }
         Ok(Cursor {
             size: nearest,
             frames,

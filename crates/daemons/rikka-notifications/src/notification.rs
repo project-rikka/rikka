@@ -150,8 +150,8 @@ impl Notification {
 }
 
 fn line(text: &str, most: usize) -> String {
-    let mut line = String::with_capacity(text.len());
-    for word in text.split_whitespace() {
+    let mut line = String::new();
+    for word in body::readable(text).split_whitespace() {
         if line.chars().count() >= most {
             break;
         }
@@ -163,6 +163,7 @@ fn line(text: &str, most: usize) -> String {
     if let Some((at, _)) = line.char_indices().nth(most) {
         line.truncate(at);
         line.push('…');
+        line.shrink_to_fit();
     }
     line
 }

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -171,7 +172,7 @@ impl ClothSettings {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        Ok(FORMAT.save(path, self)?)
+        Ok(FORMAT.save_document(path, self, |_| Ok::<_, Infallible>(()))?)
     }
 
     pub fn save_for_model(&self, model_path: &Path) -> Result<()> {

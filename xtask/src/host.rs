@@ -106,6 +106,12 @@ pub(crate) fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))
 }
 
+pub(crate) fn read_lossy(path: &Path) -> Result<String> {
+    let bytes =
+        std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 pub(crate) fn write(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     create_parent(path)?;
     std::fs::write(path, contents).with_context(|| format!("failed to write {}", path.display()))

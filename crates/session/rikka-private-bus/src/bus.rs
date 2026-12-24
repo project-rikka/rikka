@@ -95,7 +95,7 @@ impl Builder {
         )?;
 
         let mut command = Command::new(&program);
-        command
+        rikka_open_files::restore_limit(&mut command)
             .arg("--nofork")
             .arg("--print-address=1")
             .arg(HANDED_ADDRESS)

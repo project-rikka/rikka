@@ -28,6 +28,12 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("failed to keep the unreadable {}: {source}", path.display())]
+    SetAside {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error(transparent)]
     File(#[from] rikka_file_format::Error),
 }
@@ -95,7 +101,7 @@ impl FolderViews {
         if self.known.lock().is_saved() {
             return Ok(());
         }
-        let on_disk = read(path);
+        let on_disk = read(path).or_else(|error| set_aside(path, error))?;
         let (stored, revision) = {
             let mut known = self.known.lock();
             known.merge(on_disk.folders);
@@ -133,7 +139,10 @@ impl FolderViews {
         if self.known.lock().read == stamp {
             return;
         }
-        let on_disk = read(path);
+        let on_disk = read(path).unwrap_or_else(|error| {
+            tracing::warn!("going without the folder views on disk: {error}");
+            Stored::default()
+        });
         let mut known = self.known.lock();
         known.merge(on_disk.folders);
         known.read = stamp;
@@ -249,17 +258,27 @@ fn stamp(path: &Path) -> Option<Stamp> {
         .flatten()
 }
 
-fn read(path: &Path) -> Stored {
+fn read(path: &Path) -> Result<Stored, rikka_file_format::Error> {
     match FORMAT.load(path) {
-        Ok(stored) => stored,
         Err(rikka_file_format::Error::Read { source, .. })
             if source.kind() == io::ErrorKind::NotFound =>
         {
-            Stored::default()
+            Ok(Stored::default())
         }
-        Err(error) => {
-            tracing::warn!("failed to read folder views, starting afresh: {error}");
-            Stored::default()
-        }
+        read => read,
     }
+}
+
+fn set_aside(path: &Path, unread: rikka_file_format::Error) -> Result<Stored, Error> {
+    if matches!(unread, rikka_file_format::Error::Read { .. }) {
+        return Err(unread.into());
+    }
+    let kept = rikka_fs::set_aside(path, &[]).map_err(|source| Error::SetAside {
+        path: path.to_owned(),
+        source,
+    })?;
+    if let Some(kept) = kept {
+        tracing::warn!("kept the unreadable folder views in {}", kept.display());
+    }
+    Ok(Stored::default())
 }

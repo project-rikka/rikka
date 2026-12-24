@@ -81,6 +81,13 @@ pub(crate) fn drag_actions(actions: WireActions) -> DragActions {
     }
 }
 
+pub(crate) fn beyond_dom_keys(key: Key) -> Option<char> {
+    match key {
+        Key::Char(character) if character.len_utf16() > 1 => Some(character),
+        _ => None,
+    }
+}
+
 pub(crate) fn dom_key(key: Key) -> String {
     let named = match key {
         Key::Char(character) => return character.to_string(),

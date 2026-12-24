@@ -1,11 +1,11 @@
 use std::fs::File;
 use std::io::{BufWriter, ErrorKind, Read, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use rikka_fs::Staged;
 
+use crate::attributes::Attributes;
 use crate::entry::Entry;
 use crate::error::{Action, Error, Result, check_name, name_of};
 use crate::kernel::{self, Copied};
@@ -14,6 +14,8 @@ use crate::transfer;
 use crate::trash;
 
 const LINK_ATTEMPTS: u32 = 64;
+
+const SPECIAL_BITS: u32 = 0o7000;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Local;
@@ -54,20 +56,6 @@ impl Local {
 
     pub fn erase(&self, at: &Path) -> Result<(), PathBuf> {
         rikka_trash::erase(at).map_err(|error| trash::translated(error, Action::Anything))
-    }
-
-    pub fn set_metadata(
-        &self,
-        at: &Path,
-        mode: u32,
-        modified: Option<SystemTime>,
-    ) -> Result<(), PathBuf> {
-        let permissions = std::fs::Permissions::from_mode(mode & 0o7777);
-        std::fs::set_permissions(at, permissions).map_err(|error| io(&error, at))?;
-        if let Some(modified) = modified {
-            rikka_fs::set_modified(at, modified).map_err(|error| io(&error, at))?;
-        }
-        Ok(())
     }
 
     #[must_use]
@@ -153,8 +141,14 @@ impl Store for Local {
         })
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &PathBuf) -> Result<(), PathBuf> {
-        self.set_metadata(to, from.mode, from.modified)
+    fn set_attributes(&self, at: &PathBuf, attributes: Attributes) -> Result<(), PathBuf> {
+        let present = std::fs::symlink_metadata(at).map_err(|error| io(&error, at))?;
+        let mode = present.mode() & SPECIAL_BITS | attributes.mode();
+        rikka_fs::set_mode(at, mode).map_err(|error| io(&error, at))?;
+        match attributes.modified() {
+            Some(modified) => rikka_fs::set_modified(at, modified).map_err(|error| io(&error, at)),
+            None => Ok(()),
+        }
     }
 
     fn can_rename_across(&self, from: &PathBuf, to: &PathBuf) -> bool {
@@ -189,11 +183,11 @@ impl Write for Draft {
 }
 
 impl Sink for Draft {
-    fn commit(self: Box<Self>) -> std::io::Result<()> {
+    fn commit(self: Box<Self>, attributes: Attributes) -> std::io::Result<()> {
         self.0
             .into_inner()
             .map_err(std::io::IntoInnerError::into_error)?
-            .commit()
+            .commit_copy(attributes.mode(), attributes.modified())
     }
 }
 

@@ -1,3 +1,4 @@
+mod damaged;
 mod support;
 
 use wine_pe::{Error, Executable, IconChoice, VersionStrings};

@@ -159,6 +159,15 @@ impl Pinned {
             .find_map(|(space, nodes)| place_of(nodes, None, item).map(|place| (*space, place)))
     }
 
+    pub fn accepts(&self, space: SpaceId, place: PinPlace) -> bool {
+        match place.parent {
+            None => true,
+            Some(parent) => self
+                .find(PinnedItem::Folder(parent))
+                .is_some_and(|(holding, _)| holding == space),
+        }
+    }
+
     pub fn insert(&mut self, space: SpaceId, place: PinPlace, node: Node) -> bool {
         let nodes = self.by_space.entry(space).or_default();
         let Some(siblings) = children_mut(nodes, place.parent) else {

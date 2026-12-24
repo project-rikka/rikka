@@ -29,6 +29,7 @@ impl Project {
         layer: usize,
         placing: Placing,
     ) -> Result<Applied> {
+        let layer = Project::layer_within_reach(layer)?;
         let Some(first) = excerpts.first() else {
             return Err(Error::Empty);
         };
@@ -47,7 +48,7 @@ impl Project {
                 return Err(Error::NoStream(excerpt.media.path().to_path_buf()));
             }
         }
-        let at = at.max(0);
+        let at = Project::frame_within_reach(at)?;
         let total: i64 = excerpts
             .iter()
             .map(|excerpt| excerpt.source.end - excerpt.source.start)

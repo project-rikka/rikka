@@ -1,4 +1,4 @@
-use std::ops::{Bound, RangeBounds, RangeInclusive};
+use std::ops::{Bound, Range, RangeBounds, RangeInclusive};
 
 use crate::numbers::{Float, Int};
 use crate::random::SplitMix;
@@ -7,7 +7,47 @@ use crate::text;
 const SMALL_DRAW: u64 = 32;
 const MUTATIONS: RangeInclusive<usize> = 0..=8;
 const MUTATION_SPAN: usize = 16;
+const HEAD: usize = 4096;
+const REPLACED_NUMBERS: RangeInclusive<usize> = 1..=4;
+const AWKWARD_NUMBERS: [&str; 18] = [
+    "0",
+    "1",
+    "-1",
+    "2",
+    "3",
+    "255",
+    "65535",
+    "65536",
+    "1000000",
+    "2147483647",
+    "4294967295",
+    "4294967296",
+    "9223372036854775807",
+    "18446744073709551615",
+    "0.5",
+    "1e38",
+    "-1e38",
+    "1e-45",
+];
+const UNEXPECTED: f64 = 0.2;
 const UNIT_STEPS: u64 = 1 << 53;
+
+/// A file with something wrong in it, shown by its length alone when a property fails.
+pub struct Damaged(pub Vec<u8>);
+
+impl Damaged {
+    /// The text these bytes hold, with U+FFFD for what is none.
+    #[must_use]
+    pub fn into_text(self) -> String {
+        String::from_utf8_lossy(&self.0).into_owned()
+    }
+}
+
+impl std::fmt::Debug for Damaged {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} damaged bytes", self.0.len())
+    }
+}
 
 #[derive(Debug)]
 enum Mode {
@@ -193,6 +233,16 @@ impl Source {
         self.vec(len, Source::char).into_iter().collect()
     }
 
+    /// `len` of the `pieces` a format is made of, joined in any order, with random characters in
+    /// the place of some, so that its syntax also meets what it does not expect.
+    pub fn text_of(&mut self, pieces: &[&str], len: impl RangeBounds<usize>) -> String {
+        self.vec(len, |source| match source.chance(UNEXPECTED) {
+            true => source.string(1..=4),
+            false => source.pick(pieces).to_owned(),
+        })
+        .concat()
+    }
+
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
         for index in (1..items.len()).rev() {
             let other = index - self.below(index + 1);
@@ -208,6 +258,52 @@ impl Source {
         let mut bytes = original.to_vec();
         self.vec(MUTATIONS, |source| source.mutation(&mut bytes));
         bytes
+    }
+
+    /// `original` mutated anywhere, mutated among its first few kilobytes, where formats keep
+    /// their headers, or cut short.
+    pub fn damage(&mut self, original: &[u8]) -> Damaged {
+        Damaged(match self.below(4) {
+            0 => self.mutate(original),
+            1 => original[..self.below(original.len() + 1)].to_vec(),
+            _ => {
+                let (head, rest) = original.split_at(HEAD.min(original.len()));
+                let mut bytes = self.mutate(head);
+                bytes.extend_from_slice(rest);
+                bytes
+            }
+        })
+    }
+
+    /// A file of a text format damaged as `damage` or `mutate_numbers` does.
+    pub fn damage_text(&mut self, original: &str) -> Damaged {
+        match self.bool() {
+            true => Damaged(self.mutate_numbers(original).into_bytes()),
+            false => self.damage(original.as_bytes()),
+        }
+    }
+
+    /// `text` with a few of its numbers replaced by awkward ones, so that a text format still
+    /// parses and its counts, indices and sizes are what is wrong.
+    pub fn mutate_numbers(&mut self, text: &str) -> String {
+        let spans = number_spans(text);
+        let mut replaced: Vec<(usize, &str)> = self.vec(REPLACED_NUMBERS, |source| {
+            (source.below(spans.len()), source.pick(&AWKWARD_NUMBERS))
+        });
+        replaced.sort_unstable_by_key(|&(span, _)| span);
+        replaced.dedup_by_key(|&mut (span, _)| span);
+        let mut mutated = String::with_capacity(text.len());
+        let mut copied = 0;
+        for (span, number) in replaced {
+            let Some(span) = spans.get(span) else {
+                break;
+            };
+            mutated.push_str(&text[copied..span.start]);
+            mutated.push_str(number);
+            copied = span.end;
+        }
+        mutated.push_str(&text[copied..]);
+        mutated
     }
 
     fn mutation(&mut self, bytes: &mut Vec<u8>) {
@@ -233,6 +329,29 @@ impl Source {
             _ => {}
         }
     }
+}
+
+fn number_spans(text: &str) -> Vec<Range<usize>> {
+    let bytes = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let continues_word =
+            at > 0 && (bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_');
+        let starts = bytes[at].is_ascii_digit()
+            || (bytes[at] == b'-' && bytes.get(at + 1).is_some_and(u8::is_ascii_digit));
+        if !starts || continues_word {
+            at += 1;
+            continue;
+        }
+        let length = bytes[at..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit() || b"+-.eE".contains(byte))
+            .count();
+        spans.push(at..at + length);
+        at += length;
+    }
+    spans
 }
 
 fn lengths(len: impl RangeBounds<usize>) -> (usize, usize) {

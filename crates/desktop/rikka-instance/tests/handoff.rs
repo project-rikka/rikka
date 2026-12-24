@@ -7,6 +7,7 @@ use rikka_instance::{LaunchRequest, Startup, claim};
 use rikka_test_bus::{PrivateBus, TIMEOUT};
 
 const ID: &str = "rikka-instance-test";
+const ROUNDS: usize = 40;
 
 #[test]
 fn second_start_forwards_to_primary() {
@@ -91,4 +92,39 @@ fn next_request(received: &Receiver<LaunchRequest>) -> LaunchRequest {
     received
         .recv_timeout(TIMEOUT)
         .expect("primary instance receives the request")
+}
+
+#[test]
+fn a_start_right_behind_the_first_is_never_lost() {
+    let Some(_bus) = PrivateBus::start() else {
+        return;
+    };
+    for round in 0..ROUNDS {
+        let id = format!("rikka-instance-race-{round}");
+        let (forwarded, received) = mpsc::channel();
+        let second = std::thread::spawn({
+            let id = id.clone();
+            move || loop {
+                match claim(&id, Arc::new(|_| {})) {
+                    Startup::Running(peer) => return peer.forward(&LaunchRequest::default()),
+                    started => drop(started),
+                }
+            }
+        });
+        let first = loop {
+            let forwarded = forwarded.clone();
+            let sink = Arc::new(move |open: LaunchRequest| {
+                let _ = forwarded.send(open);
+            });
+            if let Startup::Primary(service) = claim(&id, sink) {
+                break service;
+            }
+        };
+        second
+            .join()
+            .expect("the second start ends")
+            .expect("the first takes the request");
+        assert!(next_request(&received).is_bare());
+        drop(first);
+    }
 }

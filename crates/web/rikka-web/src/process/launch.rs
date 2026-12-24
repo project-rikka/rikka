@@ -12,14 +12,15 @@ use rustix::io::{FdFlags, fcntl_setfd};
 use crate::error::{Error, Result};
 use crate::process::profile::ProfileFolder;
 
-const SWITCHES: [&str; 7] = [
+const SWITCHES: [&str; 8] = [
     "--no-startup-window",
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-breakpad",
     "--hide-crash-restore-bubble",
-    "--enable-features=AcceleratedVideoDecodeLinuxGL,VaapiOnNvidiaGPUs",
-    "--disable-features=OptimizationHints,OptimizationGuideModelExecution,OptimizationTargetPrediction",
+    "--disable-blink-features=DocumentPictureInPictureAPI",
+    "--enable-features=AcceleratedVideoDecodeLinuxGL,VaapiOnNvidiaGPUs,PdfUseSkiaRenderer",
+    "--disable-features=OptimizationHints,OptimizationGuideModelExecution,OptimizationTargetPrediction,HttpsFirstDialogUi",
 ];
 
 const NVIDIA_PLANES_SHARE_BUFFER: (&str, &str) = ("NVD_SINGLE_BUFFER", "1");

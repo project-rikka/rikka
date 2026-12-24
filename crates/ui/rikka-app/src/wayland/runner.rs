@@ -150,6 +150,10 @@ impl Runner {
         self.lifetime.fail(error);
     }
 
+    pub(crate) fn interrupt(&mut self) {
+        self.lifetime.interrupt();
+    }
+
     pub(crate) fn window_mut(&mut self, id: WindowId) -> Option<&mut WindowState> {
         self.hosting.get_mut(&id).map(|hosted| &mut hosted.state)
     }

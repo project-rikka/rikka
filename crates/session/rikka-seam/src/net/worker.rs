@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 
 pub(super) fn runtime() -> io::Result<Runtime> {
     tokio::runtime::Builder::new_current_thread()
-        .enable_io()
+        .enable_all()
         .build()
 }
 

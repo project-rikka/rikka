@@ -134,7 +134,7 @@ impl<L: LivePage> Model<L> {
             .unwrap_or(false)
     }
 
-    pub fn gather_split(&mut self, window: WindowId, around: TabId) {
+    pub(crate) fn gather_split(&mut self, window: WindowId, around: TabId) {
         let Some(group) = self.splits.containing(around) else {
             return;
         };
@@ -209,6 +209,7 @@ impl<L: LivePage> Model<L> {
         for tab in closed {
             self.splits.leave(tab);
         }
+        self.gather_splits();
         let shown: Vec<TabId> = self
             .windows
             .iter()
@@ -216,6 +217,21 @@ impl<L: LivePage> Model<L> {
             .collect();
         for tab in shown {
             self.splits.follow_focus(tab);
+        }
+    }
+
+    fn gather_splits(&mut self) {
+        let leading: Vec<(WindowId, TabId)> = self
+            .splits
+            .all()
+            .filter_map(|group| {
+                let today = self.windows.get(group.window)?.today(group.space);
+                let first = today.iter().find(|tab| group.holds(**tab))?;
+                Some((group.window, *first))
+            })
+            .collect();
+        for (window, first) in leading {
+            self.gather_split(window, first);
         }
     }
 
@@ -255,7 +271,6 @@ impl<L: LivePage> Model<L> {
             if !fits || self.splits.get(saved_group.id).is_some() {
                 continue;
             }
-            let first = saved_group.panes[0];
             self.splits.add(
                 Group::new(
                     saved_group.id,
@@ -266,7 +281,7 @@ impl<L: LivePage> Model<L> {
                 )
                 .with_shares(&saved_group.shares),
             );
-            self.gather_split(window, first);
         }
+        self.gather_splits();
     }
 }

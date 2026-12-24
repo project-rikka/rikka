@@ -2,7 +2,7 @@ use std::os::fd::AsFd as _;
 use std::time::Instant;
 
 use rikka_wayland_client::Queue;
-use rikka_worker::EventFd;
+use rikka_worker::{EventFd, termination};
 
 use crate::error::{Error, Result};
 use crate::tasks::LoopReceiver;
@@ -14,6 +14,7 @@ pub(crate) fn run(
     mailbox: &LoopReceiver,
     wake_fd: EventFd,
 ) -> Result<()> {
+    let termination = termination()?;
     runner.start(&mut queue)?;
     while !runner.exiting() {
         if let Err(error) = queue.dispatch_pending(runner) {
@@ -35,8 +36,13 @@ pub(crate) fn run(
             continue;
         }
         let left = deadline.map(|due| due.saturating_duration_since(Instant::now()));
-        let [display] = wake_fd.poll_readable([runner.client.connection.as_fd()], left)?;
+        let connection = runner.client.connection.as_fd();
+        let [display, terminated] = wake_fd.poll_readable([connection, termination], left)?;
         wake_fd.drain();
+        if terminated {
+            tracing::info!("asked to end");
+            runner.interrupt();
+        }
         if !display {
             continue;
         }

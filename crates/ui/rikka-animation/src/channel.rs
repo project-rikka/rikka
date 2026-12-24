@@ -18,6 +18,7 @@ pub struct Channel {
 
 impl Channel {
     pub const fn new(value: f32) -> Self {
+        let value = if value.is_finite() { value } else { 0.0 };
         Self {
             value,
             velocity: 0.0,
@@ -72,6 +73,10 @@ impl Channel {
         elapsed: Duration,
         span: f32,
     ) {
+        let target = match target.is_finite() {
+            true => target,
+            false => self.target,
+        };
         if target != self.target {
             self.origin = self.value;
             self.target = target;
@@ -102,6 +107,9 @@ impl Channel {
                     self.velocity = (self.value - previous) / dt;
                 }
             }
+        }
+        if !self.value.is_finite() {
+            self.settle();
         }
     }
 

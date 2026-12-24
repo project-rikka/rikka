@@ -156,6 +156,10 @@ impl Address for Location {
         Location::child(self, name)
     }
 
+    fn moved_into(&self, folder: &Self) -> Self {
+        Location::child(folder, self.path().file_name().unwrap_or_default())
+    }
+
     fn parent(&self) -> Option<Self> {
         Location::parent(self)
     }

@@ -76,10 +76,15 @@ pub(crate) fn remove<S: ShellHost>(state: &mut S, id: ToplevelId) {
 }
 
 pub(crate) fn committed<S: ShellHost>(state: &mut S, id: ToplevelId, has_buffer: bool) {
+    let Some(surface) = state.shell().toplevels.get(id).map(Toplevel::surface) else {
+        return;
+    };
+    let content = state.surfaces().bounding_box(surface);
     let Some(record) = state.shell().toplevels.get_mut(id) else {
         return;
     };
     let applied = record.lifecycle.apply(has_buffer, &WindowState::default());
+    record.lifecycle.state.confine_geometry(content);
     let parent = record.parent;
     if applied.transition == Some(Transition::Unmapped) {
         record.forget_attributes();

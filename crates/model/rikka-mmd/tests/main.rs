@@ -1,3 +1,4 @@
+mod damaged;
 mod documents;
 mod motion;
 mod pose;

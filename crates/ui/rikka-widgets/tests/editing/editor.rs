@@ -235,3 +235,15 @@ fn ctrl_slash_toggles_line_comment() {
     harness.press(Key::Char('/'), CONTROL);
     assert_eq!(harness.document().text(), "let a = 1;");
 }
+
+#[test]
+fn a_document_replaced_under_a_completion_closes_it() {
+    let mut stage = Stage::pad(Pad::code("fn résumé() {}\n\n\n\n\n", Some("rust")));
+    let document = stage.document();
+    document.place_caret(document.len(), false);
+    stage.type_text("r");
+    document.set_text("日本語");
+    stage.press(Key::ArrowUp, Modifiers::NONE);
+    stage.press(Key::Tab, Modifiers::NONE);
+    assert!(document.text().starts_with("日本語"));
+}

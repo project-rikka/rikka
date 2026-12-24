@@ -6,6 +6,7 @@ use xkbcommon::xkb::{self, Keycode, Keysym};
 use crate::ids::SeatId;
 use crate::input::{Key, KeySource};
 use crate::keyboard::modifiers::Modifiers;
+use crate::keyboard::xkb_state::keycode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyFilter {
@@ -35,7 +36,7 @@ impl Keystroke {
         keymap: &xkb::Keymap,
         shortcuts_inhibited: bool,
     ) -> Self {
-        let keycode = Keycode::new(key.code + 8);
+        let keycode = keycode(key.code);
         Self {
             seat,
             code: key.code,

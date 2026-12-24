@@ -148,7 +148,9 @@ fn server_follows_notification_spec() {
     assert_eq!((gone, reason), (next, 1));
 
     drop(notifier.drain());
+    let endless = "word".to_owned() + &"<b>".repeat(200_000) + &"</i>".repeat(200_000);
     for (markup, text) in [
+        (endless.as_str(), "word"),
         ("<b>one <i>two</i></b>", "one two"),
         ("<u>never closed", "never closed"),
         ("one<br>two<br/>three", "one\ntwo\nthree"),

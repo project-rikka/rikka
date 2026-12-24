@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use replay_ring::Clip;
 use rikka_video::{Coded, Muxer, StreamInfo};
@@ -78,11 +79,30 @@ fn mux(recording: &Recording, file: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn in_background(job: impl FnOnce() + Send + 'static) {
-    let started = std::thread::Builder::new()
-        .name("rikka-replay-save".into())
-        .spawn(job);
-    if let Err(error) = started {
-        tracing::warn!("cannot spawn writer thread: {error}");
+#[derive(Debug, Default)]
+pub(crate) struct Saves {
+    running: Vec<JoinHandle<()>>,
+}
+
+impl Saves {
+    pub(crate) fn start(&mut self, job: impl FnOnce() + Send + 'static) {
+        self.running.retain(|save| !save.is_finished());
+        let started = std::thread::Builder::new()
+            .name("rikka-replay-save".into())
+            .spawn(job);
+        match started {
+            Ok(save) => self.running.push(save),
+            Err(error) => tracing::warn!("cannot spawn writer thread: {error}"),
+        }
+    }
+}
+
+impl Drop for Saves {
+    fn drop(&mut self) {
+        for save in self.running.drain(..) {
+            if save.join().is_err() {
+                tracing::warn!("a replay writer panicked");
+            }
+        }
     }
 }

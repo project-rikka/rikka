@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use youtube_stream::Captions;
 
-const AUTOMATIC: &str = "WEBVTT
+pub(crate) const AUTOMATIC: &str = "WEBVTT
 Kind: captions
 Language: en
 

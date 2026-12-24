@@ -337,7 +337,10 @@ impl<L: LivePage> Model<L> {
                     }
                 }
             }
+        }
+        for space in &reopening.spaces {
             if let Some(active) = space.active
+                && self.spaces.get(space.space).is_some()
                 && let Some(layout) = self.windows.get_mut(window)
                 && layout.holds(active)
             {

@@ -8,6 +8,12 @@ pub(crate) struct WindowState {
 }
 
 impl WindowState {
+    pub(crate) fn confine_geometry(&mut self, content: Option<Rect<i32, Logical>>) {
+        self.geometry = self
+            .geometry
+            .and_then(|geometry| geometry.intersection(content?));
+    }
+
     pub(crate) fn limits_valid(&self) -> bool {
         let (min, max) = (self.min_size, self.max_size);
         (max.w == 0 || min.w <= max.w) && (max.h == 0 || min.h <= max.h)

@@ -17,7 +17,7 @@ use rikka_ui::{
 };
 
 use crate::display::input::{
-    self, NOTCH, compose, device_point, dom_key, drag_actions, wire_actions,
+    self, NOTCH, beyond_dom_keys, compose, device_point, dom_key, drag_actions, wire_actions,
 };
 use crate::display::{
     self, Change, Content, Cursor, Desired, Hover, IncomingDrag, Picture, Popup, View, ViewId,
@@ -266,6 +266,17 @@ impl WebSurface {
                     (true, false) => state.held.push(*code),
                     (false, true) => state.held.retain(|held| held != code),
                     _ => {}
+                }
+                if let Some(character) = beyond_dom_keys(*key) {
+                    if pressed {
+                        self.view
+                            .hub()
+                            .send(to_engine::Message::CommitText(CommitText {
+                                view,
+                                text: character.to_string(),
+                            }));
+                    }
+                    return true;
                 }
                 to_engine::Message::Key(KeyEvent {
                     view,

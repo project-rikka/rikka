@@ -79,10 +79,7 @@ impl Session {
     async fn close(&self, #[zbus(object_server)] server: &ObjectServer) {
         self.sessions.close(&self.path);
         if let Err(error) = server.remove::<Session, _>(&self.path).await {
-            eprintln!(
-                "rikka-portal-cast: cannot unexport session {}: {error}",
-                self.path
-            );
+            tracing::warn!("cannot unexport session {}: {error}", self.path);
         }
     }
 

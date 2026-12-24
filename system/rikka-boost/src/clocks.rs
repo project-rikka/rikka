@@ -30,7 +30,7 @@ impl Clocks {
             .filter_map(|index| match floor(&nvml, index) {
                 Ok(floor) => Some(floor),
                 Err(error) => {
-                    eprintln!("GPU {index}: clocks cannot be locked: {error}");
+                    tracing::warn!("GPU {index}: clocks cannot be locked: {error}");
                     None
                 }
             })
@@ -79,7 +79,7 @@ impl Clocks {
                     Ok(())
                 });
             if let Err(error) = reset {
-                eprintln!(
+                tracing::warn!(
                     "GPU {}: failed to reset locked clocks: {error}",
                     floor.index
                 );
@@ -97,10 +97,10 @@ fn lock_clock<T>(
     match lock() {
         Ok(()) => {}
         Err(error @ (NvmlError::NotSupported | NvmlError::NoPermission)) => {
-            eprintln!("GPU {index}: {clock} clock cannot be locked: {error}");
+            tracing::warn!("GPU {index}: {clock} clock cannot be locked: {error}");
             *floor = None;
         }
-        Err(error) => eprintln!("GPU {index}: failed to lock {clock} clock: {error}"),
+        Err(error) => tracing::warn!("GPU {index}: failed to lock {clock} clock: {error}"),
     }
 }
 

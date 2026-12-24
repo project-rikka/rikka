@@ -12,6 +12,12 @@ const MODIFIER_STATE: xkb::StateComponent = xkb::STATE_MODS_DEPRESSED
     | xkb::STATE_MODS_LOCKED
     | xkb::STATE_LAYOUT_EFFECTIVE;
 
+const FIRST_XKB_KEYCODE: u32 = 8;
+
+pub(super) fn keycode(code: u32) -> Keycode {
+    Keycode::new(code.saturating_add(FIRST_XKB_KEYCODE))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Origin {
     Devices,
@@ -63,7 +69,7 @@ impl XkbState {
         let locked = self.serialized.locked;
         let mut next = xkb::State::new(keymap.xkb());
         for pressed in &self.pressed {
-            next.update_key(Keycode::new(pressed.code + 8), xkb::KeyDirection::Down);
+            next.update_key(keycode(pressed.code), xkb::KeyDirection::Down);
         }
         let pressed = SerializedModifiers::from_state(&next);
         SerializedModifiers { locked, ..pressed }.apply(&mut next);
@@ -77,7 +83,7 @@ impl XkbState {
             Press::Pressed => xkb::KeyDirection::Down,
             Press::Released => xkb::KeyDirection::Up,
         };
-        let changed = self.state.update_key(Keycode::new(code + 8), direction);
+        let changed = self.state.update_key(keycode(code), direction);
         if changed & MODIFIER_STATE != 0 {
             self.read_modifiers();
         }

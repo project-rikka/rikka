@@ -20,6 +20,7 @@ path = "tests/main.rs"
 
 [dependencies]
 rikka-proton-pgp.workspace = true
+rikka-sqlite.workspace = true
 rikka-sync.workspace = true
 rikka-types.workspace = true
 rusqlite.workspace = true

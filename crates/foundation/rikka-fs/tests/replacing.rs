@@ -1,7 +1,8 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
+use std::time::{Duration, SystemTime};
 
-use rikka_fs::{Replace, replace};
+use rikka_fs::{Replace, replace, set_mode};
 
 fn mode(path: &std::path::Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
@@ -25,6 +26,16 @@ fn replace_creates_parents_and_keeps_mode() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(left, ["fresh.toml"]);
+}
+
+#[test]
+fn longest_file_name_is_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let named = folder.path().join("名".repeat(85));
+    replace(&named, "one").unwrap();
+    replace(&named, "two").unwrap();
+    assert_eq!(std::fs::read_to_string(&named).unwrap(), "two");
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }
 
 #[test]
@@ -93,6 +104,72 @@ fn abandoned_stage_leaves_target_untouched() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(left, ["kept.toml"]);
+}
+
+#[test]
+fn commit_never_changes_file_behind_swapped_draft() {
+    let folder = tempfile::tempdir().unwrap();
+    let victim = folder.path().join("victim");
+    std::fs::write(&victim, "secret").unwrap();
+    set_mode(&victim, 0o600).unwrap();
+    let target = folder.path().join("notes.txt");
+    std::fs::write(&target, "old").unwrap();
+    set_mode(&target, 0o666).unwrap();
+
+    let staged = Replace::new(&target).stage().unwrap();
+    std::fs::remove_file(staged.path()).unwrap();
+    std::os::unix::fs::symlink(&victim, staged.path()).unwrap();
+    staged.commit().unwrap();
+
+    assert_eq!(mode(&victim), 0o600);
+}
+
+#[test]
+fn commit_ignores_permissions_behind_swapped_target() {
+    let folder = tempfile::tempdir().unwrap();
+    let program = folder.path().join("program");
+    std::fs::write(&program, "").unwrap();
+    set_mode(&program, 0o4755).unwrap();
+    let target = folder.path().join("notes.txt");
+
+    let staged = Replace::new(&target).stage().unwrap();
+    std::os::unix::fs::symlink(&program, &target).unwrap();
+    staged.commit().unwrap();
+
+    assert!(!target.symlink_metadata().unwrap().is_symlink());
+    assert_eq!(mode(&target), 0o644);
+}
+
+#[test]
+fn copy_lands_with_mode_and_time_of_original() {
+    let folder = tempfile::tempdir().unwrap();
+    let target = folder.path().join("copy");
+    std::fs::write(&target, "old").unwrap();
+    set_mode(&target, 0o600).unwrap();
+    let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+
+    let mut staged = Replace::new(&target).stage().unwrap();
+    staged.write_all(b"new").unwrap();
+    staged.commit_copy(0o751, Some(modified)).unwrap();
+
+    let metadata = std::fs::metadata(&target).unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+    assert_eq!(mode(&target), 0o751);
+    assert_eq!(metadata.modified().unwrap(), modified);
+}
+
+#[test]
+fn set_mode_refuses_symlink() {
+    let folder = tempfile::tempdir().unwrap();
+    let victim = folder.path().join("victim");
+    std::fs::write(&victim, "secret").unwrap();
+    set_mode(&victim, 0o600).unwrap();
+    let link = folder.path().join("link");
+    std::os::unix::fs::symlink(&victim, &link).unwrap();
+
+    set_mode(&link, 0o777).unwrap_err();
+
+    assert_eq!(mode(&victim), 0o600);
 }
 
 #[test]

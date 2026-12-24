@@ -15,6 +15,7 @@ mod ffmpeg_layout;
 mod grammars;
 mod host;
 mod ltc;
+mod monkey;
 mod nix;
 mod public_suffix;
 mod release;
@@ -108,6 +109,31 @@ enum Task {
         heap_profile: bool,
         #[arg(last = true, help = "arguments for the application")]
         arguments: Vec<String>,
+    },
+    #[command(
+        about = "press random keys and buttons in one program, or in the whole desktop when none \
+                 is named, inside a sandbox without this machine's session, home or network, and \
+                 report every end that is no clean exit"
+    )]
+    Monkey {
+        program: Option<String>,
+        #[command(flatten)]
+        build: DevBuild,
+        #[command(flatten)]
+        play: monkey::Play,
+        #[arg(
+            long = "open",
+            value_name = "FILE",
+            requires = "program",
+            help = "file whose copy the program opens; may be repeated"
+        )]
+        documents: Vec<PathBuf>,
+    },
+    #[command(hide = true, about = "play inside the sandbox that `monkey` made")]
+    MonkeySession {
+        program: Option<String>,
+        #[command(flatten)]
+        play: monkey::Play,
     },
     #[command(about = "regenerate the emoji list and its localized names")]
     EmojiData,
@@ -268,6 +294,25 @@ fn main() -> Result<()> {
             };
             run::app(&workspace, &application, profile, &arguments)
         }
+        Task::Monkey {
+            program,
+            build,
+            play,
+            documents,
+        } => {
+            let documents = documents
+                .iter()
+                .map(|document| invoked_at(document))
+                .collect::<Result<Vec<_>>>()?;
+            monkey::sandboxed(
+                &workspace,
+                build.profile(),
+                program.as_deref(),
+                &play,
+                &documents,
+            )
+        }
+        Task::MonkeySession { program, play } => monkey::session(program.as_deref(), &play),
         Task::EmojiData => unicode::emoji(&workspace),
         Task::FfmpegLayout => ffmpeg_layout::run(&workspace),
         Task::Ltc => ltc::run(&workspace),

@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::project::{Edge, Project};
 use crate::transitions::EditPoint;
 
-const ENDLESS: i64 = i64::MAX / 4;
+const ENDLESS: i64 = Project::LONGEST;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Joint {
@@ -24,18 +24,21 @@ impl Clip {
             Source::Graphic(_) | Source::Region(_) | Source::Camera(_) => ENDLESS,
         }
     }
+}
 
-    fn tail_reach(&self, media_frames: i64) -> i64 {
-        match &self.source {
-            Source::Footage { source_in, .. } => {
-                ((media_frames - source_in) as f64 / self.speed()).floor() as i64 - self.length
+impl Project {
+    fn tail_reach(&self, clip: &Clip) -> i64 {
+        match &clip.source {
+            Source::Footage {
+                media, source_in, ..
+            } => {
+                let unread = (self.media_frames(*media) - source_in) as f64;
+                (unread / clip.speed()).floor() as i64 - clip.length
             }
             Source::Graphic(_) | Source::Region(_) | Source::Camera(_) => ENDLESS,
         }
     }
-}
 
-impl Project {
     #[must_use]
     pub fn joint(&self, edit_point: EditPoint) -> Option<Joint> {
         let (layer, clip) = self.locate(edit_point.clip)?;
@@ -65,6 +68,36 @@ impl Project {
     }
 
     #[must_use]
+    pub fn trim_limits(&self, clips: &[ClipId], edge: Edge) -> RangeInclusive<i64> {
+        let mut least = -ENDLESS;
+        let mut most = ENDLESS;
+        let mut any = false;
+        for (index, clip) in clips.iter().filter_map(|id| self.locate(*id)) {
+            any = true;
+            let layer = &self.layers[index];
+            match edge {
+                Edge::Head => {
+                    least = least
+                        .max(-clip.head_reach())
+                        .max(layer.previous_end(clip.id) - clip.start);
+                    most = most.min(clip.length - 1);
+                }
+                Edge::Tail => {
+                    least = least.max(1 - clip.length);
+                    most = most.min(self.tail_reach(clip));
+                    if let Some(next) = layer.next_start(clip.id) {
+                        most = most.min(next - clip.end());
+                    }
+                }
+            }
+        }
+        match any {
+            true => range_between(least, most),
+            false => 0..=0,
+        }
+    }
+
+    #[must_use]
     pub fn ripple_limits(&self, clips: &[ClipId], edge: Edge) -> RangeInclusive<i64> {
         let mut least = -ENDLESS;
         let mut most = ENDLESS;
@@ -74,10 +107,9 @@ impl Project {
             let Some((layer, clip)) = self.locate(*id) else {
                 return 0..=0;
             };
-            let media = clip.media().map_or(0, |media| self.media_frames(media));
             let (own_least, own_most, at) = match edge {
                 Edge::Head => (-clip.head_reach(), clip.length - 1, clip.start),
-                Edge::Tail => (1 - clip.length, clip.tail_reach(media), clip.end()),
+                Edge::Tail => (1 - clip.length, self.tail_reach(clip), clip.end()),
             };
             if point.is_some_and(|point| point != at) {
                 return 0..=0;
@@ -136,8 +168,7 @@ impl Project {
         let mut most = ENDLESS;
         if let Some(out) = out {
             least = least.max(1 - out.length);
-            let media = out.media().map_or(0, |media| self.media_frames(media));
-            most = most.min(out.tail_reach(media));
+            most = most.min(self.tail_reach(out));
             if into.is_none()
                 && let Some(next) = layer_ref.next_start(out.id)
             {
@@ -159,7 +190,7 @@ impl Project {
         let mut least = -ENDLESS;
         let mut most = ENDLESS;
         for id in clips {
-            let own = self.slide_limit(*id);
+            let own = self.slide_limit(*id, clips);
             least = least.max(*own.start());
             most = most.min(*own.end());
         }
@@ -169,37 +200,48 @@ impl Project {
         }
     }
 
-    fn slide_limit(&self, id: ClipId) -> RangeInclusive<i64> {
+    fn slide_limit(&self, id: ClipId, sliding: &[ClipId]) -> RangeInclusive<i64> {
         let Some((layer, clip)) = self.locate(id) else {
             return 0..=0;
         };
-        let layer_ref = &self.layers[layer];
-        let (before, after) = self.abutting(id);
-        let before = before.and_then(|before| layer_ref.find(before));
-        let after = after.and_then(|after| layer_ref.find(after));
-        let mut least = before.map_or(layer_ref.previous_end(id) - clip.start, |before| {
-            1 - before.length
-        });
-        let mut most = match after {
-            Some(after) => after.length - 1,
-            None => layer_ref
-                .next_start(id)
-                .map_or(ENDLESS, |next| next - clip.end()),
-        };
-        if let Some(before) = before {
-            let media = before.media().map_or(0, |media| self.media_frames(media));
-            most = most.min(before.tail_reach(media));
+        let (before, after) = self.standing_beside(layer, id, sliding);
+        let mut least = -clip.start;
+        let mut most = ENDLESS;
+        match before {
+            Some(before) if before.end() == clip.start => {
+                least = least.max(1 - before.length);
+                most = most.min(self.tail_reach(before));
+            }
+            Some(before) => least = least.max(before.end() - clip.start),
+            None => {}
         }
-        if let Some(after) = after {
-            least = least.max(-after.head_reach());
+        match after {
+            Some(after) if after.start == clip.end() => {
+                least = least.max(-after.head_reach());
+                most = most.min(after.length - 1);
+            }
+            Some(after) => most = most.min(after.start - clip.end()),
+            None => {}
         }
-        range_between(least.max(-clip.start), most)
+        range_between(least, most)
     }
 
-    fn abutting(&self, id: ClipId) -> (Option<ClipId>, Option<ClipId>) {
-        let out = self.joint(EditPoint::head(id)).and_then(|joint| joint.out);
-        let into = self.joint(EditPoint::tail(id)).and_then(|joint| joint.into);
-        (out, into)
+    fn standing_beside(
+        &self,
+        layer: usize,
+        id: ClipId,
+        sliding: &[ClipId],
+    ) -> (Option<&Clip>, Option<&Clip>) {
+        let clips = &self.layers[layer].clips;
+        let Some(index) = clips.iter().position(|clip| clip.id == id) else {
+            return (None, None);
+        };
+        let standing = |at: Option<usize>| {
+            at.and_then(|at| clips.get(at))
+                .map(Arc::as_ref)
+                .filter(|clip| !sliding.contains(&clip.id))
+        };
+        (standing(index.checked_sub(1)), standing(Some(index + 1)))
     }
 
     pub(crate) fn ripple_trim(&mut self, clips: &[ClipId], edge: Edge, by: i64) -> Result<Applied> {
@@ -230,10 +272,13 @@ impl Project {
     }
 
     pub(crate) fn roll(&mut self, edit_points: &[EditPoint], by: i64) -> Result<Applied> {
-        let joints: Vec<Joint> = edit_points
-            .iter()
-            .map(|edit_point| self.joint(*edit_point).ok_or(Error::UnknownClip))
-            .collect::<Result<_>>()?;
+        let mut joints: Vec<Joint> = Vec::with_capacity(edit_points.len());
+        for edit_point in edit_points {
+            let joint = self.joint(*edit_point).ok_or(Error::UnknownClip)?;
+            if !joints.contains(&joint) {
+                joints.push(joint);
+            }
+        }
         if joints.is_empty() {
             return Err(Error::NoEditPoint);
         }
@@ -261,27 +306,27 @@ impl Project {
         if !self.slide_limits(clips).contains(&by) {
             return Err(Error::OutOfReach);
         }
+        let mut stretches = Vec::with_capacity(clips.len() * 2);
         for id in clips {
-            self.slide_one(*id, by)?;
+            let (layer, clip) = self.locate(*id).ok_or(Error::UnknownClip)?;
+            let (before, after) = self.standing_beside(layer, *id, clips);
+            if let Some(before) = before.filter(|before| before.end() == clip.start) {
+                stretches.push((before.id, Edge::Tail));
+            }
+            if let Some(after) = after.filter(|after| after.start == clip.end()) {
+                stretches.push((after.id, Edge::Head));
+            }
+        }
+        for (id, edge) in stretches {
+            self.held_mut(id)?.stretching(|clip| match edge {
+                Edge::Head => clip.cut_head(by),
+                Edge::Tail => clip.cut_tail(-by),
+            });
+        }
+        for id in clips {
+            self.held_mut(*id)?.start += by;
         }
         Ok(Applied::selecting(clips.to_vec()))
-    }
-
-    fn slide_one(&mut self, id: ClipId, by: i64) -> Result<()> {
-        let (layer, _) = self.locate(id).ok_or(Error::UnknownClip)?;
-        let (before, after) = self.abutting(id);
-        let layer_ref = self.layer_mut(layer);
-        if let Some(before) = before.and_then(|before| layer_ref.find_mut(before)) {
-            before.stretching(|clip| clip.cut_tail(-by));
-        }
-        if let Some(after) = after.and_then(|after| layer_ref.find_mut(after)) {
-            after.stretching(|clip| clip.cut_head(by));
-        }
-        if let Some(clip) = layer_ref.find_mut(id) {
-            clip.start += by;
-        }
-        layer_ref.clips.sort_by_key(|clip| clip.start);
-        Ok(())
     }
 
     pub(crate) fn extract(&mut self, span: &Range<i64>) -> Result<Applied> {

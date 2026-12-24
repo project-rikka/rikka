@@ -23,7 +23,7 @@ use win32 as backend;
 pub use app::App;
 pub use error::{Error, Result, SendError};
 pub use instance::Instance;
-pub use lifecycle::{Dispatcher, Residency, dispatcher, quit};
+pub use lifecycle::{Dispatcher, Residency, dispatcher, is_interrupted, quit};
 pub use sender::Sender;
 #[cfg(unix)]
 pub use wayland::token::activation_token;

@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_channel::mpsc::UnboundedSender;
@@ -14,7 +13,7 @@ use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, DBusError, interface};
 
-use crate::run_guard::RunGuard;
+use crate::activity::{Activity, Running};
 
 const MODULE_BYTES: usize = 1024 * 1024;
 
@@ -39,12 +38,12 @@ pub(crate) struct Accepted {
     pub(crate) site: Site,
     pub(crate) run: RunId,
     pub(crate) transcript: Transcript,
-    pub(crate) guard: RunGuard,
+    pub(crate) running: Running,
 }
 
 #[derive(Debug)]
 pub(crate) struct Nix {
-    running: Arc<AtomicBool>,
+    activity: Activity,
     requests: UnboundedSender<Accepted>,
     journal: Arc<Mutex<Journal>>,
 }
@@ -135,11 +134,11 @@ impl Nix {
 impl Nix {
     pub(crate) fn new(
         requests: UnboundedSender<Accepted>,
-        running: Arc<AtomicBool>,
+        activity: Activity,
         journal: Arc<Mutex<Journal>>,
     ) -> Self {
         Self {
-            running,
+            activity,
             requests,
             journal,
         }
@@ -152,12 +151,13 @@ impl Nix {
         emitter: &SignalEmitter<'_>,
         request: Request,
     ) -> Result<u64, Error> {
-        if self.running.load(Ordering::Acquire) {
+        let _asking = self.activity.ask();
+        if self.activity.is_running() {
             return Err(busy());
         }
         let site = Site::system().map_err(|error| Error::Unmanaged(error.to_string()))?;
         self.authorize(header, connection).await?;
-        let guard = RunGuard::try_acquire(&self.running).ok_or_else(busy)?;
+        let running = self.activity.try_run().ok_or_else(busy)?;
         admit(&request, &site)?;
         let (run, transcript) = self
             .journal
@@ -165,7 +165,7 @@ impl Nix {
             .begin(Operation::from(&request))
             .map_err(|error| Error::Failed(error.to_string()))?;
         if let Err(error) = Self::started(emitter, RunRecord::from(&run)).await {
-            eprintln!("failed to emit Started: {error}");
+            tracing::warn!("failed to emit Started: {error}");
         }
         self.requests
             .unbounded_send(Accepted {
@@ -173,7 +173,7 @@ impl Nix {
                 site,
                 run: run.id,
                 transcript,
-                guard,
+                running,
             })
             .map_err(|_| Error::Busy("rikka-nixctl is shutting down".to_owned()))?;
         Ok(run.id.get())

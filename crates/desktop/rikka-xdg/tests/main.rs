@@ -1,3 +1,4 @@
+mod any_entries;
 mod associations;
 mod desktop_file;
 mod entry;

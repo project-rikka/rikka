@@ -1,3 +1,5 @@
+mod any_hives;
+
 use std::time::{Duration, UNIX_EPOCH};
 
 use wine_registry::{Data, Error, Hive};

@@ -1,6 +1,7 @@
 mod assertion;
 mod cbor;
 mod client_data;
+mod damaged;
 mod extensions;
 mod pin;
 mod registration;

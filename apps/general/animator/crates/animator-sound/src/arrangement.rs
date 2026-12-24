@@ -205,7 +205,8 @@ impl Arrangement {
     }
 
     pub fn move_clips(&mut self, moves: &[ClipMove]) -> Result<()> {
-        for moved in moves {
+        let moves = settled(moves);
+        for moved in &moves {
             if !moved.start.is_finite() {
                 return Err(Error::NotFinite);
             }
@@ -213,10 +214,15 @@ impl Arrangement {
                 return Err(Error::BeforeZero);
             }
             self.track_index(moved.track)?;
-            self.clip_index(moved.clip)?;
+            let (_, clip) = self
+                .clip(moved.clip)
+                .ok_or(Error::UnknownClip(moved.clip))?;
+            if moved.start + clip.length > SoundClip::LATEST_END {
+                return Err(Error::TooLate);
+            }
         }
         let mut lifted = Vec::with_capacity(moves.len());
-        for moved in moves {
+        for moved in &moves {
             let (from, at) = self.clip_index(moved.clip)?;
             let mut clip = Arc::make_mut(&mut self.tracks[from]).clips.remove(at);
             clip.start = moved.start;
@@ -248,7 +254,9 @@ impl Arrangement {
             }
             ClipEdge::End => {
                 let earliest = clip.start + SoundClip::SHORTEST;
-                let latest = after.min(clip.start + clip.media_length - clip.source_in);
+                let latest = after
+                    .min(clip.start + clip.media_length - clip.source_in)
+                    .min(SoundClip::LATEST_END);
                 let applied = time.min(latest).max(earliest);
                 clip.move_end(applied);
                 applied
@@ -354,4 +362,15 @@ impl Arrangement {
         let (track, at) = self.clip_index(id)?;
         Ok(&mut Arc::make_mut(&mut self.tracks[track]).clips[at])
     }
+}
+
+fn settled(moves: &[ClipMove]) -> Vec<ClipMove> {
+    let mut kept: Vec<ClipMove> = Vec::with_capacity(moves.len());
+    for moved in moves {
+        match kept.iter_mut().find(|other| other.clip == moved.clip) {
+            Some(earlier) => *earlier = *moved,
+            None => kept.push(*moved),
+        }
+    }
+    kept
 }

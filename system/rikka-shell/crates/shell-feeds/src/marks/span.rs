@@ -63,7 +63,8 @@ impl Widget for Span {
             let reach = bounds.height() + MARK_RING * 2.0;
             let center = Point::new(
                 (bounds.x() + bounds.width() * mark)
-                    .clamp(bounds.x() + reach / 2.0, bounds.max_x() - reach / 2.0),
+                    .min(bounds.max_x() - reach / 2.0)
+                    .max(bounds.x() + reach / 2.0),
                 bounds.center().y,
             );
             ctx.draw_circle(center, reach, ctx.palette().surface);

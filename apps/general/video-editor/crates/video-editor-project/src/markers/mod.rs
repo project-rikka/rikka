@@ -2,6 +2,8 @@ mod editing;
 
 pub use editing::{MarkerChange, MarkerScope};
 
+use crate::project::Project;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MarkerColor {
     #[default]
@@ -67,9 +69,10 @@ impl Marker {
     }
 
     pub(crate) fn checked(self) -> Marker {
+        let at = self.at.clamp(0, Project::LONGEST);
         Marker {
-            at: self.at.max(0),
-            length: self.length.max(0),
+            at,
+            length: self.length.clamp(0, Project::LONGEST - at),
             ..self
         }
     }
@@ -124,9 +127,13 @@ impl Markers {
     }
 
     pub(crate) fn shift_from(&mut self, frame: i64, by: i64) {
+        let moved = |marker: &Marker| Marker {
+            at: marker.at + by,
+            ..marker.clone()
+        };
         for (_, marker) in &mut self.entries {
             if marker.at >= frame {
-                marker.at = (marker.at + by).max(0);
+                *marker = moved(marker).checked();
             }
         }
         self.entries.sort_by_key(|(id, marker)| (marker.at, *id));

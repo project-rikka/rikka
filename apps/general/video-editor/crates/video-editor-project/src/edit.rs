@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::animation_presets::AnimationPresets;
 use crate::attributes::{Attribute, KeyFit};
 use crate::camera::Camera;
-use crate::clip::{Clip, ClipId, Source};
+use crate::clip::{Clip, ClipId, Source, distinct};
 use crate::effect_slot::EffectSlot;
 use crate::error::{Error, Result};
 use crate::footage::Treatment;
@@ -356,23 +356,25 @@ impl Project {
             } => project.paste_attributes(from, onto, attributes, *keys)?,
             Edit::RemoveEffects(clips) => project.remove_effects(clips)?,
             Edit::Relink(relinks) => project.relink(relinks)?,
-            Edit::Move { clips, by, across } => project.shift(clips, *by, *across)?,
-            Edit::Trim { clips, edge, by } => project.trim(clips, *edge, *by)?,
-            Edit::Slip { clips, by } => project.slip(clips, *by)?,
-            Edit::RippleTrim { clips, edge, by } => project.ripple_trim(clips, *edge, *by)?,
+            Edit::Move { clips, by, across } => project.shift(&distinct(clips), *by, *across)?,
+            Edit::Trim { clips, edge, by } => project.trim(&distinct(clips), *edge, *by)?,
+            Edit::Slip { clips, by } => project.slip(&distinct(clips), *by)?,
+            Edit::RippleTrim { clips, edge, by } => {
+                project.ripple_trim(&distinct(clips), *edge, *by)?
+            }
             Edit::Roll { edit_points, by } => project.roll(edit_points, *by)?,
-            Edit::Slide { clips, by } => project.slide(clips, *by)?,
+            Edit::Slide { clips, by } => project.slide(&distinct(clips), *by)?,
             Edit::Extract(span) => project.extract(span)?,
-            Edit::Split { clips, at } => project.split(clips, *at)?,
-            Edit::Delete(clips) | Edit::Cut(clips) => project.delete(clips)?,
-            Edit::RippleDelete(clips) => project.ripple_delete(clips)?,
-            Edit::Detach(clips) => project.detach(clips)?,
-            Edit::Link(clips) => project.link(clips)?,
-            Edit::Unlink(clips) => project.unlink(clips)?,
-            Edit::Set { layer, switch, on } => project.set(*layer, *switch, *on),
-            Edit::Resize { layer, height } => project.resize(*layer, *height),
+            Edit::Split { clips, at } => project.split(&distinct(clips), *at)?,
+            Edit::Delete(clips) | Edit::Cut(clips) => project.delete(&distinct(clips))?,
+            Edit::RippleDelete(clips) => project.ripple_delete(&distinct(clips))?,
+            Edit::Detach(clips) => project.detach(&distinct(clips))?,
+            Edit::Link(clips) => project.link(&distinct(clips))?,
+            Edit::Unlink(clips) => project.unlink(&distinct(clips))?,
+            Edit::Set { layer, switch, on } => project.set(*layer, *switch, *on)?,
+            Edit::Resize { layer, height } => project.resize(*layer, *height)?,
             Edit::ResizeAll(height) => project.resize_all(*height),
-            Edit::Mark { point, at } => project.mark(*point, *at),
+            Edit::Mark { point, at } => project.mark(*point, *at)?,
             Edit::ClearMarks => project.clear_marks(),
             Edit::Marker { on, change } => project.mark_up(*on, change)?,
             Edit::Reformat(format) => project.reformat(*format)?,
@@ -405,7 +407,8 @@ impl Project {
     }
 
     fn place(&mut self, footage: &[Media], at: i64, layer: usize) -> Result<Applied> {
-        let mut cursor = at.max(0);
+        let mut cursor = Project::frame_within_reach(at)?;
+        let layer = Project::layer_within_reach(layer)?;
         let mut selected = Vec::with_capacity(footage.len());
         for media in footage {
             self.fit(media);
@@ -433,7 +436,8 @@ impl Project {
         if pieces.is_empty() {
             return Ok(Applied::default());
         }
-        let at = at.max(0);
+        let at = Project::frame_within_reach(at)?;
+        let layer = Project::layer_within_reach(layer)?;
         let spans: Vec<(usize, Range<i64>)> = pieces
             .iter()
             .map(|piece| {
@@ -489,7 +493,9 @@ impl Project {
         if length < 1 {
             return Err(Error::Empty);
         }
-        let start = at.max(0);
+        let start = Project::frame_within_reach(at)?;
+        let layer = Project::layer_within_reach(layer)?;
+        let length = Project::frame_within_reach(length)?;
         let span = start..start + length;
         let target = self.free_layer(layer, &span);
         let clip = Clip::new(self.next_clip_id(), start, length, item.source());
@@ -661,7 +667,7 @@ impl Project {
     fn shift(&mut self, clips: &[ClipId], by: i64, across: i32) -> Result<Applied> {
         self.check_unlocked(clips)?;
         let limits = self.move_limits(clips);
-        if by < limits.earliest || across < -limits.highest {
+        if by < limits.earliest || by > Project::LONGEST || across < -limits.highest {
             return Err(Error::OutOfReach);
         }
         let mut landing = Vec::with_capacity(clips.len());
@@ -669,7 +675,8 @@ impl Project {
             let (from, _) = self.locate(*id).ok_or(Error::UnknownClip)?;
             let to = from
                 .checked_add_signed(across as isize)
-                .ok_or(Error::OutOfReach)?;
+                .ok_or(Error::OutOfReach)
+                .and_then(Project::layer_within_reach)?;
             if self.layer(to).is_some_and(|layer| layer.locked) {
                 return Err(Error::Locked);
             }
@@ -783,16 +790,18 @@ impl Project {
         Ok(Applied::selecting(Vec::new()))
     }
 
-    fn set(&mut self, layer: usize, switch: Switch, on: bool) -> Applied {
+    fn set(&mut self, layer: usize, switch: Switch, on: bool) -> Result<Applied> {
+        let layer = Project::layer_within_reach(layer)?;
         self.layer_mut(layer).set(switch, on);
-        Applied::default()
+        Ok(Applied::default())
     }
 
-    fn resize(&mut self, layer: usize, height: Height) -> Applied {
+    fn resize(&mut self, layer: usize, height: Height) -> Result<Applied> {
+        let layer = Project::layer_within_reach(layer)?;
         if self.height_of(layer) != height {
             self.layer_mut(layer).height = Some(height);
         }
-        Applied::default()
+        Ok(Applied::default())
     }
 
     fn resize_all(&mut self, height: Height) -> Applied {
@@ -807,8 +816,8 @@ impl Project {
         Applied::default()
     }
 
-    fn mark(&mut self, point: Point, at: i64) -> Applied {
-        let at = at.max(0);
+    fn mark(&mut self, point: Point, at: i64) -> Result<Applied> {
+        let at = Project::frame_within_reach(at)?;
         match point {
             Point::In => {
                 self.marks.mark_in = Some(at);
@@ -823,7 +832,7 @@ impl Project {
                 }
             }
         }
-        Applied::default()
+        Ok(Applied::default())
     }
 
     fn clear_marks(&mut self) -> Applied {

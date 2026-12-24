@@ -22,6 +22,7 @@ path = "tests/main.rs"
 futures-channel.workspace = true
 futures-util.workspace = true
 rikka-bus.workspace = true
+rikka-open-files.workspace = true
 rikka-open.workspace = true
 rikka-seam.workspace = true
 rikka-sync.workspace = true

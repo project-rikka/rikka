@@ -2,12 +2,11 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::SystemTime;
 
 use rikka_encoding::Encoding;
 use rikka_file_admin_protocol::{
-    EntryRecord, INTERFACE, OBJECT, Refusal, SERVICE, SESSION_INTERFACE, TimeRecord,
-    path_from_bytes, path_to_bytes,
+    EntryRecord, INTERFACE, OBJECT, Refusal, SERVICE, SESSION_INTERFACE, path_from_bytes,
+    path_to_bytes,
 };
 use rikka_file_operations::{Entry, Result};
 use rikka_text_file::{Stamp, TextFile};
@@ -107,19 +106,6 @@ impl Admin {
                 (refusal, _) => refusal.located(at.to_path_buf()),
             }),
         }
-    }
-
-    pub fn set_metadata(
-        &self,
-        at: &Path,
-        mode: u32,
-        modified: Option<SystemTime>,
-    ) -> Result<(), PathBuf> {
-        self.call(
-            at,
-            "SetMetadata",
-            &(path_to_bytes(at), mode, TimeRecord::from(modified)),
-        )
     }
 
     pub(crate) fn stat(&self, at: &Path) -> Result<Entry, PathBuf> {

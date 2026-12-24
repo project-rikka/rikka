@@ -13,7 +13,7 @@ pub(crate) enum Message {
     Settings(Announcement),
     Language(Announcement),
     Status(StatusChange),
-    SessionEnded,
+    Ended,
 }
 
 impl CallMessage for Message {

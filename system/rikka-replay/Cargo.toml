@@ -29,6 +29,7 @@ rikka-seam.workspace = true
 rikka-session.workspace = true
 rikka-settings.workspace = true
 rikka-sync.workspace = true
+rikka-types.workspace = true
 rikka-video.workspace = true
 rikka-worker.workspace = true
 rustix.workspace = true

@@ -152,7 +152,7 @@ fn connect() -> Option<UnixStream> {
 }
 
 fn spawn(user: &str) -> Result<Child> {
-    Command::new(BINARY)
+    rikka_open_files::restore_limit(&mut Command::new(BINARY))
         .arg(user)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

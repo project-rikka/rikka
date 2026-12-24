@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 pub use crate::error::{Error, Result};
 use crate::generate::Emission;
-use crate::model::Protocol;
+pub use crate::model::{Arg, ArgKind, Entry, Enum, Interface, Message, Protocol};
 
 /// Every protocol definition under `folder`, in the order of their paths.
 ///
@@ -43,18 +43,23 @@ pub fn protocols(folder: &Path) -> Result<Vec<PathBuf>> {
 }
 
 pub fn shared(protocols: &[impl AsRef<Path>], runtime: &str) -> Result<String> {
-    generate::emit(&parse(protocols)?, runtime, Emission::Shared)
+    generate::emit(&read(protocols)?, runtime, Emission::Shared)
 }
 
 pub fn server(protocols: &[impl AsRef<Path>], runtime: &str, shared: &str) -> Result<String> {
-    generate::emit(&parse(protocols)?, runtime, Emission::Server { shared })
+    generate::emit(&read(protocols)?, runtime, Emission::Server { shared })
 }
 
 pub fn client(protocols: &[impl AsRef<Path>], runtime: &str, shared: &str) -> Result<String> {
-    generate::emit(&parse(protocols)?, runtime, Emission::Client { shared })
+    generate::emit(&read(protocols)?, runtime, Emission::Client { shared })
 }
 
-fn parse(protocols: &[impl AsRef<Path>]) -> Result<Vec<Protocol>> {
+/// What the protocol definitions at `protocols` declare.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read or defines no valid protocol.
+pub fn read(protocols: &[impl AsRef<Path>]) -> Result<Vec<Protocol>> {
     protocols
         .iter()
         .map(|path| parse::protocol(path.as_ref()))

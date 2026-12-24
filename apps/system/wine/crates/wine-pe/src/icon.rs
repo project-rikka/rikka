@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use crate::bytes::{slice, u16_at};
-use crate::error::Result;
-use crate::resources::{RT_ICON, Resources};
+use crate::error::{Error, Result};
+use crate::resources::{LARGEST, Leaf, RT_ICON, Resources};
 
 const GROUP_HEADER: usize = 6;
 const GROUP_ENTRY: usize = 14;
@@ -29,15 +31,25 @@ struct Image {
 
 pub(crate) fn assemble(resources: &Resources<'_>, group: &[u8]) -> Result<Vec<u8>> {
     let count = usize::from(u16_at(group, 4)?);
-    let leaves = resources.entries(RT_ICON)?;
+    let mut leaves: HashMap<u16, Leaf> = HashMap::new();
+    for leaf in resources.entries(RT_ICON)? {
+        if let Some(id) = leaf.id {
+            leaves.entry(id).or_insert(leaf);
+        }
+    }
+    let mut total: u32 = 0;
     let mut images = Vec::with_capacity(count);
     for index in 0..count {
         let at = GROUP_HEADER + index * GROUP_ENTRY;
         let entry = slice(group, at, GROUP_ENTRY)?;
         let id = u16_at(entry, 12)?;
-        let Some(leaf) = leaves.iter().find(|leaf| leaf.id == Some(id)) else {
+        let Some(leaf) = leaves.get(&id) else {
             continue;
         };
+        total = total.saturating_add(leaf.size);
+        if total > LARGEST {
+            return Err(Error::TooLarge(total));
+        }
         let data = resources.data(leaf)?;
         let mut header = [0; 12];
         header.copy_from_slice(&entry[..12]);

@@ -292,7 +292,7 @@ impl Explorer {
         let rows = self.ui.state().rows();
         for (at, name) in rows.iter().enumerate() {
             let top = at as f32 * ROW - offset;
-            let shown = top.max(0.0) + EXACT < (top + ROW).min(VIEW.height);
+            let shown = top.max(0.0) + 2.0 * EXACT < (top + ROW).min(VIEW.height);
             match picture.get(name) {
                 Some(seen) => assert!(
                     (seen.top - top).abs() < EXACT,

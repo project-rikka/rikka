@@ -18,7 +18,6 @@ use crate::color::{ColorRepresentation, ImageDescription};
 use crate::current::Current;
 use crate::damage::SurfaceDamage;
 use crate::dmabuf::DmabufFeedback;
-use crate::geometry::floor;
 use crate::ids::{BufferId, SurfaceId};
 use crate::latest::Latest;
 use crate::role::RoleSlot;
@@ -178,9 +177,9 @@ impl Surface {
             return false;
         };
         Rect::from_size(size.to_f64()).contains(point)
-            && self
-                .input()
-                .is_none_or(|region| region.contains((floor(point.x), floor(point.y))))
+            && self.input().is_none_or(|region| {
+                region.contains((point.x.floor() as i32, point.y.floor() as i32))
+            })
     }
 
     pub fn alpha(&self) -> f64 {

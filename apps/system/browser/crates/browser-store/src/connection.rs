@@ -33,6 +33,18 @@ impl Location {
         Ok(Self::File(path.to_owned()))
     }
 
+    pub(crate) fn set_aside(&self) -> Result<()> {
+        let Self::File(path) = self else {
+            return Ok(());
+        };
+        let kept = rikka_sqlite::set_aside(path)
+            .map_err(|error| Error::Open(format!("cannot set the corrupt store aside: {error}")))?;
+        if let Some(kept) = kept {
+            tracing::warn!("kept the corrupt browser store as {}", kept.display());
+        }
+        Ok(())
+    }
+
     pub(crate) fn memory() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let serial = NEXT.fetch_add(1, Ordering::Relaxed);

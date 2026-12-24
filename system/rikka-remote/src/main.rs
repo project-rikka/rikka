@@ -20,6 +20,7 @@ use rikka_seam::net::{SocketClient, SocketListener, socket_path_beside};
 use rikka_seam::{Seam, forward};
 use rikka_settings::seam::Settings;
 use rikka_settings::session::remote;
+use rikka_worker::terminated;
 
 use crate::controller::{Controller, Message};
 use crate::error::{Error, Result};
@@ -75,8 +76,11 @@ fn run() -> Result<()> {
     }
     let ended = sender.clone();
     runtime.spawn(async move {
-        connection.closed().await;
-        if ended.send(Message::SessionEnded).is_err() {
+        tokio::select! {
+            () = connection.closed() => tracing::info!("session ended"),
+            () = terminated() => tracing::info!("asked to end"),
+        }
+        if ended.send(Message::Ended).is_err() {
             tracing::debug!("main loop already stopped");
         }
     });
@@ -101,10 +105,7 @@ fn run() -> Result<()> {
             Message::Settings(announcement) => controller.settings_changed(announcement),
             Message::Language(announcement) => language.changed(announcement),
             Message::Status(change) => controller.status_changed(change),
-            Message::SessionEnded => {
-                tracing::info!("session ended");
-                break;
-            }
+            Message::Ended => break,
         }
     }
     controller.stop();

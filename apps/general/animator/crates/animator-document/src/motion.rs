@@ -45,7 +45,7 @@ impl Motion {
             }
             _ => Body::from_motion(self),
         };
-        Ok(FORMAT.save(path, &body)?)
+        Ok(FORMAT.save_document(path, &body, |body| body.motion().map(drop))?)
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {

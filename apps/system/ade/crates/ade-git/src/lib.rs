@@ -8,6 +8,7 @@ mod draft;
 mod error;
 mod failure;
 mod git;
+mod names;
 mod progress;
 mod repo;
 mod repo_state;

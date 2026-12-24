@@ -30,4 +30,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+rikka-test-glb.workspace = true
+rikka-test-property.workspace = true
 tempfile.workspace = true

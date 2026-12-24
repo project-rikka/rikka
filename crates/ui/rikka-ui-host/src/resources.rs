@@ -67,8 +67,22 @@ impl Resources {
         uis: impl Iterator<Item = &'a Ui> + Clone,
         uploads: &Uploads,
     ) -> Option<ResourceFrame> {
+        self.commit_beside(None, uis, uploads)
+    }
+
+    pub(crate) fn commit_beside<'a>(
+        &mut self,
+        painted_from: Option<u64>,
+        uis: impl Iterator<Item = &'a Ui> + Clone,
+        uploads: &Uploads,
+    ) -> Option<ResourceFrame> {
         self.show(uis);
-        self.wants_commit().then(|| self.commit(uploads))
+        self.wants_commit()
+            .then(|| self.commit(painted_from, uploads))
+    }
+
+    pub(crate) fn commits(&self) -> u64 {
+        self.images.commits()
     }
 
     fn show<'a>(&mut self, uis: impl Iterator<Item = &'a Ui> + Clone) {
@@ -93,11 +107,14 @@ impl Resources {
         });
     }
 
-    fn commit(&mut self, uploads: &Uploads) -> ResourceFrame {
+    fn commit(&mut self, painted_from: Option<u64>, uploads: &Uploads) -> ResourceFrame {
         let (video, starting) = match &mut self.videos {
             Some(videos) => (videos.advance(uploads), videos.is_starting()),
             None => (VideoFrame::default(), false),
         };
+        for texture in video.closed {
+            self.images.retire(texture);
+        }
         let mut frame = ResourceFrame {
             settled: video.settled,
             updated: video.updated,
@@ -106,8 +123,12 @@ impl Resources {
             loading: starting,
             pulsed: Vec::new(),
         };
-        self.images
-            .commit(uploads, &mut frame.settled, &mut frame.updated);
+        self.images.commit_beside(
+            painted_from,
+            uploads,
+            &mut frame.settled,
+            &mut frame.updated,
+        );
         frame.loading |= self.images.has_backlog();
         frame.repainted = self.images.take_repainted();
         frame.pulsed = self.images.take_pulsed();
