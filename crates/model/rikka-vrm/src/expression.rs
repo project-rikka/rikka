@@ -1,7 +1,19 @@
-use rikka_model_core::glam::{Vec2, Vec4};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
-use rikka_model_core::MaterialId;
-use rikka_model_core::NodeId;
+use rikka_humanoid::folded_name;
+use rikka_model_core::glam::{Vec2, Vec4};
+use rikka_model_core::{MaterialId, NodeId};
+
+static PRESETS: LazyLock<HashMap<String, ExpressionPreset>> = LazyLock::new(|| {
+    let presets = ExpressionPreset::ALL.iter();
+    presets
+        .flat_map(|&preset| {
+            let names = preset.other_names().iter().copied().chain([preset.name()]);
+            names.map(move |name| (folded_name(name), preset))
+        })
+        .collect()
+});
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ExpressionPreset {
@@ -96,6 +108,45 @@ impl ExpressionPreset {
                 .iter()
                 .copied()
                 .find(|preset| preset.name().eq_ignore_ascii_case(other)),
+        }
+    }
+
+    /// The preset a morph shows, by the names MMD, VRoid, VRChat and face tracking give it.
+    #[must_use]
+    pub fn recognize(morph: &str) -> Option<Self> {
+        PRESETS.get(&folded_name(morph)).copied()
+    }
+
+    fn other_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Happy => &["joy", "笑い", "Fcl_ALL_Joy"],
+            Self::Angry => &["怒り", "Fcl_ALL_Angry"],
+            Self::Sad => &["sorrow", "困る", "Fcl_ALL_Sorrow"],
+            Self::Relaxed => &["fun", "なごみ", "Fcl_ALL_Fun"],
+            Self::Surprised => &["びっくり", "Fcl_ALL_Surprised"],
+            Self::Blink => &["まばたき", "Fcl_EYE_Close", "vrc.blink"],
+            Self::BlinkLeft => &[
+                "blink_l",
+                "ウィンク",
+                "ウィンク２",
+                "Fcl_EYE_Close_L",
+                "eyeBlinkLeft",
+                "vrc.blink_left",
+            ],
+            Self::BlinkRight => &[
+                "blink_r",
+                "ウィンク右",
+                "ｳｨﾝｸ２右",
+                "Fcl_EYE_Close_R",
+                "eyeBlinkRight",
+                "vrc.blink_right",
+            ],
+            Self::Aa => &["a", "あ", "Fcl_MTH_A", "vrc.v_aa"],
+            Self::Ih => &["i", "い", "Fcl_MTH_I", "vrc.v_ih"],
+            Self::Ou => &["u", "う", "Fcl_MTH_U", "vrc.v_ou"],
+            Self::Ee => &["e", "え", "Fcl_MTH_E", "vrc.v_e"],
+            Self::Oh => &["o", "お", "Fcl_MTH_O", "vrc.v_oh"],
+            Self::LookUp | Self::LookDown | Self::LookLeft | Self::LookRight | Self::Neutral => &[],
         }
     }
 

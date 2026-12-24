@@ -17,6 +17,8 @@ pub enum Error {
     FloorOffsets,
     #[error("the model has no mesh")]
     NoMesh,
+    #[error("the model shows no clothes the body lacks")]
+    NothingNew,
 }
 
 impl From<Error> for rikka_model_core::Error {

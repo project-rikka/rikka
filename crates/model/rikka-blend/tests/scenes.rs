@@ -1,4 +1,7 @@
-use crate::support::{assert_shapes, read};
+use rikka_image::{ColorType, Image, WebP};
+use rikka_model_core::{Alpha, Import};
+
+use crate::support::{assert_shapes, asset, read, registry};
 
 #[test]
 fn modifiers_match_blender() {
@@ -55,4 +58,51 @@ fn skinning_and_shape_keys_match_blender() {
             [1.4609, -4.9876, 4.1839],
         )],
     );
+}
+
+#[test]
+fn only_faces_over_clear_texels_make_a_material_see_through() {
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    const PACKED: usize = 74;
+    const COLUMNS: usize = 5;
+    const ROWS: usize = 10;
+    let studio = std::fs::read(asset("studio.blend")).unwrap();
+    let studio = zstd::decode_all(&studio[..]).unwrap();
+    let clear_at = |column: usize, row: usize| {
+        let clear = row * COLUMNS + column;
+        let texels = (0..ROWS * COLUMNS)
+            .flat_map(|at| [0, 0, 0, if at == clear { 0 } else { u8::MAX }])
+            .collect();
+        Image::from_rgba8(COLUMNS as u32, ROWS as u32, texels).unwrap()
+    };
+    let cases = [
+        (
+            "no alpha",
+            Image::new(1, 1, ColorType::Rgb8).unwrap(),
+            Alpha::Opaque,
+        ),
+        (
+            "clear outside the faces",
+            clear_at(COLUMNS - 1, 1),
+            Alpha::Opaque,
+        ),
+        ("clear under the faces", clear_at(0, ROWS - 2), Alpha::Blend),
+    ];
+    for (case, image, expected) in cases {
+        let mut packed = image.write(WebP).lossless().to_bytes().unwrap();
+        assert!(packed.len() <= PACKED, "{case}: {} bytes", packed.len());
+        packed.resize(PACKED, 0);
+        let mut bytes = studio.clone();
+        while let Some(at) = bytes
+            .windows(PACKED)
+            .position(|bytes| bytes.starts_with(PNG))
+        {
+            bytes[at..at + PACKED].copy_from_slice(&packed);
+        }
+        let model = Import::named_bytes("studio.blend", bytes, registry())
+            .run()
+            .unwrap();
+        let painted = model.materials.iter().find(|held| held.name == "Painted");
+        assert_eq!(painted.unwrap().alpha, expected, "{case}");
+    }
 }

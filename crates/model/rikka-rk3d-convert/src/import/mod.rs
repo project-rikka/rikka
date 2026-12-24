@@ -1,4 +1,5 @@
 mod animation;
+mod faces;
 mod geometry;
 mod material;
 mod outfit;
@@ -6,6 +7,7 @@ mod parts;
 mod pmx;
 mod pose;
 mod rig;
+mod shared;
 mod unity;
 mod vrm;
 
@@ -261,6 +263,7 @@ impl Reading<'_> {
         self.read_vrm();
         self.read_pmx();
         self.read_unity();
+        self.read_faces();
         self.read_animations();
         self.settle();
         self.read_poses();

@@ -1,6 +1,12 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use rikka_model_core::glam::Vec3;
-use rikka_rk3d::{Mesh, Owner};
-use rikka_rk3d_convert::{FromModel, Purpose, add_outfit, from_model, to_model};
+use rikka_model_core::{Model, PartSlot};
+use rikka_rk3d::{Key, Mesh, Owner, Part, PartRef};
+use rikka_rk3d_convert::{Error, FromModel, Purpose, add_outfit, from_model, to_model};
+
+use rikka_vrm::Vrm;
 
 use crate::support::{AVATAR, MIKU, bounds, document, imported, key, vertices};
 
@@ -85,4 +91,87 @@ fn clothes_of_another_model_fit_the_body() {
     let grown = whole.size() - body.size();
     assert!(grown.max_element() < 0.6, "{grown}");
     document.to_bytes().unwrap();
+}
+
+#[test]
+fn a_model_of_the_same_body_brings_only_what_it_lacks() {
+    let mut document = document(AVATAR);
+    let face: PartRef = "body/face".parse().unwrap();
+    let mesh = &mut document.part_mut(&face).unwrap().mesh;
+    let pieces = mesh.to_polymesh().face_components().ids;
+    let faces = mesh.faces.to_vec();
+    let size = |piece: u32| pieces.iter().filter(|held| **held == piece).count();
+    let smallest = pieces
+        .iter()
+        .copied()
+        .min_by_key(|&piece| size(piece))
+        .unwrap();
+    let is_ornament = |id: u32| {
+        let face = faces.binary_search(&id);
+        face.is_ok_and(|face| pieces[face] == smallest)
+    };
+    let ornament = faces.iter().filter(|&&id| is_ornament(id)).count();
+    assert!(ornament > 0 && ornament < faces.len() / 4, "{ornament}");
+    *mesh = mesh.with_faces(|id| !is_ornament(id)).without_unused();
+
+    let added = add_outfit(&mut document, &imported(AVATAR), &FromModel::new("Again")).unwrap();
+    let outfit = &document.outfits[&added.outfit];
+    let slots = |parts: &BTreeMap<Key, Arc<Part>>| -> Vec<PartSlot> {
+        parts.values().map(|part| part.definition.slot).collect()
+    };
+    assert!(slots(&outfit.parts).iter().all(|slot| !slot.is_figure()));
+    let first = slots(&document.outfits[&key("default")].parts);
+    assert_eq!(outfit.parts.len(), first.len() + 1);
+    let brought = &outfit.parts[&key("accessories")];
+    assert_eq!(brought.mesh.face_count(), ornament);
+    assert!(brought.definition.bones.is_empty());
+}
+
+fn with_garments(mut model: Model, garments: bool) -> Model {
+    let materials = &model.materials;
+    for mesh in &mut model.meshes {
+        mesh.polygons = None;
+        mesh.submeshes.retain(|submesh| {
+            let name = materials[submesh.material.unwrap().index()].name.as_str();
+            PartSlot::guess([name]).is_garment() == garments
+        });
+    }
+    for node in &mut model.nodes {
+        let is_empty = |mesh: &rikka_model_core::Mesh| mesh.submeshes.is_empty();
+        if node
+            .mesh
+            .is_some_and(|id| is_empty(&model.meshes[id.index()]))
+        {
+            node.mesh = None;
+            node.skin = None;
+            node.morph_weights.clear();
+        }
+    }
+    model
+}
+
+#[test]
+fn clothes_swing_on_a_body_that_only_has_their_bones() {
+    let mut bare = with_garments(imported(AVATAR), false);
+    bare.extensions.remove::<Vrm>().unwrap();
+    let mut document = from_model(&bare, &FromModel::new("Bare")).unwrap().document;
+    let added = add_outfit(&mut document, &imported(AVATAR), &FromModel::new("Dress")).unwrap();
+    let swings = |parts: &BTreeMap<Key, Arc<Part>>| -> usize {
+        parts
+            .values()
+            .map(|part| part.definition.swings.len())
+            .sum()
+    };
+    let expected = swings(&self::document(AVATAR).outfits[&key("default")].parts);
+    assert!(expected > 0);
+    assert_eq!(swings(&document.outfits[&added.outfit].parts), expected);
+}
+
+#[test]
+fn clothes_the_body_wears_already_are_not_added_twice() {
+    let options = FromModel::new("Dressed").whole_meshes();
+    let mut document = from_model(&imported(AVATAR), &options).unwrap().document;
+    let clothes = with_garments(imported(AVATAR), true);
+    let added = add_outfit(&mut document, &clothes, &FromModel::new("Again"));
+    assert!(matches!(added, Err(Error::NothingNew)), "{added:?}");
 }

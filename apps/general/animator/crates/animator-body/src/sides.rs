@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use rikka_humanoid::folded_name;
+
 use crate::faces::Morph;
 use crate::limb::Side;
-use crate::names::normalized;
 
 const SEPARATORS: [char; 4] = ['_', '.', ' ', '-'];
 
@@ -51,13 +52,13 @@ pub fn group_sides<'a>(morphs: impl IntoIterator<Item = &'a Morph>) -> Vec<Sided
         .zip(&marked)
         .enumerate()
         .filter(|(_, (_, marked))| marked.is_none())
-        .map(|(at, (morph, _))| (normalized(morph.name()), at))
+        .map(|(at, (morph, _))| (folded_name(morph.name()), at))
         .rev()
         .collect();
     let mut pairs: HashMap<String, [Option<usize>; 2]> = HashMap::new();
     for (at, marked) in marked.iter().enumerate() {
         if let Some((base, side)) = marked {
-            let slot = &mut pairs.entry(normalized(base)).or_default()[*side as usize];
+            let slot = &mut pairs.entry(folded_name(base)).or_default()[*side as usize];
             slot.get_or_insert(at);
         }
     }

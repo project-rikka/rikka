@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Read;
 
 use rikka_model_core::glam::{Quat, Vec3};
@@ -112,6 +112,15 @@ fn avatar_reads_back_as_it_was() {
             .sum()
     };
     assert_eq!(swings(&document), swings(&converted));
+    let expressions = &converted.body.expressions;
+    assert!(
+        expressions
+            .iter()
+            .any(|held| held.name.ends_with("Fcl_EYE_Close"))
+    );
+    let morphs = || expressions.iter().flat_map(|held| &held.morphs);
+    let distinct: HashSet<&ElementRef> = morphs().map(|bind| &bind.morph).collect();
+    assert_eq!(distinct.len(), morphs().count());
     let vrchat = converted.targets.vrchat.as_ref().unwrap();
     assert_eq!(vrchat.lip_sync, LipSync::Visemes);
     assert!(

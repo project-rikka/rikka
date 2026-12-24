@@ -2,13 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use glam::{Mat4, Quat};
-use rikka_model_core::{HumanBone, Model, Transform, Warning};
+use rikka_model_core::{HumanBone, Model, PartSlot, Transform, Warning};
 use rikka_rk3d::{
     Bone, Document, ElementNames, ElementRef, Key, KeyMaker, Mention, MmdPart, ModelKind, Outfit,
-    OutfitDefinition, Owner, PartRef, Scope, Selected, Source,
+    OutfitDefinition, Owner, PartDefinition, PartRef, Scope, Selected, Source,
 };
 use rustc_hash::FxHashMap;
 
+use super::parts::layer;
+use super::shared::{BodyFaces, connected_to, keep_faces};
 use super::{Converted, FromModel, from_model};
 use crate::error::{Error, Result};
 use crate::skinning::{carried, follow, joint_bone};
@@ -26,7 +28,10 @@ pub struct Added {
 
 /// Puts the clothes of a model on the body of a document, as an outfit of its own. The clothes
 /// follow the bones of the body that play the same part or have the same name; bones the body
-/// lacks come along. A model without a body is taken whole.
+/// lacks come along. Whatever the body of the document has too stays away. A model that shows the
+/// same body brings everything else, such as ornaments in its hair, but never a second face or
+/// hair; of others only what is known as clothes comes along. A model without clothes is taken
+/// whole.
 pub fn add_outfit(document: &mut Document, model: &Model, options: &FromModel) -> Result<Added> {
     let options = options.clone().kind(ModelKind::Character);
     let Converted {
@@ -72,7 +77,9 @@ struct Fitting<'d> {
     source: Document,
     name: String,
     key: Key,
+    clothes: BTreeMap<PartRef, String>,
     matched: BTreeMap<ElementRef, ElementRef>,
+    brought: BTreeMap<ElementRef, ElementRef>,
     bones: BTreeMap<String, ElementRef>,
     renamed: BTreeMap<(bool, ElementRef), Key>,
     required: BTreeSet<(PartRef, PartRef)>,
@@ -153,7 +160,9 @@ impl<'d> Fitting<'d> {
             name: name.to_owned(),
             key: KeyMaker::with_taken(taken).make(name, "outfit"),
             source,
+            clothes: BTreeMap::new(),
             matched: BTreeMap::new(),
+            brought: BTreeMap::new(),
             bones: BTreeMap::new(),
             renamed: BTreeMap::new(),
             required: BTreeSet::new(),
@@ -162,23 +171,11 @@ impl<'d> Fitting<'d> {
     }
 
     fn outfit(&mut self) -> Result<Outfit> {
-        let clothes = self.clothes();
-        let Some(main) = clothes.first().cloned() else {
-            return Err(Error::NoMesh);
-        };
-        let owner = Owner::Outfit(self.key.clone());
-        let mut keys = KeyMaker::new();
-        let places: BTreeMap<PartRef, PartRef> = clothes
-            .iter()
-            .map(|place| {
-                let key = keys.make(place.part.as_str(), "part");
-                (place.clone(), PartRef::new(owner.clone(), key))
-            })
-            .collect();
-        self.match_bones();
         let (from, to) = (placed(&self.source), placed(self.target));
+        self.match_bones(&from, &to);
         let moves = self.moves(&from, &to);
-        for place in &clothes {
+        let places: Vec<PartRef> = self.source.parts().map(|(place, _)| place).collect();
+        for place in &places {
             if let Some(part) = self.source.part_mut(place) {
                 let home = Scope::Part(place.clone());
                 let attach = part.definition.attach.clone();
@@ -190,6 +187,26 @@ impl<'d> Fitting<'d> {
                 }
             }
         }
+        self.pick_clothes(&places)?;
+        let faces = |place: &PartRef| self.source.part(place).map(|part| part.mesh.face_count());
+        let Some(main) = self
+            .clothes
+            .keys()
+            .max_by_key(|place| faces(place))
+            .cloned()
+        else {
+            return Err(Error::NoMesh);
+        };
+        let owner = Owner::Outfit(self.key.clone());
+        let mut keys = KeyMaker::new();
+        let places: BTreeMap<PartRef, PartRef> = self
+            .clothes
+            .iter()
+            .map(|(place, name)| {
+                let key = keys.make(name, "part");
+                (place.clone(), PartRef::new(owner.clone(), key))
+            })
+            .collect();
         self.bring_bones(&main, &from, &to, &moves);
         self.rename(&places, &owner);
 
@@ -219,21 +236,86 @@ impl<'d> Fitting<'d> {
         Ok(outfit)
     }
 
-    fn clothes(&self) -> Vec<PartRef> {
-        let parts: Vec<(PartRef, bool)> = self
-            .source
-            .parts()
-            .map(|(place, part)| (place, part.definition.slot.is_garment()))
+    fn pick_clothes(&mut self, places: &[PartRef]) -> Result<()> {
+        let held = BodyFaces::of(self.target);
+        let shared: Vec<Vec<bool>> = places
+            .iter()
+            .filter_map(|place| self.source.part(place))
+            .map(|part| held.shared(&part.mesh))
             .collect();
-        let has_clothes = parts.iter().any(|(_, is_garment)| *is_garment);
-        parts
-            .into_iter()
-            .filter(|(_, is_garment)| *is_garment || !has_clothes)
-            .map(|(place, _)| place)
-            .collect()
+        let slot = |place: &PartRef| self.source.part(place).map(|part| part.definition.slot);
+        let is_figure = |place: &PartRef| slot(place).is_some_and(PartSlot::is_figure);
+        let is_garment = |place: &PartRef| slot(place).is_some_and(PartSlot::is_garment);
+        let has_garments = places.iter().any(is_garment);
+        let is_mostly =
+            |shared: &[bool]| shared.iter().filter(|shared| **shared).count() * 2 >= shared.len();
+        let is_same_body = places
+            .iter()
+            .zip(&shared)
+            .any(|(place, shared)| is_figure(place) && is_mostly(shared));
+        let mut coming: Vec<(&PartRef, Vec<bool>, bool)> = Vec::new();
+        for (place, shared) in places.iter().zip(shared) {
+            let is_figure = is_figure(place);
+            let comes = match is_figure {
+                true => is_mostly(&shared),
+                false => is_same_body || is_garment(place),
+            };
+            if comes {
+                coming.push((place, shared, is_figure));
+            } else if is_same_body {
+                self.warnings.push(Warning::Unsupported(format!(
+                    "\"{}\" is not like the body's own and was left out",
+                    place.part
+                )));
+            }
+        }
+        for (place, shared, is_figure) in coming {
+            let Some(part) = self.source.part(place) else {
+                continue;
+            };
+            let stays = match is_figure {
+                true => connected_to(&part.mesh, &shared),
+                false => shared,
+            };
+            if !stays.contains(&false) {
+                continue;
+            }
+            let Some(part) = self.source.part_mut(place) else {
+                continue;
+            };
+            if stays.contains(&true) {
+                let keeps: Vec<bool> = stays.iter().map(|stays| !stays).collect();
+                keep_faces(part, &keeps);
+            }
+            let name = match is_figure {
+                true => {
+                    let home = Scope::Part(place.clone());
+                    let is_new =
+                        |bone: &ElementRef| !self.matched.contains_key(&bone.resolved(&home));
+                    part.definition = ornaments(part.definition.clone(), is_new);
+                    part.definition.slot.id()
+                }
+                false => place.part.as_str(),
+            };
+            self.clothes.insert(place.clone(), name.to_owned());
+        }
+        if self.clothes.is_empty() {
+            if is_same_body || has_garments {
+                return Err(Error::NothingNew);
+            }
+            let whole = places.iter();
+            self.clothes = whole
+                .map(|place| (place.clone(), place.part.to_string()))
+                .collect();
+        }
+        Ok(())
     }
 
-    fn match_bones(&mut self) {
+    fn match_bones(
+        &mut self,
+        from: &BTreeMap<ElementRef, Placed>,
+        to: &BTreeMap<ElementRef, Placed>,
+    ) {
         let known = &self.target.body.skeleton.bones;
         let mut by_human: FxHashMap<HumanBone, &Key> = FxHashMap::default();
         let mut by_name: FxHashMap<&str, &Key> = FxHashMap::default();
@@ -253,6 +335,31 @@ impl<'d> Fitting<'d> {
                 self.bones.insert(bone.name.clone(), target.clone());
                 self.matched
                     .insert(ElementRef::body(bone.key.clone()), target);
+            }
+        }
+        let mut hanging: BTreeMap<(&str, &ElementRef), &ElementRef> = BTreeMap::new();
+        for (place, held) in to {
+            if let (Scope::Part(part), Some(parent)) = (&place.scope, &held.parent)
+                && part.owner == Owner::Body
+            {
+                hanging.insert((&held.bone.name, parent), place);
+            }
+        }
+        for place in order(from) {
+            let held = &from[&place];
+            let parent = held.parent.as_ref();
+            let found = parent
+                .filter(|_| !self.matched.contains_key(&place))
+                .and_then(|parent| self.matched.get(parent))
+                .and_then(|parent| hanging.get(&(held.bone.name.as_str(), parent)))
+                .filter(|found| {
+                    let known = to[**found].bone.translation;
+                    known.distance(held.bone.translation) <= FAR_APART
+                });
+            if let Some(found) = found {
+                let target = (*found).clone();
+                self.bones.insert(held.bone.name.clone(), target.clone());
+                self.matched.insert(place, target);
             }
         }
     }
@@ -338,13 +445,14 @@ impl<'d> Fitting<'d> {
             }
         };
         let is_needed = self.needed(from);
-        let mut brought: Vec<Bone> = Vec::new();
+        let mut brought: Vec<(ElementRef, Bone)> = Vec::new();
         for place in order(from) {
-            if place.scope == Scope::Owner(Owner::Body)
-                && !self.matched.contains_key(&place)
-                && is_needed.contains(&place)
-            {
-                brought.push(refit(&place));
+            let is_left = match &place.scope {
+                Scope::Part(part) => !self.clothes.contains_key(part),
+                Scope::Owner(_) | Scope::Local => true,
+            };
+            if is_left && !self.matched.contains_key(&place) && is_needed.contains(&place) {
+                brought.push((place.clone(), refit(&place)));
             }
         }
         let refitted: BTreeMap<ElementRef, Bone> = from
@@ -352,9 +460,19 @@ impl<'d> Fitting<'d> {
             .filter(|place| matches!(place.scope, Scope::Part(_)))
             .map(|place| (place.clone(), refit(place)))
             .collect();
+        let swung = self.swung_by_body();
         let places: Vec<PartRef> = self.source.parts().map(|(place, _)| place).collect();
         for place in places {
             if let Some(part) = self.source.part_mut(&place) {
+                let home = Scope::Part(place.clone());
+                let known = |bone: &ElementRef| self.matched.get(&bone.resolved(&home));
+                part.definition
+                    .bones
+                    .retain(|bone| known(&place.element(bone.key.clone())).is_none());
+                part.definition.swings.retain(|swing| {
+                    let mut joints = swing.joints.iter();
+                    joints.any(|joint| known(&joint.bone).is_none_or(|bone| !swung.contains(bone)))
+                });
                 for bone in &mut part.definition.bones {
                     if let Some(new) = refitted.get(&place.element(bone.key.clone())) {
                         *bone = new.clone();
@@ -368,15 +486,14 @@ impl<'d> Fitting<'d> {
         let held = &mut part.definition.bones;
         let mut keys = KeyMaker::with_taken(held.iter().map(|bone| &bone.key));
         let mut added = Vec::new();
-        for mut bone in brought {
-            let old = ElementRef::body(bone.key.clone());
+        for (old, mut bone) in brought {
             bone.key = keys.make(bone.key.as_str(), "bone");
             let new = main.element(bone.key.clone());
             self.bones.insert(bone.name.clone(), new.clone());
-            self.matched.insert(old, new);
             if let Some(parent) = &mut bone.parent {
-                *parent = ElementRef::body(parent.key.clone());
+                *parent = parent.resolved(&old.scope);
             }
+            self.brought.insert(old, new);
             added.push(bone);
         }
         added.append(held);
@@ -384,10 +501,26 @@ impl<'d> Fitting<'d> {
         self.source.body.skeleton.bones.clear();
     }
 
+    fn swung_by_body(&self) -> BTreeSet<ElementRef> {
+        let mut swung = BTreeSet::new();
+        for (place, part) in self.target.parts() {
+            if place.owner != Owner::Body {
+                continue;
+            }
+            let home = Scope::Part(place);
+            let joints = part
+                .definition
+                .swings
+                .iter()
+                .flat_map(|swing| &swing.joints);
+            swung.extend(joints.map(|joint| joint.bone.resolved(&home)));
+        }
+        swung
+    }
+
     fn needed(&self, from: &BTreeMap<ElementRef, Placed>) -> BTreeSet<ElementRef> {
         let mut needed = BTreeSet::new();
-        let clothes = self.clothes();
-        for place in &clothes {
+        for place in self.clothes.keys() {
             let Some(part) = self.source.part(place) else {
                 continue;
             };
@@ -429,7 +562,7 @@ impl<'d> Fitting<'d> {
         let mut images = KeyMaker::new();
         let mut renamed: BTreeMap<(bool, ElementRef), Key> = BTreeMap::new();
         let mut required = BTreeSet::new();
-        let matched = &self.matched;
+        let (matched, brought) = (&self.matched, &self.brought);
         let part = |part: &mut PartRef| {
             if let Some(new) = places.get(part) {
                 *part = new.clone();
@@ -445,6 +578,15 @@ impl<'d> Fitting<'d> {
             Mention::Element(ElementNames::Bone, element) => {
                 let place = element.resolved(home);
                 if let Some(new) = matched.get(&place) {
+                    *element = new.clone();
+                    if let (Scope::Part(home), Scope::Part(held)) = (home, &new.scope)
+                        && let Some(home) = places.get(home)
+                    {
+                        required.insert((home.clone(), held.clone()));
+                    }
+                    return;
+                }
+                if let Some(new) = brought.get(&place) {
                     *element = match new.scope == *home {
                         true => ElementRef::local(new.key.clone()),
                         false => new.clone(),
@@ -519,6 +661,29 @@ impl<'d> Fitting<'d> {
                 outfit.materials.images.insert(key.clone(), image.clone());
             }
         }
+    }
+}
+
+fn ornaments(figure: PartDefinition, is_new: impl Fn(&ElementRef) -> bool) -> PartDefinition {
+    let PartDefinition {
+        attach,
+        materials,
+        bones,
+        mut swings,
+        mut constraints,
+        ..
+    } = figure;
+    swings.retain(|swing| swing.joints.iter().any(|joint| is_new(&joint.bone)));
+    constraints.retain(|constraint| is_new(&constraint.bone));
+    let slot = PartSlot::Accessories;
+    PartDefinition {
+        layer: layer(slot),
+        attach,
+        materials,
+        bones,
+        swings,
+        constraints,
+        ..PartDefinition::new("Accessories", slot)
     }
 }
 

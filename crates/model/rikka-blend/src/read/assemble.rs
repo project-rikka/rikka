@@ -118,6 +118,8 @@ pub(crate) fn assemble<'a>(blend: &'a Blend<'a>, ctx: &mut ImportCtx<'_>) -> Res
             )),
         }
     }
+    ctx.checkpoint()?;
+    library.make_solid_opaque(builder.model_mut());
     let clock = Clock::from_scene(current);
     let motion = Motion::resolve(&assembly, builder.model_mut(), &mut notes);
     ctx.options()

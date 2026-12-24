@@ -1,9 +1,12 @@
-use rikka_model_core::HumanBone;
+use rikka_mmd::{Pmx, PmxMorph};
+use rikka_model_core::glam::Vec3;
+use rikka_model_core::{HumanBone, MorphTarget};
 use rikka_rk3d::{
-    Document, MmdTail, ModelKind, Owner, PartRef, PoseRole, RestPose, Role, Rule, Viseme,
+    Document, MmdPanel, MmdTail, ModelKind, Owner, PartRef, PoseRole, RestPose, Role, Rule, Viseme,
 };
+use rikka_rk3d_convert::{FromModel, Purpose, from_model, to_model};
 
-use crate::support::{AVATAR, FOX, KNIGHT, MIKU, converted, document, key};
+use crate::support::{AVATAR, FOX, KNIGHT, MIKU, converted, document, imported, key};
 
 #[test]
 fn converted_models_can_be_saved_and_read_back() {
@@ -122,4 +125,46 @@ fn props_stay_whole() {
     let (place, part) = document.parts().next().unwrap();
     assert_eq!(place, PartRef::new(Owner::Body, place.part.clone()));
     assert!(part.mesh.weights.is_some());
+}
+
+#[test]
+fn morphs_of_a_face_become_expressions() {
+    let mut model = imported(MIKU);
+    let morphs = model.extensions.remove::<Pmx>().unwrap().morphs;
+    let mesh = &mut model.meshes[0];
+    let positions = &mesh.vertices.positions;
+    let lowest = (0..positions.len())
+        .min_by(|&one, &other| positions[one].y.total_cmp(&positions[other].y))
+        .unwrap();
+    let mut feet = MorphTarget::new("Bigger feet");
+    feet.push(lowest as u32, Vec3::Z * 0.1, None);
+    mesh.morph_targets.push(feet);
+    let mut targets = mesh.morph_targets.iter_mut();
+    targets.find(|held| held.name == "笑い").unwrap().name = "あ".to_owned();
+
+    let document = from_model(&model, &FromModel::new("Miku"))
+        .unwrap()
+        .document;
+    let expressions = &document.body.expressions;
+    let find = |name: &str| expressions.iter().find(|held| held.name == name);
+    let blink = find("まばたき").unwrap();
+    assert_eq!(blink.key, key("blink"));
+    assert!(!blink.morphs.is_empty());
+    let preset = |name: &str| Role::Vrm {
+        preset: name.to_owned(),
+    };
+    let listed = |panel: MmdPanel| Role::Mmd { panel };
+    assert_eq!(blink.roles, [preset("blink"), listed(MmdPanel::Eye)]);
+    let mouth = find("あ").unwrap();
+    let sound = Role::Viseme { sound: Viseme::Aa };
+    assert_eq!(mouth.roles, [preset("aa"), sound, listed(MmdPanel::Mouth)]);
+    assert!(find("Bigger feet").is_none());
+
+    let written = to_model(&document, None, Purpose::Mmd).unwrap();
+    let written = &written.extensions.get::<Pmx>().unwrap().morphs;
+    let of = |morphs: &[PmxMorph]| {
+        let blink = morphs.iter().find(|morph| morph.name == "まばたき");
+        blink.map(|morph| morph.panel)
+    };
+    assert_eq!(of(written), of(&morphs));
 }

@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use super::geometry::{MorphPlace, Placing, Whole};
 use super::{Reading, first_outfit};
 
-fn layer(slot: PartSlot) -> i32 {
+pub(super) fn layer(slot: PartSlot) -> i32 {
     match slot {
         PartSlot::Body | PartSlot::Face => 0,
         PartSlot::InnerTop | PartSlot::InnerBottom | PartSlot::Legwear => 10,

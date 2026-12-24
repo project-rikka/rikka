@@ -42,3 +42,20 @@ fn sample_avatar_reads() {
     assert!(skin.textures.shade.is_some());
     assert!(matches!(toon.outline.width, OutlineWidth::World(width) if width > 0.0));
 }
+
+#[test]
+fn morphs_of_other_programs_show_presets() {
+    let cases = [
+        ("まばたき", Some(ExpressionPreset::Blink)),
+        ("ｳｨﾝｸ２右", Some(ExpressionPreset::BlinkRight)),
+        ("ウィンク", Some(ExpressionPreset::BlinkLeft)),
+        ("fcl_all_joy", Some(ExpressionPreset::Happy)),
+        ("vrc.v_e", Some(ExpressionPreset::Ee)),
+        ("eyeBlinkLeft", Some(ExpressionPreset::BlinkLeft)),
+        ("lookUp", Some(ExpressionPreset::LookUp)),
+        ("基型", None),
+    ];
+    for (name, preset) in cases {
+        assert_eq!(ExpressionPreset::recognize(name), preset, "{name}");
+    }
+}

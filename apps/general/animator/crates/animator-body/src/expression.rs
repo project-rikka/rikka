@@ -1,19 +1,6 @@
-use std::collections::{BTreeMap, HashMap};
-use std::sync::LazyLock;
+use std::collections::BTreeMap;
 
-use crate::names::normalized;
-
-static ALIASES: LazyLock<HashMap<String, Expression>> = LazyLock::new(|| {
-    Expression::ALL
-        .into_iter()
-        .flat_map(|expression| {
-            expression
-                .names()
-                .iter()
-                .map(move |name| (normalized(name), expression))
-        })
-        .collect()
-});
+use rikka_vrm::ExpressionPreset;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Expression {
@@ -89,41 +76,30 @@ impl Expression {
 
     #[must_use]
     pub fn recognize(morph: &str) -> Option<Self> {
-        ALIASES.get(&normalized(morph)).copied()
+        ExpressionPreset::recognize(morph).and_then(Self::from_preset)
     }
 
-    fn names(self) -> &'static [&'static str] {
-        match self {
-            Self::Happy => &["happy", "joy", "笑い", "Fcl_ALL_Joy"],
-            Self::Angry => &["angry", "怒り", "Fcl_ALL_Angry"],
-            Self::Sad => &["sad", "sorrow", "困る", "Fcl_ALL_Sorrow"],
-            Self::Relaxed => &["relaxed", "fun", "なごみ", "Fcl_ALL_Fun"],
-            Self::Surprised => &["surprised", "びっくり", "Fcl_ALL_Surprised"],
-            Self::Blink => &["blink", "まばたき", "Fcl_EYE_Close", "vrc.blink"],
-            Self::BlinkLeft => &[
-                "blinkLeft",
-                "blink_l",
-                "ウィンク",
-                "ウィンク２",
-                "Fcl_EYE_Close_L",
-                "eyeBlinkLeft",
-                "vrc.blink_left",
-            ],
-            Self::BlinkRight => &[
-                "blinkRight",
-                "blink_r",
-                "ウィンク右",
-                "ｳｨﾝｸ２右",
-                "Fcl_EYE_Close_R",
-                "eyeBlinkRight",
-                "vrc.blink_right",
-            ],
-            Self::Aa => &["aa", "a", "あ", "Fcl_MTH_A", "vrc.v_aa"],
-            Self::Ih => &["ih", "i", "い", "Fcl_MTH_I", "vrc.v_ih"],
-            Self::Ou => &["ou", "u", "う", "Fcl_MTH_U", "vrc.v_ou"],
-            Self::Ee => &["ee", "e", "え", "Fcl_MTH_E", "vrc.v_e"],
-            Self::Oh => &["oh", "o", "お", "Fcl_MTH_O", "vrc.v_oh"],
-        }
+    pub(crate) fn from_preset(preset: ExpressionPreset) -> Option<Self> {
+        Some(match preset {
+            ExpressionPreset::Happy => Self::Happy,
+            ExpressionPreset::Angry => Self::Angry,
+            ExpressionPreset::Sad => Self::Sad,
+            ExpressionPreset::Relaxed => Self::Relaxed,
+            ExpressionPreset::Surprised => Self::Surprised,
+            ExpressionPreset::Blink => Self::Blink,
+            ExpressionPreset::BlinkLeft => Self::BlinkLeft,
+            ExpressionPreset::BlinkRight => Self::BlinkRight,
+            ExpressionPreset::Aa => Self::Aa,
+            ExpressionPreset::Ih => Self::Ih,
+            ExpressionPreset::Ou => Self::Ou,
+            ExpressionPreset::Ee => Self::Ee,
+            ExpressionPreset::Oh => Self::Oh,
+            ExpressionPreset::LookUp
+            | ExpressionPreset::LookDown
+            | ExpressionPreset::LookLeft
+            | ExpressionPreset::LookRight
+            | ExpressionPreset::Neutral => return None,
+        })
     }
 }
 

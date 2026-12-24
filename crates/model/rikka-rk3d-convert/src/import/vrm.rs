@@ -5,12 +5,13 @@ use rikka_rk3d::{
     Axes, Bone, Collider, ColliderShape, Constraint, ConstraintSource, ConstraintStage, ElementRef,
     Expression, FirstPerson, Key, KeyMaker, LegacyUser, LegacyVrm, LookAt, LookAtKind, LookRange,
     MaterialBind, MaterialOperation, MaterialProperty, MorphBind, Owner, Role, Rule, Scope,
-    Suppression, Swing, SwingJoint, TextureBind, Viseme, VrmMeta, VrmSpring, VrmTarget, WorldUp,
+    Suppression, Swing, SwingJoint, TextureBind, VrmMeta, VrmSpring, VrmTarget, WorldUp,
 };
 use rikka_vrm::{self as vrm, ExtendedColliders, Vrm, VrmLegacy};
 use rustc_hash::FxHashMap;
 
 use super::Reading;
+use super::faces::viseme;
 
 impl Reading<'_> {
     pub(super) fn read_vrm(&mut self) {
@@ -139,16 +140,7 @@ impl Reading<'_> {
                 })
                 .into_iter()
                 .collect();
-            let sound = preset.and_then(|preset| {
-                Some(match preset {
-                    vrm::ExpressionPreset::Aa => Viseme::Aa,
-                    vrm::ExpressionPreset::Ih => Viseme::Ih,
-                    vrm::ExpressionPreset::Ou => Viseme::Ou,
-                    vrm::ExpressionPreset::Ee => Viseme::E,
-                    vrm::ExpressionPreset::Oh => Viseme::Oh,
-                    _ => return None,
-                })
-            });
+            let sound = preset.and_then(viseme);
             roles.extend(sound.map(|sound| Role::Viseme { sound }));
             let suppression = |held: vrm::ExpressionOverride| match held {
                 vrm::ExpressionOverride::None => Suppression::None,

@@ -24,8 +24,10 @@ path = "tests/main.rs"
 
 [dependencies]
 flate2.workspace = true
+rikka-image.workspace = true
 rikka-mesh-modifiers.workspace = true
 rikka-model-core.workspace = true
+rikka-parallel.workspace = true
 rikka-polymesh.workspace = true
 rikka-types.workspace = true
 rustc-hash.workspace = true

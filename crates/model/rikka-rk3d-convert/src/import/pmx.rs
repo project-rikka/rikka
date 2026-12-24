@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use glam::{Quat, Vec3};
 use rikka_mmd::{
     Pmx, PmxAeroModel, PmxBlend, PmxBoneFlags, PmxDisplayTarget, PmxJointKind, PmxLimits,
-    PmxMaterialOffset, PmxOffsets, PmxPanel, PmxPhysics, PmxShape, PmxSoftBody, PmxSoftBodyFlags,
+    PmxMaterialOffset, PmxOffsets, PmxPhysics, PmxShape, PmxSoftBody, PmxSoftBodyFlags,
     PmxSoftBodyShape, PmxTail,
 };
 use rikka_model_core::MaterialId;
@@ -11,14 +11,15 @@ use rikka_rk3d::{
     BoneBind, ConstraintStage, DisplayFrame, DisplayItem, ElementRef, Expression, ExpressionBind,
     IkLimits, IkLink, Impulse, Key, KeyMaker, MaterialBind, MaterialOperation, MaterialProperty,
     MmdAeroModel, MmdAnchor, MmdBody, MmdBodyShape, MmdBone, MmdClusterConfig, MmdDynamics,
-    MmdExpression, MmdJoint, MmdJointKind, MmdMaterialSlot, MmdPanel, MmdPart, MmdRange,
-    MmdSoftBody, MmdSoftBodyConfig, MmdSoftBodyShape, MmdSolverSteps, MmdStiffness, MmdTail,
-    MmdTarget, MorphCategory, Names, PartRef, Role, Rule, Scope,
+    MmdExpression, MmdJoint, MmdJointKind, MmdMaterialSlot, MmdPart, MmdRange, MmdSoftBody,
+    MmdSoftBodyConfig, MmdSoftBodyShape, MmdSolverSteps, MmdStiffness, MmdTail, MmdTarget, Names,
+    PartRef, Rule, Scope,
 };
 
 use rustc_hash::FxHashMap;
 
 use super::Reading;
+use super::faces::{category, listing};
 use crate::export::ENGLISH;
 
 impl Reading<'_> {
@@ -127,15 +128,8 @@ impl Reading<'_> {
                 .collect()
         };
         for (index, morph) in source.morphs.iter().enumerate() {
-            let panel = match morph.panel {
-                PmxPanel::Hidden => MmdPanel::Hidden,
-                PmxPanel::Eyebrow => MmdPanel::Eyebrow,
-                PmxPanel::Eye => MmdPanel::Eye,
-                PmxPanel::Mouth => MmdPanel::Mouth,
-                PmxPanel::Other => MmdPanel::Other,
-            };
             let mut expression = Expression {
-                roles: vec![Role::Mmd { panel }],
+                roles: vec![listing(morph.panel)],
                 ..Expression::new(keys[index].clone(), morph.name.clone())
             };
             if !morph.english_name.is_empty() {
@@ -193,28 +187,9 @@ impl Reading<'_> {
                     });
                 }
             }
-            let category = match morph.panel {
-                PmxPanel::Eyebrow => MorphCategory::Eyebrow,
-                PmxPanel::Eye => MorphCategory::Eye,
-                PmxPanel::Mouth => MorphCategory::Mouth,
-                PmxPanel::Other | PmxPanel::Hidden => MorphCategory::Other,
-            };
-            for place in self
-                .morphs
-                .get(&(source.root, index as u32))
-                .cloned()
-                .unwrap_or_default()
-            {
-                if let Some(part) = self.parts.get_mut(&place.part)
-                    && let Some(held) = part
-                        .mesh
-                        .morphs
-                        .iter_mut()
-                        .find(|held| held.key == place.morph)
-                {
-                    held.category = category;
-                }
-            }
+            let places = self.morphs.get(&(source.root, index as u32));
+            let places = places.cloned().unwrap_or_default();
+            self.categorize(&places, category(morph.panel));
             self.document.body.expressions.push(expression);
         }
     }

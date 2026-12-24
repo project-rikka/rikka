@@ -8932,8 +8932,10 @@ name = "rikka-blend"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "rikka-image",
  "rikka-mesh-modifiers",
  "rikka-model-core",
+ "rikka-parallel",
  "rikka-polymesh",
  "rikka-types",
  "rustc-hash 2.1.4",
@@ -10099,6 +10101,7 @@ dependencies = [
  "rikka-fbx",
  "rikka-mmd",
  "rikka-model-core",
+ "rikka-text-unicode",
  "rikka-vrm",
 ]
 
@@ -12239,6 +12242,7 @@ dependencies = [
  "rikka-model-core",
  "rikka-polymesh",
  "rikka-rk3d",
+ "rikka-spatial",
  "rikka-types",
  "rikka-unity",
  "rikka-vrm",
