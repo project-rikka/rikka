@@ -19,6 +19,35 @@ pub(super) fn check(document: &Document, index: &Index, report: &mut Report) {
     expressions(document, report);
     follows(document, report);
     swings(document, index, report);
+    constructions(document, report);
+}
+
+fn constructions(document: &Document, report: &mut Report) {
+    let modifiers = |place: &PartRef| {
+        document
+            .part(place)
+            .and_then(|part| part.construction.as_ref())
+            .into_iter()
+            .flat_map(|construction| &construction.modifiers)
+    };
+    let next = |place: &PartRef| {
+        modifiers(place)
+            .filter_map(|modifier| modifier.operation.part().cloned())
+            .collect()
+    };
+    for (place, _) in document.parts() {
+        let keys = modifiers(&place).map(|modifier| &modifier.key);
+        unique(report, &layout::part(&place), "modifiers", keys);
+    }
+    for place in cyclic(document.parts().map(|(place, _)| place), next) {
+        let reason = "the mesh is made from itself";
+        report.add(
+            Problem::Cycle,
+            &layout::part(&place),
+            "construction",
+            reason,
+        );
+    }
 }
 
 fn references(document: &Document, index: &Index, report: &mut Report) {

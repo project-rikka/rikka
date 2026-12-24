@@ -2,12 +2,14 @@ mod animation;
 mod approval;
 mod body;
 mod constraint;
+mod construction;
 mod contact;
 mod expectation;
 mod expression;
 mod info;
 mod material;
 mod outfit;
+mod paint;
 mod part;
 mod pose;
 mod shading;
@@ -25,6 +27,7 @@ pub use constraint::{
     Axes, Constraint, ConstraintSource, ConstraintStage, IkLimits, IkLink, ParentSource, Rule,
     WorldUp,
 };
+pub use construction::{Combination, Construction, Modifier, ModifierOperation};
 pub use contact::{Contact, ContactContent, ContactShape, Receiver, ReceiverKind};
 pub use expectation::{
     Expectations, FaceKinds, IslandLimit, Overlap, Relation, Symmetry, UvExpectation,
@@ -40,7 +43,11 @@ pub use material::{
     Shaded, TextureChannelUse, TextureSlot, TextureUse, ToonKind, ToonShading, Wrapping,
 };
 pub use outfit::{Outfit, OutfitDefinition};
-pub use part::{Covers, Part, PartDefinition, PartMaterial, PartTargets};
+pub use paint::{
+    ColorStop, Outline, Paint, PaintBlend, PaintNode, PaintView, PatternForm, StrokePoint,
+    SurfaceMeasure,
+};
+pub use part::{Covers, MeshPlace, Part, PartDefinition, PartMaterial, PartTargets};
 pub use pose::{BoneTransform, Pose, PoseRole};
 pub use skeleton::{Bone, Collider, ColliderShape, RestPose, Skeleton};
 pub use swing::{
@@ -59,7 +66,7 @@ pub use targets::{
 };
 
 use crate::key::Key;
-use crate::reference::{Owner, PartRef};
+use crate::reference::{ElementRef, Owner, PartRef};
 
 /// Names besides the shown one, such as `mmd-en` for the English name in a PMX file.
 pub type Names = BTreeMap<Key, String>;
@@ -112,7 +119,7 @@ impl Document {
         }
     }
 
-    pub(crate) fn parts_mut(&mut self, owner: &Owner) -> Option<&mut BTreeMap<Key, Arc<Part>>> {
+    pub fn parts_mut(&mut self, owner: &Owner) -> Option<&mut BTreeMap<Key, Arc<Part>>> {
         match owner {
             Owner::Body => Some(&mut self.body.parts),
             Owner::Outfit(outfit) => Some(&mut self.outfits.get_mut(outfit)?.parts),
@@ -148,11 +155,42 @@ impl Document {
         }
     }
 
-    pub(crate) fn materials_mut(&mut self, owner: &Owner) -> Option<&mut Materials> {
+    pub fn materials_mut(&mut self, owner: &Owner) -> Option<&mut Materials> {
         match owner {
             Owner::Body => Some(&mut self.body.materials),
             Owner::Outfit(outfit) => Some(&mut self.outfits.get_mut(outfit)?.materials),
         }
+    }
+
+    /// The material a full name such as `body#skin` stands for.
+    #[must_use]
+    pub fn material(&self, name: &ElementRef) -> Option<&Material> {
+        let materials = self.materials_of(name.owner()?)?;
+        materials.materials.get(&name.key)
+    }
+
+    pub fn material_mut(&mut self, name: &ElementRef) -> Option<&mut Material> {
+        let materials = self.materials_mut(name.owner()?)?;
+        materials.materials.get_mut(&name.key)
+    }
+
+    /// The image a full name stands for.
+    #[must_use]
+    pub fn image(&self, name: &ElementRef) -> Option<&Image> {
+        self.materials_of(name.owner()?)?.images.get(&name.key)
+    }
+
+    pub fn image_mut(&mut self, name: &ElementRef) -> Option<&mut Image> {
+        self.materials_mut(name.owner()?)?.images.get_mut(&name.key)
+    }
+
+    /// Every part that has a slot for a material, worn or not.
+    pub fn parts_showing<'a>(
+        &'a self,
+        material: &'a ElementRef,
+    ) -> impl Iterator<Item = (PartRef, &'a Part)> + 'a {
+        self.parts()
+            .filter(|(place, part)| part.slots_showing(place, material).contains(&true))
     }
 
     /// The body, then every outfit in the order of its key.

@@ -140,6 +140,7 @@ impl Mesh {
                 .iter()
                 .map(|map| super::UvMap {
                     values: pick(&map.values, &corners),
+                    pins: pick(&map.pins, &corners),
                     ..map.clone()
                 })
                 .collect(),

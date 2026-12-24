@@ -6,11 +6,10 @@ use serde::de::DeserializeOwned;
 
 use super::tree::{self, Trees};
 use super::{Changes, ImageChange, MeshChange, Rename, table};
-use crate::document::{Document, Image, Materials, Part};
+use crate::document::{Document, Image, Materials, MeshPlace, Part};
 use crate::edit::EditError;
 use crate::error::Error;
-use crate::key::Key;
-use crate::mesh::Mesh;
+use crate::mesh::MeshHeader;
 use crate::reference::{Owner, PartRef};
 use crate::store::shared::{self, Supply};
 use crate::store::{MaterialsFile, PartFile, layout};
@@ -48,15 +47,12 @@ impl Document {
             meshes: changes
                 .meshes
                 .iter()
-                .map(|change| ((change.part.clone(), change.level.clone()), change))
+                .map(|change| ((change.part.clone(), change.mesh.clone()), change))
                 .collect(),
         };
         let patched = patch.document(&changes.images)?;
-        for ((part, level), change) in &patch.meshes {
-            let held = base.part(part).and_then(|held| match level {
-                None => Some(&held.mesh),
-                Some(level) => held.levels.get(level),
-            });
+        for ((part, at), change) in &patch.meshes {
+            let held = base.part(part).and_then(|held| held.mesh_at(at));
             if !held.is_some_and(|mesh| table::is_removed(mesh, change)) {
                 return Err(PatchError::Conflict {
                     place: layout::part(part),
@@ -85,7 +81,7 @@ fn renamed_copy(document: &Document, renames: &[Rename]) -> Result<Document, Pat
 struct Patch<'a> {
     base: &'a Document,
     trees: Trees,
-    meshes: BTreeMap<(PartRef, Option<Key>), &'a MeshChange>,
+    meshes: BTreeMap<(PartRef, MeshPlace), &'a MeshChange>,
 }
 
 impl Supply for Patch<'_> {
@@ -206,29 +202,43 @@ impl Patch<'_> {
             && !has_change
         {
             let unchanged = PartFile::from_part(held).without_counts();
-            if unchanged.mesh == file.mesh && unchanged.levels == file.levels {
+            if unchanged.has_meshes_of(&file) {
                 let mut part = held.as_ref().clone();
                 part.definition = file.part;
+                if let (Some(construction), Some(file)) =
+                    (&mut part.construction, file.construction)
+                {
+                    construction.modifiers = file.modifiers;
+                    construction.built = file.built;
+                }
                 return Ok(Arc::new(part));
             }
         }
-        let mut mesh = |level: Option<&Key>, held: Option<&Mesh>, header| {
-            let change = self.meshes.remove(&(place.clone(), level.cloned()));
+        let mut mesh = |at: MeshPlace, header: MeshHeader| {
+            let held = held.and_then(|part| part.mesh_at(&at));
+            let change = self.meshes.remove(&(place.clone(), at.clone()));
             table::patched(held, header, change, path)
         };
-        let main = mesh(None, held.map(|part| &part.mesh), file.mesh)?;
+        let shown = mesh(MeshPlace::Shown, file.mesh)?;
+        let construction = match file.construction {
+            Some(construction) => {
+                let cage = mesh(MeshPlace::Cage, construction.cage.clone())?;
+                Some(construction.with_cage(cage))
+            }
+            None => None,
+        };
         let levels = file
             .levels
             .into_iter()
             .map(|(level, header)| {
-                let held = held.and_then(|part| part.levels.get(&level));
-                let mesh = mesh(Some(&level), held, header)?;
+                let mesh = mesh(MeshPlace::Level(level.clone()), header)?;
                 Ok((level, mesh))
             })
             .collect::<Result<_, PatchError>>()?;
         Ok(Arc::new(Part {
             definition: file.part,
-            mesh: main,
+            mesh: shown,
+            construction,
             levels,
         }))
     }

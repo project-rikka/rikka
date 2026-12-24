@@ -40,12 +40,12 @@ pub use json::JsonError;
 pub use key::{InvalidKey, Key, KeyMaker};
 pub use mesh::{
     Attribute, AttributeValues, ColorDeltas, ColorLayer, CornerDeltas, CornerId, EdgeFlags,
-    ElementKind, IdLost, InBetween, Mesh, Morph, MorphCategory, MorphShape, Origin, Region,
-    Skinning, Spherical, Topology, Triangles, UvMap, Weights,
+    ElementKind, IdLost, InBetween, Mesh, Morph, MorphCategory, MorphShape, Origin, REGION_PREFIX,
+    Region, Skinning, Spherical, Topology, Triangles, UvMap, Weights,
 };
 pub use reference::{ElementRef, InvalidReference, Owner, PartRef, Scope, Selected, Selection};
 pub use resolve::{Hidden, Notice, Resolved, Worn};
 pub use store::{
-    Condition, EXTENSION, Loaded, MEDIA_TYPE, Overwrite, PartialDocument, Reader, Salvaged,
+    Condition, EXTENSION, Loaded, MEDIA_TYPE, Overwrite, PartialDocument, Pieces, Reader, Salvaged,
 };
 pub use validate::{Place, Problem, Problems, Report};

@@ -129,6 +129,27 @@ impl ElementRef {
         ElementRef::owned(Owner::Body, key)
     }
 
+    /// Who holds what this names, for a full name of something that is not in a part.
+    #[must_use]
+    pub fn owner(&self) -> Option<&Owner> {
+        match &self.scope {
+            Scope::Owner(owner) => Some(owner),
+            Scope::Local | Scope::Part(_) => None,
+        }
+    }
+
+    /// Reads a reference the way people write it: in full, or only the key of something that
+    /// `owner` holds.
+    pub fn named(text: &str, owner: &Owner) -> Result<ElementRef, InvalidReference> {
+        let reference = match text.contains('#') {
+            true => ElementRef::parse(text),
+            false => Key::new(text).ok().map(ElementRef::local),
+        };
+        reference
+            .map(|reference| reference.resolved(&Scope::Owner(owner.clone())))
+            .ok_or_else(|| InvalidReference(text.to_owned(), <ElementRef as Text>::WHAT))
+    }
+
     /// This reference as seen from outside the document whose elements are at `home`.
     #[must_use]
     pub fn resolved(&self, home: &Scope) -> ElementRef {

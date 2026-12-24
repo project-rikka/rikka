@@ -6,6 +6,7 @@ use clap::{ArgGroup, Args, Parser, Subcommand};
 use crate::builder::Profile;
 use crate::release::{Bump, Share, Stage, Version};
 
+mod bodies;
 mod builder;
 mod chromium;
 mod components;
@@ -127,6 +128,8 @@ enum Task {
         about = "regenerate the highlighting queries of the grammars nix/packages/grammars.json pins"
     )]
     GrammarQueries,
+    #[command(about = "remake the bodies Modeler starts figures from out of VRoid's CC0 samples")]
+    ModelerBodies,
     #[command(about = "refresh the committed public suffix list and its test vectors")]
     PublicSuffix,
 }
@@ -280,6 +283,7 @@ fn main() -> Result<()> {
             &[&workspace.join(PALETTES)],
         ),
         Task::GrammarQueries => grammars::queries(&workspace),
+        Task::ModelerBodies => bodies::run(&workspace),
         Task::PublicSuffix => public_suffix::refresh(&workspace),
     }
 }

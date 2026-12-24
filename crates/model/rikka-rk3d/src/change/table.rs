@@ -8,6 +8,7 @@ use super::apply::PatchError;
 use super::{ColumnChange, MeshChange, Row, RowChange, RowKey};
 use crate::array::{Array, Element};
 use crate::digest::{Digest, Lineage};
+use crate::document::MeshPlace;
 use crate::key::Key;
 use crate::mesh::{
     ArrayReader, AttributeValues, ColorDeltas, CornerDeltas, CornerId, ElementKind, Mesh,
@@ -256,6 +257,7 @@ fn tabulate(mesh: &Mesh, joints: &[ElementRef]) -> Columns {
     table.dense("normals", Corner, &mesh.normals);
     for map in &mesh.uv_maps {
         table.dense(format!("uv/{}", map.key), Corner, &map.values);
+        table.sparse(&format!("uv-pins/{}", map.key), Corner, &map.pins, 0);
     }
     for layer in &mesh.colors {
         table.dense(format!("colors/{}", layer.key), layer.on, &layer.values);
@@ -390,7 +392,7 @@ fn without_shared(before: &Mesh, after: &Mesh) -> (Mesh, Mesh) {
 }
 
 pub(super) fn compare(
-    (part, level): &(PartRef, Option<Key>),
+    (part, at): &(PartRef, MeshPlace),
     before: &Mesh,
     after: &Mesh,
 ) -> Option<MeshChange> {
@@ -423,7 +425,7 @@ pub(super) fn compare(
         && next_face_id[0] == next_face_id[1];
     (!is_same).then(|| MeshChange {
         part: part.clone(),
-        level: level.clone(),
+        mesh: at.clone(),
         rebuilt: before.lineage != after.lineage,
         next_point_id,
         next_face_id,
@@ -667,6 +669,10 @@ impl Assembly<'_> {
                     let values = vectors.iter().skip(at).step_by(3).copied().collect();
                     self.put(format!("spherical/{part}"), values);
                 }
+            }
+            _ if name.starts_with("uv-pins/") => {
+                let filled = expected.filled(name, column, 0)?;
+                self.narrow::<1>(name.to_owned(), &filled)?;
             }
             _ if name.starts_with("regions/") => {
                 expected.contains(name, column)?;

@@ -5,7 +5,7 @@ use glam::{Vec2, Vec3, Vec4};
 use rikka_model_core::ToonSurface;
 use serde::{Deserialize, Serialize};
 
-use super::Names;
+use super::{Names, Paint, PaintNode};
 use crate::key::Key;
 use crate::reference::{ElementRef, Owner, Scope};
 
@@ -105,6 +105,9 @@ pub struct Material {
     pub shading: Shaded,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub textures: BTreeMap<TextureSlot, TextureUse>,
+    /// How the images of these textures were painted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<Box<Paint>>,
     #[serde(default, skip_serializing_if = "MaterialTargets::is_empty")]
     pub targets: MaterialTargets,
 }
@@ -429,9 +432,14 @@ pub struct MmdMaterial {
 }
 
 impl Material {
-    /// Every image the material reads.
+    /// Every image the material reads, its painting included.
     #[must_use]
     pub fn images(&self) -> Vec<&ElementRef> {
+        let painted = self
+            .paint
+            .iter()
+            .flat_map(|paint| paint.nodes.values())
+            .filter_map(PaintNode::image);
         let liltoon = self
             .targets
             .liltoon
@@ -449,6 +457,7 @@ impl Material {
             .map(|texture| &texture.image)
             .chain(liltoon.map(|texture| &texture.image))
             .chain(mmd.flatten())
+            .chain(painted)
             .collect()
     }
 }
@@ -460,6 +469,13 @@ impl Material {
         self.textures
             .values_mut()
             .for_each(|texture| name(&mut texture.image));
+        if let Some(paint) = &mut self.paint {
+            paint
+                .nodes
+                .values_mut()
+                .filter_map(PaintNode::image_mut)
+                .for_each(name);
+        }
         if let Some(liltoon) = &mut self.targets.liltoon {
             liltoon
                 .textures

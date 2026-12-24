@@ -166,6 +166,17 @@ pub(crate) const COMPONENTS: &[Component] = &[
     )
     .on_windows(),
     application(
+        "modeler",
+        Offer::Offered,
+        &[named("rikka-modeler", "rikka-modeler")],
+        &[data_file(
+            "apps/general/modeler/rikka-modeler.desktop",
+            APPLICATIONS_DIRECTORY,
+        )],
+        &[icon("rikka-modeler", "deployed_code")],
+    )
+    .on_windows(),
+    application(
         "proton",
         Offer::Offered,
         &[named("rikka-proton", "rikka-proton")],

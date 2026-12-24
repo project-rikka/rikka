@@ -48,6 +48,7 @@ pub(crate) fn strip(seed: u8, columns: u32, rows: u32) -> Mesh {
         .map(|&point| Vec2::new((point % across) as f32 * 0.1, (point / across) as f32 * 0.1))
         .collect();
     polymesh.add_uv_map("base", uvs);
+    polymesh.uv_pins_mut("base")[0] = true;
     Mesh::from_polymesh(&polymesh, Lineage([seed; 16]))
 }
 
@@ -209,11 +210,7 @@ pub(crate) fn garment(name: &str, kind: PartSlot, layer: i32, seed: u8) -> Part 
     let mut definition = PartDefinition::new(name, kind);
     definition.layer = layer;
     definition.materials = vec![slot("fabric", "uniform#cotton")];
-    Part {
-        definition,
-        mesh,
-        levels: BTreeMap::new(),
-    }
+    Part::new(definition, mesh)
 }
 
 fn skirt() -> Part {
@@ -347,7 +344,85 @@ fn skirt() -> Part {
             pins: BTreeSet::from([2]),
         }],
     });
+    part.construction = Some(construction());
     part
+}
+
+fn construction() -> Construction {
+    let only_x = Axes {
+        x: true,
+        y: false,
+        z: false,
+    };
+    let operations = [
+        ModifierOperation::Mirror {
+            axes: only_x,
+            cut: only_x,
+            flipped: only_x,
+            merge: Some(0.001),
+        },
+        ModifierOperation::Subdivide {
+            levels: 2,
+            smooth: true,
+        },
+        ModifierOperation::Thicken {
+            thickness: 0.004,
+            offset: 1.0,
+            even: true,
+            rim: true,
+        },
+        ModifierOperation::Bevel {
+            width: 0.002,
+            segments: 3,
+            profile: 0.5,
+            angle: Some(30.0),
+            harden: false,
+        },
+        ModifierOperation::Repeat {
+            count: 3,
+            offset: Vec3::X,
+            relative: true,
+            merge: Some(0.01),
+        },
+        ModifierOperation::Combine {
+            part: part("body/torso"),
+            how: Combination::Difference,
+        },
+        ModifierOperation::Weld { distance: 0.0001 },
+        ModifierOperation::Wrap {
+            part: part("body/torso"),
+            offset: 0.003,
+            outside_only: true,
+        },
+        ModifierOperation::Lattice {
+            center: Vec3::Y,
+            turn: Quat::IDENTITY,
+            size: Vec3::ONE,
+            resolution: [2, 2, 2],
+            points: vec![Vec3::splat(0.5); 8],
+        },
+        ModifierOperation::Simplify {
+            share: 0.5,
+            symmetric: true,
+        },
+        ModifierOperation::Triangulate,
+        ModifierOperation::SharpenEdges { angle: 30.0 },
+        ModifierOperation::WeightNormals { keep_sharp: true },
+    ];
+    Construction {
+        cage: strip(9, 1, 1),
+        modifiers: operations
+            .into_iter()
+            .enumerate()
+            .map(|(at, operation)| Modifier {
+                key: key(&format!("step-{at}")),
+                name: format!("Step {at}"),
+                enabled: at != 9,
+                operation,
+            })
+            .collect(),
+        built: Some(Digest::from_bytes(b"an older cage")),
+    }
 }
 
 fn torso() -> Part {
@@ -371,6 +446,7 @@ fn torso() -> Part {
     Part {
         definition,
         mesh: with_everything(strip(1, 3, 3)),
+        construction: None,
         levels: BTreeMap::from([(key("mobile"), {
             let mut mesh = strip(9, 1, 1);
             mesh.weights = Some(Weights::from_rows(
@@ -407,6 +483,167 @@ fn materials(names: &[(&str, &str)], image: &'static [u8], format: ImageFormat) 
                 (key(name), material)
             })
             .collect(),
+    }
+}
+
+fn painting() -> Paint {
+    let view = PaintView {
+        center: Vec3::Y,
+        turn: Quat::IDENTITY,
+        width: 0.4,
+        height: 0.4,
+        distance: Some(2.0),
+    };
+    let stops = vec![
+        ColorStop {
+            at: 0.0,
+            color: Vec4::ZERO,
+        },
+        ColorStop {
+            at: 1.0,
+            color: Vec4::ONE,
+        },
+    ];
+    let red = Vec4::new(1.0, 0.0, 0.0, 1.0);
+    let blend = |base: &str, top: &str, mask: Option<&str>| PaintNode::Blend {
+        base: key(base),
+        top: key(top),
+        mask: mask.map(key),
+        mode: PaintBlend::Multiply,
+        opacity: 0.5,
+        name: "重ね".to_owned(),
+        hidden: mask.is_some(),
+    };
+    let nodes = [
+        ("ground", PaintNode::Color { color: red }),
+        (
+            "print",
+            PaintNode::Image {
+                image: element("#cloth"),
+                follows: true,
+            },
+        ),
+        (
+            "front",
+            PaintNode::Projection {
+                image: element("#cloth"),
+                view,
+                most_angle: 80.0,
+                hidden: true,
+            },
+        ),
+        (
+            "iris",
+            PaintNode::Shape {
+                view,
+                outline: Outline::Ellipse {
+                    center: Vec2::ZERO,
+                    radii: Vec2::ONE,
+                    angle: 10.0,
+                },
+                line: Some(0.002),
+                softness: 0.001,
+                color: red,
+                most_angle: 60.0,
+            },
+        ),
+        (
+            "badge",
+            PaintNode::Shape {
+                view,
+                outline: Outline::Polygon {
+                    points: vec![Vec2::ZERO, Vec2::X, Vec2::Y],
+                    closed: true,
+                },
+                line: None,
+                softness: 0.0,
+                color: red,
+                most_angle: 60.0,
+            },
+        ),
+        (
+            "piping",
+            PaintNode::Stroke {
+                points: vec![StrokePoint {
+                    position: Vec3::X,
+                    width: 0.01,
+                }],
+                closed: false,
+                softness: 0.001,
+                color: red,
+            },
+        ),
+        (
+            "fade",
+            PaintNode::Gradient {
+                from: Vec3::ZERO,
+                to: Vec3::Y,
+                round: false,
+                stops: stops.clone(),
+            },
+        ),
+        (
+            "grain",
+            PaintNode::Noise {
+                size: Vec3::splat(0.1),
+                octaves: 3,
+                seed: 7,
+                stops: stops.clone(),
+            },
+        ),
+        (
+            "stripes",
+            PaintNode::Pattern {
+                form: PatternForm::Stripes,
+                origin: Vec3::ZERO,
+                turn: Quat::IDENTITY,
+                spacing: Vec2::splat(0.05),
+                share: 0.5,
+                softness: 0.001,
+                first: red,
+                second: Vec4::ONE,
+                on_uv: false,
+            },
+        ),
+        (
+            "hem",
+            PaintNode::Region {
+                regions: BTreeSet::from([key("hem")]),
+            },
+        ),
+        (
+            "worn",
+            PaintNode::Surface {
+                by: SurfaceMeasure::Facing { direction: Vec3::Y },
+                stops: stops.clone(),
+            },
+        ),
+        (
+            "toned",
+            PaintNode::Ramp {
+                input: key("grain"),
+                stops,
+            },
+        ),
+        (
+            "shifted",
+            PaintNode::Adjust {
+                input: key("toned"),
+                hue: 20.0,
+                saturation: 1.0,
+                brightness: 1.0,
+                contrast: 1.0,
+                invert: false,
+            },
+        ),
+        ("all", blend("ground", "shifted", Some("hem"))),
+    ];
+    Paint {
+        size: 1024,
+        uv: Some(key("base")),
+        nodes: nodes.map(|(name, node)| (key(name), node)).into(),
+        outputs: BTreeMap::from([(TextureSlot::BaseColor, key("all"))]),
+        baked: Some(Digest([9; 32])),
     }
 }
 
@@ -547,6 +784,13 @@ pub(crate) fn sample() -> Document {
             ]),
         },
     );
+    if let Some(cotton) = document
+        .outfits
+        .get_mut(&key("uniform"))
+        .and_then(|outfit| outfit.materials.materials.get_mut(&key("cotton")))
+    {
+        cotton.paint = Some(Box::new(painting()));
+    }
     let mut summer = OutfitDefinition::new("夏服");
     summer.extends = Some(key("uniform"));
     summer.replace = BTreeMap::from([(part("uniform/shirt"), part("summer/short-sleeve"))]);

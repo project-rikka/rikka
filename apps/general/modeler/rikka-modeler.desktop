@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Modeler
+Name[ja]=モデラー
+Name[zh_CN]=建模
+GenericName=3D Modeler
+GenericName[ja]=3D モデリング
+GenericName[zh_CN]=3D 建模
+Comment=Make 3D figures, clothes and props
+Comment[ja]=3D のキャラクター、衣装、小物を作ります
+Comment[zh_CN]=制作 3D 角色、服装和道具
+Exec=rikka-modeler %U
+Icon=applications-graphics
+Terminal=false
+X-Rikka-AgentTools=true
+Categories=Graphics;3DGraphics;
+Keywords=3d;model;mesh;polygon;avatar;vrm;uv;sculpt;
+Keywords[ja]=3D;モデル;メッシュ;ポリゴン;アバター;モデリング;
+Keywords[zh_CN]=3D;模型;网格;多边形;虚拟形象;建模;
+StartupNotify=true

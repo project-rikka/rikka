@@ -8,7 +8,7 @@ use rikka_model_core::{
 };
 use rikka_polymesh::{ColorSource, ToMesh};
 use rikka_rk3d::{
-    CornerDeltas, CornerId, ElementRef, Key, KeyMaker, Mesh, Morph, MorphShape, Owner, Part,
+    Array, CornerDeltas, CornerId, ElementRef, Key, KeyMaker, Mesh, Morph, MorphShape, Owner, Part,
     PartRef, Scope, UvMap, Worn,
 };
 use rustc_hash::FxHashMap;
@@ -281,6 +281,7 @@ fn mark_cells(mesh: &mut Mesh, cells: &FxHashMap<u32, u32>) {
         key: KeyMaker::with_taken(keys).make(CELL_MAP, CELL_MAP),
         name: CELL_MAP.to_owned(),
         values: values.into(),
+        pins: Array::new(),
     });
 }
 

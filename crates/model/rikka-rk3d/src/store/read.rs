@@ -16,7 +16,7 @@ use super::{Loaded, MEDIA_TYPE};
 use crate::PARALLEL;
 use crate::array::{Array, Element};
 use crate::digest::Digest;
-use crate::document::{Document, Image, Materials, ModelInfo, Part};
+use crate::document::{Document, Image, Materials, MeshPlace, ModelInfo, Part};
 use crate::error::{Error, Result};
 use crate::json;
 use crate::key::Key;
@@ -136,11 +136,7 @@ impl<S: Source> Reader<S> {
         let document = &self.outline.document;
         let mut skeleton = document.clone();
         for (part, file) in &self.outline.parts {
-            let part_without_numbers = Part {
-                definition: file.part.clone(),
-                mesh: Mesh::new(file.mesh.lineage()),
-                levels: BTreeMap::new(),
-            };
+            let part_without_numbers = Part::new(file.part.clone(), Mesh::new(file.mesh.lineage()));
             skeleton.insert_part(part, Arc::new(part_without_numbers));
         }
         let resolved = skeleton.resolve(outfit)?;
@@ -241,20 +237,29 @@ impl<S: Source> Reader<S> {
             let mut arrays = MeshContents {
                 contents: &mut *contents,
                 part,
-                level: None,
+                mesh: MeshPlace::Shown,
             };
             let mesh = file.mesh.clone().read(&mut arrays)?;
+            let construction = match file.construction.clone() {
+                Some(construction) => {
+                    arrays.mesh = MeshPlace::Cage;
+                    let cage = construction.cage.clone().read(&mut arrays)?;
+                    Some(construction.with_cage(cage))
+                }
+                None => None,
+            };
             let levels = file
                 .levels
                 .iter()
                 .map(|(level, header)| {
-                    arrays.level = Some(level.clone());
+                    arrays.mesh = MeshPlace::Level(level.clone());
                     Ok((level.clone(), header.clone().read(&mut arrays)?))
                 })
                 .collect::<Result<_>>()?;
             let read = Part {
                 definition: file.part.clone(),
                 mesh,
+                construction,
                 levels,
             };
             document.insert_part(part, Arc::new(read));
@@ -289,7 +294,7 @@ where
         if listed.next().map(String::as_str) != Some(name) {
             return Err(Error::entry(name, "is not where model.json lists it"));
         }
-        let expected = match name.ends_with(".json") || name.ends_with(".bin") {
+        let expected = match layout::is_deflated(name) {
             true => Method::Deflated,
             false => Method::Stored,
         };
@@ -460,7 +465,7 @@ impl Contents {
 struct MeshContents<'a> {
     contents: &'a mut Contents,
     part: &'a PartRef,
-    level: Option<Key>,
+    mesh: MeshPlace,
 }
 
 impl ArrayReader for MeshContents<'_> {
@@ -470,7 +475,7 @@ impl ArrayReader for MeshContents<'_> {
         if count == 0 {
             return Ok(Array::new());
         }
-        let name = layout::array(self.part, self.level.as_ref(), name);
+        let name = layout::array(self.part, &self.mesh, name);
         let (bytes, digest) = self.contents.take(&name)?;
         let expected = u64::from(count) * size_of::<T>() as u64;
         if bytes.len() as u64 != expected {

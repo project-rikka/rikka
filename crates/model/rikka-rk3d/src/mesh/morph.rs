@@ -39,6 +39,26 @@ impl Morph {
             between: BTreeMap::new(),
         }
     }
+
+    /// The same names and limits, moving nothing.
+    pub(crate) fn without_shapes(&self) -> Morph {
+        let between = self.between.iter().map(|(key, between)| {
+            let still = InBetween {
+                weight: between.weight,
+                shape: MorphShape::default(),
+            };
+            (key.clone(), still)
+        });
+        Morph {
+            names: self.names.clone(),
+            category: self.category,
+            default: self.default,
+            min: self.min,
+            max: self.max,
+            between: between.collect(),
+            ..Morph::new(self.key.clone(), self.name.clone())
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

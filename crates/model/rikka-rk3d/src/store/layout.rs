@@ -1,4 +1,4 @@
-use crate::document::ImageFormat;
+use crate::document::{ImageFormat, MeshPlace};
 use crate::key::Key;
 use crate::reference::{Owner, PartRef};
 
@@ -15,6 +15,11 @@ pub(crate) const ENGINE: &str = "targets/engine.json";
 
 pub(crate) const JSON: &str = ".json";
 const ARRAY: &str = ".bin";
+
+/// Images are packed as they are; everything else is deflated.
+pub(crate) fn is_deflated(path: &str) -> bool {
+    path.ends_with(JSON) || path.ends_with(ARRAY)
+}
 
 pub(crate) fn animation(key: &Key) -> String {
     format!("animations/{key}{JSON}")
@@ -51,11 +56,12 @@ fn part_folder(part: &PartRef) -> String {
     format!("{}/parts/{}", owner_folder(&part.owner), part.part)
 }
 
-pub(crate) fn array(part: &PartRef, level: Option<&Key>, name: &str) -> String {
+pub(crate) fn array(part: &PartRef, mesh: &MeshPlace, name: &str) -> String {
     let folder = part_folder(part);
-    match level {
-        None => format!("{folder}/mesh/{name}{ARRAY}"),
-        Some(level) => format!("{folder}/levels/{level}/{name}{ARRAY}"),
+    match mesh {
+        MeshPlace::Shown => format!("{folder}/mesh/{name}{ARRAY}"),
+        MeshPlace::Cage => format!("{folder}/cage/{name}{ARRAY}"),
+        MeshPlace::Level(level) => format!("{folder}/levels/{level}/{name}{ARRAY}"),
     }
 }
 

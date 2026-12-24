@@ -3,7 +3,9 @@ use glam::{Mat4, Vec3};
 use crate::camera::Camera;
 use crate::compute_inputs::ComputeSource;
 use crate::drape::Drape;
-use crate::editor::{ClipBounds, Editor, EditorGrid, SelectionOutline, WorkbenchEffects};
+use crate::editor::{
+    ClipBounds, Editor, EditorGrid, SelectionOutline, StudioLighting, WorkbenchEffects,
+};
 use crate::fluid::{FluidLayer, Wetness};
 use crate::light::{DEFAULT_LIGHT_CHANNELS, Light};
 use crate::look::{Figure, FigureId, Look};
@@ -326,6 +328,12 @@ impl Frame {
 
     pub fn workbench(&mut self, effects: WorkbenchEffects) -> &mut Self {
         self.editor.workbench = effects;
+        self
+    }
+
+    /// Lights workbench materials with these lights, whose directions turn with the camera.
+    pub fn studio_lighting(&mut self, lighting: StudioLighting) -> &mut Self {
+        self.editor.studio = Some(lighting);
         self
     }
 

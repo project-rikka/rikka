@@ -3,18 +3,111 @@ use std::collections::{BTreeMap, BTreeSet};
 use rikka_model_core::PartSlot;
 use serde::{Deserialize, Serialize};
 
-use super::{Bone, Collider, Constraint, Contact, Expectations, MmdPart, Names, Overlap, Swing};
+use super::{
+    Bone, Collider, Constraint, Construction, Contact, Expectations, MmdPart, Names, Overlap, Swing,
+};
 use crate::key::Key;
 use crate::mesh::Mesh;
-use crate::reference::{ElementRef, PartRef, Selection};
+use crate::reference::{ElementRef, PartRef, Scope, Selection};
+
+/// One of the meshes a part holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MeshPlace {
+    /// The finished one that is shown.
+    #[default]
+    Shown,
+    /// The one people edit when modifiers make the finished one.
+    Cage,
+    /// A lighter version of the finished one.
+    Level(Key),
+}
 
 /// One mesh with everything that goes when it is taken off.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
     pub definition: PartDefinition,
     pub mesh: Mesh,
+    /// What the mesh is made from, when it is not edited itself.
+    pub construction: Option<Construction>,
     /// Lighter meshes, by the keys of the model's levels.
     pub levels: BTreeMap<Key, Mesh>,
+}
+
+impl Part {
+    /// A part whose mesh is edited itself and has no lighter versions.
+    #[must_use]
+    pub fn new(definition: PartDefinition, mesh: Mesh) -> Part {
+        Part {
+            definition,
+            mesh,
+            construction: None,
+            levels: BTreeMap::new(),
+        }
+    }
+
+    /// Every mesh the part holds, the shown one first.
+    pub fn meshes(&self) -> impl Iterator<Item = (MeshPlace, &Mesh)> + '_ {
+        let cage = self.construction.iter().map(|held| &held.cage);
+        let levels = self.levels.iter();
+        std::iter::once((MeshPlace::Shown, &self.mesh))
+            .chain(cage.map(|cage| (MeshPlace::Cage, cage)))
+            .chain(levels.map(|(level, mesh)| (MeshPlace::Level(level.clone()), mesh)))
+    }
+
+    pub(crate) fn meshes_mut(&mut self) -> impl Iterator<Item = (MeshPlace, &mut Mesh)> + '_ {
+        let cage = self.construction.iter_mut().map(|held| &mut held.cage);
+        let levels = self.levels.iter_mut();
+        std::iter::once((MeshPlace::Shown, &mut self.mesh))
+            .chain(cage.map(|cage| (MeshPlace::Cage, cage)))
+            .chain(levels.map(|(level, mesh)| (MeshPlace::Level(level.clone()), mesh)))
+    }
+
+    #[must_use]
+    pub fn mesh_at(&self, place: &MeshPlace) -> Option<&Mesh> {
+        match place {
+            MeshPlace::Shown => Some(&self.mesh),
+            MeshPlace::Cage => self.construction.as_ref().map(|held| &held.cage),
+            MeshPlace::Level(level) => self.levels.get(level),
+        }
+    }
+
+    /// The mesh people edit: the cage when there is one.
+    #[must_use]
+    pub fn edited_mesh(&self) -> &Mesh {
+        match &self.construction {
+            Some(construction) => &construction.cage,
+            None => &self.mesh,
+        }
+    }
+
+    pub fn edited_mesh_mut(&mut self) -> &mut Mesh {
+        match &mut self.construction {
+            Some(construction) => &mut construction.cage,
+            None => &mut self.mesh,
+        }
+    }
+
+    /// Which material slots of this part, which lies at `place`, hold a material.
+    #[must_use]
+    pub fn slots_showing(&self, place: &PartRef, material: &ElementRef) -> Vec<bool> {
+        let home = Scope::Part(place.clone());
+        let slots = self.definition.materials.iter();
+        slots
+            .map(|slot| slot.material.resolved(&home) == *material)
+            .collect()
+    }
+
+    /// Which faces of this part, which lies at `place`, show a material.
+    #[must_use]
+    pub fn faces_showing(&self, place: &PartRef, material: &ElementRef) -> Vec<bool> {
+        let slots = self.slots_showing(place, material);
+        (0..self.mesh.face_count())
+            .map(|face| {
+                let slot = self.mesh.face_materials.get(face).copied().unwrap_or(0);
+                slots.get(usize::from(slot)).copied().unwrap_or(false)
+            })
+            .collect()
+    }
 }
 
 /// Everything `part.json` says besides the meshes.

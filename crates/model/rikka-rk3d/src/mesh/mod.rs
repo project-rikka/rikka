@@ -15,7 +15,7 @@ pub use attribute::{Attribute, AttributeValues, ColorLayer, ElementKind, UvMap};
 pub(crate) use identity::IdShift;
 pub use identity::Origin;
 pub use morph::{ColorDeltas, CornerDeltas, InBetween, Morph, MorphCategory, MorphShape};
-pub use polymesh::IdLost;
+pub use polymesh::{IdLost, REGION_PREFIX};
 pub use topology::{EdgeFlags, Topology, Triangles};
 pub use weights::{Skinning, Spherical, Weights};
 
@@ -156,6 +156,14 @@ impl Mesh {
     #[must_use]
     pub fn morph(&self, key: &str) -> Option<&Morph> {
         self.morphs.iter().find(|morph| morph.key.as_str() == key)
+    }
+
+    #[must_use]
+    pub fn uv_map_or_first(&self, key: Option<&Key>) -> Option<&UvMap> {
+        match key {
+            Some(key) => self.uv_map(key.as_str()),
+            None => self.uv_maps.first(),
+        }
     }
 
     #[must_use]

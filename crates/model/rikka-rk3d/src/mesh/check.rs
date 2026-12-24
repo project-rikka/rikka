@@ -300,6 +300,13 @@ impl Check<'_> {
             let name = format!("uv/{}", map.key);
             self.length(&name, map.values.len(), mesh.corner_count());
             self.finite(&name, &map.values);
+            if !map.pins.is_empty() {
+                let name = format!("uv-pins/{}", map.key);
+                self.length(&name, map.pins.len(), mesh.corner_count());
+                if map.pins.iter().any(|&pin| pin > 1) {
+                    self.fail(&name, "holds a value besides 0 and 1");
+                }
+            }
         }
         self.unique("colors", mesh.colors.iter().map(|layer| &layer.key));
         for layer in &mesh.colors {

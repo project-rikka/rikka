@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -6,7 +7,7 @@ use rikka_file_format::JsonFormat;
 use rikka_strict_zip::{Packed, Writer};
 use serde::Serialize;
 
-use super::files::{ImageHeader, MaterialsFile, ModelFile, PartFile};
+use super::files::{ConstructionFile, ImageHeader, MaterialsFile, ModelFile, PartFile};
 use super::shared::{self, Shelf};
 use super::{MEDIA_TYPE, layout};
 use crate::PARALLEL;
@@ -14,8 +15,7 @@ use crate::digest::Digest;
 use crate::document::{Document, Materials, Part};
 use crate::error::{Error, Result};
 use crate::json;
-use crate::key::Key;
-use crate::mesh::{Mesh, StoredArray};
+use crate::mesh::StoredArray;
 use crate::reference::PartRef;
 
 pub(super) const FORMAT: JsonFormat = JsonFormat::new("rikka-model3d");
@@ -61,6 +61,7 @@ struct Entry<'a> {
 
 pub(crate) struct Encoded<'a> {
     model: Vec<u8>,
+    digests: BTreeMap<String, Digest>,
     entries: Vec<Entry<'a>>,
 }
 
@@ -80,14 +81,36 @@ impl<'a> Encoded<'a> {
             .collect();
         let model = json::encode(&FORMAT.envelope(&ModelFile {
             model: document.info.clone(),
-            entries: digests,
+            entries: digests.clone(),
         }))
         .map_err(|source| refused(layout::MODEL, source))?;
-        Ok(Encoded { model, entries })
+        Ok(Encoded {
+            model,
+            digests,
+            entries,
+        })
     }
 
     pub(crate) fn fingerprint(&self) -> Digest {
         Digest::from_bytes(&self.model)
+    }
+
+    pub(crate) fn into_pieces(mut self) -> BTreeMap<String, (Digest, Cow<'a, [u8]>)> {
+        let model = (self.fingerprint(), Cow::Owned(self.model));
+        let mut pieces = BTreeMap::from([(layout::MODEL.to_owned(), model)]);
+        for entry in self.entries {
+            let digest = match self.digests.remove(&entry.path) {
+                Some(digest) => digest,
+                None => entry.content.digest(),
+            };
+            let bytes = match entry.content {
+                Content::Json(bytes) => Cow::Owned(bytes),
+                Content::Array(array) => Cow::Borrowed(array.bytes()),
+                Content::Image(bytes) => Cow::Borrowed(bytes),
+            };
+            pieces.insert(entry.path, (digest, bytes));
+        }
+        pieces
     }
 
     pub(crate) fn write<W: Write>(&self, out: W) -> Result<W> {
@@ -154,20 +177,15 @@ impl<'a> Collector<'a> {
 
     fn part(&mut self, part: &PartRef, held: &'a Part) -> Result<()> {
         self.put(layout::part(part), &PartFile::from_part(held))?;
-        self.mesh(part, None, &held.mesh);
-        for (level, mesh) in &held.levels {
-            self.mesh(part, Some(level), mesh);
+        for (place, mesh) in held.meshes() {
+            for (name, array) in mesh.arrays() {
+                self.entries.push(Entry {
+                    path: layout::array(part, &place, &name),
+                    content: Content::Array(array),
+                });
+            }
         }
         Ok(())
-    }
-
-    fn mesh(&mut self, part: &PartRef, level: Option<&Key>, mesh: &'a Mesh) {
-        for (name, array) in mesh.arrays() {
-            self.entries.push(Entry {
-                path: layout::array(part, level, &name),
-                content: Content::Array(array),
-            });
-        }
     }
 }
 
@@ -195,6 +213,11 @@ impl PartFile {
         PartFile {
             part: part.definition.clone(),
             mesh: part.mesh.header(),
+            construction: part.construction.as_ref().map(|held| ConstructionFile {
+                cage: held.cage.header(),
+                modifiers: held.modifiers.clone(),
+                built: held.built,
+            }),
             levels: part
                 .levels
                 .iter()
@@ -207,6 +230,10 @@ impl PartFile {
         PartFile {
             part: self.part,
             mesh: self.mesh.without_counts(),
+            construction: self.construction.map(|held| ConstructionFile {
+                cage: held.cage.without_counts(),
+                ..held
+            }),
             levels: self
                 .levels
                 .into_iter()

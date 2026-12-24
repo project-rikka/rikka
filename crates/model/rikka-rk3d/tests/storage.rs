@@ -1,13 +1,14 @@
+use std::collections::BTreeMap;
 use std::fs;
 
 use rikka_rk3d::{
-    Condition, Document, Error, Loaded, Overwrite, PartialDocument, Reader, Salvaged,
+    Condition, Digest, Document, Error, Loaded, Overwrite, PartialDocument, Reader, Salvaged,
 };
 use rikka_test_property::{Source, check};
 
 use crate::support::{key, part, sample};
 
-const FINGERPRINT: &str = "46d43ededa797c3f44384f25418f7de6fa91a99a502b97526452017fa817dae8";
+const FINGERPRINT: &str = "0f9a5f3cab77d57ce8103e165a585fecd13bfe2f8f64a5eb386251c1ef077340";
 
 #[test]
 fn reads_back_what_was_written() {
@@ -20,6 +21,26 @@ fn reads_back_what_was_written() {
     assert_eq!(read, document);
     assert_eq!(fingerprint, document.fingerprint().unwrap());
     assert_eq!(read.to_bytes().unwrap(), bytes);
+}
+
+#[test]
+fn pins_of_a_map_are_kept_through_edits_and_files() {
+    let mut document = sample();
+    let torso = document.part_mut(&part("body/torso")).unwrap();
+    let mut edited = torso.mesh.to_polymesh();
+    let map = torso.mesh.uv_maps[0].key.to_string();
+    edited.uv_pins_mut(&map)[3] = true;
+    torso.mesh = torso.mesh.with_edits(&edited).unwrap();
+    let pins = torso.mesh.uv_maps[0].pins.clone();
+    assert_eq!(pins.iter().filter(|&&pin| pin == 1).count(), 2);
+    assert!(torso.mesh.to_polymesh().uv_pins(&map).unwrap()[3]);
+    let read = Document::from_bytes(&document.to_bytes().unwrap()).unwrap();
+    assert_eq!(read.document, document);
+
+    let torso = document.part_mut(&part("body/torso")).unwrap();
+    edited.uv_pins_mut(&map)[3] = false;
+    torso.mesh = torso.mesh.with_edits(&edited).unwrap();
+    assert_eq!(document, sample());
 }
 
 #[test]
@@ -168,4 +189,24 @@ fn images_must_be_what_they_are_said_to_be() {
     image.bytes = crate::support::JPEG.into();
     let refused = document.to_bytes();
     assert!(matches!(refused, Err(Error::Invalid(_))));
+}
+
+#[test]
+fn pieces_make_the_same_document_again() {
+    let document = sample();
+    let pieces = document.pieces().unwrap();
+    assert_eq!(pieces.fingerprint, document.fingerprint().unwrap());
+    let fingerprint = pieces.fingerprint;
+    let held: BTreeMap<Digest, Vec<u8>> = pieces
+        .entries
+        .into_iter()
+        .map(|(path, (digest, bytes))| {
+            assert_eq!(digest, Digest::from_bytes(&bytes), "{path}");
+            (digest, bytes.into_owned())
+        })
+        .collect();
+    let rebuilt =
+        Document::from_pieces(fingerprint, |digest| Ok::<_, Error>(held[digest].clone())).unwrap();
+    assert_eq!(rebuilt.document, document);
+    assert_eq!(rebuilt.fingerprint, document.fingerprint().unwrap());
 }

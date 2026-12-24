@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::digest::Digest;
 use crate::document::{
-    Approval, Expression, ImageFormat, Material, ModelInfo, PartDefinition, Pose,
+    Approval, Construction, Expression, ImageFormat, Material, ModelInfo, Modifier, PartDefinition,
+    Pose,
 };
 use crate::key::Key;
-use crate::mesh::MeshHeader;
+use crate::mesh::{Mesh, MeshHeader};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,9 +51,39 @@ pub(crate) struct ImageHeader {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct ConstructionFile {
+    pub(crate) cage: MeshHeader,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) modifiers: Vec<Modifier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) built: Option<Digest>,
+}
+
+impl ConstructionFile {
+    pub(crate) fn with_cage(self, cage: Mesh) -> Construction {
+        Construction {
+            cage,
+            modifiers: self.modifiers,
+            built: self.built,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct PartFile {
     pub(crate) part: PartDefinition,
     pub(crate) mesh: MeshHeader,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) construction: Option<ConstructionFile>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) levels: BTreeMap<Key, MeshHeader>,
+}
+
+impl PartFile {
+    /// Whether both describe the same meshes, whatever else differs.
+    pub(crate) fn has_meshes_of(&self, other: &PartFile) -> bool {
+        let cage = |file: &PartFile| file.construction.as_ref().map(|held| held.cage.clone());
+        self.mesh == other.mesh && self.levels == other.levels && cage(self) == cage(other)
+    }
 }

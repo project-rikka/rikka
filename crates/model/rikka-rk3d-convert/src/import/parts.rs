@@ -183,11 +183,7 @@ impl Reading<'_> {
                 .holder(self.model, node)
                 .map(|at| self.bones.place(at));
         }
-        let mut part = Part {
-            definition,
-            mesh,
-            levels: BTreeMap::new(),
-        };
+        let mut part = Part::new(definition, mesh);
         let weights = &self.model.node(node).morph_weights;
         for (index, key) in whole.morphs.iter().enumerate() {
             let Some(morph) = part.mesh.morphs.iter_mut().find(|morph| morph.key == *key) else {

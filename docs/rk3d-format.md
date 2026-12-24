@@ -11,7 +11,7 @@
 | 役割 | 編集用の原本。配布先にはVRM、FBX、glTF、PMX、`.unitypackage` へ書き出して渡す |
 | 規模 | 数十万ポリゴンまで。超高密度のスカルプトは対象外 |
 | 衣装 | 衣装ごとに一式を持つ。中はパーツに分けられ、継承と借用ができる |
-| 形 | 完成形だけを保存する。モディファイアは持たない |
+| 形 | 完成形を必ず保存する。編集用の元の形とモディファイアも、パーツごとに任意で持てる(5.4) |
 | ファイル間 | 各ファイルで完結する。外部ファイルを参照しない |
 | 履歴 | ファイルは現在のモデルだけを持つ。履歴、取り消し、分岐はツールの役割 |
 | 差分 | IDとハッシュ、比較と差分適用はフォーマットとライブラリの役割 |
@@ -61,6 +61,7 @@ body/
   parts/face/mesh/positions.bin       数値配列
   parts/face/mesh/morphs/smile/positions.bin
   parts/face/levels/mobile/…          軽量版のメッシュ
+  parts/face/cage/…                   編集用の元の形(任意)
   parts/hair/…
 outfits/uniform/
   outfit.json                         衣装の定義
@@ -75,7 +76,7 @@ outfits/summer/
 
 配列や画像の場所は、持ち主とキーから一意に決まる。JSONにパスは書かない。衣装のフォルダを見れば、その衣装に属するものがすべて分かる。
 
-`model.json` の中身は `{ model, entries }`、`part.json` は `{ part, mesh, levels }`、`materials.json` は `{ images, materials }` に分かれる。`mesh` と `levels` には、それぞれの配列の型と個数を書く。
+`model.json` の中身は `{ model, entries }`、`part.json` は `{ part, mesh, construction, levels }`、`materials.json` は `{ images, materials }` に分かれる。`mesh`、`construction.cage`、`levels` には、それぞれの配列の型と個数を書く。
 
 画像はPNG、JPEG、WebP、TGA、BMP、HDR、EXR、KTX2を、元のバイト列のまま入れる。`materials.json` に書いた形式、拡張子、先頭バイトの3つが一致しなければならない。
 
@@ -322,7 +323,7 @@ ZIPは同じ情報を2か所に持つため、読み手によって違う中身�
 | `flat_faces` | u32 | 滑らかでない面のID、昇順。なければ省く |
 | `edges`、`edge_flags` | u32x2、u8 | 頂点IDの組。小さい方が先、昇順。シーム、シャープ、面のない辺だけ |
 | `normals` | f32x3 | 角ごとの指定法線。指定がなければ省く |
-| `uv_maps` | f32x2 | 角ごと。名前つきで複数可 |
+| `uv_maps` | f32x2、u8 | 角ごと。名前つきで複数可。展開し直しても動かさない角があれば、その印も角ごとに持つ |
 | `colors` | f32x4 | 頂点か角ごと。名前つきで複数可 |
 | `weights` | u32、u16、f32 | 頂点ごとの範囲、骨、重み。行の中は骨の順、0は書かない |
 | `skinning` | u8 | 頂点ごとに、線形、二重四元数、SDEF。すべて線形なら省く |
@@ -337,6 +338,19 @@ ZIPは同じ情報を2か所に持つため、読み手によって違う中身�
 三角形への分割は `Polymesh::triangulate` の規則に固定する。休止姿勢で一度だけ計算し、動かしたときも同じ分割を使う。書き出しは三角形を標準とし、多角形のFBXは選択制にする。相手のソフトが別の分割をして、検査と違う形になるのを防ぐためである。
 
 接線は保存せず、MikkTSpaceで計算する。
+
+**元の形とモディファイア。** パーツは `construction` に、人が編集する元の形 `cage`、上から順に適用する `modifiers`、完成形を作った時点のハッシュ `built` を持てる。`mesh` は常に完成形で、表示や書き出しだけをするアプリは `construction` を読まなくてよい。`built` が今の元の形、モディファイア、相手のパーツと合わなければ、完成形が古い。
+
+| 種類 | 内容 |
+|---|---|
+| `mirror`、`repeat` | 反対側を作る、並べて繰り返す |
+| `subdivide`、`bevel`、`thicken` | 細分割、面取り、厚み付け |
+| `combine`、`wrap` | ほかのパーツと合成する、ほかのパーツの表面に沿わせる |
+| `lattice` | 格子で曲げる |
+| `weld`、`simplify`、`triangulate` | 近い頂点の結合、面の削減、三角形化 |
+| `sharpen-edges`、`weight-normals` | 角度による陰影の区切り、面積で重みづけた法線 |
+
+相手はパーツのキーで指す。自分自身から作られる循環はエラーにする。元の形と完成形は別の系統を持つ。
 
 **`Polymesh` との関係。** モデリング用の既存クレートは `Polymesh` を使うが、正本は上の配列である。`Polymesh` はモーフを絶対位置で持つので、差に戻すと下位の桁が変わる。書き戻すときは、編集されていない要素に元の値をビット単位で残す。開いて保存しただけなら、指紋は変わらない。
 
@@ -445,6 +459,10 @@ ZIPは同じ情報を2か所に持つため、読み手によって違う中身�
 `rikka-model-core` の `Material` を基本に、PBRとトゥーンを持つ。画像の参照ごとに、使うUV、移動、拡大、回転、縦横それぞれの繰り返し方(鏡像を含む)を指定する。
 
 lilToonやMMDの材質など、共通項目で表せない値は、材質の `targets` に出力先ごとに残す。
+
+画像の描き方は、材質の `paint` にノードのグラフとして残せる。`nodes` は単色、画像、投影、図形、線、グラデーション、ノイズ、模様、領域、面の形(開き具合、曲がり、向き)、色の対応、調整、合成のいずれかで、`outputs` がどのノードをどの画像の欄に出すかを決める。長さはメートルで、絵は面の3D位置から計算するため、UVを作り直しても描き直せる。手で描いた絵は画像のノードで、`follows` を真にする。この画像だけは画素がUVに縛られるので、UVマップを変えるアプリが、面の上の同じ場所に来るように画素を移す。合成のノードは、人が呼ぶ名前 `name` と、下の絵をそのまま通す `hidden` を持てる。色は画素に入る値で書き、線形の光ではない。
+
+出力先には焼いた画像を渡すので、`outputs` の欄には必ず `textures` の画像がある。`baked` は焼いた時点のノード、入力画像、メッシュのハッシュで、今の値と違えば画像が古い。焼く処理は `rikka-surface-paint` がGPUで行い、`rikka-rk3d` はノードの型と検証だけを持つ。
 
 ### 5.8 揺れもの
 
@@ -686,7 +704,9 @@ Unity、VRChat SDK、Modular Avatarは自動テストで動かせない。書い
 |---|---|
 | `crates/foundation/rikka-strict-zip` | 3.2の制約に従うZIPの読み書き |
 | `crates/model/rikka-rk3d` | 文書の型、JSONと配列、検証、衣装の解決、比較と差分適用。機能ごとにモジュールを分ける |
+| `crates/model/rikka-rk3d-build` | 元の形とモディファイアから完成形を作り直す |
 | `crates/model/rikka-rk3d-convert` | `Model` との相互変換と `Container` の実装。VRM、MMD、Unity、人型認識に依存する |
+| `crates/graphics/rikka-surface-paint` | 材質の `paint` を画像に焼く |
 | `crates/model/rikka-model` | 出荷する一覧への登録 |
 | `crates/model/rikka-unity` | Unityのプロジェクトとパッケージの読み書き。オブジェクトの識別子の計算 |
 

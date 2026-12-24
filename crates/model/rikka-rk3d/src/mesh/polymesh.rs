@@ -16,7 +16,8 @@ use crate::digest::Lineage;
 use crate::key::{Key, KeyMaker};
 use crate::reference::ElementRef;
 
-const REGION: &str = ".region.";
+/// What the face mask of a region is called in a polygon mesh, before the key of the region.
+pub const REGION_PREFIX: &str = ".region.";
 const DRAW_ORDER: &str = ".draw_order";
 const SKINNING: &str = ".skinning";
 const OUTLINE_SCALE: &str = ".outline_scale";
@@ -93,7 +94,7 @@ impl Mesh {
             attach(DRAW_ORDER, Domain::Face, Values::Int(ranks));
         }
         for (key, region) in &self.regions {
-            let name = format!("{REGION}{key}");
+            let name = format!("{REGION_PREFIX}{key}");
             attach(&name, Domain::Face, Values::Bool(self.mask(&region.faces)));
         }
         if !self.normals.is_empty() {
@@ -144,6 +145,12 @@ impl Mesh {
         }
         for map in &self.uv_maps {
             mesh.add_uv_map(map.key.as_str(), map.values.to_vec());
+            if !map.pins.is_empty() {
+                let pins = mesh.uv_pins_mut(map.key.as_str());
+                for (pin, &held) in pins.iter_mut().zip(map.pins.iter()) {
+                    *pin = held != 0;
+                }
+            }
         }
         for layer in &self.colors {
             let values = layer.values.to_vec();
@@ -211,6 +218,41 @@ impl Mesh {
             true => Err(IdLost),
             false => Ok(Edited::new(self, edited).finish()),
         }
+    }
+
+    /// Takes the mesh that modifiers made from `cage` in place of this one. While faces join the
+    /// same points as before, every point and face keeps its id; otherwise all of them get new
+    /// ones. Names come from the cage.
+    #[must_use]
+    pub fn rebuilt(&self, cage: &Mesh, made: &Polymesh) -> Mesh {
+        let is_joined_alike = self.point_count() == made.point_count()
+            && self.face_offsets[..] == made.face_offsets[..]
+            && self.corners[..] == made.corner_verts[..];
+        let mut made = made.clone();
+        for (name, on, ids) in [
+            (POINT_ID, Domain::Point, &self.points),
+            (FACE_ID, Domain::Face, &self.faces),
+        ] {
+            let ids = match is_joined_alike {
+                true => ids.iter().map(|&id| ElementId(id)).collect(),
+                false => vec![ElementId::NONE; made.domain_len(on)],
+            };
+            made.attributes
+                .insert(Layer::new(name, on, Values::Id(ids)));
+        }
+        let named = Mesh {
+            lineage: self.lineage,
+            derived_from: self.derived_from,
+            next_point_id: self.next_point_id,
+            next_face_id: self.next_face_id,
+            points: self.points.clone(),
+            positions: self.positions.clone(),
+            faces: self.faces.clone(),
+            edges: Array::new(),
+            morphs: cage.morphs.iter().map(Morph::without_shapes).collect(),
+            ..cage.clone()
+        };
+        Edited::new(&named, &made).finish()
     }
 
     fn attribute_name<'a>(&'a self, key: &'a Key, attribute: &'a Attribute) -> &'a str {
@@ -473,6 +515,11 @@ impl<'a> Edited<'a> {
             let Some(values) = polymesh.uv_map(name) else {
                 continue;
             };
+            let pins = polymesh
+                .uv_pins(name)
+                .filter(|pins| pins.contains(&true))
+                .map(|pins| pins.iter().copied().map(u8::from).collect::<Vec<u8>>())
+                .map_or_else(Array::new, |pins| self.picked(Domain::Corner, &pins));
             let (key, name) = match original.uv_map(name) {
                 Some(map) => (map.key.clone(), map.name.clone()),
                 None => (keys.make(name, "uv"), name.clone()),
@@ -481,6 +528,7 @@ impl<'a> Edited<'a> {
                 key,
                 name,
                 values: self.picked(Domain::Corner, values),
+                pins,
             });
         }
         let mut keys = KeyMaker::with_taken(original.colors.iter().map(|layer| &layer.key));
@@ -507,7 +555,7 @@ impl<'a> Edited<'a> {
             });
         }
         let masked = polymesh.attributes.iter().filter_map(|layer| {
-            let key = Key::new(layer.name.strip_prefix(REGION)?).ok()?;
+            let key = Key::new(layer.name.strip_prefix(REGION_PREFIX)?).ok()?;
             Some((key, self.listed_faces(layer.typed::<bool>()?)))
         });
         mesh.regions = original

@@ -17,8 +17,10 @@ mod lnor;
 pub mod math;
 mod math_layers;
 mod mesh;
+mod mirror;
 mod mods;
 mod normals;
+mod path;
 mod primitives;
 mod query;
 mod random;
@@ -53,10 +55,13 @@ pub use lnor::{
 pub use math_layers::{MathLayer, MathLayerKind};
 pub use mesh::{EditMesh, Flags, KeyBlock, Revisions, SelectMode};
 pub use mods::{Duplicate, Triangulated};
+pub use path::{EdgePathTag, PathOptions};
 pub use primitives::{AddedPrimitive, CircleFill, Primitive};
 pub use random::Rng;
 pub use rikka_polymesh::{DataType, Domain, NgonMethod, QuadMethod};
-pub use select_ops::{Compare, SelectAction};
+pub use select_ops::{
+    Axes, Checker, Compare, LinkedDelimit, NonManifold, PickAction, SelectAction,
+};
 pub use sets::{IdMap, IdSet, LocalSet, Marks};
 pub use similar::{SimilarFace, SimilarValue};
 pub use split::{EdgeSplit, FaceSplit};

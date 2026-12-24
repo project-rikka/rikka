@@ -1,6 +1,8 @@
 use rikka_model_core::glam::{Vec2, Vec3};
 use rikka_polymesh::Domain;
-use rikka_rk3d::{Document, PatchError, Step, compare, compare_branches};
+use rikka_rk3d::{
+    Document, MeshPlace, ModifierOperation, PatchError, Step, compare, compare_branches,
+};
 use rikka_test_property::{Source, check};
 use serde_json::json;
 
@@ -31,6 +33,36 @@ fn repainted_weight_is_the_only_change() {
     };
     assert_eq!((column.column.as_str(), column.rows.len()), ("weights", 1));
     assert_eq!(column.rows[0].key, [1, 0, 0]);
+}
+
+#[test]
+fn a_cage_and_its_modifiers_change_on_their_own() {
+    let before = sample();
+    let mut after = before.clone();
+    let skirt = after.part_mut(&part("uniform/skirt")).unwrap();
+    let construction = skirt.construction.as_mut().unwrap();
+    construction.modifiers[1].operation = ModifierOperation::Subdivide {
+        levels: 3,
+        smooth: true,
+    };
+    let changes = compare(&before, &after).unwrap();
+    assert!(changes.meshes.is_empty(), "{:?}", changes.meshes);
+    let path: String = changes.documents[0].changes[0]
+        .path
+        .iter()
+        .map(Step::to_string)
+        .collect();
+    assert_eq!(path, ".construction.modifiers[step-1].operation.levels");
+    assert_eq!(before.apply(&changes).unwrap(), after);
+
+    let skirt = after.part_mut(&part("uniform/skirt")).unwrap();
+    let construction = skirt.construction.as_mut().unwrap();
+    construction.cage.positions.edit()[0] += Vec3::Y;
+    let changes = compare(&before, &after).unwrap();
+    assert_eq!(changes.meshes.len(), 1);
+    assert_eq!(changes.meshes[0].mesh, MeshPlace::Cage);
+    assert_eq!(before.apply(&changes).unwrap(), after);
+    assert_eq!(after.apply(&changes.inverted()).unwrap(), before);
 }
 
 #[test]
@@ -83,7 +115,7 @@ fn list_edits_name_their_items() {
 type Edits = Vec<(u8, usize)>;
 
 fn edits(source: &mut Source) -> Edits {
-    source.vec(1..=5, |source| (source.int(0..=11u8), source.below(1000)))
+    source.vec(1..=5, |source| (source.int(0..=12u8), source.below(1000)))
 }
 
 fn edit(document: &mut Document, edits: &Edits) {
@@ -165,6 +197,16 @@ fn edit(document: &mut Document, edits: &Edits) {
                     .get_mut(&key("chest"))
                     .unwrap()
                     .faces = Vec::new().into();
+            }
+            11 => {
+                let mesh = &mut torso(document).mesh;
+                let mut polymesh = mesh.to_polymesh();
+                let pins = polymesh.uv_pins_mut("base");
+                if !pins.is_empty() {
+                    let at = seed % pins.len();
+                    pins[at] = !pins[at];
+                }
+                *mesh = mesh.with_edits(&polymesh).unwrap();
             }
             _ => document.body.skeleton.bones[2].translation += Vec3::X,
         }

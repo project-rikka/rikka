@@ -14,6 +14,17 @@ pub struct Triangulation {
     pub faces: Vec<u32>,
 }
 
+impl Triangulation {
+    /// The triangles by the points of the mesh they came from, instead of by its corners.
+    #[must_use]
+    pub fn points(&self, mesh: &Polymesh) -> Vec<[u32; 3]> {
+        self.triangles
+            .iter()
+            .map(|corners| corners.map(|corner| mesh.corner_verts[corner as usize]))
+            .collect()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum QuadMethod {
     #[default]

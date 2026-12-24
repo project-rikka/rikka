@@ -279,30 +279,28 @@ impl Document {
                 let Some(part) = self.part_mut(place) else {
                     return;
                 };
-                let definition = &mut part.definition;
-                let meshes = std::iter::once(&mut part.mesh).chain(part.levels.values_mut());
                 match names {
                     ElementNames::Bone => {
-                        let bones = &mut definition.bones;
+                        let bones = &mut part.definition.bones;
                         set_key(bones.iter_mut().map(|bone| &mut bone.key), old, to);
                     }
                     ElementNames::Collider => {
-                        let colliders = &mut definition.colliders;
+                        let colliders = &mut part.definition.colliders;
                         set_key(colliders.iter_mut().map(|held| &mut held.key), old, to);
                     }
                     ElementNames::MmdBody => {
-                        if let Some(mmd) = &mut definition.targets.mmd {
+                        if let Some(mmd) = &mut part.definition.targets.mmd {
                             set_key(mmd.bodies.iter_mut().map(|held| &mut held.key), old, to);
                         }
                     }
                     ElementNames::Morph => {
-                        for mesh in meshes {
+                        for (_, mesh) in part.meshes_mut() {
                             let morphs = &mut mesh.morphs;
                             set_key(morphs.iter_mut().map(|held| &mut held.key), old, to);
                         }
                     }
                     ElementNames::Region => {
-                        for mesh in meshes {
+                        for (_, mesh) in part.meshes_mut() {
                             move_key(&mut mesh.regions, old, to);
                         }
                     }
@@ -420,8 +418,7 @@ impl Document {
         }
         let missing = || EditError::Missing(from.to_string());
         let mut part = self.part(from).ok_or_else(missing)?.clone();
-        part.mesh = part.mesh.separated(Lineage::random()?);
-        for mesh in part.levels.values_mut() {
+        for (_, mesh) in part.meshes_mut() {
             *mesh = mesh.separated(Lineage::random()?);
         }
         let parts = self

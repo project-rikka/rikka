@@ -20,6 +20,9 @@ pub struct UvMap {
     pub key: Key,
     pub name: String,
     pub values: Array<Vec2>,
+    /// Which corners stay in place when the map is laid out again, zero or one for each. Empty
+    /// when none does.
+    pub pins: Array<u8>,
 }
 
 /// Colours of every point or every corner.

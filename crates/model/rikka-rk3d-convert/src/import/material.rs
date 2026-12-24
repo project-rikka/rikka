@@ -229,6 +229,7 @@ impl Reading<'_> {
             receives_shadow: source.receives_shadow,
             shading,
             textures,
+            paint: None,
             targets: MaterialTargets {
                 liltoon: self.liltoon(id, place, images),
                 mmd: pmx

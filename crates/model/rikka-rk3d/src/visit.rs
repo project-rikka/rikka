@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use glam::Vec4;
+
 use crate::document::{
     AnimationTarget, Bone, Collider, ColliderUse, Constraint, DisplayItem, Document, EngineShape,
-    Expression, Material, MmdPart, MmdTail, MmdToon, Overlap, Part, Rule, Swing, TextureUse,
-    WorldUp,
+    Expression, Material, MmdPart, MmdTail, MmdToon, Overlap, PaintNode, Part, Rule, Swing,
+    TextureUse, WorldUp,
 };
 use crate::key::Key;
 use crate::mesh::Mesh;
@@ -323,6 +325,13 @@ impl Walk<'_, '_> {
             material
                 .textures
                 .retain(|_, texture: &mut TextureUse| self.element(image, &mut texture.image));
+            for node in material
+                .paint
+                .iter_mut()
+                .flat_map(|paint| paint.nodes.values_mut())
+            {
+                self.paint(node);
+            }
             if let Some(liltoon) = &mut material.targets.liltoon {
                 liltoon
                     .textures
@@ -339,6 +348,15 @@ impl Walk<'_, '_> {
                     mmd.toon = MmdToon::None;
                 }
             }
+        }
+    }
+
+    fn paint(&mut self, node: &mut PaintNode) {
+        let is_lost = node
+            .image_mut()
+            .is_some_and(|image| !self.element(ElementKind::Image, image));
+        if is_lost {
+            *node = PaintNode::Color { color: Vec4::ZERO };
         }
     }
 
@@ -407,6 +425,17 @@ impl Walk<'_, '_> {
         }
         self.at(&"mesh");
         self.mesh(&mut part.mesh);
+        if let Some(construction) = &mut part.construction {
+            self.at(&"cage");
+            self.mesh(&mut construction.cage);
+            construction.modifiers.retain_mut(|modifier| {
+                self.at(&modifier.key);
+                match modifier.operation.part_mut() {
+                    Some(part) => self.see(Reference::Part(part)),
+                    None => true,
+                }
+            });
+        }
         self.map(&mut part.levels, |walk, level, mesh| {
             walk.at(level);
             let keeps = walk.see(Reference::Level(level));

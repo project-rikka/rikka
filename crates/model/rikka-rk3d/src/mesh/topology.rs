@@ -100,6 +100,17 @@ pub struct Triangles {
     pub faces: Vec<u32>,
 }
 
+impl Triangles {
+    /// The points of every triangle, by index.
+    #[must_use]
+    pub fn points(&self, mesh: &Mesh) -> Vec<[u32; 3]> {
+        self.corners
+            .iter()
+            .map(|corners| corners.map(|corner| mesh.corners[corner as usize]))
+            .collect()
+    }
+}
+
 impl Mesh {
     /// Splits every face at rest, in the order the faces are drawn.
     #[must_use]

@@ -28,6 +28,7 @@ impl Material {
                 ..Pbr::default()
             })),
             textures: std::collections::BTreeMap::new(),
+            paint: None,
             targets: MaterialTargets::default(),
         }
     }

@@ -1,16 +1,23 @@
-use glam::Quat;
+use glam::{Quat, Vec3, Vec4};
 
 use super::report::{Problem, Report};
 use crate::PARALLEL;
 use crate::document::{
-    AlphaMode, Animation, Bone, Constraint, Curve, CurveKey, Document, Expression, ImageFormat,
-    Materials, MmdPart, Overlap, Part, PhysBone, Relation, Rule,
+    AlphaMode, Animation, Bone, ColorStop, Constraint, Curve, CurveKey, Document, Expression,
+    ImageFormat, Materials, MeshPlace, MmdPart, Modifier, ModifierOperation, Outline, Overlap,
+    Paint, PaintNode, PaintView, Part, PhysBone, Relation, Rule, SurfaceMeasure,
 };
+use crate::key::Key;
 use crate::mesh;
 use crate::reference::{PartRef, Scope};
 use crate::store::layout;
 
 const UNIT_TOLERANCE: f32 = 1e-3;
+const MOST_TEXELS: u32 = 8192;
+const MOST_LEVELS: u8 = 6;
+const MOST_SEGMENTS: u32 = 100;
+const MOST_COPIES: u32 = 1000;
+const FINEST_LATTICE: u32 = 64;
 
 pub(super) fn check(document: &Document, report: &mut Report) {
     let mut values = Values {
@@ -41,13 +48,13 @@ pub(super) fn check(document: &Document, report: &mut Report) {
 
 fn broken(part: &Part) -> Vec<(String, String)> {
     let slots = part.definition.materials.len();
-    let meshes = std::iter::once((String::new(), &part.mesh)).chain(
-        part.levels
-            .iter()
-            .map(|(level, mesh)| (format!("levels/{level}/"), mesh)),
-    );
     let mut found = Vec::new();
-    for (prefix, mesh) in meshes {
+    for (place, mesh) in part.meshes() {
+        let prefix = match place {
+            MeshPlace::Shown => String::new(),
+            MeshPlace::Cage => "cage/".to_owned(),
+            MeshPlace::Level(level) => format!("levels/{level}/"),
+        };
         mesh::check(mesh, &mut |array, reason| {
             found.push((format!("{prefix}{array}"), reason));
         });
@@ -236,6 +243,14 @@ impl Values<'_> {
             if material.cutoff.is_some() != (material.alpha == AlphaMode::Mask) {
                 self.fail(key, "a cutoff belongs to masked materials and only to them");
             }
+            if let Some(paint) = &material.paint {
+                self.paint(key, paint);
+                for slot in paint.outputs.keys() {
+                    if !material.textures.contains_key(slot) {
+                        self.fail(key, format!("paints {slot:?} but has no such texture"));
+                    }
+                }
+            }
         }
         for (key, image) in &materials.images {
             let detected = ImageFormat::detect(&image.bytes);
@@ -249,6 +264,160 @@ impl Values<'_> {
                 self.report
                     .add(Problem::BrokenImage, &self.document, key, reason);
             }
+        }
+    }
+
+    fn paint(&mut self, material: &Key, paint: &Paint) {
+        if !(1..=MOST_TEXELS).contains(&paint.size) {
+            self.fail(
+                material,
+                format!("a painting is 1 to {MOST_TEXELS} texels wide"),
+            );
+        }
+        if let Err(node) = paint.order() {
+            let reason = "the painting has no such node, or the node reads itself";
+            self.fail(format!("{material}#{node}"), reason);
+        }
+        for (key, node) in &paint.nodes {
+            self.paint_node(&format!("{material}#{key}"), node);
+        }
+    }
+
+    fn paint_node(&mut self, element: &str, node: &PaintNode) {
+        match node {
+            PaintNode::Color { color } => self.finite(element, &color.to_array()),
+            PaintNode::Image { .. } | PaintNode::Region { .. } => {}
+            PaintNode::Projection {
+                view, most_angle, ..
+            } => {
+                self.view(element, view);
+                self.finite(element, &[*most_angle]);
+            }
+            PaintNode::Shape {
+                view,
+                outline,
+                line,
+                softness,
+                color,
+                most_angle,
+            } => {
+                self.view(element, view);
+                self.finite(element, &[*softness, *most_angle, line.unwrap_or(0.0)]);
+                self.finite(element, &color.to_array());
+                match outline {
+                    Outline::Ellipse {
+                        center,
+                        radii,
+                        angle,
+                    } => self.finite(element, &[center.x, center.y, radii.x, radii.y, *angle]),
+                    Outline::Polygon { points, closed } => {
+                        let values: Vec<f32> =
+                            points.iter().flat_map(|point| point.to_array()).collect();
+                        self.finite(element, &values);
+                        if points.len() < if *closed { 3 } else { 2 } {
+                            self.fail(element, "the outline has too few points");
+                        }
+                    }
+                }
+            }
+            PaintNode::Stroke {
+                points,
+                softness,
+                color,
+                ..
+            } => {
+                let values: Vec<f32> = points
+                    .iter()
+                    .flat_map(|point| {
+                        [
+                            point.width,
+                            point.position.x,
+                            point.position.y,
+                            point.position.z,
+                        ]
+                    })
+                    .collect();
+                self.finite(element, &values);
+                self.finite(element, &color.to_array());
+                self.finite(element, &[*softness]);
+                if points.is_empty() {
+                    self.fail(element, "the stroke has no points");
+                }
+            }
+            PaintNode::Gradient {
+                from, to, stops, ..
+            } => {
+                self.finite(element, &from.to_array());
+                self.finite(element, &to.to_array());
+                self.stops(element, stops);
+            }
+            PaintNode::Noise { size, stops, .. } => {
+                self.finite(element, &size.to_array());
+                if size.min_element() <= 0.0 {
+                    self.fail(element, "noise needs a size above 0");
+                }
+                self.stops(element, stops);
+            }
+            PaintNode::Pattern {
+                origin,
+                turn,
+                spacing,
+                share,
+                softness,
+                first,
+                second,
+                ..
+            } => {
+                self.finite(element, &origin.to_array());
+                self.unit(element, *turn);
+                self.finite(element, &[spacing.x, spacing.y, *share, *softness]);
+                self.finite(element, &first.to_array());
+                self.finite(element, &second.to_array());
+                if spacing.min_element() <= 0.0 {
+                    self.fail(element, "a pattern needs a spacing above 0");
+                }
+            }
+            PaintNode::Surface { by, stops } => {
+                if let SurfaceMeasure::Facing { direction } = by {
+                    self.finite(element, &direction.to_array());
+                    if *direction == Vec3::ZERO {
+                        self.fail(element, "a direction has no length");
+                    }
+                }
+                self.stops(element, stops);
+            }
+            PaintNode::Ramp { stops, .. } => {
+                self.stops(element, stops);
+            }
+            PaintNode::Adjust {
+                hue,
+                saturation,
+                brightness,
+                contrast,
+                ..
+            } => self.finite(element, &[*hue, *saturation, *brightness, *contrast]),
+            PaintNode::Blend { opacity, .. } => self.finite(element, &[*opacity]),
+        }
+    }
+
+    fn view(&mut self, element: &str, view: &PaintView) {
+        self.finite(element, &view.center.to_array());
+        self.finite(element, &[view.width, view.height]);
+        self.unit(element, view.turn);
+        if view.width <= 0.0 || view.height <= 0.0 || view.distance.is_some_and(|far| far <= 0.0) {
+            self.fail(element, "the view has no size");
+        }
+    }
+
+    fn stops(&mut self, element: &str, stops: &[ColorStop]) {
+        let values: Vec<f32> = stops
+            .iter()
+            .flat_map(|stop| [stop.color, Vec4::splat(stop.at)])
+            .flat_map(|value| value.to_array())
+            .collect();
+        self.finite(element, &values);
+        if stops.is_empty() || stops.windows(2).any(|pair| pair[0].at > pair[1].at) {
+            self.fail(element, "color stops are missing or out of order");
         }
     }
 
@@ -326,6 +495,71 @@ impl Values<'_> {
         }
     }
 
+    fn modifier(&mut self, modifier: &Modifier) {
+        let key = &modifier.key;
+        let positive = |length: &f32| *length >= 0.0;
+        let share = |value: &f32| (0.0..=1.0).contains(value);
+        let angle = |value: &f32| (0.0..=180.0).contains(value);
+        let (is_sound, wanted) = match &modifier.operation {
+            ModifierOperation::Mirror { merge, .. } => {
+                (merge.iter().all(positive), "a distance of 0 or more")
+            }
+            ModifierOperation::Subdivide { levels, .. } => {
+                ((1..=MOST_LEVELS).contains(levels), "between 1 and 6 levels")
+            }
+            ModifierOperation::Thicken { offset, .. } => {
+                ((-1.0..=1.0).contains(offset), "an offset between -1 and 1")
+            }
+            ModifierOperation::Bevel {
+                width,
+                segments,
+                profile,
+                angle: limit,
+                ..
+            } => (
+                positive(width)
+                    && (1..=MOST_SEGMENTS).contains(segments)
+                    && share(profile)
+                    && limit.iter().all(angle),
+                "a width of 0 or more, 1 to 100 segments, a profile from 0 to 1 and an angle",
+            ),
+            ModifierOperation::Repeat { count, merge, .. } => (
+                (1..=MOST_COPIES).contains(count) && merge.iter().all(positive),
+                "1 to 1000 copies and a distance of 0 or more",
+            ),
+            ModifierOperation::Weld { distance } => (positive(distance), "a distance of 0 or more"),
+            ModifierOperation::Lattice {
+                turn,
+                size,
+                resolution,
+                points,
+                ..
+            } => {
+                self.unit(key, *turn);
+                let count: usize = resolution.iter().map(|&side| side as usize).product();
+                (
+                    size.min_element() > 0.0
+                        && resolution
+                            .iter()
+                            .all(|side| (2..=FINEST_LATTICE).contains(side))
+                        && points.len() == count,
+                    "a size, 2 to 64 points along each side and a place for each",
+                )
+            }
+            ModifierOperation::Simplify { share: kept, .. } => (share(kept), "a share from 0 to 1"),
+            ModifierOperation::SharpenEdges { angle: limit } => {
+                (angle(limit), "an angle from 0 to 180")
+            }
+            ModifierOperation::Combine { .. }
+            | ModifierOperation::Wrap { .. }
+            | ModifierOperation::Triangulate
+            | ModifierOperation::WeightNormals { .. } => (true, ""),
+        };
+        if !is_sound {
+            self.fail(key, format!("the modifier needs {wanted}"));
+        }
+    }
+
     fn part(&mut self, place: &PartRef, part: &Part, broken: Vec<(String, String)>) {
         self.document = layout::part(place);
         let definition = &part.definition;
@@ -339,6 +573,9 @@ impl Values<'_> {
         }
         for contact in &definition.contacts {
             self.unit(&contact.key, contact.rotation);
+        }
+        for modifier in part.construction.iter().flat_map(|held| &held.modifiers) {
+            self.modifier(modifier);
         }
         if let Some(mmd) = &definition.targets.mmd {
             self.mmd(mmd, part);

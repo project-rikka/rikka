@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rustc_hash::FxHashMap;
 
 use super::{Change, Changes, MeshChange, Row, RowKey, Step, compare, tree};
-use crate::document::Document;
+use crate::document::{Document, MeshPlace};
 use crate::error::Result;
 use crate::mesh::{IdShift, Mesh};
 use crate::reference::{Owner, PartRef};
@@ -60,22 +60,23 @@ fn renumbered(base: &Document, ours: &Document, theirs: &Document) -> Document {
         let Some(part) = result.part_mut(&place) else {
             continue;
         };
-        if let Some(shift) = shift(&base.mesh, &ours.mesh, &part.mesh) {
-            part.mesh.shift_ids(&shift);
-            if let Some(mmd) = &mut part.definition.targets.mmd {
-                for body in &mut mmd.soft_bodies {
-                    for anchor in &mut body.anchors {
-                        anchor.point = shift.point(anchor.point);
-                    }
-                    body.pins = body.pins.iter().map(|&id| shift.point(id)).collect();
-                }
-            }
-        }
-        for (level, mesh) in &mut part.levels {
-            if let (Some(base), Some(ours)) = (base.levels.get(level), ours.levels.get(level))
+        let mut shown = None;
+        for (at, mesh) in part.meshes_mut() {
+            if let (Some(base), Some(ours)) = (base.mesh_at(&at), ours.mesh_at(&at))
                 && let Some(shift) = shift(base, ours, mesh)
             {
                 mesh.shift_ids(&shift);
+                if at == MeshPlace::Shown {
+                    shown = Some(shift);
+                }
+            }
+        }
+        if let (Some(shift), Some(mmd)) = (shown, &mut part.definition.targets.mmd) {
+            for body in &mut mmd.soft_bodies {
+                for anchor in &mut body.anchors {
+                    anchor.point = shift.point(anchor.point);
+                }
+                body.pins = body.pins.iter().map(|&id| shift.point(id)).collect();
             }
         }
     }
@@ -121,7 +122,7 @@ impl Branches {
 
     fn settle_meshes(&mut self) {
         for theirs in &mut self.theirs.meshes {
-            let place = |change: &MeshChange| (change.part.clone(), change.level.clone());
+            let place = |change: &MeshChange| (change.part.clone(), change.mesh.clone());
             let Some(ours) = self
                 .ours
                 .meshes
@@ -130,9 +131,10 @@ impl Branches {
             else {
                 continue;
             };
-            let name = match &theirs.level {
-                Some(level) => format!("{} {level}", theirs.part),
-                None => theirs.part.to_string(),
+            let name = match &theirs.mesh {
+                MeshPlace::Shown => theirs.part.to_string(),
+                MeshPlace::Cage => format!("{} cage", theirs.part),
+                MeshPlace::Level(level) => format!("{} {level}", theirs.part),
             };
             if ours.rebuilt || theirs.rebuilt {
                 self.conflicts.push(Conflict { place: name });

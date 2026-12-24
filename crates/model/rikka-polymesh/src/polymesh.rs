@@ -272,6 +272,12 @@ impl Polymesh {
         self.uv_maps.push(name);
     }
 
+    /// Which corners stay in place when a UV map is laid out again.
+    #[must_use]
+    pub fn uv_pins(&self, uv_map: &str) -> Option<&[bool]> {
+        self.attributes.values(&uv_pin_name(uv_map), Domain::Corner)
+    }
+
     pub fn uv_pins_mut(&mut self, uv_map: &str) -> &mut [bool] {
         let corners = self.corner_count();
         self.attributes

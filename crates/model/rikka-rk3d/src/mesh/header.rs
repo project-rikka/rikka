@@ -7,7 +7,7 @@ use super::{
     Mesh, Morph, MorphCategory, MorphShape, Origin, Region, Spherical, UvMap, Weights,
 };
 use crate::array::{Array, Element};
-use crate::digest::{Digest, Lineage};
+use crate::digest::{Digest, Hasher, Lineage};
 use crate::document::Names;
 use crate::key::Key;
 use crate::reference::ElementRef;
@@ -57,6 +57,8 @@ enum OptionalArray {
 struct UvMapHeader {
     key: Key,
     name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_pins: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -199,6 +201,22 @@ fn count(length: usize) -> u32 {
 }
 
 impl Mesh {
+    /// The hash of everything the mesh says. Equal meshes have equal ones.
+    pub fn digest(&self) -> crate::error::Result<Digest> {
+        let header =
+            crate::json::encode(&self.header()).map_err(|source| crate::error::Error::Json {
+                entry: "mesh".to_owned(),
+                source: source.into(),
+            })?;
+        let arrays = self.arrays();
+        let hasher = arrays
+            .iter()
+            .fold(Hasher::new().field(&header), |hasher, (name, array)| {
+                hasher.field(name.as_bytes()).field(&array.digest().0)
+            });
+        Ok(hasher.finish())
+    }
+
     pub(crate) fn arrays(&self) -> Vec<(String, &dyn StoredArray)> {
         let mut listing = Listing { arrays: Vec::new() };
         listing.add("points", &self.points);
@@ -216,6 +234,7 @@ impl Mesh {
         listing.add("normals", &self.normals);
         for map in &self.uv_maps {
             listing.add(format!("uv/{}", map.key), &map.values);
+            listing.add(format!("uv-pins/{}", map.key), &map.pins);
         }
         for layer in &self.colors {
             listing.add(format!("colors/{}", layer.key), &layer.values);
@@ -286,6 +305,7 @@ impl Mesh {
                 .map(|map| UvMapHeader {
                     key: map.key.clone(),
                     name: map.name.clone(),
+                    has_pins: !map.pins.is_empty(),
                 })
                 .collect(),
             colors: self
@@ -498,6 +518,10 @@ impl MeshHeader {
                         key: map.key.clone(),
                         name: map.name.clone(),
                         values: reader.read(&format!("uv/{}", map.key), self.corners)?,
+                        pins: match map.has_pins {
+                            true => reader.read(&format!("uv-pins/{}", map.key), self.corners)?,
+                            false => Array::new(),
+                        },
                     })
                 })
                 .collect::<Result<_, _>>()?,
@@ -625,6 +649,7 @@ impl MeshHeader {
             *count = 0;
         }
         self.arrays.clear();
+        self.uv_maps.iter_mut().for_each(|map| map.has_pins = false);
         if let Some(weights) = &mut self.weights {
             weights.influences = 0;
         }
@@ -680,6 +705,9 @@ impl MeshHeader {
         .filter(|(_, name)| count(name) > 0)
         .map(|(array, _)| array)
         .collect();
+        for map in &mut self.uv_maps {
+            map.has_pins = count(&format!("uv-pins/{}", map.key)) > 0;
+        }
         if let Some(weights) = &mut self.weights {
             weights.influences = count("weights");
         }

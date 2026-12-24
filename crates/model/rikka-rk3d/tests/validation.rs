@@ -1,5 +1,8 @@
-use rikka_model_core::glam::Vec3;
-use rikka_rk3d::{Approval, ApprovalState, Document, Key, KeyMaker, Problem, Rule, Weights};
+use rikka_model_core::glam::{Vec3, Vec4};
+use rikka_rk3d::{
+    Approval, ApprovalState, ColorStop, Document, Key, KeyMaker, Modifier, ModifierOperation,
+    Paint, PaintNode, Problem, Rule, SurfaceMeasure, Weights,
+};
 
 use crate::support::{element, key, part, sample};
 
@@ -13,6 +16,11 @@ fn found(edit: impl FnOnce(&mut Document)) -> Vec<Problem> {
 
 fn torso(document: &mut Document) -> &mut rikka_rk3d::Part {
     document.part_mut(&part("body/torso")).unwrap()
+}
+
+fn modifiers(document: &mut Document) -> &mut Vec<Modifier> {
+    let skirt = document.part_mut(&part("uniform/skirt")).unwrap();
+    &mut skirt.construction.as_mut().unwrap().modifiers
 }
 
 #[test]
@@ -92,6 +100,34 @@ fn contradictions_are_found() {
         ("menu without first", Problem::InvalidValue, |document| {
             let vrchat = document.targets.vrchat.as_mut().unwrap();
             vrchat.menu.as_mut().unwrap().outfits.remove(0);
+        }),
+        ("missing operand", Problem::BrokenReference, |document| {
+            modifiers(document)[5].operation = ModifierOperation::Wrap {
+                part: part("body/gone"),
+                offset: 0.0,
+                outside_only: false,
+            };
+        }),
+        ("made from itself", Problem::Cycle, |document| {
+            modifiers(document)[5].operation = ModifierOperation::Wrap {
+                part: part("uniform/skirt"),
+                offset: 0.0,
+                outside_only: false,
+            };
+        }),
+        ("two modifiers", Problem::DuplicateKey, |document| {
+            modifiers(document)[1].key = key("step-0");
+        }),
+        ("endless levels", Problem::InvalidValue, |document| {
+            modifiers(document)[1].operation = ModifierOperation::Subdivide {
+                levels: 200,
+                smooth: true,
+            };
+        }),
+        ("broken cage", Problem::BrokenMesh, |document| {
+            let skirt = document.part_mut(&part("uniform/skirt")).unwrap();
+            let cage = &mut skirt.construction.as_mut().unwrap().cage;
+            cage.positions.edit().pop();
         }),
     ];
     for (name, problem, edit) in cases {
@@ -187,4 +223,45 @@ fn approvals_expire_with_what_they_were_about() {
     shirt.mesh.regions.clear();
     assert_eq!(document.approval_state(&approval), ApprovalState::Orphaned);
     assert!(document.to_bytes().is_ok());
+}
+
+#[test]
+fn a_painting_that_reads_itself_or_nothing_is_refused() {
+    let nodes = |document: &mut Document, change: &dyn Fn(&mut Paint)| {
+        let outfit = document.outfits.get_mut(&key("uniform")).unwrap();
+        let cotton = outfit.materials.materials.get_mut(&key("cotton")).unwrap();
+        change(cotton.paint.as_mut().unwrap());
+    };
+    let looped = PaintNode::Adjust {
+        input: key("all"),
+        hue: 0.0,
+        saturation: 1.0,
+        brightness: 1.0,
+        contrast: 1.0,
+        invert: false,
+    };
+    let mut document = sample();
+    nodes(&mut document, &|paint| {
+        paint.nodes.insert(key("shifted"), looped.clone());
+    });
+    assert!(document.validate().to_string().contains("reads itself"));
+    let mut document = sample();
+    nodes(&mut document, &|paint| {
+        paint.nodes.remove(&key("grain"));
+    });
+    assert!(document.validate().to_string().contains("no such node"));
+    let mut document = sample();
+    nodes(&mut document, &|paint| {
+        let nowhere = PaintNode::Surface {
+            by: SurfaceMeasure::Facing {
+                direction: Vec3::ZERO,
+            },
+            stops: vec![ColorStop {
+                at: 0.0,
+                color: Vec4::ONE,
+            }],
+        };
+        paint.nodes.insert(key("grain"), nowhere);
+    });
+    assert!(document.validate().to_string().contains("no length"));
 }

@@ -13,7 +13,9 @@ use super::layout::{self, Place};
 use super::shared::{self, Supply};
 use crate::array::{Array, Element};
 use crate::digest::{Digest, ModelId};
-use crate::document::{Document, Image, Material, Materials, ModelInfo, ModelKind, Outfit, Part};
+use crate::document::{
+    Document, Image, Material, Materials, MeshPlace, ModelInfo, ModelKind, Outfit, Part,
+};
 use crate::error::{Error, Result};
 use crate::json;
 use crate::key::Key;
@@ -185,29 +187,34 @@ impl Remains {
     }
 
     fn part(&self, place: &PartRef, file: PartFile) -> Option<Part> {
-        let read = |level: Option<&Key>, header: mesh::MeshHeader| {
+        let read = |at: MeshPlace, header: mesh::MeshHeader| {
             let mut arrays = RemainingArrays {
                 contents: &self.contents,
                 place,
-                level: level.cloned(),
+                mesh: at,
             };
             let mesh = header.read(&mut arrays).ok()?;
             let mut sound = true;
             mesh::check(&mesh, &mut |_, _| sound = false);
             sound.then_some(mesh)
         };
-        let mesh = read(None, file.mesh)?;
+        let mesh = read(MeshPlace::Shown, file.mesh)?;
+        let construction = file.construction.and_then(|construction| {
+            let cage = read(MeshPlace::Cage, construction.cage.clone())?;
+            Some(construction.with_cage(cage))
+        });
         let levels = file
             .levels
             .into_iter()
             .filter_map(|(level, header)| {
-                let mesh = read(Some(&level), header)?;
+                let mesh = read(MeshPlace::Level(level.clone()), header)?;
                 Some((level, mesh))
             })
             .collect();
         Some(Part {
             definition: file.part,
             mesh,
+            construction,
             levels,
         })
     }
@@ -239,7 +246,7 @@ impl Remains {
 struct RemainingArrays<'a> {
     contents: &'a BTreeMap<String, Vec<u8>>,
     place: &'a PartRef,
-    level: Option<Key>,
+    mesh: MeshPlace,
 }
 
 impl ArrayReader for RemainingArrays<'_> {
@@ -249,7 +256,7 @@ impl ArrayReader for RemainingArrays<'_> {
         if count == 0 {
             return Ok(Array::new());
         }
-        let name = layout::array(self.place, self.level.as_ref(), name);
+        let name = layout::array(self.place, &self.mesh, name);
         let bytes = self.contents.get(&name).ok_or(())?;
         match bytes.len() as u64 == u64::from(count) * size_of::<T>() as u64 {
             true => Array::from_bytes(bytes, Digest::from_bytes(bytes)).ok_or(()),

@@ -1,11 +1,13 @@
 mod encode;
 mod files;
 pub(crate) mod layout;
+mod pieces;
 mod read;
 mod salvage;
 mod save;
 pub(crate) mod shared;
 
+pub use pieces::Pieces;
 pub use read::{PartialDocument, Reader};
 pub use salvage::{Condition, Salvaged};
 pub use save::{Loaded, Overwrite};

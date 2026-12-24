@@ -14,11 +14,12 @@ pub use apply::PatchError;
 pub use branch::{Branches, Conflict, compare_branches};
 pub use surface::{Adopted, SurfaceDifference, compare_surfaces};
 
-use crate::document::{Document, Materials};
+use crate::document::{Document, Materials, MeshPlace};
 use crate::error::Result;
 use crate::key::Key;
 use crate::mesh::{ElementKind, Mesh};
 use crate::reference::{ElementRef, Owner, PartRef};
+use crate::store::layout::{self, Place};
 
 /// The ids that name an element: a point or face, two points of an edge, or a
 /// [`CornerId`](crate::CornerId). Unused places are 0.
@@ -61,6 +62,17 @@ pub struct DocumentChange {
     pub changes: Vec<Change>,
 }
 
+impl DocumentChange {
+    /// The part whose definition changed, if it is one.
+    #[must_use]
+    pub fn part(&self) -> Option<PartRef> {
+        match layout::place(&self.document)? {
+            Place::Part(part) => Some(part),
+            Place::Animation(_) | Place::Outfit(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub path: Vec<Step>,
@@ -92,8 +104,8 @@ impl std::fmt::Display for Step {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshChange {
     pub part: PartRef,
-    /// The lighter version, or the main mesh.
-    pub level: Option<Key>,
+    /// Which mesh of the part.
+    pub mesh: MeshPlace,
     /// The ids do not mean the same before and after; compare the surfaces instead.
     pub rebuilt: bool,
     pub next_point_id: [u32; 2],
@@ -245,7 +257,7 @@ pub fn compare(before: &Document, after: &Document) -> Result<Changes> {
         ..Mesh::new(mesh.lineage)
     };
     let (old, new) = (meshes(before), meshes(after));
-    let mut places: Vec<&(PartRef, Option<Key>)> = old.keys().chain(new.keys()).collect();
+    let mut places: Vec<&(PartRef, MeshPlace)> = old.keys().chain(new.keys()).collect();
     places.sort_unstable();
     places.dedup();
     for place in places {
@@ -267,15 +279,12 @@ pub fn compare(before: &Document, after: &Document) -> Result<Changes> {
     Ok(changes)
 }
 
-fn meshes(document: &Document) -> BTreeMap<(PartRef, Option<Key>), &Mesh> {
+fn meshes(document: &Document) -> BTreeMap<(PartRef, MeshPlace), &Mesh> {
     document
         .parts()
         .flat_map(|(place, part)| {
-            std::iter::once(((place.clone(), None), &part.mesh)).chain(
-                part.levels
-                    .iter()
-                    .map(move |(level, mesh)| ((place.clone(), Some(level.clone())), mesh)),
-            )
+            part.meshes()
+                .map(move |(at, mesh)| ((place.clone(), at), mesh))
         })
         .collect()
 }

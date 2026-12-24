@@ -1,0 +1,49 @@
+[package]
+name = "modeler-assistant"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/modeler/**"]
+inputs = [
+    "apps/general/modeler/prompts/guides/clothes.md",
+    "apps/general/modeler/prompts/guides/painting.md",
+    "apps/general/modeler/prompts/guides/references.md",
+    "apps/general/modeler/prompts/guides/rigging.md",
+    "apps/general/modeler/prompts/guides/shapes.md",
+    "apps/general/modeler/prompts/system.md",
+    "apps/general/modeler/prompts/tools/check.md",
+    "apps/general/modeler/prompts/tools/edit.md",
+    "apps/general/modeler/prompts/tools/export.md",
+    "apps/general/modeler/prompts/tools/history.md",
+    "apps/general/modeler/prompts/tools/measure.md",
+    "apps/general/modeler/prompts/tools/model.md",
+    "apps/general/modeler/prompts/tools/new.md",
+    "apps/general/modeler/prompts/tools/open.md",
+    "apps/general/modeler/prompts/tools/reference.md",
+    "apps/general/modeler/prompts/tools/save.md",
+    "apps/general/modeler/prompts/tools/view.md",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+modeler-edit.workspace = true
+rikka-assist-steps.workspace = true
+rikka-assist.workspace = true
+rikka-model-core.workspace = true
+rikka-prompt.workspace = true
+rikka-rk3d.workspace = true
+rikka-tool.workspace = true
+serde.workspace = true
+serde_json.workspace = true

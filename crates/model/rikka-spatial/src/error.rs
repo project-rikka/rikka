@@ -8,6 +8,8 @@ pub enum Error {
         index: u32,
         len: usize,
     },
+    #[error("{given} vertices were given for {expected}")]
+    DifferentCount { given: usize, expected: usize },
     #[error("{count} elements exceed the u32 index range")]
     TooManyElements { count: usize },
 }
