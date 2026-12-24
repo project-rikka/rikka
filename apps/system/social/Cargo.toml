@@ -27,7 +27,6 @@ rikka-i18n.workspace = true
 rikka-mpris.workspace = true
 rikka-open.workspace = true
 rikka-translators.workspace = true
-rikka-types.workspace = true
 rikka-ui-video.workspace = true
 rikka-ui.workspace = true
 rikka-video.workspace = true

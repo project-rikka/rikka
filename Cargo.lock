@@ -12765,7 +12765,6 @@ dependencies = [
  "rikka-mpris",
  "rikka-open",
  "rikka-translators",
- "rikka-types",
  "rikka-ui",
  "rikka-ui-video",
  "rikka-video",

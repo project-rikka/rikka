@@ -254,6 +254,3 @@ search-people = "ユーザーを検索"
 
 [twitter.find]
 search = "X で「{query}」を検索"
-
-[twitter.share]
-post = "X にポスト"

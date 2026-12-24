@@ -3,8 +3,8 @@ use std::sync::Arc;
 use rikka_app::prelude::*;
 use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
 use social_kit::{
-    Address, Alert, AlertKind, Connection, Found, Opening, Presence, Saved, Service, ShareTarget,
-    SharedLink, Thread, Unread, ViewId,
+    Address, Alert, AlertKind, Connection, Found, Opening, Presence, Saved, Service, Thread,
+    Unread, ViewId,
 };
 use social_playback::{NowPlaying, Order, leading};
 use social_surface::{Keeping, Room, Searching, Surface};
@@ -29,11 +29,9 @@ pub(crate) static SERVICE: Service = Service {
     signing: social_kit::Signing::Required,
 };
 
-const POST: &str = "post";
 const CHAT_ALERT: &str = "chat:";
 const PICTURE: u32 = 96;
 const EXCERPT: usize = 120;
-const SHARE_TARGETS: usize = 20;
 
 fn picture_of(user: &User) -> Option<String> {
     user.avatar.as_ref().map(|avatar| avatar.url_for(PICTURE))
@@ -451,19 +449,6 @@ impl Surface for Twitter {
         (*self.views.get(&view)?.current).clone()
     }
 
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let account = shown.current.as_deref()?;
-        let Route::Tweet(tweet) = Twitter::view_route(shown) else {
-            return None;
-        };
-        let timeline = shown
-            .feeds
-            .timeline(&crate::feeds::FeedKey::Conversation(*tweet))?;
-        let focal = timeline.focal.as_ref()?;
-        Some(kept_from(account, &focal.tweet))
-    }
-
     fn can_go_back(&self, view: ViewId) -> bool {
         self.views
             .get(&view)
@@ -628,74 +613,7 @@ impl Surface for Twitter {
         })]
     }
 
-    fn share_targets(&self) -> Vec<ShareTarget> {
-        self.joined.read();
-        let mut targets: Vec<ShareTarget> = self
-            .links
-            .iter()
-            .map(|linked| ShareTarget {
-                service: SERVICE.slug,
-                account: linked.key.clone(),
-                id: POST.to_owned(),
-                title: tr!("twitter.share.post").to_string(),
-                detail: format!("@{}", linked.me.handle),
-                picture: picture_of(&linked.me),
-            })
-            .collect();
-        for linked in self
-            .links
-            .iter()
-            .filter(|linked| *linked.mail.phase() == Phase::Ready)
-        {
-            let snapshot = linked.mail.snapshot();
-            let mut threads: Vec<Thread> = snapshot
-                .conversations
-                .iter()
-                .filter_map(|conversation| {
-                    thread_of(&linked.key, snapshot, conversation, &linked.me)
-                })
-                .collect();
-            social_kit::newest_first(&mut threads);
-            targets.extend(
-                threads
-                    .into_iter()
-                    .take(SHARE_TARGETS)
-                    .map(|thread| ShareTarget {
-                        service: SERVICE.slug,
-                        account: linked.key.clone(),
-                        id: thread.id,
-                        title: thread.title,
-                        detail: format!("@{}", linked.me.handle),
-                        picture: thread.picture,
-                    }),
-            );
-        }
-        targets
-    }
-
-    fn share(&mut self, target: &ShareTarget, shared: &SharedLink) -> Option<Opening> {
-        if target.id == POST {
-            let text = format!("{} {}", shared.title, shared.url);
-            return Some(Opening::Address(Address::new(
-                Some(target.account.clone()),
-                XAddress::Post(text).url(),
-            )));
-        }
-        let client = self.client_of(&target.account)?;
-        let chats = client.chats().clone();
-        let conversation = target.id.clone();
-        let text = shared.url.clone();
-        let key = target.account.clone();
-        spawn(
-            async move { chats.send(conversation, text, None).await },
-            move |twitter: &mut Twitter, sent: twitter_core::Result<ChatSnapshot>| {
-                twitter.land_mail(&key, sent);
-            },
-        );
-        None
-    }
-
-    fn keep(&mut self, address: &Address, kept: bool) {
+    fn unkeep(&mut self, address: &Address) {
         let Some(Link::Route(Route::Tweet(tweet))) = Link::parse(&address.url) else {
             return;
         };
@@ -709,14 +627,14 @@ impl Surface for Twitter {
         let Some(client) = self.client_of(&key) else {
             return;
         };
-        self.patch_everywhere(&key, tweet, Patch::Bookmark(kept));
+        self.patch_everywhere(&key, tweet, Patch::Bookmark(false));
         spawn(
-            async move { client.bookmark(tweet, kept).await },
+            async move { client.bookmark(tweet, false).await },
             move |twitter: &mut Twitter, result: twitter_core::Result<()>| match result {
                 Ok(()) => skip_view(),
                 Err(error) => {
-                    tracing::warn!("failed to change a bookmark: {error}");
-                    twitter.patch_everywhere(&key, tweet, Patch::Bookmark(!kept));
+                    tracing::warn!("failed to remove a bookmark: {error}");
+                    twitter.patch_everywhere(&key, tweet, Patch::Bookmark(true));
                 }
             },
         );

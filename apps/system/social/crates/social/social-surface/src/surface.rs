@@ -1,10 +1,7 @@
 use futures_util::future::BoxFuture;
 use rikka_types::Size;
 use rikka_ui::{Element, State};
-use social_kit::{
-    Address, Alert, Found, Opening, Presence, Saved, Service, ShareTarget, SharedLink, Thread,
-    ViewId,
-};
+use social_kit::{Address, Alert, Found, Opening, Presence, Saved, Service, Thread, ViewId};
 use social_playback::{NowPlaying, Order};
 
 pub type Searching = BoxFuture<'static, Vec<Found>>;
@@ -36,8 +33,6 @@ pub trait Surface: State {
     fn address(&self, view: ViewId) -> Option<Address>;
 
     fn account(&self, view: ViewId) -> Option<String>;
-
-    fn keepable(&self, view: ViewId) -> Option<Saved>;
 
     fn can_go_back(&self, view: ViewId) -> bool;
 
@@ -81,17 +76,8 @@ pub trait Surface: State {
         Vec::new()
     }
 
-    fn share_targets(&self) -> Vec<ShareTarget> {
-        Vec::new()
-    }
-
-    fn share(&mut self, target: &ShareTarget, shared: &SharedLink) -> Option<Opening> {
-        let _ = (target, shared);
-        None
-    }
-
-    fn keep(&mut self, address: &Address, kept: bool) {
-        let _ = (address, kept);
+    fn unkeep(&mut self, address: &Address) {
+        let _ = address;
     }
 
     fn kept(&self) -> Vec<Keeping> {

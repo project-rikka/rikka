@@ -4,11 +4,8 @@ use rikka_widgets::{column, row};
 use social_workspace::{Axis as Along, Half, Held, PaneId, Shown, Tree};
 
 use crate::social::{GUTTER, Social};
-use crate::{
-    alerts, finder_view, header, inbox, rail, saved, settings, sharing_view, start, strip,
-};
+use crate::{alerts, finder_view, header, inbox, rail, saved, settings, start, strip};
 
-pub(crate) const BODY: &str = "social-desk";
 const SEARCH_WIDTH: f32 = 420.0;
 
 pub(crate) fn caption_bar(_: &Social) -> Option<CaptionBar> {
@@ -55,9 +52,8 @@ pub(crate) fn view(social: &Social) -> Element {
         .fill_height();
     }
     .fill();
-    let mut layers = vec![body.build().keyed(BODY)];
+    let mut layers = vec![body.any()];
     layers.extend(finder_view::view(social));
-    layers.extend(sharing_view::view(social));
     column_of(layers)
         .fill()
         .background(palette().background)
@@ -72,15 +68,14 @@ pub(crate) fn whole(social: &Social, held: Held) -> Element {
 }
 
 fn workspace(social: &Social) -> Element {
-    let several = social.workspace.panes().len() > 1;
-    container(tree_view(social.workspace.tree(), Vec::new(), several))
+    container(tree_view(social.workspace.tree(), Vec::new()))
         .fill()
         .any()
 }
 
-fn tree_view(tree: &Tree<PaneId>, path: Vec<Half>, several: bool) -> Element {
+fn tree_view(tree: &Tree<PaneId>, path: Vec<Half>) -> Element {
     match tree {
-        Tree::Leaf(pane) => component_with(|social: &Social| social, (*pane, several), pane_view)
+        Tree::Leaf(pane) => component_with(|social: &Social| social, *pane, pane_view)
             .fill()
             .build()
             .keyed(("social-pane", *pane))
@@ -100,8 +95,8 @@ fn tree_view(tree: &Tree<PaneId>, path: Vec<Half>, several: bool) -> Element {
             split(
                 along,
                 *ratio,
-                tree_view(first, first_path, several),
-                tree_view(second, second_path, several),
+                tree_view(first, first_path),
+                tree_view(second, second_path),
             )
             .on_resize(move |social: &mut Social, ratio: f32| social.set_ratio(&path, ratio))
             .fill()
@@ -131,8 +126,8 @@ pub(crate) fn pane_content(social: &Social, pane: PaneId) -> Element {
             None => Element::empty(),
         },
         Shown::Inbox(pick) => inbox::view(social, pane, pick.as_ref(), &scrolls.inbox),
-        Shown::Alerts => alerts::view(social, &scrolls.alerts),
-        Shown::Saved => saved::view(social, &scrolls.saved),
+        Shown::Alerts => alerts::view(social, pane, &scrolls.alerts),
+        Shown::Saved => saved::view(social, pane, &scrolls.saved),
         Shown::Settings => settings::view(social),
     };
     page_stack(depth, content.fill())
@@ -140,11 +135,14 @@ pub(crate) fn pane_content(social: &Social, pane: PaneId) -> Element {
         .any()
 }
 
-fn pane_view(social: &Social, (pane, several): &(PaneId, bool)) -> Element {
+fn pane_view(social: &Social, pane: &PaneId) -> Element {
     let pane = *pane;
-    let focused = *several && social.focus() == pane;
+    let split = social.is_split();
+    let focused = split && social.focus() == pane;
     let body = press_within(column! {
-        header::view(social, pane, focused);
+        if split {
+            motion::unfold(("social-pane-header", pane), header::view(social, pane, focused));
+        }
         pane_content(social, pane).grow(1.0).fill_width();
     })
     .on_press(move |social: &mut Social| social.pressed(pane))

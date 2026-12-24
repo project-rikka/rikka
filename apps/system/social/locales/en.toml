@@ -14,9 +14,6 @@ start = "New pane"
 
 [social.pane]
 back = "Back"
-save = "Save"
-unsave = "Remove from saved"
-share = "Share"
 split-right = "Split right"
 split-down = "Split down"
 close = "Close pane"
@@ -56,16 +53,11 @@ empty = "No new activity."
 
 [social.saved]
 empty = "No saved items."
+remove = "Remove from saved"
 
 [social.finder]
 placeholder = "Search all"
 nothing = "Nothing matches."
-
-[social.share]
-title = "Share"
-copy = "Copy link"
-search = "Find a chat or channel"
-nothing = "Nowhere to share."
 
 [social.time]
 now = "now"

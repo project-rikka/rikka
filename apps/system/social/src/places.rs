@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use rikka_app::prelude::*;
-use social_kit::{Alert, Saved, Thread, newest_first};
+use social_kit::{Alert, Opening, Saved, Thread, newest_first};
 use social_workspace::{PaneId, Shown};
 
 use crate::social::Social;
@@ -103,38 +103,6 @@ impl Social {
         self.saves.items()
     }
 
-    pub(crate) fn keepable(&self, pane: PaneId) -> Option<Saved> {
-        let held = self.shown(pane).held()?;
-        self.surface(held.service)?.keepable(held.view)
-    }
-
-    pub(crate) fn is_kept(&self, saved: &Saved) -> bool {
-        self.saved.read();
-        self.saves.contains(&saved.address.url)
-    }
-
-    pub(crate) fn toggle_kept(&mut self, pane: PaneId) {
-        let Some(mut saved) = self.keepable(pane) else {
-            return;
-        };
-        if self.saves.contains(&saved.address.url) {
-            self.unkeep(saved.address.url.clone());
-            return;
-        }
-        saved.at = rikka_types::unix_millis().cast_signed();
-        let address = saved.address.clone();
-        let service = saved.service.clone();
-        self.saves.add(saved);
-        self.saves_changed();
-        if let Some(surface) = self
-            .services
-            .iter_mut()
-            .find(|surface| surface.service().slug == service)
-        {
-            surface.keep(&address, true);
-        }
-    }
-
     pub(crate) fn unkeep(&mut self, url: String) {
         let Some(removed) = self.saves.remove(&url) else {
             return;
@@ -146,7 +114,7 @@ impl Social {
             .iter_mut()
             .find(|surface| surface.service().slug == removed.service)
         {
-            surface.keep(&removed.address, false);
+            surface.unkeep(&removed.address);
         }
     }
 
@@ -176,18 +144,18 @@ impl Social {
         });
     }
 
-    pub(crate) fn open_alert(&mut self, alert: &Alert) {
+    pub(crate) fn open_alert(&mut self, pane: PaneId, alert: &Alert) {
         let Some(surface) = self.surface_mut(alert.service) else {
             return;
         };
         surface.alert_opened(alert);
         let service = surface.service().slug;
-        self.open_address(service, alert.address.clone(), true);
+        self.open_service(pane, service, Opening::Address(alert.address.clone()));
     }
 
-    pub(crate) fn open_saved(&mut self, saved: &Saved) {
+    pub(crate) fn open_saved(&mut self, pane: PaneId, saved: &Saved) {
         if let Some(service) = self.slug(&saved.service) {
-            self.open_address(service, saved.address.clone(), true);
+            self.open_service(pane, service, Opening::Address(saved.address.clone()));
         }
     }
 }

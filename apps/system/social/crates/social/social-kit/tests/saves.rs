@@ -23,9 +23,12 @@ fn urls(saves: &Saves) -> Vec<&str> {
 fn saves_survive_reopening_newest_first() {
     let folder = tempfile::tempdir().expect("temporary folder");
     let mut saves = Saves::open(folder.path());
-    assert!(saves.add(saved("https://x.com/a/status/1", 10)));
-    assert!(saves.add(saved("https://x.com/a/status/2", 30)));
-    assert!(saves.add(saved("https://x.com/a/status/3", 20)));
+    let adopted = saves.adopt([
+        saved("https://x.com/a/status/1", 10),
+        saved("https://x.com/a/status/2", 30),
+        saved("https://x.com/a/status/3", 20),
+    ]);
+    assert_eq!(adopted, 3);
     saves.save().expect("saved");
     let reopened = Saves::open(folder.path());
     assert_eq!(
@@ -42,8 +45,7 @@ fn saves_survive_reopening_newest_first() {
 fn same_address_is_kept_once() {
     let folder = tempfile::tempdir().expect("temporary folder");
     let mut saves = Saves::open(folder.path());
-    assert!(saves.add(saved("https://youtu.be/a", 1)));
-    assert!(!saves.add(saved("https://youtu.be/a", 2)));
+    assert_eq!(saves.adopt([saved("https://youtu.be/a", 1)]), 1);
     let adopted = saves.adopt([
         saved("https://youtu.be/a", 3),
         saved("https://youtu.be/b", 4),
@@ -51,7 +53,7 @@ fn same_address_is_kept_once() {
     assert_eq!(adopted, 1);
     assert_eq!(urls(&saves), ["https://youtu.be/b", "https://youtu.be/a"]);
     assert!(saves.remove("https://youtu.be/a").is_some());
-    assert!(!saves.contains("https://youtu.be/a"));
+    assert_eq!(urls(&saves), ["https://youtu.be/b"]);
 }
 
 #[test]

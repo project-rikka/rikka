@@ -228,15 +228,6 @@ impl Surface for Bili {
         (*self.views.get(&view)?.current).clone()
     }
 
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let Route::Video { bvid, .. } = shown.nav.top() else {
-            return None;
-        };
-        let video = shown.feeds.find_video(bvid)?;
-        Some(saved_video(shown.current.as_deref(), &video))
-    }
-
     fn can_go_back(&self, view: ViewId) -> bool {
         self.views
             .get(&view)
@@ -401,7 +392,7 @@ impl Surface for Bili {
         }) as Searching]
     }
 
-    fn keep(&mut self, address: &Address, kept: bool) {
+    fn unkeep(&mut self, address: &Address) {
         let Some(BiliAddress::Video { bvid, .. }) = BiliAddress::parse(&address.url) else {
             return;
         };
@@ -414,11 +405,11 @@ impl Surface for Bili {
             return;
         };
         spawn(
-            async move { client.watch_later(bvid.to_aid(), kept).await },
+            async move { client.watch_later(bvid.to_aid(), false).await },
             |_: &mut Bili, done: bilibili_api::Result<()>| {
                 skip_view();
                 if let Err(error) = done {
-                    tracing::warn!("failed to change bilibili Watch later: {error}");
+                    tracing::warn!("failed to remove from bilibili Watch later: {error}");
                 }
             },
         );

@@ -1,9 +1,7 @@
-use fanbox_api::{Address as FanboxAddress, Post};
+use fanbox_api::Address as FanboxAddress;
 use rikka_app::prelude::*;
 use rikka_symbols::{IconFont, IconGlyph};
-use social_kit::{
-    Address, Alert, Connection, Found, Opening, Presence, Saved, Service, Unread, ViewId,
-};
+use social_kit::{Address, Alert, Connection, Found, Opening, Presence, Service, Unread, ViewId};
 use social_surface::{Room, Searching, Surface};
 
 use crate::brand;
@@ -24,24 +22,6 @@ pub(crate) static SERVICE: Service = Service {
 };
 
 const FOUND_CREATORS: usize = 8;
-
-fn saved_post(account: &str, post: &Post) -> Saved {
-    Saved {
-        service: SERVICE.slug.to_owned(),
-        address: Address::new(
-            Some(account.to_owned()),
-            FanboxAddress::Post {
-                creator: Some(post.creator.clone()),
-                id: post.id.clone(),
-            }
-            .url(),
-        ),
-        title: post.title.clone(),
-        detail: post.author.name.clone(),
-        picture: post.cover.clone(),
-        at: post.published.as_millisecond(),
-    }
-}
 
 impl Fanbox {
     fn open_here(&mut self, opening: Opening) {
@@ -177,21 +157,6 @@ impl Surface for Fanbox {
 
     fn account(&self, view: ViewId) -> Option<String> {
         (*self.views.get(&view)?.current).clone()
-    }
-
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let account = shown.current.as_deref()?;
-        let Route::Post { id, .. } = shown.nav.top() else {
-            return None;
-        };
-        let feeds = shown.feeds.seen();
-        let post = feeds
-            .articles
-            .ready(id)
-            .map(|article| article.post.clone())
-            .or_else(|| feeds.find_post(id).map(|post| (*post).clone()))?;
-        Some(saved_post(account, &post))
     }
 
     fn can_go_back(&self, view: ViewId) -> bool {
