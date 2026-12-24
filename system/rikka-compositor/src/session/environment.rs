@@ -14,6 +14,7 @@ pub(crate) const DESKTOP_NAME: &str = "rikka";
 impl SessionRef<'_> {
     pub(crate) fn session_command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
+        rikka_open_files::restore_limit(&mut command);
         for (name, value) in self.session_environment() {
             match value {
                 Some(value) => command.env(name, value),

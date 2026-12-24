@@ -47,7 +47,7 @@ pub(crate) fn run(
     let total_size = targets
         .iter()
         .map(|&(index, _)| archive.entries()[index].size)
-        .sum();
+        .fold(0, u64::saturating_add);
 
     std::fs::create_dir_all(destination)?;
 

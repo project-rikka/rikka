@@ -15,6 +15,7 @@ doctest = false
 
 [dependencies]
 libc.workspace = true
+rikka-open-files.workspace = true
 rustix.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

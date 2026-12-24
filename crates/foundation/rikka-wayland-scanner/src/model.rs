@@ -1,37 +1,39 @@
 #[derive(Debug)]
-pub(crate) struct Protocol {
-    pub(crate) interfaces: Vec<Interface>,
+pub struct Protocol {
+    pub interfaces: Vec<Interface>,
 }
 
 #[derive(Debug)]
-pub(crate) struct Interface {
-    pub(crate) name: String,
-    pub(crate) version: u32,
-    pub(crate) frozen: bool,
-    pub(crate) requests: Vec<Message>,
-    pub(crate) events: Vec<Message>,
-    pub(crate) enums: Vec<Enum>,
+pub struct Interface {
+    pub name: String,
+    pub version: u32,
+    pub frozen: bool,
+    pub requests: Vec<Message>,
+    pub events: Vec<Message>,
+    pub enums: Vec<Enum>,
+}
+
+/// A request or an event; its place in the interface's list is its opcode.
+#[derive(Debug)]
+pub struct Message {
+    pub name: String,
+    pub since: u32,
+    pub destructor: bool,
+    pub args: Vec<Arg>,
 }
 
 #[derive(Debug)]
-pub(crate) struct Message {
-    pub(crate) name: String,
-    pub(crate) since: u32,
-    pub(crate) destructor: bool,
-    pub(crate) args: Vec<Arg>,
-}
-
-#[derive(Debug)]
-pub(crate) struct Arg {
-    pub(crate) name: String,
-    pub(crate) kind: ArgKind,
-    pub(crate) interface: Option<String>,
-    pub(crate) nullable: bool,
-    pub(crate) enumeration: Option<String>,
+pub struct Arg {
+    pub name: String,
+    pub kind: ArgKind,
+    pub interface: Option<String>,
+    pub nullable: bool,
+    /// The enum its value is of, as `<interface>.<enum>` or as the name of one beside it.
+    pub enumeration: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArgKind {
+pub enum ArgKind {
     Int,
     Uint,
     Fixed,
@@ -43,15 +45,15 @@ pub(crate) enum ArgKind {
 }
 
 #[derive(Debug)]
-pub(crate) struct Enum {
-    pub(crate) name: String,
-    pub(crate) bitfield: bool,
-    pub(crate) entries: Vec<Entry>,
+pub struct Enum {
+    pub name: String,
+    pub bitfield: bool,
+    pub entries: Vec<Entry>,
 }
 
 #[derive(Debug)]
-pub(crate) struct Entry {
-    pub(crate) name: String,
-    pub(crate) value: u32,
-    pub(crate) summary: Option<String>,
+pub struct Entry {
+    pub name: String,
+    pub value: u32,
+    pub summary: Option<String>,
 }

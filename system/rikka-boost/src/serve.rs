@@ -33,7 +33,7 @@ impl Boost {
         if let Err(error) = self.wake.try_send(())
             && error.is_disconnected()
         {
-            eprintln!("the clock loop stopped: {error}");
+            tracing::warn!("the clock loop stopped: {error}");
         }
     }
 }

@@ -112,18 +112,21 @@ impl Goal {
         variant: &Variant,
         toolchain: &Toolchain,
         selected: &[String],
+        metadata: &Metadata,
     ) -> Vec<String> {
         let mut command: Vec<String> = match self {
             Self::Build { programs } => std::iter::once("build".to_owned())
                 .chain(programs.iter().map(|program| format!("--bin={program}")))
                 .collect(),
             Self::Check => {
-                let targets: &[&str] = match variant.platform {
-                    Platform::Linux => &["--lib", "--bins", "--tests", "--benches"],
-                    Platform::Windows => &["--lib", "--bins"],
+                let tests: &[&str] = match variant.platform {
+                    Platform::Linux => &["--tests", "--benches"],
+                    Platform::Windows => &[],
                 };
                 std::iter::once("build")
-                    .chain(targets.iter().copied())
+                    .chain(has_library(metadata, selected).then_some("--lib"))
+                    .chain(["--bins"])
+                    .chain(tests.iter().copied())
                     .map(str::to_owned)
                     .collect()
             }
@@ -146,6 +149,15 @@ impl Goal {
         }
         command
     }
+}
+
+fn has_library(metadata: &Metadata, selected: &[String]) -> bool {
+    metadata
+        .packages
+        .iter()
+        .filter(|package| metadata.workspace_members.contains(&package.id))
+        .filter(|package| selected.contains(&package.name))
+        .any(|package| package.targets.iter().any(|target| target.is_library()))
 }
 
 pub(crate) fn select(
@@ -235,7 +247,8 @@ impl Plan {
         let state = cargo.state()?;
         let metadata = Arc::new(cargo.metadata(&state)?);
         let selected = select(&metadata, asked, variant.platform)?;
-        let graph = cargo.unit_graph(&state, &goal.command(&variant, toolchain, &selected))?;
+        let command = goal.command(&variant, toolchain, &selected, &metadata);
+        let graph = cargo.unit_graph(&state, &command)?;
         let units = graph.units;
         let roots: Vec<usize> = graph
             .roots

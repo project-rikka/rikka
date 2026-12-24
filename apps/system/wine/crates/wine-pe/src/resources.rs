@@ -9,13 +9,13 @@ pub(crate) const RT_VERSION: u16 = 16;
 const DIRECTORY_SIZE: usize = 16;
 const ENTRY_SIZE: usize = 8;
 const SUBDIRECTORY: u32 = 0x8000_0000;
-const LARGEST: u32 = 16 << 20;
+pub(crate) const LARGEST: u32 = 16 << 20;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Leaf {
     pub(crate) id: Option<u16>,
     address: u32,
-    size: u32,
+    pub(crate) size: u32,
 }
 
 pub(crate) struct Resources<'a> {
@@ -45,9 +45,10 @@ impl<'a> Resources<'a> {
             let Some(languages) = subdirectory(offset) else {
                 continue;
             };
-            let Some((_, data)) = self.directory(languages)?.into_iter().next() else {
+            if self.count(languages)? == 0 {
                 continue;
-            };
+            }
+            let (_, data) = self.entry(languages, 0)?;
             if subdirectory(data).is_some() {
                 continue;
             }
@@ -70,21 +71,27 @@ impl<'a> Resources<'a> {
     }
 
     fn directory(&self, offset: u32) -> Result<Vec<(Option<u16>, u32)>> {
-        let offset = offset as usize;
-        let named = usize::from(u16_at(self.root, offset + 12)?);
-        let numbered = usize::from(u16_at(self.root, offset + 14)?);
-        (0..named + numbered)
-            .map(|index| {
-                let at = offset + DIRECTORY_SIZE + index * ENTRY_SIZE;
-                let name = u32_at(self.root, at)?;
-                let target = u32_at(self.root, at + 4)?;
-                let id = match name & SUBDIRECTORY {
-                    0 => u16::try_from(name).ok(),
-                    _ => None,
-                };
-                Ok((id, target))
-            })
+        (0..self.count(offset)?)
+            .map(|index| self.entry(offset, index))
             .collect()
+    }
+
+    fn count(&self, directory: u32) -> Result<usize> {
+        let directory = directory as usize;
+        let named = usize::from(u16_at(self.root, directory + 12)?);
+        let numbered = usize::from(u16_at(self.root, directory + 14)?);
+        Ok(named + numbered)
+    }
+
+    fn entry(&self, directory: u32, index: usize) -> Result<(Option<u16>, u32)> {
+        let at = directory as usize + DIRECTORY_SIZE + index * ENTRY_SIZE;
+        let name = u32_at(self.root, at)?;
+        let target = u32_at(self.root, at + 4)?;
+        let id = match name & SUBDIRECTORY {
+            0 => u16::try_from(name).ok(),
+            _ => None,
+        };
+        Ok((id, target))
     }
 }
 

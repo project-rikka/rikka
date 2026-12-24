@@ -95,32 +95,26 @@ pub fn claim(id: &str, sink: Sink) -> Startup {
         }
     };
 
-    let claimed = zbus::block_on(
-        connection.request_name_with_flags(name.bus(), RequestNameFlags::DO_NOT_QUEUE),
-    )
-    .is_ok_and(|reply| reply == RequestNameReply::PrimaryOwner);
-    if !claimed {
-        return Startup::Running(Peer { connection, name });
-    }
-
     let served = zbus::block_on(
         connection
             .object_server()
             .at(name.path(), Application { sink }),
     );
-    match served {
-        Ok(None) => Startup::Primary(Service {
+    if let Err(error) = served {
+        tracing::warn!("cannot serve `{}`: {error}", name.path());
+        return Startup::Standalone;
+    }
+
+    let claimed = zbus::block_on(
+        connection.request_name_with_flags(name.bus(), RequestNameFlags::DO_NOT_QUEUE),
+    )
+    .is_ok_and(|reply| reply == RequestNameReply::PrimaryOwner);
+    match claimed {
+        true => Startup::Primary(Service {
             _connection: connection,
             name,
         }),
-        Ok(Some(_)) => {
-            tracing::warn!("`{}` is owned but already served", name.bus());
-            Startup::Standalone
-        }
-        Err(error) => {
-            tracing::warn!("`{}` is owned but not served: {error}", name.bus());
-            Startup::Standalone
-        }
+        false => Startup::Running(Peer { connection, name }),
     }
 }
 

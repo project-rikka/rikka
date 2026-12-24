@@ -17,6 +17,7 @@ pub struct DisplayText<'a> {
 pub struct DisplayRevision {
     text: u64,
     composing: u64,
+    inserted_at: Option<usize>,
     secret: bool,
 }
 
@@ -47,6 +48,7 @@ impl<'a> DisplayText<'a> {
         DisplayRevision {
             text: self.content.revision(),
             composing: self.content.preedit_revision(),
+            inserted_at: (!self.inserted().is_empty()).then(|| self.content.caret()),
             secret: self.secret,
         }
     }

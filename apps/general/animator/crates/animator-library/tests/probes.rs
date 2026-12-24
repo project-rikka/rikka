@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use animator_library::{Details, Format};
+use rikka_test_glb::glb;
 
-use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, WALK, glb, vmd};
+use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, WALK, vmd};
 
 fn read(bytes: &[u8], name: &str) -> Details {
     let folder = tempfile::tempdir().expect("temporary folder");
@@ -55,7 +56,7 @@ fn malformed_files_are_unreadable() {
     huge_vmd[50..54].copy_from_slice(&u32::MAX.to_le_bytes());
     let mut huge_pmx = MIKU[..17].to_vec();
     huge_pmx.extend_from_slice(&i32::MAX.to_le_bytes());
-    let mut huge_glb = glb(CLIP_ONLY);
+    let mut huge_glb = glb(CLIP_ONLY, &[]);
     huge_glb[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
     let cases: [(&str, &[u8]); 22] = [
         ("empty.pmx", b""),
@@ -69,8 +70,8 @@ fn malformed_files_are_unreadable() {
         ("short.vrm", &AVATAR[..5000]),
         ("huge.glb", &huge_glb),
         ("broken.gltf", b"{\"meshes\": 4}"),
-        ("plain.vrm", &glb(CLIP_ONLY)),
-        ("plain.vrma", &glb(CLIP_ONLY)),
+        ("plain.vrm", &glb(CLIP_ONLY, &[])),
+        ("plain.vrma", &glb(CLIP_ONLY, &[])),
         ("garbage.blend", b"BLEN"),
         ("garbage.stl", b"\x01\x02\x03"),
         ("garbage.rmotion", b"{\"format\": \"rikka-motion\""),

@@ -12,6 +12,8 @@ pub enum Error {
     LoopWaker(#[from] std::io::Error),
     #[error("failed to create wall clock timer: {0}")]
     WallClock(std::io::Error),
+    #[error("failed to listen for termination: {0}")]
+    Termination(std::io::Error),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

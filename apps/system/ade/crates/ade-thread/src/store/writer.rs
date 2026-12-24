@@ -295,7 +295,9 @@ impl WriterState {
         let at = self.folder.join(id);
         let document = match entry {
             _ if self.is_gone(id) => Ok(()),
-            Entry::Thread(thread) => self.written_down(&at, thread),
+            Entry::Thread(thread) => self
+                .written_down(&at, thread)
+                .inspect_err(|_| self.distrust(thread.id())),
             Entry::Document(bytes) => written(&at, bytes),
             Entry::Gone => self.removed(&at, id),
         };
@@ -318,6 +320,10 @@ impl WriterState {
             .ancestors()
             .skip(1)
             .any(|above| gone.contains(above.to_string_lossy().as_ref()))
+    }
+
+    fn distrust(&self, id: &str) {
+        self.progress().remove(id);
     }
 
     fn written_down(&self, at: &Path, thread: &Thread) -> std::io::Result<()> {

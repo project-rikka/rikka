@@ -30,4 +30,5 @@ thiserror.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 rikka-test-proton.workspace = true

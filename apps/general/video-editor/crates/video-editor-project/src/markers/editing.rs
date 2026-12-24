@@ -82,6 +82,7 @@ impl Project {
         };
         match change {
             MarkerChange::Add(marker) => {
+                Project::frame_within_reach(marker.at)?;
                 let id = MarkerId(self.next_id());
                 self.markers_mut(on)?.put(id, marker.clone().checked());
                 return Ok(Applied {
@@ -90,6 +91,7 @@ impl Project {
                 });
             }
             MarkerChange::Set(id, marker) => {
+                Project::frame_within_reach(marker.at)?;
                 let markers = self.markers_mut(on)?;
                 require(markers.get(*id).is_some())?;
                 markers.put(*id, marker.clone().checked());

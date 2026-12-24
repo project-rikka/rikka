@@ -18,6 +18,14 @@ fn connect(path: &Path, flags: OpenFlags) -> Result<Connection> {
     Ok(connection)
 }
 
+pub(crate) fn set_aside(path: &Path) -> Result<()> {
+    let kept = rikka_sqlite::set_aside(path).map_err(|error| Error::Open(error.to_string()))?;
+    if let Some(kept) = kept {
+        tracing::warn!("kept the corrupt music library as {}", kept.display());
+    }
+    Ok(())
+}
+
 pub(crate) fn writer(path: &Path) -> Result<Connection> {
     if let Some(parent) = path
         .parent()

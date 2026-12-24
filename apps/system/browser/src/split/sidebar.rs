@@ -68,9 +68,6 @@ impl Shell {
     pub(crate) fn dropped_in_today(&mut self, row: Row, entry: usize) {
         let at = Entries::collect(&self.model(), self.id()).today_index(entry);
         self.dropped(row, Target::Today(at));
-        if let Row::Tab(tab) = row {
-            self.browser().edit().gather_split(self.id(), tab);
-        }
     }
 }
 

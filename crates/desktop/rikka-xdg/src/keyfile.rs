@@ -70,7 +70,7 @@ impl KeyFile {
     pub fn parse(text: &str) -> Self {
         let mut groups: Vec<Group> = Vec::new();
         for line in text.lines() {
-            let line = line.trim();
+            let line = line.trim_ascii();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -87,14 +87,14 @@ impl KeyFile {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
-            let (key, locale) = match key.trim_end().split_once('[') {
-                Some((key, locale)) => (key.trim_end(), locale.strip_suffix(']')),
-                None => (key.trim_end(), None),
+            let (key, locale) = match key.trim_ascii_end().split_once('[') {
+                Some((key, locale)) => (key.trim_ascii_end(), locale.strip_suffix(']')),
+                None => (key.trim_ascii_end(), None),
             };
             group.entries.push((
                 key.to_owned(),
                 locale.map(str::to_owned),
-                value.trim_start().to_owned(),
+                value.trim_ascii_start().to_owned(),
             ));
         }
         Self { groups }

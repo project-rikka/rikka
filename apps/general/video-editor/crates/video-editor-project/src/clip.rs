@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -31,6 +32,15 @@ impl ClipId {
     pub fn number(self) -> u64 {
         self.0
     }
+}
+
+pub(crate) fn distinct(clips: &[ClipId]) -> Vec<ClipId> {
+    let mut seen = BTreeSet::new();
+    clips
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -33,7 +33,18 @@ struct Inner {
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::start(Location::file(path.as_ref())?)
+        let path = path.as_ref();
+        match Self::start(Location::file(path)?) {
+            Err(Error::Corrupt) => Self::open_anew(path),
+            started => started,
+        }
+    }
+
+    /// Opens an empty store at `path` and keeps the one that was there beside it.
+    pub fn open_anew(path: impl AsRef<Path>) -> Result<Self> {
+        let location = Location::file(path.as_ref())?;
+        location.set_aside()?;
+        Self::start(location)
     }
 
     pub fn in_memory() -> Result<Self> {

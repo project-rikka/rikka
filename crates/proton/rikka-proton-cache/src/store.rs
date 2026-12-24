@@ -71,6 +71,11 @@ impl Location {
         Ok(Location::File(path))
     }
 
+    pub(crate) fn clear(dir: &Path) -> Result<()> {
+        let path = dir.join(FILE);
+        rikka_sqlite::remove(&path).map_err(|source| Error::Folder { path, source })
+    }
+
     pub(crate) fn memory() -> Location {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let serial = NEXT.fetch_add(1, Ordering::Relaxed);

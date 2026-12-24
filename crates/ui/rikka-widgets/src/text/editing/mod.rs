@@ -77,29 +77,8 @@ pub(crate) struct Room {
     pub(crate) caret: Color,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Glance {
-    revision: u64,
-    preedit: u64,
-    caret: usize,
-    anchor: usize,
-}
-
-impl Glance {
-    fn from_document(document: &TextDocument) -> Self {
-        let content = document.content();
-        Self {
-            revision: content.revision(),
-            preedit: content.preedit_revision(),
-            caret: content.caret(),
-            anchor: content.anchor(),
-        }
-    }
-}
-
 pub(crate) struct Editing {
     pub(crate) document: TextDocument,
-    glance: Glance,
     pub(crate) options: Options,
     pub(crate) placeholder: Option<Label>,
     pub(crate) on_change: Action,
@@ -118,7 +97,6 @@ impl Editing {
     pub(crate) fn new(document: &TextDocument, options: Options) -> Self {
         Self {
             document: document.clone(),
-            glance: Glance::from_document(document),
             options,
             placeholder: None,
             on_change: Action::default(),
@@ -138,7 +116,6 @@ impl Editing {
         !self.reads_shared()
             && !other.reads_shared()
             && self.document.same(&other.document)
-            && self.glance == other.glance
             && self.options == other.options
             && self.placeholder == other.placeholder
     }
@@ -240,6 +217,7 @@ impl Editing {
             self.handle(state, event, ctx);
             return;
         }
+        self.dismiss_outdated(state, ctx);
         if self.completion_pointer(state, event, ctx) {
             return;
         }

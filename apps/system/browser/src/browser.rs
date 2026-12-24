@@ -144,6 +144,9 @@ impl Browser {
     }
 
     pub(crate) fn leave(&self, window: WindowId) {
+        if rikka_app::is_interrupted() && !self.session.frozen.get() {
+            self.freeze_session();
+        }
         self.senders.borrow_mut().remove(&window);
         self.focus(window, false);
         let last = {

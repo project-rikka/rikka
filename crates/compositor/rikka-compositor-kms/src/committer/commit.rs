@@ -506,7 +506,10 @@ impl Worker {
                 self.schedule(crtc);
             }
             _ => {
-                tracing::warn!("{crtc} rejected a commit that passed TEST_ONLY: {error}");
+                tracing::warn!(
+                    commit = ?attempt.commit.outline(attempt.asynchronous),
+                    "{crtc} rejected a commit that passed TEST_ONLY: {error}"
+                );
                 if let Some(screen) = self.screens.get_mut(&crtc) {
                     screen.validated.clear();
                 }

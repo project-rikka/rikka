@@ -46,6 +46,7 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 resvg.workspace = true
 rikka-test-fonts.workspace = true
 rustix.workspace = true

@@ -1,3 +1,5 @@
+mod damaged;
+
 use wine_vdf::{Error, Value, parse};
 
 const TOOL_MANIFEST: &str = r#""manifest"

@@ -42,3 +42,4 @@ zeroize.workspace = true
 
 [dev-dependencies]
 rikka-test-fido.workspace = true
+rikka-test-property.workspace = true

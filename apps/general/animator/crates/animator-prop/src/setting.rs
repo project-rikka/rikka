@@ -76,6 +76,12 @@ impl PropSetting {
     }
 
     #[must_use]
+    pub fn nearest(self, value: f32) -> f32 {
+        let range = self.range();
+        value.clamp(*range.start(), *range.end())
+    }
+
+    #[must_use]
     pub fn mix(self, from: f32, to: f32, t: f32) -> f32 {
         match self {
             Self::Visible => from,

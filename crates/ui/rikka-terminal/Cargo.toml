@@ -39,3 +39,4 @@ unicode-width.workspace = true
 
 [dev-dependencies]
 rikka-renderer.workspace = true
+rikka-test-property.workspace = true

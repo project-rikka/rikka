@@ -120,8 +120,9 @@ impl<S, W> Hosted<S, W> {
         self.scene.notify_texture_updated(texture);
     }
 
-    fn send<K: Eq + Hash + Clone + Send + 'static>(&mut self, key: &K, painter: &mut Painter<K, W>)
+    fn send<K>(&mut self, key: &K, painter: &mut Painter<K, W>, commit: u64)
     where
+        K: Eq + Hash + Clone + Send + 'static,
         W: Present,
     {
         let mut frame = painter.spent_frame(key);
@@ -129,7 +130,7 @@ impl<S, W> Hosted<S, W> {
             true => self.scene.take_whole_frame(&mut frame),
             false => self.scene.take_frame(&mut frame),
         }
-        match painter.send_frame(key, frame) {
+        match painter.send_frame(key, frame, commit) {
             true => self.built = true,
             false => self.resend = true,
         }
@@ -476,12 +477,12 @@ where
             resources,
             ..
         } = self;
-        let Some(painter) = painter.as_ref() else {
+        let Some(painter) = painter.as_mut() else {
             return ResourceFrame::default();
         };
-        let Some(frame) =
-            resources.commit_shown(hosted.values().map(|entry| &entry.ui), painter.uploads())
-        else {
+        let painted_from = painter.oldest_commit();
+        let shown = hosted.values().map(|entry| &entry.ui);
+        let Some(frame) = resources.commit_beside(painted_from, shown, painter.uploads()) else {
             return ResourceFrame::default();
         };
         for entry in hosted.values_mut() {
@@ -572,9 +573,9 @@ where
                 entry.ui.take_pulses(&mut entry.pulses);
                 entry.animating = entry.ui.needs_render();
                 animating |= entry.animating;
-                entry.send(key, painter);
+                entry.send(key, painter, resources.commits());
             } else if presentable && entry.scene.has_changes() {
-                entry.send(key, painter);
+                entry.send(key, painter, resources.commits());
             }
             if presentable && std::mem::take(&mut entry.settling) {
                 entry.built = true;
@@ -585,7 +586,7 @@ where
             let Some(surface) = entry.surface.take() else {
                 continue;
             };
-            match painter.present(key, surface) {
+            match painter.present(key, surface, resources.commits()) {
                 Ok(()) => {
                     entry.clock.commit_ahead();
                     entry.built = false;
@@ -639,6 +640,7 @@ fn share_gpu(renderer: &Renderer) {
     }
     match renderer.gpu().compute() {
         Ok(compute) => SharedGpu::publish_compute(compute),
+        Err(rikka_gpu::Error::NotEnabled(rikka_gpu::Capability::Compute)) => {}
         Err(error) => tracing::warn!(%error, "GPU compute unavailable"),
     }
 }

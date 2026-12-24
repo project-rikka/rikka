@@ -187,6 +187,8 @@ impl PermissionState {
     }
 }
 
+const DEVICE_CHOOSERS: [&str; 4] = ["bluetooth-guard", "hid-guard", "serial-guard", "usb-guard"];
+
 #[must_use]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Preferences {
@@ -201,7 +203,7 @@ impl Preferences {
     }
 
     pub(crate) fn base() -> Preferences {
-        [
+        let settings = [
             ("alternate_error_pages.enabled", json!(false)),
             ("download.prompt_for_download", json!(false)),
             ("search.suggest_enabled", json!(false)),
@@ -210,7 +212,12 @@ impl Preferences {
         .into_iter()
         .fold(Preferences::new(), |preferences, (name, value)| {
             preferences.set(name, value)
-        })
+        });
+        DEVICE_CHOOSERS
+            .into_iter()
+            .fold(settings, |preferences, chooser| {
+                preferences.default_setting(chooser, PermissionState::Block)
+            })
     }
 
     pub(crate) fn over(mut self, under: Preferences) -> Preferences {

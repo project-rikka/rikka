@@ -7,7 +7,8 @@ use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
 use rikka_types::{Modifiers, Point, PointerButton, Rect, RoundedRect, Size};
 use rikka_ui::{
-    Element, Event, EventCtx, Layout, Length, PaintCtx, Rendering, State, TypedUi, View, Widget,
+    Element, Event, EventCtx, Layout, Length, PaintCtx, Rendering, State, Styled, TypedUi, View,
+    Widget,
 };
 
 const VIEW: Size = Size::new(400.0, 300.0);
@@ -184,7 +185,7 @@ fn shown(shown: &Shown) -> Element {
             size: Size::ZERO,
             hits: Arc::clone(&shown.hits),
         };
-        cells.push(Element::new(stray).offset(FAR, FAR));
+        cells.push(Element::new(stray).position(FAR, FAR));
     }
     Element::with_children(
         Panel {

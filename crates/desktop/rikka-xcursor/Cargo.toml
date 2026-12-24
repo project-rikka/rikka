@@ -21,3 +21,6 @@ path = "tests/main.rs"
 [dependencies]
 rikka-dirs.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

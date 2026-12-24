@@ -26,7 +26,7 @@ impl Authentication {
         c_string(service)?;
         c_string(user)?;
         let mut command = Command::new(HELPER);
-        command
+        rikka_open_files::restore_limit(&mut command)
             .args([service, user])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

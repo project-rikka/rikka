@@ -26,6 +26,7 @@ pub struct Store {
     user: Values,
     locked: Vec<Layer>,
     unknown: Values,
+    user_file_is_unreadable: bool,
 }
 
 #[derive(Debug)]
@@ -63,6 +64,7 @@ impl Store {
             user: Values::new(),
             locked: Vec::new(),
             unknown: Values::new(),
+            user_file_is_unreadable: false,
         };
         let report = store.read_layers()?;
         Ok((store, report))
@@ -279,7 +281,8 @@ impl Store {
         );
         self.beneath = beneath;
         self.locked = locked;
-        self.user = user;
+        self.user_file_is_unreadable = user.is_none();
+        self.user = user.unwrap_or_default();
         self.unknown = unknown;
         Ok(report)
     }
@@ -294,7 +297,9 @@ impl Store {
             path: path.to_path_buf(),
             source,
         })?;
-        Ok(self.read_layer(path, document, undeclared, report))
+        Ok(self
+            .read_layer(path, document, undeclared, report)
+            .unwrap_or_default())
     }
 
     fn read_layer(
@@ -303,16 +308,16 @@ impl Store {
         document: Option<String>,
         mut undeclared: Undeclared<'_>,
         report: &mut LoadReport,
-    ) -> Values {
+    ) -> Option<Values> {
         let Some(contents) = document else {
-            return Values::new();
+            return Some(Values::new());
         };
 
         let parsed: toml::Table = match toml::from_str(&contents) {
             Ok(parsed) => parsed,
             Err(error) => {
                 report.reject(path, None, error.to_string());
-                return Values::new();
+                return None;
             }
         };
 
@@ -355,10 +360,19 @@ impl Store {
                 },
             }
         }
-        valid
+        Some(valid)
     }
 
-    fn persist(&self) -> Result<()> {
+    fn persist(&mut self) -> Result<()> {
+        if self.user_file_is_unreadable {
+            self.layers
+                .set_user_file_aside(&self.domain)
+                .map_err(|source| Error::WriteFile {
+                    path: self.layers.user_file(&self.domain),
+                    source,
+                })?;
+            self.user_file_is_unreadable = false;
+        }
         let document = match self.user.is_empty() && self.unknown.is_empty() {
             true => None,
             false => Some(self.encoded()?),

@@ -73,7 +73,7 @@ impl Recorder {
             Ok(None) => {}
             Err(error) if !self.unwritten => {
                 self.unwritten = true;
-                eprintln!("{error}");
+                tracing::warn!("{error}");
             }
             Err(_) => {}
         }
@@ -105,7 +105,7 @@ impl Recorder {
 
     fn send(&self, note: Note) {
         if self.notes.unbounded_send(note).is_err() {
-            eprintln!("progress receiver closed");
+            tracing::warn!("progress receiver closed");
         }
     }
 }

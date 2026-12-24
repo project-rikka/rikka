@@ -1,4 +1,5 @@
 mod crop;
+mod damaged;
 mod geometry;
 mod layer_tree;
 mod pixels;

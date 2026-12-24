@@ -308,16 +308,23 @@ fn assert_settled(names: &[u64], shown: &HashMap<u64, Drawn>) {
     assert_eq!(order, expected, "settled rows");
 }
 
+fn carried(earlier: &HashMap<u64, Drawn>, was: &Drawn) -> f32 {
+    earlier
+        .get(&was.name)
+        .map_or(0.0, |earlier| was.at - earlier.at)
+}
+
 #[test]
 fn rearranged_rows_keep_their_own_content() {
     Property::new().cases(32).check(rearranging, |case| {
         let mut showing = showing(&case);
         let mut drawn = showing.rests();
+        let mut earlier = drawn.clone();
         assert_settled(&case.first, &drawn);
         let mut names = case.first.clone();
         for (waited, next) in case.changes {
             for _ in 0..waited {
-                drawn = showing.frame(FRAME);
+                earlier = std::mem::replace(&mut drawn, showing.frame(FRAME));
             }
             let before = std::mem::replace(&mut names, next.clone());
             showing.ui.update(|results| results.names = next);
@@ -342,7 +349,7 @@ fn rearranged_rows_keep_their_own_content() {
                     });
                     match drawn.get(&now.name).filter(|_| kept) {
                         Some(was) if frame == 0 => assert!(
-                            (now.at - was.at).abs() < LEAP,
+                            (now.at - was.at - carried(&earlier, was)).abs() < LEAP,
                             "kept row {} leapt from {} to {} at frame {frame}",
                             now.name,
                             was.at,
@@ -357,7 +364,7 @@ fn rearranged_rows_keep_their_own_content() {
                         _ => {}
                     }
                 }
-                drawn = shown;
+                earlier = std::mem::replace(&mut drawn, shown);
             }
         }
         assert_settled(&names, &showing.rests());

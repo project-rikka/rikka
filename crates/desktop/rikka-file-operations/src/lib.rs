@@ -1,4 +1,5 @@
 mod address;
+mod attributes;
 mod entry;
 mod error;
 mod item;
@@ -13,6 +14,7 @@ mod transfer;
 mod trash;
 
 pub use address::Address;
+pub use attributes::Attributes;
 pub use entry::Entry;
 pub use error::{Action, Error, Kind, Result};
 pub use item::{EntryKind, Item, Link};

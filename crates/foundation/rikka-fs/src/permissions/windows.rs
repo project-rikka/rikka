@@ -1,12 +1,15 @@
+use std::fs::File;
 use std::io;
+use std::os::windows::io::AsRawHandle as _;
 use std::path::Path;
 
 use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HLOCAL, LocalFree, WIN32_ERROR,
+    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, HLOCAL, LocalFree,
+    WIN32_ERROR,
 };
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
-    SE_FILE_OBJECT, SetNamedSecurityInfoW,
+    SE_FILE_OBJECT, SetSecurityInfo,
 };
 use windows::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl, GetSecurityDescriptorDacl,
@@ -17,15 +20,16 @@ use windows::core::{BOOL, HSTRING, w};
 
 use crate::replace::Mode;
 
-pub(crate) fn apply(staging: &Path, mode: Mode, target: &Path) -> io::Result<()> {
-    let descriptor = match mode {
-        Mode::Fixed(_) => owner_only()?,
-        Mode::Preserve { .. } => match of_file(target)? {
-            Some(descriptor) => descriptor,
-            None => return Ok(()),
-        },
+pub(crate) fn apply(staged: &File, mode: Mode, replaced: Option<&Path>) -> io::Result<()> {
+    let descriptor = match (mode, replaced) {
+        (Mode::Fixed(_), _) => Some(owner_only()?),
+        (Mode::Preserve { .. } | Mode::Copied(_), Some(replaced)) => of_file(replaced)?,
+        (Mode::Preserve { .. } | Mode::Copied(_), None) => None,
     };
-    descriptor.set_on(staging)
+    match descriptor {
+        Some(descriptor) => descriptor.set_on(staged),
+        None => Ok(()),
+    }
 }
 
 struct Descriptor(PSECURITY_DESCRIPTOR);
@@ -65,7 +69,7 @@ fn of_file(path: &Path) -> io::Result<Option<Descriptor>> {
 }
 
 impl Descriptor {
-    fn set_on(&self, path: &Path) -> io::Result<()> {
+    fn set_on(&self, file: &File) -> io::Result<()> {
         let mut present = BOOL::default();
         let mut defaulted = BOOL::default();
         let mut dacl: *mut ACL = std::ptr::null_mut();
@@ -76,8 +80,8 @@ impl Descriptor {
             return Ok(());
         }
         let status = unsafe {
-            SetNamedSecurityInfoW(
-                &HSTRING::from(path),
+            SetSecurityInfo(
+                HANDLE(file.as_raw_handle()),
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | self.inheritance()?,
                 None,

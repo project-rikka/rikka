@@ -5,8 +5,8 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use crate::address::Address;
-use crate::error::{Error, Result};
-use crate::item::Item;
+use crate::error::{Error, Kind, Result};
+use crate::item::{EntryKind, Item};
 use crate::job;
 use crate::operation::{
     Conflict, Denial, Failure, Inner, Operation, Outcome, Phase, Placement, Question, Resolution,
@@ -147,7 +147,7 @@ impl<S: Store> Runner<S> {
         }
         let entry = self.privileged(|store| store.stat(source))?;
         let destination = match target {
-            Target::Into(into) => into.child(entry.name()),
+            Target::Into(into) => landing(&entry, into),
             Target::At(at) => {
                 self.ensure_parent(at)?;
                 at.clone()
@@ -217,6 +217,12 @@ impl<S: Store> Runner<S> {
         if entry.is_directory() {
             return self.copy_tree(entry, &destination, merging, placing, outcome);
         }
+        if entry.kind() == EntryKind::Special {
+            return Err(Error::WrongKind {
+                at: source.clone(),
+                expected: Kind::File,
+            });
+        }
         batch.push(Pending {
             entry: entry.clone(),
             destination,
@@ -257,7 +263,7 @@ impl<S: Store> Runner<S> {
             if self.stopped() {
                 return Err(Error::Cancelled);
             }
-            let into = destination.child(child.name());
+            let into = landing(&child, destination);
             if let Err(error) = self.place(&child, &into, inside, &mut batch, outcome) {
                 if matches!(error, Error::Cancelled) {
                     return Err(error);
@@ -269,7 +275,9 @@ impl<S: Store> Runner<S> {
         }
         self.flush(&mut batch, outcome)?;
 
-        self.copy_metadata(entry, destination)?;
+        if !merging {
+            self.set_attributes(entry, destination)?;
+        }
         if placing.moving {
             match self.privileged(|store| store.delete(entry.location())) {
                 Err(Error::NotEmpty { .. }) => {}
@@ -394,7 +402,7 @@ impl<S: Store> Runner<S> {
             destination,
             placing,
         } = pending;
-        sink.commit()
+        sink.commit(entry.attributes())
             .map_err(|error| Error::from_io(&error, destination))?;
         if placing.recorded {
             placed.push(Placement::new(
@@ -403,7 +411,6 @@ impl<S: Store> Runner<S> {
             ));
         }
 
-        self.copy_metadata(entry, destination)?;
         self.update(|inner| inner.progress.items_done += 1);
         if placing.moving {
             self.privileged(|store| store.delete(entry.location()))?;
@@ -584,10 +591,10 @@ impl<S: Store> Runner<S> {
         self.copy_file(pending, &mut source, placed)
     }
 
-    fn copy_metadata(&self, entry: &S::Item, destination: &S::Location) -> Result<(), Located<S>> {
-        match self.store.copy_metadata(entry, destination) {
+    fn set_attributes(&self, entry: &S::Item, destination: &S::Location) -> Result<(), Located<S>> {
+        match self.store.set_attributes(destination, entry.attributes()) {
             Err(Error::Denied { .. } | Error::Unsupported { .. }) => Ok(()),
-            copied => copied,
+            set => set,
         }
     }
 
@@ -615,6 +622,13 @@ impl<S: Store> Runner<S> {
 
     fn stopped(&self) -> bool {
         self.shared.is_cancelled()
+    }
+}
+
+fn landing<I: Item>(item: &I, folder: &I::Location) -> I::Location {
+    match item.location().name() == item.name() {
+        true => item.location().moved_into(folder),
+        false => folder.child(item.name()),
     }
 }
 

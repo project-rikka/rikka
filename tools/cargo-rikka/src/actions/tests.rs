@@ -18,7 +18,7 @@ const PASSED: &str = "passed";
 const RESULT: &str = "result";
 const ENGINE: &str = "engine/chromium/launcher";
 const TIMED_OUT: i32 = 124;
-const REPLAY: &str = "RIKKA_PROPERTY_REPLAY";
+const PROPERTY_VARIABLES: [&str; 2] = ["RIKKA_PROPERTY_REPLAY", "RIKKA_PROPERTY_SECONDS"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -133,8 +133,10 @@ pub(crate) fn run(
 
     action.environment = package_environment(placed, plan.package(suite.index));
     action.environment.extend(toolchain.test_environment());
-    if let Ok(replayed) = std::env::var(REPLAY) {
-        action.environment.push((REPLAY.to_owned(), replayed));
+    for name in PROPERTY_VARIABLES {
+        if let Ok(value) = std::env::var(name) {
+            action.environment.push((name.to_owned(), value));
+        }
     }
     action
         .environment

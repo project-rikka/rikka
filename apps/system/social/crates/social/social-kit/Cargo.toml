@@ -20,10 +20,12 @@ path = "tests/main.rs"
 
 [dependencies]
 rikka-file-format.workspace = true
+rikka-fs.workspace = true
 rikka-html.workspace = true
 rikka-symbols.workspace = true
 serde.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 tempfile.workspace = true

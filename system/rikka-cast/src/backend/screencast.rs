@@ -66,7 +66,7 @@ impl ScreenCast {
 
         let session = Session::new(session_handle.clone(), Arc::clone(&self.sessions));
         if let Err(error) = server.at(&session_handle, session).await {
-            eprintln!("rikka-portal-cast: cannot export session {session_handle}: {error}");
+            tracing::warn!("cannot export session {session_handle}: {error}");
             return (ENDED, CreateSessionResults::new(""));
         }
         self.sessions.insert(&session_handle);
@@ -86,7 +86,7 @@ impl ScreenCast {
         let Some(selection) = options.into_selection() else {
             self.sessions.close(&session_handle);
             if let Err(error) = server.remove::<Session, _>(&session_handle).await {
-                eprintln!("rikka-portal-cast: cannot unexport session {session_handle}: {error}");
+                tracing::warn!("cannot unexport session {session_handle}: {error}");
             }
             return (ENDED, EmptyResults::default());
         };
@@ -121,7 +121,7 @@ impl ScreenCast {
             match Cast::start(answer.sources.clone(), selection.cursor, app_id.clone()).await {
                 Ok(started) => break started,
                 Err(error) if !selection.restore.is_empty() => {
-                    eprintln!("rikka-portal-cast: cannot restore sources: {error}; showing picker");
+                    tracing::warn!("cannot restore sources: {error}; showing picker");
                     selection.restore.clear();
                     let chosen = self
                         .choose_sources(server, &handle, &selection, app_id.clone())
@@ -132,7 +132,7 @@ impl ScreenCast {
                     }
                 }
                 Err(error) => {
-                    eprintln!("rikka-portal-cast: cannot start cast: {error}");
+                    tracing::warn!("cannot start cast: {error}");
                     return (ENDED, StartResults::default());
                 }
             }

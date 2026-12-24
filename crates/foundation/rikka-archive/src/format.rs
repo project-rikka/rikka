@@ -93,8 +93,8 @@ impl Format {
 
     #[must_use]
     pub fn from_path(path: impl AsRef<Path>) -> Option<Format> {
-        let name = path.as_ref().file_name()?.to_str()?;
-        suffix_of(name).map(|(_, format)| format)
+        let name = path.as_ref().file_name()?.to_string_lossy();
+        suffix_of(&name).map(|(_, format)| format)
     }
 
     #[must_use]

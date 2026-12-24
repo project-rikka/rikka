@@ -67,7 +67,7 @@ impl VideoPlayback for VideoStore {
 
         for id in closing {
             if let Some(slot) = self.players.remove(&id) {
-                slot.player.close(uploads);
+                frame.closed.push(slot.player.into_texture());
             }
         }
         frame

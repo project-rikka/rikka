@@ -17,6 +17,7 @@ use rikka_seam::{Seam, forward};
 use rikka_session::toplevels;
 use rikka_settings::seam::Settings;
 use rikka_settings::session::replay;
+use rikka_worker::terminated;
 
 use crate::controller::{Controller, Message};
 use crate::error::{Error, Result};
@@ -56,8 +57,13 @@ fn run() -> Result<()> {
     let states = toplevels::states(&compositor);
     let ended_sender = sender.clone();
     runtime.spawn(async move {
-        forward(states, ended_sender.clone(), Message::Toplevels).await;
-        if ended_sender.send(Message::SessionEnded).is_err() {
+        tokio::select! {
+            _ = forward(states, ended_sender.clone(), Message::Toplevels) => {
+                tracing::info!("session ended");
+            }
+            () = terminated() => tracing::info!("asked to end"),
+        }
+        if ended_sender.send(Message::Ended).is_err() {
             tracing::debug!("main loop already stopped");
         }
     });
@@ -76,10 +82,7 @@ fn run() -> Result<()> {
             Message::Settings(announcement) => controller.settings_changed(announcement),
             Message::Toplevels(state) => controller.toplevels(state),
             Message::StateChanged => controller.publish_status(),
-            Message::SessionEnded => {
-                tracing::info!("session ended");
-                break;
-            }
+            Message::Ended => break,
         }
     }
     runtime.shutdown_background();

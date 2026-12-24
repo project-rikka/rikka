@@ -1,5 +1,6 @@
 mod animation;
 mod attributes;
+mod editing;
 mod effects;
 mod files;
 mod keyframes;

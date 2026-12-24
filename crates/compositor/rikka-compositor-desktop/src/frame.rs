@@ -18,7 +18,7 @@ impl Frame {
     }
 
     pub fn outer_size(self, content: Size<i32, Logical>) -> Size<i32, Logical> {
-        Size::new(content.w, content.h + self.title)
+        Size::new(content.w, content.h.saturating_add(self.title))
     }
 
     pub fn content_size(self, outer: Size<i32, Logical>) -> Size<i32, Logical> {

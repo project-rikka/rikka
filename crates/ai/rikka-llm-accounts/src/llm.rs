@@ -3,6 +3,7 @@ use std::sync::Arc;
 use futures_util::{Stream, StreamExt};
 use rikka_llm::{Effort, Meter, Model, ModelInfo};
 use rikka_seam::Delivery;
+use rikka_secrets::Change;
 use rikka_settings::seam::{Announcement, Settings, protocol};
 use rikka_settings::{Key, Role, Schema};
 
@@ -100,7 +101,7 @@ impl Llm {
             listing::follow(store.clone()).map(|listed| AccountsChanged(Announced::Listed(listed)));
         Some(futures_util::stream::select(
             settings,
-            futures_util::stream::select(credential_changes(), listings),
+            futures_util::stream::select(self.credential_changes(), listings),
         ))
     }
 
@@ -496,7 +497,7 @@ fn account_for(accounts: &[Account], id: AccountId) -> Option<&Account> {
     accounts.iter().find(|account| account.id() == id)
 }
 
-fn credential_changes() -> impl Stream<Item = AccountsChanged> + Send + 'static {
+fn secret_changes(unread: bool) -> impl Stream<Item = Change> + Send + 'static {
     futures_util::stream::once(async {
         let secrets = rikka_secrets::Secrets::shared().await?;
         secrets.changes().await
@@ -506,11 +507,26 @@ fn credential_changes() -> impl Stream<Item = AccountsChanged> + Send + 'static 
             .inspect_err(|error| tracing::warn!("failed to follow model credentials: {error}"))
             .ok()
     })
+    .map(move |changes| {
+        futures_util::stream::iter(unread.then_some(Change::Keyring)).chain(changes)
+    })
     .flatten()
-    .map(|_| AccountsChanged(Announced::Credentials))
 }
 
 impl Llm {
+    /// Answers whenever the keyring may have opened or closed, for holders that then `reload`.
+    /// Where it could not be read so far, the first answer comes as soon as this listens, since it
+    /// may have opened in between.
+    pub fn keyring_changes(&self) -> impl Stream<Item = ()> + Send + 'static {
+        secret_changes(self.keyring_fault.is_some())
+            .filter_map(|change| async move { (change == Change::Keyring).then_some(()) })
+    }
+
+    fn credential_changes(&self) -> impl Stream<Item = AccountsChanged> + Send + 'static {
+        secret_changes(self.keyring_fault.is_some())
+            .map(|_| AccountsChanged(Announced::Credentials))
+    }
+
     #[must_use]
     pub fn schema() -> Schema {
         Schema::new(DOMAIN)

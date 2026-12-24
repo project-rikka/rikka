@@ -4,7 +4,7 @@ use std::sync::{Arc, Weak};
 
 use files_core::{Entry, Location, SCHEME_ADMIN};
 use rikka_file_admin::Admin;
-use rikka_file_operations::{Action, Sink, Store};
+use rikka_file_operations::{Action, Attributes, Sink, Store};
 use rikka_mime::Database;
 use rikka_sync::Mutex;
 
@@ -127,10 +127,8 @@ impl Store for AdminBackend {
         self.with(at, |admin, path| admin.link(target, &path))
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &Location) -> Result<()> {
-        self.with(to, |admin, path| {
-            admin.set_metadata(&path, from.mode, from.modified)
-        })
+    fn set_attributes(&self, at: &Location, attributes: Attributes) -> Result<()> {
+        self.with(at, |admin, path| admin.set_attributes(&path, attributes))
     }
 
     fn can_rename_across(&self, from: &Location, to: &Location) -> bool {

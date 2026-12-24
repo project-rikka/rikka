@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files_core::{Entry, Location, SCHEME_TRASH};
-use rikka_file_operations::{Action, EntryKind, Local, Sink, Store};
+use rikka_file_operations::{Action, Attributes, EntryKind, Local, Sink, Store};
 use rikka_mime::{Database, MimeType};
 
 use crate::backend::{Backend, Capabilities, Detail, ListOptions};
@@ -125,7 +125,7 @@ impl Store for TrashBackend {
         Err(unsupported(at, Action::Write))
     }
 
-    fn copy_metadata(&self, _from: &Entry, _to: &Location) -> Result<()> {
+    fn set_attributes(&self, _at: &Location, _attributes: Attributes) -> Result<()> {
         Ok(())
     }
 

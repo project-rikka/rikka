@@ -2,7 +2,7 @@ use std::f32::consts::PI;
 
 use rikka_ies::{Edition, IesError, IesProfile, Symmetry};
 
-const BILATERAL: &str = "IESNA:LM-63-2002
+pub(crate) const BILATERAL: &str = "IESNA:LM-63-2002
 [TEST] 1234
 [MANUFAC] Rikka
 [LUMINAIRE] Test luminaire

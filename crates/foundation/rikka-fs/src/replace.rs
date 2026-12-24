@@ -15,6 +15,7 @@ pub fn replace(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()
 pub(crate) enum Mode {
     Preserve { default: u32 },
     Fixed(u32),
+    Copied(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

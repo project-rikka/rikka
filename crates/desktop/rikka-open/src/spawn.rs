@@ -27,7 +27,7 @@ pub fn spawn_detached(command: &mut Command) -> Result<u32> {
 #[cfg(unix)]
 fn detach(command: &mut Command) {
     use std::os::unix::process::CommandExt as _;
-    command.process_group(0);
+    rikka_open_files::restore_limit(command).process_group(0);
 }
 
 #[cfg(unix)]

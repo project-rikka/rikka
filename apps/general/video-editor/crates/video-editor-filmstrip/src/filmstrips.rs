@@ -255,7 +255,8 @@ impl Inner {
                 }
             }
             drop(state);
-            if let Some(listener) = self.listener.lock().clone() {
+            let listener = self.listener.lock().clone();
+            if let Some(listener) = listener {
                 listener();
             }
         }

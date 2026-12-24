@@ -78,7 +78,7 @@ impl Assembler {
         now: Instant,
     ) -> Vec<Assembled> {
         let extended = self.extend(sequence);
-        if self.next.is_some_and(|next| extended < next) || self.packets.contains_key(&extended) {
+        if self.next.is_some_and(|next| extended < next) || self.holds(extended) {
             return Vec::new();
         }
         let Some(parsed) = depacketize::parse(self.codec, &payload) else {
@@ -123,7 +123,7 @@ impl Assembler {
             self.note_arrival(extended, now);
             return Vec::new();
         };
-        if extended < next {
+        if extended < next || self.holds(extended) {
             return Vec::new();
         }
         self.note_arrival(extended, now);
@@ -180,6 +180,10 @@ impl Assembler {
         self.reception.block(source, now)
     }
 
+    fn holds(&self, extended: u64) -> bool {
+        self.packets.contains_key(&extended) || self.padding.contains(&extended)
+    }
+
     fn extend(&self, sequence: u16) -> u64 {
         match self.highest {
             None => ORIGIN + u64::from(sequence),
@@ -201,6 +205,7 @@ impl Assembler {
         }
         if extended - highest > MAX_GAP {
             self.packets.clear();
+            self.padding.clear();
             self.missing.clear();
             self.next = None;
             self.awaiting_keyframe = true;

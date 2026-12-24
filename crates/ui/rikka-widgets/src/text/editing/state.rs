@@ -83,6 +83,16 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    pub(crate) fn span_with_margins(&self, row: u32, rows: u32) -> (f32, f32) {
+        let edge = |row: u32| self.top + row as f32 * self.line_height;
+        let start = if row == 0 { 0.0 } else { edge(row) };
+        let end = match row + 1 >= rows {
+            true => self.content_height.max(edge(row + 1)),
+            false => edge(row + 1),
+        };
+        (start, end - start)
+    }
+
     fn translate(self, by: Point) -> Frame {
         Frame {
             bounds: self.bounds.translate(by),

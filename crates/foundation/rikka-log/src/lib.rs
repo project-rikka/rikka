@@ -15,10 +15,14 @@ pub fn keep_beside_program() {
     detached::keep_beside_program();
 }
 
+/// Logs to stderr. A reader of stderr that goes away only ends the log: reporting that a line
+/// could not be written would panic on the same stderr and take the program down.
 pub fn install(default_filter: &str) {
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
-    let subscriber = tracing_subscriber::fmt().with_env_filter(filter);
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .log_internal_errors(false);
     #[cfg(windows)]
     if let Some(log) = detached::log_file() {
         let installed = subscriber

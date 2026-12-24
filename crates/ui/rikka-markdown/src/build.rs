@@ -9,6 +9,8 @@ use rikka_ui::search::Found;
 use rikka_ui::text::selection::Gather;
 use rikka_ui::{Element, font};
 
+const DEEPEST: usize = 32;
+
 pub(super) fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
@@ -68,6 +70,20 @@ pub(super) enum Kind {
     Term,
     Definition,
     Metadata,
+}
+
+impl Kind {
+    fn nests(&self) -> bool {
+        matches!(
+            self,
+            Kind::Quote(_)
+                | Kind::List { .. }
+                | Kind::Item { .. }
+                | Kind::Footnote(_)
+                | Kind::Definitions
+                | Kind::Definition
+        )
+    }
 }
 
 impl<'a> Builder<'a> {
@@ -329,6 +345,9 @@ impl<'a> Builder<'a> {
     }
 
     fn finish(&mut self, frame: Frame) -> Vec<Element> {
+        if self.stack.len() > DEEPEST && frame.kind.nests() {
+            return frame.blocks;
+        }
         match frame.kind {
             Kind::Root | Kind::Paragraph | Kind::Heading(_) | Kind::Term | Kind::Row => {
                 frame.blocks

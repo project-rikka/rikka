@@ -665,6 +665,22 @@ fn popup_leaving_a_crowded_scrolled_group_leaves_no_trail() {
     assert_eq!(differing(&got, &want, ROUNDED), None);
 }
 
+#[test]
+fn a_shape_that_only_touches_its_clip_draws_nothing() {
+    let mut renderer = renderer();
+    let mut target = renderer.create_target(SIDE, SIDE).unwrap();
+    let mut scene = Scene::new();
+    let (_, empty) = drawn(&mut renderer, &mut scene, &mut target);
+    let clip = Rect::new(20.0, 6.0, 40.0, 26.25);
+    scene.insert(
+        Node::rect(Rect::new(10.0, clip.max_y(), 100.0, 60.0))
+            .fill(Color::WHITE)
+            .clip(RoundedRect::rect(clip)),
+    );
+    let (_, touching) = drawn(&mut renderer, &mut scene, &mut target);
+    assert_eq!(differing(&touching, &empty, 0), None);
+}
+
 const PANEL: Rect = Rect::new(10.0, 10.0, 140.0, 140.0);
 
 struct Stage {

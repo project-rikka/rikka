@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rikka_types::{Point, Size};
 
 use crate::clip::{Clip, ClipId, Source};
+use crate::error::{Error, Result};
 use crate::footage::Treatment;
 use crate::graphic::Graphic;
 use crate::height::Height;
@@ -115,6 +116,7 @@ impl Default for Project {
 
 impl Project {
     pub const LONGEST: i64 = 1 << 40;
+    pub const MOST_LAYERS: usize = 1024;
 
     #[must_use]
     pub fn new() -> Project {
@@ -413,44 +415,6 @@ impl Project {
     }
 
     #[must_use]
-    pub fn trim_limits(&self, clips: &[ClipId], edge: Edge) -> RangeInclusive<i64> {
-        let mut least = i64::MIN;
-        let mut most = i64::MAX;
-        let mut any = false;
-        for (index, clip) in clips.iter().filter_map(|id| self.locate(*id)) {
-            any = true;
-            let layer = &self.layers[index];
-            match edge {
-                Edge::Head => {
-                    if let Source::Footage { source_in, .. } = &clip.source {
-                        least = least.max(-((*source_in as f64 / clip.speed()).floor() as i64));
-                    }
-                    least = least.max(layer.previous_end(clip.id) - clip.start);
-                    most = most.min(clip.length - 1);
-                }
-                Edge::Tail => {
-                    least = least.max(1 - clip.length);
-                    if let Source::Footage {
-                        media, source_in, ..
-                    } = &clip.source
-                    {
-                        let available =
-                            (self.media_frames(*media) - source_in) as f64 / clip.speed();
-                        most = most.min(available.floor() as i64 - clip.length);
-                    }
-                    if let Some(next) = layer.next_start(clip.id) {
-                        most = most.min(next - clip.end());
-                    }
-                }
-            }
-        }
-        match any && least <= most {
-            true => least..=most,
-            false => 0..=0,
-        }
-    }
-
-    #[must_use]
     pub fn slip_limits(&self, clips: &[ClipId]) -> RangeInclusive<i64> {
         let mut least = i64::MIN;
         let mut most = i64::MAX;
@@ -469,6 +433,20 @@ impl Project {
         match any && least <= most {
             true => least..=most,
             false => 0..=0,
+        }
+    }
+
+    pub(crate) fn frame_within_reach(at: i64) -> Result<i64> {
+        match at <= Project::LONGEST {
+            true => Ok(at.max(0)),
+            false => Err(Error::OutOfReach),
+        }
+    }
+
+    pub(crate) fn layer_within_reach(layer: usize) -> Result<usize> {
+        match layer < Project::MOST_LAYERS {
+            true => Ok(layer),
+            false => Err(Error::OutOfReach),
         }
     }
 

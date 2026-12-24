@@ -25,6 +25,16 @@ pub(crate) struct Store {
 
 impl Store {
     pub(crate) fn open(path: &Path) -> Result<Store> {
+        match Store::start(path) {
+            Err(Error::Corrupt) => {
+                connection::set_aside(path)?;
+                Store::start(path)
+            }
+            started => started,
+        }
+    }
+
+    fn start(path: &Path) -> Result<Store> {
         let mut connection = connection::writer(path)?;
         schema::prepare(&mut connection)?;
         let (jobs, inbox) = mpsc::channel::<Job>();

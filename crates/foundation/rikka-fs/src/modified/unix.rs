@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rustix::fs::{AtFlags, CWD, Timespec, Timestamps, UTIME_OMIT, utimensat};
 
+/// Sets the modification time of what is at `path`; a symbolic link gets it itself.
 pub fn set_modified(path: &Path, modified: SystemTime) -> io::Result<()> {
     let times = Timestamps {
         last_access: Timespec {
@@ -12,7 +13,7 @@ pub fn set_modified(path: &Path, modified: SystemTime) -> io::Result<()> {
         },
         last_modification: timespec(modified),
     };
-    Ok(utimensat(CWD, path, &times, AtFlags::empty())?)
+    Ok(utimensat(CWD, path, &times, AtFlags::SYMLINK_NOFOLLOW)?)
 }
 
 fn timespec(time: SystemTime) -> Timespec {

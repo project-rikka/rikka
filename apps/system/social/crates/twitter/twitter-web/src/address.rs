@@ -83,11 +83,11 @@ impl Address {
                     .collect();
                 Address::Post(text.join(" "))
             }
-            [handle, "status", tweet, ..] if !RESERVED.contains(handle) => {
+            [handle, "status", tweet, ..] if is_handle(handle) => {
                 Address::Status(TweetId::new(id(tweet)?))
             }
-            [handle, "lists"] if !RESERVED.contains(handle) => Address::Lists((*handle).to_owned()),
-            [handle] if !RESERVED.contains(handle) => Address::Profile((*handle).to_owned()),
+            [handle, "lists"] if is_handle(handle) => Address::Lists((*handle).to_owned()),
+            [handle] if is_handle(handle) => Address::Profile((*handle).to_owned()),
             _ => return None,
         })
     }
@@ -109,6 +109,12 @@ impl Address {
             Address::Post(text) => format!("{ORIGIN}/intent/post?text={}", encode(text)),
         }
     }
+}
+
+fn is_handle(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        && !RESERVED.contains(&text)
 }
 
 fn decode(text: &str) -> String {

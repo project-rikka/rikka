@@ -120,11 +120,11 @@ impl Database {
 
     #[must_use]
     pub fn for_name(&self, path: &Path) -> Vec<MimeType> {
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        let Some(name) = path.file_name() else {
             return Vec::new();
         };
         self.globs
-            .lookup(name)
+            .lookup(&name.to_string_lossy())
             .iter()
             .map(|mime| self.graph.resolve(mime))
             .collect()

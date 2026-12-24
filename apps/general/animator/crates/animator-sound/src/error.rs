@@ -11,6 +11,8 @@ pub enum Error {
     NotFinite,
     #[error("a clip cannot start before zero")]
     BeforeZero,
+    #[error("a clip must end before {} s", SoundClip::LATEST_END)]
+    TooLate,
     #[error("a clip must last at least {} s", SoundClip::SHORTEST)]
     TooShort,
     #[error("the clip reaches outside its media")]

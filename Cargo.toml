@@ -181,6 +181,7 @@ fluid_kernels = { path = "crates/physics/rikka-physics-fluid/shaders" }
 installer-core = { path = "apps/system/installer/crates/installer-core" }
 installer-sys = { path = "apps/system/installer/crates/installer-sys" }
 kernels = { path = "crates/graphics/rikka-image-edit/shaders" }
+launcher-sums = { path = "system/rikka-shell/crates/launcher-sums" }
 music-blend = { path = "apps/system/music/crates/music-blend" }
 music-core = { path = "apps/system/music/crates/music-core" }
 music-library = { path = "apps/system/music/crates/music-library" }
@@ -385,6 +386,7 @@ rikka-nvml = { path = "crates/status/rikka-nvml" }
 rikka-oauth = { path = "crates/foundation/rikka-oauth" }
 rikka-omnibox = { path = "crates/web/rikka-omnibox" }
 rikka-open = { path = "crates/desktop/rikka-open" }
+rikka-open-files = { path = "crates/foundation/rikka-open-files" }
 rikka-opus = { path = "crates/media/rikka-opus" }
 rikka-pam = { path = "crates/desktop/rikka-pam" }
 rikka-pan = { path = "crates/media/rikka-pan" }
@@ -469,6 +471,7 @@ rikka-spatial = { path = "crates/model/rikka-spatial" }
 rikka-spatial-audio = { path = "crates/media/rikka-spatial-audio" }
 rikka-spirv = { path = "crates/graphics/rikka-spirv" }
 rikka-spline = { path = "crates/graphics/rikka-spline" }
+rikka-sqlite = { path = "crates/foundation/rikka-sqlite" }
 rikka-stl = { path = "crates/model/rikka-stl" }
 rikka-sum-tree = { path = "crates/ui/rikka-sum-tree" }
 rikka-svg = { path = "crates/graphics/rikka-svg" }
@@ -487,6 +490,7 @@ rikka-test-certificate-transparency = { path = "crates/foundation/rikka-test-cer
 rikka-test-display = { path = "crates/compositor/rikka-test-display" }
 rikka-test-fido = { path = "crates/desktop/rikka-test-fido" }
 rikka-test-fonts = { path = "crates/text/rikka-test-fonts" }
+rikka-test-glb = { path = "crates/model/rikka-test-glb" }
 rikka-test-keyring = { path = "crates/desktop/rikka-test-keyring" }
 rikka-test-llm = { path = "crates/ai/rikka-test-llm" }
 rikka-test-meshes = { path = "crates/model/rikka-test-meshes" }

@@ -64,6 +64,14 @@ impl Bar {
         stream(self.shared.quiet.changes().map(|_| ()), moved);
         stream(self.shared.shelf.changes(), Bar::shelved);
         stream(self.shared.percentage.changes(), moved);
+        stream(
+            self.shared.usage.keyring_changes(),
+            |bar: &mut Bar, (): ()| {
+                bar.shared.usage.follow_keyring();
+                skip_view();
+            },
+        );
+        self.shared.usage.follow_keyring();
         stream(workspaces::states(&self.shared.seam), Bar::spaces_changed);
         self.shared.shelf.tick();
         self.follow_vitals();

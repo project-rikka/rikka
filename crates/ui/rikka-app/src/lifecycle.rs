@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::{Error, Result, SendError};
 use crate::tasks::{LoopEvent, LoopProxy};
@@ -27,6 +28,8 @@ impl std::fmt::Debug for Dispatcher {
     }
 }
 
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     static DISPATCHER: RefCell<Option<Dispatcher>> = const { RefCell::new(None) };
     static QUITTING: Cell<bool> = const { Cell::new(false) };
@@ -39,6 +42,14 @@ pub fn dispatcher() -> Option<Dispatcher> {
 
 pub fn quit() {
     QUITTING.set(true);
+}
+
+/// Whether the app ends although the person closed neither its windows nor the app: its session
+/// went away, or the process was asked to end. Windows that are dropped then leave what they keep
+/// for the next start.
+#[must_use]
+pub fn is_interrupted() -> bool {
+    INTERRUPTED.load(Ordering::Acquire)
 }
 
 pub(crate) fn install(proxy: &LoopProxy) {
@@ -75,6 +86,11 @@ impl Lifetime {
     pub(crate) fn fail(&mut self, error: Error) {
         tracing::error!("fatal error: {error}");
         self.error.get_or_insert(error);
+        self.interrupt();
+    }
+
+    pub(crate) fn interrupt(&mut self) {
+        INTERRUPTED.store(true, Ordering::Release);
         self.ended = true;
     }
 

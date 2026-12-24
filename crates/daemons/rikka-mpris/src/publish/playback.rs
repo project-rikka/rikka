@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::track::{Abilities, Repeat, Status, Track};
+use crate::track::{Abilities, Repeat, Status, Track, position_after};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Playback {
@@ -65,12 +65,12 @@ impl PlayerState {
         if playback.status != Status::Playing {
             return playback.position;
         }
-        let elapsed = now.saturating_duration_since(self.since).as_secs_f64() * playback.rate;
-        let position = playback.position + Duration::from_secs_f64(elapsed.max(0.0));
-        match playback.track.as_ref().and_then(|track| track.length) {
-            Some(length) => position.min(length),
-            None => position,
-        }
+        position_after(
+            playback.position,
+            now.saturating_duration_since(self.since),
+            playback.rate,
+            playback.track.as_ref(),
+        )
     }
 
     pub(crate) fn jumped(&self, next: &Playback, now: Instant) -> bool {

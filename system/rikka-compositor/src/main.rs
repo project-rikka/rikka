@@ -2,7 +2,8 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use rikka_activation::Inherited;
-use rikka_compositor::{Extent, Launch, Logging, Result};
+use rikka_compositor::{Compositor, Error, Extent, Launch, Logging, Result};
+use rikka_compositor_reactor::Interest;
 use rikka_session::profile::Profile;
 
 struct Options {
@@ -133,6 +134,9 @@ fn main() -> ExitCode {
         Screens::Kms => {}
     }
 
+    if let Err(error) = rikka_open_files::raise_limit() {
+        tracing::warn!("cannot raise the limit of open files: {error}");
+    }
     unsafe { rikka_gpu_drivers::narrow_system() };
 
     match run(launch, &logging) {
@@ -149,6 +153,18 @@ fn run(launch: Launch, logging: &Logging) -> Result<()> {
     if let Some(path) = logging.name_after(compositor.socket_name()) {
         tracing::info!("logging to {}", path.display());
     }
+    let termination = rikka_worker::termination().map_err(Error::EventLoop)?;
+    compositor
+        .reactor()
+        .watch(
+            termination,
+            Interest::READABLE,
+            |compositor: &mut Compositor, _| {
+                tracing::info!("asked to end");
+                compositor.stop();
+            },
+        )
+        .map_err(Error::EventLoop)?;
     compositor.run()
 }
 

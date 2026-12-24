@@ -112,7 +112,7 @@ fn encode_then_decode_roundtrip() {
     println!("steady-state frames presented: {frames}");
     assert!(frames > 0, "playback stalled after the first frame");
 
-    player.close(&renderer.uploads());
+    renderer.uploads().destroy(player.into_texture());
     rikka_video_play::wait_for_closed_players();
 }
 
@@ -161,6 +161,6 @@ fn seek_and_loop() {
     }
     assert!(presented >= 10, "looping playback after seek stalled");
 
-    player.close(&renderer.uploads());
+    renderer.uploads().destroy(player.into_texture());
     rikka_video_play::wait_for_closed_players();
 }

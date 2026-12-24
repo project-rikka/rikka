@@ -25,6 +25,8 @@ const CHUNK: usize = 64 << 10;
 
 const LOCKED_READ: usize = u16::MAX as usize;
 
+const LONGEST_CHARACTER: usize = 4;
+
 const UNREAD_REPLIES: usize = 64 << 10;
 
 const WAITING_QUESTIONS: usize = 1024;
@@ -135,6 +137,16 @@ pub(crate) fn start(
         .name(THREAD.to_owned())
         .spawn(move || reader.run())?;
     Ok(writer)
+}
+
+fn cut_character(bytes: &[u8]) -> usize {
+    let tail = &bytes[bytes.len().saturating_sub(LONGEST_CHARACTER - 1)..];
+    let starts = |byte: &u8| byte & 0xc0 != 0x80;
+    let last = &tail[tail.iter().rposition(starts).unwrap_or(tail.len())..];
+    match std::str::from_utf8(last) {
+        Err(error) if error.error_len().is_none() => last.len(),
+        _ => 0,
+    }
 }
 
 struct Reader {
@@ -310,7 +322,6 @@ impl Reader {
                     break;
                 }
             };
-            self.output.clear();
             self.scanner.feed(
                 &self.incoming[..read],
                 &mut self.output,
@@ -319,11 +330,13 @@ impl Reader {
             for sequence in self.sequences.drain(..) {
                 self.requests.handle(sequence);
             }
+            let complete = self.output.len() - cut_character(&self.output);
             {
                 let mut term = self.term.lock();
-                self.parser.advance(&mut *term, &self.output);
+                self.parser.advance(&mut *term, &self.output[..complete]);
                 bound_marks(&mut term);
             }
+            self.output.drain(..complete);
             self.answer_questions();
             processed += read;
         }

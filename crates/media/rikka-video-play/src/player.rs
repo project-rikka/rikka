@@ -497,8 +497,10 @@ impl VideoPlayer {
         Ok(())
     }
 
-    pub fn close(self, uploads: &Uploads) {
-        uploads.destroy(self.texture);
+    /// Ends playback and hands over the texture, which the caller destroys.
+    #[must_use]
+    pub fn into_texture(self) -> TextureId {
+        self.texture
     }
 }
 

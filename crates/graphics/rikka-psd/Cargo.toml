@@ -23,3 +23,6 @@ rikka-simd.workspace = true
 rikka-spline.workspace = true
 rikka-types.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

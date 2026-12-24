@@ -171,7 +171,7 @@ impl<'a> Windows<'a> {
         let Some(hosted) = self.hosting.get_mut(&id) else {
             return;
         };
-        if let Some(blurred) = hosted.state.hide(&mut hosted.ui) {
+        if let Some(blurred) = hosted.state.hide(&mut hosted.ui, self.client) {
             hosted.ui.start(blurred);
         }
     }

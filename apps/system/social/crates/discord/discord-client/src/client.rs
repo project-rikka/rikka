@@ -1,6 +1,4 @@
 use std::ops::Range;
-use std::time::Duration;
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -10,6 +8,7 @@ use discord_core::{
     SpaceTemplate, Status, StreamKey, TagId, TagMatch, Update, UserId,
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use rikka_types::saturating_seconds;
 use serde_json::{Value, json};
 
 use discord_state::Moment;
@@ -128,7 +127,7 @@ async fn search_threads(
             return Ok(results);
         }
         let wait = results.retry_after.unwrap_or(1.0).max(1.0);
-        tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+        tokio::time::sleep(saturating_seconds(wait)).await;
     }
     Err(Error::Unreachable(
         "Discord is still indexing these threads".into(),

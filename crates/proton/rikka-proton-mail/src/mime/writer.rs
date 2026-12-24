@@ -153,7 +153,8 @@ fn write_file_entity(
          Content-Disposition: {disposition}{filename}{name}\r\n"
     )?;
     if let Some(id) = file.content_id {
-        write!(out, "Content-ID: <{}>\r\n", bare_id(id))?;
+        let id = bare_id(id).replace(char::is_control, "");
+        write!(out, "Content-ID: <{id}>\r\n")?;
     }
     out.write_str("\r\n")?;
     write_base64_lines(out, file.data)

@@ -309,14 +309,17 @@ impl Collection {
         self.props.uniform.map(|extent| extent + self.props.gap)
     }
 
+    fn listed(&self, index: Option<usize>) -> Option<usize> {
+        index.filter(|index| *index < self.count)
+    }
+
     fn selection(&self) -> Option<usize> {
-        self.props
-            .selected
-            .filter(|index| *index < self.count && self.reaches(*index))
+        self.listed(self.props.selected)
+            .filter(|index| self.reaches(*index))
     }
 
     fn selected_index(&self) -> Option<usize> {
-        self.props.focus.or(self.selection())
+        self.listed(self.props.focus).or(self.selection())
     }
 
     fn reaches(&self, index: usize) -> bool {
@@ -334,7 +337,8 @@ impl Collection {
     }
 
     fn seat(&self) -> Option<Seat> {
-        Some(self.seat_at(self.props.reveal.or(self.selected_index())?))
+        let wanted = self.listed(self.props.reveal).or(self.selected_index());
+        wanted.map(|index| self.seat_at(index))
     }
 
     fn along(&self) -> Axis {

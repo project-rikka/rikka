@@ -30,6 +30,7 @@ rikka-log.workspace = true
 rikka-sync.workspace = true
 rustix.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 zbus.workspace = true
 zruntime.workspace = true
 

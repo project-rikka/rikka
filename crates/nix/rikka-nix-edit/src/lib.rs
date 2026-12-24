@@ -6,6 +6,7 @@ mod from_nix;
 mod lambda;
 mod locate;
 mod name;
+mod nesting;
 mod path;
 mod print;
 mod read;

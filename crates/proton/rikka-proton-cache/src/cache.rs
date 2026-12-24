@@ -44,7 +44,15 @@ pub(crate) struct PendingWrite {
 
 impl Cache {
     pub fn open(dir: impl Into<PathBuf>, key: SymmetricKey) -> Result<Cache> {
-        Cache::open_at(Location::folder(&dir.into())?, &key)
+        let dir = dir.into();
+        match Cache::open_at(Location::folder(&dir)?, &key) {
+            Err(Error::Corrupt) => {
+                tracing::warn!("the Proton cache is corrupt, starting an empty one");
+                Location::clear(&dir)?;
+                Cache::open_at(Location::folder(&dir)?, &key)
+            }
+            opened => opened,
+        }
     }
 
     pub fn in_memory(key: SymmetricKey) -> Result<Cache> {

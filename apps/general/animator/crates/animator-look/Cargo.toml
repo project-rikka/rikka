@@ -29,6 +29,7 @@ rikka-renderer-3d.workspace = true
 rikka-shader-compile.workspace = true
 rikka-shader-graph.workspace = true
 rikka-sync.workspace = true
+rikka-types.workspace = true
 rustc-hash.workspace = true
 serde.workspace = true
 thiserror.workspace = true

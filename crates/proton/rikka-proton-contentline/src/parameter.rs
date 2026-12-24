@@ -62,9 +62,9 @@ impl fmt::Display for Parameter {
 }
 
 fn write_value(value: &str, out: &mut impl fmt::Write) -> fmt::Result {
-    let quoted = value
-        .chars()
-        .any(|character| matches!(character, ':' | ';' | ',') || character.is_control());
+    let quoted = value.chars().any(|character| {
+        matches!(character, ':' | ';' | ',') || (character.is_control() && character != '\r')
+    });
     if quoted {
         out.write_char('"')?;
     }

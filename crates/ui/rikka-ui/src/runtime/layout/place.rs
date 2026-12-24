@@ -3,7 +3,7 @@ use crate::style::{Align, Axis, Flow, Justify, Layout};
 
 use super::edges::{Edges, X, Y, clamp, gap, gaps, self_align, sized, stretches};
 use super::flex::{self, Item};
-use super::{ARRANGED, BELOW, DIRTY, Layouts, Node, PLACED, TOUCHED};
+use super::{ARRANGED, BELOW, DIRTY, Layouts, Node, PLACED, STARVED, TOUCHED};
 use crate::runtime::scratch::Scratch;
 
 impl Layouts {
@@ -301,8 +301,15 @@ impl Layouts {
         };
         let content = self.length[at].unwrap_or(self.content[at][axis]);
         let room = self.size[at][axis];
-        let lane_needed = match bar::furthest(room, content) > 0.0 {
-            true => bar::lane(self.kept_clear(node, along)),
+        let lane = bar::lane(self.kept_clear(node, along));
+        let across = self.size[at][1 - axis] - self.edges(node).pad[1 - axis];
+        if self.lane[at] > 0.0 && across <= self.lane[at] {
+            self.flags[at] |= STARVED;
+        }
+        let starved = self.flags[at] & STARVED != 0;
+        let overflows = bar::furthest(room, content) > 0.0;
+        let lane_needed = match overflows && !(starved && across <= lane) {
+            true => lane,
             false => 0.0,
         };
         if lane_needed != self.lane[at] {

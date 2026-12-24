@@ -1,3 +1,4 @@
+mod any_edits;
 mod automation;
 mod clipboard;
 mod editing;

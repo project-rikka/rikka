@@ -3,11 +3,13 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use crate::address::Address;
+use crate::attributes::Attributes;
 use crate::error::{Action, Error, Result};
 use crate::item::Item;
 
 pub trait Sink: Write + Send {
-    fn commit(self: Box<Self>) -> std::io::Result<()>;
+    /// Puts the file under its name, already carrying `attributes` as far as its place can.
+    fn commit(self: Box<Self>, attributes: Attributes) -> std::io::Result<()>;
 }
 
 pub type ReadSink<'a, L> = dyn FnMut(usize, Result<&mut dyn Read, L>) -> Result<(), L> + 'a;
@@ -64,7 +66,12 @@ pub trait Store: Send + Sync + 'static {
         })
     }
 
-    fn copy_metadata(&self, from: &Self::Item, to: &Self::Location) -> Result<(), Self::Location>;
+    /// Gives the folder at `at` the `attributes` of the one it was copied from.
+    fn set_attributes(
+        &self,
+        at: &Self::Location,
+        attributes: Attributes,
+    ) -> Result<(), Self::Location>;
 
     fn can_rename_across(&self, from: &Self::Location, to: &Self::Location) -> bool;
 

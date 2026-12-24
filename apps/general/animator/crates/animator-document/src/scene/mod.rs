@@ -136,11 +136,11 @@ impl Scene {
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
-        Ok(FORMAT.save(path, &self.body(path)?)?)
+        Ok(FORMAT.save_document(path, &self.body(path)?, reopens)?)
     }
 
     fn encode(&self, path: &Path) -> Result<String> {
-        Ok(FORMAT.encode(&self.body(path)?)?)
+        Ok(FORMAT.encode_document(&self.body(path)?, reopens)?)
     }
 
     fn body(&self, path: &Path) -> Result<SceneBody> {
@@ -176,4 +176,8 @@ impl Scene {
         })?;
         Ok(scene)
     }
+}
+
+fn reopens(body: SceneBody) -> Result<()> {
+    body.scene().map(drop)
 }

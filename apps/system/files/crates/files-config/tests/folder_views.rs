@@ -108,7 +108,7 @@ fn only_the_most_recent_choices_are_kept() {
 }
 
 #[test]
-fn an_unreadable_file_is_replaced() {
+fn an_unreadable_file_is_kept_beside_the_new_one() {
     let (_state, path) = store();
     std::fs::create_dir_all(path.parent().expect("file has a folder")).expect("create folder");
     std::fs::write(&path, "not json").expect("write a broken file");
@@ -118,6 +118,12 @@ fn an_unreadable_file_is_replaced() {
     assert_eq!(views.recall(&pictures), FolderView::default());
     views.choose_view(&pictures, ViewMode::Icons);
     views.save().expect("save over the broken file");
+
+    let kept = path.with_file_name("folder-views.json.unreadable");
+    assert_eq!(
+        std::fs::read_to_string(kept).expect("the broken file"),
+        "not json"
+    );
 
     assert_eq!(
         FolderViews::at(&path).recall(&pictures).view,

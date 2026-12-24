@@ -16,8 +16,8 @@ doctest = false
 
 [dependencies]
 app-arrivals.workspace = true
-fend-core.workspace = true
 futures-util.workspace = true
+launcher-sums.workspace = true
 rikka-appearance.workspace = true
 rikka-fuzzy.workspace = true
 rikka-omnibox.workspace = true

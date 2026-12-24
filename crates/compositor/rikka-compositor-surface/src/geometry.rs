@@ -177,30 +177,12 @@ impl Mapping {
     }
 }
 
-pub(crate) fn floor(value: f64) -> i32 {
-    let truncated = value as i32;
-    if f64::from(truncated) > value {
-        truncated - 1
-    } else {
-        truncated
-    }
-}
-
-fn ceil(value: f64) -> i32 {
-    let truncated = value as i32;
-    if f64::from(truncated) < value {
-        truncated + 1
-    } else {
-        truncated
-    }
-}
-
 fn outward<S>(rect: Rect<f64, S>) -> Rect<i32, S> {
     Rect::from_extremities(
-        (floor(rect.loc.x), floor(rect.loc.y)),
+        (rect.loc.x.floor() as i32, rect.loc.y.floor() as i32),
         (
-            ceil(rect.loc.x + rect.size.w),
-            ceil(rect.loc.y + rect.size.h),
+            (rect.loc.x + rect.size.w).ceil() as i32,
+            (rect.loc.y + rect.size.h).ceil() as i32,
         ),
     )
 }

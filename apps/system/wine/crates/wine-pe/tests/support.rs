@@ -87,12 +87,12 @@ fn version_resource() -> Vec<u8> {
     version_block("VS_VERSION_INFO", &[0; 52], 52, false, &[info])
 }
 
-fn group_icon() -> Vec<u8> {
+fn group_icon(images: &[(u8, &[u8], u16)]) -> Vec<u8> {
     let mut out = Vec::new();
     push16(&mut out, 0);
     push16(&mut out, 1);
-    push16(&mut out, 2);
-    for (size, image, id) in [(16_u8, SMALL_IMAGE, 1_u16), (32, LARGE_IMAGE, 2)] {
+    push16(&mut out, u16::try_from(images.len()).unwrap());
+    for &(size, image, id) in images {
         out.extend_from_slice(&[size, size, 0, 0]);
         push16(&mut out, 1);
         push16(&mut out, 32);
@@ -191,14 +191,25 @@ fn resource_section(types: &[(u16, Vec<Resource>)]) -> Vec<u8> {
 }
 
 pub(crate) fn executable() -> Vec<u8> {
-    let section = resource_section(&[
+    let group = group_icon(&[(16, SMALL_IMAGE, 1), (32, LARGE_IMAGE, 2)]);
+    executable_holding(&[
         (
             3,
             vec![(1, SMALL_IMAGE.to_vec()), (2, LARGE_IMAGE.to_vec())],
         ),
-        (14, vec![(GROUP_ID, group_icon())]),
+        (14, vec![(GROUP_ID, group)]),
         (16, vec![(1, version_resource())]),
-    ]);
+    ])
+}
+
+pub(crate) fn executable_repeating_an_icon(times: u16, size: usize) -> Vec<u8> {
+    let image = vec![7; size];
+    let group = group_icon(&vec![(16, image.as_slice(), 1); usize::from(times)]);
+    executable_holding(&[(3, vec![(1, image)]), (14, vec![(GROUP_ID, group)])])
+}
+
+fn executable_holding(resources: &[(u16, Vec<Resource>)]) -> Vec<u8> {
+    let section = resource_section(resources);
     let section_size = u32::try_from(section.len()).unwrap();
     let mut out = vec![0_u8; SECTION_FILE_OFFSET];
     out[0..2].copy_from_slice(b"MZ");

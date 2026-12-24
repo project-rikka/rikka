@@ -8,6 +8,8 @@ use rikka_mpris::{
 use rikka_test_bus::{PrivateBus, TIMEOUT};
 use tokio::runtime::Runtime;
 
+const DAY: Duration = Duration::from_hours(24);
+
 fn song() -> Track {
     Track {
         id: "qobuz:track:1".into(),
@@ -69,6 +71,14 @@ fn published_player_is_tracked_and_controlled() {
         found.position_now() >= Duration::from_secs(20),
         "the position was read and keeps moving"
     );
+
+    publisher.show(Playback {
+        rate: 1e300,
+        ..playing(Duration::from_secs(20))
+    });
+    let mut racing = wait_for_active(&runtime, &players, |player| player.rate > 1.0);
+    racing.track = None;
+    assert!(racing.position_at(racing.read_at + DAY) > Duration::from_secs(20));
 
     let mut paused = playing(Duration::from_secs(25));
     paused.status = Status::Paused;
@@ -137,6 +147,6 @@ fn wait_for_state<T>(
             panic!("player state stream ended")
         })
         .await
-        .expect("player state should change in time")
+        .unwrap_or_else(|_| panic!("player state should change in time: {:?}", players.state()))
     })
 }

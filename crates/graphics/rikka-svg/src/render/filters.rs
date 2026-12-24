@@ -230,10 +230,11 @@ pub(crate) fn apply(
 }
 
 fn inside(device: Rect, area: Area) -> Option<Window> {
-    let left = (device.min_x().floor() as i64 - i64::from(area.left)).max(0);
-    let top = (device.min_y().floor() as i64 - i64::from(area.top)).max(0);
-    let right = (device.max_x().ceil() as i64 - i64::from(area.left)).min(i64::from(area.width));
-    let bottom = (device.max_y().ceil() as i64 - i64::from(area.top)).min(i64::from(area.height));
+    let within = |edge: f32, start| (edge as i64).saturating_sub(i64::from(start));
+    let left = within(device.min_x().floor(), area.left).max(0);
+    let top = within(device.min_y().floor(), area.top).max(0);
+    let right = within(device.max_x().ceil(), area.left).min(i64::from(area.width));
+    let bottom = within(device.max_y().ceil(), area.top).min(i64::from(area.height));
     (right > left && bottom > top).then_some(Window {
         left: left as usize,
         top: top as usize,

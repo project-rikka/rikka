@@ -7,6 +7,7 @@ mod parse;
 mod queries;
 mod region;
 mod rope;
+mod section;
 mod snippet;
 mod suggestion;
 mod token;

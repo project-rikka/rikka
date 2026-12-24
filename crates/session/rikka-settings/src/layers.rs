@@ -118,6 +118,16 @@ impl Layers {
         atomic::read(&path)
     }
 
+    pub(crate) fn set_user_file_aside(&self, domain: &Domain) -> io::Result<()> {
+        if self.cache.is_some() {
+            return Ok(());
+        }
+        if let Some(kept) = rikka_fs::set_aside(&self.user_file(domain), &[])? {
+            tracing::warn!("kept the unreadable settings as {}", kept.display());
+        }
+        Ok(())
+    }
+
     pub(crate) fn write_user(
         &self,
         domain: &Domain,

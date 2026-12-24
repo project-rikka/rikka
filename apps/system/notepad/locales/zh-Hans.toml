@@ -108,6 +108,7 @@ cyrillic = "西里尔文"
 
 [notepad.notice]
 dismiss = "关闭"
+damaged = "部分字符无法以 {encoding} 读取，保存后将丢失。"
 changed = "此文件已在磁盘上被更改。"
 reload = "重新加载"
 keep = "保留我的版本"

@@ -108,6 +108,7 @@ cyrillic = "Cyrillic"
 
 [notepad.notice]
 dismiss = "Dismiss"
+damaged = "Some characters can’t be read in {encoding}. Saving loses them."
 changed = "This file changed on disk."
 reload = "Reload"
 keep = "Keep my version"

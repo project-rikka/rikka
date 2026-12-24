@@ -25,6 +25,7 @@ files-core.workspace = true
 futures-util.workspace = true
 rikka-dirs.workspace = true
 rikka-file-format.workspace = true
+rikka-fs.workspace = true
 rikka-settings.workspace = true
 rikka-sync.workspace = true
 rikka-text-file.workspace = true

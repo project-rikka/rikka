@@ -39,6 +39,14 @@ impl TestKeyring {
         self.folder.path().join(KEYRINGS)
     }
 
+    pub fn lock(&self) {
+        zbus::block_on(lock_default()).expect("login keyring should lock");
+    }
+
+    pub fn unlock(&self) {
+        zbus::block_on(log_in(PASSWORD)).expect("login keyring should unlock");
+    }
+
     fn start() -> Option<TestKeyring> {
         let bus = PrivateBus::start()?;
         let folder = TempDir::new().expect("keyring folder should be created");
@@ -51,6 +59,15 @@ impl TestKeyring {
             bus,
         })
     }
+}
+
+async fn lock_default() -> zbus::Result<()> {
+    let client = zbus::Connection::session().await?;
+    let service = zbus::Proxy::new(&client, BUS_NAME, SERVICE_PATH, SERVICE_INTERFACE).await?;
+    let collection: OwnedObjectPath = service.call("ReadAlias", &("default",)).await?;
+    let _: (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Lock", &(vec![collection],)).await?;
+    Ok(())
 }
 
 async fn log_in(password: &[u8]) -> zbus::Result<String> {

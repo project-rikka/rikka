@@ -1,6 +1,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use rikka_types::saturating_seconds;
+
 use crate::error::{Error, Result};
 
 const NANOS: i128 = 1_000_000_000;
@@ -120,7 +122,7 @@ impl Rate {
 
     #[must_use]
     pub fn time_at(self, frame: f64) -> Duration {
-        Duration::from_secs_f64((frame / self.per_second()).max(0.0))
+        saturating_seconds(frame / self.per_second())
     }
 
     fn nanos_at(self, halves: i128) -> Duration {

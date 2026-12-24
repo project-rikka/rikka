@@ -34,7 +34,7 @@ fn pixel_layer(name: &str, bounds: Rect, depth: Depth, compression: Compression)
     layer
 }
 
-fn rich_document(version: Version, depth: Depth) -> Document {
+pub(crate) fn rich_document(version: Version, depth: Depth) -> Document {
     let mut document = Document::new(64, 48, depth, ColorMode::Rgb);
     document.version = version;
     document.resources.set(

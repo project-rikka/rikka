@@ -63,6 +63,10 @@ impl Completing {
         !self.offered.is_empty()
     }
 
+    pub(crate) fn follows(&self, content: &Content) -> bool {
+        self.trigger == (content.revision(), content.caret())
+    }
+
     pub(crate) fn chosen(&self) -> Option<&Suggestion> {
         self.offered.get(self.chosen)
     }

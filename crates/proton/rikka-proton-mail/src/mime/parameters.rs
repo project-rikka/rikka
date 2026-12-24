@@ -140,7 +140,7 @@ impl<'a> HeaderParameter<'a> {
 impl fmt::Display for HeaderParameter<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = self.name;
-        match self.value.is_ascii() {
+        match is_quotable(self.value) {
             true => {
                 write!(formatter, "; {name}=")?;
                 write_quoted(formatter, self.value)
@@ -402,6 +402,11 @@ fn unquoted(value: &str) -> (String, bool) {
     }
 
     (unescaped, true)
+}
+
+fn is_quotable(value: &str) -> bool {
+    let printable = value.bytes().all(|byte| matches!(byte, b' '..=b'~'));
+    printable && !value.contains("=?")
 }
 
 fn write_quoted(out: &mut impl fmt::Write, value: &str) -> fmt::Result {

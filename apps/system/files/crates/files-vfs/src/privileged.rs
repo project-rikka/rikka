@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use files_core::{Entry, Location};
 use rikka_file_admin::Admin;
-use rikka_file_operations::{Landed, Sink, Store};
+use rikka_file_operations::{Attributes, Landed, Sink, Store};
 use rikka_sync::Mutex;
 
 use crate::admin::AdminBackend;
@@ -148,9 +148,9 @@ impl Store for Privileged {
         })
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &Location) -> Result<()> {
-        self.retry(to, self.vfs.copy_metadata(from, to), |admin, to| {
-            admin.copy_metadata(from, to)
+    fn set_attributes(&self, at: &Location, attributes: Attributes) -> Result<()> {
+        self.retry(at, self.vfs.set_attributes(at, attributes), |admin, at| {
+            admin.set_attributes(at, attributes)
         })
     }
 

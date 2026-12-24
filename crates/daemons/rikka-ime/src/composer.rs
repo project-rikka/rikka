@@ -99,6 +99,7 @@ impl Composer {
 
     fn start(&self, program: &Path, from: PathBuf, outcome: Startup) -> Option<Process> {
         let mut command = Command::new(program);
+        rikka_open_files::restore_limit(&mut command);
         if outcome == Startup::Replaced {
             command.arg(REPLACE);
         }

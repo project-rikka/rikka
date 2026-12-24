@@ -44,8 +44,14 @@ pub(crate) fn drawable(character: char) -> bool {
 
 const MAX_CHARS: usize = 320;
 const MAX_LINES: usize = 6;
+const MOST_READ: usize = 32 << 10;
 
 const ELLIPSIS: char = '…';
+
+#[must_use]
+pub(crate) fn readable(source: &str) -> &str {
+    &source[..source.floor_char_boundary(MOST_READ)]
+}
 
 #[must_use]
 pub(crate) fn capped(mut body: Body) -> Body {
@@ -57,6 +63,7 @@ pub(crate) fn capped(mut body: Body) -> Body {
         .retain_mut(|emphasis| shorten(&mut emphasis.range, cut));
     body.links.retain_mut(|link| shorten(&mut link.range, cut));
     body.text.push(ELLIPSIS);
+    body.text.shrink_to_fit();
     body
 }
 

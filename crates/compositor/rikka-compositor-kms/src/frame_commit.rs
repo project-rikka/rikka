@@ -53,6 +53,15 @@ pub(crate) struct Config {
     asynchronous: bool,
 }
 
+#[derive(Debug)]
+#[expect(dead_code, reason = "read only through its Debug output")]
+pub(crate) struct Outline {
+    config: Config,
+    primary_fence: bool,
+    primary_damage: bool,
+    cursor_at: Option<(i32, i32)>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PlaneConfig {
     Hidden,
@@ -114,6 +123,21 @@ impl FrameCommit {
             overlay: self.overlay.map(PlaneUpdate::config),
             cursor: self.cursor.map(PlaneUpdate::config),
             asynchronous,
+        }
+    }
+
+    pub(crate) fn outline(&self, asynchronous: bool) -> Outline {
+        let shown = |update: Option<PlaneUpdate>| match update {
+            Some(PlaneUpdate::Show(shown)) => Some(shown),
+            Some(PlaneUpdate::Hide(_)) | None => None,
+        };
+        let primary = shown(self.primary);
+        Outline {
+            config: self.config(asynchronous),
+            primary_fence: primary.is_some_and(|primary| primary.fence.is_some()),
+            primary_damage: primary.is_some_and(|primary| primary.damage.is_some()),
+            cursor_at: shown(self.cursor)
+                .map(|cursor| (cursor.destination.x, cursor.destination.y)),
         }
     }
 

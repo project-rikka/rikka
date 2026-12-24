@@ -164,7 +164,12 @@ fn gather_scene<'a>(scene: Record<'a>, visible: &mut Visible<'a>) {
             })
             .unwrap_or_default();
         let root = layer.and_then(|layer| layer.list("layer_collections").first().copied());
-        collection(master, root, false, &hidden_bases, visible, 0);
+        let mut gathering = Gathering {
+            hidden_bases: &hidden_bases,
+            visible,
+            entered: FxHashSet::default(),
+        };
+        gathering.enter(master, root, false, 0);
         return;
     }
     let lay = scene.int("lay").unwrap_or(-1);
@@ -178,50 +183,63 @@ fn gather_scene<'a>(scene: Record<'a>, visible: &mut Visible<'a>) {
     }
 }
 
-fn collection<'a>(
-    collection: Record<'a>,
-    layer: Option<Record<'a>>,
-    hidden: bool,
-    hidden_bases: &FxHashSet<u64>,
-    visible: &mut Visible<'a>,
-    depth: usize,
-) {
-    if depth > 64 {
-        return;
-    }
-    let layer_flag = layer.and_then(|layer| layer.int("flag")).unwrap_or(0);
-    if layer_flag & LAYER_COLLECTION_EXCLUDE != 0
-        || collection.int("flag").unwrap_or(0) & COLLECTION_HIDE_VIEWPORT != 0
-    {
-        return;
-    }
-    let hidden = hidden || layer_flag & LAYER_COLLECTION_HIDE != 0;
-    for entry in collection.list("gobject") {
-        let Some(pointer) = entry.pointer("ob") else {
-            continue;
-        };
-        let Some(object) = entry.id_at(pointer) else {
-            continue;
-        };
-        let restricted = object.int("restrictflag").unwrap_or(0) & OB_HIDE_VIEWPORT != 0;
-        let base_hidden = hidden_bases.contains(&pointer);
-        visible.add(object, !(hidden || restricted || base_hidden));
-    }
-    let children = layer
-        .map(|layer| layer.list("layer_collections"))
-        .unwrap_or_default();
-    for child in collection.list("children") {
-        let Some(pointer) = child.pointer("collection") else {
-            continue;
-        };
-        let Some(inner) = child.id_at(pointer) else {
-            continue;
-        };
-        let inner_layer = children
-            .iter()
-            .find(|candidate| candidate.pointer("collection") == Some(pointer))
-            .copied();
-        self::collection(inner, inner_layer, hidden, hidden_bases, visible, depth + 1);
+struct Gathering<'g, 'a> {
+    hidden_bases: &'g FxHashSet<u64>,
+    visible: &'g mut Visible<'a>,
+    entered: FxHashSet<(Identity, Option<Identity>, bool)>,
+}
+
+impl<'a> Gathering<'_, 'a> {
+    fn enter(
+        &mut self,
+        collection: Record<'a>,
+        layer: Option<Record<'a>>,
+        hidden: bool,
+        depth: usize,
+    ) {
+        let entry = (
+            collection.identity(),
+            layer.map(|layer| layer.identity()),
+            hidden,
+        );
+        if depth > 64 || !self.entered.insert(entry) {
+            return;
+        }
+        let layer_flag = layer.and_then(|layer| layer.int("flag")).unwrap_or(0);
+        if layer_flag & LAYER_COLLECTION_EXCLUDE != 0
+            || collection.int("flag").unwrap_or(0) & COLLECTION_HIDE_VIEWPORT != 0
+        {
+            return;
+        }
+        let hidden = hidden || layer_flag & LAYER_COLLECTION_HIDE != 0;
+        for entry in collection.list("gobject") {
+            let Some(pointer) = entry.pointer("ob") else {
+                continue;
+            };
+            let Some(object) = entry.id_at(pointer) else {
+                continue;
+            };
+            let restricted = object.int("restrictflag").unwrap_or(0) & OB_HIDE_VIEWPORT != 0;
+            let base_hidden = self.hidden_bases.contains(&pointer);
+            self.visible
+                .add(object, !(hidden || restricted || base_hidden));
+        }
+        let children = layer
+            .map(|layer| layer.list("layer_collections"))
+            .unwrap_or_default();
+        for child in collection.list("children") {
+            let Some(pointer) = child.pointer("collection") else {
+                continue;
+            };
+            let Some(inner) = child.id_at(pointer) else {
+                continue;
+            };
+            let inner_layer = children
+                .iter()
+                .find(|candidate| candidate.pointer("collection") == Some(pointer))
+                .copied();
+            self.enter(inner, inner_layer, hidden, depth + 1);
+        }
     }
 }
 

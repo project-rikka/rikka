@@ -16,6 +16,8 @@ pub enum Error {
     Path(String),
     #[error("{0} cannot be written as a Nix number")]
     Number(String),
+    #[error("the document nests more than {0} expressions")]
+    Nesting(usize),
     #[error("document is neither an attribute set nor a function returning one")]
     NotAttrSet,
     #[error("document is not a function taking an attribute set pattern")]

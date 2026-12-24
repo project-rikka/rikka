@@ -13,7 +13,7 @@ use rikka_model::{Error, Model};
 use rikka_model_gpu::Prepared;
 use rikka_renderer_3d::ViewportConfig;
 use rikka_sync::{Mutex, MutexGuard};
-use rikka_types::{CancelToken, WindowIdentifier};
+use rikka_types::{CancelToken, WindowIdentifier, saturating_seconds};
 use rikka_ui::{
     Align, Element, Label, MaterialSymbol, Observers, Space, Styled, View, motion, palette, spawn,
     spawn_blocking, tr, window_identifier,
@@ -409,12 +409,12 @@ impl Player for Deck {
 
     fn position(&self) -> Duration {
         self.seen.read();
-        Duration::from_secs_f32(self.scene.lock().time().max(0.0))
+        saturating_seconds(self.scene.lock().time())
     }
 
     fn duration(&self) -> Option<Duration> {
         self.seen.read();
-        self.scene.lock().duration().map(Duration::from_secs_f32)
+        self.scene.lock().duration().map(saturating_seconds)
     }
 
     fn is_dead(&self) -> bool {

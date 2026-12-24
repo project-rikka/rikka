@@ -43,7 +43,7 @@ struct ConfigurationJson {
 
 fn hex<const N: usize>(text: &str) -> Result<[u8; N]> {
     let text = text.trim();
-    if text.len() != N * 2 {
+    if !text.is_ascii() || text.len() != N * 2 {
         return Err(Error::Configuration(format!("expected {N} hex bytes")));
     }
     let mut out = [0u8; N];

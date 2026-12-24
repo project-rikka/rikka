@@ -18,5 +18,7 @@ pub trait VideoPlayback: std::fmt::Debug {
 pub struct VideoFrame {
     pub updated: Vec<TextureId>,
     pub settled: Vec<SourceKey>,
+    /// Textures of ended players, destroyed once no painter draws them.
+    pub closed: Vec<TextureId>,
     pub due: Option<Duration>,
 }

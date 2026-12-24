@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::Path;
 
 use crate::address::Address;
@@ -153,21 +154,19 @@ impl Action {
 
 pub type Result<T, L> = std::result::Result<T, Error<L>>;
 
-pub(crate) fn check_name<L: Address>(name: &str) -> Result<(), L> {
-    let bad =
-        name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0');
-    if bad {
+pub(crate) fn check_name<L: Address>(name: impl AsRef<OsStr>) -> Result<(), L> {
+    let name = name.as_ref();
+    let bytes = name.as_encoded_bytes();
+    if matches!(bytes, b"" | b"." | b"..") || bytes.iter().any(|byte| matches!(byte, b'/' | 0)) {
         return Err(Error::BadName {
-            name: name.to_owned(),
+            name: name.to_string_lossy().into_owned(),
         });
     }
     Ok(())
 }
 
-pub(crate) fn name_of<L: Address>(path: &Path) -> Result<&str, L> {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| Error::BadName {
-            name: path.display().to_string(),
-        })
+pub(crate) fn name_of<L: Address>(path: &Path) -> Result<&OsStr, L> {
+    path.file_name().ok_or_else(|| Error::BadName {
+        name: path.display().to_string(),
+    })
 }

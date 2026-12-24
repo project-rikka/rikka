@@ -1,5 +1,7 @@
+mod shown;
 mod wakes;
 
+pub(crate) use shown::Shown;
 pub(crate) use wakes::{Wakes, wakes};
 
 use rikka_test_renderer::TestRenderer;

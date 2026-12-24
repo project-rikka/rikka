@@ -27,6 +27,11 @@ fn the_configuration_sorts_realms_and_matches_tokens() {
     assert_eq!(configuration.recover_threshold, 2);
     assert!(configuration.fast_pin_hashing);
     assert!(Configuration::from_x(&realms.configuration_json(), &Default::default()).is_err());
+    let garbled = realms
+        .configuration_json()
+        .replacen("01010101", "0\u{3042}\u{3042}0", 1);
+    assert!(garbled.contains('\u{3042}'));
+    assert!(Configuration::from_x(&garbled, &realms.tokens()).is_err());
 }
 
 #[test]

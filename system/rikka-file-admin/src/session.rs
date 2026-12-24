@@ -4,7 +4,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use rikka_file_admin_protocol::{EntryRecord, Refusal, TimeRecord, path_from_bytes, path_to_bytes};
-use rikka_file_operations::{Error, Local, Store as _};
+use rikka_file_operations::{Attributes, Error, Local, Store as _};
 use rikka_fs::{Replace, Staged};
 use rikka_sync::Mutex;
 use rustix::fs::{FileType, Mode, OFlags};
@@ -98,6 +98,26 @@ impl Session {
         }
         Ok(path_from_bytes(path))
     }
+
+    async fn finish(
+        &self,
+        header: &Header<'_>,
+        draft: u64,
+        commit: impl FnOnce(Staged) -> io::Result<()> + Send + 'static,
+    ) -> Result<(), Refusal> {
+        self.check_caller(header)?;
+        let staged = self
+            .drafts
+            .lock()
+            .staged
+            .remove(&draft)
+            .ok_or_else(|| Refusal::Invalid(format!("no draft {draft}")))?;
+        zruntime::unblock(move || {
+            let target = staged.target().to_path_buf();
+            commit(staged).map_err(|error| Refusal::of(Error::from_io(&error, &target)))
+        })
+        .await
+    }
 }
 
 #[interface(name = "os.rikka.FileAdmin1.Session")]
@@ -156,18 +176,19 @@ impl Session {
     }
 
     async fn commit(&self, #[zbus(header)] header: Header<'_>, draft: u64) -> Result<(), Refusal> {
-        self.check_caller(&header)?;
-        let staged = self
-            .drafts
-            .lock()
-            .staged
-            .remove(&draft)
-            .ok_or_else(|| Refusal::Invalid(format!("no draft {draft}")))?;
-        zruntime::unblock(move || {
-            let target = staged.target().to_path_buf();
-            staged
-                .commit()
-                .map_err(|error| Refusal::of(Error::from_io(&error, &target)))
+        self.finish(&header, draft, Staged::commit).await
+    }
+
+    async fn commit_copy(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        draft: u64,
+        mode: u32,
+        modified: TimeRecord,
+    ) -> Result<(), Refusal> {
+        let attributes = Attributes::new(mode, modified.into());
+        self.finish(&header, draft, move |staged| {
+            staged.commit_copy(attributes.mode(), attributes.modified())
         })
         .await
     }
@@ -258,7 +279,7 @@ impl Session {
         Ok(zruntime::unblock(move || Local.can_rename_across(&from, &to)).await)
     }
 
-    async fn set_metadata(
+    async fn set_attributes(
         &self,
         #[zbus(header)] header: Header<'_>,
         path: Vec<u8>,
@@ -266,7 +287,8 @@ impl Session {
         modified: TimeRecord,
     ) -> Result<(), Refusal> {
         let path = self.admit(&header, path)?;
-        run(move || Local.set_metadata(&path, mode, modified.into())).await
+        let attributes = Attributes::new(mode, modified.into());
+        run(move || Local.set_attributes(&path, attributes)).await
     }
 
     async fn close(

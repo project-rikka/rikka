@@ -25,3 +25,6 @@ rikka-theme.workspace = true
 rustc-hash.workspace = true
 tracing.workspace = true
 tree-sitter.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

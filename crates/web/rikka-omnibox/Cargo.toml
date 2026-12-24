@@ -25,4 +25,5 @@ thiserror.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+rikka-test-property.workspace = true
 tokio.workspace = true

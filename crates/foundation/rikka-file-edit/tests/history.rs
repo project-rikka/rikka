@@ -1,3 +1,5 @@
+use std::io::Write as _;
+
 use rikka_file_edit::{Edit, EditRequest, History};
 
 use crate::support::Project;
@@ -87,4 +89,34 @@ fn failed_restore_keeps_snapshot() {
     let retried = history.rewind(10).expect("the history reads");
     assert_eq!(retried.restored, vec![at]);
     assert_eq!(project.read_file("a.txt"), "one\n");
+}
+
+#[test]
+fn a_cut_record_costs_no_later_one() {
+    let project = Project::open();
+    project.write_file("a.txt", "one\n");
+    let folder = project.folder.path().join(".history");
+    let written = |text: &str| {
+        let history = History::open(&folder);
+        project
+            .files
+            .with_history(&history)
+            .write(text.trim_end(), text)
+            .expect("written");
+    };
+    written("first\n");
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(folder.join("index.jsonl"))
+        .and_then(|mut index| index.write_all(b"{\"checkpoint\":0,\"pa"))
+        .expect("a cut record");
+    written("second\n");
+    written("third\n");
+
+    let changed = History::open(&folder).changed_since(0).expect("read");
+    let root = project.files.root();
+    assert_eq!(
+        changed,
+        ["first", "second", "third"].map(|name| root.join(name))
+    );
 }

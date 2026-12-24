@@ -19,3 +19,8 @@ fn widening(text: &str) -> f32 {
 fn combining_mark_cluster_spaced_once() {
     assert_close(widening("e\u{301}a"), 2.0 * SPACING, "two clusters");
 }
+
+#[test]
+fn characters_without_width_are_not_spaced() {
+    assert_close(widening("a\u{200B}b"), 2.0 * SPACING, "a zero-width space");
+}

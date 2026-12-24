@@ -134,7 +134,9 @@ impl Holds {
             self.holds.remove(at);
             return;
         }
-        hold.until = Some(frame);
+        if hold.until.is_none_or(|until| until > frame) {
+            hold.until = Some(frame);
+        }
     }
 
     pub fn retime(&mut self, id: HoldId, from: u32, until: Option<u32>) {

@@ -9,6 +9,8 @@ mod observable;
 #[cfg(unix)]
 mod stream;
 #[cfg(unix)]
+mod termination;
+#[cfg(unix)]
 mod wall;
 mod worker;
 
@@ -23,6 +25,8 @@ pub use event_fd::{saturating_timespec, wait_readable};
 pub use observable::Observable;
 #[cfg(unix)]
 pub use stream::{StreamLimit, read_stream};
+#[cfg(unix)]
+pub use termination::{terminated, termination};
 #[cfg(unix)]
 pub use wall::{AsyncWallAlarm, Expiry, WallAlarm};
 pub use worker::{Stop, Worker};

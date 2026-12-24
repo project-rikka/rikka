@@ -10,6 +10,7 @@ platforms = ["linux"]
 
 [package.metadata.rikka.test.main]
 gpu = true
+inputs = ["crates/foundation/rikka-wayland-protocols/xml"]
 
 [lints]
 workspace = true
@@ -69,6 +70,7 @@ rikka-gpu.workspace = true
 rikka-heap.workspace = true
 rikka-ime.workspace = true
 rikka-input.workspace = true
+rikka-open-files.workspace = true
 rikka-open.workspace = true
 rikka-power.workspace = true
 rikka-present.workspace = true
@@ -106,6 +108,7 @@ rikka-clipboard.workspace = true
 rikka-test-display.workspace = true
 rikka-test-property.workspace = true
 rikka-virtual-input.workspace = true
+rikka-wayland-scanner.workspace = true
 rikka-window-view.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

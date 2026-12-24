@@ -62,6 +62,7 @@ impl XwaylandLaunch {
         let readiness_for_child = inherit(readiness_for_child.as_fd())?;
 
         let mut command = Command::new(&self.program);
+        rikka_open_files::restore_limit(&mut command);
         command
             .arg(format!(":{}", slot.number()))
             .args(["-rootless", "-terminate"]);

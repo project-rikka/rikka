@@ -20,6 +20,7 @@ percent-encoding.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rikka-open-files.workspace = true
 rustix.workspace = true
 tracing.workspace = true
 

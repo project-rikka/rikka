@@ -1,3 +1,4 @@
+mod any_gallery;
 mod badges;
 mod common;
 mod editing;

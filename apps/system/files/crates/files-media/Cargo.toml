@@ -26,6 +26,7 @@ futures-util.workspace = true
 rikka-archive.workspace = true
 rikka-format.workspace = true
 rikka-fs.workspace = true
+rikka-types.workspace = true
 rikka-worker.workspace = true
 rustix.workspace = true
 sha2.workspace = true

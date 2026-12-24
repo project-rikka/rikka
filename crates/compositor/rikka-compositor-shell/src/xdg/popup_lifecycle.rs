@@ -96,10 +96,15 @@ pub(crate) fn remove<S: ShellHost>(state: &mut S, id: PopupId) {
 }
 
 pub(crate) fn committed<S: ShellHost>(state: &mut S, id: PopupId, has_buffer: bool) {
+    let Some(surface) = state.shell().popups.get(id).map(Popup::surface) else {
+        return;
+    };
+    let content = state.surfaces().bounding_box(surface);
     let Some(record) = state.shell().popups.get_mut(id) else {
         return;
     };
     let applied = record.lifecycle.apply(has_buffer, &WindowState::default());
+    record.lifecycle.state.confine_geometry(content);
     if applied.transition == Some(Transition::Unmapped) {
         record.reposition = None;
     }

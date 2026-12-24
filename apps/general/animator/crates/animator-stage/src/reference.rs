@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use animator_cast::{SharedClock, with_clock};
 use rikka_gpu::{TextureFormat, TextureId};
 use rikka_renderer::{Renderer, Uploads};
 use rikka_sync::Mutex;
-use rikka_types::{PixelSize, Rect};
+use rikka_types::{PixelSize, Rect, saturating_seconds};
 use rikka_ui::{Offscreen, OffscreenBuild, OffscreenRender};
 use rikka_video::{Pace, TextureFrame};
 
@@ -129,7 +129,7 @@ impl OverlayRender {
             bounds.width.div_ceil(FIT_STEP) * FIT_STEP,
             bounds.height.div_ceil(FIT_STEP) * FIT_STEP,
         );
-        let at = Duration::from_secs_f64(local);
+        let at = saturating_seconds(local);
         let shown = self
             .videos
             .frame(uploads, &traced.path, at, pace, Some(fit));

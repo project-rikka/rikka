@@ -7,6 +7,9 @@ pub struct Decoded {
     pub text: String,
     pub encoding: &'static Encoding,
     pub bom: bool,
+    /// Whether bytes that mean nothing in `encoding` became U+FFFD, so that `text` cannot be
+    /// written back as it was read.
+    pub damaged: bool,
 }
 
 #[must_use]
@@ -52,6 +55,7 @@ impl<'a> Decoder<'a> {
                     text,
                     encoding: UTF_8,
                     bom: false,
+                    damaged: false,
                 };
             }
             Err(error) if self.truncated && error.utf8_error().error_len().is_none() => {
@@ -59,6 +63,7 @@ impl<'a> Decoder<'a> {
                     text: String::from_utf8_lossy(error.as_bytes()).into_owned(),
                     encoding: UTF_8,
                     bom: false,
+                    damaged: false,
                 };
             }
             Err(error) => error.into_bytes(),
@@ -74,9 +79,11 @@ pub fn decode(bytes: impl Into<Vec<u8>>) -> Decoded {
 }
 
 fn decoded_as(encoding: &'static Encoding, bytes: &[u8], bom: bool) -> Decoded {
+    let (text, damaged) = encoding.decode_without_bom_handling(bytes);
     Decoded {
-        text: encoding.decode_without_bom_handling(bytes).0.into_owned(),
+        text: text.into_owned(),
         encoding,
         bom,
+        damaged,
     }
 }

@@ -204,7 +204,8 @@ impl Inner {
     }
 
     fn notify(&self) {
-        if let Some(listener) = self.listener.lock().clone() {
+        let listener = self.listener.lock().clone();
+        if let Some(listener) = listener {
             listener();
         }
     }

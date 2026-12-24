@@ -282,7 +282,7 @@ fn run(
 
 fn flush(screen: &mut Screen) {
     if let Err(error) = screen.flush() {
-        eprintln!("rikka-portal-cast: cannot flush Wayland connection: {error}");
+        tracing::warn!("cannot flush Wayland connection: {error}");
     }
 }
 
@@ -292,7 +292,7 @@ fn arm_timer(
     interval: Option<Duration>,
 ) {
     if let Err(error) = timer.update_timer(Some(value), interval).into_result() {
-        eprintln!("rikka-portal-cast: cannot arm timer: {error}");
+        tracing::warn!("cannot arm timer: {error}");
     }
 }
 

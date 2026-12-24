@@ -1,7 +1,10 @@
-use std::os::unix::fs::MetadataExt;
+use std::fs::DirBuilder;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
+
+const DIRECTORY_MODE: u32 = 0o700;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Store {
@@ -20,9 +23,23 @@ impl Store {
 
     pub(crate) fn ensure(&self) -> Result<()> {
         for dir in [self.files(), self.info()] {
-            std::fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
+            DirBuilder::new()
+                .recursive(true)
+                .mode(DIRECTORY_MODE)
+                .create(&dir)
+                .map_err(Error::io(&dir))?;
+        }
+        if self.top.is_some() && !is_directory_of(&self.root, current_uid()) {
+            self.abandon();
+            return Err(Error::Unsupported(self.root.clone()));
         }
         Ok(())
+    }
+
+    fn abandon(&self) {
+        for dir in [self.files(), self.info(), self.root.clone()] {
+            drop(std::fs::remove_dir(dir));
+        }
     }
 
     pub(crate) fn record_path(&self, original: &Path) -> PathBuf {
@@ -60,17 +77,14 @@ impl Store {
         let top = top_directory(folder).ok_or_else(|| Error::Unsupported(path.to_owned()))?;
         let uid = current_uid();
 
-        let administrated = top.join(".Trash");
-        if is_sticky_directory(&administrated) {
-            return Ok(Self {
-                root: administrated.join(uid.to_string()),
+        roots_at(&top, uid)
+            .into_iter()
+            .find(|root| may_hold_trash(root, uid))
+            .map(|root| Self {
+                root,
                 top: Some(top),
-            });
-        }
-        Ok(Self {
-            root: top.join(format!(".Trash-{uid}")),
-            top: Some(top),
-        })
+            })
+            .ok_or_else(|| Error::Unsupported(path.to_owned()))
     }
 
     pub(crate) fn all() -> Vec<Self> {
@@ -101,20 +115,30 @@ impl Store {
     }
 
     fn at_top(top: &Path, uid: u32) -> Vec<Self> {
-        let administrated = top.join(".Trash");
-        [
-            is_sticky_directory(&administrated).then(|| administrated.join(uid.to_string())),
-            Some(top.join(format!(".Trash-{uid}"))),
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|root| root.is_dir())
-        .map(|root| Self {
-            root,
-            top: Some(top.to_path_buf()),
-        })
-        .collect()
+        roots_at(top, uid)
+            .into_iter()
+            .filter(|root| is_directory_of(root, uid))
+            .map(|root| Self {
+                root,
+                top: Some(top.to_path_buf()),
+            })
+            .collect()
     }
+}
+
+fn roots_at(top: &Path, uid: u32) -> Vec<PathBuf> {
+    let administrated = top.join(".Trash");
+    let shared = is_sticky_directory(&administrated).then(|| administrated.join(uid.to_string()));
+    let own = top.join(format!(".Trash-{uid}"));
+    shared.into_iter().chain([own]).collect()
+}
+
+fn may_hold_trash(root: &Path, uid: u32) -> bool {
+    std::fs::symlink_metadata(root).is_err() || is_directory_of(root, uid)
+}
+
+fn is_directory_of(root: &Path, uid: u32) -> bool {
+    std::fs::symlink_metadata(root).is_ok_and(|metadata| metadata.is_dir() && metadata.uid() == uid)
 }
 
 fn current_uid() -> u32 {

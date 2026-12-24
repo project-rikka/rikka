@@ -8,7 +8,7 @@ use std::sync::Arc;
 use files_core::{Entry, Location, SCHEME_ARCHIVE};
 use files_vfs::{Backend, Capabilities, Error, ListOptions, ReadSink, Result, Watch, WatchSink};
 use rikka_archive::{Archive, Format};
-use rikka_file_operations::{Action, EntryKind, Kind, Sink, Store};
+use rikka_file_operations::{Action, Attributes, EntryKind, Kind, Sink, Store};
 use rikka_mime::{Database, MimeType};
 
 use crate::error::ArchiveError;
@@ -310,8 +310,8 @@ impl Store for ArchiveBackend {
         Err(Self::refuse(at, Action::Write))
     }
 
-    fn copy_metadata(&self, _from: &Entry, to: &Location) -> Result<()> {
-        Err(Self::refuse(to, Action::Write))
+    fn set_attributes(&self, at: &Location, _attributes: Attributes) -> Result<()> {
+        Err(Self::refuse(at, Action::Write))
     }
 
     fn can_rename_across(&self, _from: &Location, _to: &Location) -> bool {

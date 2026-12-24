@@ -38,6 +38,12 @@ pub enum Error {
         source: serde_json::Error,
     },
 
+    #[error("the {format} file would not open again: {reason}")]
+    Unopenable {
+        format: &'static str,
+        reason: String,
+    },
+
     #[error("malformed {format} file: {source}")]
     Json {
         format: &'static str,

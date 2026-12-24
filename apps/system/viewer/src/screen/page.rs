@@ -21,6 +21,7 @@ const FIND: &str = "viewer-find";
 struct Meta {
     format: Format,
     truncated: bool,
+    damaged: bool,
 }
 
 #[derive(Debug)]
@@ -92,6 +93,7 @@ impl Page {
                 self.read = Some(Meta {
                     format: file.format,
                     truncated: file.truncated,
+                    damaged: file.damaged,
                 });
             }
             Err(error) => self.error = Some(unreadable(&error)),
@@ -269,6 +271,9 @@ impl Page {
                 }
                 if read.truncated {
                     readout(tr!("viewer.text.truncated"), palette.warning);
+                }
+                if read.damaged {
+                    readout(tr!("viewer.text.damaged"), palette.warning);
                 }
                 self.state();
                 tool(

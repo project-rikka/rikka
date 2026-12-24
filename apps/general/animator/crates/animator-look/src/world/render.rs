@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use animator_prop::Holder;
 use rikka_gpu::TextureId;
 use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3, Vec4};
@@ -10,6 +8,7 @@ use rikka_renderer_3d::{
     ParameterKind, ParameterSpec, Particles, Reflections, SEE_THROUGH_LAYER, ShadowQuality,
     TextureBinding, TextureKind, Upscale, Value, ViewportConfig,
 };
+use rikka_types::saturating_seconds;
 
 use crate::asset::Asset;
 use crate::error::Error;
@@ -168,7 +167,7 @@ impl World {
                 Upscale::fixed(sampling.render_scale).sharpness(sharpness),
             )),
             AntialiasingMode::Dynamic => config.samples(1).antialiasing(Antialiasing::Upscale(
-                Upscale::dynamic(Duration::from_secs_f32(sampling.frame_budget / 1000.0))
+                Upscale::dynamic(saturating_seconds(sampling.frame_budget / 1000.0))
                     .sharpness(sharpness),
             )),
         }

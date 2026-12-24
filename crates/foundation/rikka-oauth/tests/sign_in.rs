@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -65,6 +66,34 @@ fn authorization_url_binds_state_and_challenge() {
     assert_eq!(query["state"], authorization.state());
     assert_eq!(query["code_challenge_method"], "S256");
     assert_eq!(query["prompt"], "login");
+}
+
+#[tokio::test]
+async fn silent_connection_does_not_delay_the_callback() {
+    let redirect = Loopback::ip(0)
+        .path("/callback")
+        .bind()
+        .await
+        .expect("a free port");
+    let port = Url::parse(redirect.uri())
+        .expect("a redirect URL")
+        .port()
+        .expect("a port");
+    let _preconnected = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("the redirect listens");
+
+    let signing_in = async {
+        tokio::join!(
+            redirect.code("s1"),
+            visit(&redirect, "/callback?code=abc&state=s1")
+        )
+    };
+    let (code, _) = tokio::time::timeout(Duration::from_secs(2), signing_in)
+        .await
+        .expect("the callback is answered at once");
+
+    assert_eq!(code.expect("the sign-in finished"), "abc");
 }
 
 #[tokio::test]

@@ -14,10 +14,13 @@ fn brute_sorted(points: &[Vec3], query: Vec3) -> Vec<(f32, u32)> {
     let mut distances: Vec<(f32, u32)> = points
         .iter()
         .enumerate()
-        .map(|(index, point)| (point.distance(query), index as u32))
+        .map(|(index, point)| (point.distance_squared(query), index as u32))
         .collect();
     distances.sort_by(|left, right| left.0.total_cmp(&right.0).then(left.1.cmp(&right.1)));
     distances
+        .into_iter()
+        .map(|(squared, index)| (squared.sqrt(), index))
+        .collect()
 }
 
 fn coordinate(source: &mut Source) -> f32 {

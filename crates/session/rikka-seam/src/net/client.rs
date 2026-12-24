@@ -19,7 +19,7 @@ use crate::error::SeamError;
 use crate::event::{EventBus, Lagged};
 use crate::manifest::Manifest;
 use crate::net::address::{session_sockets, socket_path};
-use crate::net::frame::{self, Frame, OUTGOING};
+use crate::net::frame::{self, Frame, OUTGOING, Outgoing};
 use crate::registry::{CAPABILITIES, SEAM_CAPABILITY};
 use crate::request::Request;
 
@@ -35,7 +35,7 @@ pub struct SocketClient {
 #[derive(Debug)]
 struct Shared {
     waiting: Mutex<Option<HashMap<u64, Responder>>>,
-    outgoing: mpsc::Sender<Frame>,
+    outgoing: mpsc::Sender<Outgoing>,
     next_id: AtomicU64,
     bus: EventBus,
     connected: watch::Sender<bool>,
@@ -99,7 +99,7 @@ impl SocketClient {
 
         shared
             .outgoing
-            .try_send(Frame::Subscribe { capability: None })
+            .try_send(Frame::Subscribe { capability: None }.into())
             .map_err(|_| io::Error::other("the seam queue refused the subscription"))?;
 
         let (stop, stopped) = oneshot::channel();
@@ -168,6 +168,10 @@ impl Dispatcher for Shared {
             method: method.as_str().to_owned(),
             payload,
             require,
+        };
+        let frame = match frame::encoded(&frame) {
+            Ok(frame) => frame,
+            Err(error) => return responder.fail(error),
         };
 
         let refused = {
@@ -267,7 +271,7 @@ async fn provider(path: &Path, capability: &str) -> io::Result<Option<UnixStream
 async fn converse(
     stream: UnixStream,
     shared: Arc<Shared>,
-    queued: mpsc::Receiver<Frame>,
+    queued: mpsc::Receiver<Outgoing>,
     stopped: oneshot::Receiver<()>,
 ) {
     let (mut reading, writing) = stream.into_split();

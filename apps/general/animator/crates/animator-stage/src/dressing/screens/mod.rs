@@ -1,7 +1,6 @@
 mod geometry;
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use animator_cast::{FigureId, PropId};
 use animator_look::screen::SLOT;
@@ -18,7 +17,7 @@ use rikka_renderer_3d::{
     ViewportConfig,
 };
 use rikka_shader_graph::SocketRef;
-use rikka_types::PixelSize;
+use rikka_types::{PixelSize, saturating_seconds};
 use rikka_video::Pace;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -483,7 +482,7 @@ impl Screens {
         let state = videos.frame(
             &renderer.uploads(),
             path,
-            Duration::from_secs_f32(local.max(0.0)),
+            saturating_seconds(local),
             pace,
             Some(VIDEO_FIT),
         );

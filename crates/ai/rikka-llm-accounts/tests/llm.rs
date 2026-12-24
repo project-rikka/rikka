@@ -1,6 +1,8 @@
+use futures_util::StreamExt;
 use rikka_llm::{Effort, ModelInfo};
 use rikka_llm_accounts::{Account, Credential, Error, Llm, Selection};
 use rikka_settings::Store;
+use rikka_test_keyring::TestKeyring;
 
 use crate::support::{Desk, backend};
 
@@ -146,4 +148,27 @@ fn listed_models_are_never_preferences() {
         ["claude-opus-5-5"],
         "the listing is still kept"
     );
+}
+
+#[test]
+fn accounts_come_back_once_the_keyring_opens() {
+    let desk = Desk::fresh();
+    let Some(mut llm) = desk.load() else {
+        return;
+    };
+    llm.set_api_key(backend("anthropic").into(), "notarealkey");
+    let keyring = TestKeyring::unlocked().expect("the keyring kept running");
+    keyring.lock();
+
+    let mut early = Llm::load();
+    assert!(early.unavailable().is_some());
+    assert!(!account(&early, "anthropic").is_ready());
+
+    let mut changes = std::pin::pin!(early.keyring_changes());
+    rikka_worker::block_on(changes.next()).expect("the keyring is followed");
+    keyring.unlock();
+    rikka_worker::block_on(changes.next()).expect("the keyring tells that it opened");
+    early.reload();
+    assert_eq!(early.unavailable(), None);
+    assert!(account(&early, "anthropic").is_ready());
 }

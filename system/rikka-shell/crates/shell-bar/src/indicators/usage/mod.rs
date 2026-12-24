@@ -5,11 +5,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
+use futures_util::{Stream, StreamExt};
 use rikka_llm_accounts::{AccountId, AccountsChanged, Llm, Reading, Readings, UsageReport};
 use rikka_seam::Delivery;
-use rikka_ui::{Axis, Element, View, spawn};
+use rikka_ui::{Axis, Element, View, spawn, work_runtime};
 use rikka_worker::Observable;
 
 use crate::indicators::{Indicator, Kind, Shelf};
@@ -25,6 +25,8 @@ struct Inner {
     llm: RefCell<Llm>,
     readings: RefCell<Readings>,
     asked_at: Cell<Option<Instant>>,
+    keyring: Observable<u64>,
+    reread: Cell<u64>,
     changed: Observable<()>,
 }
 
@@ -38,10 +40,24 @@ pub(crate) struct UsageSource {
 impl Usage {
     #[must_use]
     pub(crate) fn load() -> Usage {
+        let llm = Llm::load();
+        let keyring = Observable::<u64>::default();
+        work_runtime().spawn({
+            let keyring = keyring.clone();
+            llm.keyring_changes().for_each(move |()| {
+                keyring.modify(|turn| {
+                    *turn += 1;
+                    true
+                });
+                std::future::ready(())
+            })
+        });
         Usage(Rc::new(Inner {
-            llm: RefCell::new(Llm::load()),
+            llm: RefCell::new(llm),
             readings: RefCell::default(),
             asked_at: Cell::new(None),
+            keyring,
+            reread: Cell::new(0),
             changed: Observable::default(),
         }))
     }
@@ -50,8 +66,23 @@ impl Usage {
         let Some(announced) = AccountsChanged::from_delivery(event) else {
             return;
         };
+        self.update(|llm| llm.apply_change(announced));
+    }
+
+    pub(crate) fn keyring_changes(&self) -> impl Stream<Item = ()> + Send + 'static {
+        self.0.keyring.changes().map(|_| ())
+    }
+
+    pub(crate) fn follow_keyring(&self) {
+        let turn = self.0.keyring.get();
+        if self.0.reread.replace(turn) != turn {
+            self.update(Llm::reload);
+        }
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Llm)) {
         let before = self.metered();
-        self.0.llm.borrow_mut().apply_change(announced);
+        change(&mut self.0.llm.borrow_mut());
         let after = self.metered();
         if after == before {
             return;

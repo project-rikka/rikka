@@ -90,7 +90,7 @@ impl Options {
             ffi::ZXing_ReaderOptions_setTryRotate(options, true);
             ffi::ZXing_ReaderOptions_setTryInvert(options, true);
             ffi::ZXing_ReaderOptions_setTryDownscale(options, true);
-            ffi::ZXing_ReaderOptions_setTextMode(options, ffi::TEXT_MODE_HRI);
+            ffi::ZXing_ReaderOptions_setTextMode(options, ffi::TEXT_MODE_PLAIN);
         }
         Ok(Options(options))
     }

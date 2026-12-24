@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use rikka_types::saturating_seconds;
 use url::Url;
 
 use crate::ids::{Aid, Bvid, FolderId, Mid, RoomId};
@@ -146,7 +147,7 @@ fn video_id(text: &str) -> Option<Bvid> {
 
 fn moment(text: &str) -> Option<Duration> {
     let seconds: f64 = text.trim_end_matches('s').parse().ok()?;
-    (seconds.is_finite() && seconds > 0.0).then(|| Duration::from_secs_f64(seconds))
+    (seconds.is_finite() && seconds > 0.0).then(|| saturating_seconds(seconds))
 }
 
 fn main_site(segments: &[&str], query: &dyn Fn(&str) -> Option<String>) -> Option<Address> {

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -79,6 +80,13 @@ impl Settings {
                 .any(|word| !word.is_empty() && item.text.contains(word.as_str()))
     }
 
+    fn span(&self, kind: Kind) -> Duration {
+        match kind {
+            Kind::Scroll | Kind::Reverse => self.crossing,
+            Kind::Top | Kind::Bottom => self.fixed,
+        }
+    }
+
     fn lane_height(&self) -> f32 {
         BASE_SIZE * self.scale * LINE
     }
@@ -104,7 +112,7 @@ struct Occupant {
 
 #[derive(Clone, Debug)]
 struct Shown {
-    item: usize,
+    item: Item,
     lane: usize,
     width: f32,
 }
@@ -113,6 +121,7 @@ struct Shown {
 pub struct Stage {
     items: Vec<Item>,
     shown: Vec<Shown>,
+    late: Vec<Item>,
     flowing: Vec<Option<Occupant>>,
     against: Vec<Option<Occupant>>,
     tops: Vec<Option<Occupant>>,
@@ -144,34 +153,27 @@ impl Stage {
     }
 
     pub fn extend(&mut self, items: impl IntoIterator<Item = Item>) {
-        let known: std::collections::HashSet<u64> = self.items.iter().map(|item| item.id).collect();
+        let mut known: HashSet<u64> = self.items.iter().map(|item| item.id).collect();
         let added: Vec<Item> = items
             .into_iter()
-            .filter(|item| !known.contains(&item.id))
+            .filter(|item| known.insert(item.id))
             .collect();
         if added.is_empty() {
             return;
         }
-        let shown: Vec<u64> = self
-            .shown
-            .iter()
-            .map(|shown| self.items[shown.item].id)
-            .collect();
-        let next_id = self.items.get(self.next).map(|item| (item.at, item.id));
+        if let (Some(last), Some(settings)) = (self.last, &self.settings) {
+            let late = added
+                .iter()
+                .filter(|item| item.at <= last && last < item.at + settings.span(item.kind));
+            self.late.extend(late.cloned());
+            self.late.sort_by_key(|item| (item.at, item.id));
+        }
         self.items.extend(added);
         self.items.sort_by_key(|item| (item.at, item.id));
-        self.next = match next_id {
-            Some(key) => self.items.partition_point(|item| (item.at, item.id) < key),
-            None => match self.last {
-                Some(last) => self.items.partition_point(|item| item.at <= last),
-                None => 0,
-            },
+        self.next = match self.last {
+            Some(last) => self.items.partition_point(|item| item.at <= last),
+            None => 0,
         };
-        for (entry, id) in self.shown.iter_mut().zip(shown) {
-            if let Some(at) = self.items.iter().position(|item| item.id == id) {
-                entry.item = at;
-            }
-        }
     }
 
     pub fn forget_before(&mut self, moment: Duration) {
@@ -185,9 +187,6 @@ impl Stage {
         }
         self.items.drain(..cut);
         self.next -= cut;
-        for shown in &mut self.shown {
-            shown.item -= cut;
-        }
     }
 
     pub fn frame(
@@ -205,36 +204,26 @@ impl Stage {
             self.restart(now, width, height, settings);
         }
         self.last = Some(now);
-        while let Some(item) = self.items.get(self.next).filter(|item| item.at <= now) {
-            let index = self.next;
-            self.next += 1;
-            if !settings.admits(item) {
+        let due = self.next + self.items[self.next..].partition_point(|item| item.at <= now);
+        let mut entering = std::mem::take(&mut self.late);
+        entering.extend_from_slice(&self.items[self.next..due]);
+        self.next = due;
+        for item in entering {
+            if !settings.admits(&item) {
                 continue;
             }
-            let size = item.size * settings.scale;
-            let width_px = measure(&item.text, size);
-            if let Some(lane) = self.seat(index, width_px, settings) {
-                self.shown.push(Shown {
-                    item: index,
-                    lane,
-                    width: width_px,
-                });
+            let width = measure(&item.text, item.size * settings.scale);
+            if let Some(lane) = self.seat(&item, width, settings) {
+                self.shown.push(Shown { item, lane, width });
             }
         }
-        let items = &self.items;
-        self.shown.retain(|shown| {
-            let item = &items[shown.item];
-            let span = match item.kind {
-                Kind::Scroll | Kind::Reverse => settings.crossing,
-                Kind::Top | Kind::Bottom => settings.fixed,
-            };
-            now < item.at + span
-        });
+        self.shown
+            .retain(|shown| now < shown.item.at + settings.span(shown.item.kind));
         let lane = settings.lane_height();
         self.shown
             .iter()
             .map(|shown| {
-                let item = &self.items[shown.item];
+                let item = &shown.item;
                 let elapsed = now.saturating_sub(item.at).as_secs_f32();
                 let speed = (width + shown.width) / settings.crossing.as_secs_f32();
                 let (x, y) = match item.kind {
@@ -267,6 +256,7 @@ impl Stage {
             .max(1.0) as usize;
         let fixed = ((height / lane).floor() as usize / 2).max(1);
         self.shown.clear();
+        self.late.clear();
         self.flowing = vec![None; flowing];
         self.against = vec![None; flowing];
         self.tops = vec![None; fixed];
@@ -277,12 +267,8 @@ impl Stage {
         self.next = self.items.partition_point(|item| item.at + back <= now);
     }
 
-    fn seat(&mut self, index: usize, width_px: f32, settings: &Settings) -> Option<usize> {
-        let item = &self.items[index];
-        let occupant = Occupant {
-            at: item.at,
-            width: width_px,
-        };
+    fn seat(&mut self, item: &Item, width: f32, settings: &Settings) -> Option<usize> {
+        let occupant = Occupant { at: item.at, width };
         let room = self.room.0;
         let crossing = settings.crossing.as_secs_f32();
         let lanes = match item.kind {

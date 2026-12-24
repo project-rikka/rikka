@@ -1,8 +1,9 @@
-use crate::body::{Body, Emphasis, Link, Style, drawable};
+use crate::body::{Body, Emphasis, Link, Style, capped, drawable, readable};
 
 pub(crate) fn read(source: &str) -> Body {
+    let source = without_cut_tag(source);
     if !source.contains(['<', '&']) {
-        return crate::body::capped(Body {
+        return capped(Body {
             text: source.to_owned(),
             ..Body::default()
         });
@@ -25,6 +26,14 @@ pub(crate) fn read(source: &str) -> Body {
         at += used;
     }
     parsed.finish()
+}
+
+fn without_cut_tag(source: &str) -> &str {
+    let read = readable(source);
+    match read.rfind(['<', '>']) {
+        Some(at) if read.len() < source.len() && read[at..].starts_with('<') => &read[..at],
+        _ => read,
+    }
 }
 
 #[derive(Debug, Default)]
@@ -84,7 +93,7 @@ impl Parsed {
         while let Some((mark, start)) = self.open.pop() {
             self.record(mark, start);
         }
-        crate::body::capped(Body {
+        capped(Body {
             text: self.text,
             emphasis: self.emphasis,
             links: self.links,

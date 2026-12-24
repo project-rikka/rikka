@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use rikka_file_operations::{Entry, Error, Landed, Local, Result, Sink, Store};
+use rikka_file_operations::{Attributes, Entry, Error, Landed, Local, Result, Sink, Store};
 
 pub(crate) struct Gate {
     reading: Sender<()>,
@@ -95,8 +95,8 @@ macro_rules! through_local {
                 Local.link(target, at)
             }
 
-            fn copy_metadata(&self, from: &Entry, to: &PathBuf) -> Result<(), PathBuf> {
-                Local.copy_metadata(from, to)
+            fn set_attributes(&self, at: &PathBuf, attributes: Attributes) -> Result<(), PathBuf> {
+                Local.set_attributes(at, attributes)
             }
 
             fn can_rename_across(&self, $from: &PathBuf, $to: &PathBuf) -> bool {
@@ -210,9 +210,9 @@ impl Store for Guarded {
         Local.link(target, at)
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &PathBuf) -> Result<(), PathBuf> {
-        self.check(to)?;
-        Local.copy_metadata(from, to)
+    fn set_attributes(&self, at: &PathBuf, attributes: Attributes) -> Result<(), PathBuf> {
+        self.check(at)?;
+        Local.set_attributes(at, attributes)
     }
 
     fn can_rename_across(&self, from: &PathBuf, to: &PathBuf) -> bool {

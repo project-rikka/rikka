@@ -7,6 +7,7 @@ use rikka_ui::{Accept, DragAction, DragOffer};
 use rikka_widgets::column;
 
 use crate::command::Command;
+use crate::encodings;
 use crate::go_to;
 use crate::note::{Note, Notice, Phase};
 use crate::notepad::{Notepad, Prompt};
@@ -122,6 +123,16 @@ fn notice(note: &Note) -> Option<Element> {
     let id = note.id();
     let dismiss = move |notepad: &mut Notepad| notepad.dismiss_note_notice(id);
     let (kind, banner) = match note.notice()? {
+        Notice::Damaged => (
+            "damaged",
+            banner(tr!(
+                "notepad.notice.damaged",
+                encoding = encodings::short_name(note.form().format).as_str()
+            ))
+            .symbol(MaterialSymbol::WARNING)
+            .tint(palette().warning)
+            .on_dismiss(tr!("notepad.notice.dismiss"), dismiss),
+        ),
         Notice::ChangedOnDisk => (
             "changed",
             banner(tr!("notepad.notice.changed"))

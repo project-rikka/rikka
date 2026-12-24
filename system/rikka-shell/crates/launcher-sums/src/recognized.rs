@@ -2,7 +2,7 @@ const OPERATORS: [char; 8] = ['+', '*', '/', '^', '%', '(', '=', '√'];
 
 const CONVERSIONS: [&str; 3] = ["to", "in", "as"];
 
-pub(super) fn evaluating(text: &str) -> bool {
+pub fn is_sum(text: &str) -> bool {
     if !text.chars().any(|ch| ch.is_ascii_digit()) {
         return false;
     }

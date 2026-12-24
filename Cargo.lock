@@ -116,6 +116,7 @@ dependencies = [
 name = "ade-git"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "rustix 1.1.6",
  "tempfile",
  "thiserror 2.0.21",
@@ -826,6 +827,7 @@ dependencies = [
  "rikka-media-format",
  "rikka-model",
  "rikka-sync",
+ "rikka-test-glb",
  "rikka-types",
  "rikka-watch",
  "rikka-worker",
@@ -848,6 +850,7 @@ dependencies = [
  "rikka-i18n",
  "rikka-open",
  "rikka-picture",
+ "rikka-types",
  "rikka-ui",
  "rikka-widgets",
  "tokio",
@@ -867,6 +870,7 @@ dependencies = [
  "rikka-shader-compile",
  "rikka-shader-graph",
  "rikka-sync",
+ "rikka-types",
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",
@@ -1081,6 +1085,7 @@ dependencies = [
  "rikka-mmd",
  "rikka-model-core",
  "rikka-spatial-audio",
+ "rikka-test-property",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1597,6 +1602,7 @@ dependencies = [
  "prost",
  "rand 0.10.5",
  "rikka-html",
+ "rikka-test-property",
  "rikka-types",
  "rsa 0.10.0",
  "serde",
@@ -1630,6 +1636,9 @@ dependencies = [
 [[package]]
 name = "bilibili-danmaku"
 version = "0.1.0"
+dependencies = [
+ "rikka-test-property",
+]
 
 [[package]]
 name = "bilibili-surface"
@@ -1860,6 +1869,7 @@ version = "0.1.0"
 dependencies = [
  "browser-pages",
  "browser-store",
+ "rikka-test-property",
  "rikka-types",
  "rikka-ui",
  "rikka-web",
@@ -1916,6 +1926,7 @@ name = "browser-store"
 version = "0.1.0"
 dependencies = [
  "rikka-pool",
+ "rikka-sqlite",
  "rikka-sync",
  "rikka-types",
  "rusqlite",
@@ -2018,6 +2029,9 @@ dependencies = [
 [[package]]
 name = "calc-engine"
 version = "0.1.0"
+dependencies = [
+ "rikka-test-property",
+]
 
 [[package]]
 name = "camellia"
@@ -3055,6 +3069,7 @@ name = "discord-markdown"
 version = "0.1.0"
 dependencies = [
  "discord-core",
+ "rikka-test-property",
  "rikka-text-unicode",
 ]
 
@@ -3140,6 +3155,7 @@ dependencies = [
  "rand 0.10.5",
  "rikka-annexb",
  "rikka-rate-control",
+ "rikka-test-property",
  "rikka-types",
 ]
 
@@ -3712,6 +3728,7 @@ dependencies = [
  "futures-util",
  "rikka-dirs",
  "rikka-file-format",
+ "rikka-fs",
  "rikka-settings",
  "rikka-sync",
  "rikka-text-file",
@@ -3821,6 +3838,7 @@ dependencies = [
  "rikka-format",
  "rikka-fs",
  "rikka-sync",
+ "rikka-types",
  "rikka-worker",
  "rustix 1.1.6",
  "sha2 0.11.3",
@@ -5483,6 +5501,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "launcher-sums"
+version = "0.1.0"
+dependencies = [
+ "fend-core",
+ "rikka-test-property",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6248,6 +6274,7 @@ dependencies = [
  "rikka-fs",
  "rikka-image",
  "rikka-pool",
+ "rikka-sqlite",
  "rikka-sync",
  "rikka-types",
  "rikka-watch",
@@ -7203,6 +7230,7 @@ dependencies = [
  "jiff 1.1.1",
  "md-5 0.11.0",
  "percent-encoding",
+ "rikka-test-property",
  "serde",
  "serde_json",
  "social-kit",
@@ -8702,6 +8730,7 @@ dependencies = [
  "lofty",
  "rikka-audio-decode",
  "rikka-encoding",
+ "rikka-test-property",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -8725,6 +8754,7 @@ dependencies = [
 name = "rikka-barcode"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "rikka-types",
  "thiserror 2.0.21",
 ]
@@ -8747,6 +8777,7 @@ dependencies = [
  "rikka-mesh-modifiers",
  "rikka-model-core",
  "rikka-polymesh",
+ "rikka-test-property",
  "rikka-types",
  "rustc-hash 2.1.4",
  "zstd 0.13.6",
@@ -8800,6 +8831,7 @@ dependencies = [
  "rikka-xml",
  "rustix 1.1.6",
  "thiserror 2.0.21",
+ "tracing",
  "zbus",
 ]
 
@@ -8884,6 +8916,7 @@ name = "rikka-bvh"
 version = "0.1.0"
 dependencies = [
  "rikka-model-core",
+ "rikka-test-property",
 ]
 
 [[package]]
@@ -8948,6 +8981,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tracing",
  "zbus",
 ]
 
@@ -8963,6 +8997,7 @@ dependencies = [
  "rikka-net",
  "rikka-sync",
  "rikka-test-certificate-transparency",
+ "rikka-test-property",
  "rustls-pki-types",
  "rustls-webpki",
  "serde",
@@ -9012,6 +9047,7 @@ name = "rikka-clipboard-core"
 version = "0.1.0"
 dependencies = [
  "percent-encoding",
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -9036,6 +9072,7 @@ dependencies = [
 name = "rikka-color-lookup"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -9094,6 +9131,7 @@ dependencies = [
  "rikka-ime",
  "rikka-input",
  "rikka-open",
+ "rikka-open-files",
  "rikka-power",
  "rikka-present",
  "rikka-private-bus",
@@ -9116,6 +9154,7 @@ dependencies = [
  "rikka-virtual-input",
  "rikka-wayland",
  "rikka-wayland-client",
+ "rikka-wayland-scanner",
  "rikka-window-view",
  "rikka-worker",
  "rikka-xcursor",
@@ -9450,6 +9489,7 @@ dependencies = [
  "bitflags 2.13.2",
  "rikka-activation",
  "rikka-compositor-types",
+ "rikka-open-files",
  "rikka-types",
  "rustc-hash 2.1.4",
  "rustix 1.1.6",
@@ -9619,6 +9659,7 @@ dependencies = [
  "flate2",
  "rikka-model-core",
  "rikka-parallel",
+ "rikka-test-property",
  "rustc-hash 2.1.4",
 ]
 
@@ -9651,6 +9692,7 @@ dependencies = [
  "rikka-public-suffix",
  "rikka-sync",
  "rikka-test-fido",
+ "rikka-test-property",
  "rikka-types",
  "rustix 1.1.6",
  "sha2 0.11.3",
@@ -9723,6 +9765,7 @@ dependencies = [
  "rikka-xml",
  "rustix 1.1.6",
  "thiserror 2.0.21",
+ "tracing",
  "zbus",
  "zruntime",
 ]
@@ -9843,6 +9886,8 @@ dependencies = [
  "rikka-image",
  "rikka-model-core",
  "rikka-parallel",
+ "rikka-test-glb",
+ "rikka-test-property",
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",
@@ -10003,6 +10048,7 @@ dependencies = [
 name = "rikka-ies"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -10075,6 +10121,7 @@ dependencies = [
  "futures-util",
  "rikka-bus",
  "rikka-open",
+ "rikka-open-files",
  "rikka-seam",
  "rikka-sync",
  "rikka-types",
@@ -10218,6 +10265,7 @@ dependencies = [
  "hkdf 0.13.0",
  "rikka-file-format",
  "rikka-fs",
+ "rikka-test-property",
  "rikka-types",
  "rustix 1.1.6",
  "serde",
@@ -10270,6 +10318,7 @@ dependencies = [
  "rikka-sync",
  "rikka-test-keyring",
  "rikka-types",
+ "rikka-worker",
  "serde",
  "serde_json",
  "tempfile",
@@ -10414,6 +10463,7 @@ dependencies = [
  "rikka-symbols",
  "rikka-sync",
  "rikka-syntax",
+ "rikka-test-property",
  "rikka-text",
  "rikka-theme",
  "rikka-types",
@@ -10565,6 +10615,7 @@ dependencies = [
  "rikka-model-core",
  "rikka-parallel",
  "rikka-png",
+ "rikka-test-property",
  "rikka-types",
  "rustc-hash 2.1.4",
 ]
@@ -10781,6 +10832,7 @@ dependencies = [
 name = "rikka-nix-log"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "serde",
  "serde_json",
 ]
@@ -10814,6 +10866,7 @@ dependencies = [
  "rikka-xml",
  "rustix 1.1.6",
  "thiserror 2.0.21",
+ "tracing",
  "zbus",
 ]
 
@@ -10913,6 +10966,7 @@ dependencies = [
  "rikka-dirs",
  "rikka-net",
  "rikka-public-suffix",
+ "rikka-test-property",
  "rikka-text-unicode",
  "serde_json",
  "thiserror 2.0.21",
@@ -10925,6 +10979,7 @@ name = "rikka-open"
 version = "0.1.0"
 dependencies = [
  "percent-encoding",
+ "rikka-open-files",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "tracing",
@@ -10941,6 +10996,13 @@ dependencies = [
  "rikka-file-operations",
  "rikka-mime",
  "rikka-open",
+]
+
+[[package]]
+name = "rikka-open-files"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -11011,6 +11073,7 @@ name = "rikka-pam"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rikka-open-files",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "tracing",
@@ -11265,6 +11328,7 @@ dependencies = [
  "libc",
  "rikka-bus",
  "rikka-dirs",
+ "rikka-open-files",
  "rikka-sync",
  "rikka-types",
  "rikka-worker",
@@ -11401,6 +11465,7 @@ dependencies = [
  "rikka-activation",
  "rikka-dirs",
  "rikka-open",
+ "rikka-open-files",
  "rikka-secrets-protocol",
  "rikka-session",
  "rustix 1.1.6",
@@ -11525,6 +11590,7 @@ name = "rikka-proton-cache"
 version = "0.1.0"
 dependencies = [
  "rikka-proton-pgp",
+ "rikka-sqlite",
  "rikka-sync",
  "rikka-types",
  "rusqlite",
@@ -11570,6 +11636,7 @@ dependencies = [
  "rikka-proton-key-transparency",
  "rikka-proton-pgp",
  "rikka-sync",
+ "rikka-test-property",
  "rikka-test-proton",
  "rikka-types",
  "serde",
@@ -11584,6 +11651,7 @@ name = "rikka-proton-contentline"
 version = "0.1.0"
 dependencies = [
  "encoding_rs",
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -11658,6 +11726,7 @@ dependencies = [
  "rikka-proton-contentline",
  "rikka-proton-pgp",
  "rikka-sync",
+ "rikka-test-property",
  "rikka-test-proton",
  "rikka-text-unicode",
  "serde",
@@ -11701,6 +11770,7 @@ dependencies = [
  "proton-rpgp",
  "proton-srp",
  "rand 0.10.5",
+ "rikka-test-property",
  "rikka-test-proton",
  "rikka-types",
  "serde",
@@ -11719,6 +11789,7 @@ dependencies = [
  "rikka-image-resample",
  "rikka-simd",
  "rikka-spline",
+ "rikka-test-property",
  "rikka-types",
  "thiserror 2.0.21",
 ]
@@ -11740,6 +11811,7 @@ dependencies = [
  "rikka-psd",
  "rikka-simd",
  "rikka-spline",
+ "rikka-test-property",
  "rikka-types",
  "rikka-vector",
 ]
@@ -11843,6 +11915,7 @@ dependencies = [
  "rikka-remote-wire",
  "rikka-simd",
  "rikka-sync",
+ "rikka-test-property",
  "rikka-types",
  "rustls",
  "rustls-pki-types",
@@ -11973,6 +12046,7 @@ dependencies = [
  "rikka-session",
  "rikka-settings",
  "rikka-sync",
+ "rikka-types",
  "rikka-video",
  "rikka-worker",
  "rustix 1.1.6",
@@ -12296,6 +12370,7 @@ dependencies = [
  "rikka-i18n",
  "rikka-llm-accounts",
  "rikka-log",
+ "rikka-open-files",
  "rikka-session",
  "rikka-settings",
  "rikka-tray",
@@ -12438,10 +12513,20 @@ name = "rikka-spline"
 version = "0.1.0"
 
 [[package]]
+name = "rikka-sqlite"
+version = "0.1.0"
+dependencies = [
+ "rikka-fs",
+ "rusqlite",
+ "tempfile",
+]
+
+[[package]]
 name = "rikka-stl"
 version = "0.1.0"
 dependencies = [
  "rikka-model-core",
+ "rikka-test-property",
  "rikka-types",
 ]
 
@@ -12463,6 +12548,7 @@ dependencies = [
  "rikka-path-data",
  "rikka-sync",
  "rikka-test-fonts",
+ "rikka-test-property",
  "rikka-text-catalog",
  "rikka-text-font",
  "rikka-text-layout",
@@ -12531,6 +12617,7 @@ dependencies = [
  "rikka-cache",
  "rikka-fuzzy",
  "rikka-grammars",
+ "rikka-test-property",
  "rikka-text",
  "rikka-text-document",
  "rikka-theme",
@@ -12582,6 +12669,7 @@ dependencies = [
  "rikka-settings",
  "rikka-sync",
  "rikka-terminal-sprites",
+ "rikka-test-property",
  "rikka-text",
  "rikka-theme",
  "rikka-types",
@@ -12668,6 +12756,10 @@ dependencies = [
  "rikka-dirs",
  "rikka-sync",
 ]
+
+[[package]]
+name = "rikka-test-glb"
+version = "0.1.0"
 
 [[package]]
 name = "rikka-test-keyring"
@@ -12846,6 +12938,7 @@ dependencies = [
  "bytemuck",
  "rikka-cache",
  "rikka-sync",
+ "rikka-test-property",
  "rikka-text-catalog",
  "rikka-text-font",
  "rikka-text-shape",
@@ -13008,6 +13101,7 @@ dependencies = [
  "rikka-languages",
  "rikka-net",
  "rikka-sync",
+ "rikka-test-property",
  "thiserror 2.0.21",
  "tokio",
  "whatlang",
@@ -13152,6 +13246,7 @@ dependencies = [
  "rikka-model",
  "rikka-model-core",
  "rikka-sync",
+ "rikka-test-property",
  "rikka-types",
  "rustc-hash 2.1.4",
  "tar",
@@ -13357,6 +13452,8 @@ dependencies = [
  "rikka-gltf",
  "rikka-humanoid",
  "rikka-model-core",
+ "rikka-test-glb",
+ "rikka-test-property",
  "serde",
  "serde_json",
 ]
@@ -13494,6 +13591,7 @@ dependencies = [
  "rikka-gpu-drivers",
  "rikka-input",
  "rikka-picture",
+ "rikka-png",
  "rikka-renderer",
  "rikka-shipped",
  "rikka-sync",
@@ -13591,6 +13689,7 @@ version = "0.1.0"
 dependencies = [
  "futures-channel",
  "futures-util",
+ "libc",
  "rikka-sync",
  "rustix 1.1.6",
  "thiserror 2.0.21",
@@ -13604,6 +13703,7 @@ name = "rikka-xcursor"
 version = "0.1.0"
 dependencies = [
  "rikka-dirs",
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -13616,6 +13716,7 @@ dependencies = [
  "rikka-fs",
  "rikka-mime",
  "rikka-open",
+ "rikka-test-property",
  "rikka-types",
  "rikka-watch",
  "rikka-worker",
@@ -14739,8 +14840,8 @@ name = "shell-launcher"
 version = "0.1.0"
 dependencies = [
  "app-arrivals",
- "fend-core",
  "futures-util",
+ "launcher-sums",
  "rikka-appearance",
  "rikka-fuzzy",
  "rikka-omnibox",
@@ -15184,8 +15285,10 @@ name = "social-kit"
 version = "0.1.0"
 dependencies = [
  "rikka-file-format",
+ "rikka-fs",
  "rikka-html",
  "rikka-symbols",
+ "rikka-test-property",
  "serde",
  "tempfile",
  "tracing",
@@ -15930,6 +16033,7 @@ dependencies = [
  "p256 0.14.0",
  "poly1305 0.9.1",
  "rand 0.10.5",
+ "rikka-test-property",
  "salsa20 0.11.0",
  "serde_json",
  "sha2 0.11.3",
@@ -16032,6 +16136,7 @@ dependencies = [
  "percent-encoding",
  "regex",
  "rikka-html",
+ "rikka-test-property",
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
@@ -16369,6 +16474,7 @@ dependencies = [
  "rikka-fs",
  "rikka-image-edit",
  "rikka-keyframe",
+ "rikka-test-property",
  "rikka-text",
  "rikka-types",
  "serde",
@@ -17041,6 +17147,7 @@ dependencies = [
 name = "wine-pe"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -17048,6 +17155,7 @@ dependencies = [
 name = "wine-registry"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -17083,6 +17191,7 @@ dependencies = [
 name = "wine-shell-link"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -17090,6 +17199,7 @@ dependencies = [
 name = "wine-vdf"
 version = "0.1.0"
 dependencies = [
+ "rikka-test-property",
  "thiserror 2.0.21",
 ]
 
@@ -17250,11 +17360,16 @@ dependencies = [
  "clap",
  "cli-command",
  "memchr",
+ "rand 0.10.5",
+ "rikka-activation",
  "rikka-instance",
  "rikka-ltc",
  "rikka-net",
  "rikka-symbols-scanner",
  "rikka-types",
+ "rikka-virtual-input",
+ "rikka-worker",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -17358,6 +17473,7 @@ name = "youtube-stream"
 version = "0.1.0"
 dependencies = [
  "rikka-innertube",
+ "rikka-test-property",
  "serde_json",
  "thiserror 2.0.21",
  "tracing",

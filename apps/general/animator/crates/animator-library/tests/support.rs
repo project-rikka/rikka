@@ -136,22 +136,7 @@ fn section(bytes: &mut Vec<u8>, count: u32, record: usize, frame: usize, last_fr
     }
 }
 
-pub(crate) fn glb(json: &str) -> Vec<u8> {
-    let mut chunk = json.as_bytes().to_vec();
-    while !chunk.len().is_multiple_of(4) {
-        chunk.push(b' ');
-    }
-    let length = 12 + 8 + chunk.len();
-    let mut bytes = b"glTF".to_vec();
-    bytes.extend_from_slice(&2u32.to_le_bytes());
-    bytes.extend_from_slice(&u32::try_from(length).expect("small").to_le_bytes());
-    bytes.extend_from_slice(&u32::try_from(chunk.len()).expect("small").to_le_bytes());
-    bytes.extend_from_slice(b"JSON");
-    bytes.extend_from_slice(&chunk);
-    bytes
-}
-
-pub(crate) const CLIP_ONLY: &str = r#"{"asset":{"version":"2.0"},"accessors":[{"count":2,"max":[1.5],"min":[0.0],"type":"SCALAR","componentType":5126}],"animations":[{"name":"wave","channels":[],"samplers":[{"input":0,"output":0}]}]}"#;
+pub(crate) const CLIP_ONLY: &[u8] = br#"{"asset":{"version":"2.0"},"accessors":[{"count":2,"max":[1.5],"min":[0.0],"type":"SCALAR","componentType":5126}],"animations":[{"name":"wave","channels":[],"samplers":[{"input":0,"output":0}]}]}"#;
 
 pub(crate) fn wav(samples: u32) -> Vec<u8> {
     let rate: u32 = 8000;

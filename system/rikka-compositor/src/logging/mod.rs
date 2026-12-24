@@ -69,10 +69,12 @@ pub fn install_logging(journal: Journal) -> Logging {
     }));
     let terminal = fmt::layer()
         .with_writer(std::io::stderr)
+        .log_internal_errors(false)
         .with_filter(filter());
     let file = fmt::layer()
         .with_ansi(false)
         .with_writer(Shared(journaled.clone()))
+        .log_internal_errors(false)
         .with_filter(filter());
     tracing_subscriber::registry()
         .with(terminal)

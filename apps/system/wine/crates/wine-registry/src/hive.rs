@@ -33,16 +33,16 @@ pub struct Hive {
 
 impl Hive {
     pub fn parse(text: &str) -> Result<Hive> {
-        let mut lines = text.split('\n').enumerate().peekable();
+        let (body, ends_with_newline) = match text.strip_suffix('\n') {
+            Some(body) => (body, true),
+            None => (text, false),
+        };
+        let mut lines = body.split('\n').enumerate();
         let mut header = Vec::new();
         let mut keys: Vec<Key> = Vec::new();
-        let ends_with_newline = text.ends_with('\n');
         let mut first = true;
         while let Some((index, line)) = lines.next() {
             let number = index + 1;
-            if lines.peek().is_none() && line.is_empty() && ends_with_newline {
-                break;
-            }
             if first {
                 first = false;
                 if line.trim_end() != SIGNATURE {

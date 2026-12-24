@@ -38,4 +38,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+rikka-test-property.workspace = true
 rikka-test-proton.workspace = true

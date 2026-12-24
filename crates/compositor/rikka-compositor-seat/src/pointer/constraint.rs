@@ -316,7 +316,7 @@ pub(crate) fn refresh<A: Access>(state: &mut A, seat: SeatId) {
         return;
     };
     let local = focus.local(pointer.location);
-    let inside = Point::<i32, Logical>::new(floor(local.x), floor(local.y));
+    let inside = Point::<i32, Logical>::new(local.x.floor() as i32, local.y.floor() as i32);
     let Some(constraint) = pointer.constraints.iter_mut().find(|constraint| {
         constraint.surface == focus.surface && !constraint.active && !constraint.defunct
     }) else {
@@ -383,15 +383,6 @@ fn size_of(state: &mut impl Access, surface: SurfaceId) -> Option<Size<i32, Logi
         .surfaces()
         .get(surface)
         .and_then(|surface| surface.size())
-}
-
-fn floor(value: f64) -> i32 {
-    let truncated = value as i32;
-    if f64::from(truncated) > value {
-        truncated - 1
-    } else {
-        truncated
-    }
 }
 
 fn clamp(point: Point<f64, Logical>, rect: Rect<i32, Logical>) -> Point<f64, Logical> {

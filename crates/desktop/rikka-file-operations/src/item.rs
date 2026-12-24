@@ -2,6 +2,7 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use crate::address::Address;
+use crate::attributes::Attributes;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum EntryKind {
@@ -36,6 +37,8 @@ pub trait Item: Clone + Debug + PartialEq + Send + Sync + 'static {
     fn link(&self) -> Option<&Link>;
 
     fn size(&self) -> u64;
+
+    fn attributes(&self) -> Attributes;
 
     fn is_directory(&self) -> bool {
         self.kind().is_directory()

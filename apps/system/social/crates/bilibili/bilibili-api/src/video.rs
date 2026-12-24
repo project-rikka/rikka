@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use rikka_types::saturating_seconds;
 use serde_json::Value;
 use social_kit::Rich;
 
@@ -467,8 +468,8 @@ impl Subtitle {
             .items("body")
             .iter()
             .map(|cue| Cue {
-                from: Duration::from_secs_f64(cue.decimal("from").max(0.0)),
-                to: Duration::from_secs_f64(cue.decimal("to").max(0.0)),
+                from: saturating_seconds(cue.decimal("from")),
+                to: saturating_seconds(cue.decimal("to")),
                 text: cue.text("content"),
             })
             .filter(|cue| cue.to > cue.from && !cue.text.is_empty())

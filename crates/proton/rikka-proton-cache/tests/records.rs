@@ -128,3 +128,19 @@ fn cache_of_another_shape_is_rebuilt() {
     let reopened = Cache::open(dir.path(), key).unwrap();
     assert_eq!(reopened.get(&NOTES, "fresh"), Some(note("rebuilt", 1)));
 }
+
+#[test]
+fn a_corrupt_cache_starts_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = SymmetricKey::generate();
+    std::fs::write(
+        dir.path().join("cache.sqlite"),
+        "no database at all".repeat(400),
+    )
+    .unwrap();
+
+    let cache = Cache::open(dir.path(), key).unwrap();
+    assert_eq!(cache.get(&NOTES, "kept"), None);
+    cache.put(&NOTES, "kept", note("again", 1));
+    cache.flush().unwrap();
+}

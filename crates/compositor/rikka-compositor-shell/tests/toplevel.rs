@@ -79,6 +79,18 @@ fn toplevel_configures_acks_and_maps() {
     assert_eq!(title.as_deref(), Some("Notes"));
     assert!(!awaiting);
 
+    window
+        .xdg_surface
+        .set_window_geometry(10, 10, i32::MAX, i32::MAX);
+    window.surface.commit();
+    client.roundtrip();
+    let geometry = server.call(move |state| state.shell.toplevel(id).unwrap().window_geometry());
+    assert_eq!(
+        geometry.map(|rect| (rect.loc.x, rect.size.w, rect.size.h)),
+        Some((10, 630, 470)),
+        "the window ends where its surface does"
+    );
+
     window.surface.attach(None, 0, 0);
     window.surface.commit();
     client.roundtrip();

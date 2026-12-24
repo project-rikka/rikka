@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use files_core::{Entry, Location};
 use rikka_file_admin::Admin;
-use rikka_file_operations::{Landed, Sink, Store};
+use rikka_file_operations::{Attributes, Landed, Sink, Store};
 use rikka_mime::Database;
 
 use crate::admin::AdminBackend;
@@ -164,8 +164,8 @@ impl Store for Vfs {
         self.backend(at)?.link(target, at)
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &Location) -> Result<()> {
-        self.backend(to)?.copy_metadata(from, to)
+    fn set_attributes(&self, at: &Location, attributes: Attributes) -> Result<()> {
+        self.backend(at)?.set_attributes(at, attributes)
     }
 
     fn can_rename_across(&self, from: &Location, to: &Location) -> bool {

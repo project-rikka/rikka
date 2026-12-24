@@ -136,6 +136,9 @@ impl<L: LivePage> Model<L> {
 
     pub fn add_folder(&mut self, window: WindowId, place: PinPlace) -> Option<FolderId> {
         let space = self.windows.get(window)?.space()?;
+        if !self.pinned.accepts(space, place) {
+            return None;
+        }
         let name = (self.names.folder)();
         let id = self
             .store
@@ -146,11 +149,7 @@ impl<L: LivePage> Model<L> {
             open: true,
             children: Vec::new(),
         });
-        if !self.pinned.insert(space, place, folder) {
-            self.store
-                .remove_pinned_folder(id, FolderRemoval::WithContents);
-            return None;
-        }
+        self.pinned.insert(space, place, folder);
         if let Some(parent) = place.parent {
             self.open_folder(parent);
         }

@@ -5,13 +5,17 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
 use futures_channel::mpsc::UnboundedReceiver;
+use futures_util::{FutureExt, StreamExt};
+use rikka_png::{Decoder, Limits};
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Modifiers, Point, PointerButton, Size};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
 use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi};
 use rikka_web::{
-    Disposition, DownloadState, Event, InjectAt, Load, MessageHandler, PageState, Popup,
+    Disposition, DownloadState, Event, Find, InjectAt, Load, MessageHandler, PageState, Popup,
     Preferences, Runtime, RuntimeEvent, Session, SessionSettings, UserContent, UserScript,
     UserStyle, World, web_view,
 };
@@ -347,16 +351,37 @@ impl Surface {
             Theme::dark(),
         );
         ui.set_viewport(SURFACE, 1.0);
-        ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
-        block_on(session.evaluate(
+        let resized = session.evaluate(
             format!(
-                "new Promise(done => {{ const settle = () => innerWidth === {} && innerHeight === {} && done(0); addEventListener('resize', settle); settle(); }})",
+                "new Promise(done => {{ const settle = () => innerWidth === {} && innerHeight === {} && requestAnimationFrame(() => requestAnimationFrame(() => done(0))); addEventListener('resize', settle); settle(); }})",
                 least.width, least.height
             ),
             &World::Page,
-        ))
-        .expect("the page takes the surface's size");
-        Surface { ui }
+        );
+        let mut surface = Surface { ui };
+        surface
+            .drawing_until(resized)
+            .expect("the page takes the surface's size");
+        surface
+    }
+
+    fn drawing_until<F: Future>(&mut self, settled: F) -> F::Output {
+        let (wake, mut woken) = futures_channel::mpsc::unbounded();
+        self.ui.wakes_with(Arc::new(move || {
+            let _ = wake.unbounded_send(());
+        }));
+        let mut settled = std::pin::pin!(settled.fuse());
+        block_on(async {
+            loop {
+                self.ui
+                    .render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
+                self.ui.take_pulses(&mut Vec::new());
+                futures_util::select! {
+                    output = settled => return output,
+                    _ = woken.next() => {}
+                }
+            }
+        })
     }
 
     fn until_views_shown(&mut self, count: usize) {
@@ -364,16 +389,31 @@ impl Surface {
         self.ui.wakes_with(Arc::new(move || {
             let _ = wake.send(());
         }));
-        let mut pulses = Vec::new();
         loop {
             self.ui
                 .render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
-            self.ui.take_pulses(&mut pulses);
-            if pulses.len() == count {
+            if self.ui.dump().matches("· image").count() == count {
                 return;
             }
             woken.recv_timeout(PATIENCE).expect("the engine shows it");
         }
+    }
+
+    fn press(&mut self, key: Key) {
+        let code = KeyCode::from_evdev(30);
+        let (location, modifiers) = (KeyLocation::Standard, Modifiers::NONE);
+        self.ui.handle_event(UiEvent::KeyPressed {
+            key,
+            code,
+            location,
+            modifiers,
+        });
+        self.ui.handle_event(UiEvent::KeyReleased {
+            key,
+            code,
+            location,
+            modifiers,
+        });
     }
 
     fn click(&mut self, position: Point) {
@@ -402,6 +442,46 @@ fn presses_on_the_surface_reach_the_page() {
 }
 
 #[test]
+fn a_page_stays_in_fullscreen_until_it_is_told_to_leave() {
+    let (_engine, session, mut events) = opened();
+    let page = "<body style='margin:0' onclick='document.documentElement.requestFullscreen()'><div style='height:100vh'>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::new(&session);
+    surface.click(Point::new(60.0, 60.0));
+    let mut until_fullscreen = |wanted: bool| {
+        let scale = if wanted { 2.0 } else { 1.0 };
+        surface.ui.set_viewport(
+            Size::new(SURFACE.width * scale, SURFACE.height * scale),
+            1.0,
+        );
+        let settled = session.evaluate(
+            format!("new Promise(done => {{ const look = () => !!document.fullscreenElement === {wanted} ? done(0) : setTimeout(look, 20); look() }})"),
+            &World::Page,
+        );
+        surface.drawing_until(settled).expect("the page answers");
+        until_page(&session, &mut events, |page| page.fullscreen == wanted);
+    };
+    until_fullscreen(true);
+    session.exit_fullscreen();
+    until_fullscreen(false);
+}
+
+#[test]
+fn typed_characters_arrive_whole() {
+    let (_engine, session, mut events) = opened();
+    let page = "<body style='margin:0'><input style='display:block;width:200px;height:40px' oninput='document.title = value'>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::new(&session);
+    surface.click(Point::new(60.0, 20.0));
+    surface.press(Key::Char('あ'));
+    until_page(&session, &mut events, |page| page.title == "あ");
+    for typed in "👩‍❤️‍👩1".chars() {
+        surface.press(Key::Char(typed));
+    }
+    until_page(&session, &mut events, |page| page.title == "あ👩‍❤️‍👩1");
+}
+
+#[test]
 fn a_page_gets_the_least_room_however_small_the_surface() {
     let (_engine, session, mut events) = opened();
     let page = "<body style='margin:0'><select style='display:block;width:400px;height:40px' onchange='document.title = value'><option>one<option>two<option>three</select><div style='height:80vh' onclick='document.title = `${event.clientX} ${event.clientY}`'>";
@@ -425,4 +505,95 @@ fn lists_of_a_page_open_over_it() {
     surface.until_views_shown(2);
     surface.click(Point::new(60.0, 50.0));
     until_page(&session, &mut events, |page| page.title == "two");
+}
+
+#[test]
+fn a_site_without_https_is_warned_about_on_its_page() {
+    let preferences = Preferences::new().https_only(true);
+    let (_engine, session, mut events) = opened_with(preferences, SessionSettings::new());
+    session.load(Load::uri("http://rikka.test/"));
+    next_matching(&mut events, |event| match event {
+        Event::PageStopped { success } => Some(success),
+        _ => None,
+    });
+    let goes_on = block_on(session.evaluate(
+        "document.getElementById('proceed-button') !== null",
+        &World::isolated("rikka-test"),
+    ));
+    assert_eq!(goes_on.expect("the engine still runs"), json!(true));
+}
+
+#[test]
+fn a_search_goes_on_while_a_tab_opens_beside_it() {
+    let (mut engine, session, mut events) = opened();
+    loaded(&session, &mut events, Load::html("<p>one two one</p>"));
+    let mut found = || {
+        next_matching(&mut events, |event| match event {
+            Event::Found(found) if found.complete && found.matches == 2 => Some(()),
+            _ => None,
+        });
+    };
+    session.find(Find::text("one"));
+    found();
+    let beside = engine
+        .session(SessionSettings::new().background(true))
+        .expect("a session opens");
+    let mut heard = beside.events().expect("the first to ask takes the events");
+    loaded(&beside, &mut heard, Load::html("<title>Beside</title>"));
+    session.find(Find::text("one"));
+    found();
+    while let Ok(event) = engine.events.try_recv() {
+        assert!(!matches!(event, RuntimeEvent::Exited(_)), "{event:?}");
+    }
+}
+
+#[test]
+fn pages_are_not_offered_windows_the_engine_cannot_open() {
+    let (_engine, session, mut events) = opened();
+    let page = served("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    loaded(&session, &mut events, Load::uri(page));
+    let offered = block_on(session.evaluate(
+        "[isSecureContext, 'documentPictureInPicture' in window]",
+        &World::Page,
+    ));
+    assert_eq!(offered.expect("the page answers"), json!([true, false]));
+}
+
+const PDF_OF_ONE_RED_PAGE: &str = "%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 400]/Contents 4 0 R/Resources<<>>>>endobj
+4 0 obj<</Length 25>>stream
+1 0 0 rg 0 0 400 400 re f
+endstream endobj
+trailer<</Root 1 0 R>>
+%%EOF";
+
+#[test]
+fn a_pdf_is_drawn() {
+    let (_engine, session, mut events) = opened();
+    let document = served(format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\n\r\n{PDF_OF_ONE_RED_PAGE}",
+        PDF_OF_ONE_RED_PAGE.len()
+    ));
+    loaded(&session, &mut events, Load::uri(document));
+    let (devtools, _events) = block_on(session.devtools()).expect("the page is attached");
+    let asked = Instant::now();
+    let middle = json!({
+        "format": "png",
+        "clip": { "x": 780, "y": 300, "width": 1, "height": 1, "scale": 1 },
+    });
+    loop {
+        let picture = block_on(devtools.call("Page.captureScreenshot", middle.clone()))
+            .expect("the page is pictured");
+        let encoded = picture["data"].as_str().expect("a picture");
+        let encoded = BASE64_STANDARD.decode(encoded).expect("base64");
+        let decoded = Decoder::new()
+            .decode(&encoded, &Limits::UNLIMITED)
+            .expect("a PNG");
+        if decoded.picture.samples.as_bytes().starts_with(&[255, 0, 0]) {
+            return;
+        }
+        assert!(asked.elapsed() < PATIENCE, "the document stays undrawn");
+    }
 }

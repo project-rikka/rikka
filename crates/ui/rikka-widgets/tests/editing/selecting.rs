@@ -4,6 +4,7 @@ use rikka_renderer::Scene;
 use rikka_theme::Theme;
 use rikka_types::{Modifiers, Point, PointerButton, Size};
 use rikka_ui::*;
+use rikka_widgets::column;
 use rikka_widgets::*;
 
 const VIEW: Size = Size::new(480.0, 200.0);
@@ -136,5 +137,51 @@ fn triple_click_selects_the_whole_line() {
 
         harness.moved(at + NUDGE);
         assert_eq!(harness.selected(), line, "{character} after a nudge");
+    }
+}
+
+#[derive(State)]
+struct Letter {
+    title: TextDocument,
+    body: TextDocument,
+}
+
+fn letter_view(letter: &Letter) -> Element {
+    column! {
+        text(letter.title.text());
+        component(|letter: &Letter| letter, |letter: &Letter| {
+            text_editor(&letter.body).size(Length::FILL, 100.0)
+        });
+    }
+    .fill_width()
+    .build()
+}
+
+#[test]
+fn an_editor_its_component_keeps_follows_its_document() {
+    let (title, body) = (TextDocument::new("title"), TextDocument::new("some text"));
+    let mut ui = TypedUi::new(
+        Letter {
+            title: title.clone(),
+            body: body.clone(),
+        },
+        letter_view,
+        Theme::dark(),
+    );
+    let mut scene = Scene::new();
+    ui.set_viewport(VIEW, 1.0);
+    ui.render(&mut scene);
+
+    let changes: [fn(&TextDocument) -> bool; 2] = [
+        |body| body.place_caret(4, false),
+        |body| body.insert("thing"),
+    ];
+    for change in changes {
+        assert!(change(&body));
+        ui.render(&mut scene);
+        title.insert("!");
+        ui.render(&mut scene);
+        let shown = ui.dump();
+        assert!(shown.contains(&body.text()), "{shown}");
     }
 }

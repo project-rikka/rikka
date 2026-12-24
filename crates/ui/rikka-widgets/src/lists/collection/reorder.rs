@@ -548,7 +548,7 @@ impl Collection {
 
     pub(super) fn hole(&self) -> Option<u64> {
         let named = self.props.named.as_ref()?;
-        self.props.hole.map(|hole| named(hole))
+        self.listed(self.props.hole).map(|hole| named(hole))
     }
 
     fn order_for(&self, carried: &Carried) -> Option<Order> {

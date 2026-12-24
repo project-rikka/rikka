@@ -18,6 +18,7 @@ futures-channel.workspace = true
 libc.workspace = true
 rikka-bus.workspace = true
 rikka-dirs.workspace = true
+rikka-open-files.workspace = true
 rikka-sync.workspace = true
 rikka-types.workspace = true
 rikka-worker.workspace = true

@@ -49,6 +49,16 @@ impl ShapedColumns<'_> {
                 .clusters
                 .get(index + 1)
                 .is_none_or(|&next| next != cluster)
+            && self.advances_in_cluster_ending_at(index)
+    }
+
+    fn advances_in_cluster_ending_at(&self, index: usize) -> bool {
+        let cluster = self.clusters[index];
+        self.flags[index] & flag::TAB != 0
+            || (0..=index)
+                .rev()
+                .take_while(|&at| self.clusters[at] == cluster)
+                .any(|at| self.advances[at] != 0.0)
     }
 }
 

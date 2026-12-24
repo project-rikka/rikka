@@ -112,10 +112,10 @@ async fn text(tube: &Innertube, url: &str) -> Result<String> {
 fn stamp(text: &str) -> Option<Duration> {
     let (clock, fraction) = text.split_once('.').unwrap_or((text, "0"));
     let seconds = clock.split(':').try_fold(0u64, |total, part| {
-        part.parse::<u64>().ok().map(|value| total * 60 + value)
+        total.checked_mul(60)?.checked_add(part.parse().ok()?)
     })?;
     let millis: u64 = format!("{fraction:0<3}").get(..3)?.parse().ok()?;
-    Some(Duration::from_millis(seconds * 1000 + millis))
+    Duration::from_secs(seconds).checked_add(Duration::from_millis(millis))
 }
 
 fn plain(line: &str) -> String {

@@ -21,7 +21,7 @@ pub(crate) fn run() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("rikka-portal-cast: cannot answer as {BUS_NAME}: {error}");
+            tracing::warn!("cannot answer as {BUS_NAME}: {error}");
             ExitCode::FAILURE
         }
     }

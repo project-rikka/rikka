@@ -240,11 +240,12 @@ impl Editing {
             let (row, x, reach) = walk::place_caret(&shown, template, wrap_width);
             (shown.line_of(shown.caret()), row, x, reach)
         };
-        let top = (state.rows.before(line) + row) as f32 * frame.line_height + frame.top;
+        let (start, extent) =
+            frame.span_with_margins(state.rows.before(line) + row, state.rows.total());
         state.down.aim(bar::follow(
             state.down.target(),
-            top,
-            frame.line_height,
+            start,
+            extent,
             frame.room.height(),
             bar::max_scroll(Axis::Vertical, frame.room, frame.content_height),
         ));
@@ -337,7 +338,11 @@ impl Editing {
         {
             state.syntax = rikka_syntax::Parsed::new(language);
         }
-        Some(state.syntax.as_mut()?.read(shown.content(), PARSE_BUDGET))
+        let visible = &state.visible;
+        let view = shown.document_offset(shown.line_start(visible.start))
+            ..shown.document_offset(shown.line_range(visible.end.max(visible.start + 1) - 1).end);
+        let parsed = state.syntax.as_mut()?;
+        Some(parsed.read(shown.content(), view, PARSE_BUDGET))
     }
 
     fn selection(

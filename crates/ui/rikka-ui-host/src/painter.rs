@@ -1,6 +1,7 @@
+use std::collections::VecDeque;
 use std::hash::Hash;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -61,9 +62,21 @@ struct Hand<W> {
     returned: Receiver<Box<SceneFrame>>,
     closing: Arc<AtomicBool>,
     thread: JoinHandle<()>,
+    handled: Arc<AtomicU64>,
+    settled: u64,
+    commits: VecDeque<u64>,
 }
 
 impl<W> Hand<W> {
+    fn oldest_commit(&mut self) -> Option<u64> {
+        let handled = self.handled.load(Ordering::Acquire);
+        for _ in self.settled..handled {
+            self.commits.pop_front();
+        }
+        self.settled = handled;
+        self.commits.front().copied()
+    }
+
     fn stop(&self) {
         self.closing.store(true, Ordering::Release);
     }
@@ -119,12 +132,19 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
             .unwrap_or_default()
     }
 
-    pub(crate) fn send_frame(&mut self, key: &K, frame: Box<SceneFrame>) -> bool {
-        self.order(key, Order::Frame(frame)).is_ok()
+    pub(crate) fn oldest_commit(&mut self) -> Option<u64> {
+        self.hands
+            .values_mut()
+            .filter_map(Hand::oldest_commit)
+            .min()
     }
 
-    pub(crate) fn present(&mut self, key: &K, surface: W) -> Result<(), Box<W>> {
-        match self.order(key, Order::Present(Box::new(surface))) {
+    pub(crate) fn send_frame(&mut self, key: &K, frame: Box<SceneFrame>, commit: u64) -> bool {
+        self.order(key, Order::Frame(frame), commit).is_ok()
+    }
+
+    pub(crate) fn present(&mut self, key: &K, surface: W, commit: u64) -> Result<(), Box<W>> {
+        match self.order(key, Order::Present(Box::new(surface)), commit) {
             Ok(()) => Ok(()),
             Err(refused) => match *refused {
                 Order::Present(surface) => Err(surface),
@@ -133,20 +153,22 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
         }
     }
 
-    fn order(&mut self, key: &K, order: Order<W>) -> Result<(), Box<Order<W>>> {
+    fn order(&mut self, key: &K, order: Order<W>, commit: u64) -> Result<(), Box<Order<W>>> {
         self.reap();
-        let hand = match self.hands.get(key) {
-            Some(hand) => hand,
-            None => match self.hire(key.clone()) {
-                Ok(hand) => hand,
-                Err(error) => {
-                    tracing::error!("failed to spawn paint thread: {error}");
-                    return Err(Box::new(order));
-                }
-            },
+        if !self.hands.contains_key(key)
+            && let Err(error) = self.hire(key.clone())
+        {
+            tracing::error!("failed to spawn paint thread: {error}");
+            return Err(Box::new(order));
+        }
+        let Some(hand) = self.hands.get_mut(key) else {
+            return Err(Box::new(order));
         };
         match hand.orders.send(order) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                hand.commits.push_back(commit);
+                Ok(())
+            }
             Err(refused) => {
                 self.retire(key);
                 Err(Box::new(refused.0))
@@ -154,7 +176,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
         }
     }
 
-    fn hire(&mut self, key: K) -> std::io::Result<&Hand<W>> {
+    fn hire(&mut self, key: K) -> std::io::Result<()> {
         let (orders, receiver) = channel::<Order<W>>();
         let (spent, returned) = channel::<Box<SceneFrame>>();
         let closing = Arc::new(AtomicBool::new(false));
@@ -162,6 +184,8 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
         let done = self.done.clone();
         let wake = self.wake.clone();
         let mine = Arc::clone(&closing);
+        let handled = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&handled);
         let named = key.clone();
         self.hired += 1;
         let id = HandId(self.hired);
@@ -179,19 +203,23 @@ impl<K: Eq + Hash + Clone + Send + 'static, W: Present> Painter<K, W> {
                     spent,
                     wake: wake.as_ref(),
                     closing: &mine,
+                    handled: &counted,
                 });
             })?;
-        Ok(self
-            .hands
-            .entry(key)
-            .insert_entry(Hand {
+        self.hands.insert(
+            key,
+            Hand {
                 id,
                 orders,
                 returned,
                 closing,
                 thread,
-            })
-            .into_mut())
+                handled,
+                settled: 0,
+                commits: VecDeque::new(),
+            },
+        );
+        Ok(())
     }
 
     pub(crate) fn stop(&self, key: &K) {
@@ -266,6 +294,7 @@ struct Painting<'a, K, W> {
     spent: Sender<Box<SceneFrame>>,
     wake: Option<&'a Waking>,
     closing: &'a AtomicBool,
+    handled: &'a AtomicU64,
 }
 
 fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
@@ -273,9 +302,11 @@ fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
     let mut drew = None;
     while let Some(first) = next_order(&mut painting, &mut drew) {
         let mut received = false;
+        let mut orders = 0;
         let mut present = None;
         let mut next = Some(first);
         while let Some(order) = next.take() {
+            orders += 1;
             match order {
                 Order::Frame(mut frame) => {
                     mirror.apply(&mut frame);
@@ -290,6 +321,7 @@ fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
             tracing::error!("failed to prepare frame: {error}");
         }
         let Some(mut surface) = present else {
+            painting.handled.fetch_add(orders, Ordering::Release);
             continue;
         };
         let (recorded, again) = match record(
@@ -305,6 +337,7 @@ fn paint<K: Clone, W: Present>(mut painting: Painting<'_, K, W>) {
                 (None, false)
             }
         };
+        painting.handled.fetch_add(orders, Ordering::Release);
         if recorded.as_ref().is_some_and(Recorded::is_presentable) {
             drew = Some(Instant::now());
         }

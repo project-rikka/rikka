@@ -142,11 +142,14 @@ impl Project {
             .markers
             .remapped(|marker| retimed_marker(marker, retime));
         self.marks = Marks {
-            mark_in: self.marks.mark_in.map(|at| retime.frames(at)),
+            mark_in: self
+                .marks
+                .mark_in
+                .map(|at| retime.frames(at).min(Project::LONGEST)),
             mark_out: self
                 .marks
                 .mark_out
-                .map(|at| (retime.frames(at + 1) - 1).max(0)),
+                .map(|at| (retime.frames(at + 1) - 1).clamp(0, Project::LONGEST)),
         };
         Ok(Applied::default())
     }

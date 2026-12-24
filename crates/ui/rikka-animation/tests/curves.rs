@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rikka_animation::{Channel, Easing, Spring};
+use rikka_animation::{Channel, Curve, Easing, Spring};
 use rikka_test_property::{Source, check};
 
 const EASINGS: [Easing; 7] = [
@@ -131,4 +131,15 @@ fn spring_result_does_not_depend_on_how_time_is_split() {
             leapt.velocity
         );
     });
+}
+
+#[test]
+fn a_target_that_is_no_number_leaves_the_channel_at_rest() {
+    for target in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut channel = Channel::new(3.0);
+        channel.advance(Curve::Spring(Spring::FAST_SPATIAL), target, FRAME);
+        assert!(channel.is_resting(), "{target} set it moving");
+        assert_eq!(channel.value, 3.0);
+        assert!(Channel::new(target).is_resting(), "{target} at the start");
+    }
 }

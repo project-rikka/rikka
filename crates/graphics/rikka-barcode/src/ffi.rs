@@ -53,7 +53,7 @@ pub(crate) struct Position {
 
 pub(crate) const IMAGE_FORMAT_LUM: c_int = 0x0100_0000;
 
-pub(crate) const TEXT_MODE_HRI: c_int = 2;
+pub(crate) const TEXT_MODE_PLAIN: c_int = 0;
 
 pub(crate) const BARCODE_FORMAT_QR_CODE: c_int = b'Q' as c_int | (b' ' as c_int) << 8;
 

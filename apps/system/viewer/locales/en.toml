@@ -8,6 +8,7 @@ title = "Viewer"
 [viewer.text]
 lines = "{count, plural, one {# line} other {# lines}}"
 truncated = "first 32 MiB only"
+damaged = "unreadable characters, lost on saving"
 caret = "Ln {line}, Col {column}"
 modified = "unsaved"
 saving = "saving…"

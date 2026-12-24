@@ -1,8 +1,8 @@
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use rikka_file_admin_protocol::path_to_bytes;
-use rikka_file_operations::{Action, Entry, Error, Result, Sink, Store};
+use rikka_file_admin_protocol::{TimeRecord, path_to_bytes};
+use rikka_file_operations::{Action, Attributes, Entry, Error, Result, Sink, Store};
 
 use crate::admin::Admin;
 
@@ -58,8 +58,13 @@ impl Store for Admin {
         self.call(at, "Link", &(path_to_bytes(target), path_to_bytes(at)))
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &PathBuf) -> Result<(), PathBuf> {
-        self.set_metadata(to, from.mode, from.modified)
+    fn set_attributes(&self, at: &PathBuf, attributes: Attributes) -> Result<(), PathBuf> {
+        let modified = TimeRecord::from(attributes.modified());
+        self.call(
+            at,
+            "SetAttributes",
+            &(path_to_bytes(at), attributes.mode(), modified),
+        )
     }
 
     fn can_rename_across(&self, from: &PathBuf, to: &PathBuf) -> bool {

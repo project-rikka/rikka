@@ -5,6 +5,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 use crate::capability::{CapabilityId, Version};
+use crate::error::SeamError;
 use crate::event::Event;
 use crate::payload::Payload;
 
@@ -61,6 +62,12 @@ impl From<Frame> for Outgoing {
     fn from(frame: Frame) -> Self {
         Self::Frame(frame)
     }
+}
+
+pub(crate) fn encoded(frame: &Frame) -> Result<Outgoing, SeamError> {
+    encode(frame)
+        .map(|encoded| Outgoing::Encoded(Arc::from(encoded)))
+        .map_err(|error| SeamError::InvalidPayload(error.to_string()))
 }
 
 pub(crate) fn encode_event(event: &Event) -> io::Result<Arc<[u8]>> {

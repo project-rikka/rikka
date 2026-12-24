@@ -27,3 +27,6 @@ rikka-ui.workspace = true
 rikka-web.workspace = true
 tracing.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

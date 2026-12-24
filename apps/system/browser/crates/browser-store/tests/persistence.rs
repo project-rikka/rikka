@@ -94,3 +94,20 @@ fn failed_write_keeps_rest_of_batch() {
     assert_eq!(tree.len(), 2);
     assert!(matches!(&tree[1], browser_store::PinnedNode::Tab(pinned) if pinned.id == tab));
 }
+
+#[test]
+fn a_corrupt_store_is_kept_beside_a_new_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("browser.sqlite");
+    let broken = "no database at all".repeat(400);
+    std::fs::write(&path, &broken).unwrap();
+
+    let store = Store::open(&path).unwrap();
+    let profile = store.create_profile("Work");
+    drop(store);
+
+    let profiles = Store::open(&path).unwrap().profiles().unwrap();
+    assert_eq!(profiles[0].id, profile);
+    let kept = folder.path().join("browser.sqlite.unreadable");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), broken);
+}

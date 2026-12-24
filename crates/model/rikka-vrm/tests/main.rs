@@ -1,6 +1,7 @@
 mod animation;
 mod animation_export;
 mod avatars;
+mod damaged;
 mod legacy;
 mod legacy_export;
 mod sample;

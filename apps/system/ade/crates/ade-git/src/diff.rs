@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::names;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
     Place(String),
@@ -52,6 +54,14 @@ impl Diff {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
+    }
+
+    fn moved(&mut self, line: &str) {
+        if let Some(from) = line.strip_prefix("rename from ") {
+            self.from = Some(PathBuf::from(names::written(from)));
+        } else if let Some(to) = line.strip_prefix("rename to ") {
+            self.path = PathBuf::from(names::written(to));
+        }
     }
 
     fn take(&mut self, line: &str, at: &mut Place) {
@@ -140,8 +150,9 @@ impl Patch {
                 place = Some(header.at);
                 continue;
             }
-            if let Some(at) = place.as_mut() {
-                file.take(line, at);
+            match place.as_mut() {
+                Some(at) => file.take(line, at),
+                None => file.moved(line),
             }
         }
 
@@ -158,19 +169,12 @@ impl Patch {
 
 fn opening(line: &str) -> Option<Diff> {
     let names = line.strip_prefix("diff --git ")?;
-    let (before, after) = split_names(names)?;
+    let (before, after) = names::changed(names)?;
     Some(Diff {
         from: (before != after).then(|| PathBuf::from(&before)),
         path: PathBuf::from(after),
         ..Diff::default()
     })
-}
-
-fn split_names(names: &str) -> Option<(String, String)> {
-    let at = names.rfind(" b/")?;
-    let before = names[..at].strip_prefix("a/")?;
-    let after = &names[at + " b/".len()..];
-    Some((before.to_owned(), after.to_owned()))
 }
 
 struct Place {

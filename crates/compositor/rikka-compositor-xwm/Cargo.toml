@@ -28,6 +28,7 @@ path = "tests/main.rs"
 bitflags.workspace = true
 rikka-activation.workspace = true
 rikka-compositor-types.workspace = true
+rikka-open-files.workspace = true
 rikka-types.workspace = true
 rustc-hash.workspace = true
 rustix.workspace = true

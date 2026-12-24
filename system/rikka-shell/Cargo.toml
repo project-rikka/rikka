@@ -21,6 +21,7 @@ rikka-heap.workspace = true
 rikka-i18n.workspace = true
 rikka-llm-accounts.workspace = true
 rikka-log.workspace = true
+rikka-open-files.workspace = true
 rikka-session.workspace = true
 rikka-settings.workspace = true
 rikka-tray.workspace = true

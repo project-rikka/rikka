@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use files_core::{Entry, Location, SCHEME_FILE, SCHEME_TRASH};
 use rikka_file_admin::Admin;
-use rikka_file_operations::{Action, Landed, Local, Sink, Store};
+use rikka_file_operations::{Action, Attributes, Landed, Local, Sink, Store};
 use rikka_mime::Database;
 
 use crate::backend::{Backend, Capabilities, Detail, ListOptions};
@@ -107,9 +107,9 @@ impl Store for LocalBackend {
         Local.link(target, &Self::path_of(at)?).map_err(located)
     }
 
-    fn copy_metadata(&self, from: &Entry, to: &Location) -> Result<()> {
+    fn set_attributes(&self, at: &Location, attributes: Attributes) -> Result<()> {
         Local
-            .set_metadata(&Self::path_of(to)?, from.mode, from.modified)
+            .set_attributes(&Self::path_of(at)?, attributes)
             .map_err(located)
     }
 

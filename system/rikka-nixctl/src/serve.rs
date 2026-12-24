@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_io::Timer;
@@ -17,11 +16,12 @@ use rikka_sync::Mutex;
 use zbus::connection::Builder;
 use zbus::object_server::SignalEmitter;
 
+use crate::activity::Activity;
 use crate::error::{Error, LOGS_DIRECTORY, Result};
 use crate::recorder::{Note, Recorder};
 use crate::service::{Accepted, Nix};
 
-const EXIT_WHEN_IDLE_FOR: Duration = Duration::from_secs(30);
+const IDLE_CHECK: Duration = Duration::from_secs(30);
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -33,18 +33,18 @@ pub(crate) async fn run() -> Result<()> {
     let folder = std::env::var_os(LOGS_DIRECTORY).ok_or(Error::LogsDirectory)?;
     let opened = Journal::open(PathBuf::from(folder))?;
     for rejected in &opened.rejected {
-        eprintln!("skipping a run record: {rejected}");
+        tracing::warn!("skipping a run record: {rejected}");
     }
     let journal = Arc::new(Mutex::new(opened.journal));
 
     let (sender, requests) = mpsc::unbounded();
-    let running = Arc::new(AtomicBool::new(false));
+    let activity = Activity::default();
 
     let connection = Builder::system()
         .name(SERVICE)
         .serve_at(
             OBJECT,
-            Nix::new(sender, Arc::clone(&running), Arc::clone(&journal)),
+            Nix::new(sender, activity.clone(), Arc::clone(&journal)),
         )
         .build()
         .await
@@ -52,22 +52,31 @@ pub(crate) async fn run() -> Result<()> {
 
     let emitter = SignalEmitter::new(&connection, OBJECT).map_err(Error::SignalEmitter)?;
 
-    serve_requests(requests, &emitter, &running, &journal).await;
+    serve_requests(requests, &emitter, &activity, &journal).await;
     Ok(())
 }
 
 async fn serve_requests(
     mut requests: UnboundedReceiver<Accepted>,
     emitter: &SignalEmitter<'_>,
-    running: &AtomicBool,
+    activity: &Activity,
     journal: &Mutex<Journal>,
 ) {
+    let mut idle_before = false;
     loop {
-        match select(requests.next(), Timer::after(EXIT_WHEN_IDLE_FOR)).await {
-            Either::Left((Some(accepted), _)) => execute(accepted, emitter, journal).await,
+        match select(requests.next(), Timer::after(IDLE_CHECK)).await {
+            Either::Left((Some(accepted), _)) => {
+                execute(accepted, emitter, journal).await;
+                idle_before = false;
+            }
             Either::Left((None, _)) => return,
-            Either::Right(_) if running.load(Ordering::Acquire) => {}
-            Either::Right(_) => return,
+            Either::Right(_) => {
+                let idle = activity.is_idle();
+                if idle && idle_before {
+                    return;
+                }
+                idle_before = idle;
+            }
         }
     }
 }
@@ -78,11 +87,11 @@ async fn execute(accepted: Accepted, emitter: &SignalEmitter<'_>, journal: &Mute
         site,
         run,
         transcript,
-        guard,
+        running,
     } = accepted;
     let state = record(run, request, site, transcript, emitter, journal).await;
     finish(run, state, emitter, journal).await;
-    drop(guard);
+    drop(running);
 }
 
 async fn record(
@@ -101,7 +110,7 @@ async fn record(
             let mut recorder = Recorder::new(transcript, notes_sender);
             let ending = nixctl_task::execute(request, &site, &mut recorder);
             if ended.send(recorder.conclude(ending)).is_err() {
-                eprintln!("run state receiver closed");
+                tracing::warn!("run state receiver closed");
             }
         });
     if let Err(error) = worker {
@@ -142,15 +151,15 @@ async fn finish(
     let record = {
         let mut journal = journal.lock();
         if let Err(error) = journal.finish(run, state) {
-            eprintln!("failed to record the end of run {run}: {error}");
+            tracing::warn!("failed to record the end of run {run}: {error}");
         }
         journal.run(run).map(RunRecord::from)
     };
     let Some(record) = record else {
-        return eprintln!("run {run} is not in the journal");
+        return tracing::warn!("run {run} is not in the journal");
     };
     if let Err(error) = Nix::finished(emitter, record).await {
-        eprintln!("failed to emit Finished: {error}");
+        tracing::warn!("failed to emit Finished: {error}");
     }
 }
 
@@ -187,17 +196,17 @@ impl Flushing {
             let lines = std::mem::take(&mut self.lines);
             self.bytes = 0;
             if let Err(error) = Nix::lines(emitter, self.run.get(), self.from, &lines).await {
-                eprintln!("failed to emit Lines: {error}");
+                tracing::warn!("failed to emit Lines: {error}");
             }
         }
         if let Some(status) = self.status.take() {
             if let Err(error) = journal.lock().update(self.run, status) {
-                eprintln!("failed to record the status of run {}: {error}", self.run);
+                tracing::warn!("failed to record the status of run {}: {error}", self.run);
             }
             if let Err(error) =
                 Nix::status(emitter, self.run.get(), StatusRecord::from(status)).await
             {
-                eprintln!("failed to emit Status: {error}");
+                tracing::warn!("failed to emit Status: {error}");
             }
         }
     }

@@ -45,6 +45,7 @@ pub(crate) enum Phase {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Notice {
+    Damaged,
     ChangedOnDisk,
     RemovedFromDisk,
     Unencodable(Unencodable),
@@ -293,7 +294,7 @@ impl Note {
         self.stamp = Some(file.stamp);
         self.truncated = file.truncated;
         self.missing = false;
-        self.notice = None;
+        self.notice = file.damaged.then_some(Notice::Damaged);
         self.phase = Phase::Ready;
     }
 

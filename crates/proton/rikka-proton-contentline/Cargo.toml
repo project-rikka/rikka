@@ -25,3 +25,6 @@ path = "tests/main.rs"
 [dependencies]
 encoding_rs.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+rikka-test-property.workspace = true

@@ -30,6 +30,8 @@ const PROMPT_BYTES: u64 = 1024;
 
 const RECENT: usize = 32;
 
+const ACCEPT_PAUSE: Duration = Duration::from_millis(200);
+
 const ADMITTED: u8 = b'+';
 
 const REFUSED: u8 = b'-';
@@ -141,8 +143,9 @@ async fn serve(listener: UnixListener, inner: Weak<Inner>) {
         let stream = match listener.accept().await {
             Ok((stream, _)) => stream,
             Err(error) => {
-                tracing::warn!("sudo can no longer ask for passwords: {error}");
-                return;
+                tracing::warn!("failed to accept a password request: {error}");
+                tokio::time::sleep(ACCEPT_PAUSE).await;
+                continue;
             }
         };
         let Some(inner) = inner.upgrade() else {
