@@ -1,4 +1,4 @@
-use crate::codecs::{Limits, Probe, Reader, damaged, plausible, unsupported};
+use crate::codecs::{Limits, Probe, Purpose, Reader, damaged, plausible, unsupported};
 use crate::color_type::ColorType;
 use crate::error::{Error, Result};
 use crate::format::Format;
@@ -9,12 +9,12 @@ const COLOR_MAPPED: u8 = 1;
 const TRUE_COLOR: u8 = 2;
 const GRAY: u8 = 3;
 const RUN_LENGTH: u8 = 8;
-const ALPHA_BITS: u8 = 0x0F;
 const RIGHT_TO_LEFT: u8 = 0x10;
 const TOP_TO_BOTTOM: u8 = 0x20;
 const RUN_PACKET: u8 = 0x80;
 const LONGEST_PACKET: usize = 128;
 const MOST_EXPANSION: usize = 1024;
+const UNMAPPED: u8 = 0xFF;
 
 #[derive(Clone, Copy, Debug)]
 struct Header {
@@ -28,10 +28,11 @@ struct Header {
     height: u32,
     bits: u8,
     descriptor: u8,
+    purpose: Purpose,
 }
 
 impl Header {
-    fn read(reader: &mut Reader<'_>) -> Result<Header> {
+    fn read(reader: &mut Reader<'_>, purpose: Purpose) -> Result<Header> {
         let id_length = usize::from(reader.u8()?);
         let map_kind = reader.u8()?;
         let image_kind = reader.u8()?;
@@ -47,8 +48,7 @@ impl Header {
         let valid = map_kind <= 1
             && matches!(kind, COLOR_MAPPED | TRUE_COLOR | GRAY)
             && image_kind & !(RUN_LENGTH | 3) == 0
-            && (kind != COLOR_MAPPED || (map_kind == 1 && map_length > 0))
-            && descriptor & !(ALPHA_BITS | RIGHT_TO_LEFT | TOP_TO_BOTTOM) == 0;
+            && (kind != COLOR_MAPPED || (map_kind == 1 && map_length > 0));
         if !valid {
             return Err(damaged(Format::Tga, "invalid header"));
         }
@@ -63,6 +63,7 @@ impl Header {
             height,
             bits,
             descriptor,
+            purpose,
         };
         header.color()?;
         Ok(header)
@@ -77,6 +78,9 @@ impl Header {
         match (self.kind, texel_bits) {
             (GRAY, 8) => Ok(ColorType::L8),
             (GRAY, 16) => Ok(ColorType::La8),
+            (TRUE_COLOR | COLOR_MAPPED, 16) if self.purpose == Purpose::Texture => {
+                Ok(ColorType::Rgba8)
+            }
             (TRUE_COLOR | COLOR_MAPPED, 15 | 16 | 24) => Ok(ColorType::Rgb8),
             (TRUE_COLOR | COLOR_MAPPED, 32) => Ok(ColorType::Rgba8),
             _ => Err(unsupported(Format::Tga, "pixel depth")),
@@ -102,7 +106,10 @@ fn texel(source: &[u8], out: &mut [u8]) {
                 let five = (packed >> shift) & 0x1F;
                 ((five << 3) | (five >> 2)) as u8
             };
-            out.copy_from_slice(&[channel(10), channel(5), channel(0)]);
+            out[..3].copy_from_slice(&[channel(10), channel(5), channel(0)]);
+            if let Some(alpha) = out.get_mut(3) {
+                *alpha = (packed >> 15) as u8 * 255;
+            }
         }
         [blue, green, red] => out.copy_from_slice(&[red, green, blue]),
         [blue, green, red, alpha] => out.copy_from_slice(&[red, green, blue, alpha]),
@@ -110,13 +117,13 @@ fn texel(source: &[u8], out: &mut [u8]) {
     }
 }
 
-pub(crate) fn probe(data: &[u8]) -> Result<Probe> {
-    Header::read(&mut Reader::new(Format::Tga, data))?.probe()
+pub(crate) fn probe(data: &[u8], purpose: Purpose) -> Result<Probe> {
+    Header::read(&mut Reader::new(Format::Tga, data), purpose)?.probe()
 }
 
-pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
+pub(crate) fn decode(data: &[u8], limits: &Limits, purpose: Purpose) -> Result<Image> {
     let mut reader = Reader::new(Format::Tga, data);
-    let header = Header::read(&mut reader)?;
+    let header = Header::read(&mut reader, purpose)?;
     let Probe {
         width,
         height,
@@ -142,22 +149,23 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
             }
         }
     }
-    let write = |source: &[u8], target: &mut [u8]| -> Result<()> {
+    let write = |source: &[u8], target: &mut [u8]| {
         if header.kind != COLOR_MAPPED {
             texel(source, target);
-            return Ok(());
+            return;
         }
         let index = match *source {
             [index] => usize::from(index),
             [low, high] => usize::from(u16::from_le_bytes([low, high])),
             _ => 0,
         };
-        let entry = index
+        match index
             .checked_sub(header.map_first)
             .and_then(|index| map.get(index * channels..(index + 1) * channels))
-            .ok_or_else(|| damaged(Format::Tga, "color index outside the map"))?;
-        target.copy_from_slice(entry);
-        Ok(())
+        {
+            Some(entry) => target.copy_from_slice(entry),
+            None => target.fill(UNMAPPED),
+        }
     };
 
     let mut out = vec![0u8; bytes];
@@ -169,11 +177,11 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
             if packet & RUN_PACKET != 0 {
                 let source = reader.take(stored)?;
                 for target in targets.by_ref().take(count) {
-                    write(source, target)?;
+                    write(source, target);
                 }
             } else {
                 for target in targets.by_ref().take(count) {
-                    write(reader.take(stored)?, target)?;
+                    write(reader.take(stored)?, target);
                 }
             }
         }
@@ -183,7 +191,17 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
             .chunks_exact_mut(channels)
             .zip(sources.chunks_exact(stored))
         {
-            write(source, target)?;
+            write(source, target);
+        }
+    }
+    let one_bit_alpha = match header.kind {
+        COLOR_MAPPED => header.map_entry_bits == 16,
+        _ => header.bits == 16,
+    };
+    if one_bit_alpha && color == ColorType::Rgba8 {
+        let (texels, _) = out.as_chunks_mut::<4>();
+        if texels.iter().all(|texel| texel[3] == 0) {
+            texels.iter_mut().for_each(|texel| texel[3] = 255);
         }
     }
 

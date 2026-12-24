@@ -293,6 +293,19 @@ impl MaterialPool {
         Ok(true)
     }
 
+    pub(crate) fn set_state(&mut self, id: MaterialId, state: MaterialState) -> Result<bool> {
+        state.validate()?;
+        let entry = self
+            .entry_mut(id)
+            .ok_or(Error::Unknown(Resource::Material(id)))?;
+        if entry.desc.state == state {
+            return Ok(false);
+        }
+        entry.desc.state = state;
+        self.revision = self.revision.wrapping_add(1);
+        Ok(true)
+    }
+
     fn replace(
         &mut self,
         id: MaterialId,

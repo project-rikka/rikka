@@ -277,7 +277,11 @@ fn read_textures(reader: &mut ByteReader<'_>, header: &Header) -> Result<Vec<Str
     let count = reader.count(4, "textures")?;
     let mut textures = Vec::with_capacity(count);
     for _ in 0..count {
-        textures.push(header.encoding.read(reader)?);
+        let mut path = header.encoding.read(reader)?;
+        if let Some(end) = path.find('\0') {
+            path.truncate(end);
+        }
+        textures.push(path);
     }
     Ok(textures)
 }

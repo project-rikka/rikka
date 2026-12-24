@@ -12,7 +12,7 @@ use crate::effect::{Effect, EffectId, EffectReadiness};
 use crate::error::{Error, Resource, Result};
 use crate::gpu::NONE_INDEX;
 use crate::light::LightProfileId;
-use crate::material::{MaterialDesc, MaterialId, TextureBinding, Value};
+use crate::material::{MaterialDesc, MaterialId, MaterialState, TextureBinding, Value};
 use crate::mesh::{Indices, MeshData, MeshId, MeshUpdate, Submesh};
 use crate::pick::{self, Pick, PickArea};
 use crate::reclaim::Reclaimed;
@@ -186,6 +186,15 @@ impl Renderer3d<'_> {
         let after = gpu.next_value();
         match mesh {
             Some(mesh) => mesh.set_material_values(id, values, after, |id| textures.slot(id)),
+            None => Err(Error::Unknown(Resource::Material(id))),
+        }
+    }
+
+    /// Changes how a material is drawn, keeping its values; says whether anything changed.
+    pub fn set_material_state(&mut self, id: MaterialId, state: MaterialState) -> Result<bool> {
+        let RendererParts { gpu, extension, .. } = self.renderer.parts();
+        match built(extension, gpu)? {
+            Some(mesh) => mesh.set_material_state(id, state),
             None => Err(Error::Unknown(Resource::Material(id))),
         }
     }

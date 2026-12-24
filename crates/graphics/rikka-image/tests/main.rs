@@ -8,4 +8,5 @@ mod loader;
 mod malformed;
 mod support;
 mod sweeps;
+mod textures;
 mod transform;

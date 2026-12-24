@@ -82,6 +82,40 @@ fn resolver_rejects_escaping_paths_and_symlinks() {
 }
 
 #[test]
+fn resolver_climbs_out_of_the_model_folder_only_to_pictures() {
+    let folder = folder();
+    let model = folder.path().join("Model");
+    fs::create_dir(&model).expect("the model's folder");
+    fs::write(folder.path().join("Textures/notes.txt"), b"private").expect("a text");
+    std::os::unix::fs::symlink("notes.txt", folder.path().join("Textures/disguised.png"))
+        .expect("a link");
+    let resolver = DirectoryResolver::new(&model);
+
+    let shared = resolver.read("..\\textures\\skin.PNG", u64::MAX);
+    assert_eq!(shared.expect("the shared texture").as_ref(), b"skin");
+    for name in ["../Textures/notes.txt", "../Textures/disguised.png"] {
+        assert!(resolver.read(name, u64::MAX).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn resolver_searches_every_folder_windows_would_merge() {
+    let folder = folder();
+    fs::create_dir(folder.path().join("textures")).expect("a folder of the other case");
+    fs::write(folder.path().join("textures/Eye.png"), b"eye").expect("a texture");
+    let resolver = DirectoryResolver::new(folder.path());
+
+    for (name, expected) in [
+        ("textures/skin.png", b"skin".as_slice()),
+        ("Textures/eye.png", b"eye"),
+        ("TEXTURES\\Eye.png ", b"eye"),
+    ] {
+        let bytes = resolver.read(name, u64::MAX);
+        assert_eq!(bytes.expect("the texture").as_ref(), expected, "{name}");
+    }
+}
+
+#[test]
 fn directory_sink_sanitizes_names() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let sink = DirectorySink::new(folder.path());

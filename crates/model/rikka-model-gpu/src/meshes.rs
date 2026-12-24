@@ -38,6 +38,7 @@ pub(crate) fn upload(
         normals: &vertices.normals,
         tangents: &vertices.tangents,
         uvs: &vertices.uvs,
+        second_uvs: &vertices.second_uvs,
         colors: &vertices.colors,
         joints: &vertices.joints,
         weights: &vertices.weights,

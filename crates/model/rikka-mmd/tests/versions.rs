@@ -40,7 +40,7 @@ fn native(bytes: Vec<u8>) -> Result<Model> {
         .run()
 }
 
-fn export(model: &Model, exporter: impl Exporter + 'static) -> Result<Vec<u8>> {
+pub(crate) fn export(model: &Model, exporter: impl Exporter + 'static) -> Result<Vec<u8>> {
     let sink = Arc::new(MemorySink::new());
     Export::with_exporter(model, Arc::new(exporter))
         .options(
@@ -263,7 +263,7 @@ fn document(nodes: &[NodeId]) -> Pmx {
     }
 }
 
-fn synthetic(edit: impl FnOnce(&mut Pmx)) -> Model {
+pub(crate) fn synthetic(edit: impl FnOnce(&mut Pmx)) -> Model {
     let mut vertices = Vertices {
         positions: vec![Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(1.0, 1.0, 0.0)],
         normals: vec![Vec3::Z; VERTICES],

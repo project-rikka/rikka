@@ -6,11 +6,11 @@ use crate::document::{
 };
 use crate::uri;
 use crate::write::buffer::Buffered;
+use crate::write::image::{Portable, portable};
 use rikka_model_core::ExportCtx;
 use rikka_model_core::Model;
 use rikka_model_core::Result;
 use rikka_model_core::Warning;
-use rikka_model_core::mime;
 use rikka_model_core::{Alpha, Material, Pbr, Shading, UvTransform};
 use rikka_model_core::{Filter, Sampler, TextureId, Wrap};
 
@@ -65,25 +65,23 @@ fn write_images(
     images: Images,
 ) -> Result<Vec<DescribedImage>> {
     let mut written = Vec::with_capacity(model.images.len());
-    for (index, image) in model.images.iter().enumerate() {
+    for Portable { name, mime, bytes } in portable(&model.images, ctx)? {
         ctx.checkpoint()?;
-        let mime = mime::guess(&image.bytes, &image.name);
-        let name = image.file_name(index).into_owned();
         written.push(match images {
             Images::Buffer => DescribedImage {
-                buffer_view: Some(buffered.raw(&image.bytes)),
+                buffer_view: Some(buffered.raw(&bytes)),
                 mime_type: Some(mime.to_owned()),
                 name: Some(name),
                 uri: None,
             },
             Images::Data => DescribedImage {
-                uri: Some(uri::embed(mime, &image.bytes)),
+                uri: Some(uri::embed(mime, &bytes)),
                 mime_type: Some(mime.to_owned()),
                 name: Some(name),
                 buffer_view: None,
             },
             Images::Beside => {
-                ctx.write_resource(&name, &image.bytes)?;
+                ctx.write_resource(&name, &bytes)?;
                 DescribedImage {
                     uri: Some(uri::relative(&name)),
                     mime_type: Some(mime.to_owned()),

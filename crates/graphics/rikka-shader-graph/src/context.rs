@@ -106,6 +106,10 @@ pub(crate) fn input_code(input: Input, site: Site) -> Option<String> {
             Site::Pixel => Some("uv".to_owned()),
             _ => field("uv"),
         },
+        Input::SecondUv => match site {
+            Site::Vertex | Site::Hull => Some("vertex.second_uv".to_owned()),
+            _ => field("second_uv"),
+        },
         Input::VertexColor => match site {
             Site::Vertex | Site::Hull => Some("vertex.color".to_owned()),
             _ => field("color"),

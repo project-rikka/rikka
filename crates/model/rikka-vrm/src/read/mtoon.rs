@@ -72,6 +72,7 @@ pub(super) fn apply(
             },
             color: Vec3::from_array(described.outline_color_factor.unwrap_or([0.0; 3])),
             lighting_mix: described.outline_lighting_mix_factor.unwrap_or(1.0),
+            ..Outline::default()
         },
         scroll: Vec2::new(
             described.uv_animation_scroll_x_speed_factor.unwrap_or(0.0),

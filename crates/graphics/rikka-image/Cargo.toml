@@ -17,6 +17,7 @@ path = "tests/main.rs"
 
 [dependencies]
 bytemuck.workspace = true
+half.workspace = true
 image.workspace = true
 rikka-image-ffmpeg.workspace = true
 rikka-image-resample.workspace = true

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use glam::{Mat3, Mat4, Vec3};
 use rustc_hash::FxHashMap;
 
+use crate::arena::{GpuArena, Span};
 use crate::camera::sphere_in_frustum;
 use crate::drape::{Drape, drape_address};
 use crate::draw::{Draw, Frame, OutlineSource, SkinRef};
@@ -303,13 +304,8 @@ pub(crate) fn build(
             shadow_class,
             layers: draw.layers,
             wet,
-            outline_normals: match mesh.outline_normals.count {
-                0 => 0,
-                _ => element_address::<u32>(
-                    meshes.outline_normals.address(),
-                    mesh.outline_normals.offset,
-                ),
-            },
+            outline_normals: words_address(&meshes.outline_normals, mesh.outline_normals),
+            second_uvs: words_address(&meshes.second_uvs, mesh.second_uvs),
             light_channels: draw.light_channels,
             outline: match draw.outline {
                 Some(color) => built.outline_palette.code(color)?,
@@ -391,6 +387,13 @@ pub(crate) fn build(
     built.transparent.sort_by(back_to_front);
     built.see_through.sort_by(back_to_front);
     Ok(())
+}
+
+fn words_address(arena: &GpuArena<1>, span: Span) -> u64 {
+    match span.count {
+        0 => 0,
+        _ => element_address::<u32>(arena.address(), span.offset),
+    }
 }
 
 fn queue_character_draw(
@@ -830,6 +833,9 @@ fn instance_flags_of(draw: &Draw, state: MaterialState, indices: IndexWidth) -> 
     match state.pass {
         MaterialPass::Transparent => {
             flags |= instance_flags::TRANSPARENT | instance_flags::DIRECT;
+            if state.depth_write {
+                flags |= instance_flags::ALPHA_TESTED;
+            }
         }
         MaterialPass::Overlay => {
             flags |= instance_flags::NO_OCCLUSION | instance_flags::DIRECT;

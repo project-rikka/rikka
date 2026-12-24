@@ -278,6 +278,7 @@ view_direction_world = { title = "視線方向（ワールド）", doc = "カメ
 view_direction_view = { title = "視線方向（ビュー）", doc = "カメラへの向き。" }
 view_direction_tangent = { title = "視線方向（接空間）", doc = "カメラへの向き。" }
 uv = { title = "UV", doc = "テクスチャ座標。" }
+second_uv = { title = "追加 UV", doc = "メッシュの 2 つ目のテクスチャ座標。" }
 vertex_color = { title = "頂点カラー" }
 time = { title = "時間", doc = "秒単位の時間。" }
 screen_position = { title = "画面位置" }
@@ -450,6 +451,7 @@ toon_step = { title = "トゥーンステップ", doc = "セル影の境目。" 
 bands = { title = "多段階", doc = "三段階のセル影。" }
 ramp = { title = "ランプアトラス", doc = "ランプアトラスの 1 行を読み取ります。" }
 vertical_ramp = { title = "MMD トゥーン", doc = "MMD のトゥーンテクスチャを読みます。" }
+texture_tint = { title = "テクスチャの色調整", doc = "MMD 式にテクスチャの色を変えます。" }
 material_id = { title = "マテリアル ID", doc = "マスクからマテリアル番号。" }
 per_id = { title = "ID 別テーブル", doc = "マテリアル ID ごとの値。" }
 param_lut = { title = "パラメーター表", doc = "パラメーターテクスチャを読みます。" }

@@ -4,7 +4,7 @@ use rikka_model_core::{
     MaterialId, Model, NodeId, ParentWorlds, Phase, PoseState, Rig, Tints, Transform,
 };
 
-use super::pmx::surface::Surface;
+use super::pmx::surface::{Retouch, paint};
 use super::pmx::{Pmx, PmxBoneFlags, PmxIk, PmxOffsets};
 
 #[expect(
@@ -38,8 +38,15 @@ pub struct Puppet {
     moved_slots: Vec<u32>,
     chains: Vec<IkChain>,
     tints: Tints,
-    painted: Vec<f32>,
+    retouches: Vec<MorphShare>,
+    painted: Vec<MorphShare>,
     rest: Vec<Vec3>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MorphShare {
+    morph: usize,
+    weight: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -118,7 +125,8 @@ impl Puppet {
             moved_slots: vec![UNMOVED; pmx.bones.len()],
             chains,
             tints: bound_materials(model, pmx),
-            painted: vec![0.0; pmx.morphs.len()],
+            retouches: Vec::new(),
+            painted: Vec::new(),
             rest: model
                 .nodes
                 .iter()
@@ -237,6 +245,15 @@ fn resolve_weights(pmx: &Pmx, rig: &mut Puppet, weights: &mut [Vec<f32>]) {
     root_weights.resize(pmx.morphs.len(), 0.0);
     rig.weights.clear();
     rig.weights.extend_from_slice(root_weights);
+    let retouches = |morph: usize| matches!(pmx.morphs[morph].offsets, PmxOffsets::Material(_));
+    rig.retouches.clear();
+    rig.retouches.extend(
+        rig.weights
+            .iter()
+            .enumerate()
+            .filter(|(morph, weight)| **weight != 0.0 && retouches(*morph))
+            .map(|(morph, &weight)| MorphShare { morph, weight }),
+    );
 
     for round in 0..8 {
         let mut moved = false;
@@ -252,7 +269,14 @@ fn resolve_weights(pmx: &Pmx, rig: &mut Puppet, weights: &mut [Vec<f32>]) {
                 if offset.morph == index || offset.morph >= rig.weights.len() {
                     continue;
                 }
-                rig.weights[offset.morph] += weight * offset.ratio;
+                let share = weight * offset.ratio;
+                rig.weights[offset.morph] += share;
+                if share != 0.0 && retouches(offset.morph) {
+                    rig.retouches.push(MorphShare {
+                        morph: offset.morph,
+                        weight: share,
+                    });
+                }
                 moved = true;
             }
             rig.weights[index] = 0.0;
@@ -307,42 +331,28 @@ fn bone_offsets(pmx: &Pmx, rig: &mut Puppet) {
 }
 
 fn apply_material_morphs(model: &Model, pmx: &Pmx, rig: &mut Puppet) {
-    let mut changed = false;
-    for (index, morph) in pmx.morphs.iter().enumerate() {
-        if !matches!(morph.offsets, PmxOffsets::Material(_)) {
-            continue;
-        }
-        let weight = rig.weights.get(index).copied().unwrap_or(0.0);
-        if rig.painted[index] != weight {
-            rig.painted[index] = weight;
-            changed = true;
-        }
-    }
-    if !changed {
+    if rig.painted == rig.retouches {
         return;
     }
-    let weights = &rig.weights;
+    rig.painted.clone_from(&rig.retouches);
+    let shares = &rig.retouches;
     rig.tints.repaint(model, |id, material| {
         let Some(pmx_material) = pmx.materials.get(id.index()) else {
             return;
         };
-        let mut surface = Surface::from_material(pmx_material);
-        for (index, morph) in pmx.morphs.iter().enumerate() {
-            let PmxOffsets::Material(offsets) = &morph.offsets else {
+        let mut retouch = Retouch::default();
+        for share in shares {
+            let PmxOffsets::Material(offsets) = &pmx.morphs[share.morph].offsets else {
                 continue;
             };
-            let weight = weights.get(index).copied().unwrap_or(0.0);
-            if weight == 0.0 {
-                continue;
-            }
             for offset in offsets
                 .iter()
                 .filter(|offset| offset.material.is_none_or(|named| named == id.index()))
             {
-                surface.blend(offset, weight);
+                retouch.blend(offset, share.weight);
             }
         }
-        surface.paint(material);
+        paint(pmx_material, &retouch, material);
     });
 }
 

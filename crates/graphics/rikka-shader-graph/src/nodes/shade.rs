@@ -127,6 +127,20 @@ pub(super) fn specs() -> Vec<NodeSpec> {
             &[(spatial("color"), ".color"), (spatial("top"), ".top")],
         ),
         Function::new(
+            "npr.texture_tint",
+            "Texture tint",
+            "MMD's texture retouch of material morphs: color × multiply + add, taken on display-encoded values and never below black.",
+        )
+        .value(
+            &[
+                PortSpec::color("color", 1.0, 1.0, 1.0),
+                PortSpec::vector("multiply", 1.0, 1.0, 1.0),
+                PortSpec::vector("add", 0.0, 0.0, 0.0),
+            ],
+            spatial("value"),
+            "rikka_npr_texture_tint({color}, {multiply}, {add})",
+        ),
+        Function::new(
             "npr.material_id",
             "Material ID",
             "A zero-based material index from a painted value: genshin bins (0.0→0, 1.0→1, 0.5→2, 0.3→3, 0.7→4, i.e. Genshin id - 1), floor floor(count·v) (Star Rail), reverse count-1-floor(count·v) (ZZZ, count 5), nearest round(v·(count-1)).",

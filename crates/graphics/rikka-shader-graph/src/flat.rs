@@ -6,7 +6,7 @@ use crate::error::{At, GraphError, Problem};
 use crate::graph::{Body, Graph, NodeId, PortRef, Scope, SocketRef};
 use crate::library::{Behavior, Library, NodeSpec};
 use crate::node::{Input, NodeKind, PortDefault, PortRole};
-use crate::ops::Needs;
+use crate::ops::{Needs, Op};
 use crate::types::{Constant, SocketValue, ValueType};
 
 pub(crate) type Path = Vec<NodeId>;
@@ -33,7 +33,7 @@ impl Source {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct FlatNode<'g> {
     pub kind: &'g NodeKind,
     pub scope: Scope,
@@ -229,6 +229,69 @@ impl<'g> Flat<'g> {
             }
         }
         errors
+    }
+}
+
+impl<'g> Flat<'g> {
+    pub(crate) fn covering(&self, alpha: &Path) -> Option<Self> {
+        let mut nodes = BTreeMap::new();
+        self.cover(alpha, &mut nodes).then_some(Self {
+            nodes,
+            report: self.report,
+            library: self.library,
+            graph: self.graph,
+        })
+    }
+
+    fn cover(&self, path: &Path, covering: &mut BTreeMap<Path, FlatNode<'g>>) -> bool {
+        let cone = self.cone([path.clone()]);
+        if self.site_errors(&cone, Site::Coverage).is_empty() {
+            covering.extend(
+                cone.into_iter()
+                    .map(|path| (path.clone(), self.nodes[&path].clone())),
+            );
+            return true;
+        }
+        let mut node = self.nodes[path].clone();
+        let covered = match node.kind {
+            NodeKind::Op(Op::Multiply) => {
+                let mut kept = 0;
+                for (_, factor) in &mut node.inputs {
+                    match self.covers(factor, covering) {
+                        true => kept += 1,
+                        false => *factor = Source::Constant(Constant::scalar(1.0)),
+                    }
+                }
+                kept > 0
+            }
+            NodeKind::Op(Op::Lerp) => {
+                let share = self.cone(match node.input("t") {
+                    Source::Link(from, _) => Some(from.clone()),
+                    _ => None,
+                });
+                self.site_errors(&share, Site::Coverage).is_empty()
+                    && node
+                        .inputs
+                        .iter()
+                        .all(|(_, source)| self.covers(source, covering))
+            }
+            NodeKind::FunctionInput(_) | NodeKind::FunctionOutput(_) => node
+                .inputs
+                .iter()
+                .all(|(_, source)| self.covers(source, covering)),
+            _ => false,
+        };
+        if covered {
+            covering.insert(path.clone(), node);
+        }
+        covered
+    }
+
+    fn covers(&self, source: &Source, covering: &mut BTreeMap<Path, FlatNode<'g>>) -> bool {
+        match source {
+            Source::Link(from, _) => self.cover(from, covering),
+            _ => true,
+        }
     }
 }
 

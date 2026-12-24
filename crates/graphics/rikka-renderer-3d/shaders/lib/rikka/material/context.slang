@@ -58,6 +58,7 @@ struct RikkaPixel {
     float3 geometric_normal;
     float4 tangent;
     float2 uv;
+    float2 second_uv;
     float4 color;
     float4 wet;
     float3 view;
@@ -88,6 +89,7 @@ RikkaPixel rikka_pixel(RikkaContext c, RikkaVaryings v, float4 frag_coord, bool 
     }
     p.tangent = float4(normalize(v.tangent.xyz), v.tangent.w);
     p.uv = v.uv;
+    p.second_uv = v.second_uv;
     p.color = v.color;
     p.wet = v.wet;
     p.view = normalize(c.view.camera_position - v.world_position);
@@ -104,8 +106,12 @@ float3 rikka_unpack_normal(float4 texel) {
     return float3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
 }
 
+static const float RIKKA_LEAST_ALPHA = 0.5 / 255.0;
+
 float rikka_coverage(RikkaContext c, float alpha) {
-    if ((c.pass & RIKKA_PASS_MASKED) != 0u && alpha < c.material.alpha_cutoff) {
+    bool cut = (c.pass & RIKKA_PASS_MASKED) != 0u && alpha < c.material.alpha_cutoff;
+    bool clear = (c.instance.flags & RIKKA_ALPHA_TESTED) != 0u && alpha < RIKKA_LEAST_ALPHA;
+    if (cut || clear) {
         discard;
     }
     return (c.instance.flags & RIKKA_TRANSPARENT) != 0u || (c.pass & RIKKA_PASS_SEE_THROUGH) != 0u ? alpha : 1.0;
@@ -121,6 +127,7 @@ struct RikkaHullVertex {
     float3 smoothed_normal;
     float4 tangent;
     float2 uv;
+    float2 second_uv;
     float4 color;
 };
 

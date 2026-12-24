@@ -1,8 +1,9 @@
 use rikka_shader_graph::{Builder, ParameterDecl, Wire};
-use rikka_slang::{Literal, ParameterKind, Preset, Role, TextureKind};
+use rikka_slang::{Hint, Literal, ParameterKind, Preset, Role, TextureKind};
 
 pub const BASE_COLOR: &str = "base_color";
 pub const BASE_TEXTURE: &str = "base_texture";
+pub const DETAIL_TEXTURE: &str = "detail_texture";
 pub const SHADE_COLOR: &str = "shade_color";
 pub const EMISSION_COLOR: &str = "emission_color";
 pub const EMISSION_TEXTURE: &str = "emission_texture";
@@ -10,6 +11,7 @@ pub const NORMAL_TEXTURE: &str = "normal_texture";
 pub const NORMAL_SCALE: &str = "normal_scale";
 pub const OUTLINE_WIDTH: &str = "outline_width";
 pub const OUTLINE_COLOR: &str = "outline_color";
+pub const OUTLINE_OPACITY: &str = "outline_opacity";
 pub const TOON_TEXTURE: &str = "toon_texture";
 pub const SPHERE_TEXTURE: &str = "sphere_texture";
 pub const SPHERE_MODE: &str = "sphere_mode";
@@ -20,6 +22,35 @@ pub const POROSITY: &str = "porosity";
 pub const SKIN_REJECT: &str = "skin_reject";
 pub const SEE_THROUGH_AMOUNT: &str = "see_through.amount";
 pub const SEE_THROUGH_REACH: &str = "see_through.reach";
+
+/// The parameters that scale and then lift a texture's display-encoded colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Tint {
+    pub multiply: &'static str,
+    pub add: &'static str,
+    group: &'static str,
+}
+
+pub const BASE_TINT: Tint = Tint {
+    multiply: "base_texture_multiply",
+    add: "base_texture_add",
+    group: "base",
+};
+pub const DETAIL_TINT: Tint = Tint {
+    multiply: "detail_texture_multiply",
+    add: "detail_texture_add",
+    group: "base",
+};
+pub const SPHERE_TINT: Tint = Tint {
+    multiply: "sphere_texture_multiply",
+    add: "sphere_texture_add",
+    group: "sphere",
+};
+pub const TOON_TINT: Tint = Tint {
+    multiply: "toon_texture_multiply",
+    add: "toon_texture_add",
+    group: "toon",
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Class {
@@ -107,6 +138,10 @@ pub fn base_texture(builder: &mut Builder<'_>) -> Wire {
     )
 }
 
+pub fn detail_texture(builder: &mut Builder<'_>) -> Wire {
+    builder.parameter(texture(DETAIL_TEXTURE, TextureKind::Colour, "base"))
+}
+
 pub fn shade_color(builder: &mut Builder<'_>) -> Wire {
     builder.parameter(color(SHADE_COLOR, false, Literal::Vec3([1.0; 3]), "shade"))
 }
@@ -152,6 +187,36 @@ pub fn outline_color(builder: &mut Builder<'_>) -> Wire {
         Literal::Vec3([0.0; 3]),
         "outline",
     ))
+}
+
+pub fn outline_opacity(builder: &mut Builder<'_>) -> Wire {
+    builder.parameter(
+        ParameterDecl::float(OUTLINE_OPACITY, 1.0)
+            .with_range(0.0, 1.0)
+            .with_group("outline"),
+    )
+}
+
+pub fn tinted(builder: &mut Builder<'_>, color: &Wire, tint: Tint) -> Wire {
+    let mut factor = |name: &str, default: f32| {
+        builder.parameter(
+            ParameterDecl::new(name, ParameterKind::Vec3)
+                .with_default(Literal::Vec3([default; 3]))
+                .with_group(tint.group)
+                .with_hint(Hint::Hidden),
+        )
+    };
+    let multiply = factor(tint.multiply, 1.0);
+    let add = factor(tint.add, 0.0);
+    let node = builder.external(
+        "npr.texture_tint",
+        [
+            ("color", color.into()),
+            ("multiply", multiply.into()),
+            ("add", add.into()),
+        ],
+    );
+    builder.out(node, "value")
 }
 
 pub fn toon_texture(builder: &mut Builder<'_>) -> Wire {

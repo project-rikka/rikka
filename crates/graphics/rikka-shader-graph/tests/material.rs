@@ -60,6 +60,39 @@ fn set_sockets_become_uniforms_with_their_value_as_default() {
 }
 
 #[test]
+fn cutouts_keep_the_opacity_factors_the_uv_alone_decides() {
+    let library = Library::standard();
+    let coverage = |alpha: fn(&mut Builder<'_>, Wire, Wire) -> Wire| {
+        let mut builder = Builder::new(GraphKind::Material, &library);
+        let uv = builder.input(Input::Uv);
+        let across = builder.swizzle(uv, "x");
+        let second = builder.input(Input::SecondUv);
+        let unseen = builder.swizzle(second, "x");
+        let alpha = alpha(&mut builder, across, unseen);
+        let glow = builder.shader(NodeKind::Emission, []);
+        builder.output([("surface", glow.into()), ("alpha", alpha.into())]);
+        let graph = builder.finish().expect("a valid graph");
+        let source = graph.material(&library, "cut").expect("it compiles").source;
+        let (_, body) = source.split_once("override float coverage")?;
+        Some(body.split_once("\n    }")?.0.to_owned())
+    };
+    let cut = coverage(|b, across, unseen| {
+        let product = b.multiply(across, unseen);
+        b.lerp(1.0, product, 0.5)
+    })
+    .expect("the uv decides one factor");
+    assert!(cut.contains("coverage.uv"), "{cut}");
+    assert!(!cut.contains("second_uv"), "{cut}");
+
+    let turned = coverage(|b, across, unseen| {
+        let product = b.multiply(across, unseen);
+        b.subtract(1.0, product)
+    });
+    assert_eq!(turned, None, "a dropped factor would cut too much");
+    assert_eq!(coverage(|_, _, unseen| unseen), None);
+}
+
+#[test]
 fn functions_inline_per_call_into_one_loop_over_the_model() {
     let library = Library::standard();
     let mut builder = Builder::new(GraphKind::Material, &library);

@@ -6,7 +6,7 @@ use crate::pixels::Pixels;
 use crate::raster::Image;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Encoding {
+enum Layout {
     PlainBits,
     PlainSamples,
     PackedBits,
@@ -14,17 +14,25 @@ enum Encoding {
 }
 
 #[derive(Clone, Copy, Debug)]
+enum Samples {
+    Integers { layout: Layout, most: u32 },
+    Floats { big_endian: bool },
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Header {
     width: u32,
     height: u32,
     channels: u8,
-    most: u32,
-    encoding: Encoding,
+    samples: Samples,
 }
 
 impl Header {
     fn color(&self) -> ColorType {
-        let deep = self.most > 255;
+        let deep = match self.samples {
+            Samples::Floats { .. } => return ColorType::Rgb32F,
+            Samples::Integers { most, .. } => most > 255,
+        };
         match (self.channels, deep) {
             (1, false) => ColorType::L8,
             (2, false) => ColorType::La8,
@@ -107,28 +115,29 @@ impl<'d> Text<'d> {
 
 fn header(text: &mut Text<'_>) -> Result<Header> {
     let magic = text.token();
-    let (channels, encoding) = match magic {
-        b"P1" => (1, Encoding::PlainBits),
-        b"P2" => (1, Encoding::PlainSamples),
-        b"P3" => (3, Encoding::PlainSamples),
-        b"P4" => (1, Encoding::PackedBits),
-        b"P5" => (1, Encoding::Binary),
-        b"P6" => (3, Encoding::Binary),
+    let (channels, layout) = match magic {
+        b"P1" => (1, Layout::PlainBits),
+        b"P2" => (1, Layout::PlainSamples),
+        b"P3" => (3, Layout::PlainSamples),
+        b"P4" => (1, Layout::PackedBits),
+        b"P5" => (1, Layout::Binary),
+        b"P6" => (3, Layout::Binary),
         b"P7" => return arbitrary_header(text),
+        b"Pf" => return float_header(text, 1),
+        b"PF" => return float_header(text, 3),
         _ => return Err(damaged(Format::Pnm, "missing signature")),
     };
     let width = text.number()?;
     let height = text.number()?;
-    let most = match encoding {
-        Encoding::PlainBits | Encoding::PackedBits => 1,
-        _ => text.number()?,
+    let most = match layout {
+        Layout::PlainBits | Layout::PackedBits => 1,
+        Layout::PlainSamples | Layout::Binary => text.number()?,
     };
-    checked(Header {
+    Ok(Header {
         width,
         height,
         channels,
-        most,
-        encoding,
+        samples: integers(layout, most)?,
     })
 }
 
@@ -151,20 +160,37 @@ fn arbitrary_header(text: &mut Text<'_>) -> Result<Header> {
     else {
         return Err(Text::malformed());
     };
-    checked(Header {
+    Ok(Header {
         width,
         height,
         channels: depth as u8,
-        most,
-        encoding: Encoding::Binary,
+        samples: integers(Layout::Binary, most)?,
     })
 }
 
-fn checked(header: Header) -> Result<Header> {
-    if header.most == 0 || header.most > 65535 {
-        return Err(damaged(Format::Pnm, "invalid maximum value"));
+fn float_header(text: &mut Text<'_>, channels: u8) -> Result<Header> {
+    let width = text.number()?;
+    let height = text.number()?;
+    let scale: f32 = std::str::from_utf8(text.token())
+        .ok()
+        .and_then(|scale| scale.parse().ok())
+        .filter(|scale: &f32| scale.is_finite() && *scale != 0.0)
+        .ok_or_else(Text::malformed)?;
+    Ok(Header {
+        width,
+        height,
+        channels,
+        samples: Samples::Floats {
+            big_endian: scale > 0.0,
+        },
+    })
+}
+
+fn integers(layout: Layout, most: u32) -> Result<Samples> {
+    match most {
+        1..=65535 => Ok(Samples::Integers { layout, most }),
+        _ => Err(damaged(Format::Pnm, "invalid maximum value")),
     }
-    Ok(header)
 }
 
 pub(crate) fn probe(data: &[u8]) -> Result<Probe> {
@@ -181,15 +207,18 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
     let header = header(&mut text)?;
     let color = header.color();
     limits.admit(header.width, header.height, color)?;
-    let most = header.most;
-    let pixels = if most > 255 {
-        Pixels::U16(samples(&mut text, &header, |value| {
-            (value * 65535 / most) as u16
-        })?)
-    } else {
-        Pixels::U8(samples(&mut text, &header, |value| {
-            (value * 255 / most) as u8
-        })?)
+    let pixels = match header.samples {
+        Samples::Floats { big_endian } => Pixels::F32(read_floats(&mut text, &header, big_endian)?),
+        Samples::Integers { layout, most } if most > 255 => {
+            Pixels::U16(read_integers(&mut text, &header, layout, most, |value| {
+                (value * 65535 / most) as u16
+            })?)
+        }
+        Samples::Integers { layout, most } => {
+            Pixels::U8(read_integers(&mut text, &header, layout, most, |value| {
+                (value * 255 / most) as u8
+            })?)
+        }
     };
     Ok(Image::from_pixels(
         header.width,
@@ -199,15 +228,44 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
     ))
 }
 
-fn samples<T>(text: &mut Text<'_>, header: &Header, scale: impl Fn(u32) -> T) -> Result<Vec<T>> {
+fn read_floats(text: &mut Text<'_>, header: &Header, big_endian: bool) -> Result<Vec<f32>> {
+    let channels = usize::from(header.channels);
+    let row = header.width as usize * channels * 4;
+    let rows = text
+        .data()
+        .get(..row * header.height as usize)
+        .ok_or_else(|| damaged(Format::Pnm, "file ends early"))?;
+    let mut out = Vec::with_capacity(rows.len() / 4 / channels * 3);
+    for line in rows.chunks_exact(row).rev() {
+        for texel in line.chunks_exact(channels * 4) {
+            let (words, _) = texel.as_chunks::<4>();
+            let sample = |channel: usize| {
+                let word = words[channel.min(channels - 1)];
+                match big_endian {
+                    true => f32::from_be_bytes(word),
+                    false => f32::from_le_bytes(word),
+                }
+            };
+            out.extend([sample(0), sample(1), sample(2)]);
+        }
+    }
+    Ok(out)
+}
+
+fn read_integers<T>(
+    text: &mut Text<'_>,
+    header: &Header,
+    layout: Layout,
+    most: u32,
+    scale: impl Fn(u32) -> T,
+) -> Result<Vec<T>> {
     let (width, height) = (header.width as usize, header.height as usize);
     let count = width * height * usize::from(header.channels);
     let short = || damaged(Format::Pnm, "file ends early");
-    let most = header.most;
     let remaining = text.data.len() - text.at;
     let mut out = Vec::new();
-    match header.encoding {
-        Encoding::PlainBits => {
+    match layout {
+        Layout::PlainBits => {
             if remaining < count {
                 return Err(short());
             }
@@ -216,7 +274,7 @@ fn samples<T>(text: &mut Text<'_>, header: &Header, scale: impl Fn(u32) -> T) ->
                 out.push(scale(u32::from(!text.bit()?)));
             }
         }
-        Encoding::PlainSamples => {
+        Layout::PlainSamples => {
             if remaining.div_ceil(2) < count {
                 return Err(short());
             }
@@ -229,7 +287,7 @@ fn samples<T>(text: &mut Text<'_>, header: &Header, scale: impl Fn(u32) -> T) ->
                 out.push(scale(value));
             }
         }
-        Encoding::PackedBits => {
+        Layout::PackedBits => {
             let pitch = width.div_ceil(8);
             let rows = text.data().get(..pitch * height).ok_or_else(short)?;
             out.reserve_exact(count);
@@ -240,7 +298,7 @@ fn samples<T>(text: &mut Text<'_>, header: &Header, scale: impl Fn(u32) -> T) ->
                 }
             }
         }
-        Encoding::Binary if most > 255 => {
+        Layout::Binary if most > 255 => {
             let bytes = text.data().get(..count * 2).ok_or_else(short)?;
             out.reserve_exact(count);
             out.extend(
@@ -251,7 +309,7 @@ fn samples<T>(text: &mut Text<'_>, header: &Header, scale: impl Fn(u32) -> T) ->
                     .map(|pair| scale(u32::from(u16::from_be_bytes(*pair)).min(most))),
             );
         }
-        Encoding::Binary => {
+        Layout::Binary => {
             let bytes = text.data().get(..count).ok_or_else(short)?;
             out.reserve_exact(count);
             out.extend(bytes.iter().map(|&byte| scale(u32::from(byte).min(most))));

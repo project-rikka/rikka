@@ -6,10 +6,11 @@ use rustc_hash::FxHashMap;
 
 use crate::error::{Error, Result};
 use crate::options::Limit;
-use crate::path::{contained, key, relative_parts, sibling};
+use crate::path::{Place, contained, find, is_picture, key};
 use crate::unfollowed;
 
 pub trait Resolver: Send + Sync {
+    /// Reads the resource a model names. A path may climb above the model's folder only to a picture.
     fn read(&self, uri: &str, limit: u64) -> Result<Arc<[u8]>>;
 }
 
@@ -20,7 +21,13 @@ pub struct DirectoryResolver {
 
 impl DirectoryResolver {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        Self {
+            root: match root.as_os_str().is_empty() {
+                true => PathBuf::from("."),
+                false => root,
+            },
+        }
     }
 
     #[must_use]
@@ -29,20 +36,26 @@ impl DirectoryResolver {
     }
 
     fn locate(&self, uri: &str) -> Result<PathBuf> {
-        let parts =
-            relative_parts(uri).ok_or_else(|| Error::read(uri, "path escapes model directory"))?;
-        let mut path = self.root.clone();
-        for part in parts {
-            let direct = path.join(&part);
-            path = match direct.exists() {
-                true => direct,
-                false => match sibling(&path, &part) {
-                    Some(sibling_path) => sibling_path,
-                    None => return Err(Error::read(uri, "no such file")),
-                },
-            };
-        }
-        contained(&self.root, &path).ok_or_else(|| Error::read(uri, "path escapes model directory"))
+        let escapes = || Error::read(uri, "path escapes model directory");
+        let missing = || Error::read(uri, "no such file");
+        let place = Place::of(uri);
+        let climbed;
+        let folder = match place.above {
+            0 => &self.root,
+            above => {
+                let root = self.root.canonicalize().map_err(|_| missing())?;
+                climbed = root
+                    .ancestors()
+                    .nth(above)
+                    .ok_or_else(escapes)?
+                    .to_path_buf();
+                &climbed
+            }
+        };
+        let path = find(folder, &place.parts).ok_or_else(missing)?;
+        contained(folder, &path)
+            .filter(|path| place.above == 0 || is_picture(path))
+            .ok_or_else(escapes)
     }
 }
 

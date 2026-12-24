@@ -63,6 +63,7 @@ pub enum Input {
     Tangent(DirectionSpace),
     ViewDirection(ViewSpace),
     Uv,
+    SecondUv,
     VertexColor,
     Time,
     ScreenPosition,
@@ -80,7 +81,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Position(PositionSpace::World),
         Self::Position(PositionSpace::Object),
         Self::Position(PositionSpace::View),
@@ -92,6 +93,7 @@ impl Input {
         Self::ViewDirection(ViewSpace::View),
         Self::ViewDirection(ViewSpace::Tangent),
         Self::Uv,
+        Self::SecondUv,
         Self::VertexColor,
         Self::Time,
         Self::ScreenPosition,
@@ -118,7 +120,7 @@ impl Input {
             | Self::LightDirection
             | Self::LightColor
             | Self::Ambient => ValueType::Float3,
-            Self::Uv | Self::ScreenPosition | Self::Size => ValueType::Float2,
+            Self::Uv | Self::SecondUv | Self::ScreenPosition | Self::Size => ValueType::Float2,
             Self::VertexColor => ValueType::Float4,
             Self::Time
             | Self::ViewDepth
@@ -155,6 +157,7 @@ impl Input {
                 }
             ),
             Self::Uv => "uv".to_owned(),
+            Self::SecondUv => "second uv".to_owned(),
             Self::VertexColor => "vertex color".to_owned(),
             Self::Time => "time".to_owned(),
             Self::ScreenPosition => "screen position".to_owned(),
@@ -183,6 +186,7 @@ impl Input {
             Self::Tangent(_) => "The surface tangent along the uv's u direction.",
             Self::ViewDirection(_) => "The unit direction from the shaded point to the camera.",
             Self::Uv => "The texture coordinate; in composites the pixel's place on screen, 0…1.",
+            Self::SecondUv => "The mesh's second texture coordinate, 0 where it has none.",
             Self::VertexColor => "The mesh's vertex color.",
             Self::Time => "The frame time in seconds.",
             Self::ScreenPosition => "The pixel's position on screen, in pixels.",

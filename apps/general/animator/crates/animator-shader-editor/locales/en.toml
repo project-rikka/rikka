@@ -278,6 +278,7 @@ view_direction_world = { title = "View direction (world)", doc = "The direction 
 view_direction_view = { title = "View direction (view)", doc = "The direction to the camera." }
 view_direction_tangent = { title = "View direction (tangent)", doc = "The direction to the camera." }
 uv = { title = "UV", doc = "The texture coordinate." }
+second_uv = { title = "Second UV", doc = "The mesh's second texture coordinate." }
 vertex_color = { title = "Vertex color" }
 time = { title = "Time", doc = "Time in seconds." }
 screen_position = { title = "Screen position" }
@@ -450,6 +451,7 @@ toon_step = { title = "Toon step", doc = "The cel shading edge." }
 bands = { title = "Multi band", doc = "Three cel tones." }
 ramp = { title = "Ramp atlas", doc = "Reads a ramp atlas row." }
 vertical_ramp = { title = "MMD toon ramp", doc = "Reads an MMD toon texture." }
+texture_tint = { title = "Texture tint", doc = "MMD's texture color change." }
 material_id = { title = "Material ID", doc = "A material number from a mask." }
 per_id = { title = "Per-ID table", doc = "A value per material ID." }
 param_lut = { title = "Parameter table", doc = "Reads a parameter texture." }

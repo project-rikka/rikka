@@ -77,7 +77,7 @@ pub use light::{Light, LightId, LightKind};
 pub use material::{
     Alpha, Anisotropy, Coat, Iridescence, LayerChannels, MatcapBlend, Material, MaterialAlias,
     MaterialId, MaterialTextures, Outline, OutlineWidth, Pbr, Shading, Sheen, Specular, Subsurface,
-    TextureChannel, Toon, ToonFlavor, Transmission, Unlit, UvTransform,
+    TextureChannel, TextureTint, Toon, ToonFlavor, ToonTints, Transmission, Unlit, UvTransform,
 };
 pub use mesh::{INFLUENCES, Mesh, MeshId, MorphTarget, Repeats, Submesh, Vertices};
 pub use metadata::Metadata;

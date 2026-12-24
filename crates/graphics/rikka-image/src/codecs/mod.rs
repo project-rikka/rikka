@@ -55,6 +55,12 @@ impl Limits {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Picture,
+    Texture,
+}
+
 const UNQUESTIONED_BYTES: usize = 64 << 20;
 
 pub(crate) fn plausible(

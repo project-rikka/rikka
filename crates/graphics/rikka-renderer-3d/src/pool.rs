@@ -27,6 +27,7 @@ pub(crate) struct MeshPool {
     pub morph_starts: GpuArena<1>,
     pub morph_deltas: GpuArena<1>,
     pub outline_normals: GpuArena<1>,
+    pub second_uvs: GpuArena<1>,
     pub edges: GpuArena<1>,
     attribute_writes: AttributeWrites,
     meshes: FxHashMap<MeshId, MeshEntry>,
@@ -80,6 +81,7 @@ impl MeshPool {
                 storage,
             )?,
             outline_normals: GpuArena::single(&device, "rikka.three.outline_normals", 4, storage)?,
+            second_uvs: GpuArena::single(&device, "rikka.three.second_uvs", 4, storage)?,
             edges: GpuArena::single(
                 &device,
                 "rikka.three.edges",
@@ -248,6 +250,9 @@ impl MeshPool {
         placed.outline_normals = self
             .outline_normals
             .insert([bytemuck::cast_slice(&built.outline_normals)])?;
+        placed.second_uvs = self
+            .second_uvs
+            .insert([bytemuck::cast_slice(&built.second_uvs)])?;
         Ok(MeshEntry {
             vertices: placed.vertices,
             skins: placed.skins,
@@ -261,6 +266,7 @@ impl MeshPool {
             },
             joints: built.joints,
             outline_normals: placed.outline_normals,
+            second_uvs: placed.second_uvs,
             edges: Vec::new(),
             shape: Shape {
                 positions: built.shape,
@@ -277,6 +283,7 @@ impl MeshPool {
         self.morph_starts.cancel(placed.morph_starts);
         self.morph_deltas.cancel(placed.morph_deltas);
         self.outline_normals.cancel(placed.outline_normals);
+        self.second_uvs.cancel(placed.second_uvs);
     }
 
     pub(crate) fn get(&self, id: MeshId) -> Option<&MeshEntry> {
@@ -299,6 +306,7 @@ impl MeshPool {
         self.morph_starts.retire(entry.morph.starts);
         self.morph_deltas.retire(entry.morph.deltas);
         self.outline_normals.retire(entry.outline_normals);
+        self.second_uvs.retire(entry.second_uvs);
         for span in entry.edges.into_iter().flatten() {
             self.edges.retire(span);
         }
@@ -316,6 +324,7 @@ impl MeshPool {
         self.morph_starts.flush(ctx)?;
         self.morph_deltas.flush(ctx)?;
         self.outline_normals.flush(ctx)?;
+        self.second_uvs.flush(ctx)?;
         self.edges.flush(ctx)?;
         let attributes = self.attributes_address();
         self.attribute_writes.flush(ctx, pipelines, attributes)
@@ -329,6 +338,7 @@ impl MeshPool {
             || self.morph_starts.has_pending()
             || self.morph_deltas.has_pending()
             || self.outline_normals.has_pending()
+            || self.second_uvs.has_pending()
             || self.edges.has_pending()
             || self.attribute_writes.has_pending()
     }
@@ -343,6 +353,7 @@ struct MeshSpans {
     morph_starts: Span,
     morph_deltas: Span,
     outline_normals: Span,
+    second_uvs: Span,
 }
 
 pub(crate) fn traced_input(device: &RenderDevice) -> vk::BufferUsageFlags {

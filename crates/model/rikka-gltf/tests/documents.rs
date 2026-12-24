@@ -216,6 +216,96 @@ fn model_round_trips_losslessly() {
     assert_eq!(weights.interpolation, Interpolation::CubicSpline);
 }
 
+#[test]
+fn images_gltf_does_not_allow_are_written_as_png() {
+    let texel = [10, 20, 30, 40];
+    let picture = rikka_image::Image::from_rgba8(1, 1, texel.to_vec()).expect("one texel");
+    let targa = picture.encode(rikka_image::Format::Tga).expect("a targa");
+    let jpeg = picture.encode(rikka_image::Jpeg).expect("a jpeg");
+    let mut builder = ModelBuilder::new().importer("test");
+    for (name, bytes) in [
+        ("tex/skin.tga", targa.clone()),
+        ("tex/Skin.png", png()),
+        ("misnamed.png", targa.clone()),
+        ("face.jpg", jpeg.clone()),
+        ("Face.jpg", png()),
+    ] {
+        let image = builder.add_image(Image::new(name, bytes));
+        builder.add_texture(Texture::new(image));
+    }
+    let model = builder.finish().expect("a model of images");
+
+    for (name, embedded) in [("a.glb", true), ("a.gltf", true), ("a.gltf", false)] {
+        let options = ExportOptions::new().embed_resources(embedded);
+        let again = written(&model, name, options);
+        let names: Vec<&str> = again
+            .images
+            .iter()
+            .map(|image| image.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "tex/skin (2).png",
+                "tex/Skin.png",
+                "misnamed.png",
+                "face.jpg",
+                "Face (2).jpg",
+            ],
+            "{name}"
+        );
+        assert_eq!(again.images[1].bytes.as_ref(), png().as_slice());
+        assert_eq!(again.images[3].bytes.as_ref(), jpeg.as_slice());
+        assert_eq!(again.images[4].bytes.as_ref(), png().as_slice());
+        for converted in [0, 2] {
+            let bytes = &again.images[converted].bytes;
+            assert!(bytes.starts_with(b"\x89PNG"), "{name}");
+            let image = rikka_image::read(&bytes[..]).decode().expect("a png");
+            assert_eq!(image.rgba8().as_ref(), texel, "{name}");
+        }
+    }
+}
+
+#[test]
+fn images_above_the_document_are_written_beside_it() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let place = |name: &str| folder.path().join(name);
+    fs::create_dir_all(place("model")).expect("a folder for the model");
+    fs::write(place("skin.png"), png()).expect("the shared image");
+    fs::write(
+        place("model/a.gltf"),
+        r#"{"asset": {"version": "2.0"}, "images": [{"uri": "../skin.png"}]}"#,
+    )
+    .expect("the document");
+    let model = Import::open(place("model/a.gltf"), registry())
+        .run()
+        .expect("the document is read");
+    assert!(model.warnings.is_empty(), "{:?}", model.warnings);
+
+    fs::create_dir_all(place("moved")).expect("a folder for the copy");
+    Export::new(&model, registry())
+        .options(ExportOptions::new().embed_resources(false))
+        .to_file(place("moved/a.gltf"))
+        .expect("the document and its image are written");
+    let written = fs::read(place("moved/outside/skin.png")).expect("the moved image");
+    assert_eq!(written, png());
+}
+
+#[test]
+fn unreadable_images_are_kept_with_a_warning() {
+    let mut builder = ModelBuilder::new().importer("test");
+    builder.add_image(Image::new("skin.ktx2", b"unreadable".to_vec()));
+    let model = builder.finish().expect("a model of images");
+    let exported = Export::new(&model, registry())
+        .to_bytes("a.glb")
+        .expect("the model is written");
+    assert_eq!(exported.warnings.len(), 1, "{:?}", exported.warnings);
+    let again = Import::named_bytes("a.glb", exported.bytes, registry())
+        .run()
+        .expect("the model is read");
+    assert_eq!(again.images[0].bytes.as_ref(), b"unreadable");
+}
+
 fn everything() -> Model {
     let mut builder = ModelBuilder::new().importer("test");
     let image = builder.add_image(Image::new("skin.png", png()));
@@ -284,6 +374,7 @@ fn everything() -> Model {
             colors: vec![[255, 128, 0, 255]; 4],
             joints: vec![[0, 0, 0, 0]; 4],
             weights: vec![Vec4::X; 4],
+            ..Vertices::default()
         },
         indices: vec![0, 1, 2, 1, 3, 2],
         submeshes: vec![

@@ -48,6 +48,7 @@ static const uint RIKKA_MASKED = 1u << 8;
 static const uint RIKKA_INDEX16 = 1u << 9;
 static const uint RIKKA_DEFORMED = 1u << 10;
 static const uint RIKKA_FACIAL = 1u << 11;
+static const uint RIKKA_ALPHA_TESTED = 1u << 12;
 
 static const uint RIKKA_PASS_MASKED = 1u << 0;
 static const uint RIKKA_PASS_SHADOW = 1u << 1;
@@ -146,6 +147,7 @@ struct RikkaInstance {
     uint layers;
     uint64_t wet;
     uint64_t outline_normals;
+    uint64_t second_uvs;
     uint light_channels;
     uint outline;
 };
@@ -686,6 +688,12 @@ uint rikka_encode_tangent(float4 tangent) {
 
 float2 rikka_decode_uv(uint packed) {
     return unpackHalf2x16ToFloat(packed);
+}
+
+float2 rikka_second_uv_of(RikkaInstance inst, uint vertex_index) {
+    return inst.second_uvs != 0ul
+        ? rikka_decode_uv(((RikkaIndexListRef)inst.second_uvs)[vertex_index - inst.vertex_offset])
+        : float2(0.0);
 }
 
 float4 rikka_decode_color(uint packed) {

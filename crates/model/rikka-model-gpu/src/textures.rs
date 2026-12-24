@@ -229,7 +229,8 @@ fn decode_all(
 
 fn decode(model: &Model, image: ImageId, options: &UploadOptions) -> Option<Raster> {
     let model_image = model.images.get(image.index())?;
-    let decoded = match Raster::from_bytes(&model_image.bytes) {
+    let stored = rikka_image::read(&model_image.bytes[..]).as_texture();
+    let decoded = match stored.decode() {
         Ok(decoded) => decoded,
         Err(error) => {
             tracing::warn!(image = model_image.name, %error, "failed to decode model image");

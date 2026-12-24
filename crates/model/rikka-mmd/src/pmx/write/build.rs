@@ -1,12 +1,14 @@
 use std::borrow::Cow;
 
 use rikka_model_core::glam::{Mat4, Vec2, Vec3, Vec4};
+use rikka_model_core::path::settled;
 use rikka_model_core::{
     Error, ExportCtx, INFLUENCES, Image, MatcapBlend, Material, MaterialId, Model, NodeId,
     OutlineWidth, Requirement, Result, Shading, TextureId, Warning,
 };
 use rustc_hash::FxHashMap;
 
+use crate::pmx::color::to_displayed;
 use crate::pmx::document::{
     Pmx, PmxBone, PmxBoneFlags, PmxDisplayFrame, PmxDisplayTarget, PmxMaterial, PmxMaterialFlags,
     PmxMorph, PmxOffsets, PmxPanel, PmxSphereMode, PmxToon,
@@ -226,8 +228,11 @@ pub(super) fn write_textures(
             .textures
             .iter()
             .map(|path| {
-                let image = model.images.iter().find(|image| image.name == *path);
-                (path.clone(), image)
+                let beside = settled(path);
+                match model.images.iter().find(|image| image.name == beside) {
+                    Some(image) => (beside.into_owned(), Some(image)),
+                    None => (path.clone(), None),
+                }
             })
             .collect(),
         None => model
@@ -284,10 +289,13 @@ pub(super) fn materials_of(
             let material = run.material.map(|id| model.material(id));
             let mut pmx_material = PmxMaterial {
                 name: material.map_or_else(|| run.name.clone(), |source| source.name.clone()),
-                diffuse: material.map_or(Vec4::ONE, |source| source.base_color),
+                diffuse: material.map_or(Vec4::ONE, |source| {
+                    to_displayed(source.base_color.truncate()).extend(source.base_color.w)
+                }),
                 specular: Vec3::ZERO,
                 specular_power: 5.0,
-                ambient: material.map_or(Vec3::splat(0.5), ambient_of),
+                ambient: material
+                    .map_or(Vec3::splat(0.5), |source| to_displayed(ambient_of(source))),
                 edge_color: Vec4::new(0.0, 0.0, 0.0, 1.0),
                 edge_size: 1.0,
                 ..PmxMaterial::default()
@@ -323,7 +331,7 @@ pub(super) fn materials_of(
                     pmx_material
                         .flags
                         .set(PmxMaterialFlags::OUTLINE, outline.width.is_drawn());
-                    pmx_material.edge_color = outline.color.extend(1.0);
+                    pmx_material.edge_color = to_displayed(outline.color).extend(outline.opacity);
                     pmx_material.edge_size = match outline.width {
                         OutlineWidth::Screen(width) => width / EDGE_SCREEN_WIDTH,
                         OutlineWidth::World(width) => width / MMD_UNIT_SCALE,

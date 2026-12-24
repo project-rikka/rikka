@@ -59,6 +59,7 @@ struct RikkaVertex {
     float3 normal;
     float4 tangent;
     float2 uv;
+    float2 second_uv;
     float4 color;
     uint vertex_index;
 };
@@ -77,6 +78,7 @@ RikkaVertex rikka_vertex(RikkaInstance inst, uint vertex_index, float3 local, fl
     v.normal = mul(inst.normal_matrix, rikka_decode_octahedral(packed.normal));
     v.tangent = float4(mul((float3x3)inst.transform, tangent.xyz), tangent.w);
     v.uv = rikka_decode_uv(packed.uv);
+    v.second_uv = rikka_second_uv_of(inst, vertex_index);
     v.color = rikka_decode_color(packed.color);
     v.vertex_index = vertex_index;
     return v;

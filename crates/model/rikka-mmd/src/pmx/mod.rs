@@ -1,5 +1,7 @@
+mod color;
 mod document;
 mod read;
+mod shared_toon;
 mod soft_body;
 mod standard;
 pub(crate) mod surface;
