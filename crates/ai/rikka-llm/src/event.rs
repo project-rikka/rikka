@@ -1,4 +1,3 @@
-use crate::hosted_part::HostedPart;
 use crate::response::Response;
 use crate::tool_use::ToolUse;
 
@@ -21,7 +20,6 @@ pub enum Event {
         delta: String,
     },
     ToolCall(ToolUse),
-    Hosted(HostedPart),
     Done(Box<Response>),
 }
 

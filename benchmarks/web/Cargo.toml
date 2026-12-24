@@ -1,0 +1,19 @@
+[package]
+name = "web-bench"
+version.workspace = true
+edition.workspace = true
+autobins = false
+autobenches = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "articles"
+path = "benches/articles.rs"
+test = false
+
+[dependencies]
+mdream.workspace = true
+rikka-html.workspace = true
+url.workspace = true

@@ -1,12 +1,9 @@
-use std::borrow::Cow;
-
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 
 use crate::breakpoint::{self, Carries, Placement, Plan};
 use crate::cache::Ttl;
-use crate::container::Container;
 use crate::content::Content;
 use crate::deferral::Deferral;
 use crate::document::{Document, DocumentSource};
@@ -14,7 +11,6 @@ use crate::effort::{Effort, Reveal};
 use crate::error::{Error, Result};
 use crate::message::Message;
 use crate::messages::dialect::{self, MessagesDialect};
-use crate::messages::hosted::{self, Hosting, Unfinished};
 use crate::model::DEFAULT_MAX_TOKENS;
 use crate::request::Request;
 use crate::role::Role;
@@ -43,16 +39,15 @@ impl Room {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Encoding<'a> {
+pub(super) struct Encoding {
     pub(super) room: Room,
     pub(super) stream: bool,
     pub(super) dialect: MessagesDialect,
     pub(super) placement: Placement,
     pub(super) thinking_off: ThinkingOff,
-    pub(super) hosting: &'a Hosting,
 }
 
-pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Result<Value> {
+pub(super) fn body(request: &Request, model: &str, encoding: Encoding) -> Result<Value> {
     if request.temperature.is_some() || request.top_p.is_some() {
         return Err(Error::Unsupported {
             provider: PROVIDER,
@@ -84,17 +79,12 @@ pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Re
         true => deferral.every(),
         false => deferral.eager(),
     };
-    if !declared.is_empty() || !encoding.hosting.is_empty() {
+    if !declared.is_empty() {
         body.insert(
             "tools".to_owned(),
-            tools(&declared, encoding.hosting, native, &plan, request.ttl),
+            tools(&declared, native, &plan, request.ttl),
         );
         body.insert("tool_choice".to_owned(), tool_choice(request));
-    }
-    if encoding.hosting.runs_code()
-        && let Some(container) = container(&request.messages, &deferral)
-    {
-        body.insert("container".to_owned(), json!(container.id()));
     }
     if !request.stop.is_empty() {
         body.insert("stop_sequences".to_owned(), json!(request.stop));
@@ -162,12 +152,9 @@ fn system(blocks: &[Text], plan: &Plan, ttl: Ttl) -> Value {
     Value::Array(blocks)
 }
 
-fn tools(declared: &[&Tool], hosting: &Hosting, native: bool, plan: &Plan, ttl: Ttl) -> Value {
-    let last = match hosting.is_empty() {
-        true => declared.iter().rposition(|tool| !tool.is_deferred()),
-        false => None,
-    };
-    let mut tools: Vec<Value> = declared
+fn tools(declared: &[&Tool], native: bool, plan: &Plan, ttl: Ttl) -> Value {
+    let last = declared.iter().rposition(|tool| !tool.is_deferred());
+    let tools = declared
         .iter()
         .enumerate()
         .map(|(index, tool)| {
@@ -188,11 +175,6 @@ fn tools(declared: &[&Tool], hosting: &Hosting, native: bool, plan: &Plan, ttl: 
             with_cache(value, mark, ttl)
         })
         .collect();
-    let declarations = hosting.declarations();
-    let hosted = declarations.len();
-    tools.extend(declarations.enumerate().map(|(index, declaration)| {
-        with_cache(declaration, plan.tools && index + 1 == hosted, ttl)
-    }));
 
     Value::Array(tools)
 }
@@ -259,7 +241,6 @@ fn output_config(request: &Request, dialect: MessagesDialect) -> Option<Value> {
 }
 
 fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Vendor) -> Value {
-    let unfinished = Unfinished::new(&request.messages);
     let messages = request
         .messages
         .iter()
@@ -271,52 +252,12 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Ven
                 deferral,
                 vendor,
             };
-            let content = message.content();
-            let is_abandoned = unfinished.is_in(content)
-                && !continues_turn(&request.messages[index + 1..], deferral);
-            let content = match is_abandoned {
-                true => Cow::Owned(unfinished.removed_from(content)),
-                false => Cow::Borrowed(content),
-            };
-            turn(message, &content, turning)
+            turn(message, turning)
         })
         .filter(|turn| !is_empty(turn))
         .collect::<Vec<_>>();
 
     Value::Array(messages)
-}
-
-fn container<'a>(messages: &'a [Message], deferral: &Deferral<'_>) -> Option<&'a Container> {
-    let (at, container) = messages
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(at, message)| Some((at, message.container()?)))?;
-    let is_usable = container.is_live() || continues_turn(&messages[at + 1..], deferral);
-    is_usable.then_some(container)
-}
-
-fn continues_turn(following: &[Message], deferral: &Deferral<'_>) -> bool {
-    following.iter().all(|message| match message.role() {
-        Role::Assistant => true,
-        Role::User => message.content().iter().all(|content| match content {
-            Content::ToolResult(result) => !spills_output(result, deferral),
-            _ => false,
-        }),
-        Role::System => false,
-    })
-}
-
-fn spills_output(result: &ToolResult, deferral: &Deferral<'_>) -> bool {
-    let mut references = false;
-    let mut outputs = false;
-    for output in result.output() {
-        match output {
-            Output::Reference(tool) => references |= deferral.references(tool),
-            Output::Text(_) | Output::Image(_) => outputs = true,
-        }
-    }
-    references && outputs
 }
 
 fn is_empty(turn: &Value) -> bool {
@@ -335,10 +276,10 @@ struct Turning<'d, 'a> {
     vendor: Vendor,
 }
 
-fn turn(message: &Message, content: &[Content], turning: Turning<'_, '_>) -> Value {
+fn turn(message: &Message, turning: Turning<'_, '_>) -> Value {
     match message.role() {
         Role::System => json!({ "role": "system", "content": message.text() }),
-        role => blocks_turn(role, content, turning),
+        role => blocks_turn(role, message.content(), turning),
     }
 }
 
@@ -391,7 +332,7 @@ fn cacheable(value: &Value) -> bool {
     !matches!(
         value.get("type").and_then(Value::as_str),
         Some("thinking" | "redacted_thinking")
-    ) && !hosted::is_block(value)
+    )
 }
 
 fn block(
@@ -412,7 +353,6 @@ fn block(
         }),
         Content::ToolResult(result) => tool_result(result, deferral, trailing),
         Content::Reasoning(reasoning) => reasoning.replay(vendor)?.clone(),
-        Content::Hosted(hosted) => hosted.replay(vendor)?.clone(),
     };
 
     Some(value)

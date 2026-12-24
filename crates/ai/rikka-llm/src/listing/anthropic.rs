@@ -3,7 +3,6 @@ use serde_json::Value;
 use crate::effort::Effort;
 use crate::error::{Error, Result};
 use crate::listing::{ListedModel, day_of_rfc3339, efforts, output_tokens, text, tokens};
-use crate::server_tool::ServerTool;
 use crate::thinking_off::ThinkingOff;
 use crate::transport::Transport;
 
@@ -50,8 +49,6 @@ fn model(model: &Value) -> Option<ListedModel> {
             .with_vision(capabilities.map(|found| supported(&found["image_input"])))
             .with_efforts(capabilities.map(|found| levels(found, thinking_off)))
             .with_thinking_off(thinking_off)
-            .with_server_tools(capabilities.map(server_tools))
-            .with_programmatic_tools(capabilities.map(|found| supported(&found["code_execution"])))
             .with_released(
                 model
                     .get("created_at")
@@ -78,15 +75,6 @@ fn levels(capabilities: &Value, thinking_off: Option<ThinkingOff>) -> Vec<Effort
         levels.push(Effort::Off);
     }
     levels
-}
-
-fn server_tools(capabilities: &Value) -> Vec<ServerTool> {
-    let mut tools = Vec::with_capacity(ServerTool::ALL.len());
-    if supported(&capabilities["server_tools"]["web_search"]) {
-        tools.push(ServerTool::WebSearch);
-    }
-    tools.push(ServerTool::WebFetch);
-    tools
 }
 
 fn off(capabilities: &Value) -> Option<ThinkingOff> {

@@ -274,7 +274,6 @@ fn turn(
                     items.push(payload.clone());
                 }
             }
-            Content::Hosted(_) => {}
         }
     }
 

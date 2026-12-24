@@ -11,6 +11,7 @@
   pkg-config,
   wayland-scanner,
   mesa,
+  poppler-utils,
   shader-slang,
   dbus,
   gitMinimal,
@@ -116,6 +117,7 @@ rec {
     grammars = "${grammars}/lib/rikka/grammars";
     hrtf = "${hrtf}/share/rikka/hrtf";
     mesa = "${mesa}";
+    poppler = "${poppler-utils}/bin";
     wine = "${wineHost}/lib/rikka-wine";
   };
 

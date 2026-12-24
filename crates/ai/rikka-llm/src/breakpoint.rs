@@ -48,9 +48,7 @@ pub(crate) fn place(request: &Request, carries: Carries, placement: Placement) -
         if !request.system.is_empty() {
             plan.system = true;
             room -= 1;
-        } else if request.tools.iter().any(|tool| !tool.is_deferred())
-            || !request.server_tools.is_empty()
-        {
+        } else if request.tools.iter().any(|tool| !tool.is_deferred()) {
             plan.tools = true;
             room -= 1;
         }

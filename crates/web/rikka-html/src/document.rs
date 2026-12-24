@@ -1,175 +1,48 @@
+use std::borrow::Cow;
 use std::fmt;
 
 use crate::selector::Selector;
-use crate::token::{Tag, Token, tokens};
+use crate::token::{Attributes, Tag, Token, tokens};
+use crate::traits::Traits;
 
-const VOID: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
-    "source", "track", "wbr", "basefont",
-];
-
-const SPECIAL: &[&str] = &[
-    "address",
-    "applet",
-    "area",
-    "article",
-    "aside",
-    "base",
-    "blockquote",
-    "body",
-    "br",
-    "button",
-    "caption",
-    "center",
-    "col",
-    "colgroup",
-    "dd",
-    "details",
-    "dir",
-    "div",
-    "dl",
-    "dt",
-    "embed",
-    "fieldset",
-    "figcaption",
-    "figure",
-    "footer",
-    "form",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "head",
-    "header",
-    "hgroup",
-    "hr",
-    "html",
-    "iframe",
-    "img",
-    "input",
-    "li",
-    "link",
-    "listing",
-    "main",
-    "marquee",
-    "menu",
-    "meta",
-    "nav",
-    "noembed",
-    "noframes",
-    "noscript",
-    "object",
-    "ol",
-    "p",
-    "param",
-    "plaintext",
-    "pre",
-    "script",
-    "section",
-    "select",
-    "source",
-    "style",
-    "summary",
-    "table",
-    "tbody",
-    "td",
-    "template",
-    "textarea",
-    "tfoot",
-    "th",
-    "thead",
-    "title",
-    "tr",
-    "track",
-    "ul",
-    "wbr",
-    "xmp",
-    "dialog",
-    "search",
-];
-
-const CLOSES_PARAGRAPH: &[&str] = &[
-    "address",
-    "article",
-    "aside",
-    "blockquote",
-    "center",
-    "details",
-    "dialog",
-    "dir",
-    "div",
-    "dl",
-    "fieldset",
-    "figcaption",
-    "figure",
-    "footer",
-    "header",
-    "hgroup",
-    "main",
-    "menu",
-    "nav",
-    "ol",
-    "p",
-    "section",
-    "summary",
-    "ul",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "pre",
-    "listing",
-    "form",
-    "table",
-    "hr",
-    "li",
-    "dd",
-    "dt",
-    "xmp",
-];
-
-const SCOPE: &[&str] = &[
-    "applet", "caption", "table", "td", "th", "marquee", "object", "template",
-];
-const TABLE_SCOPE: &[&str] = &["table", "template"];
-const TABLE_PARTS: &[&str] = &[
-    "table", "tbody", "thead", "tfoot", "tr", "td", "th", "caption",
-];
-pub(crate) const ROW_GROUPS: &[&str] = &["tbody", "thead", "tfoot"];
-pub(crate) const HEADINGS: &[&str] = &["h1", "h2", "h3", "h4", "h5", "h6"];
-const FOREIGN: &[&str] = &["svg", "math"];
-const ITEM_OPENERS: &[&str] = &["address", "div", "p"];
+const BYTES_PER_NODE: usize = 48;
 const DEEPEST_OPEN: usize = 256;
 
 #[derive(Debug)]
-pub struct Document {
-    nodes: Vec<Node>,
+pub struct Document<'html> {
+    nodes: Vec<Node<'html>>,
 }
 
 #[derive(Debug)]
-struct Node {
+struct Node<'html> {
     parent: usize,
     end: usize,
-    content: Content,
+    content: Content<'html>,
 }
 
 #[derive(Debug)]
-enum Content {
+enum Content<'html> {
     Root,
     Element {
-        name: Box<str>,
-        attributes: Vec<(Box<str>, Box<str>)>,
+        name: Cow<'html, str>,
+        traits: Traits,
+        attributes: Attributes<'html>,
     },
-    Text(Box<str>),
+    Text(Cow<'html, str>),
+}
+
+impl Node<'_> {
+    fn traits(&self) -> Traits {
+        match &self.content {
+            Content::Element { traits, .. } => *traits,
+            Content::Root | Content::Text(_) => Traits::default(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 pub struct Element<'a> {
-    document: &'a Document,
+    document: &'a Document<'a>,
     index: usize,
 }
 
@@ -179,22 +52,22 @@ pub(crate) enum Child<'a> {
     Text(&'a str),
 }
 
-impl Document {
+impl<'html> Document<'html> {
     #[must_use]
-    pub fn parse(html: &str) -> Document {
+    pub fn parse(html: &'html str) -> Document<'html> {
         let mut builder = Builder {
-            nodes: vec![Node {
-                parent: 0,
-                end: 0,
-                content: Content::Root,
-            }],
-            open: vec![0],
+            nodes: Vec::with_capacity(html.len() / BYTES_PER_NODE + 1),
+            open: Vec::new(),
             foreign: None,
             flattened: 0,
         };
+        builder.leaf(Content::Root);
+        builder.open.push(0);
         for token in tokens(html) {
             match token {
-                Token::Text(text) => builder.text(&text),
+                Token::Text(text) => {
+                    builder.leaf(Content::Text(text));
+                }
                 Token::Open(tag) => builder.start(tag),
                 Token::Close(name) => builder.end(&name),
             }
@@ -215,6 +88,18 @@ impl Document {
 
     pub(crate) fn children(&self) -> impl Iterator<Item = Child<'_>> {
         self.children_of(0)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub(crate) fn node(&self, index: usize) -> Option<Child<'_>> {
+        match &self.nodes[index].content {
+            Content::Text(text) => Some(Child::Text(text)),
+            Content::Element { .. } => self.element(index).map(Child::Element),
+            Content::Root => None,
+        }
     }
 
     fn children_of(&self, index: usize) -> impl Iterator<Item = Child<'_>> {
@@ -250,7 +135,7 @@ impl Document {
         self.nodes[index + 1..self.nodes[index].end]
             .iter()
             .filter_map(|node| match &node.content {
-                Content::Text(text) => Some(text.as_ref()),
+                Content::Text(text) => Some(&**text),
                 Content::Root | Content::Element { .. } => None,
             })
     }
@@ -264,6 +149,27 @@ impl Document {
 }
 
 impl<'a> Element<'a> {
+    pub(crate) fn traits(self) -> Traits {
+        self.document.nodes[self.index].traits()
+    }
+
+    pub(crate) fn attributes(self) -> impl Iterator<Item = (&'a str, &'a str)> {
+        match &self.document.nodes[self.index].content {
+            Content::Element { attributes, .. } => Some(attributes.iter()),
+            Content::Root | Content::Text(_) => None,
+        }
+        .into_iter()
+        .flatten()
+    }
+
+    pub(crate) fn index(self) -> usize {
+        self.index
+    }
+
+    pub(crate) fn end(self) -> usize {
+        self.document.nodes[self.index].end
+    }
+
     #[must_use]
     pub fn name(self) -> &'a str {
         match &self.document.nodes[self.index].content {
@@ -273,12 +179,9 @@ impl<'a> Element<'a> {
     }
 
     #[must_use]
-    pub fn attribute(self, name: &str) -> Option<&'a str> {
+    pub fn attribute(self, name: &str) -> Option<Cow<'a, str>> {
         match &self.document.nodes[self.index].content {
-            Content::Element { attributes, .. } => attributes
-                .iter()
-                .find(|(known, _)| **known == *name)
-                .map(|(_, value)| value.as_ref()),
+            Content::Element { attributes, .. } => attributes.get(name),
             Content::Root | Content::Text(_) => None,
         }
     }
@@ -326,14 +229,14 @@ impl fmt::Debug for Element<'_> {
     }
 }
 
-struct Builder {
-    nodes: Vec<Node>,
+struct Builder<'html> {
+    nodes: Vec<Node<'html>>,
     open: Vec<usize>,
     foreign: Option<usize>,
     flattened: usize,
 }
 
-impl Builder {
+impl<'html> Builder<'html> {
     fn name(&self, depth: usize) -> &str {
         match &self.nodes[self.open[depth]].content {
             Content::Element { name, .. } => name,
@@ -341,43 +244,38 @@ impl Builder {
         }
     }
 
-    fn top(&self) -> &str {
-        self.name(self.open.len() - 1)
+    fn traits(&self, depth: usize) -> Traits {
+        self.nodes[self.open[depth]].traits()
     }
 
-    fn text(&mut self, text: &str) {
-        self.leaf(Content::Text(text.into()));
-    }
-
-    fn leaf(&mut self, content: Content) -> usize {
+    fn leaf(&mut self, content: Content<'html>) -> usize {
         let index = self.nodes.len();
         self.nodes.push(Node {
-            parent: self.open[self.open.len() - 1],
+            parent: self.open.last().copied().unwrap_or(0),
             end: index + 1,
             content,
         });
         index
     }
 
-    fn start(&mut self, tag: Tag<'_>) {
+    fn start(&mut self, tag: Tag<'html>) {
+        let traits = Traits::of(tag.name());
         let foreign = self.foreign.is_some();
         if !foreign {
-            self.imply_end(tag.name());
+            self.imply_end(tag.name(), traits);
         }
-        let childless = VOID.contains(&tag.name())
-            || (tag.is_self_closing() && (foreign || FOREIGN.contains(&tag.name())));
-        let opens_foreign = FOREIGN.contains(&tag.name());
+        let opens_foreign = traits.has(Traits::FOREIGN);
+        let childless =
+            traits.has(Traits::VOID) || (tag.is_self_closing() && (foreign || opens_foreign));
         if !childless && self.open.len() >= DEEPEST_OPEN {
             self.pop_to(DEEPEST_OPEN);
             self.flattened += 1;
         }
         let (name, attributes) = tag.into_parts();
         let index = self.leaf(Content::Element {
-            name: name.into(),
-            attributes: attributes
-                .into_iter()
-                .map(|(name, value)| (name.into(), value.into()))
-                .collect(),
+            name,
+            traits,
+            attributes,
         });
         if childless {
             return;
@@ -394,58 +292,66 @@ impl Builder {
             self.flattened -= 1;
             return;
         }
-        let special = SPECIAL.contains(&name);
+        let traits = Traits::of(name);
+        let blockers = match (traits.has(Traits::SPECIAL), traits.has(Traits::TABLE_PART)) {
+            (true, true) => Traits::TABLE_SCOPE,
+            (true, false) => Traits::SCOPE,
+            (false, _) => Traits::SPECIAL,
+        };
         for depth in (1..self.open.len()).rev() {
-            let open = self.name(depth);
-            if open == name {
+            if self.name(depth) == name {
                 self.pop_to(depth);
                 return;
             }
-            let blocked = match (special, TABLE_PARTS.contains(&name)) {
-                (true, true) => TABLE_SCOPE.contains(&open),
-                (true, false) => SCOPE.contains(&open),
-                (false, _) => SPECIAL.contains(&open),
-            };
-            if blocked {
+            if self.traits(depth).has(blockers) {
                 return;
             }
         }
     }
 
-    fn imply_end(&mut self, name: &str) {
+    fn imply_end(&mut self, name: &str, traits: Traits) {
+        if traits == Traits::default() {
+            return;
+        }
         match name {
             "li" => self.close_item(&["li"]),
             "dd" | "dt" => self.close_item(&["dd", "dt"]),
-            "option" => self.pop_top(&["option"]),
+            "option" => self.pop_named("option"),
             "optgroup" => {
-                self.pop_top(&["option"]);
-                self.pop_top(&["optgroup"]);
+                self.pop_named("option");
+                self.pop_named("optgroup");
             }
-            "tr" => self.clear_to(ROW_GROUPS),
-            "td" | "th" => self.clear_to(&["tr"]),
-            "tbody" | "thead" | "tfoot" => self.clear_to(&[]),
-            _ if HEADINGS.contains(&name) => self.pop_top(HEADINGS),
+            "tr" => self.clear_to(|builder, depth| builder.traits(depth).has(Traits::ROW_GROUP)),
+            "td" | "th" => self.clear_to(|builder, depth| builder.name(depth) == "tr"),
+            "tbody" | "thead" | "tfoot" => self.clear_to(|_, _| false),
+            _ if traits.has(Traits::HEADING) => {
+                let top = self.open.len() - 1;
+                if self.traits(top).has(Traits::HEADING) {
+                    self.pop_to(top);
+                }
+            }
             _ => {}
         }
-        if CLOSES_PARAGRAPH.contains(&name) {
+        if traits.has(Traits::CLOSES_PARAGRAPH) {
             self.close_paragraph();
         }
     }
 
-    fn pop_top(&mut self, names: &[&str]) {
-        if names.contains(&self.top()) {
-            self.pop_to(self.open.len() - 1);
+    fn pop_named(&mut self, name: &str) {
+        let top = self.open.len() - 1;
+        if self.name(top) == name {
+            self.pop_to(top);
         }
     }
 
     fn close_item(&mut self, names: &[&str]) {
         for depth in (1..self.open.len()).rev() {
-            let open = self.name(depth);
-            if names.contains(&open) {
+            if names.contains(&self.name(depth)) {
                 self.pop_to(depth);
                 return;
             }
-            if SPECIAL.contains(&open) && !ITEM_OPENERS.contains(&open) {
+            let traits = self.traits(depth);
+            if traits.has(Traits::SPECIAL) && !traits.has(Traits::ITEM_OPENER) {
                 return;
             }
         }
@@ -458,22 +364,22 @@ impl Builder {
                 self.pop_to(depth);
                 return;
             }
-            if open == "button" || SCOPE.contains(&open) {
+            if open == "button" || self.traits(depth).has(Traits::SCOPE) {
                 return;
             }
         }
     }
 
-    fn clear_to(&mut self, names: &[&str]) {
+    fn clear_to(&mut self, keeps: impl Fn(&Self, usize) -> bool) {
         let Some(table) = (1..self.open.len())
             .rev()
-            .find(|depth| TABLE_SCOPE.contains(&self.name(*depth)))
+            .find(|depth| self.traits(*depth).has(Traits::TABLE_SCOPE))
         else {
             return;
         };
         let kept = (table + 1..self.open.len())
             .rev()
-            .find(|depth| names.contains(&self.name(*depth)))
+            .find(|depth| keeps(self, *depth))
             .unwrap_or(table);
         self.pop_to(kept + 1);
     }

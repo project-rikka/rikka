@@ -286,6 +286,7 @@ dependencies = [
 name = "ade-tools"
 version = "0.1.0"
 dependencies = [
+ "ade-web",
  "base64 0.23.1",
  "jiff 1.1.1",
  "memchr",
@@ -294,9 +295,12 @@ dependencies = [
  "rikka-dirs",
  "rikka-file-edit",
  "rikka-format",
+ "rikka-fs",
  "rikka-llm",
+ "rikka-net",
  "rikka-prompt",
  "rikka-sync",
+ "rikka-test-llm",
  "rikka-types",
  "rustix 1.1.6",
  "serde",
@@ -330,6 +334,29 @@ version = "0.1.0"
 dependencies = [
  "rikka-watch",
  "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "ade-web"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
+ "rikka-encoding",
+ "rikka-format",
+ "rikka-fs",
+ "rikka-html",
+ "rikka-net",
+ "rikka-secrets",
+ "rikka-shipped",
+ "rikka-sync",
+ "rikka-test-keyring",
+ "rikka-tool",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -8499,6 +8526,7 @@ dependencies = [
  "ade-tree",
  "ade-turns",
  "ade-watch",
+ "ade-web",
  "rikka-agent",
  "rikka-app",
  "rikka-appearance",
@@ -10181,8 +10209,10 @@ dependencies = [
 name = "rikka-html"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "rikka-test-property",
  "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-use rikka_llm::{HostedPart, Image, Message, Usage, Value};
+use rikka_llm::{Image, Message, Usage, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -6,7 +6,6 @@ pub enum Event {
     Text(String),
     Reasoning(String),
     Responded(Message),
-    Hosted(HostedPart),
     ToolStarted {
         id: String,
         name: String,

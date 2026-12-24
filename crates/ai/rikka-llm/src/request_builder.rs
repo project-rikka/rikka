@@ -11,7 +11,6 @@ use crate::message::Message;
 use crate::model::Model;
 use crate::request::Request;
 use crate::response::Response;
-use crate::server_tool::ServerTool;
 use crate::stream::Stream;
 use crate::text::Text;
 use crate::tool_choice::ToolChoice;
@@ -64,13 +63,6 @@ impl RequestBuilder {
 
     pub fn tools(mut self, tools: impl IntoIterator<Item = Tool>) -> Self {
         self.request.tools.extend(tools);
-        self
-    }
-
-    pub fn server_tools(mut self, tools: impl IntoIterator<Item = ServerTool>) -> Self {
-        self.request.server_tools.extend(tools);
-        self.request.server_tools.sort_unstable();
-        self.request.server_tools.dedup();
         self
     }
 

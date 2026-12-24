@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::{self, Write};
 
-use rikka_llm::{Content, HostedPart, Message, Role, Value};
+use rikka_llm::{Content, Message, Role, Value};
 
 const DROPPED_SHARE: usize = 5;
 
@@ -29,15 +29,6 @@ fn write_transcript(summary: &mut impl Write, messages: &[Message]) -> fmt::Resu
                 }
                 Content::Image(_) => summary.write_str("\n## a picture\n")?,
                 Content::Document(_) => summary.write_str("\n## a document\n")?,
-                Content::Hosted(hosted) => match hosted.part() {
-                    HostedPart::Call { tool, input, .. } => ran(summary, who, tool.name(), input)?,
-                    HostedPart::Result { tool, outcome, .. } => write_result(
-                        summary,
-                        tool.name(),
-                        outcome.is_failed(),
-                        &outcome.to_string(),
-                    )?,
-                },
                 _ => {}
             }
         }

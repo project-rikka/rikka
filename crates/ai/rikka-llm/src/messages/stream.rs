@@ -1,12 +1,10 @@
 use serde_json::{Value, json};
 
 use crate::assembler::Assemble;
-use crate::container::Container;
 use crate::content::Content;
 use crate::error::{Error, Result};
 use crate::event::Event;
-use crate::hosted::Hosted;
-use crate::messages::{decode, hosted};
+use crate::messages::decode;
 use crate::reasoning::Reasoning;
 use crate::response::Response;
 use crate::stop::Stop;
@@ -32,11 +30,6 @@ enum Block {
         name: String,
         input: String,
     },
-    ServerCall {
-        block: Value,
-        input: String,
-    },
-    ServerResult(Value),
     Ignored,
 }
 
@@ -51,8 +44,6 @@ pub(crate) struct Assembler {
     unreadable: Option<Error>,
     stop: Stop,
     usage: Usage,
-    context_tokens: Option<u64>,
-    container: Option<Container>,
 }
 
 impl Assemble for Assembler {
@@ -92,8 +83,6 @@ impl Assembler {
             unreadable: None,
             stop: Stop::default(),
             usage: Usage::default(),
-            context_tokens: None,
-            container: None,
         }
     }
 
@@ -105,7 +94,6 @@ impl Assembler {
         self.id = text_of(message, "id").to_owned();
         self.model = text_of(message, "model").to_owned();
         self.usage = decode::usage(message.get("usage"));
-        self.container = Container::read(self.vendor, message.get("container"));
 
         vec![Event::Start {
             id: self.id.clone(),
@@ -157,14 +145,6 @@ impl Assembler {
                     }],
                 )
             }
-            "server_tool_use" => (
-                Block::ServerCall {
-                    block: block.clone(),
-                    input: String::new(),
-                },
-                Vec::new(),
-            ),
-            _ if hosted::is_block(block) => (Block::ServerResult(block.clone()), Vec::new()),
             _ => (Block::Ignored, Vec::new()),
         };
 
@@ -207,10 +187,6 @@ impl Assembler {
                     delta: piece,
                 }]
             }
-            ("input_json_delta", Block::ServerCall { input, .. }) => {
-                input.push_str(text_of(delta, "partial_json"));
-                Vec::new()
-            }
             _ => Vec::new(),
         }
     }
@@ -246,51 +222,21 @@ impl Assembler {
                     return Ok(Vec::new());
                 }
             },
-            Block::ServerCall { block, input } => match server_input(block, input) {
-                Ok(input) => {
-                    let mut block = block.clone();
-                    block["input"] = input;
-                    match Hosted::read(self.vendor, block) {
-                        Some(hosted) => Content::Hosted(hosted),
-                        None => return Ok(self.ignore(index)),
-                    }
-                }
-                Err(error) => {
-                    self.unreadable.get_or_insert(error);
-                    return Ok(self.ignore(index));
-                }
-            },
-            Block::ServerResult(block) => match Hosted::read(self.vendor, block.clone()) {
-                Some(hosted) => Content::Hosted(hosted),
-                None => return Ok(self.ignore(index)),
-            },
             Block::Ignored => return Ok(Vec::new()),
         };
 
         self.blocks[index] = Block::Ignored;
         let events = match &content {
             Content::ToolUse(call) => vec![Event::ToolCall(call.clone())],
-            Content::Hosted(hosted) => vec![Event::Hosted(hosted.part().clone())],
             _ => Vec::new(),
         };
         self.content.push(content);
         Ok(events)
     }
 
-    fn ignore(&mut self, index: usize) -> Vec<Event> {
-        self.blocks[index] = Block::Ignored;
-        Vec::new()
-    }
-
     fn message_delta(&mut self, data: &Value) {
         if let Some(delta) = data.get("delta") {
             self.stop = decode::stop(delta);
-            if let Some(container) = Container::read(self.vendor, delta.get("container")) {
-                self.container = Some(container);
-            }
-        }
-        if let Some(tokens) = decode::context_tokens(data.get("usage")) {
-            self.context_tokens = Some(tokens);
         }
         let usage = decode::usage(data.get("usage"));
         self.usage.output = usage.output.max(self.usage.output);
@@ -317,17 +263,8 @@ impl Assembler {
             std::mem::take(&mut self.content),
             std::mem::take(&mut self.stop),
             self.usage,
-        )
-        .with_context_tokens(self.context_tokens)
-        .with_container(self.container.take());
+        );
         Ok(Event::Done(Box::new(response)))
-    }
-}
-
-fn server_input(block: &Value, streamed: &str) -> Result<Value> {
-    match block.get("input") {
-        Some(whole) if streamed.is_empty() => Ok(whole.clone()),
-        _ => arguments(streamed),
     }
 }
 

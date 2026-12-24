@@ -81,11 +81,7 @@ fn replayed(
 }
 
 fn retold(transcript: &mut Vec<Message>, round: &Round) {
-    let calls: Vec<&Call> = round
-        .calls()
-        .iter()
-        .filter(|call| !call.is_hosted())
-        .collect();
+    let calls: Vec<&Call> = round.calls().iter().collect();
     let text_content = (!round.text().trim().is_empty()).then(|| Content::text(round.text()));
     let tool_uses = calls
         .iter()

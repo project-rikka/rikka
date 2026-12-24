@@ -1,9 +1,7 @@
 use serde_json::Value;
 
-use crate::container::Container;
 use crate::content::Content;
 use crate::error::{Error, Result};
-use crate::hosted::Hosted;
 use crate::reasoning::Reasoning;
 use crate::response::Response;
 use crate::stop::Stop;
@@ -31,9 +29,7 @@ pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
         content,
         stop(body),
         usage(body.get("usage")),
-    )
-    .with_context_tokens(context_tokens(body.get("usage")))
-    .with_container(Container::read(vendor, body.get("container"))))
+    ))
 }
 
 fn block(value: &Value, vendor: Vendor) -> Option<Content> {
@@ -54,7 +50,7 @@ fn block(value: &Value, vendor: Vendor) -> Option<Content> {
             text_of(value, "name"),
             value.get("input").cloned().unwrap_or(Value::Null),
         ))),
-        _ => Hosted::read(vendor, value.clone()).map(Content::Hosted),
+        _ => None,
     }
 }
 
@@ -66,7 +62,6 @@ pub(crate) fn stop(body: &Value) -> Stop {
         Some("max_tokens" | "model_context_window_exceeded") => Stop::MaxTokens,
         Some("stop_sequence") => Stop::Sequence(text_of(body, "stop_sequence").to_owned()),
         Some("refusal") => Stop::Declined(declined(body)),
-        Some("pause_turn") => Stop::Paused,
         _ => Stop::End,
     }
 }
@@ -101,16 +96,6 @@ pub(crate) fn usage(value: Option<&Value>) -> Usage {
             .map(|details| count_of(details, "thinking_tokens"))
             .unwrap_or_default(),
     }
-}
-
-pub(crate) fn context_tokens(value: Option<&Value>) -> Option<u64> {
-    value?
-        .get("iterations")?
-        .as_array()?
-        .iter()
-        .rev()
-        .find(|iteration| text_of(iteration, "type") == "message")
-        .map(|iteration| usage(Some(iteration)).total())
 }
 
 pub(crate) fn stream_error(value: &Value) -> Error {

@@ -269,3 +269,66 @@ fn a_failed_write_costs_no_later_turn() {
         thread.all_turns()
     );
 }
+
+#[test]
+fn turn_with_calls_its_provider_ran_still_opens_and_replays() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let store = Store::new(folder.path());
+    let thread = going("what is new?");
+    store.keep(&thread);
+    store
+        .read(thread.id())
+        .expect("conversation should read back");
+
+    let answered = json!({ "turn": {
+        "speaker": "model",
+        "text": "Rust 1.101 is out.",
+        "model": "claude-opus-5-6",
+        "at": 2,
+        "rounds": [{
+            "said": "Let me look. ",
+            "calls": [{
+                "id": "srvtoolu_1",
+                "tool": "web_search",
+                "input": { "query": "rust" },
+                "output": "Rust — https://rust-lang.org",
+                "failed": false,
+                "hosted": true,
+            }],
+        }],
+        "replay": {
+            "pieces": [
+                { "kind": "thought", "reasoning": { "text": "hm", "state": {
+                    "vendor": "anthropic",
+                    "payload": { "type": "thinking", "thinking": "hm", "signature": "s" },
+                } } },
+                { "kind": "text", "text": "Let me look. " },
+                { "kind": "hosted", "hosted": { "vendor": "anthropic", "payload": {
+                    "type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search",
+                    "input": { "query": "rust" },
+                } } },
+                { "kind": "text", "text": "Rust 1.101 is out." },
+            ],
+            "container": { "id": "container_1", "expires_at": 1 },
+        },
+    } });
+    let mut lines = std::fs::OpenOptions::new()
+        .append(true)
+        .open(journal(folder.path(), &thread))
+        .expect("journal should open");
+    writeln!(lines, "{answered}").expect("journal should take a line");
+
+    let reopened = read_back(folder.path(), &thread);
+    let turns = reopened.all_turns();
+    assert_eq!(turns.len(), 2);
+    let body = turns[1].body();
+    let call = &body.rounds()[0].calls()[0];
+    assert_eq!(call.output(), Some("Rust — https://rust-lang.org"));
+
+    let transcript = reopened.transcript("claude-opus-5-6");
+    let [_, answer] = transcript.as_slice() else {
+        panic!("{transcript:?}");
+    };
+    assert_eq!(answer.text(), "Let me look. \nRust 1.101 is out.");
+    assert_eq!(answer.content().len(), 2);
+}

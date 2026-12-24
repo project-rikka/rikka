@@ -19,7 +19,7 @@ fn selected(selector: &str) -> Vec<String> {
         .map(|element| {
             let text = element.text().collect::<String>();
             match text.trim().is_empty() {
-                true => element.attribute("name").unwrap_or_default().to_owned(),
+                true => element.attribute("name").unwrap_or_default().into_owned(),
                 false => text.trim().to_owned(),
             }
         })

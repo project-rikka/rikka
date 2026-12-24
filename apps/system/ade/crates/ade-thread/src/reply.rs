@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_llm::{HostedPart, Trouble, Value};
+use rikka_llm::{Trouble, Value};
 
 use crate::call::CallResult;
 use crate::replay::Replay;
@@ -25,7 +25,6 @@ pub enum Reply {
         id: Arc<str>,
         result: CallResult,
     },
-    Hosted(HostedPart),
     Noticed(String),
     Interjected {
         id: u64,

@@ -536,6 +536,7 @@ remote = "Remote Desktop"
 twitter = "X"
 pixiv = "pixiv"
 bilibili = "bilibili"
+web-search = "ADE web search"
 other = "Other apps"
 
 [settings.lock-screen]

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ade_web::Web;
 use rikka_agent::{Function, ToolKitSet};
 
 use crate::error::Result;
@@ -14,7 +15,7 @@ pub struct ToolboxBuilder {
     pub(crate) granted: Vec<PathBuf>,
     pub(crate) machine: Option<Arc<dyn Machine>>,
     pub(crate) askpass: Option<PathBuf>,
-    pub(crate) web: bool,
+    pub(crate) web: Option<Web>,
     pub(crate) aside: Arc<dyn PathInstructions>,
     pub(crate) tools: Vec<Function>,
     pub(crate) deferred: Vec<Function>,
@@ -29,7 +30,7 @@ impl ToolboxBuilder {
             granted: Vec::new(),
             machine: None,
             askpass: None,
-            web: false,
+            web: None,
             aside: Arc::new(Nothing),
             tools: Vec::new(),
             deferred: Vec::new(),
@@ -56,8 +57,8 @@ impl ToolboxBuilder {
     }
 
     #[must_use]
-    pub fn web(mut self) -> ToolboxBuilder {
-        self.web = true;
+    pub fn web(mut self, web: Web) -> ToolboxBuilder {
+        self.web = Some(web);
         self
     }
 

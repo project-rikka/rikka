@@ -1,6 +1,8 @@
 use std::io;
 use std::path::Path;
 
+pub(crate) const TEMPORARY: &str = ".rikka/tmp";
+
 const IGNORE: &str = ".gitignore";
 
 const EVERYTHING: &str = "*\n";

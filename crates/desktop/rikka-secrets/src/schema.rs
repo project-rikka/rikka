@@ -9,7 +9,8 @@ pub const REMOTE: &str = "os.rikka.Remote";
 pub const TWITTER: &str = "os.rikka.Twitter";
 pub const PIXIV: &str = "os.rikka.Pixiv";
 pub const BILIBILI: &str = "os.rikka.Bilibili";
+pub const WEB_SEARCH: &str = "os.rikka.WebSearch";
 
-pub const ALL: [&str; 9] = [
-    LLM, MCP, DISCORD, MUSIC, PROTON, REMOTE, TWITTER, PIXIV, BILIBILI,
+pub const ALL: [&str; 10] = [
+    LLM, MCP, DISCORD, MUSIC, PROTON, REMOTE, TWITTER, PIXIV, BILIBILI, WEB_SEARCH,
 ];

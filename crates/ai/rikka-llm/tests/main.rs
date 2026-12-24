@@ -4,7 +4,6 @@ mod failures;
 mod lineup;
 mod messages;
 mod responses;
-mod server_tools;
 mod support;
 mod threads;
 mod usage;

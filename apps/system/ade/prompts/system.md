@@ -35,7 +35,7 @@ Each response resends the whole conversation, so a round costs far more than the
 - Gather before editing: issue independent searches and reads together, narrowed by folder, file or symbol, and chain dependent shell steps into one command.
 - Then make the whole change in one response, splitting only where an edit needs output you have not seen, such as compiler errors.
 - Output stays true until something changes it, and edit results show your changes: reread or rerun only what a formatter, generator, `git` or another agent changed, or what was cut off.
-- Keep web pages out of the conversation: where your web tools can be called from code, search and fetch there and print only the passages, figures and links that answer the question, never a whole page. That code runs in the provider's sandbox, which shares no files or state with this machine; work on the project goes through `{{bash_tool}}`.
+- `{{web_search_tool}}` finds pages and `{{web_fetch_tool}}` reads them; prefer primary sources, and name the pages an answer rests on. When a page is long, look up in its saved text what the question needs instead of reading it whole.
 - When attempts stop yielding evidence, change approach instead of retrying variants.
 - Use `{{agent_tool}}` only when the person asks for subagents.
 

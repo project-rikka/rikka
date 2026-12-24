@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use http::{HeaderMap, HeaderName, HeaderValue};
@@ -8,6 +9,7 @@ use crate::client::{Client, Shared};
 use crate::error::{Error, Result};
 use crate::headers;
 use crate::proxy::Proxy;
+use crate::reach::{PublicResolver, Reach};
 use crate::redirect::Redirect;
 use crate::retry::RetryPolicy;
 use crate::spki_pin::SpkiPin;
@@ -22,6 +24,8 @@ pub struct ClientBuilder {
     retry: RetryPolicy,
     tls: TlsConfig,
     connect_timeout: Option<Duration>,
+    redirect: Redirect,
+    reach: Reach,
 }
 
 impl ClientBuilder {
@@ -42,6 +46,8 @@ impl ClientBuilder {
             retry: RetryPolicy::default(),
             tls: TlsConfig::default(),
             connect_timeout: None,
+            redirect: Redirect::default(),
+            reach: Reach::default(),
         }
     }
 
@@ -87,7 +93,16 @@ impl ClientBuilder {
 
     #[must_use]
     pub fn redirect(mut self, redirect: Redirect) -> Self {
-        self.inner = self.inner.redirect(redirect.policy());
+        self.redirect = redirect;
+        self
+    }
+
+    /// Refuses HTTP requests, redirects included, to loopback, private, link-local and other
+    /// addresses outside the public Internet, with [`Error::PrivateAddress`]. Connects directly and
+    /// ignores every proxy, because a proxy would resolve the names itself.
+    #[must_use]
+    pub fn public_addresses_only(mut self) -> Self {
+        self.reach = Reach::Public;
         self
     }
 
@@ -167,9 +182,14 @@ impl ClientBuilder {
             return Err(error);
         }
 
-        let inner = self
-            .tls
-            .apply_to_http(self.inner.default_headers(self.headers.clone()))?;
+        let mut inner = self
+            .inner
+            .default_headers(self.headers.clone())
+            .redirect(self.redirect.policy(self.reach));
+        if self.reach == Reach::Public {
+            inner = inner.no_proxy().dns_resolver(Arc::new(PublicResolver));
+        }
+        let inner = self.tls.apply_to_http(inner)?;
 
         let http = inner.build().map_err(|error| Error::Tls(Box::new(error)))?;
         let socket_tls = SocketTls::new(self.tls);
@@ -180,6 +200,7 @@ impl ClientBuilder {
             retry: self.retry,
             headers: self.headers,
             connect_timeout: self.connect_timeout,
+            reach: self.reach,
         }))
     }
 

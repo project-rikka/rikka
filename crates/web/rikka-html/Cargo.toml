@@ -16,7 +16,9 @@ name = "main"
 path = "tests/main.rs"
 
 [dependencies]
+memchr.workspace = true
 thiserror.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 rikka-test-property.workspace = true

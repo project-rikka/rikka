@@ -10,7 +10,6 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 
 use crate::effort::Effort;
-use crate::server_tool::ServerTool;
 use crate::thinking_off::ThinkingOff;
 
 #[must_use]
@@ -23,8 +22,6 @@ pub struct ListedModel {
     vision: Option<bool>,
     efforts: Option<Vec<Effort>>,
     thinking_off: Option<ThinkingOff>,
-    server_tools: Option<Vec<ServerTool>>,
-    programmatic_tools: Option<bool>,
     released: Option<Date>,
     deprecated: bool,
 }
@@ -39,8 +36,6 @@ impl ListedModel {
             vision: None,
             efforts: None,
             thinking_off: None,
-            server_tools: None,
-            programmatic_tools: None,
             released: None,
             deprecated: false,
         }
@@ -73,16 +68,6 @@ impl ListedModel {
 
     pub fn with_thinking_off(mut self, thinking_off: Option<ThinkingOff>) -> Self {
         self.thinking_off = thinking_off;
-        self
-    }
-
-    pub fn with_server_tools(mut self, server_tools: Option<Vec<ServerTool>>) -> Self {
-        self.server_tools = server_tools;
-        self
-    }
-
-    pub fn with_programmatic_tools(mut self, programmatic_tools: Option<bool>) -> Self {
-        self.programmatic_tools = programmatic_tools;
         self
     }
 
@@ -129,16 +114,6 @@ impl ListedModel {
     #[must_use]
     pub fn thinking_off(&self) -> Option<ThinkingOff> {
         self.thinking_off
-    }
-
-    #[must_use]
-    pub fn server_tools(&self) -> Option<&[ServerTool]> {
-        self.server_tools.as_deref()
-    }
-
-    #[must_use]
-    pub fn programmatic_tools(&self) -> Option<bool> {
-        self.programmatic_tools
     }
 
     #[must_use]

@@ -3,6 +3,7 @@ use std::error::Error as StdError;
 use http::StatusCode;
 
 use crate::checksum::ChecksumAlgorithm;
+use crate::reach::Private;
 use crate::status_error::StatusError;
 
 pub type Cause = Box<dyn StdError + Send + Sync>;
@@ -15,6 +16,9 @@ pub enum Error {
 
     #[error("invalid URL: {0}")]
     InvalidUrl(String),
+
+    #[error("{0} is not a public address")]
+    PrivateAddress(String),
 
     #[error("failed to connect")]
     Connect(#[source] Cause),
@@ -197,6 +201,11 @@ impl From<url::ParseError> for Error {
 impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
         let error = error.without_url();
+        if let Some(private) =
+            chain(&error).find_map(<dyn StdError + 'static>::downcast_ref::<Private>)
+        {
+            return Error::PrivateAddress(private.0.clone());
+        }
         if error.is_timeout() {
             return Error::Timeout;
         }

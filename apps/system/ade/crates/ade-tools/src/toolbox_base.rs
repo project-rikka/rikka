@@ -1,16 +1,17 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ade_web::Web;
 use rikka_agent::{Deferred, Function, Notices, Reply, ToolKitRegistry, ToolKitSet};
 use rikka_file_edit::Files;
-use rikka_llm::{ServerTool, Tool, Value};
+use rikka_llm::{Tool, Value};
 use rikka_prompt::Facts;
 use rikka_sync::Mutex;
 
 use crate::askpass::Askpass;
 use crate::docs::{
     ASK, BASH, COMPUTER, DEFERRED, Docs, EDIT, JOB, SECRET, TOOL_SEARCH, TOOL_SEARCH_SERVERS, VIEW,
-    WRITE,
+    WEB_FETCH, WEB_SEARCH, WRITE,
 };
 use crate::error::{Error, Result};
 use crate::file_access::FileAccess;
@@ -23,13 +24,15 @@ use crate::path_instructions::PathInstructions;
 use crate::questions::Questions;
 use crate::secrets::Secrets;
 use crate::toolbox_builder::ToolboxBuilder;
-use crate::{ask, bash, edit, job, request_secret, tool_search, view, write};
+use crate::{
+    ask, bash, edit, job, request_secret, tool_search, view, web_fetch, web_search, write,
+};
 
 #[derive(Debug)]
 pub(crate) struct ToolboxBase {
     docs: Docs,
     facts: Facts,
-    server_tools: Vec<ServerTool>,
+    web: Option<Web>,
     aside: Arc<dyn PathInstructions>,
     tools: Vec<Function>,
     deferred: Vec<Function>,
@@ -91,14 +94,10 @@ impl ToolboxBase {
         let docs = Docs::load()?;
         let facts = docs.facts();
         let logs = Logs::new(files.root(), most(docs.get(BASH)?, "kept_logs")?);
-        let server_tools = match builder.web {
-            true => ServerTool::ALL.to_vec(),
-            false => Vec::new(),
-        };
         Ok(ToolboxBase {
             docs,
             facts,
-            server_tools,
+            web: builder.web.clone(),
             aside: Arc::clone(&builder.aside),
             tools: builder.tools.clone(),
             deferred: builder.deferred.clone(),
@@ -107,10 +106,6 @@ impl ToolboxBase {
             logs,
             askpass: builder.askpass.clone(),
         })
-    }
-
-    pub(crate) fn server_tools(&self) -> &[ServerTool] {
-        &self.server_tools
     }
 
     pub(crate) fn instantiate(&self, owned: Owned) -> Result<ToolboxParts> {
@@ -154,6 +149,13 @@ impl ToolboxBase {
             write::declare(&access, docs.get(WRITE)?, facts)?,
             edit::declare(&access, docs.get(EDIT)?, facts)?,
         ]);
+
+        if let Some(web) = &self.web {
+            functions.extend([
+                web_search::declare(web, docs.get(WEB_SEARCH)?, facts)?,
+                web_fetch::declare(web, &self.files, docs.get(WEB_FETCH)?, facts)?,
+            ]);
+        }
 
         if let Some(questions) = &questions {
             functions.push(ask::declare(questions, docs.get(ASK)?, facts)?);

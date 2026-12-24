@@ -166,7 +166,6 @@ fn turn(message: &Message, dialect: CompletionsDialect, messages: &mut Vec<Value
                     details.extend(carried.iter().cloned());
                 }
             }
-            Content::Hosted(_) => {}
         }
     }
 

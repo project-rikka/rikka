@@ -37,11 +37,10 @@ pub(crate) fn arriving<C: Chat>(call: &Call, context: &CallContext<'_>) -> Eleme
 fn render<C: Chat>(call: &Call, context: &CallContext<'_>, state: CallState) -> Element {
     let summary = context.summarizer.summarize(call);
     let failed = call.is_failed();
-    let console = |prompt: &'static str, command: &str| {
+    let console = |command: &str| {
         console::view(
             console::CommandCall {
                 call: call.id(),
-                prompt,
                 command,
                 output: call.output(),
                 log: output_log(call),
@@ -58,8 +57,7 @@ fn render<C: Chat>(call: &Call, context: &CallContext<'_>, state: CallState) -> 
         column! {
             header(&summary);
             match (&summary.action, failed) {
-                (ToolAction::Command { command }, _) => console(console::SHELL, command),
-                (ToolAction::Code { source }, _) => console(console::PYTHON, source),
+                (ToolAction::Command { command }, _) => console(command),
                 (_, true) => Element::empty(),
                 (ToolAction::Write { path, content }, false) => diff::arriving::<C>(path, content).any(),
                 (ToolAction::Edit { path }, false) => changed::<C>(path, call),
@@ -126,7 +124,6 @@ fn has_body(action: &ToolAction<'_>) -> bool {
     matches!(
         action,
         ToolAction::Command { .. }
-            | ToolAction::Code { .. }
             | ToolAction::Write { .. }
             | ToolAction::Edit { .. }
             | ToolAction::Ask { .. }

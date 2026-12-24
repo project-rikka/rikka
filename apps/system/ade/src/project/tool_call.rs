@@ -97,7 +97,6 @@ fn gist<'a>(deed: &'a ToolAction<'a>) -> Option<Cow<'a, str>> {
             Some(Cow::Owned(shorten(&operation.to_string()).into_owned()))
         }
         ToolAction::Command { .. }
-        | ToolAction::Code { .. }
         | ToolAction::Write { .. }
         | ToolAction::Edit { .. }
         | ToolAction::Ask { .. }

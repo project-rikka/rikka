@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
-use rikka_llm::{Container, Content, Hosted, Message, Reasoning, ToolUse, Value};
+use rikka_llm::{Content, Message, Reasoning, ToolUse, Value};
 
 use crate::round::worth;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Replay {
     pieces: Arc<[Piece]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    container: Option<Container>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -25,14 +23,12 @@ enum Piece {
         tool: String,
         input: Value,
     },
-    Hosted {
-        hosted: Hosted,
-    },
+    #[serde(other)]
+    Unknown,
 }
 
 impl Replay {
     pub(crate) fn from_message(message: Message) -> Replay {
-        let container = message.container().cloned();
         let pieces = message
             .into_content()
             .into_iter()
@@ -46,11 +42,10 @@ impl Replay {
                     tool: call.name().to_owned(),
                     input: call.input().clone(),
                 }),
-                Content::Hosted(hosted) => Some(Piece::Hosted { hosted }),
                 _ => None,
             })
             .collect();
-        Replay { pieces, container }
+        Replay { pieces }
     }
 
     pub(crate) fn then(&self, more: &Replay) -> Replay {
@@ -61,7 +56,6 @@ impl Replay {
                 .chain(more.pieces.iter())
                 .cloned()
                 .collect(),
-            container: more.container.as_ref().or(self.container.as_ref()).cloned(),
         }
     }
 
@@ -73,6 +67,7 @@ impl Replay {
     }
 
     pub(crate) fn message(&self, thinking: bool, is_requested: impl Fn(&str) -> bool) -> Message {
+        let thinking = thinking && !self.pieces.contains(&Piece::Unknown);
         let content: Vec<Content> = self
             .pieces
             .iter()
@@ -83,10 +78,10 @@ impl Replay {
                 }
                 Piece::Call { id, tool, input } => is_requested(id)
                     .then(|| Content::ToolUse(ToolUse::new(id, tool, input.clone()))),
-                Piece::Hosted { hosted } => Some(Content::Hosted(hosted.clone())),
+                Piece::Unknown => None,
             })
             .collect();
-        Message::assistant(content).with_container(self.container.clone())
+        Message::assistant(content)
     }
 
     pub(crate) fn bytes(&self) -> usize {
@@ -96,7 +91,7 @@ impl Replay {
                 Piece::Text { text } => text.len(),
                 Piece::Thought { reasoning } => reasoning.text().len(),
                 Piece::Call { id, tool, input } => id.len() + tool.len() + worth(input),
-                Piece::Hosted { hosted } => hosted.bytes(),
+                Piece::Unknown => 0,
             })
             .sum()
     }

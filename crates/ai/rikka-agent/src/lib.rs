@@ -27,9 +27,9 @@ pub use interjections::{Interjection, Interjections};
 pub use notices::{Notice, Notices, PendingNotice};
 pub use outcome::Outcome;
 pub use rikka_llm::{
-    Cache, CancelToken, Content, Document, Effort, Format, Hosted, HostedOutcome, HostedPart,
-    HostedTool, Image, Media, Message, Model, Price, Reasoning, Reveal, Role, Schema, ServerTool,
-    Source, Stop, Text, Tool, ToolChoice, ToolResult, ToolUse, Ttl, Usage, Value, Vendor, json,
+    Cache, CancelToken, Content, Document, Effort, Format, Image, Media, Message, Model, Price,
+    Reasoning, Reveal, Role, Schema, Stop, Text, Tool, ToolChoice, ToolResult, ToolUse, Ttl, Usage,
+    Value, Vendor, json,
 };
 pub use rikka_tool::{
     Answer, Function, Handler, Loading, Reply, ToolKit, ToolKitRegistry, ToolKitSet,

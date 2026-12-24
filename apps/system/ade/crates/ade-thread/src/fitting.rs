@@ -21,7 +21,6 @@ impl Fitting<'_> {
         let hired = self.hired;
         let mut agent = Agent::new(hired.model().clone())
             .functions(self.toolbox.functions().iter().cloned())
-            .server_tools(self.toolbox.server_tools().iter().copied())
             .deferred(self.toolbox.deferred().clone())
             .budget(self.budget)
             .notices(self.toolbox.jobs().notices().clone())

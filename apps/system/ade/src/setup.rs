@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use ade_browser::Engine;
 use ade_config::Config;
 use ade_stage::{Embedding, Installed};
+use ade_web::Web;
 use rikka_appearance::Appearance;
 use rikka_assist::Apps;
 use rikka_clipboard::Clipboard;
@@ -24,6 +25,7 @@ pub(crate) struct Setup {
     pub(crate) engine: Engine,
     pub(crate) installed: Installed,
     pub(crate) embedding: Embedding,
+    pub(crate) web: Web,
 }
 
 impl Setup {
@@ -35,6 +37,7 @@ impl Setup {
             engine: engine(),
             installed: Installed::discover(apps.clone()),
             embedding: Embedding::new(embed),
+            web: Web::new(),
             apps,
         }
     }

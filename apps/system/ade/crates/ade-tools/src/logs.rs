@@ -1,16 +1,15 @@
-use rikka_sync::Mutex;
 use std::collections::HashSet;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
+
+use rikka_fs::Retention;
+use rikka_sync::Mutex;
 
 use crate::unseen;
 
-const FOLDER: [&str; 2] = [".rikka", "tmp"];
-
-const SUFFIX: &str = ".log";
+const EXTENSION: &str = "log";
 
 const LONGEST: usize = 64 * 1024 * 1024;
 
@@ -22,18 +21,19 @@ const TRIES: usize = 64;
 pub(crate) struct Logs {
     folder: PathBuf,
     root: PathBuf,
-    retain: usize,
+    retention: Retention,
     live: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
 impl Logs {
     pub(crate) fn new(root: &Path, retain: usize) -> Logs {
         Logs {
-            folder: FOLDER
-                .iter()
-                .fold(root.to_owned(), |at, part| at.join(part)),
+            folder: root.join(unseen::TEMPORARY),
             root: root.to_owned(),
-            retain: retain.max(1),
+            retention: Retention {
+                files: retain.max(1),
+                bytes: ALTOGETHER,
+            },
             live: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -41,60 +41,31 @@ impl Logs {
     pub(crate) fn open(&self, named: &str) -> Option<Log> {
         unseen::make(&self.folder).ok()?;
 
-        let stamp = jiff::ZonedDateTime::now()
-            .strftime("%Y%m%d-%H%M%S")
-            .to_string();
+        let stamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S");
+        let stem = format!("{stamp}-{named}");
+        let (at, file) = rikka_fs::create_unused((0..TRIES).map(|nth| {
+            self.folder.join(match nth {
+                0 => format!("{stem}.{EXTENSION}"),
+                nth => format!("{stem}-{nth}.{EXTENSION}"),
+            })
+        }))
+        .ok()?;
 
-        for nth in 0..TRIES {
-            let name = match nth {
-                0 => format!("{stamp}-{named}{SUFFIX}"),
-                nth => format!("{stamp}-{named}-{nth}{SUFFIX}"),
-            };
-            let at = self.folder.join(name);
-
-            match OpenOptions::new().write(true).create_new(true).open(&at) {
-                Ok(file) => {
-                    self.live.lock().insert(at.clone());
-                    self.prune();
-                    let display_path = at.strip_prefix(&self.root).unwrap_or(&at);
-                    return Some(Log::new(
-                        file,
-                        at.clone(),
-                        display_path.display().to_string(),
-                        Arc::clone(&self.live),
-                    ));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(_) => return None,
-            }
-        }
-
-        None
+        self.live.lock().insert(at.clone());
+        self.prune();
+        let display_path = at.strip_prefix(&self.root).unwrap_or(&at);
+        let display_path = display_path.display().to_string();
+        Some(Log::new(file, at, display_path, Arc::clone(&self.live)))
     }
 
     fn prune(&self) {
-        let Ok(reading) = std::fs::read_dir(&self.folder) else {
-            return;
-        };
-
         let live = self.live.lock().clone();
-        let mut logs: Vec<(SystemTime, u64, PathBuf)> = reading
-            .flatten()
-            .filter(|entry| entry.path().extension().is_some_and(|end| end == "log"))
-            .filter_map(|entry| {
-                let about = entry.metadata().ok()?;
-                Some((about.modified().ok()?, about.len(), entry.path()))
-            })
-            .collect();
-
-        logs.sort_unstable_by_key(|(logs, _, _)| std::cmp::Reverse(*logs));
-
-        let mut total = 0u64;
-        for (nth, (_, bytes, at)) in logs.into_iter().enumerate() {
-            total += bytes;
-            if (nth >= self.retain || total > ALTOGETHER) && !live.contains(&at) {
-                let _ = std::fs::remove_file(at);
-            }
+        let is_log = |path: &Path| path.extension().is_some_and(|end| end == EXTENSION);
+        if let Err(error) = self
+            .retention
+            .enforce(&self.folder, is_log, |path| live.contains(path))
+        {
+            tracing::debug!(%error, "failed to remove old logs");
         }
     }
 }

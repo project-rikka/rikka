@@ -5,3 +5,4 @@ mod masks;
 mod search;
 mod secrets;
 mod support;
+mod web;

@@ -6,7 +6,6 @@ use crate::cache::{Cache, Ttl};
 use crate::effort::{Effort, Reveal};
 use crate::format::Format;
 use crate::message::Message;
-use crate::server_tool::ServerTool;
 use crate::text::Text;
 use crate::tool_choice::ToolChoice;
 use rikka_tool::Tool;
@@ -17,7 +16,6 @@ pub struct Request {
     pub(crate) system: Vec<Text>,
     pub(crate) messages: Vec<Message>,
     pub(crate) tools: Vec<Tool>,
-    pub(crate) server_tools: Vec<ServerTool>,
     pub(crate) tool_choice: ToolChoice,
     pub(crate) parallel_tools: bool,
     pub(crate) max_tokens: Option<u32>,
@@ -48,11 +46,6 @@ impl Request {
     #[must_use]
     pub fn tools(&self) -> &[Tool] {
         &self.tools
-    }
-
-    #[must_use]
-    pub fn server_tools(&self) -> &[ServerTool] {
-        &self.server_tools
     }
 
     pub fn push(&mut self, message: Message) {
@@ -114,7 +107,6 @@ impl Default for Request {
             system: Vec::new(),
             messages: Vec::new(),
             tools: Vec::new(),
-            server_tools: Vec::new(),
             tool_choice: ToolChoice::Auto,
             parallel_tools: true,
             max_tokens: None,

@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use rikka_agent::{Deferred, Function, ToolKitRegistry, ToolKitSet};
 use rikka_file_edit::History;
-use rikka_llm::ServerTool;
 
 use crate::askpass::Askpass;
 use crate::error::Result;
@@ -89,11 +88,6 @@ impl Toolbox {
     #[must_use]
     pub fn functions(&self) -> &[Function] {
         &self.functions
-    }
-
-    #[must_use]
-    pub fn server_tools(&self) -> &[ServerTool] {
-        self.base.server_tools()
     }
 
     #[must_use]

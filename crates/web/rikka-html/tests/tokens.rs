@@ -14,7 +14,7 @@ fn seen(html: &str) -> Vec<Seen> {
             Token::Open(tag) => Seen::Open(
                 tag.name().to_owned(),
                 tag.attributes()
-                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .map(|(name, value)| (name.into_owned(), value.into_owned()))
                     .collect(),
                 tag.is_self_closing(),
             ),

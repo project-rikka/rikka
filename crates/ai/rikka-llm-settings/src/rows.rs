@@ -49,26 +49,12 @@ pub(crate) fn secret<M>(
     commit: Handler,
     reveal: impl IntoHandler<(), (), M>,
 ) -> impl View {
-    row! {
-        text_field(typed)
-            .secret(!revealed)
-            .placeholder(tr!("llm-settings.key-placeholder"))
-            .on_change(|| {})
-            .on_blur(commit.clone())
-            .on_submit(commit)
-            .grow(1.0);
-        button(icon(match revealed {
-                true => MaterialSymbol::VISIBILITY_OFF,
-                false => MaterialSymbol::VISIBILITY,
-            })
-            .extent(Length::px(18.0)))
-        .icon_only()
-        .ghost()
-        .on_press(reveal);
-    }
-    .gap(Space::TIGHT)
-    .align_items(Align::Center)
-    .fill_width()
+    let field = text_field(typed)
+        .placeholder(tr!("llm-settings.key-placeholder"))
+        .on_change(|| {})
+        .on_blur(commit.clone())
+        .on_submit(commit);
+    revealable(field, revealed, reveal)
 }
 
 pub(crate) fn muted(label: impl Into<Label>) -> Text {

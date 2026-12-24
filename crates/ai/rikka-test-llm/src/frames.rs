@@ -19,13 +19,7 @@ pub(crate) fn events(frames: impl IntoIterator<Item = String>) -> Vec<u8> {
     http(200, "text/event-stream", body.as_bytes())
 }
 
-pub(crate) fn message(
-    id: &str,
-    blocks: Vec<Value>,
-    stop: &Stop,
-    usage: Usage,
-    last_sampled: Option<Usage>,
-) -> Value {
+pub(crate) fn message(id: &str, blocks: Vec<Value>, stop: &Stop, usage: Usage) -> Value {
     let mut response = json!({
         "id": id,
         "type": "message",
@@ -34,16 +28,10 @@ pub(crate) fn message(
         "content": blocks,
         "usage": counts(usage),
     });
-    if let Some(last) = last_sampled {
-        let mut iteration = counts(last);
-        iteration["type"] = json!("message");
-        response["usage"]["iterations"] = json!([iteration]);
-    }
     let reason = match stop {
         Stop::End => "end_turn",
         Stop::ToolUse => "tool_use",
         Stop::MaxTokens => "max_tokens",
-        Stop::Paused => "pause_turn",
         Stop::Sequence(sequence) => {
             response["stop_sequence"] = json!(sequence);
             "stop_sequence"
@@ -90,7 +78,7 @@ pub(crate) fn streamed(message: &Value) -> Vec<String> {
                     json!({ "type": "signature_delta", "signature": block["signature"] }),
                 ],
             ),
-            Some("tool_use" | "server_tool_use") => {
+            Some("tool_use") => {
                 let mut start = block.clone();
                 start["input"] = json!({});
                 (
@@ -119,22 +107,10 @@ pub(crate) fn streamed(message: &Value) -> Vec<String> {
             ended[carried] = value.clone();
         }
     }
-    let mut usage = json!({ "output_tokens": message["usage"]["output_tokens"] });
-    if let Some(iterations) = message["usage"].get("iterations") {
-        usage["iterations"] = iterations.clone();
-    }
+    let usage = json!({ "output_tokens": message["usage"]["output_tokens"] });
     frames.push(json!({ "type": "message_delta", "delta": ended, "usage": usage }));
     frames.push(json!({ "type": "message_stop" }));
     frames.into_iter().map(|frame| frame.to_string()).collect()
-}
-
-pub(crate) fn search(id: &str, query: &str) -> Value {
-    json!({
-        "type": "server_tool_use",
-        "id": id,
-        "name": "web_search",
-        "input": { "query": query },
-    })
 }
 
 pub(crate) fn block(content: &Content) -> Value {

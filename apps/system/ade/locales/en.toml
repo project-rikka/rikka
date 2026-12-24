@@ -290,6 +290,21 @@ title = "MCP"
 personal = "All projects"
 project = "This project"
 
+[ade.settings.web-search]
+title = "Web search"
+key = "Brave Search API key"
+placeholder = "API key"
+replace = "Enter a new key to replace the saved one"
+save = "Save"
+remove = "Remove"
+get = "Get a key"
+kept = "Key saved"
+missing = "No key. Agents can read pages but can’t search the web."
+checking = "Checking the key…"
+refused = "Brave Search didn’t accept this key."
+failed = "Couldn’t save the key: {reason}"
+unreadable = "Couldn’t read the key: {reason}"
+
 [ade.settings.scope]
 here = "Project"
 mine = "Personal"
