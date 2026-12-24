@@ -38,9 +38,10 @@ impl MemberChoice {
 
 impl Animator {
     pub(super) fn pick(&mut self, package: Package) {
-        self.loading
-            .members
-            .push_back(MemberChoice { package, chosen: 0 });
+        self.loading.members.push_back(MemberChoice {
+            chosen: package.preferred,
+            package,
+        });
     }
 
     pub(crate) fn member_choice(&self) -> Option<&MemberChoice> {
@@ -63,7 +64,7 @@ impl Animator {
             return;
         };
         self.queue(
-            Arriving::Models(vec![ModelFile::new(package.path).with_member(member)]),
+            Arriving::Models(vec![ModelFile::new(package.path).with_member(member.name)]),
             package.placement,
         );
     }

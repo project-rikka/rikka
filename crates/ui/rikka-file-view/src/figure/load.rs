@@ -1,8 +1,7 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use rikka_model::mmd::Vmd;
-use rikka_model::{Error, Import, Model, registry};
+use rikka_model::{Error, Import, Member, Model, ModelFile, registry};
 use rikka_model_gpu::{Prepared, UploadOptions};
 use rikka_types::CancelToken;
 
@@ -17,16 +16,29 @@ pub(crate) enum Purpose {
 #[derive(Debug)]
 pub(crate) enum Loaded {
     Motion(Arc<Model>),
-    Figure(Prepared),
+    Figure(Shown),
+}
+
+#[derive(Debug)]
+pub(crate) struct Shown {
+    pub(crate) prepared: Prepared,
+    pub(crate) members: Vec<Member>,
+    pub(crate) member: Option<usize>,
 }
 
 pub(crate) fn read(
-    path: &Path,
+    file: &ModelFile,
+    known: Vec<Member>,
     purpose: Purpose,
     scene: &Shared,
     cancel: CancelToken,
 ) -> Result<Loaded, Error> {
-    let mut model = Import::open(path, registry()).cancel(cancel).run()?;
+    let (members, member) = members_of(file, known, &cancel)?;
+    let chosen = match member {
+        Some(member) => file.clone().with_member(&members[member].name),
+        None => file.clone(),
+    };
+    let mut model = Import::file(&chosen, registry()).cancel(cancel).run()?;
     let Purpose::Figure(motion) = purpose else {
         return Ok(Loaded::Motion(Arc::new(model)));
     };
@@ -41,5 +53,33 @@ pub(crate) fn read(
     if let Some(uploads) = uploads {
         prepared.create_textures(&uploads);
     }
-    Ok(Loaded::Figure(prepared))
+    Ok(Loaded::Figure(Shown {
+        prepared,
+        members,
+        member,
+    }))
+}
+
+fn members_of(
+    file: &ModelFile,
+    known: Vec<Member>,
+    cancel: &CancelToken,
+) -> Result<(Vec<Member>, Option<usize>), Error> {
+    let named = |members: &[Member]| {
+        let name = file.member()?;
+        members.iter().position(|member| member.name == name)
+    };
+    if let Some(member) = named(&known) {
+        return Ok((known, Some(member)));
+    }
+    let registry = registry();
+    let Some(container) = registry.container_for(file.path()) else {
+        return Ok((Vec::new(), None));
+    };
+    let members = container.members(file.path(), cancel)?;
+    let entries = members.entries().to_vec();
+    let member = named(&entries)
+        .or(members.preferred())
+        .or((!entries.is_empty()).then_some(0));
+    Ok((entries, member))
 }

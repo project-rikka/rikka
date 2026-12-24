@@ -67,7 +67,7 @@ fn hung_garment_meets_the_grip_with_its_pins() {
     let sheet = standing_sheet();
     let grip =
         Mat4::from_rotation_translation(Quat::from_rotation_y(0.5), Vec3::new(1.0, 1.6, 0.0));
-    let pinned = pins(&sheet, Grip::for_slot(animator_wardrobe::Slot::Top));
+    let pinned = pins(&sheet, Grip::for_slot(rikka_model_core::PartSlot::Top));
     let world = Seating::Hang { grip }.seat(&sheet, &pinned, &Obstacles::default());
     let top = world.transform_point3(Vec3::new(0.0, 0.5, 0.0));
     assert!(top.distance(Vec3::new(1.0, 1.6, 0.0)) < 1e-4, "{top}");
@@ -122,7 +122,7 @@ fn prepared_garment_collides_with_the_scenery_around_it() {
     );
     let hung = prepare(
         &sheet,
-        Drape::Hang(Grip::for_slot(animator_wardrobe::Slot::Top)),
+        Drape::Hang(Grip::for_slot(rikka_model_core::PartSlot::Top)),
         Seating::Hang {
             grip: Mat4::from_translation(Vec3::new(0.0, 1.7, 0.0)),
         },

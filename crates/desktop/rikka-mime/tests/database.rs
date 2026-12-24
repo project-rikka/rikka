@@ -128,7 +128,14 @@ fn ancestry_follows_subclasses_and_aliases() {
 fn builtin_types_files_without_shared_mime_info() {
     let database = Database::builtin();
     let root = tempfile::tempdir().expect("a folder");
-    let cases: [(&str, &[u8], &str); 7] = [
+    let model = b"PK\x03\x04\n\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0mimetypeapplication/vnd.rikka.model3d+zip";
+    let cases: [(&str, &[u8], &str); 9] = [
+        ("dress", model, "application/vnd.rikka.model3d+zip"),
+        (
+            "avatar.unitypackage",
+            b"\x1f\x8b\x08",
+            "application/x.unitypackage",
+        ),
         ("figure.pmx", b"anything", "model/x.pmx"),
         ("capture", b"HIERARCHY\nROOT Hips", "model/x.bvh"),
         ("avatar.vrm", b"glTF\x02\0\0\0", "model/vrm"),

@@ -34,10 +34,10 @@ pub use merge::MergeData;
 pub use mesh_in::FromMesh;
 pub use mesh_out::{ColorSource, ConvertedMesh, ToMesh};
 pub use names::{
-    BEVEL_WEIGHT_EDGE, BEVEL_WEIGHT_VERT, CREASE_EDGE, CREASE_VERT, CUSTOM_NORMAL, HIDE_EDGE,
-    HIDE_POLY, HIDE_VERT, MATERIAL_INDEX, SELECT_EDGE, SELECT_POLY, SELECT_VERT, SHARP_EDGE,
-    SHARP_FACE, UV_PIN_PREFIX, UV_SEAM, UV_SELECT_EDGE, UV_SELECT_FACE, UV_SELECT_VERT,
-    uv_pin_name,
+    BEVEL_WEIGHT_EDGE, BEVEL_WEIGHT_VERT, CREASE_EDGE, CREASE_VERT, CUSTOM_NORMAL, FACE_ID,
+    HIDE_EDGE, HIDE_POLY, HIDE_VERT, MATERIAL_INDEX, POINT_ID, SELECT_EDGE, SELECT_POLY,
+    SELECT_VERT, SHARP_EDGE, SHARP_FACE, UV_PIN_PREFIX, UV_SEAM, UV_SELECT_EDGE, UV_SELECT_FACE,
+    UV_SELECT_VERT, uv_pin_name,
 };
 pub use normal_space::NormalSpace;
 pub use normals::{Shading, acos_approx, polygon_normal};
@@ -46,7 +46,7 @@ pub use shape_keys::{ShapeKey, ShapeKeys};
 pub use topology::{Components, EdgeKind, GroupedIndices};
 pub use triangulate::{NgonMethod, QuadMethod, Triangulation};
 pub use validate::ordered;
-pub use values::{AttributeValue, DataType, Values};
+pub use values::{AttributeValue, DataType, ElementId, Values};
 pub use vertex_groups::{Influence, VertexGroup, VertexGroups, VertexWeights};
 
 const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new();

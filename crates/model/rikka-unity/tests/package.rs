@@ -78,7 +78,7 @@ fn packaged_materials_dress_identical_model() {
     let texture = model.texture(body.textures.base_color.expect("base texture"));
     assert_eq!(model.image(texture.image).name, "Body_Base.png");
     assert_eq!(
-        (texture.sampler.filter, texture.sampler.wrap),
+        (texture.sampler.filter, texture.sampler.wrap_u),
         (Filter::Nearest, Wrap::Clamp)
     );
 

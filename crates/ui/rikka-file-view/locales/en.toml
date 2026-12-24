@@ -18,6 +18,8 @@ undecodable = "Can’t decode this video."
 [file-view.figure]
 detail = "{triangles, plural, one {# triangle} other {# triangles}} · {materials, plural, one {# material} other {# materials}}"
 animation = "Animation"
+outfit = "Outfit"
+body_only = "Body only"
 motion = "{model} · {keyframes, plural, one {# keyframe} other {# keyframes}} · {length}"
 nameless = "no model"
 choose = "Choose a model…"

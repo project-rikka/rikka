@@ -60,7 +60,7 @@ fn shared_toons_are_the_built_in_ramps_whatever_lies_beside_the_model() {
         let bytes = picture(&model, ramp).expect("a shared toon has a ramp");
         assert!(bytes.starts_with(b"\x89PNG"), "toon {index}");
         let sampler = model.texture(ramp.expect("a ramp")).sampler;
-        assert_eq!(sampler.wrap, Wrap::Clamp);
+        assert_eq!((sampler.wrap_u, sampler.wrap_v), (Wrap::Clamp, Wrap::Clamp));
         assert!(model.warnings.is_empty(), "{:?}", model.warnings);
     }
     let own = read(

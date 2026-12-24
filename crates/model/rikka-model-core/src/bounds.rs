@@ -84,20 +84,18 @@ impl Bounds {
     }
 
     #[must_use]
+    pub fn corners(&self) -> [Vec3; 8] {
+        std::array::from_fn(|corner| {
+            let pick = |axis: usize| [self.min, self.max][(corner >> axis) & 1][axis];
+            Vec3::new(pick(0), pick(1), pick(2))
+        })
+    }
+
+    #[must_use]
     pub fn transformed(self, matrix: Mat4) -> Self {
         if self.is_empty() {
             return self;
         }
-        let corner = |x: f32, y: f32, z: f32| matrix.transform_point3(Vec3::new(x, y, z));
-        Self::from_points([
-            corner(self.min.x, self.min.y, self.min.z),
-            corner(self.max.x, self.min.y, self.min.z),
-            corner(self.min.x, self.max.y, self.min.z),
-            corner(self.max.x, self.max.y, self.min.z),
-            corner(self.min.x, self.min.y, self.max.z),
-            corner(self.max.x, self.min.y, self.max.z),
-            corner(self.min.x, self.max.y, self.max.z),
-            corner(self.max.x, self.max.y, self.max.z),
-        ])
+        Self::from_points(self.corners().map(|corner| matrix.transform_point3(corner)))
     }
 }

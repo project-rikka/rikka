@@ -26,10 +26,9 @@ impl GroupedIndices {
         (0..self.len()).map(|group| self.get(group))
     }
 
-    pub(crate) fn build(
-        groups: usize,
-        pairs: impl Iterator<Item = (u32, u32)> + Clone,
-    ) -> GroupedIndices {
+    /// Groups pairs of a group and an index.
+    #[must_use]
+    pub fn build(groups: usize, pairs: impl Iterator<Item = (u32, u32)> + Clone) -> GroupedIndices {
         let mut offsets = vec![0u32; groups + 1];
         for (group, _) in pairs.clone() {
             offsets[group as usize + 1] += 1;
@@ -134,6 +133,15 @@ impl Polymesh {
                 let second = (pair[0] != pair[1]).then_some((pair[1], edge));
                 std::iter::once((pair[0], edge)).chain(second)
             }),
+        )
+    }
+
+    /// The points every point shares an edge with.
+    #[must_use]
+    pub fn point_neighbours(&self) -> GroupedIndices {
+        GroupedIndices::build(
+            self.point_count(),
+            self.edges.iter().flat_map(|&[a, b]| [(a, b), (b, a)]),
         )
     }
 

@@ -1,0 +1,48 @@
+[package]
+name = "modeler-workshop"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["apps/general/modeler/**"]
+
+[package.metadata.rikka.test.main]
+gpu = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+glam.workspace = true
+modeler-assistant.workspace = true
+modeler-bodies.workspace = true
+modeler-check.workspace = true
+modeler-edit.workspace = true
+modeler-figure.workspace = true
+modeler-project.workspace = true
+modeler-view.workspace = true
+rikka-contact-sheet.workspace = true
+rikka-fs.workspace = true
+rikka-image.workspace = true
+rikka-mesh-build.workspace = true
+rikka-mesh-check.workspace = true
+rikka-model.workspace = true
+rikka-rk3d.workspace = true
+rikka-surface-paint.workspace = true
+rikka-tool.workspace = true
+rikka-types.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rikka-test-renderer.workspace = true
+tempfile.workspace = true

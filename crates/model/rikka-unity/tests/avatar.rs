@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rikka_model::glam::{Quat, Vec3};
 use rikka_model::{
-    Axis, CoordinateSystem, HumanBone, Import, Instance, Model, ModelFile, NodeId, registry,
+    Axis, CoordinateSystem, HumanBone, Import, Instance, Member, Model, ModelFile, NodeId, registry,
 };
 use rikka_types::CancelToken;
 
@@ -168,7 +168,10 @@ fn package_lists_avatars_by_their_prefabs() {
         .expect("unity packages are containers")
         .members(&file, &CancelToken::new())
         .expect("the package lists its avatars");
-    assert_eq!(members, [WINTER_MEMBER, SUMMER_MEMBER]);
+    assert_eq!(
+        members.entries(),
+        [WINTER_MEMBER, SUMMER_MEMBER].map(Member::new)
+    );
 
     let read = |member: &str| {
         Import::file(&ModelFile::new(&file).with_member(member), shipped.clone())

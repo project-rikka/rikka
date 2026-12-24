@@ -1,4 +1,5 @@
-use animator_wardrobe::{Outfit, Slot, Wardrobe};
+use animator_wardrobe::{Outfit, Wardrobe};
+use rikka_model_core::PartSlot;
 use rikka_model_core::{Material, MaterialId, Model};
 
 use crate::outfit::key;
@@ -26,7 +27,7 @@ fn materials_group_into_parts_the_outfit_can_reassign() {
         Some(vec![MaterialId(1), MaterialId(4)])
     );
     let mut outfit = Outfit::default();
-    let slots = |outfit: &Outfit| -> Vec<Slot> {
+    let slots = |outfit: &Outfit| -> Vec<PartSlot> {
         wardrobe
             .parts(outfit)
             .iter()
@@ -36,25 +37,25 @@ fn materials_group_into_parts_the_outfit_can_reassign() {
     assert_eq!(
         slots(&outfit),
         [
-            Slot::Top,
-            Slot::Bottom,
-            Slot::Shoes,
-            Slot::Body,
-            Slot::Other
+            PartSlot::Top,
+            PartSlot::Bottom,
+            PartSlot::Shoes,
+            PartSlot::Body,
+            PartSlot::Other
         ]
     );
-    outfit.assign("靴", Some(Slot::Accessories));
-    outfit.assign("#5", Some(Slot::Shoes));
-    assert_eq!(wardrobe.names_in(&outfit, Slot::Accessories), ["靴"]);
-    assert_eq!(wardrobe.names_in(&outfit, Slot::Shoes), ["#5"]);
+    outfit.assign("靴", Some(PartSlot::Accessories));
+    outfit.assign("#5", Some(PartSlot::Shoes));
+    assert_eq!(wardrobe.names_in(&outfit, PartSlot::Accessories), ["靴"]);
+    assert_eq!(wardrobe.names_in(&outfit, PartSlot::Shoes), ["#5"]);
     assert_eq!(
         slots(&outfit),
         [
-            Slot::Top,
-            Slot::Bottom,
-            Slot::Shoes,
-            Slot::Accessories,
-            Slot::Body
+            PartSlot::Top,
+            PartSlot::Bottom,
+            PartSlot::Shoes,
+            PartSlot::Accessories,
+            PartSlot::Body
         ]
     );
 }

@@ -4,12 +4,12 @@ use animator_fluid::{Aim, EmitterSetting, Preset as LiquidPreset};
 use animator_motion::{GazeMode, Part, Tag};
 use animator_refine::{Dial, Preset as RefinePreset};
 use animator_sound::SoundSetting;
-use animator_wardrobe::Slot;
 use animator_wind::WindSetting;
 use rikka_assist_steps::kind::{
     choice, flag, integer, map, number, numbers, pair, text, text_or_integer, texts, triple,
 };
 use rikka_assist_steps::{Field, Op};
+use rikka_model_core::PartSlot;
 use rikka_physics_tailor::Preset;
 use rikka_tool::{Schema, json};
 
@@ -368,7 +368,9 @@ pub(crate) static STEPS: &[Op] = &[
         "Shows or hides garments from `frame` on, or throughout.",
         &[&[
             field("subject", text).needed(),
-            field("parts", || Schema::array(choice(Slot::ALL.map(Slot::id)))),
+            field("parts", || {
+                Schema::array(choice(PartSlot::ALL.map(PartSlot::id)))
+            }),
             field("materials", texts),
             field("shown", flag).needed(),
             FRAME,
@@ -379,7 +381,9 @@ pub(crate) static STEPS: &[Op] = &[
         "Takes garments off, or copies them, as an item that hangs, lies or falls.",
         &[&[
             FIGURE,
-            field("parts", || Schema::array(choice(Slot::ALL.map(Slot::id)))),
+            field("parts", || {
+                Schema::array(choice(PartSlot::ALL.map(PartSlot::id)))
+            }),
             field("materials", texts),
             field("how", || choice(["hang", "lay", "drop"])).needed(),
             field("on", text).about("the item that holds it; without it, `lay` uses the floor"),

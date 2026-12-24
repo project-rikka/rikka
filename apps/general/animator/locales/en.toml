@@ -105,7 +105,7 @@ volume = "Volume"
 [animator.add]
 title = "Add"
 everything = "Models, motions and music"
-figure_files = "Models (PMX, VRM, FBX, glTF, Unity packages)"
+figure_files = "Models (PMX, VRM, RK3D, FBX, glTF, Unity packages)"
 motion_files = "Motions (VMD, VRMA, BVH, FBX, glTF)"
 rikka_motion_files = "Rikka motions"
 sound_files = "Music"
@@ -133,6 +133,8 @@ skip = "Skip"
 [animator.package]
 title = "Add from {file}"
 summary = "This package contains {count, plural, one {# model} other {# models}}."
+outfits = "Choose the outfit to wear."
+body_only = "Body only"
 accept = "Add"
 skip = "Skip"
 

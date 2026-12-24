@@ -1,23 +1,20 @@
 use rikka_model_core::glam::Vec3;
 use rikka_model_core::path::{has_extension, stem};
 use rikka_model_core::{
-    Axis, Conversion, CoordinateSystem, Extension, Follow, Humanoid, MeshId, Model, NodeId, Rig,
-    RigFacts,
+    Axis, Conversion, CoordinateSystem, Extension, Follow, Humanoid, MaterialId, MeshId, Model,
+    NodeId, Rig, RigFacts,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::asset::{Guid, Meta, Reference};
-use crate::hash::xxh64;
+use crate::component::{Resolving, UnityComponent, UnityMaterialValues};
+use crate::model_object::ModelObject;
 use crate::prefab::{self, Change, Prefab};
 use crate::rig::Constrained;
 use crate::source::Source;
 
 pub(crate) const MODEL_EXTENSIONS: &[&str] = &["fbx", "obj", "dae", "blend"];
-const ROOT_PATH: &str = "//RootNode/root";
 const ROOT_NAME: &str = "//RootNode";
-const GAME_OBJECT: &str = "GameObject";
-const TRANSFORM: &str = "Transform";
-const RENDERERS: [&str; 2] = ["SkinnedMeshRenderer", "MeshRenderer"];
 const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,11 +30,29 @@ pub struct UnityAvatar {
     pub humanoid: Humanoid,
     pub swinging: Vec<NodeId>,
     pub constraints: Vec<RotationConstraint>,
+    pub components: Vec<UnityComponent>,
+    pub materials: Vec<(MaterialId, UnityMaterialValues)>,
 }
 
 impl UnityAvatar {
+    #[must_use]
+    pub fn bones(&self) -> Vec<NodeId> {
+        self.components
+            .iter()
+            .flat_map(UnityComponent::nodes)
+            .collect()
+    }
+
+    pub fn groups(&self) -> impl Iterator<Item = Vec<NodeId>> + '_ {
+        self.components.iter().map(UnityComponent::nodes)
+    }
+
     fn is_empty(&self) -> bool {
-        self.humanoid.is_empty() && self.swinging.is_empty() && self.constraints.is_empty()
+        self.humanoid.is_empty()
+            && self.swinging.is_empty()
+            && self.constraints.is_empty()
+            && self.components.is_empty()
+            && self.materials.is_empty()
     }
 }
 
@@ -78,6 +93,15 @@ enum Place {
     Node(NodeId),
 }
 
+impl Place {
+    fn node(self) -> Option<NodeId> {
+        match self {
+            Self::Node(node) => Some(node),
+            Self::Root => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
     Object,
@@ -92,27 +116,21 @@ impl Objects {
     fn of(model: &Model, meta: Option<&Meta>) -> Self {
         let mut places = FxHashMap::default();
         let mut name = |place: Place, path: &str| {
-            let hashed = |kind: &str, object: &str| {
-                xxh64(format!("Type:{kind}->{object}0").as_bytes()) as i64
-            };
-            places.insert(hashed(GAME_OBJECT, path), (place, Part::Object));
-            places.insert(
-                hashed(TRANSFORM, &format!("{path}/{TRANSFORM}")),
-                (place, Part::Object),
-            );
-            for renderer in RENDERERS {
-                places.insert(
-                    hashed(renderer, &format!("{path}/{renderer}")),
-                    (place, Part::Renderer),
-                );
+            for (object, part) in [
+                (ModelObject::GameObject, Part::Object),
+                (ModelObject::Transform, Part::Object),
+                (ModelObject::SkinnedMeshRenderer, Part::Renderer),
+                (ModelObject::MeshRenderer, Part::Renderer),
+            ] {
+                places.insert(object.id(path), (place, part));
             }
         };
-        name(Place::Root, ROOT_PATH);
+        name(Place::Root, "");
         let mut paths = vec![String::new(); model.nodes.len()];
         for node in model.order() {
             let above = match model.node(node).parent {
                 Some(parent) => paths[parent.index()].as_str(),
-                None => ROOT_PATH,
+                None => "",
             };
             let path = format!("{above}/{}", model.node(node).name);
             name(Place::Node(node), &path);
@@ -135,10 +153,7 @@ impl Objects {
     }
 
     fn node(&self, id: i64) -> Option<NodeId> {
-        match self.place(id)? {
-            Place::Node(node) => Some(node),
-            Place::Root => None,
-        }
+        self.place(id)?.node()
     }
 
     fn renderer(&self, id: i64) -> Option<NodeId> {
@@ -242,6 +257,7 @@ struct Outfit {
     shapes: Vec<(NodeId, usize, f32)>,
     swinging: Vec<NodeId>,
     constraints: Vec<RotationConstraint>,
+    components: Vec<UnityComponent>,
 }
 
 impl Outfit {
@@ -381,6 +397,18 @@ impl Outfit {
                 });
             }
         }
+        for (_, prefab) in parsed.iter().filter(|(guid, _)| worn.contains(guid)) {
+            let first = outfit.components.len();
+            let found = Resolving {
+                prefab,
+                place: &|id| {
+                    let origin = prefab.origin(id).filter(|origin| origin.guid == asset)?;
+                    objects.place(origin.file_id).map(Place::node)
+                },
+            }
+            .components(first);
+            outfit.components.extend(found);
+        }
         outfit.swinging = swinging.into_iter().collect();
         outfit.swinging.sort_unstable();
         outfit
@@ -473,7 +501,13 @@ pub(crate) fn main_model(source: &Source, family: &Family, top: usize) -> Option
     models.first().map(|(_, _, guid)| *guid)
 }
 
-pub(crate) fn equip(source: &Source, model: &mut Model, asset: Guid, top: Option<Guid>) {
+pub(crate) fn equip(
+    source: &Source,
+    model: &mut Model,
+    asset: Guid,
+    top: Option<Guid>,
+    materials: Vec<(MaterialId, UnityMaterialValues)>,
+) {
     model.metadata.coordinates = as_unity_reads(model.metadata.coordinates);
     let meta = source.meta(asset);
     let objects = Objects::of(model, meta.as_ref());
@@ -514,6 +548,8 @@ pub(crate) fn equip(source: &Source, model: &mut Model, asset: Guid, top: Option
         humanoid,
         swinging: outfit.swinging,
         constraints: outfit.constraints,
+        components: outfit.components,
+        materials,
     };
     if !avatar.is_empty() {
         model.extensions.insert(avatar);

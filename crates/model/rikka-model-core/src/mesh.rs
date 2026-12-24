@@ -3,6 +3,7 @@ use rustc_hash::FxHashMap;
 
 use crate::bounds::Bounds;
 use crate::coordinates::Conversion;
+use crate::detail::MeshDetail;
 use crate::error::{Error, Result};
 use crate::id::model_id;
 use crate::material::MaterialId;
@@ -260,6 +261,7 @@ pub struct Mesh {
     pub submeshes: Vec<Submesh>,
     pub morph_targets: Vec<MorphTarget>,
     pub polygons: Option<Polygons>,
+    pub detail: Option<MeshDetail>,
 }
 
 impl Mesh {
@@ -410,6 +412,9 @@ impl Mesh {
         }
         if let Some(polygons) = &self.polygons {
             polygons.validate(&self.name, count, self.submeshes.len())?;
+        }
+        if let Some(detail) = &self.detail {
+            detail.validate(&self.name, count, self.morph_targets.len())?;
         }
         Ok(())
     }

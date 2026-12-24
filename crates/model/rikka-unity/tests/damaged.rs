@@ -14,8 +14,9 @@ fn import(file: &Path) {
     let Ok(members) = container.members(file, &CancelToken::new()) else {
         return;
     };
-    for member in members {
-        let _ = Import::file(&ModelFile::new(file).with_member(&member), shipped.clone()).run();
+    for member in members.entries() {
+        let chosen = ModelFile::new(file).with_member(&member.name);
+        let _ = Import::file(&chosen, shipped.clone()).run();
     }
 }
 

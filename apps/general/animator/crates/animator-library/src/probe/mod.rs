@@ -35,7 +35,7 @@ pub(crate) fn read(
         Format::Vmd => vmd::read(path),
         Format::Bvh => bvh::read(path),
         Format::Vrm | Format::Gltf | Format::Glb | Format::Vrma => gltf::read(path, format),
-        Format::Fbx => imported::read(&ModelFile::new(path), cancel),
+        Format::Fbx | Format::Rk3d => imported::read(&ModelFile::new(path), cancel),
         Format::Blend => blend::read(path),
         Format::Stl => stl::read(path),
         Format::Motion => document::read(path),

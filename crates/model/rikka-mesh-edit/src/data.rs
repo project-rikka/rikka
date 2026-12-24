@@ -1,5 +1,5 @@
 use glam::{Vec2, Vec3, Vec4};
-use rikka_polymesh::{Attribute, AttributeValue, Attributes, Domain, Influence, Values};
+use rikka_polymesh::{Attribute, AttributeValue, Attributes, Domain, ElementId, Influence, Values};
 use smallvec::SmallVec;
 
 pub(crate) const KEY_INDEX_NONE: i32 = -1;
@@ -15,6 +15,7 @@ macro_rules! each_values {
             Values::Vec2($list) => $body,
             Values::Vec3($list) => $body,
             Values::Color($list) => $body,
+            Values::Id($list) => $body,
         }
     };
 }
@@ -80,6 +81,7 @@ fn set_default(values: &mut Values, index: usize) {
         Values::Vec2(list) => list[index] = Vec2::DEFAULT,
         Values::Vec3(list) => list[index] = Vec3::DEFAULT,
         Values::Color(list) => list[index] = Vec4::DEFAULT,
+        Values::Id(list) => list[index] = ElementId::NONE,
     }
 }
 

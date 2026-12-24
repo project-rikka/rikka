@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::outfit::{Outfit, ShownKey};
-use crate::slot::Slot;
+use rikka_model_core::PartSlot;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,7 +21,7 @@ pub struct OutfitFile {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     hidden: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    slots: BTreeMap<String, Slot>,
+    slots: BTreeMap<String, PartSlot>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     keys: Vec<ShownKeyFile>,
 }

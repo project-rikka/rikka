@@ -276,7 +276,6 @@ pub(super) fn materials_of(
     model: &Model,
     geometry: &PmxGeometry,
     pmx: Option<&Pmx>,
-    textures: &[String],
 ) -> Vec<PmxMaterial> {
     geometry
         .runs
@@ -286,62 +285,77 @@ pub(super) fn materials_of(
             if let Some(source_material) = pmx.and_then(|pmx| pmx.materials.get(index)) {
                 return source_material.clone();
             }
-            let material = run.material.map(|id| model.material(id));
-            let mut pmx_material = PmxMaterial {
-                name: material.map_or_else(|| run.name.clone(), |source| source.name.clone()),
-                diffuse: material.map_or(Vec4::ONE, |source| {
-                    to_displayed(source.base_color.truncate()).extend(source.base_color.w)
-                }),
-                specular: Vec3::ZERO,
-                specular_power: 5.0,
-                ambient: material
-                    .map_or(Vec3::splat(0.5), |source| to_displayed(ambient_of(source))),
-                edge_color: Vec4::new(0.0, 0.0, 0.0, 1.0),
-                edge_size: 1.0,
-                ..PmxMaterial::default()
+            let Some(id) = run.material else {
+                return PmxMaterial {
+                    name: run.name.clone(),
+                    diffuse: Vec4::ONE,
+                    ambient: Vec3::splat(0.5),
+                    ..blank_material()
+                };
             };
-            if let Some(material) = material {
-                pmx_material
-                    .flags
-                    .set(PmxMaterialFlags::DOUBLE_SIDED, material.double_sided);
-                pmx_material
-                    .flags
-                    .set(PmxMaterialFlags::GROUND_SHADOW, material.casts_shadow);
-                pmx_material
-                    .flags
-                    .set(PmxMaterialFlags::CASTS_SHADOW, material.casts_shadow);
-                pmx_material
-                    .flags
-                    .set(PmxMaterialFlags::RECEIVES_SHADOW, material.receives_shadow);
-                let known =
-                    |texture| texture_index(model, texture).filter(|index| *index < textures.len());
-                pmx_material.texture = known(material.textures.base_color);
-                pmx_material.toon = PmxToon::Texture(known(material.textures.shading_ramp));
-                pmx_material.sphere = known(material.textures.matcap);
-                if pmx_material.sphere.is_some() {
-                    pmx_material.sphere_mode = match material.shading {
-                        Shading::Toon(toon) if toon.matcap_blend == MatcapBlend::Multiply => {
-                            PmxSphereMode::Multiply
-                        }
-                        _ => PmxSphereMode::Add,
-                    };
-                }
-                if let Shading::Toon(toon) = material.shading {
-                    let outline = toon.outline;
-                    pmx_material
-                        .flags
-                        .set(PmxMaterialFlags::OUTLINE, outline.width.is_drawn());
-                    pmx_material.edge_color = to_displayed(outline.color).extend(outline.opacity);
-                    pmx_material.edge_size = match outline.width {
-                        OutlineWidth::Screen(width) => width / EDGE_SCREEN_WIDTH,
-                        OutlineWidth::World(width) => width / MMD_UNIT_SCALE,
-                        OutlineWidth::None => 1.0,
-                    };
-                }
-            }
-            pmx_material
+            PmxMaterial::derived(model, id)
         })
         .collect()
+}
+
+impl PmxMaterial {
+    #[must_use]
+    pub fn derived(model: &Model, id: MaterialId) -> PmxMaterial {
+        let material = model.material(id);
+        let mut pmx_material = PmxMaterial {
+            name: material.name.clone(),
+            diffuse: to_displayed(material.base_color.truncate()).extend(material.base_color.w),
+            ambient: to_displayed(ambient_of(material)),
+            ..blank_material()
+        };
+        pmx_material
+            .flags
+            .set(PmxMaterialFlags::DOUBLE_SIDED, material.double_sided);
+        pmx_material
+            .flags
+            .set(PmxMaterialFlags::GROUND_SHADOW, material.casts_shadow);
+        pmx_material
+            .flags
+            .set(PmxMaterialFlags::CASTS_SHADOW, material.casts_shadow);
+        pmx_material
+            .flags
+            .set(PmxMaterialFlags::RECEIVES_SHADOW, material.receives_shadow);
+        let known = |texture| texture_index(model, texture);
+        pmx_material.texture = known(material.textures.base_color);
+        pmx_material.toon = PmxToon::Texture(known(material.textures.shading_ramp));
+        pmx_material.sphere = known(material.textures.matcap);
+        if pmx_material.sphere.is_some() {
+            pmx_material.sphere_mode = match material.shading {
+                Shading::Toon(toon) if toon.matcap_blend == MatcapBlend::Multiply => {
+                    PmxSphereMode::Multiply
+                }
+                _ => PmxSphereMode::Add,
+            };
+        }
+        if let Shading::Toon(toon) = material.shading {
+            let outline = toon.outline;
+            pmx_material
+                .flags
+                .set(PmxMaterialFlags::OUTLINE, outline.width.is_drawn());
+            pmx_material.edge_color = to_displayed(outline.color).extend(outline.opacity);
+            pmx_material.edge_size = match outline.width {
+                OutlineWidth::Screen(width) => width / EDGE_SCREEN_WIDTH,
+                OutlineWidth::World(width) => width / MMD_UNIT_SCALE,
+                OutlineWidth::None => 1.0,
+            };
+        }
+        pmx_material
+    }
+}
+
+fn blank_material() -> PmxMaterial {
+    PmxMaterial {
+        specular: Vec3::ZERO,
+        specular_power: 5.0,
+        edge_color: Vec4::new(0.0, 0.0, 0.0, 1.0),
+        edge_size: 1.0,
+        ..PmxMaterial::default()
+    }
 }
 
 pub(super) fn bones_of<'a>(geometry: &PmxGeometry, pmx: Option<&'a Pmx>) -> Cow<'a, [PmxBone]> {

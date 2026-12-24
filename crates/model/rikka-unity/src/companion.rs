@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::path;
+use std::sync::Arc;
 
 use rikka_model_core::path::{file_name, has_extension, stem};
 use rikka_model_core::{
@@ -10,6 +11,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::asset::{Guid, UnityMaterial};
 use crate::avatar::{MODEL_EXTENSIONS, equip};
+use crate::component::{UnityMaterialValues, UnityTexture};
 use crate::look::{self, Look, RenderOrders};
 use crate::source::{Place, Source};
 
@@ -64,10 +66,10 @@ pub(crate) fn fit(
     let dressed = dress_from(source, model, asset, ctx)?;
     match asset {
         Some(asset) => {
-            equip(source, model, asset, top);
+            equip(source, model, asset, top, dressed.unwrap_or_default());
             Ok(true)
         }
-        None => Ok(dressed),
+        None => Ok(dressed.is_some()),
     }
 }
 
@@ -100,20 +102,22 @@ fn identify(source: &Source, model: &Model, file_name: &str) -> Option<Guid> {
         })
 }
 
+type DressedMaterials = Vec<(MaterialId, UnityMaterialValues)>;
+
 fn dress_from(
     source: &Source,
     model: &mut Model,
     asset: Option<Guid>,
     ctx: &mut ImportCtx<'_>,
-) -> Result<bool> {
+) -> Result<Option<DressedMaterials>> {
     let bare = bare_materials(model);
     if bare.is_empty() {
-        return Ok(false);
+        return Ok(None);
     }
     let paths = source.paths();
     match assign(source, &paths, model, &bare, asset) {
-        Some(assignments) => dress(model, source, &paths, &assignments, ctx).map(|()| true),
-        None => Ok(false),
+        Some(assignments) => dress(model, source, &paths, &assignments, ctx).map(Some),
+        None => Ok(None),
     }
 }
 
@@ -206,7 +210,7 @@ fn dress(
     paths: &[(Guid, &str)],
     assignments: &[(MaterialId, Guid)],
     ctx: &mut ImportCtx<'_>,
-) -> Result<()> {
+) -> Result<DressedMaterials> {
     let paths: FxHashMap<Guid, &str> = paths.iter().copied().collect();
     let mut unity: Vec<(MaterialId, UnityMaterial)> = Vec::new();
     let mut used: Vec<Guid> = Vec::new();
@@ -240,9 +244,15 @@ fn dress(
             )
         })
         .collect();
+    let is_detailed = ctx.options().detailed;
+    let further = unity
+        .iter()
+        .filter(|(_, material)| is_detailed && look::is_liltoon(material))
+        .flat_map(|(_, material)| material.textures().map(|(_, held)| held.texture));
     let wanted: FxHashSet<Guid> = looks
         .iter()
         .flat_map(|(_, look)| look.textures.iter().map(|(_, guid)| *guid))
+        .chain(further)
         .collect();
     let contents = source.contents(&wanted, ctx)?;
 
@@ -250,32 +260,71 @@ fn dress(
     for (id, look) in looks {
         let mut material = look.material;
         for (slot, guid) in look.textures {
-            let texture = match textures.get(&guid) {
-                Some(texture) => Some(*texture),
-                None => contents.get(&guid).map(|bytes| {
-                    let name = paths.get(&guid).map_or("", |path| file_name(path));
-                    let image = ImageId(model.images.len() as u32);
-                    model.images.push(Image::new(name, bytes.clone()));
-                    let texture = TextureId(model.textures.len() as u32);
-                    model.textures.push(
-                        Texture::new(image).named(stem(name)).sampler(
-                            source
-                                .meta(guid)
-                                .map(|meta| meta.sampler())
-                                .unwrap_or_default(),
-                        ),
-                    );
-                    textures.insert(guid, texture);
-                    texture
-                }),
-            };
+            let texture = add_texture(model, source, &paths, &contents, &mut textures, guid);
             *slot.of(&mut material.textures) = texture;
         }
         model.materials[id.index()] = material;
     }
+    let mut values = Vec::new();
+    if is_detailed {
+        for (id, material) in &unity {
+            if !look::is_liltoon(material) {
+                continue;
+            }
+            let held = material
+                .textures()
+                .filter_map(|(name, held)| {
+                    let texture = add_texture(
+                        model,
+                        source,
+                        &paths,
+                        &contents,
+                        &mut textures,
+                        held.texture,
+                    )?;
+                    let texture = model.texture(texture);
+                    Some(UnityTexture {
+                        name: name.to_owned(),
+                        image: texture.image,
+                        sampler: texture.sampler,
+                        offset: held.offset,
+                        scale: held.scale,
+                    })
+                })
+                .collect();
+            values.push((*id, material.values(held)));
+        }
+    }
     used.extend(textures.into_keys());
     model.metadata.companions.extend(source.companions(&used));
-    Ok(())
+    Ok(values)
+}
+
+fn add_texture(
+    model: &mut Model,
+    source: &Source,
+    paths: &FxHashMap<Guid, &str>,
+    contents: &FxHashMap<Guid, Arc<[u8]>>,
+    textures: &mut FxHashMap<Guid, TextureId>,
+    guid: Guid,
+) -> Option<TextureId> {
+    if let Some(texture) = textures.get(&guid) {
+        return Some(*texture);
+    }
+    let bytes = contents.get(&guid)?;
+    let name = paths.get(&guid).map_or("", |path| file_name(path));
+    let image = ImageId(model.images.len() as u32);
+    model.images.push(Image::new(name, bytes.clone()));
+    let texture = TextureId(model.textures.len() as u32);
+    let sampler = source
+        .meta(guid)
+        .map(|meta| meta.sampler())
+        .unwrap_or_default();
+    model
+        .textures
+        .push(Texture::new(image).named(stem(name)).sampler(sampler));
+    textures.insert(guid, texture);
+    Some(texture)
 }
 
 fn resolve(name: &str, find: impl Fn(&str) -> Option<Guid>) -> Option<Guid> {

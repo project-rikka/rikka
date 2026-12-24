@@ -2,7 +2,7 @@ use animator_cast::{Cast, Prop, PropId, Subject, SurfacePurpose};
 use animator_garment::{Drape, Grip, Origin};
 use animator_prop::{Holder, PropKind};
 use animator_ui::{glyph_menu, labelled};
-use animator_wardrobe::{Part, Slot};
+use animator_wardrobe::Part;
 use rikka_app::prelude::*;
 use rikka_widgets::row;
 
@@ -37,7 +37,7 @@ pub(super) fn take_off_menu(
     let Subject::Figure(figure) = subject else {
         return None;
     };
-    if part.slot == Slot::Body {
+    if part.slot.is_figure() {
         return None;
     }
     let slot = part.slot;

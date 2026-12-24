@@ -16,8 +16,9 @@ use animator_prop::{PropKind, PropSource};
 use animator_sound::SoundTrack;
 use animator_wind::WindMotion;
 use rikka_model::mmd::{Pmx, Vmd};
+use rikka_model::rk3d::BODY;
 use rikka_model::vrm::Vrm;
-use rikka_model::{ImportOptions, Model, ModelFile, registry};
+use rikka_model::{ImportOptions, Member, Model, ModelFile, registry};
 use rikka_model_gpu::Prepared;
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
@@ -36,11 +37,19 @@ enum FileKind {
 }
 
 fn classify(path: &Path) -> FileKind {
-    if registry().container_for(path).is_some() {
-        return FileKind::Package;
+    match registry().container_for(path) {
+        Some(_) => FileKind::Package,
+        None => kind_of(Format::from_path(path)),
     }
-    match Format::from_path(path) {
-        Some(Format::Pmx | Format::Vrm) => FileKind::Figure,
+}
+
+fn classify_model(file: &ModelFile) -> FileKind {
+    kind_of(Format::of_model(file))
+}
+
+fn kind_of(format: Option<Format>) -> FileKind {
+    match format {
+        Some(Format::Pmx | Format::Vrm | Format::Rk3d) => FileKind::Figure,
         Some(
             Format::Fbx
             | Format::Gltf
@@ -241,7 +250,8 @@ impl Choice {
 #[derive(Debug)]
 pub(crate) struct Package {
     pub(crate) path: PathBuf,
-    pub(crate) members: Vec<String>,
+    pub(crate) members: Vec<Member>,
+    pub(crate) preferred: usize,
     pub(crate) placement: Placement,
 }
 
@@ -413,7 +423,7 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
         }
         Arriving::Models(files) => {
             for file in files {
-                let sort = classify(file.member().map_or(file.path(), Path::new));
+                let sort = classify_model(&file);
                 loader.model(sort, file);
             }
         }
@@ -484,16 +494,16 @@ impl Loader {
             .container_for(&path)
             .map(|container| container.members(&path, &CancelToken::new()));
         match members {
-            Some(Ok(mut members)) => match members.len() {
-                0 => self.reject(&path, Rejection::NoModel),
-                1 => {
-                    let member = members.remove(0);
-                    let sort = classify(Path::new(&member));
-                    self.model(sort, ModelFile::new(path).with_member(member));
+            Some(Ok(members)) => match members.entries() {
+                [] => self.reject(&path, Rejection::NoModel),
+                [member] => {
+                    let file = ModelFile::new(path).with_member(&member.name);
+                    self.model(classify_model(&file), file);
                 }
-                _ => self.arrivals.push(Arrival::Pick(Package {
+                entries => self.arrivals.push(Arrival::Pick(Package {
                     path,
-                    members,
+                    members: entries.to_vec(),
+                    preferred: members.preferred().unwrap_or(0),
                     placement: self.placement,
                 })),
             },
@@ -748,7 +758,34 @@ fn gather<M: Merge>(gathered: &mut Option<Incoming<M>>, next: Incoming<M>) {
 }
 
 fn model_name(model: &Model, file: &ModelFile) -> String {
-    let declared = model
+    match (declared_name(model), outfit_of(file)) {
+        (Some(name), Some(outfit)) => format!("{name} ({outfit})"),
+        (Some(name), None) => name.to_owned(),
+        (None, _) => file.stem(),
+    }
+}
+
+fn outfit_of(file: &ModelFile) -> Option<String> {
+    let name = file.member().filter(|name| *name != BODY)?;
+    if Format::of_model(file) != Some(Format::Rk3d) {
+        return None;
+    }
+    let members = registry()
+        .container_for(file.path())?
+        .members(file.path(), &CancelToken::new())
+        .ok()?;
+    let outfits = || {
+        members
+            .entries()
+            .iter()
+            .filter(|member| member.name != BODY)
+    };
+    let worn = outfits().find(|member| member.name == name)?;
+    (outfits().count() > 1).then(|| worn.label.clone())
+}
+
+fn declared_name(model: &Model) -> Option<&str> {
+    model
         .extensions
         .get::<Pmx>()
         .map(|pmx| pmx.name.as_str())
@@ -759,11 +796,7 @@ fn model_name(model: &Model, file: &ModelFile) -> String {
                 .map(|vrm| vrm.meta.name.as_str())
         })
         .map(str::trim)
-        .filter(|name| !name.is_empty());
-    match declared {
-        Some(name) => name.to_owned(),
-        None => file.stem(),
-    }
+        .filter(|name| !name.is_empty())
 }
 
 fn read_motion(path: &Path) -> Result<Vmd, Rejection> {

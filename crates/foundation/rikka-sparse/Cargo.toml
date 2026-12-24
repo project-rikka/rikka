@@ -1,0 +1,19 @@
+[package]
+name = "rikka-sparse"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = ["crates/**", "benchmarks/**", "xtask/**"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"

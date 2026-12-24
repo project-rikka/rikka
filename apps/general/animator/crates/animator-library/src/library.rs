@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use rikka_model::ModelFile;
 use rikka_types::CancelToken;
 use rikka_watch::{ChangeKind, Event, Reach, Watcher};
 use rikka_worker::{Stop, Worker};
@@ -335,7 +334,6 @@ impl Coordinator {
             ),
             None => {
                 let path: Arc<std::path::Path> = Arc::from(found.path);
-                let name = ModelFile::from_parts(path.as_ref(), found.member.as_deref()).stem();
                 let remembered = self
                     .details
                     .details(&path, found.member.as_deref(), found.stamp);
@@ -363,7 +361,7 @@ impl Coordinator {
                     member: found.member,
                     shelf: found.shelf,
                     folder: found.folder,
-                    name: Arc::from(name),
+                    name: found.name,
                     format: found.format,
                     stamp: found.stamp,
                     sidecar,

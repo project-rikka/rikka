@@ -18,6 +18,8 @@ undecodable = "この動画は再生できません。"
 [file-view.figure]
 detail = "{triangles} 三角形 · {materials} マテリアル"
 animation = "アニメーション"
+outfit = "衣装"
+body_only = "素体"
 motion = "{model} · {keyframes} キーフレーム · {length}"
 nameless = "モデル名なし"
 choose = "モデルを選択…"

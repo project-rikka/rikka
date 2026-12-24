@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use animator_track::{Keyframe, Tracks};
 use rikka_keyframe::Framed;
 
-use crate::slot::Slot;
+use rikka_model_core::PartSlot;
 
 const FRAME_SLACK: f32 = 1e-3;
 
@@ -56,7 +56,7 @@ impl Keyframe for ShownKey {
 pub struct Outfit {
     pub keys: Tracks<ShownKey>,
     hidden: BTreeSet<String>,
-    slots: BTreeMap<String, Slot>,
+    slots: BTreeMap<String, PartSlot>,
 }
 
 impl Outfit {
@@ -64,7 +64,7 @@ impl Outfit {
     pub fn new(
         keys: Tracks<ShownKey>,
         hidden: BTreeSet<String>,
-        slots: BTreeMap<String, Slot>,
+        slots: BTreeMap<String, PartSlot>,
     ) -> Self {
         Self {
             keys,
@@ -116,11 +116,11 @@ impl Outfit {
     }
 
     #[must_use]
-    pub fn assigned(&self, material: &str) -> Option<Slot> {
+    pub fn assigned(&self, material: &str) -> Option<PartSlot> {
         self.slots.get(material).copied()
     }
 
-    pub fn assign(&mut self, material: &str, slot: Option<Slot>) {
+    pub fn assign(&mut self, material: &str, slot: Option<PartSlot>) {
         match slot {
             Some(slot) => {
                 self.slots.insert(material.to_owned(), slot);
@@ -131,7 +131,7 @@ impl Outfit {
         }
     }
 
-    pub fn assignments(&self) -> impl Iterator<Item = (&str, Slot)> {
+    pub fn assignments(&self) -> impl Iterator<Item = (&str, PartSlot)> {
         self.slots
             .iter()
             .map(|(material, slot)| (material.as_str(), *slot))

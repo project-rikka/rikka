@@ -24,6 +24,7 @@ path = "tests/main.rs"
 
 [dependencies]
 rikka-model-core.workspace = true
+rikka-text-unicode.workspace = true
 
 [dev-dependencies]
 rikka-fbx.workspace = true

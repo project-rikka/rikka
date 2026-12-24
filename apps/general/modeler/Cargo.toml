@@ -1,0 +1,47 @@
+[package]
+name = "rikka-modeler"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rikka-modeler"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+glam.workspace = true
+modeler-assistant.workspace = true
+modeler-edit.workspace = true
+modeler-paint.workspace = true
+modeler-session.workspace = true
+modeler-view.workspace = true
+modeler-workshop.workspace = true
+rikka-app.workspace = true
+rikka-assist-connect.workspace = true
+rikka-assist.workspace = true
+rikka-dialog.workspace = true
+rikka-dirs.workspace = true
+rikka-i18n.workspace = true
+rikka-input.workspace = true
+rikka-log.workspace = true
+rikka-mesh-edit.workspace = true
+rikka-model.workspace = true
+rikka-open.workspace = true
+rikka-picture.workspace = true
+rikka-renderer-3d.workspace = true
+rikka-renderer.workspace = true
+rikka-rk3d.workspace = true
+rikka-spatial.workspace = true
+rikka-sync.workspace = true
+rikka-types.workspace = true
+rikka-ui.workspace = true
+rikka-viewport.workspace = true
+rikka-widgets.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+rikka-windows-resource.workspace = true

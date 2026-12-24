@@ -182,6 +182,16 @@ installer-core = { path = "apps/system/installer/crates/installer-core" }
 installer-sys = { path = "apps/system/installer/crates/installer-sys" }
 kernels = { path = "crates/graphics/rikka-image-edit/shaders" }
 launcher-sums = { path = "system/rikka-shell/crates/launcher-sums" }
+modeler-assistant = { path = "apps/general/modeler/crates/modeler-assistant" }
+modeler-bodies = { path = "apps/general/modeler/crates/modeler-bodies" }
+modeler-check = { path = "apps/general/modeler/crates/modeler-check" }
+modeler-edit = { path = "apps/general/modeler/crates/modeler-edit" }
+modeler-figure = { path = "apps/general/modeler/crates/modeler-figure" }
+modeler-paint = { path = "apps/general/modeler/crates/modeler-paint" }
+modeler-project = { path = "apps/general/modeler/crates/modeler-project" }
+modeler-session = { path = "apps/general/modeler/crates/modeler-session" }
+modeler-view = { path = "apps/general/modeler/crates/modeler-view" }
+modeler-workshop = { path = "apps/general/modeler/crates/modeler-workshop" }
 music-blend = { path = "apps/system/music/crates/music-blend" }
 music-core = { path = "apps/system/music/crates/music-core" }
 music-library = { path = "apps/system/music/crates/music-library" }
@@ -361,6 +371,8 @@ rikka-media = { path = "crates/media/rikka-media" }
 rikka-media-format = { path = "crates/media/rikka-media-format" }
 rikka-mesh-bevel = { path = "crates/model/rikka-mesh-bevel" }
 rikka-mesh-boolean = { path = "crates/model/rikka-mesh-boolean" }
+rikka-mesh-build = { path = "crates/model/rikka-mesh-build" }
+rikka-mesh-check = { path = "crates/model/rikka-mesh-check" }
 rikka-mesh-edit = { path = "crates/model/rikka-mesh-edit" }
 rikka-mesh-modifiers = { path = "crates/model/rikka-mesh-modifiers" }
 rikka-mesh-reduce = { path = "crates/model/rikka-mesh-reduce" }
@@ -448,6 +460,9 @@ rikka-renderer-3d = { path = "crates/graphics/rikka-renderer-3d" }
 rikka-resample = { path = "crates/media/rikka-resample" }
 rikka-ring = { path = "crates/media/rikka-ring" }
 rikka-rtkit = { path = "crates/daemons/rikka-rtkit" }
+rikka-rk3d = { path = "crates/model/rikka-rk3d" }
+rikka-rk3d-build = { path = "crates/model/rikka-rk3d-build" }
+rikka-rk3d-convert = { path = "crates/model/rikka-rk3d-convert" }
 rikka-screencast = { path = "crates/desktop/rikka-screencast" }
 rikka-screensaver = { path = "crates/daemons/rikka-screensaver" }
 rikka-seam = { path = "crates/session/rikka-seam" }
@@ -467,13 +482,16 @@ rikka-shipped = { path = "crates/foundation/rikka-shipped" }
 rikka-simd = { path = "crates/foundation/rikka-simd" }
 rikka-slang = { path = "crates/graphics/rikka-slang" }
 rikka-sound = { path = "crates/daemons/rikka-sound" }
+rikka-sparse = { path = "crates/foundation/rikka-sparse" }
 rikka-spatial = { path = "crates/model/rikka-spatial" }
 rikka-spatial-audio = { path = "crates/media/rikka-spatial-audio" }
 rikka-spirv = { path = "crates/graphics/rikka-spirv" }
 rikka-spline = { path = "crates/graphics/rikka-spline" }
 rikka-sqlite = { path = "crates/foundation/rikka-sqlite" }
 rikka-stl = { path = "crates/model/rikka-stl" }
+rikka-strict-zip = { path = "crates/foundation/rikka-strict-zip" }
 rikka-sum-tree = { path = "crates/ui/rikka-sum-tree" }
+rikka-surface-paint = { path = "crates/graphics/rikka-surface-paint" }
 rikka-svg = { path = "crates/graphics/rikka-svg" }
 rikka-swapchain = { path = "crates/win32/rikka-swapchain" }
 rikka-switcheroo = { path = "crates/daemons/rikka-switcheroo" }
@@ -531,6 +549,7 @@ rikka-ui-video = { path = "crates/ui/rikka-ui-video" }
 rikka-unity = { path = "crates/model/rikka-unity" }
 rikka-usage-bar = { path = "crates/ai/rikka-usage-bar" }
 rikka-vector = { path = "crates/graphics/rikka-vector" }
+rikka-uv-unwrap = { path = "crates/model/rikka-uv-unwrap" }
 rikka-video = { path = "crates/media/rikka-video" }
 rikka-video-core = { path = "crates/media/rikka-video-core" }
 rikka-video-play = { path = "crates/media/rikka-video-play" }
@@ -564,6 +583,7 @@ settings-themes = { path = "apps/system/settings/crates/settings-themes" }
 shaders = { path = "crates/graphics/rikka-renderer/shaders" }
 shaders-3d = { path = "crates/graphics/rikka-renderer-3d/shaders" }
 shaders-gpu = { path = "crates/graphics/rikka-gpu/shaders" }
+shaders-surface-paint = { path = "crates/graphics/rikka-surface-paint/shaders" }
 shaders-theme-wallpaper = { path = "crates/ui/rikka-theme-wallpaper/shaders" }
 shell-activity = { path = "system/rikka-shell/crates/shell-activity" }
 shell-apps = { path = "system/rikka-shell/crates/shell-apps" }
@@ -675,7 +695,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 gbm = { version = "0.18", default-features = false, features = ["drm-support"] }
 getrandom = "0.4"
 gif = "0.14"
-glam = { version = "0.34", features = ["bytemuck"] }
+glam = { version = "0.34", features = ["bytemuck", "serde"] }
 gpu-allocator = { version = "0.28", default-features = false, features = ["std", "vulkan"] }
 grep-matcher = "0.1"
 grep-regex = "0.1"
@@ -738,7 +758,7 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["aws-
 salsa20 = "0.11"
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 serde_urlencoded = "0.7"
 sevenz-rust2 = { version = "0.28", features = ["brotli", "deflate", "lz4", "nt-time", "zstd"] }
 sha-crypt = "0.6"
@@ -842,6 +862,12 @@ codegen-backend = "llvm"
 [profile.dev.package.rikka-mesh-boolean]
 codegen-backend = "llvm"
 
+[profile.dev.package.rikka-mesh-build]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-mesh-check]
+codegen-backend = "llvm"
+
 [profile.dev.package.rikka-mesh-edit]
 codegen-backend = "llvm"
 
@@ -903,6 +929,9 @@ codegen-backend = "llvm"
 codegen-backend = "llvm"
 
 [profile.dev.package.rikka-simd]
+codegen-backend = "llvm"
+
+[profile.dev.package.rikka-sparse]
 codegen-backend = "llvm"
 
 [profile.dev.package.rikka-spatial]

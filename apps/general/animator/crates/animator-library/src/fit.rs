@@ -59,7 +59,9 @@ impl Content {
         let mut content = Content::default();
         match (format, details) {
             (_, Details::Unreadable(_)) => return None,
-            (Format::Pmx | Format::Vrm | Format::Blend | Format::Stl, _) => content.model = true,
+            (Format::Pmx | Format::Vrm | Format::Rk3d | Format::Blend | Format::Stl, _) => {
+                content.model = true
+            }
             (_, Details::Pending) => return None,
             (Format::Sound(_), _) => content.sound = true,
             (Format::Vrma | Format::Fbx | Format::Gltf | Format::Glb, Details::Model(model)) => {

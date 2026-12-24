@@ -42,7 +42,7 @@ pub(crate) fn write(
 
     let textures = write_textures(&model, source_pmx, ctx)?;
     ctx.report(Stage::Resources, 1.0);
-    let materials = materials_of(&model, &geometry, source_pmx, &textures);
+    let materials = materials_of(&model, &geometry, source_pmx);
     let bones = bones_of(&geometry, source_pmx);
     let morphs = morphs_of(&geometry, source_pmx);
     let frames = frames_of(source_pmx, &bones, &morphs);

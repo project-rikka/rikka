@@ -97,6 +97,24 @@ impl TriangleBvh {
         Self::new(positions, indices)
     }
 
+    /// The same triangles with their points at other places. The tree keeps its shape for as long
+    /// as that serves queries well, which is quicker than building it again.
+    pub fn moved(&self, positions: Vec<Vec3>) -> Result<Self> {
+        if positions.len() != self.positions.len() {
+            return Err(Error::DifferentCount {
+                given: positions.len(),
+                expected: self.positions.len(),
+            });
+        }
+        let mut bvh = self.bvh.clone();
+        let _ = bvh.update(&triangle_bounds(&positions, &self.triangles));
+        Ok(Self {
+            bvh,
+            positions,
+            triangles: self.triangles.clone(),
+        })
+    }
+
     pub fn bvh(&self) -> &Bvh {
         &self.bvh
     }

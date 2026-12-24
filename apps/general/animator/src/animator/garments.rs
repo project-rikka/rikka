@@ -7,8 +7,9 @@ use animator_inspector::{GarmentEditing, TakeOff, WardrobeEditing};
 use animator_look::{LookEdit, Name, SlotEdit};
 use animator_prop::{Holder, PropKey, PropLevels, PropSetting, PropSource};
 use animator_stage::{PickSubject, SettleOrder, Settled, Start, SurfaceHit};
-use animator_wardrobe::{ShownKey, Slot};
+use animator_wardrobe::ShownKey;
 use rikka_app::prelude::*;
+use rikka_model::PartSlot;
 use rikka_model::glam::Mat4;
 use rikka_model::mmd::VmdCurve;
 use rikka_model::{MaterialId, Model, NodeId};
@@ -36,7 +37,7 @@ pub(super) struct Taken {
 pub(super) struct Order {
     pub(super) figure: FigureId,
     pub(super) materials: Vec<String>,
-    pub(super) slot: Slot,
+    pub(super) slot: PartSlot,
     pub(super) origin: Origin,
     pub(super) at: u32,
 }
@@ -70,7 +71,7 @@ impl Taking {
     }
 }
 
-pub(super) fn drape_for(how: TakeOff, slot: Slot) -> Drape {
+pub(super) fn drape_for(how: TakeOff, slot: PartSlot) -> Drape {
     match how {
         TakeOff::HangOn(_) => Drape::Hang(Grip::for_slot(slot)),
         TakeOff::LayOn(_) | TakeOff::LayOnFloor => Drape::Lay,
@@ -309,7 +310,7 @@ impl GarmentEditing for Animator {
         &mut self,
         figure: FigureId,
         materials: &[String],
-        slot: Slot,
+        slot: PartSlot,
         how: TakeOff,
         origin: Origin,
     ) {
@@ -422,16 +423,16 @@ impl GarmentEditing for Animator {
 }
 
 impl Animator {
-    fn slot_of_garment(&self, item: PropId) -> Slot {
+    fn slot_of_garment(&self, item: PropId) -> PartSlot {
         let Some(garment) = self
             .cast
             .item(item)
             .and_then(|track| track.prop.garment_source())
         else {
-            return Slot::Other;
+            return PartSlot::Other;
         };
         let names = garment.materials.iter().map(String::as_str);
-        Slot::guess(names)
+        PartSlot::guess(names)
     }
 }
 

@@ -391,6 +391,12 @@ impl EditMesh {
         }
     }
 
+    /// Which corners stay in place when a UV map is laid out again.
+    #[must_use]
+    pub fn uv_pins(&self, uv_map: &str) -> Option<&[bool]> {
+        self.attribute(&uv_pin_name(uv_map), Domain::Corner)
+    }
+
     pub fn uv_pins_mut(&mut self, uv_map: &str) -> Option<&mut [bool]> {
         match self.layout.uv_maps.contains(uv_map) {
             true => Some(self.ensure_attribute(&uv_pin_name(uv_map), Domain::Corner)),

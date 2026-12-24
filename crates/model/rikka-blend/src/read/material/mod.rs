@@ -1,3 +1,4 @@
+mod coverage;
 mod generated;
 mod image;
 pub(crate) mod nodes;
@@ -5,7 +6,7 @@ mod png;
 
 use rikka_model_core::glam::{Vec2, Vec3, Vec4};
 use rikka_model_core::{
-    Alpha, Filter, Image, ImageId, LayerChannels, Material, MaterialId, MaterialTextures,
+    Alpha, Filter, Image, ImageId, LayerChannels, Material, MaterialId, MaterialTextures, Model,
     ModelBuilder, Pbr, Result, Sampler, Shading, Texture, TextureChannel, TextureId, UvTransform,
     Wrap,
 };
@@ -122,10 +123,17 @@ pub(crate) struct Requirements {
     pub(crate) uv_map: Option<String>,
 }
 
+struct Built {
+    material: Material,
+    requirements: Requirements,
+    is_veiled: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Library {
     materials: FxHashMap<Identity, (MaterialId, Requirements)>,
     images: FxHashMap<Identity, Option<ImageId>>,
+    veiled: Vec<MaterialId>,
     textures: FxHashMap<(ImageId, Sampler), TextureId>,
     fallback: Option<MaterialId>,
 }
@@ -157,10 +165,21 @@ impl Library {
         if let Some((id, requirements)) = self.materials.get(&key) {
             return Ok((*id, requirements.clone()));
         }
-        let (pbr_material, requirements) = self.build(material, store, resources, notes)?;
-        let id = store.add_material(pbr_material);
+        let Built {
+            material,
+            requirements,
+            is_veiled,
+        } = self.build(material, store, resources, notes)?;
+        let id = store.add_material(material);
+        if is_veiled {
+            self.veiled.push(id);
+        }
         self.materials.insert(key, (id, requirements.clone()));
         Ok((id, requirements))
+    }
+
+    pub(crate) fn make_solid_opaque(&self, model: &mut Model) {
+        coverage::make_solid_opaque(model, &self.veiled);
     }
 
     fn build(
@@ -169,7 +188,7 @@ impl Library {
         store: &mut dyn Store,
         resources: &mut dyn Resources,
         notes: &mut Notes,
-    ) -> Result<(Material, Requirements)> {
+    ) -> Result<Built> {
         let name = material.id_name();
         let blend = material.blend();
         let diffuse = Vec4::new(
@@ -281,6 +300,14 @@ impl Library {
             }
         }
         let [base_color, metallic_roughness, normal, emissive] = slot_textures;
+        let mut clear = [alpha_picture, surface.base.alpha_texture]
+            .into_iter()
+            .flatten()
+            .peekable();
+        let is_veiled = alpha != Alpha::Opaque
+            && surface.alpha.constant >= 1.0
+            && clear.peek().is_some()
+            && clear.all(|picture| slots[0].is_some_and(|base| same(&picture, &base)));
         let pictures = surface.pictures;
         let mut layer = |library: &mut Self, picture: Option<(Picture<'_>, usize)>| {
             let Some((picture, channel)) = picture else {
@@ -353,13 +380,14 @@ impl Library {
         if let Some(placement) = placement {
             pbr_material = pbr_material.uv_transform(uv_transform(placement));
         }
-        Ok((
-            pbr_material,
-            Requirements {
+        Ok(Built {
+            material: pbr_material,
+            requirements: Requirements {
                 colors: surface.base.vertex,
                 uv_map,
             },
-        ))
+            is_veiled,
+        })
     }
 
     fn texture(
@@ -1120,6 +1148,7 @@ impl<'t, 'a> Walker<'t, 'a, '_> {
             },
             match extension {
                 1 | 2 => Wrap::Clamp,
+                3 => Wrap::Mirror,
                 _ => Wrap::Repeat,
             },
         );

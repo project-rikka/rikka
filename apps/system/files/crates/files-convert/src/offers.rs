@@ -57,7 +57,11 @@ fn candidates(kind: Kind, names: &[&str]) -> Vec<Target> {
             .collect(),
         Kind::Model => ModelFormat::ALL
             .into_iter()
-            .filter(|format| *format != ModelFormat::Vrm || all(is_avatar))
+            .filter(|format| match format {
+                ModelFormat::Vrm => all(is_avatar),
+                ModelFormat::Unity => all(is_figure),
+                _ => true,
+            })
             .map(Target::Model)
             .collect(),
     }
@@ -70,5 +74,16 @@ fn shrinkable(name: &str) -> bool {
 }
 
 fn is_avatar(name: &str) -> bool {
-    extension_of(name).eq_ignore_ascii_case("vrm")
+    is_one_of(name, &["vrm", "rk3d"])
+}
+
+fn is_figure(name: &str) -> bool {
+    is_one_of(name, &["vrm", "rk3d", "pmx"])
+}
+
+fn is_one_of(name: &str, extensions: &[&str]) -> bool {
+    let extension = extension_of(name);
+    extensions
+        .iter()
+        .any(|known| extension.eq_ignore_ascii_case(known))
 }

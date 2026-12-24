@@ -67,13 +67,13 @@ fn absent_materials_stay_hidden_for_the_whole_take() {
 fn dressing_keeps_rest_and_slots_but_not_keys() {
     let mut outfit = keyed([key("上着", 10, false)]);
     outfit.rest("靴", false);
-    outfit.assign("靴", Some(animator_wardrobe::Slot::Accessories));
+    outfit.assign("靴", Some(rikka_model_core::PartSlot::Accessories));
     let dressing = outfit.dressing();
     assert!(dressing.keys.is_empty());
     assert!(!dressing.rests_shown("靴"));
     assert_eq!(
         dressing.assigned("靴"),
-        Some(animator_wardrobe::Slot::Accessories)
+        Some(rikka_model_core::PartSlot::Accessories)
     );
 }
 

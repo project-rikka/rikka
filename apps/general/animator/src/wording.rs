@@ -268,7 +268,7 @@ pub(crate) fn device_camera_name(item: &str) -> String {
 
 pub(crate) fn garment_name(
     figure: &str,
-    slot: animator_wardrobe::Slot,
+    slot: rikka_model::PartSlot,
     origin: animator_garment::Origin,
 ) -> String {
     let part = animator_ui::slot_label(slot);

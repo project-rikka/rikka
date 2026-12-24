@@ -539,7 +539,6 @@ dependencies = [
  "animator-sheet",
  "animator-solve",
  "animator-sound",
- "animator-wardrobe",
  "animator-wind",
  "rikka-assist",
  "rikka-assist-steps",
@@ -826,6 +825,7 @@ dependencies = [
  "rikka-image",
  "rikka-media-format",
  "rikka-model",
+ "rikka-rk3d",
  "rikka-sync",
  "rikka-test-glb",
  "rikka-types",
@@ -1228,7 +1228,6 @@ dependencies = [
  "animator-screen",
  "animator-solve",
  "animator-sound",
- "animator-wardrobe",
  "animator-wind",
  "rikka-app",
  "rikka-i18n",
@@ -3754,6 +3753,7 @@ dependencies = [
  "rikka-image",
  "rikka-mime",
  "rikka-model",
+ "rikka-rk3d",
  "rikka-sync",
  "rikka-types",
  "rikka-video",
@@ -4314,6 +4314,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
 dependencies = [
  "bytemuck",
+ "serde_core",
 ]
 
 [[package]]
@@ -6188,6 +6189,196 @@ dependencies = [
  "rand_core 0.6.4",
  "sha3",
  "zeroize",
+]
+
+[[package]]
+name = "modeler-assistant"
+version = "0.1.0"
+dependencies = [
+ "modeler-edit",
+ "rikka-assist",
+ "rikka-assist-steps",
+ "rikka-model-core",
+ "rikka-prompt",
+ "rikka-rk3d",
+ "rikka-tool",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-bodies"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "modeler-check",
+ "modeler-edit",
+ "modeler-figure",
+ "rikka-image",
+ "rikka-model",
+ "rikka-rk3d",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-check"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-edit",
+ "modeler-figure",
+ "rikka-mesh-build",
+ "rikka-mesh-check",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-uv-unwrap",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-edit"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-figure",
+ "rikka-gpu",
+ "rikka-image",
+ "rikka-mesh-bevel",
+ "rikka-mesh-boolean",
+ "rikka-mesh-build",
+ "rikka-mesh-check",
+ "rikka-mesh-edit",
+ "rikka-mesh-modifiers",
+ "rikka-mesh-reduce",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-rk3d-build",
+ "rikka-spatial",
+ "rikka-surface-paint",
+ "rikka-types",
+ "rikka-uv-unwrap",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-figure"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-rk3d",
+]
+
+[[package]]
+name = "modeler-paint"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-edit",
+ "rikka-gpu",
+ "rikka-image",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-surface-paint",
+ "rikka-test-renderer",
+ "rustc-hash 2.1.4",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-project"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-file-format",
+ "rikka-fs",
+ "rikka-image",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-types",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "modeler-session"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-mesh-bevel",
+ "rikka-mesh-build",
+ "rikka-mesh-edit",
+ "rikka-mesh-reduce",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-uv-unwrap",
+ "rustc-hash 2.1.4",
+]
+
+[[package]]
+name = "modeler-view"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-edit",
+ "modeler-figure",
+ "modeler-project",
+ "rikka-contact-sheet",
+ "rikka-gpu",
+ "rikka-image",
+ "rikka-mesh-edit",
+ "rikka-model",
+ "rikka-model-core",
+ "rikka-model-gpu",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-renderer",
+ "rikka-renderer-3d",
+ "rikka-rk3d",
+ "rikka-rk3d-convert",
+ "rikka-test-renderer",
+ "rikka-types",
+ "serde_json",
+]
+
+[[package]]
+name = "modeler-workshop"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-assistant",
+ "modeler-bodies",
+ "modeler-check",
+ "modeler-edit",
+ "modeler-figure",
+ "modeler-project",
+ "modeler-view",
+ "rikka-contact-sheet",
+ "rikka-fs",
+ "rikka-image",
+ "rikka-mesh-build",
+ "rikka-mesh-check",
+ "rikka-model",
+ "rikka-rk3d",
+ "rikka-surface-paint",
+ "rikka-test-renderer",
+ "rikka-tool",
+ "rikka-types",
+ "serde_json",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
@@ -8774,8 +8965,10 @@ name = "rikka-blend"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "rikka-image",
  "rikka-mesh-modifiers",
  "rikka-model-core",
+ "rikka-parallel",
  "rikka-polymesh",
  "rikka-test-property",
  "rikka-types",
@@ -9999,6 +10192,7 @@ dependencies = [
  "rikka-fbx",
  "rikka-mmd",
  "rikka-model-core",
+ "rikka-text-unicode",
  "rikka-vrm",
 ]
 
@@ -10542,6 +10736,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-mesh-build"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-sparse",
+ "rustc-hash 2.1.4",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-mesh-check"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-mesh-build",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-spatial",
+ "rustc-hash 2.1.4",
+ "smallvec",
+]
+
+[[package]]
 name = "rikka-mesh-edit"
 version = "0.1.0"
 dependencies = [
@@ -10551,6 +10771,7 @@ dependencies = [
  "rikka-parallel",
  "rikka-polymesh",
  "rikka-spatial",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_json",
  "smallvec",
@@ -10631,6 +10852,7 @@ dependencies = [
  "rikka-humanoid",
  "rikka-mmd",
  "rikka-model-core",
+ "rikka-rk3d-convert",
  "rikka-stl",
  "rikka-unity",
  "rikka-vrm",
@@ -10647,6 +10869,7 @@ dependencies = [
  "rikka-sync",
  "rikka-types",
  "rustc-hash 2.1.4",
+ "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -10671,6 +10894,43 @@ dependencies = [
  "rikka-types",
  "rustc-hash 2.1.4",
  "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "rikka-modeler"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "modeler-assistant",
+ "modeler-edit",
+ "modeler-paint",
+ "modeler-session",
+ "modeler-view",
+ "modeler-workshop",
+ "rikka-app",
+ "rikka-assist",
+ "rikka-assist-connect",
+ "rikka-dialog",
+ "rikka-dirs",
+ "rikka-i18n",
+ "rikka-input",
+ "rikka-log",
+ "rikka-mesh-edit",
+ "rikka-model",
+ "rikka-open",
+ "rikka-picture",
+ "rikka-renderer",
+ "rikka-renderer-3d",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-sync",
+ "rikka-types",
+ "rikka-ui",
+ "rikka-viewport",
+ "rikka-widgets",
+ "rikka-windows-resource",
+ "serde_json",
  "tracing",
 ]
 
@@ -12068,6 +12328,68 @@ name = "rikka-ring"
 version = "0.1.0"
 
 [[package]]
+name = "rikka-rk3d"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "getrandom 0.4.4",
+ "glam",
+ "rikka-deflate",
+ "rikka-file-format",
+ "rikka-fs",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-spatial",
+ "rikka-strict-zip",
+ "rikka-test-property",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "smallvec",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-rk3d-build"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-mesh-modifiers",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rustc-hash 2.1.4",
+ "serde_json",
+]
+
+[[package]]
+name = "rikka-rk3d-convert"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "glam",
+ "rikka-fbx",
+ "rikka-gltf",
+ "rikka-humanoid",
+ "rikka-image",
+ "rikka-mmd",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-types",
+ "rikka-unity",
+ "rikka-vrm",
+ "rustc-hash 2.1.4",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rikka-rtkit"
 version = "0.1.0"
 dependencies = [
@@ -12478,6 +12800,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-sparse"
+version = "0.1.0"
+
+[[package]]
 name = "rikka-spatial"
 version = "0.1.0"
 dependencies = [
@@ -12531,10 +12857,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-strict-zip"
+version = "0.1.0"
+dependencies = [
+ "rikka-deflate",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "rikka-sum-tree"
 version = "0.1.0"
 dependencies = [
  "rikka-test-property",
+]
+
+[[package]]
+name = "rikka-surface-paint"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "rikka-gpu",
+ "rikka-image",
+ "rikka-mesh-build",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-test-renderer",
+ "rustc-hash 2.1.4",
+ "serde_json",
+ "shaders-surface-paint",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -13276,6 +13633,19 @@ dependencies = [
  "rikka-llm",
  "rikka-ui",
  "rikka-widgets",
+]
+
+[[package]]
+name = "rikka-uv-unwrap"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rikka-mesh-build",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-sparse",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -14486,6 +14856,14 @@ dependencies = [
 
 [[package]]
 name = "shaders-gpu"
+version = "0.1.0"
+dependencies = [
+ "rikka-shader-build",
+ "rikka-spirv",
+]
+
+[[package]]
+name = "shaders-surface-paint"
 version = "0.1.0"
 dependencies = [
  "rikka-shader-build",

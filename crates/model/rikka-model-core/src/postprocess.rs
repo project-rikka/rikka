@@ -22,6 +22,9 @@ pub fn convert_coordinates(model: &mut Model, to: CoordinateSystem, scale: f32) 
         for target in &mut mesh.morph_targets {
             target.convert(&conversion);
         }
+        if let Some(detail) = &mut mesh.detail {
+            detail.convert(&conversion);
+        }
         if conversion.flips_winding() {
             mesh.flip_winding();
         }

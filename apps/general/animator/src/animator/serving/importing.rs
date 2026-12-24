@@ -91,9 +91,14 @@ fn placement(role: Option<ImportRole>) -> Placement {
 }
 
 fn members(package: &Package) -> String {
+    let names: Vec<&str> = package
+        .members
+        .iter()
+        .map(|member| member.name.as_str())
+        .collect();
     format!(
         "it holds several models; give one as `member`: {}",
-        package.members.join(", ")
+        names.join(", ")
     )
 }
 

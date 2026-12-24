@@ -23,6 +23,7 @@ rikka-parallel.workspace = true
 rikka-polymesh.workspace = true
 rikka-spatial.workspace = true
 smallvec.workspace = true
+rustc-hash.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

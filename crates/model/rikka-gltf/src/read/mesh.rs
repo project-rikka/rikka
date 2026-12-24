@@ -12,6 +12,7 @@ use rikka_model_core::MaterialId;
 use rikka_model_core::ModelBuilder;
 use rikka_model_core::Stage;
 use rikka_model_core::Warning;
+use rikka_model_core::{AllInfluences, MeshDetail, UvSet};
 use rikka_model_core::{Error, Result};
 use rikka_model_core::{INFLUENCES, Mesh, MeshId, MorphTarget, Submesh, Vertices};
 
@@ -30,6 +31,70 @@ struct Piece {
     targets: Vec<Deltas>,
     material: Option<MaterialId>,
     unshared: bool,
+    detail: Option<PieceDetail>,
+}
+
+#[derive(Debug, Default)]
+struct PieceDetail {
+    uv_sets: Vec<UvSet>,
+    rows: Vec<Vec<(u16, f32)>>,
+}
+
+#[derive(Debug, Default)]
+struct Details {
+    count: usize,
+    uv_sets: Vec<UvSet>,
+    influences: AllInfluences,
+}
+
+impl Details {
+    fn append(&mut self, piece: PieceDetail, vertices: &Vertices) {
+        let count = vertices.len();
+        for set in piece.uv_sets {
+            let held = match self.uv_sets.iter().position(|held| held.name == set.name) {
+                Some(index) => &mut self.uv_sets[index],
+                None => {
+                    self.uv_sets.push(UvSet {
+                        name: set.name,
+                        uvs: vec![Vec2::ZERO; self.count],
+                    });
+                    self.uv_sets.last_mut().expect("a set was pushed")
+                }
+            };
+            held.uvs.extend(set.uvs);
+        }
+        for set in &mut self.uv_sets {
+            set.uvs.resize(count, Vec2::ZERO);
+        }
+        let is_wide = !piece.rows.is_empty();
+        if is_wide || !self.influences.is_empty() {
+            let narrow_until = match is_wide {
+                true => self.count,
+                false => count,
+            };
+            for vertex in self.influences.len()..narrow_until {
+                let influences = vertices.influences(vertex).into_iter().flatten();
+                self.influences
+                    .push(influences.filter(|(_, weight)| *weight > 0.0));
+            }
+            for row in piece.rows {
+                self.influences.push(row);
+            }
+        }
+        self.count = count;
+    }
+
+    fn finish(self) -> Option<MeshDetail> {
+        if self.uv_sets.is_empty() && self.influences.is_empty() {
+            return None;
+        }
+        Some(MeshDetail {
+            uv_name: "TEXCOORD_0".to_owned(),
+            uv_sets: self.uv_sets,
+            influences: self.influences,
+            ..MeshDetail::default()
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,6 +121,7 @@ struct Merged {
     submeshes: Vec<Submesh>,
     targets: Vec<MorphTarget>,
     shaped: Vec<bool>,
+    detail: Details,
 }
 
 pub(crate) fn read(
@@ -189,6 +255,7 @@ fn merge(
         submeshes: merged.submeshes,
         morph_targets: merged.targets,
         polygons: None,
+        detail: merged.detail.finish(),
     }))
 }
 
@@ -208,7 +275,7 @@ fn read_piece(
     materials: usize,
     ctx: &mut ImportCtx<'_>,
 ) -> Result<Option<Piece>> {
-    let Some(vertices) = attributes(accessors, primitive, what, ctx)? else {
+    let Some((vertices, detail)) = attributes(accessors, primitive, what, ctx)? else {
         return Ok(None);
     };
     let count = vertices.len();
@@ -222,6 +289,7 @@ fn read_piece(
         targets: targets(accessors, primitive, count, what, ctx)?,
         material: material_of(primitive, materials),
         unshared: false,
+        detail,
     };
     if piece.vertices.normals.is_empty() {
         ctx.options()
@@ -271,7 +339,7 @@ fn attributes(
     primitive: &document::Primitive,
     what: &str,
     ctx: &mut ImportCtx<'_>,
-) -> Result<Option<Vertices>> {
+) -> Result<Option<(Vertices, Option<PieceDetail>)>> {
     let Some(&positions) = primitive.attributes.get("POSITION") else {
         ctx.warn(Warning::Unsupported(format!(
             "skipping {what} without POSITION"
@@ -306,7 +374,11 @@ fn attributes(
     if let Some(weights) = accessor("WEIGHTS_0") {
         vertices.weights = accessors.vec4(weights)?;
     }
-    for extra in extras(&primitive.attributes) {
+    let detail = match ctx.options().detailed {
+        true => Some(piece_detail(accessors, primitive, &vertices, what)?),
+        false => None,
+    };
+    for extra in extras(&primitive.attributes, ctx.options().detailed) {
         ctx.warn(Warning::Unsupported(format!(
             "ignoring attribute \"{extra}\" of {what}"
         )));
@@ -333,15 +405,72 @@ fn attributes(
             "{what} has JOINTS without WEIGHTS, dropping skinning"
         )));
     }
-    Ok(Some(vertices))
+    Ok(Some((vertices, detail)))
 }
 
-fn extras(attributes: &BTreeMap<String, Index>) -> Vec<&str> {
+fn numbered(
+    attributes: &BTreeMap<String, Index>,
+    name: &str,
+) -> impl Iterator<Item = (String, Index)> {
+    (1u32..)
+        .map(move |number| format!("{name}_{number}"))
+        .map_while(|name| Some((name.clone(), *attributes.get(&name)?)))
+}
+
+fn piece_detail(
+    accessors: &Accessors<'_>,
+    primitive: &document::Primitive,
+    vertices: &Vertices,
+    what: &str,
+) -> Result<PieceDetail> {
+    let count = vertices.len();
+    let fits = |name: &str, actual: usize| match actual == count {
+        true => Ok(()),
+        false => Err(Error::Damaged(format!(
+            "{what}: \"{name}\" has {actual} elements for {count} vertices"
+        ))),
+    };
+    let mut detail = PieceDetail::default();
+    for (name, index) in numbered(&primitive.attributes, "TEXCOORD") {
+        let uvs = accessors.vec2(index)?;
+        fits(&name, uvs.len())?;
+        detail.uv_sets.push(UvSet { name, uvs });
+    }
+    let joints = numbered(&primitive.attributes, "JOINTS");
+    let weights = numbered(&primitive.attributes, "WEIGHTS");
+    for ((joints_name, joints), (weights_name, weights)) in joints.zip(weights) {
+        let joints = read_joints(accessors, joints)?;
+        let weights = accessors.vec4(weights)?;
+        fits(&joints_name, joints.len())?;
+        fits(&weights_name, weights.len())?;
+        if detail.rows.is_empty() {
+            detail.rows = (0..count)
+                .map(|vertex| vertices.influences(vertex).into_iter().flatten().collect())
+                .collect();
+        }
+        for (row, (joints, weights)) in detail.rows.iter_mut().zip(joints.iter().zip(weights)) {
+            row.extend(joints.iter().copied().zip(weights.to_array()));
+        }
+    }
+    for row in &mut detail.rows {
+        row.retain(|(_, weight)| *weight > 0.0);
+    }
+    Ok(detail)
+}
+
+fn extras(attributes: &BTreeMap<String, Index>, detailed: bool) -> Vec<&str> {
+    let is_read = |name: &str| {
+        detailed
+            && ["TEXCOORD_", "JOINTS_", "WEIGHTS_"]
+                .iter()
+                .any(|family| name.starts_with(family))
+    };
     attributes
         .keys()
         .map(String::as_str)
         .filter(|name| {
             !name.starts_with('_')
+                && !is_read(name)
                 && !matches!(
                     *name,
                     "POSITION"
@@ -490,6 +619,17 @@ fn unshare(piece: &mut Piece) {
         target.positions = pick(&target.positions, &order);
         target.normals = pick(&target.normals, &order);
     }
+    if let Some(detail) = &mut piece.detail {
+        for set in &mut detail.uv_sets {
+            set.uvs = pick(&set.uvs, &order);
+        }
+        if !detail.rows.is_empty() {
+            detail.rows = order
+                .iter()
+                .map(|&vertex| detail.rows[vertex as usize].clone())
+                .collect();
+        }
+    }
     piece.indices = (0..order.len() as u32).collect();
 }
 
@@ -569,6 +709,9 @@ fn append(merged: &mut Merged, piece: Piece, names: &[String]) {
             }
         }
     });
+    if let Some(detail) = piece.detail {
+        merged.detail.append(detail, &merged.vertices);
+    }
 }
 
 fn extend(into: &mut Vertices, from: &Vertices) {

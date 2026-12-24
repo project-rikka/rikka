@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
+use rikka_humanoid::folded_name;
 use rikka_mmd::{Pmx, PmxPanel};
 use rikka_model_core::{Instance, Model, NodeId, Pose};
 use rikka_vrm::{Avatar, ExpressionPreset, Vrm};
 
 use crate::expression::{EXPRESSION_COUNT, Expression, MorphWeights};
-use crate::names::{Names, normalized};
+use crate::names::Names;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Panel {
@@ -231,10 +232,7 @@ impl Faces {
                 })
                 .collect();
             let preset = vrm_expression.name.preset();
-            if let Some(expression) = Expression::ALL
-                .iter()
-                .find(|expression| preset.is_some_and(|preset| preset.name() == expression.name()))
-            {
+            if let Some(expression) = preset.and_then(Expression::from_preset) {
                 faces.presets[expression.index()] = vec![Share {
                     morph: faces.morphs.len(),
                     weight: 1.0,
@@ -292,7 +290,7 @@ impl Faces {
 
     fn indexed(mut self) -> Self {
         for (at, morph) in self.morphs.iter_mut().enumerate() {
-            morph.loose = normalized(&morph.name);
+            morph.loose = folded_name(&morph.name);
             self.exact.entry(morph.name.clone()).or_insert(at);
             self.loose.entry(morph.loose.clone()).or_insert(at);
         }
@@ -318,7 +316,7 @@ impl Faces {
     pub fn resolve(&self, name: &str) -> Option<&str> {
         self.exact
             .get(name)
-            .or_else(|| self.loose.get(&normalized(name)))
+            .or_else(|| self.loose.get(&folded_name(name)))
             .map(|at| self.morphs[*at].name.as_str())
     }
 
@@ -336,7 +334,7 @@ impl Faces {
     }
 
     pub fn search<'a>(&'a self, query: &str) -> impl Iterator<Item = &'a Morph> {
-        let query = normalized(query);
+        let query = folded_name(query);
         self.morphs
             .iter()
             .filter(move |morph| morph.loose.contains(&query))

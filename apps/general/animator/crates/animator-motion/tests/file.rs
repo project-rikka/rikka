@@ -4,11 +4,12 @@ use animator_motion::{
     Automation, CameraFile, CameraMotion, Error, Gaze, GazeMode, Goal, HumanMotion, Incoming,
     MorphKey, Part, PartKey, PartValues, Slope, Slopes, Tag, Take, TakeFile,
 };
-use animator_wardrobe::{Outfit, ShownKey, Slot};
+use animator_wardrobe::{Outfit, ShownKey};
 use rikka_mmd::{
     VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation, VmdCurve, VmdInterpolation,
     VmdPropertyFrame,
 };
+use rikka_model_core::PartSlot;
 use rikka_model_core::glam::{Quat, Vec3};
 use serde_json::{Value as Json, json};
 
@@ -133,7 +134,7 @@ fn sample_outfit() -> Outfit {
         shown: false,
     });
     outfit.rest("帽子", false);
-    outfit.assign("リボン", Some(Slot::Top));
+    outfit.assign("リボン", Some(PartSlot::Top));
     outfit
 }
 
@@ -207,7 +208,7 @@ fn replacing_motion_keeps_the_figure_dressed() {
     assert_eq!(landed.bones, arriving.bones);
     assert!(landed.outfit.keys.is_empty());
     assert!(!landed.outfit.rests_shown("帽子"));
-    assert_eq!(landed.outfit.assigned("リボン"), Some(Slot::Top));
+    assert_eq!(landed.outfit.assigned("リボン"), Some(PartSlot::Top));
     let dressed = Incoming::replacing(figure()).onto(&Take::default());
     assert_eq!(dressed.outfit, sample_outfit());
 }

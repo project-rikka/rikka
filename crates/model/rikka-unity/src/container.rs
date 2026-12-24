@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rikka_model_core::path::{file_name, has_extension};
 use rikka_model_core::{
-    Container, ContainerInfo, Error, ImportCtx, Input, Model, Registry, Result,
+    Container, ContainerInfo, Error, ImportCtx, Input, Member, Members, Model, Registry, Result,
 };
 use rikka_types::CancelToken;
 use rustc_hash::FxHashSet;
@@ -51,7 +51,7 @@ impl Container for UnityPackages {
         INFO
     }
 
-    fn members(&self, path: &Path, cancel: &CancelToken) -> Result<Vec<String>> {
+    fn members(&self, path: &Path, cancel: &CancelToken) -> Result<Members> {
         let package = Package::open(path, &|| match cancel.is_cancelled() {
             true => Err(Error::Cancelled),
             false => Ok(()),
@@ -73,7 +73,7 @@ impl Container for UnityPackages {
             .collect();
         members.sort_unstable();
         members.dedup();
-        Ok(members)
+        Ok(Members::new(members.into_iter().map(Member::new)))
     }
 
     fn read(

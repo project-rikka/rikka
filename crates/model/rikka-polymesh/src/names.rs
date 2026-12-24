@@ -1,3 +1,5 @@
+pub const POINT_ID: &str = ".point_id";
+pub const FACE_ID: &str = ".face_id";
 pub const MATERIAL_INDEX: &str = "material_index";
 pub const SHARP_FACE: &str = "sharp_face";
 pub const SHARP_EDGE: &str = "sharp_edge";

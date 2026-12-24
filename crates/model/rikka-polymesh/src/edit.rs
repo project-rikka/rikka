@@ -3,9 +3,18 @@ use glam::Mat4;
 use crate::domain::Domain;
 use crate::names::CUSTOM_NORMAL;
 use crate::polymesh::Polymesh;
-use crate::values::Values;
+use crate::values::{ElementId, Values};
 
 impl Polymesh {
+    /// Makes every element a new one, for a copy that lands beside the original.
+    pub fn clear_ids(&mut self) {
+        for attribute in self.attributes.iter_mut() {
+            if let Values::Id(ids) = &mut attribute.values {
+                ids.fill(ElementId::NONE);
+            }
+        }
+    }
+
     pub fn retain_faces(&mut self, keep: &[bool]) {
         let kept: Vec<(u32, Vec<u32>)> = (0..self.face_count())
             .filter(|&face| keep.get(face).copied().unwrap_or(true))

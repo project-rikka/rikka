@@ -85,6 +85,7 @@ pub struct ImportOptions {
     pub scale: f32,
     pub normalize_units: bool,
     pub normalize_weights: bool,
+    pub detailed: bool,
     pub limits: Limits,
 }
 
@@ -95,6 +96,7 @@ impl Default for ImportOptions {
             scale: 1.0,
             normalize_units: true,
             normalize_weights: true,
+            detailed: false,
             limits: Limits::default(),
         }
     }
@@ -122,6 +124,11 @@ impl ImportOptions {
 
     pub fn normalize_weights(mut self, normalize: bool) -> Self {
         self.normalize_weights = normalize;
+        self
+    }
+
+    pub fn detailed(mut self, detailed: bool) -> Self {
+        self.detailed = detailed;
         self
     }
 
