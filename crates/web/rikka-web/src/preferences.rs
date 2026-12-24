@@ -204,9 +204,7 @@ impl Preferences {
         [
             ("alternate_error_pages.enabled", json!(false)),
             ("download.prompt_for_download", json!(false)),
-            ("safebrowsing.enabled", json!(false)),
             ("search.suggest_enabled", json!(false)),
-            ("signin.allowed", json!(false)),
             ("translate.enabled", json!(false)),
         ]
         .into_iter()
