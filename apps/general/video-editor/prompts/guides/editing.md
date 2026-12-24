@@ -1,10 +1,9 @@
 # Editing
 
-- Rough cut first: `clip.lay` excerpts end to end, then tighten with `clip.trim` (`ripple`), and `timeline.extract`. Footage carries picture and sound together unless laid with `streams`; `clip.detach` puts a clip's sound on a linked clip below.
+- `clip.lay` puts excerpts end to end; `clip.trim` with `ripple` and `timeline.extract` tighten them. Footage carries picture and sound together unless laid with `streams`; `clip.detach` puts a clip's sound on a linked clip below.
 - J and L cuts: `clip.roll` only the sound clips' edge with `alone`, so the next sound starts before (J) or the last one runs past (L) the picture cut.
-- B-roll and titles go on layers above the story; captions get their own layer.
 - Remove quiet gaps: read the silences of the program with `{{listen_tool}}`, then one `timeline.extract` of the longest, keeping a few frames of air around speech.
-- Cut to music on the beats `{{listen_tool}}` reports with `beats`.
+- `{{listen_tool}}` with `beats` gives the times to cut to music.
 - `clip.paste` copies the look of one clip to others: placement, picture (crop, flip, corners), speed, animation_presets, effects, sound, camera. `keys` maintain keeps key times, stretch fits them to the clip.
 - `clip.copy` keeps everything on the clips; `media.replace` swaps a file under its clips.
 - `timeline.format` scales the composition to the new frame; footage stays fitted inside, so reframe it with `item.set` `zoom` and `position`. Rates: {{rates}}.

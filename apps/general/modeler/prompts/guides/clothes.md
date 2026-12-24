@@ -19,6 +19,6 @@ Always, once the form is right:
 4. `{{check_tool}}` that outfit. What still sinks in one pose needs looser cloth there, or weights closer to the skin's: `rig.bind` to `body`, then `rig.smooth`.
 5. Cover hands and feet only for things as thin as skin: the surface runs around every finger and toe. Shoes, boots and the toes of socks are lofts, with sections from the sole up or from heel to tip. Shoes: `floor_offset` with the sole's thickness, and hide the feet.
 
-Folds and seams belong in the paint unless they change the outline; a few large folds modelled at the elbow, waist and hem do more than many small ones. Pleats: a loft with `points` sections in zigzag.
+Pleats: a loft with `points` sections in zigzag.
 
 Outfits: a part made as `uniform/…` is worn by it. `outfit.set` `extends` another outfit and names only the difference; `optional` parts may be taken off; `materials` recolors a slot: {"uniform/shirt#cloth": "uniform#cloth-red"}. Accessories without weights take `attach`.

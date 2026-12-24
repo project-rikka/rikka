@@ -71,7 +71,7 @@ impl Memories {
         format!(
             "<project_memory folder=\"{}\">\n{}\n</project_memory>",
             folder.display(),
-            index::render(&self.memories)
+            index::names(&self.memories)
         )
     }
 

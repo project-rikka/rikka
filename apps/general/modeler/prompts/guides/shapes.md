@@ -2,9 +2,8 @@
 
 - Choose the step by the form. `shape.cover` for clothes close to the body. `shape.loft` for anything with changing outlines: skirts, sleeves, boots, bags, heads. `shape.tube` for cords, straps, handles, horns, tails. `shape.revolve` for round things: buttons, bottles, wheels. `shape.box` with `round` and `shape.plate` for hard parts. `shape.strands` for hair.
 - A loft follows its sections smoothly: 3–6 sections describe a sleeve or skirt, `rows` sets the density. `roundness` 2 is an ellipse, 3–4 a rounded box, 1 a diamond. Turn single sections with `turn`.
-- Density: what bends needs rows across the bend, three or more at elbows, knees and the waist. Whole figures: 15,000–40,000 triangles for VRChat and VRM; 24 sides around a torso, 12–16 around a limb, 6–8 for cords and locks.
-- Quads in even loops deform well. Avoid long thin faces, poles on joints and points in the middle of nowhere.
-- Shape with few points first, then `mesh.subdivide` once. `mesh.move` with a `radius` sculpts softly; `mesh.pin` bends forms and keeps their volume; `mesh.smooth` with `along_surface` evens faces.
+- Joints need three or more rows across the bend. A whole figure for VRChat or VRM has 15,000–40,000 triangles.
+- `mesh.subdivide` refines a form shaped with few points. `mesh.move` with a `radius` sculpts softly; `mesh.pin` bends forms and keeps their volume; `mesh.smooth` with `along_surface` evens faces.
 - Symmetric things: build one side with `mirror`, or finish with `mesh.symmetrize`.
 - Sheets are thin and one-sided. Give hems, collars and cuffs a real edge with `mesh.thicken` (0.002–0.004), or make the material `double_sided`.
 - Holes for arms and necks: `mesh.delete` the faces, then `mesh.rim` for sleeves, collars and hems that grow out of the opening.
@@ -21,9 +20,9 @@
 
 ## Hair
 
-One part `body/hair`. Think in layers: a cap that hides the scalp, then back, sides, and the fringe last.
+One part `body/hair`: a cap that hides the scalp, and locks over it.
 - Cap: `shape.cover` of `body/face` and `body/skin` faces above the hairline, `gap` 0.006, `bind` head.
-- Locks: `shape.strands`, 15–40 of them, wide at a third of their length and pointed at the end: `width` [0.02, 0.05, 0.045, 0.03, 0]. Start inside the cap, bulge outwards before falling, let neighbours overlap and vary length and curve. A path has 4–6 points.
+- Locks: `shape.strands`, 15–40 of them, wide at a third of their length and pointed at the end: `width` [0.02, 0.05, 0.045, 0.03, 0]. Start them inside the cap. A path has 4–6 points.
 - Look at the head from above and measure sections of `body/face` first, so that paths stay 5–15 mm outside it.
 - Long locks lead behind or in front of the shoulders with room for the sleeves. `fit.clear` frees locks that touch, not ones that run through the body.
 - `bones` 2–4 on long locks only; short ones stay on the head.
