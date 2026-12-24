@@ -13,7 +13,7 @@ pub(crate) struct GpuPosition {
 pub(crate) struct GpuAttribute {
     pub normal: u32,
     pub tangent: u32,
-    pub uv: [u16; 2],
+    pub uv: u32,
     pub color: [u8; 4],
 }
 
@@ -54,6 +54,10 @@ pub(crate) fn encode_tangent(tangent: Vec4) -> u32 {
     packed | u32::from(tangent.w < 0.0)
 }
 
+pub(crate) fn encode_uv(uv: Vec2) -> u32 {
+    u32::from(f16::from_f32(uv.x).to_bits()) | (u32::from(f16::from_f32(uv.y).to_bits()) << 16)
+}
+
 fn signum_nonzero(value: f32) -> f32 {
     match value >= 0.0 {
         true => 1.0,
@@ -71,7 +75,7 @@ impl GpuAttribute {
         Self {
             normal: encode_octahedral(normal),
             tangent: encode_tangent(tangent),
-            uv: [f16::from_f32(uv.x).to_bits(), f16::from_f32(uv.y).to_bits()],
+            uv: encode_uv(uv),
             color,
         }
     }

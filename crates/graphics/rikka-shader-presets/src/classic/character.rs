@@ -10,6 +10,7 @@ const MMD_LIGHT: f32 = 154.0 / 255.0;
 const MTOON_STEP: f32 = 2.0;
 const SCREEN_WIDTH: f32 = 3.0;
 const MATCAP_VIEW_NORMAL: f32 = 1.0;
+const MMD_SHADE_SLOPE: f32 = 3.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Style {
@@ -222,6 +223,10 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
         [("texture", base_texture.into()), ("uv", (&uv).into())],
     );
     let picture_rgb = d.builder.out(picture, "rgb");
+    let picture_rgb = match style.mmd {
+        true => import::tinted(d.builder, &picture_rgb, import::BASE_TINT),
+        false => picture_rgb,
+    };
     let picture_alpha = d.builder.out(picture, "a");
     let vertex = d.builder.input(Input::VertexColor);
     let vertex = d.builder.swizzle(vertex, "xyz");
@@ -245,7 +250,7 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
     );
     let opacity = d.builder.swizzle(&base_color, "w");
     let alpha = d.multiply(opacity, picture_alpha);
-    let alpha = d.multiply(alpha, reject);
+    let mut alpha = d.multiply(alpha, reject);
 
     let normal_texture = import::normal_texture(d.builder);
     let normal_scale = import::normal_scale(d.builder);
@@ -258,7 +263,11 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
     let shade_picture = match style.mtoon {
         true => {
             let shade_texture = d.texture("shade_texture", TextureKind::Colour, "shade");
-            d.sample(TextureKind::Colour, &shade_texture, &uv, "rgb")
+            let shade_rgb = d.sample(TextureKind::Colour, &shade_texture, &uv, "rgb");
+            match style.mmd {
+                true => import::tinted(d.builder, &shade_rgb, import::BASE_TINT),
+                false => shade_rgb,
+            }
         }
         false => picture_rgb.clone(),
     };
@@ -267,6 +276,19 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
 
     let mut added = None;
     if style.mmd {
+        let detail_texture = import::detail_texture(d.builder);
+        let second_uv = d.builder.input(Input::SecondUv);
+        let sampled = d.builder.texture(
+            TextureKind::Colour,
+            [("texture", detail_texture.into()), ("uv", second_uv.into())],
+        );
+        let detail_alpha = d.builder.out(sampled, "a");
+        alpha = d.multiply(alpha, detail_alpha);
+        let detail = d.builder.out(sampled, "rgb");
+        let detail = import::tinted(d.builder, &detail, import::DETAIL_TINT);
+        albedo = d.multiply(albedo, &detail);
+        shade = d.multiply(shade, detail);
+
         let sphere_texture = import::sphere_texture(d.builder);
         let mode = import::sphere_mode(d.builder);
         let flipped = d.number(1.0);
@@ -280,7 +302,13 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
             ],
             "uv",
         );
-        let sphere = d.sample(TextureKind::Colour, &sphere_texture, &at, "rgb");
+        let sampled = d.builder.texture(
+            TextureKind::Colour,
+            [("texture", (&sphere_texture).into()), ("uv", at.into())],
+        );
+        let sphere = d.builder.out(sampled, "rgb");
+        let sphere = import::tinted(d.builder, &sphere, import::SPHERE_TINT);
+        let sphere_alpha = d.builder.out(sampled, "a");
         let compare = |d: &mut Draft<'_, '_>, index: f32| {
             let target = d.number(index);
             let close = d.number(0.25);
@@ -298,6 +326,10 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
         );
         let adding = d.multiply(adding, present);
         let multiplying = compare(d, import::SphereMode::Multiply.index() as f32);
+        let applied = d.add(&adding, &multiplying);
+        let opaque = d.number(1.0);
+        let opacity = d.builder.lerp(opaque, sphere_alpha, applied);
+        alpha = d.multiply(alpha, opacity);
         let white = d.builder.constant(Constant::vec3(1.0, 1.0, 1.0));
         let factor = d.builder.lerp(white, &sphere, multiplying);
         albedo = d.multiply(albedo, &factor);
@@ -470,9 +502,10 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
     let shading = d.multiply(step, &shadow);
     let full = d.plus(lit.clone(), extra.as_ref());
     let cel = d.builder.lerp(&shade, &lit, &shading);
-    let unramped = match &extra {
-        Some(extra) => {
-            let lifted = d.multiply(extra, &shading);
+    let cel = d.plus(cel, added.as_ref());
+    let unramped = match &rim_lit {
+        Some(rim) => {
+            let lifted = d.multiply(rim, &shading);
             d.add(cel, lifted)
         }
         None => cel,
@@ -500,7 +533,20 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
                 "color",
             );
             let tone = d.builder.lerp(bottom, ramp, &shadow);
+            let slope = d.number(MMD_SHADE_SLOPE);
+            let facing_light = d.multiply(&facing, slope);
+            let facing_light = d.builder.saturate(facing_light);
+            let bright = d
+                .builder
+                .op(Op::Minimum, [facing_light.into(), (&shadow).into()]);
+            let dark = d.one_minus(&bright);
+            let retoned = import::tinted(d.builder, &tone, import::TOON_TINT);
+            let change = d.builder.subtract(retoned, &tone);
+            let change = d.multiply(change, dark);
+            let tone = d.add(tone, &change);
             let ramped = d.multiply(&full, tone);
+            let changed = d.multiply(&full, change);
+            let unramped = d.add(unramped, changed);
             d.builder
                 .op(Op::Switch, [unramped.into(), ramped.into(), bound.into()])
         }
@@ -635,6 +681,21 @@ fn shade(d: &mut Draft<'_, '_>, style: Style) {
         false => d
             .builder
             .shader(NodeKind::Emission, [("color", outline_color.into())]),
+    };
+    let outline = match style.mmd {
+        true => {
+            let opacity = import::outline_opacity(d.builder);
+            let clear = d.builder.shader(NodeKind::Transparent, []);
+            d.builder.shader(
+                NodeKind::MixShader,
+                [
+                    ("a", clear.into()),
+                    ("b", outline.into()),
+                    ("factor", opacity.into()),
+                ],
+            )
+        }
+        false => outline,
     };
     let mut width = import::outline_width(d.builder);
     let mode = match style.mtoon {

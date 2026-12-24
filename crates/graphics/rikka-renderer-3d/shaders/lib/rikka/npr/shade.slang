@@ -122,6 +122,13 @@ RikkaNprVerticalRamp rikka_npr_vertical_ramp(RikkaTexture ramp, float facing) {
     return r;
 }
 
+float3 rikka_npr_texture_tint(float3 color, float3 multiply, float3 add) {
+    if (all(multiply == float3(1.0)) && all(add == float3(0.0))) {
+        return color;
+    }
+    return rikka_decode_srgb(max(rikka_encode_srgb(color) * multiply + add, float3(0.0)));
+}
+
 float rikka_npr_material_id(float value, float mode, float count) {
     float n = max(round(count), 1.0);
     switch (int(mode)) {

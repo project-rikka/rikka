@@ -595,6 +595,7 @@ fn toon(
             },
             color: color(properties, "_OutlineColor", Vec3::ZERO),
             lighting_mix,
+            ..Outline::default()
         },
         scroll: Vec2::new(
             properties.float("_UvAnimScrollX").unwrap_or(0.0),

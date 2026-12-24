@@ -1,14 +1,16 @@
-use crate::codecs::{Limits, Probe, Reader, damaged, plausible, unsupported};
+use crate::codecs::{Limits, Probe, Purpose, Reader, damaged, plausible, unsupported};
 use crate::color_type::ColorType;
 use crate::error::{Error, Result};
 use crate::format::Format;
 use crate::pixels::Pixels;
 use crate::raster::Image;
 
+const SIGNATURE: &[u8] = b"BM";
 const FILE_HEADER: usize = 14;
 const CORE_HEADER: u32 = 12;
 const INFO_HEADER: u32 = 40;
 const V4_HEADER: u32 = 108;
+const BARE_HEADERS: [u32; 5] = [CORE_HEADER, INFO_HEADER, 64, V4_HEADER, 124];
 const RGB: u32 = 0;
 const RLE8: u32 = 1;
 const RLE4: u32 = 2;
@@ -48,8 +50,9 @@ impl Header {
         let invalid = || damaged(Format::Bmp, "invalid header");
         let start = reader.position();
         let mut pixels_at = None;
-        if container == Container::File {
-            if reader.take(2)? != b"BM" {
+        let bare = container == Container::File && is_bare(reader.rest());
+        if container == Container::File && !bare {
+            if reader.take(SIGNATURE.len())? != SIGNATURE {
                 return Err(damaged(Format::Bmp, "missing signature"));
             }
             reader.skip(8)?;
@@ -125,6 +128,8 @@ impl Header {
                 reader.skip(entry - 3)?;
                 palette.push([red, green, blue]);
             }
+        } else if bare {
+            reader.skip((colors as usize).saturating_mul(4))?;
         }
         let supported = matches!(
             (bits, compression),
@@ -147,6 +152,11 @@ impl Header {
             palette,
             container,
         })
+    }
+
+    fn has_spare_byte(&self) -> bool {
+        let declared = self.compression != RGB && self.masks[3] != 0;
+        self.bits == 32 && !declared && self.masks[..3] == MASKS_888[..3]
     }
 
     fn color(&self) -> ColorType {
@@ -202,6 +212,12 @@ impl Field {
     }
 }
 
+pub(crate) fn is_bare(data: &[u8]) -> bool {
+    data.first_chunk::<4>()
+        .map(|size| u32::from_le_bytes(*size))
+        .is_some_and(|size| BARE_HEADERS.contains(&size))
+}
+
 pub(crate) fn probe(data: &[u8]) -> Result<Probe> {
     Ok(Header::read(&mut Reader::new(Format::Bmp, data), Container::File)?.probe())
 }
@@ -210,17 +226,31 @@ pub(crate) fn probe_icon(data: &[u8]) -> Result<Probe> {
     Ok(Header::read(&mut Reader::new(Format::Bmp, data), Container::Icon)?.probe())
 }
 
-pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
-    decode_in(data, limits, Container::File)
+pub(crate) fn decode(data: &[u8], limits: &Limits, purpose: Purpose) -> Result<Image> {
+    decode_in(data, limits, Container::File, purpose)
 }
 
 pub(crate) fn decode_icon(data: &[u8], limits: &Limits) -> Result<Image> {
-    decode_in(data, limits, Container::Icon)
+    decode_in(data, limits, Container::Icon, Purpose::Picture)
 }
 
-fn decode_in(data: &[u8], limits: &Limits, container: Container) -> Result<Image> {
+fn decode_in(
+    data: &[u8],
+    limits: &Limits,
+    container: Container,
+    purpose: Purpose,
+) -> Result<Image> {
     let mut reader = Reader::new(Format::Bmp, data);
-    let header = Header::read(&mut reader, container)?;
+    let mut header = Header::read(&mut reader, container)?;
+    if purpose == Purpose::Texture && header.has_spare_byte() {
+        let pixels = data.get(header.pixels_at..).unwrap_or_default();
+        let count = (header.width as usize).saturating_mul(header.height as usize);
+        let (words, _) = pixels.as_chunks::<4>();
+        header.masks[3] = match words.iter().take(count).any(|word| word[3] != 0) {
+            true => ALPHA_MASK,
+            false => 0,
+        };
+    }
     let color = header.color();
     let (width, height) = (header.width, header.height);
     let bytes = limits.admit(width, height, color)?;
@@ -389,7 +419,7 @@ pub(crate) fn encode(image: &Image, out: &mut Vec<u8>) -> Result<()> {
             "BMP: {width}x{height} image exceeds the 4 GiB file size"
         )));
     };
-    out.extend_from_slice(b"BM");
+    out.extend_from_slice(SIGNATURE);
     out.extend_from_slice(&file_size.to_le_bytes());
     out.extend_from_slice(&[0; 4]);
     out.extend_from_slice(&(pixels_at as u32).to_le_bytes());

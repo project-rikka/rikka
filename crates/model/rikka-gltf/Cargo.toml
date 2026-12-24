@@ -24,8 +24,11 @@ path = "tests/main.rs"
 
 [dependencies]
 base64.workspace = true
+rikka-format.workspace = true
+rikka-image.workspace = true
 rikka-model-core.workspace = true
 rikka-parallel.workspace = true
+rustc-hash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

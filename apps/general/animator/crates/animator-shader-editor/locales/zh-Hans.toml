@@ -278,6 +278,7 @@ view_direction_world = { title = "视线方向（世界）", doc = "指向摄像
 view_direction_view = { title = "视线方向（视图）", doc = "指向摄像机的方向。" }
 view_direction_tangent = { title = "视线方向（切线空间）", doc = "指向摄像机的方向。" }
 uv = { title = "UV", doc = "纹理坐标。" }
+second_uv = { title = "附加 UV", doc = "网格的第二套纹理坐标。" }
 vertex_color = { title = "顶点颜色" }
 time = { title = "时间", doc = "以秒为单位的时间。" }
 screen_position = { title = "屏幕位置" }
@@ -450,6 +451,7 @@ toon_step = { title = "卡通阶跃", doc = "卡通明暗的边界。" }
 bands = { title = "多色阶", doc = "三层卡通色阶。" }
 ramp = { title = "渐变图集", doc = "读取渐变图集的一行。" }
 vertical_ramp = { title = "MMD 卡通渐变", doc = "读取 MMD 卡通纹理。" }
+texture_tint = { title = "纹理调色", doc = "按 MMD 的方式改变纹理颜色。" }
 material_id = { title = "材质 ID", doc = "从遮罩得到材质编号。" }
 per_id = { title = "按 ID 取值表", doc = "每个材质 ID 一个值。" }
 param_lut = { title = "参数表", doc = "读取参数纹理。" }

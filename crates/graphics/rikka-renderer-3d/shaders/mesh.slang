@@ -22,6 +22,7 @@ RikkaVaryings vertex_main(
 
     out.tangent = float4(mul((float3x3)inst.transform, tangent.xyz), tangent.w);
     out.uv = rikka_decode_uv(packed.uv);
+    out.second_uv = rikka_second_uv_of(inst, vertex_index);
     out.color = rikka_decode_color(packed.color);
     out.instance = index;
     out.wet = rikka_wet_of(inst, vertex_index);

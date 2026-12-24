@@ -173,16 +173,21 @@ impl GpuModel {
                     })
                 });
             }
-            for gpu in [
-                self.materials.get(id.index()),
-                self.outlines.get(id.index()).copied().flatten().as_ref(),
-            ]
-            .into_iter()
-            .flatten()
-            {
-                renderer
-                    .three()
-                    .set_material_values(*gpu, &values)
+            let body = self.materials.get(id.index()).copied();
+            let outline = self.outlines.get(id.index()).copied().flatten();
+            for (gpu, state) in [
+                (body, materials::state(material)),
+                (outline, materials::outline_state(material)),
+            ] {
+                let Some(gpu) = gpu else {
+                    continue;
+                };
+                let mut three = renderer.three();
+                three
+                    .set_material_values(gpu, &values)
+                    .map_err(Error::material)?;
+                three
+                    .set_material_state(gpu, state)
                     .map_err(Error::material)?;
             }
         }

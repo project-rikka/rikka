@@ -201,6 +201,7 @@ struct Carried {
     normals: bool,
     tangents: bool,
     uvs: bool,
+    second_uvs: bool,
     colors: bool,
 }
 
@@ -209,6 +210,7 @@ impl Carried {
         self.normals |= !vertices.normals.is_empty();
         self.tangents |= !vertices.tangents.is_empty();
         self.uvs |= !vertices.uvs.is_empty();
+        self.second_uvs |= !vertices.second_uvs.is_empty();
         self.colors |= !vertices.colors.is_empty();
     }
 
@@ -221,6 +223,9 @@ impl Carried {
         }
         if !self.uvs {
             vertices.uvs.clear();
+        }
+        if !self.second_uvs {
+            vertices.second_uvs.clear();
         }
         if !self.colors {
             vertices.colors.clear();
@@ -250,6 +255,9 @@ fn push_vertex(vertices: &mut Vertices, mesh: &Mesh, vertex: usize, matrix: Mat4
     vertices
         .uvs
         .push(source.uvs.get(vertex).copied().unwrap_or_default());
+    vertices
+        .second_uvs
+        .push(source.second_uvs.get(vertex).copied().unwrap_or_default());
     vertices
         .colors
         .push(source.colors.get(vertex).copied().unwrap_or(WHITE));

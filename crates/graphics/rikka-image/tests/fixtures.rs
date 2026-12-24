@@ -42,6 +42,10 @@ impl Bitmap<'_> {
         out
     }
 
+    pub(crate) fn header_and_data(&self) -> Vec<u8> {
+        [self.header(), self.data.to_vec()].concat()
+    }
+
     pub(crate) fn file(&self) -> Vec<u8> {
         let header = self.header();
         let mut out = b"BM".to_vec();

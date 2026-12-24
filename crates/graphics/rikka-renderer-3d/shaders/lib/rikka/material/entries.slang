@@ -87,6 +87,7 @@ RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     hull.smoothed_normal = rikka_smoothed_normal(inst, v);
     hull.tangent = float4(normalize(v.tangent.xyz), v.tangent.w);
     hull.uv = v.uv;
+    hull.second_uv = v.second_uv;
     hull.color = v.color;
     RikkaHull shape = surface.hull(hull, context, model.hull_scale(context));
     float width = max(shape.width, 0.0);
@@ -103,6 +104,7 @@ RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     result.normal = v.normal;
     result.tangent = v.tangent;
     result.uv = v.uv;
+    result.second_uv = v.second_uv;
     result.color = v.color;
     result.instance = instance_index;
     result.surface_position = hull.world_position;
@@ -113,7 +115,7 @@ RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     return result;
 }
 
-void rikka_video_editor<M : IShadingModel, S : ISurface<M.Data>>(__constref S surface, RikkaContext context, float2 uv) {
+void rikka_cut_out<M : IShadingModel, S : ISurface<M.Data>>(__constref S surface, RikkaContext context, float2 uv) {
     RikkaCoverage coverage;
     coverage.uv = uv;
     if (surface.coverage(coverage, context) < context.material.alpha_cutoff) {
@@ -131,7 +133,7 @@ uint4 rikka_surfaces<M : IShadingModel, S : ISurface<M.Data>>(
         rikka_clip(context.frame, world.xyz / world.w);
     }
     if (RIKKA_CUTOUT) {
-        rikka_video_editor<M, S>(surface, context, varyings.uv);
+        rikka_cut_out<M, S>(surface, context, varyings.uv);
     }
     RikkaGBuffer g = model.gbuffer(context);
 
@@ -165,6 +167,7 @@ RikkaVaryings rikka_vertex_forward<M : IShadingModel, S : ISurface<M.Data>>(
     out.normal = v.normal;
     out.tangent = v.tangent;
     out.uv = v.uv;
+    out.second_uv = v.second_uv;
     out.color = v.color;
     out.instance = instance_index;
     out.wet = rikka_wet_of(inst, vertex_index);

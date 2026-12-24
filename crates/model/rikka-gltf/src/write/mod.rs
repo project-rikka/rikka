@@ -1,5 +1,6 @@
 mod animation;
 mod buffer;
+mod image;
 mod khr;
 mod material;
 mod mesh;

@@ -373,24 +373,29 @@ impl Renderer3dState {
             ));
         }
         let id = self.materials.create(desc, finished, texture_slot)?;
-        if let Some(desc) = self.materials.describe(id) {
-            let (template, program) = (desc.template.clone(), Arc::clone(&desc.program));
-            let state = desc.state;
-            let used = (desc.state, desc.hull, features::of(desc));
-            if self.rays.is_some() && program.deforms {
-                self.pipelines
-                    .prepare_material_kernel(program.shader(Variant::Hook));
-            }
-            if self.warmed_overlays {
-                let occluder = recipes::occluder(&self.builtin, &program, state);
-                self.pipelines.prepare(&occluder);
-                self.prepare_clipped(std::slice::from_ref(&occluder));
-            }
-            let recipes = self.recipes_for(&program, &[used]);
-            self.watch(&template, &program, &recipes);
-            self.prepare_clipped(&recipes);
-        }
+        self.prepare_material(id);
         Ok(id)
+    }
+
+    fn prepare_material(&mut self, id: MaterialId) {
+        let Some(desc) = self.materials.describe(id) else {
+            return;
+        };
+        let (template, program) = (desc.template.clone(), Arc::clone(&desc.program));
+        let state = desc.state;
+        let used = (desc.state, desc.hull, features::of(desc));
+        if self.rays.is_some() && program.deforms {
+            self.pipelines
+                .prepare_material_kernel(program.shader(Variant::Hook));
+        }
+        if self.warmed_overlays {
+            let occluder = recipes::occluder(&self.builtin, &program, state);
+            self.pipelines.prepare(&occluder);
+            self.prepare_clipped(std::slice::from_ref(&occluder));
+        }
+        let recipes = self.recipes_for(&program, &[used]);
+        self.watch(&template, &program, &recipes);
+        self.prepare_clipped(&recipes);
     }
 
     fn precompile_view(&mut self, view: ViewFormats) {
@@ -505,6 +510,18 @@ impl Renderer3dState {
         texture_slot: impl Fn(TextureId) -> Option<u32>,
     ) -> Result<bool> {
         self.materials.set_values(id, values, after, texture_slot)
+    }
+
+    pub(crate) fn set_material_state(
+        &mut self,
+        id: MaterialId,
+        state: MaterialState,
+    ) -> Result<bool> {
+        let changed = self.materials.set_state(id, state)?;
+        if changed {
+            self.prepare_material(id);
+        }
+        Ok(changed)
     }
 
     pub(crate) fn prepare_materials(

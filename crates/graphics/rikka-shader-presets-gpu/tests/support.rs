@@ -29,6 +29,10 @@ pub(crate) fn create(renderer: &mut Renderer, desc: MaterialDesc) -> MaterialId 
 }
 
 pub(crate) fn quad(renderer: &mut Renderer, half: f32) -> MeshId {
+    detailed_quad(renderer, half, &[])
+}
+
+pub(crate) fn detailed_quad(renderer: &mut Renderer, half: f32, second_uvs: &[Vec2]) -> MeshId {
     let positions = [
         Vec3::new(-half, half, 0.0),
         Vec3::new(half, half, 0.0),
@@ -42,6 +46,7 @@ pub(crate) fn quad(renderer: &mut Renderer, half: f32) -> MeshId {
             normals: &[Vec3::Z; 4],
             tangents: &[Vec4::new(1.0, 0.0, 0.0, 1.0); 4],
             uvs: &[Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y],
+            second_uvs,
             indices: Some(Indices::U32(&[0, 2, 1, 0, 3, 2])),
             ..MeshData::default()
         })

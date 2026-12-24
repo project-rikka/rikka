@@ -499,6 +499,7 @@ fn gather(vertices: &Vertices, order: &[u32]) -> Vertices {
         normals: pick(&vertices.normals, order),
         tangents: pick(&vertices.tangents, order),
         uvs: pick(&vertices.uvs, order),
+        second_uvs: Vec::new(),
         colors: pick(&vertices.colors, order),
         joints: pick(&vertices.joints, order),
         weights: pick(&vertices.weights, order),

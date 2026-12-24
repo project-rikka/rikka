@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::journal::Journal;
 use crate::model::Model;
 use crate::options::{ImportOptions, Limit};
+use crate::path::settled;
 use crate::progress::Stage;
 use crate::resolver::Resolver;
 use crate::texture::{Image, ImageId};
@@ -204,14 +205,14 @@ impl<'a> ImportCtx<'a> {
         };
         for &uri in earlier.iter().filter(|&&uri| uri != name) {
             match self.read_resource(uri) {
-                Ok(bytes) => return Ok(Some(builder.add_image(Image::new(name, bytes)))),
+                Ok(bytes) => return Ok(Some(builder.add_image(Image::new(settled(name), bytes)))),
                 Err(Error::Read { .. }) => {}
                 Err(error) => return Err(error),
             }
         }
         Ok(self
             .read_optional_resource(name)?
-            .map(|bytes| builder.add_image(Image::new(name, bytes))))
+            .map(|bytes| builder.add_image(Image::new(settled(name), bytes))))
     }
 
     pub(crate) fn take_warnings(&mut self) -> Vec<Warning> {

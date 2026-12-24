@@ -3,7 +3,9 @@ use glam::{Vec2, Vec3, Vec4};
 use crate::arena::Span;
 use crate::error::{Error, Result};
 use crate::reach::{self, Geometry, Morphs, Part, Sphere};
-use crate::vertex::{GpuAttribute, GpuMorphDelta, GpuPosition, GpuSkin, encode_octahedral};
+use crate::vertex::{
+    GpuAttribute, GpuMorphDelta, GpuPosition, GpuSkin, encode_octahedral, encode_uv,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MeshId(pub(crate) u64);
@@ -78,6 +80,7 @@ pub struct MeshData<'a> {
     pub normals: &'a [Vec3],
     pub tangents: &'a [Vec4],
     pub uvs: &'a [Vec2],
+    pub second_uvs: &'a [Vec2],
     pub colors: &'a [[u8; 4]],
     pub joints: &'a [[u16; 4]],
     pub weights: &'a [Vec4],
@@ -131,6 +134,7 @@ pub(crate) struct MeshEntry {
     pub morph: MorphEntry,
     pub joints: u32,
     pub outline_normals: Span,
+    pub second_uvs: Span,
     pub edges: Vec<Option<Span>>,
     pub shape: Shape,
 }
@@ -171,6 +175,7 @@ pub(crate) struct MeshBuild {
     pub parts: Vec<Part>,
     pub morph: MorphBuild,
     pub outline_normals: Vec<u32>,
+    pub second_uvs: Vec<u32>,
     pub shape: Vec<Vec3>,
 }
 
@@ -253,6 +258,7 @@ pub(crate) fn build(data: &MeshData<'_>) -> Result<MeshBuild> {
     check_len("normals", data.normals.len(), count)?;
     check_len("tangents", data.tangents.len(), count)?;
     check_len("uvs", data.uvs.len(), count)?;
+    check_len("second uvs", data.second_uvs.len(), count)?;
     check_len("colors", data.colors.len(), count)?;
     check_len("joints", data.joints.len(), count)?;
     check_len("weights", data.weights.len(), count)?;
@@ -333,6 +339,7 @@ pub(crate) fn build(data: &MeshData<'_>) -> Result<MeshBuild> {
         parts,
         morph,
         outline_normals,
+        second_uvs: data.second_uvs.iter().copied().map(encode_uv).collect(),
         shape: data.positions.to_vec(),
     })
 }

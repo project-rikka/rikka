@@ -1013,17 +1013,13 @@ fn generate(flat: &Flat<'_>, name: &str) -> MaterialSource {
         emitter.lines
     });
     let coverage = match output.input("alpha") {
-        Source::Link(from, _) => {
-            let cone = flat.cone([from.clone()]);
-            let safe = flat.site_errors(&cone, Site::Coverage).is_empty();
-            safe.then(|| {
-                let mut emitter = Emitter::new(flat, Site::Coverage, &mut uniforms);
-                emitter.run(&flat.order(&cone));
-                let alpha = emitter.text(output, "alpha");
-                emitter.lines.push(format!("return {alpha};"));
-                emitter.lines
-            })
-        }
+        Source::Link(from, _) => flat.covering(from).map(|covering| {
+            let mut emitter = Emitter::new(&covering, Site::Coverage, &mut uniforms);
+            emitter.run(&covering.order(&covering.nodes.keys().cloned().collect()));
+            let alpha = emitter.text(output, "alpha");
+            emitter.lines.push(format!("return {alpha};"));
+            emitter.lines
+        }),
         Source::Socket(..) => {
             let mut emitter = Emitter::new(flat, Site::Coverage, &mut uniforms);
             let alpha = emitter.text(output, "alpha");

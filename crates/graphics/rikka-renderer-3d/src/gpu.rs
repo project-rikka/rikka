@@ -21,6 +21,7 @@ pub(crate) mod instance_flags {
     pub(crate) const INDEX16: u32 = 1 << 9;
     pub(crate) const DEFORMED: u32 = 1 << 10;
     pub(crate) const FACIAL: u32 = 1 << 11;
+    pub(crate) const ALPHA_TESTED: u32 = 1 << 12;
 }
 
 pub(crate) mod light_kinds {
@@ -123,6 +124,7 @@ pub(crate) struct GpuInstance {
     pub layers: u32,
     pub wet: u64,
     pub outline_normals: u64,
+    pub second_uvs: u64,
     pub light_channels: u32,
     pub outline: u32,
 }
@@ -271,7 +273,7 @@ const _: () = {
     assert!(size_of::<GpuAttribute>() == 16);
     assert!(size_of::<GpuSkin>() == 16);
     assert!(size_of::<GpuMorphDelta>() == 32);
-    assert!(size_of::<GpuInstance>() == 200);
+    assert!(size_of::<GpuInstance>() == 208);
     assert!(size_of::<GpuMaterial>() == 48);
     assert!(size_of::<GpuLight>() == 112);
     assert!(size_of::<GpuShadowSlot>() == 128);

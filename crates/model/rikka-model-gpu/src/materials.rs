@@ -4,10 +4,11 @@ use rikka_renderer_3d::{
     BuiltinTemplate, Cull, FACE_LAYER, HAIR_LAYER, MaterialDesc, MaterialState, MaterialTemplate,
     NITS_PER_RADIANCE_UNIT, SEE_THROUGH_LAYER, TextureBinding, Value,
 };
-use rikka_shader_presets::import::{self, Class, SphereMode};
+use rikka_shader_presets::import::{self, Class, SphereMode, Tint};
 
 use rikka_model_core::{
-    Alpha, MatcapBlend, Material, OutlineWidth, Pbr, Shading, Toon, ToonFlavor, ToonSurface,
+    Alpha, MatcapBlend, Material, OutlineWidth, Pbr, Shading, TextureTint, Toon, ToonFlavor,
+    ToonSurface,
 };
 use rikka_model_core::{Model, Sampler, TextureChannel, TextureId};
 
@@ -35,6 +36,7 @@ pub(crate) struct Binding {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Bindings {
     pub albedo: Binding,
+    pub detail: Binding,
     pub normal: Binding,
     pub orm: Binding,
     pub emissive: Binding,
@@ -89,6 +91,7 @@ impl Bindings {
             ],
             Shading::Toon(toon) => vec![
                 (import::BASE_TEXTURE, self.albedo),
+                (import::DETAIL_TEXTURE, self.detail),
                 (import::NORMAL_TEXTURE, self.normal),
                 (import::EMISSION_TEXTURE, self.emissive),
                 ("shade_texture", self.shade),
@@ -202,6 +205,7 @@ pub(crate) fn bind_with(
             ..Bindings::default()
         };
     }
+    let detail = request(color(textures.detail));
     let emissive = request(color(textures.emissive));
     let shade = request(color(textures.shade));
     let matcap = request(color(textures.matcap));
@@ -244,6 +248,7 @@ pub(crate) fn bind_with(
 
     Bindings {
         albedo,
+        detail,
         normal,
         orm,
         emissive,
@@ -346,9 +351,13 @@ pub(crate) fn state(material: &Material) -> MaterialState {
 
 fn alpha(material: &Material) -> Alpha {
     match (material.alpha, material.shading) {
-        (Alpha::Blend, Shading::Toon(toon)) if toon.surface == ToonSurface::Hair => Alpha::Mask {
-            cutoff: HAIR_CUTOFF,
-        },
+        (Alpha::Blend, Shading::Toon(toon))
+            if toon.flavor == ToonFlavor::MToon && toon.surface == ToonSurface::Hair =>
+        {
+            Alpha::Mask {
+                cutoff: HAIR_CUTOFF,
+            }
+        }
         (alpha, _) => alpha,
     }
 }
@@ -548,6 +557,7 @@ fn toon_values(material: &Material, toon: &Toon) -> Vec<(&'static str, Value)> {
         (import::SPECULAR_COLOR, toon.specular.into()),
         (import::SPECULAR_POWER, toon.specular_power.into()),
         (import::OUTLINE_COLOR, toon.outline.color.into()),
+        (import::OUTLINE_OPACITY, toon.outline.opacity.into()),
         ("outline_lighting_mix", toon.outline.lighting_mix.into()),
         (import::OUTLINE_WIDTH, toon.outline.width.width().into()),
         (
@@ -563,9 +573,26 @@ fn toon_values(material: &Material, toon: &Toon) -> Vec<(&'static str, Value)> {
         ("uv_scroll", toon.scroll.into()),
         ("uv_spin", toon.spin.into()),
     ];
+    values.extend(
+        [
+            tint_values(import::BASE_TINT, toon.tints.base_color),
+            tint_values(import::DETAIL_TINT, toon.tints.detail),
+            tint_values(import::SPHERE_TINT, toon.tints.matcap),
+            tint_values(import::TOON_TINT, toon.tints.shading_ramp),
+        ]
+        .into_iter()
+        .flatten(),
+    );
     values.extend(placement_values(material));
     values.extend(see_through_values(toon.surface));
     values
+}
+
+fn tint_values(names: Tint, tint: TextureTint) -> [(&'static str, Value); 2] {
+    [
+        (names.multiply, tint.multiply.into()),
+        (names.add, tint.add.into()),
+    ]
 }
 
 pub(crate) fn cutoff(material: &Material) -> f32 {

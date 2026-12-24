@@ -10,7 +10,7 @@ use crate::animated::{AnimatedImage, Blend, Compositor, Patch};
 use crate::codecs::foreign::{self, Foreign};
 use crate::codecs::gif::GifReader;
 use crate::codecs::{
-    Limits, Probe, bmp, dds, farbfeld, ffmpeg, hdr, ico, plausible, png, pnm, qoi, tga,
+    Limits, Probe, Purpose, bmp, dds, farbfeld, ffmpeg, hdr, ico, plausible, png, pnm, qoi, tga,
 };
 use crate::error::{Error, Result};
 use crate::format::Format;
@@ -36,6 +36,7 @@ pub fn read<'a>(source: impl Into<Source<'a>>) -> ReadRequest<'a> {
             max_dimensions: None,
         },
         color_scheme: ColorScheme::default(),
+        purpose: Purpose::Picture,
     }
 }
 
@@ -45,9 +46,20 @@ pub struct ReadRequest<'a> {
     format: Option<Format>,
     limits: Limits,
     color_scheme: ColorScheme,
+    purpose: Purpose,
 }
 
 impl<'a> ReadRequest<'a> {
+    /// Reads the picture as Direct3D's texture loader does: the contents alone tell the format, so a
+    /// file without a signature is a bare BMP or a TGA whatever its name; the pixels stay as stored,
+    /// without the Exif orientation; and the bits 16-bit TGA and 32-bit BMP pixels leave undeclared
+    /// count as opacity when any pixel sets them.
+    #[must_use]
+    pub fn as_texture(mut self) -> ReadRequest<'a> {
+        self.purpose = Purpose::Texture;
+        self
+    }
+
     #[must_use]
     pub fn format(mut self, format: Format) -> ReadRequest<'a> {
         self.format = Some(format);
@@ -113,11 +125,20 @@ impl<'a> ReadRequest<'a> {
             Source::File(path) => (Stored::File(File::open(&path)?), Format::from_path(&path)),
             Source::Bytes(bytes) => (Stored::Bytes(bytes), None),
         };
-        let format = match self.format {
-            Some(format) => format,
-            None => stored.sniff()?.or(hint).ok_or(Error::UnknownFormat)?,
+        let format = match (self.format, self.purpose) {
+            (Some(format), _) => format,
+            (None, Purpose::Picture) => stored.sniff()?.or(hint).ok_or(Error::UnknownFormat)?,
+            (None, Purpose::Texture) => match stored.sniff()? {
+                Some(format) => format,
+                None if bmp::is_bare(&stored.head(SIGNATURE_BYTES as u64)?) => Format::Bmp,
+                None => Format::Tga,
+            },
         };
-        Ok(Opened { stored, format })
+        Ok(Opened {
+            stored,
+            format,
+            purpose: self.purpose,
+        })
     }
 }
 
@@ -183,13 +204,21 @@ impl<'a> Stored<'a> {
 struct Opened<'a> {
     stored: Stored<'a>,
     format: Format,
+    purpose: Purpose,
+}
+
+fn shown(orientation: Orientation, purpose: Purpose) -> Orientation {
+    match purpose {
+        Purpose::Picture => orientation,
+        Purpose::Texture => Orientation::Upright,
+    }
 }
 
 fn is_foreign(format: Format) -> bool {
     matches!(format, Format::Jpeg | Format::WebP)
 }
 
-fn probe_in_memory(format: Format, data: &[u8]) -> Result<(Probe, Orientation)> {
+fn probe_in_memory(format: Format, data: &[u8], purpose: Purpose) -> Result<(Probe, Orientation)> {
     let probe = match format {
         Format::Png => {
             let described = png::probe(Cursor::new(data))?;
@@ -198,7 +227,7 @@ fn probe_in_memory(format: Format, data: &[u8]) -> Result<(Probe, Orientation)> 
         Format::Gif => GifReader::new(data)?.probe(),
         Format::Bmp => bmp::probe(data)?,
         Format::Ico => ico::probe(data)?,
-        Format::Tga => tga::probe(data)?,
+        Format::Tga => tga::probe(data, purpose)?,
         Format::Qoi => qoi::probe(data)?,
         Format::Dds => dds::probe(data)?,
         Format::Hdr => hdr::probe(data)?,
@@ -209,16 +238,21 @@ fn probe_in_memory(format: Format, data: &[u8]) -> Result<(Probe, Orientation)> 
     Ok((probe, Orientation::Upright))
 }
 
-fn decode_in_memory(format: Format, data: &[u8], limits: &Limits) -> Result<(Image, Orientation)> {
+fn decode_in_memory(
+    format: Format,
+    data: &[u8],
+    limits: &Limits,
+    purpose: Purpose,
+) -> Result<(Image, Orientation)> {
     let image = match format {
         Format::Png => return png::decode(data, limits),
         Format::Gif => gif_frames(data, limits, 1)?
             .into_frames()
             .swap_remove(0)
             .into_image(),
-        Format::Bmp => bmp::decode(data, limits)?,
+        Format::Bmp => bmp::decode(data, limits, purpose)?,
         Format::Ico => ico::decode(data, limits)?,
-        Format::Tga => tga::decode(data, limits)?,
+        Format::Tga => tga::decode(data, limits, purpose)?,
         Format::Qoi => qoi::decode(data, limits)?,
         Format::Dds => dds::decode(data, limits)?,
         Format::Hdr => hdr::decode(data, limits)?,
@@ -277,12 +311,12 @@ impl Opened<'_> {
             ffmpeg::decode(self.format, &data, limits)?
         } else {
             let data = self.stored.whole(limits)?;
-            if !admit(cost(probe_in_memory(self.format, &data)?.0)) {
+            if !admit(cost(probe_in_memory(self.format, &data, self.purpose)?.0)) {
                 return Ok(None);
             }
-            decode_in_memory(self.format, &data, limits)?
+            decode_in_memory(self.format, &data, limits, self.purpose)?
         };
-        image.apply_orientation(orientation);
+        image.apply_orientation(shown(orientation, self.purpose));
         Ok(Some(image))
     }
 
@@ -301,7 +335,7 @@ impl Opened<'_> {
                     Some((compositor, loops)) => compositor.finish(loops),
                     None => {
                         let (mut image, orientation) = png::decode(&data, limits)?;
-                        image.apply_orientation(orientation);
+                        image.apply_orientation(shown(orientation, self.purpose));
                         Ok(AnimatedImage::from_still(image))
                     }
                 }
@@ -312,7 +346,7 @@ impl Opened<'_> {
                     Some(animation) => Ok(animation),
                     None => {
                         let (mut image, orientation) = ffmpeg::decode(self.format, &data, limits)?;
-                        image.apply_orientation(orientation);
+                        image.apply_orientation(shown(orientation, self.purpose));
                         Ok(AnimatedImage::from_still(image))
                     }
                 }
@@ -322,7 +356,7 @@ impl Opened<'_> {
     }
 
     fn describe(mut self) -> Result<ImageInfo> {
-        let format = self.format;
+        let (format, purpose) = (self.format, self.purpose);
         let unlimited = Limits::default();
         let mut text = Vec::new();
         let (probe, orientation) = if is_foreign(format) {
@@ -338,10 +372,11 @@ impl Opened<'_> {
                 max_alloc: Some(DEFAULT_MAX_ALLOC),
                 ..unlimited
             };
-            probe_in_memory(format, &self.stored.whole(&bounded)?)?
+            probe_in_memory(format, &self.stored.whole(&bounded)?, purpose)?
         } else {
-            probe_in_memory(format, &self.stored.head(HEADER_BYTES)?)?
+            probe_in_memory(format, &self.stored.head(HEADER_BYTES)?, purpose)?
         };
+        let orientation = shown(orientation, purpose);
         let (width, height) = match orientation.swaps_axes() {
             true => (probe.height, probe.width),
             false => (probe.width, probe.height),

@@ -46,6 +46,24 @@ fn layers_stack_on_any_material_graph() {
 }
 
 #[test]
+fn dissolving_an_mmd_material_cuts_its_shadow_too() {
+    let library = shared_library();
+    let preset = rikka_shader_presets::preset("mmd").expect("the mmd preset exists");
+    let mut graph = preset.graph(library).expect("the preset builds");
+    add(&mut graph, "dissolve");
+    let source = graph
+        .material(library, "dissolving")
+        .expect("the stack generates a material")
+        .source;
+    let (_, coverage) = source
+        .split_once("override float coverage")
+        .expect("the material is cut out");
+    let (coverage, _) = coverage.split_once("\n    }").expect("a function body");
+    assert!(coverage.contains("base_texture"), "{coverage}");
+    assert!(coverage.contains("step("), "{coverage}");
+}
+
+#[test]
 fn part_choices_add_a_slot_parameter_that_leaves_with_the_card() {
     let library = shared_library();
     let mut graph = new_material(library).expect("a new material builds");

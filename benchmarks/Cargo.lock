@@ -8330,8 +8330,11 @@ name = "rikka-gltf"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "rikka-format",
+ "rikka-image",
  "rikka-model-core",
  "rikka-parallel",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_json",
 ]
@@ -8451,6 +8454,7 @@ name = "rikka-image"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "half",
  "image",
  "rikka-image-ffmpeg",
  "rikka-image-resample",
@@ -8671,9 +8675,12 @@ name = "rikka-mmd"
 version = "0.1.0"
 dependencies = [
  "encoding_rs",
+ "rikka-format",
  "rikka-keyframe",
  "rikka-model-core",
  "rikka-parallel",
+ "rikka-png",
+ "rikka-types",
  "rustc-hash 2.1.4",
 ]
 

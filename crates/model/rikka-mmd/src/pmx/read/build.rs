@@ -1,4 +1,5 @@
-use rikka_model_core::glam::Vec3;
+use rikka_format::unique_name;
+use rikka_model_core::glam::{Vec3, Vec4Swizzles};
 use rikka_model_core::{
     CoordinateSystem, Error, Filter, Image, ImportCtx, Mesh, Model, ModelBuilder, Node, NodeId,
     Result, Sampler, Skin, Submesh, Texture, TextureId, Transform, Vertices, Warning, Wrap,
@@ -7,7 +8,8 @@ use rikka_model_core::{
 use super::wire::PmxFile;
 use crate::MMD_UNIT_SCALE;
 use crate::pmx::document::{Pmx, PmxToon};
-use crate::pmx::surface::{SHARED_TOONS, SurfaceTextures, material_of, shared_toon_path};
+use crate::pmx::shared_toon::{self, SHARED_TOONS};
+use crate::pmx::surface::{SurfaceTextures, material_of};
 
 pub(super) fn build(parsed: PmxFile, ctx: &mut ImportCtx<'_>) -> Result<Model> {
     let PmxFile {
@@ -29,7 +31,7 @@ pub(super) fn build(parsed: PmxFile, ctx: &mut ImportCtx<'_>) -> Result<Model> {
 
     let pictures = load_pictures(&pmx, &mut builder, ctx)?;
     let ramps = ramps_of(&pmx, &pictures, &mut builder);
-    let shared_ramps = load_shared_ramps(&pmx, &mut builder, ctx)?;
+    let shared_ramps = shared_ramps_of(&pmx, &mut builder);
     let textures = SurfaceTextures {
         pictures: &pictures,
         names: &pmx.textures,
@@ -55,6 +57,16 @@ pub(super) fn build(parsed: PmxFile, ctx: &mut ImportCtx<'_>) -> Result<Model> {
             "materials cover {first_index} of {} face indices",
             indices.len()
         )));
+    }
+
+    if builder
+        .model_mut()
+        .materials
+        .iter()
+        .any(|material| material.textures.detail.is_some())
+        && let Some(uvs) = pmx.vertices.additional_uvs.first()
+    {
+        vertices.second_uvs = uvs.iter().map(|uv| uv.xy()).collect();
     }
 
     let morphs = targets.len();
@@ -170,34 +182,27 @@ fn ramps_of(
     ramps
 }
 
-fn load_shared_ramps(
-    pmx: &Pmx,
-    builder: &mut ModelBuilder,
-    ctx: &mut ImportCtx<'_>,
-) -> Result<[Option<TextureId>; SHARED_TOONS]> {
-    let mut used = [false; SHARED_TOONS];
-    for pmx_material in &pmx.materials {
-        if let PmxToon::Shared(index) = pmx_material.toon
-            && let Some(slot) = used.get_mut(usize::from(index))
-        {
-            *slot = true;
-        }
-    }
+fn shared_ramps_of(pmx: &Pmx, builder: &mut ModelBuilder) -> [Option<TextureId>; SHARED_TOONS] {
     let mut ramps = [None; SHARED_TOONS];
-    for (index, ramp) in ramps.iter_mut().enumerate() {
-        if !used[index] {
+    for pmx_material in &pmx.materials {
+        let PmxToon::Shared(index) = pmx_material.toon else {
             continue;
-        }
-        let path = shared_toon_path(index);
-        let bytes = match ctx.read_resource(&path) {
-            Ok(bytes) => bytes,
-            Err(Error::Read { .. }) => continue,
-            Err(error) => return Err(error),
         };
-        let image = builder.add_image(Image::new(path.clone(), bytes));
-        *ramp = Some(builder.add_texture(clamped(Texture::new(image).named(path))));
+        let index = usize::from(index);
+        let Some(ramp @ None) = ramps.get_mut(index) else {
+            continue;
+        };
+        *ramp = shared_toon::picture(index).map(|bytes| {
+            let name = unique_name(&shared_toon::name(index), |name| {
+                pmx.textures
+                    .iter()
+                    .any(|own| own.eq_ignore_ascii_case(name))
+            });
+            let image = builder.add_image(Image::new(name.clone(), bytes));
+            builder.add_texture(clamped(Texture::new(image).named(name)))
+        });
     }
-    Ok(ramps)
+    ramps
 }
 
 fn clamped(texture: Texture) -> Texture {

@@ -2,15 +2,13 @@ use std::sync::Arc;
 
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
-use glam::Vec2;
-use half::f16;
 
 use crate::arena::drawn_before;
 use crate::error::Result;
 use crate::mesh::MeshUpdate;
 use crate::pipeline::MeshPipelines;
 use crate::record::command::{bind_compute, dispatch, push_constants};
-use crate::vertex::{GpuAttribute, encode_octahedral, encode_tangent};
+use crate::vertex::{GpuAttribute, encode_octahedral, encode_tangent, encode_uv};
 use rikka_gpu::core::barrier::MemoryAccess;
 use rikka_gpu::core::buffer::GpuBuffer;
 use rikka_gpu::core::device::RenderDevice;
@@ -95,7 +93,7 @@ impl AttributeWrites {
             }
             if fields & UV != 0 {
                 self.words
-                    .extend(update.uvs[range.clone()].iter().map(|&uv| packed_uv(uv)));
+                    .extend(update.uvs[range.clone()].iter().copied().map(encode_uv));
             }
             if fields & COLOR != 0 {
                 self.words.extend(
@@ -204,8 +202,4 @@ impl AttributeWrites {
             .as_ref()
             .expect("the scratch buffer was just ensured"))
     }
-}
-
-fn packed_uv(uv: Vec2) -> u32 {
-    u32::from(f16::from_f32(uv.x).to_bits()) | (u32::from(f16::from_f32(uv.y).to_bits()) << 16)
 }

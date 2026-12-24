@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use rikka_model_core::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_model_core::{
-    Image, Instance, Material, MaterialTextures, Mesh, Model, ModelBuilder, Node, Sampler, Shading,
-    Texture, Transform, Unlit, Vertices,
+    Extension, Image, Instance, Material, MaterialId, MaterialTextures, Mesh, Model, ModelBuilder,
+    Node, Phase, PoseState, Rig, Sampler, Shading, Texture, Tints, Transform, Unlit, Vertices,
 };
 use rikka_model_gpu::GpuModel;
 use rikka_renderer::{Node as SceneNode, Renderer, Scene};
@@ -33,8 +33,12 @@ fn quad_model() -> Arc<Model> {
 }
 
 fn shaded_quad(shading: Shading) -> Arc<Model> {
+    pictured_quad(shading, Image::new("red", png(255, 0, 0)))
+}
+
+fn pictured_quad(shading: Shading, picture: Image) -> Arc<Model> {
     let mut builder = ModelBuilder::new().importer("test");
-    let image = builder.add_image(Image::new("red", png(255, 0, 0)));
+    let image = builder.add_image(picture);
     let texture = builder.add_texture(Texture::new(image).sampler(Sampler::default()));
     let material = builder.add_material(Material::new("red").shading(shading).textures(
         MaterialTextures {
@@ -127,6 +131,81 @@ fn viewport(renderer: &mut Renderer) -> Viewport {
         .three()
         .create_viewport(ViewportConfig::new(SIZE, SIZE).samples(1).identity(true))
         .expect("a viewport")
+}
+
+#[test]
+fn textures_are_known_by_their_contents_whatever_their_name() {
+    let mut renderer = renderer();
+    let mut view = viewport(&mut renderer);
+    let targa = rikka_image::Image::from_rgba8(2, 2, [0, 255, 0, 255].repeat(4))
+        .expect("a 2x2 picture")
+        .encode(rikka_image::Format::Tga)
+        .expect("a tga");
+    for name in ["cheek.tga", "cheek.png", ""] {
+        let model = pictured_quad(
+            Shading::Unlit(Unlit::default()),
+            Image::new(name, targa.clone()),
+        );
+        let gpu = GpuModel::upload(&mut renderer, model).expect("an uploaded model");
+        let mut shown = frame(&gpu, &gpu.instance());
+        shown.tone_mapping(ToneMapping::Clamp);
+        let pixels = read(&mut renderer, &mut view, &shown);
+        assert_eq!(pixel(&pixels, 64, 64), (0, 255, 0, 255), "\"{name}\"");
+    }
+}
+
+#[derive(Clone)]
+struct Opening;
+
+impl Extension for Opening {
+    const NAME: &'static str = "opening";
+
+    fn rig(&self, model: &Model) -> Option<Box<dyn Rig>> {
+        Some(Box::new(OpeningRig(Tints::for_materials(
+            model,
+            [MaterialId(0)],
+        ))))
+    }
+}
+
+#[derive(Clone, Debug)]
+struct OpeningRig(Tints);
+
+impl Rig for OpeningRig {
+    fn evaluate(&mut self, model: &Model, transform: Mat4, _: PoseState<'_>, _: Phase) {
+        let raised = transform.w_axis.y > 0.0;
+        self.0
+            .repaint(model, |_, material| material.double_sided = raised);
+    }
+
+    fn duplicate(&self) -> Box<dyn Rig> {
+        Box::new(self.clone())
+    }
+
+    fn tints(&self) -> Option<&Tints> {
+        Some(&self.0)
+    }
+}
+
+#[test]
+fn repainted_materials_change_which_sides_are_drawn() {
+    let mut renderer = renderer();
+    let mut view = viewport(&mut renderer);
+    let mut model = Arc::unwrap_or_clone(shaded_quad(Shading::Unlit(Unlit::default())));
+    model.extensions.insert(Opening);
+    let gpu = GpuModel::upload(&mut renderer, Arc::new(model)).expect("an uploaded model");
+    let mut instance = gpu.instance();
+    let backwards = Mat4::from_rotation_y(std::f32::consts::PI);
+    for (height, shown) in [(0.0, false), (0.1, true), (0.0, false)] {
+        let raised = Mat4::from_translation(Vec3::new(0.0, height, 0.0));
+        instance.set_transform(raised * backwards);
+        instance.refresh();
+        gpu.refresh_materials(&mut renderer, &instance)
+            .expect("the materials take their new look");
+        let pixels = read(&mut renderer, &mut view, &frame(&gpu, &instance));
+        let (red, ..) = pixel(&pixels, 64, 64);
+        assert_eq!(red > 180, shown, "the back at height {height}: {red}");
+    }
 }
 
 #[test]

@@ -17,7 +17,10 @@ path = "tests/main.rs"
 
 [dependencies]
 encoding_rs.workspace = true
+rikka-format.workspace = true
 rikka-keyframe.workspace = true
 rikka-model-core.workspace = true
 rikka-parallel.workspace = true
+rikka-png.workspace = true
+rikka-types.workspace = true
 rustc-hash.workspace = true

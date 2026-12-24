@@ -121,7 +121,7 @@ impl Format {
             Format::Hdr => &["hdr"],
             Format::OpenExr => &["exr"],
             Format::Farbfeld => &["ff"],
-            Format::Pnm => &["pnm", "ppm", "pgm", "pbm", "pam"],
+            Format::Pnm => &["pnm", "ppm", "pgm", "pbm", "pam", "pfm"],
         }
     }
 
@@ -130,6 +130,7 @@ impl Format {
             Format::Png => &["png", "apng"],
             Format::Jpeg => &["jpg", "jpeg", "jfif"],
             Format::Avif => &["avif", "avifs"],
+            Format::Bmp => &["bmp", "dib"],
             other => other.extensions(),
         }
     }
@@ -284,7 +285,7 @@ impl Signature {
     }
 }
 
-const SIGNATURES: [Signature; 25] = [
+const SIGNATURES: [Signature; 27] = [
     Signature::at_start(Format::Png, b"\x89PNG\r\n\x1a\n"),
     Signature::at_start(Format::Jpeg, &[0xFF, 0xD8, 0xFF]),
     Signature::at_start(Format::Gif, b"GIF89a"),
@@ -310,6 +311,8 @@ const SIGNATURES: [Signature; 25] = [
     Signature::at_start(Format::Pnm, b"P5"),
     Signature::at_start(Format::Pnm, b"P6"),
     Signature::at_start(Format::Pnm, b"P7"),
+    Signature::at_start(Format::Pnm, b"PF"),
+    Signature::at_start(Format::Pnm, b"Pf"),
 ];
 
 impl fmt::Display for Format {

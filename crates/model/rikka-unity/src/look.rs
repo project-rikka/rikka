@@ -269,6 +269,7 @@ fn lil_toon(
                 ),
                 color: unity.color("_OutlineColor").map_or(Vec3::ZERO, linear),
                 lighting_mix: unity.float("_OutlineEnableLighting").unwrap_or(1.0),
+                ..Outline::default()
             }
         }
         false => Outline::default(),

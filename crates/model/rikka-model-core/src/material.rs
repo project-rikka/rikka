@@ -208,6 +208,7 @@ impl OutlineWidth {
 pub struct Outline {
     pub width: OutlineWidth,
     pub color: Vec3,
+    pub opacity: f32,
     pub lighting_mix: f32,
 }
 
@@ -216,6 +217,7 @@ impl Default for Outline {
         Self {
             width: OutlineWidth::None,
             color: Vec3::ZERO,
+            opacity: 1.0,
             lighting_mix: 1.0,
         }
     }
@@ -276,6 +278,32 @@ pub enum ToonFlavor {
     Mmd,
 }
 
+/// Retouches a texture's display-encoded colour: each channel × `multiply` + `add`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextureTint {
+    pub multiply: Vec3,
+    pub add: Vec3,
+}
+
+impl Default for TextureTint {
+    fn default() -> Self {
+        Self {
+            multiply: Vec3::ONE,
+            add: Vec3::ZERO,
+        }
+    }
+}
+
+/// The retouches of the textures an MMD surface reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ToonTints {
+    pub base_color: TextureTint,
+    pub detail: TextureTint,
+    pub matcap: TextureTint,
+    /// Retouches the ramp's shadow end, or white without a ramp; the lit side keeps its tone.
+    pub shading_ramp: TextureTint,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Toon {
     pub flavor: ToonFlavor,
@@ -300,6 +328,7 @@ pub struct Toon {
     pub specular: Vec3,
     pub specular_power: f32,
     pub ambient: Vec3,
+    pub tints: ToonTints,
 }
 
 impl Default for Toon {
@@ -327,6 +356,7 @@ impl Default for Toon {
             specular: Vec3::ZERO,
             specular_power: 0.0,
             ambient: Vec3::ZERO,
+            tints: ToonTints::default(),
         }
     }
 }
@@ -363,6 +393,8 @@ impl Default for Shading {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MaterialTextures {
     pub base_color: Option<TextureId>,
+    /// Multiplies the base colour, read at the second uv set.
+    pub detail: Option<TextureId>,
     pub normal: Option<TextureId>,
     pub metallic_roughness: Option<TextureId>,
     pub occlusion: Option<TextureId>,
@@ -425,9 +457,10 @@ pub struct LayerChannels {
 }
 
 impl MaterialTextures {
-    pub(crate) fn each_mut(&mut self) -> [&mut Option<TextureId>; 24] {
+    pub(crate) fn each_mut(&mut self) -> [&mut Option<TextureId>; 25] {
         [
             &mut self.base_color,
+            &mut self.detail,
             &mut self.normal,
             &mut self.metallic_roughness,
             &mut self.occlusion,
@@ -454,9 +487,10 @@ impl MaterialTextures {
         ]
     }
 
-    pub(crate) fn each(&self) -> [Option<TextureId>; 24] {
+    pub(crate) fn each(&self) -> [Option<TextureId>; 25] {
         [
             self.base_color,
+            self.detail,
             self.normal,
             self.metallic_roughness,
             self.occlusion,

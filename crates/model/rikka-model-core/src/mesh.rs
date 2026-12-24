@@ -18,6 +18,7 @@ pub struct Vertices {
     pub normals: Vec<Vec3>,
     pub tangents: Vec<Vec4>,
     pub uvs: Vec<Vec2>,
+    pub second_uvs: Vec<Vec2>,
     pub colors: Vec<[u8; 4]>,
     pub joints: Vec<[u16; INFLUENCES]>,
     pub weights: Vec<Vec4>,
@@ -112,6 +113,7 @@ impl Vertices {
         check("normals", self.normals.len())?;
         check("tangents", self.tangents.len())?;
         check("uvs", self.uvs.len())?;
+        check("second uvs", self.second_uvs.len())?;
         check("colors", self.colors.len())?;
         check("joints", self.joints.len())?;
         check("weights", self.weights.len())
