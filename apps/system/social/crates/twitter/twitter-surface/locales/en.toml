@@ -254,6 +254,3 @@ search-people = "Search people"
 
 [twitter.find]
 search = "Search X for “{query}”"
-
-[twitter.share]
-post = "Post on X"

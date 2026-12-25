@@ -11,8 +11,6 @@ mod satellite;
 mod saved;
 mod services;
 mod settings;
-mod sharing;
-mod sharing_view;
 mod social;
 mod start;
 mod strip;

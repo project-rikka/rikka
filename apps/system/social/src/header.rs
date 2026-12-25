@@ -31,12 +31,7 @@ pub(crate) fn view(social: &Social, pane: PaneId, focused: bool) -> Element {
     };
     let title = social.pane_title(pane);
     let detached = social.is_detached(pane);
-    let several = !detached && social.workspace.panes().len() > 1;
     let full = social.workspace.is_full();
-    let keepable = social.keepable(pane);
-    let kept = keepable.as_ref().is_some_and(|saved| social.is_kept(saved));
-    let keepable = keepable.is_some();
-    let shareable = social.shareable(pane).is_some();
     row! {
         tool(MaterialSymbol::ARROW_BACK)
             .enabled(social.can_go_back(pane))
@@ -52,28 +47,18 @@ pub(crate) fn view(social: &Social, pane: PaneId, focused: bool) -> Element {
         )
         .grow(1.0)
         .min_width(0.0);
-        if keepable {
-            tool(if kept { MaterialSymbol::BOOKMARK_ADDED } else { MaterialSymbol::BOOKMARK_ADD })
-                .on_press(move |social: &mut Social| social.toggle_kept(pane))
-                .tooltip(if kept { tr!("social.pane.unsave") } else { tr!("social.pane.save") });
-        }
-        if shareable {
-            tool(MaterialSymbol::SHARE)
-                .on_press(move |social: &mut Social| social.open_share(pane))
-                .tooltip(tr!("social.pane.share"));
-        }
         if detached {
             tool(MaterialSymbol::DOCK_TO_RIGHT)
                 .enabled(!full)
                 .on_press(move |social: &mut Social| social.dock(pane))
                 .tooltip(tr!("social.pane.dock"));
         }
-        if several {
+        if !detached {
             tool(MaterialSymbol::OPEN_IN_NEW)
                 .on_press(move |shared: &mut Shared<Social>| crate::satellite::pop_out(shared, pane))
                 .tooltip(tr!("social.pane.pop-out"));
         }
-        if !full && !detached {
+        if !detached && !full {
             tool(MaterialSymbol::VERTICAL_SPLIT)
                 .on_press(move |social: &mut Social| social.split_from(pane, Side::Right))
                 .tooltip(tr!("social.pane.split-right"));
@@ -81,7 +66,7 @@ pub(crate) fn view(social: &Social, pane: PaneId, focused: bool) -> Element {
                 .on_press(move |social: &mut Social| social.split_from(pane, Side::Bottom))
                 .tooltip(tr!("social.pane.split-down"));
         }
-        if several {
+        if !detached {
             tool(MaterialSymbol::CLOSE)
                 .on_press(move |social: &mut Social| social.close_pane(pane))
                 .tooltip(tr!("social.pane.close"));

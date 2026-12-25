@@ -14,9 +14,6 @@ start = "新窗格"
 
 [social.pane]
 back = "返回"
-save = "保存"
-unsave = "取消保存"
-share = "分享"
 split-right = "向右拆分"
 split-down = "向下拆分"
 close = "关闭窗格"
@@ -56,16 +53,11 @@ empty = "没有新内容。"
 
 [social.saved]
 empty = "没有已保存的内容。"
+remove = "取消保存"
 
 [social.finder]
 placeholder = "搜索全部"
 nothing = "没有匹配项。"
-
-[social.share]
-title = "分享"
-copy = "复制链接"
-search = "查找聊天或频道"
-nothing = "没有可分享的位置。"
 
 [social.time]
 now = "刚刚"

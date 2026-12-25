@@ -140,8 +140,20 @@ pub(crate) fn mini_player(tube: &Tube) -> Option<Element> {
 
 fn top_bar(tube: &Tube) -> Element {
     let downloads = tube.downloads.active();
+    let back = tube.here().nav.can_go_back().then(|| {
+        motion::advance(
+            "youtube-back",
+            button(icon(MaterialSymbol::ARROW_BACK).extent(Length::px(20.0)))
+                .ghost()
+                .icon_only()
+                .small()
+                .on_press(Tube::back)
+                .tooltip(tr!("youtube.nav.back")),
+        )
+    });
     row! {
         row! {
+            back;
             button(icon(MaterialSymbol::MENU).extent(Length::px(20.0)))
                 .ghost()
                 .icon_only()

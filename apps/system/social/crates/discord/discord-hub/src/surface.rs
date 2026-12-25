@@ -1,9 +1,8 @@
-use discord_core::{ChannelId, ChannelKind, Draft, Link, unwatched};
+use discord_core::Link;
 use rikka_app::prelude::*;
 use rikka_symbols::{BrandSymbol, IconFont, IconGlyph};
 use social_kit::{
-    Address, Alert, Connection, Found, Opening, Presence, Saved, Service, ShareTarget, SharedLink,
-    Thread, Unread, ViewId,
+    Address, Alert, Connection, Found, Opening, Presence, Service, Thread, Unread, ViewId,
 };
 use social_playback::{NowPlaying, Order, leading};
 use social_surface::{Room, Surface};
@@ -28,7 +27,6 @@ pub static SERVICE: Service = Service {
 
 pub(crate) const PICTURE: u32 = 96;
 const PREVIEW: usize = 120;
-const SHARE_TARGETS: usize = 20;
 
 fn excerpt(text: &str) -> String {
     rikka_format::truncate(text.lines().next().unwrap_or_default(), PREVIEW).into_owned()
@@ -296,27 +294,6 @@ impl Surface for Chat {
         (*self.views.get(&view)?.current).clone()
     }
 
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let (key, location) = self.view_location(shown)?;
-        let linked = self.linked(&key)?;
-        let channel = linked.channel(location.channel.as_ref()?)?;
-        Some(Saved {
-            service: SERVICE.slug.to_owned(),
-            address: Address::new(Some(key.clone()), location_url(&location)),
-            title: place_title(linked, &location),
-            detail: linked.account().name.clone(),
-            picture: match channel.space {
-                Some(space) => linked
-                    .space(&space)
-                    .and_then(|space| space.icon.as_ref())
-                    .map(|icon| icon.url_for_size(PICTURE)),
-                None => direct_picture(linked, channel),
-            },
-            at: 0,
-        })
-    }
-
     fn can_go_back(&self, _view: ViewId) -> bool {
         false
     }
@@ -394,57 +371,6 @@ impl Surface for Chat {
                 })
             })
             .collect()
-    }
-
-    fn share_targets(&self) -> Vec<ShareTarget> {
-        let mut targets: Vec<ShareTarget> = Vec::new();
-        for linked in self.links() {
-            let mut threads = self.threads_of(linked);
-            social_kit::newest_first(&mut threads);
-            targets.extend(
-                threads
-                    .into_iter()
-                    .take(SHARE_TARGETS)
-                    .map(|thread| ShareTarget {
-                        service: SERVICE.slug,
-                        account: thread.account,
-                        id: thread.id,
-                        title: thread.title,
-                        detail: linked.account().name.clone(),
-                        picture: thread.picture,
-                    }),
-            );
-        }
-        targets
-    }
-
-    fn share(&mut self, target: &ShareTarget, shared: &SharedLink) -> Option<Opening> {
-        let linked = self.linked(&target.account)?;
-        let channel: ChannelId = target.id.parse::<u64>().ok()?.into();
-        if linked
-            .channel(&channel)
-            .is_none_or(|known| !known.kind.holds_messages() || known.kind == ChannelKind::Forum)
-        {
-            return None;
-        }
-        let client = linked.client().clone();
-        let draft = Draft {
-            nonce: client.mint(),
-            text: shared.url.clone(),
-            reply: None,
-            uploads: Vec::new(),
-            stickers: Vec::new(),
-            silent: false,
-        };
-        spawn(
-            async move { client.send(&channel, draft, unwatched()).await },
-            |chat: &mut Chat, sent: discord_core::Result<discord_core::Message>| {
-                if let Err(error) = sent {
-                    chat.trouble.set(Some(error.to_string()));
-                }
-            },
-        );
-        None
     }
 
     fn forget(&mut self, account: &str) {

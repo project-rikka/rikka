@@ -14,9 +14,6 @@ start = "新しいペイン"
 
 [social.pane]
 back = "戻る"
-save = "保存"
-unsave = "保存を解除"
-share = "共有"
 split-right = "右に分割"
 split-down = "下に分割"
 close = "ペインを閉じる"
@@ -56,16 +53,11 @@ empty = "新着はありません。"
 
 [social.saved]
 empty = "保存した項目はありません。"
+remove = "保存を解除"
 
 [social.finder]
 placeholder = "すべてを検索"
 nothing = "一致する項目はありません。"
-
-[social.share]
-title = "共有"
-copy = "リンクをコピー"
-search = "チャットやチャンネルを検索"
-nothing = "共有先がありません。"
 
 [social.time]
 now = "たった今"

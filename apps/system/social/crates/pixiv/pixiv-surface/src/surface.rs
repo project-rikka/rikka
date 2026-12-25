@@ -218,21 +218,6 @@ impl Surface for Pixiv {
         (*self.views.get(&view)?.current).clone()
     }
 
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let account = shown.current.as_deref()?;
-        let feeds = shown.feeds.seen();
-        match shown.nav.top() {
-            Route::Illust(illust) => feeds
-                .find_illust(*illust)
-                .map(|illust| saved_illust(account, &illust)),
-            Route::Novel(novel) => feeds
-                .find_novel(*novel)
-                .map(|novel| saved_novel(account, &novel)),
-            _ => None,
-        }
-    }
-
     fn can_go_back(&self, view: ViewId) -> bool {
         self.views
             .get(&view)
@@ -367,7 +352,7 @@ impl Surface for Pixiv {
         vec![tags, users]
     }
 
-    fn keep(&mut self, address: &Address, kept: bool) {
+    fn unkeep(&mut self, address: &Address) {
         let subject = match PixivAddress::parse(&address.url) {
             Some(PixivAddress::Illust(illust)) => Subject::Illust(illust),
             Some(PixivAddress::Novel(novel)) => Subject::Novel(novel),
@@ -378,7 +363,7 @@ impl Surface for Pixiv {
             .clone()
             .or_else(|| self.first_linked().map(|linked| linked.key.clone()));
         if let Some(key) = key {
-            self.bookmark_as(key, subject, kept, Visibility::Public, Vec::new());
+            self.bookmark_as(key, subject, false, Visibility::Public, Vec::new());
         }
     }
 

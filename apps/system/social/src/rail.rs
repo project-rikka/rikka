@@ -117,13 +117,20 @@ pub(crate) fn view(social: &Social) -> Element {
     let counts = [social.unread_threads(), social.unseen_alerts(), 0];
     let places = lazy_column(PLACES.len(), move |slot| {
         let place = PLACES[slot.index];
-        tile(
-            icon(place.symbol())
-                .extent(Length::px(GLYPH))
-                .color(palette().text)
-                .any(),
-            counts[slot.index],
-            true,
+        context_area(
+            tile(
+                icon(place.symbol())
+                    .extent(Length::px(GLYPH))
+                    .color(palette().text)
+                    .any(),
+                counts[slot.index],
+                true,
+            ),
+            move || {
+                vec![open_beside(move |social: &mut Social| {
+                    social.show_place(place.shown(), true)
+                })]
+            },
         )
         .tooltip(Tooltip::new(place.label()).side(TooltipSide::After))
     })
@@ -132,7 +139,7 @@ pub(crate) fn view(social: &Social) -> Element {
     .lit(true)
     .on_select(|social: &mut Social, index: usize| {
         if let Some(place) = PLACES.get(index) {
-            social.show_place(place.shown());
+            social.show_place(place.shown(), false);
         }
     })
     .height(ITEM * PLACES.len() as f32)
@@ -216,6 +223,12 @@ fn tile(face: Element, count: u32, lit: bool) -> Element {
         .any()
 }
 
+fn open_beside(open: impl Fn(&mut Social) + 'static) -> MenuItem {
+    menu_item(tr!("social.rail.open-beside"))
+        .icon(MaterialSymbol::VERTICAL_SPLIT)
+        .on_press(open)
+}
+
 fn seat_tile(seat: &Seat) -> Element {
     let presence = &seat.presence;
     let pictured = social_surface::pictures::marked_face(
@@ -242,16 +255,10 @@ fn seat_tile(seat: &Seat) -> Element {
             presence.connection == Connection::Linked,
         ),
         move || {
-            let mut items = vec![
-                menu_item(tr!("social.rail.open-beside"))
-                    .icon(MaterialSymbol::VERTICAL_SPLIT)
-                    .on_press({
-                        let beside = beside.clone();
-                        move |social: &mut Social| {
-                            social.open_account(service, beside.clone(), true)
-                        }
-                    }),
-            ];
+            let beside = beside.clone();
+            let mut items = vec![open_beside(move |social: &mut Social| {
+                social.open_account(service, beside.clone(), true)
+            })];
             let leaving = match (holder, forgotten.clone()) {
                 (Holder::Guest, _) => Some(
                     menu_item(tr!("social.rail.remove-guest"))
@@ -331,7 +338,7 @@ fn settings(social: &Social) -> Element {
     )
     .ghost()
     .icon_only()
-    .on_press(|social: &mut Social| social.show_place(Shown::Settings))
+    .on_press(|social: &mut Social| social.show_place(Shown::Settings, false))
     .tooltip(Tooltip::new(tr!("social.rail.settings")).side(TooltipSide::After))
     .any()
 }

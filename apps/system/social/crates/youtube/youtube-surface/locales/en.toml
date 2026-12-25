@@ -6,6 +6,7 @@ name = "English"
 title = "YouTube"
 
 [youtube.nav]
+back = "Back"
 menu = "Menu"
 home = "Home"
 shorts = "Shorts"

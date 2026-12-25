@@ -13,7 +13,6 @@ use social_workspace::{
 
 use crate::finder::Finder;
 use crate::mpris::Broadcasts;
-use crate::sharing::Sharing;
 
 const SAVING: &str = "social-save-layouts";
 const SAVE_PAUSE: Duration = Duration::from_secs(1);
@@ -95,8 +94,6 @@ pub(crate) struct Social {
     pub(crate) broadcasts: Broadcasts,
     #[state]
     pub(crate) finder: Finder,
-    #[state]
-    pub(crate) sharing: Sharing,
 }
 
 impl Social {
@@ -141,7 +138,6 @@ impl Social {
             translations,
             broadcasts: Broadcasts::new(),
             finder: Finder::new(),
-            sharing: Sharing::new(),
         }
     }
 
@@ -338,8 +334,8 @@ impl Social {
         self.save_soon();
     }
 
-    pub(crate) fn show_place(&mut self, shown: Shown) {
-        let pane = self.focus();
+    pub(crate) fn show_place(&mut self, shown: Shown, beside: bool) {
+        let pane = self.placement(beside);
         self.show(pane, shown);
     }
 
@@ -560,6 +556,17 @@ impl Social {
         self.detached.contains(&pane)
     }
 
+    pub(crate) fn is_split(&self) -> bool {
+        self.workspace.panes().len() > 1
+    }
+
+    fn header_height(&self, pane: PaneId) -> f32 {
+        match self.is_detached(pane) || self.is_split() {
+            true => HEADER,
+            false => 0.0,
+        }
+    }
+
     pub(crate) fn satellite_shaped(&mut self, pane: PaneId, size: Size) {
         self.satellite_sizes.insert(pane, size);
         self.reshaped();
@@ -634,7 +641,7 @@ impl Social {
             );
         let mut fitted: Vec<(Held, Room)> = Vec::new();
         for (pane, width, height) in extents {
-            let room = Size::new(width, (height - HEADER).max(0.0));
+            let room = Size::new(width, (height - self.header_height(pane)).max(0.0));
             if let Some(entry) = self.panes.get(&pane) {
                 fitted.extend(entry.rooms(room));
             }

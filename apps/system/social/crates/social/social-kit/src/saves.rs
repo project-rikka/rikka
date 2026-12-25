@@ -41,13 +41,12 @@ impl Saves {
         &self.items
     }
 
-    #[must_use]
-    pub fn contains(&self, url: &str) -> bool {
-        self.items.iter().any(|saved| saved.address.url == url)
-    }
-
-    pub fn add(&mut self, saved: Saved) -> bool {
-        if self.contains(&saved.address.url) {
+    fn add(&mut self, saved: Saved) -> bool {
+        if self
+            .items
+            .iter()
+            .any(|known| known.address.url == saved.address.url)
+        {
             return false;
         }
         let at = self

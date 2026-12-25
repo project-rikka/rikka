@@ -204,15 +204,6 @@ impl Surface for Tube {
         None
     }
 
-    fn keepable(&self, view: ViewId) -> Option<Saved> {
-        let shown = self.views.get(&view)?;
-        let Place::Watch { video, .. } = shown.nav.current() else {
-            return None;
-        };
-        let video = self.video_of(video)?;
-        Some(kept_from(&video))
-    }
-
     fn can_go_back(&self, view: ViewId) -> bool {
         self.views
             .get(&view)
@@ -302,7 +293,7 @@ impl Surface for Tube {
         })]
     }
 
-    fn keep(&mut self, address: &Address, kept: bool) {
+    fn unkeep(&mut self, address: &Address) {
         let Some(Target::Video { id: video, .. }) = Target::from_url(&address.url) else {
             return;
         };
@@ -311,11 +302,11 @@ impl Surface for Tube {
         }
         let youtube = self.youtube.clone();
         spawn(
-            async move { youtube.watch_later(&video, kept).await },
+            async move { youtube.watch_later(&video, false).await },
             |_: &mut Tube, result: youtube_api::Result<()>| {
                 skip_view();
                 if let Err(error) = result {
-                    tracing::warn!("failed to change Watch later: {error}");
+                    tracing::warn!("failed to remove from Watch later: {error}");
                 }
             },
         );

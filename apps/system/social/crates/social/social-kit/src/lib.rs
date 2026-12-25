@@ -7,7 +7,6 @@ mod presence;
 mod rich;
 mod saves;
 mod service;
-mod share;
 
 pub use address::{Address, Opening};
 pub use alerts::{Alert, AlertKind, Alerts};
@@ -17,4 +16,3 @@ pub use presence::{Connection, Presence, Unread};
 pub use rich::{Mark, Marked, Rich};
 pub use saves::{Saved, Saves};
 pub use service::{Service, Signing, ViewId};
-pub use share::{ShareTarget, SharedLink};

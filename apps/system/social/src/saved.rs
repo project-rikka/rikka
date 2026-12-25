@@ -3,6 +3,7 @@ use std::rc::Rc;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 use social_kit::Saved;
+use social_workspace::PaneId;
 
 use crate::social::Social;
 
@@ -17,7 +18,7 @@ struct Line {
     accent: Color,
 }
 
-pub(crate) fn view(social: &Social, place: &Place) -> Element {
+pub(crate) fn view(social: &Social, pane: PaneId, place: &Place) -> Element {
     let lines: Rc<Vec<Line>> = Rc::new(
         social
             .saved_items()
@@ -51,7 +52,7 @@ pub(crate) fn view(social: &Social, place: &Place) -> Element {
             })
             .on_select(move |social: &mut Social, index: usize| {
                 if let Some(line) = opened.get(index) {
-                    social.open_saved(&line.saved);
+                    social.open_saved(pane, &line.saved);
                 }
             })
             .max_width(Length::px(WIDTH))
@@ -105,7 +106,7 @@ fn line(line: &Line) -> Element {
             .small()
             .focusless()
             .on_press(move |social: &mut Social| social.unkeep(url.clone()))
-            .tooltip(tr!("social.pane.unsave"));
+            .tooltip(tr!("social.saved.remove"));
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)

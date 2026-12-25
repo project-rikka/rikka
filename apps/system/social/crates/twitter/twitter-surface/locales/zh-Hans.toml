@@ -254,6 +254,3 @@ search-people = "搜索用户"
 
 [twitter.find]
 search = "在 X 上搜索“{query}”"
-
-[twitter.share]
-post = "发布到 X"

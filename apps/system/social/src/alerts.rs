@@ -3,6 +3,7 @@ use std::rc::Rc;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 use social_kit::{Alert, AlertKind};
+use social_workspace::PaneId;
 
 use crate::social::Social;
 
@@ -30,7 +31,7 @@ struct Line {
     fresh: bool,
 }
 
-pub(crate) fn view(social: &Social, place: &Place) -> Element {
+pub(crate) fn view(social: &Social, pane: PaneId, place: &Place) -> Element {
     let lines: Rc<Vec<Line>> = Rc::new(
         social
             .alerts()
@@ -64,7 +65,7 @@ pub(crate) fn view(social: &Social, place: &Place) -> Element {
             })
             .on_select(move |social: &mut Social, index: usize| {
                 if let Some(line) = opened.get(index) {
-                    social.open_alert(&line.alert);
+                    social.open_alert(pane, &line.alert);
                 }
             })
             .max_width(Length::px(WIDTH))
