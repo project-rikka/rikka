@@ -1,4 +1,4 @@
-use super::block::{Block, prefixed};
+use super::block::{Block, is_tight, prefixed};
 use super::phrasing::{Phrasing, Piece};
 
 const CELL_SEPARATOR: &str = " | ";
@@ -13,8 +13,8 @@ pub(super) fn render(blocks: &[Block]) -> String {
             Block::Paragraph(phrasing) => out.push_str(&phrased(phrasing, "\n")),
             Block::Heading(_, phrasing) => out.push_str(&phrased(phrasing, " ")),
             Block::Quote(blocks) => prefixed(&mut out, "> ", "> ", &render(blocks)),
-            Block::List(list) => list.write(&mut out, false, render),
-            Block::Code(code) => out.push_str(code),
+            Block::List(list) => list.write(&mut out, false, is_tight, render),
+            Block::Code(code) => out.push_str(&code.text),
             Block::Rule => out.push_str("---"),
             Block::Table(rows) => {
                 let lines: Vec<String> = rows

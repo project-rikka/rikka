@@ -36,13 +36,18 @@ mod toolbox_base;
 mod toolbox_builder;
 mod unseen;
 mod view;
+mod web_fetch;
+mod web_search;
 mod words;
 mod write;
 
 pub use answers::{AnsweredQuestion, Answers};
 pub use asking::{Asking, PasswordAsk, Request, Response, SecretAsk};
 pub use dev_shell::{DevShell, Entered};
-pub use docs::{ASK, BASH, COMPUTER, EDIT, JOB, SECRET, TOOL_SEARCH, VIEW, WRITE, facts, naming};
+pub use docs::{
+    ASK, BASH, COMPUTER, EDIT, JOB, SECRET, TOOL_SEARCH, VIEW, WEB_FETCH, WEB_SEARCH, WRITE, facts,
+    naming,
+};
 pub use environment::{Change, Environment};
 pub use error::{Error, Result};
 pub use facts::facts_for;

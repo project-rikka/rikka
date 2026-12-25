@@ -112,7 +112,9 @@ fn site_key(document: &Document) -> Result<Vec<u8>, SourceError> {
         .select(&selector)
         .find_map(|meta| meta.attribute("content"))
         .ok_or(SourceError::NoKey)?;
-    STANDARD.decode(content).map_err(|_| SourceError::BadKey)
+    STANDARD
+        .decode(content.as_bytes())
+        .map_err(|_| SourceError::BadKey)
 }
 
 fn frames(document: &Document, key: &[u8]) -> Result<Vec<Vec<f64>>, SourceError> {

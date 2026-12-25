@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rikka_llm::wire::{Messages, Transport, endpoint, headers};
-use rikka_llm::{Cache, Effort, Message, Model, Request, Stop, Tool, Ttl};
+use rikka_llm::{Cache, Effort, Message, Model, Request, Tool, Ttl};
 use rikka_test_llm::{Exchange, Reply, Server};
 use serde_json::{Value, json};
 
@@ -54,17 +54,6 @@ fn answered(id: &str) -> Reply {
         json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "hi there" } }),
         json!({ "type": "content_block_stop", "index": 0 }),
         json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "output_tokens": 3 } }),
-        json!({ "type": "message_stop" }),
-    ])
-}
-
-fn paused(id: &str) -> Reply {
-    events(&[
-        json!({ "type": "message_start", "message": { "id": id, "model": "claude-opus-5-5", "usage": { "input_tokens": 10 } } }),
-        json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {} } }),
-        json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "input_json_delta", "partial_json": "{\"query\":\"rust\"}" } }),
-        json!({ "type": "content_block_stop", "index": 0 }),
-        json!({ "type": "message_delta", "delta": { "stop_reason": "pause_turn" }, "usage": { "output_tokens": 3 } }),
         json!({ "type": "message_stop" }),
     ])
 }
@@ -280,30 +269,4 @@ async fn rewritten_history_starts_new_thread() {
     let bodies = server.requests();
     assert_eq!(thread_of(&bodies[1]), &json!({ "type": "create" }));
     assert_eq!(bodies[1]["messages"].as_array().map(Vec::len), Some(2));
-}
-
-#[tokio::test]
-async fn paused_turn_continues_with_no_new_messages() {
-    let server = replying(|index, _| match index {
-        0 => paused("msg_0"),
-        _ => answered("msg_1"),
-    });
-    let model = model(&server);
-    let opening = opening(&model, "be brief");
-
-    let response = answer(&model, &opening).await.expect("turn should pause");
-    assert_eq!(response.stop(), &Stop::Paused);
-    let mut resumed = opening.clone();
-    resumed.push(response.into_message());
-    answer(&model, &resumed)
-        .await
-        .expect("paused turn should resume");
-
-    let exchanges = server.exchanges();
-    let next = exchanges[1].body().expect("continue carries a body");
-    assert_eq!(
-        thread_of(next),
-        &json!({ "type": "continue", "previous_message_id": "msg_0" })
-    );
-    assert_eq!(next["messages"], json!([]));
 }

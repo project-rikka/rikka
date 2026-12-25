@@ -2983,6 +2983,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
 dependencies = [
  "bytemuck",
+ "serde_core",
 ]
 
 [[package]]
@@ -5432,6 +5433,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mdream"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bea3329ec299b7ee6640b014f12fb0949a5a8497f279810b62ddcd0d878847a8"
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7720,8 +7727,10 @@ name = "rikka-blend"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "rikka-image",
  "rikka-mesh-modifiers",
  "rikka-model-core",
+ "rikka-parallel",
  "rikka-polymesh",
  "rikka-types",
  "rustc-hash 2.1.4",
@@ -7860,6 +7869,7 @@ dependencies = [
  "rikka-ime",
  "rikka-input",
  "rikka-open",
+ "rikka-open-files",
  "rikka-power",
  "rikka-present",
  "rikka-private-bus",
@@ -8189,6 +8199,7 @@ dependencies = [
  "bitflags 2.13.2",
  "rikka-activation",
  "rikka-compositor-types",
+ "rikka-open-files",
  "rikka-types",
  "rustc-hash 2.1.4",
  "rustix 1.1.6",
@@ -8396,10 +8407,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-html"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "rikka-humanoid"
 version = "0.1.0"
 dependencies = [
  "rikka-model-core",
+ "rikka-text-unicode",
 ]
 
 [[package]]
@@ -8513,6 +8534,7 @@ dependencies = [
  "futures-util",
  "rikka-bus",
  "rikka-open",
+ "rikka-open-files",
  "rikka-seam",
  "rikka-sync",
  "rikka-types",
@@ -8624,6 +8646,7 @@ dependencies = [
  "rikka-parallel",
  "rikka-polymesh",
  "rikka-spatial",
+ "rustc-hash 2.1.4",
  "smallvec",
  "thiserror 2.0.21",
 ]
@@ -8695,6 +8718,7 @@ dependencies = [
  "rikka-humanoid",
  "rikka-mmd",
  "rikka-model-core",
+ "rikka-rk3d-convert",
  "rikka-stl",
  "rikka-unity",
  "rikka-vrm",
@@ -8711,6 +8735,7 @@ dependencies = [
  "rikka-sync",
  "rikka-types",
  "rustc-hash 2.1.4",
+ "serde",
  "thiserror 2.0.21",
  "tracing",
  "windows 0.101.0",
@@ -8753,10 +8778,18 @@ name = "rikka-open"
 version = "0.1.0"
 dependencies = [
  "percent-encoding",
+ "rikka-open-files",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "tracing",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "rikka-open-files"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -8966,6 +8999,7 @@ dependencies = [
  "rikka-activation",
  "rikka-dirs",
  "rikka-open",
+ "rikka-open-files",
  "rikka-secrets-protocol",
  "rikka-session",
  "rustix 1.1.6",
@@ -9043,6 +9077,49 @@ dependencies = [
  "smallvec",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "rikka-rk3d"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "getrandom 0.4.4",
+ "glam 0.34.3",
+ "rikka-deflate",
+ "rikka-file-format",
+ "rikka-fs",
+ "rikka-model-core",
+ "rikka-parallel",
+ "rikka-polymesh",
+ "rikka-spatial",
+ "rikka-strict-zip",
+ "rustc-hash 2.1.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-rk3d-convert"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.3",
+ "rikka-fbx",
+ "rikka-humanoid",
+ "rikka-image",
+ "rikka-mmd",
+ "rikka-model-core",
+ "rikka-polymesh",
+ "rikka-rk3d",
+ "rikka-spatial",
+ "rikka-types",
+ "rikka-unity",
+ "rikka-vrm",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -9246,6 +9323,15 @@ version = "0.1.0"
 dependencies = [
  "rikka-model-core",
  "rikka-types",
+]
+
+[[package]]
+name = "rikka-strict-zip"
+version = "0.1.0"
+dependencies = [
+ "rikka-deflate",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -9743,6 +9829,7 @@ version = "0.1.0"
 dependencies = [
  "futures-channel",
  "futures-util",
+ "libc",
  "rikka-sync",
  "rustix 1.1.6",
  "thiserror 2.0.21",
@@ -11920,6 +12007,15 @@ dependencies = [
  "log",
  "once_cell",
  "pkg-config",
+]
+
+[[package]]
+name = "web-bench"
+version = "0.1.0"
+dependencies = [
+ "mdream",
+ "rikka-html",
+ "url",
 ]
 
 [[package]]

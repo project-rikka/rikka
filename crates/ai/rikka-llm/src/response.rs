@@ -1,6 +1,5 @@
 use serde::de::DeserializeOwned;
 
-use crate::container::Container;
 use crate::content::Content;
 use crate::error::{Error, Result};
 use crate::message::Message;
@@ -16,8 +15,6 @@ pub struct Response {
     content: Vec<Content>,
     stop: Stop,
     usage: Usage,
-    context_tokens: u64,
-    container: Option<Container>,
 }
 
 impl Response {
@@ -34,21 +31,7 @@ impl Response {
             content,
             stop,
             usage,
-            context_tokens: usage.total(),
-            container: None,
         }
-    }
-
-    pub(crate) fn with_context_tokens(mut self, tokens: Option<u64>) -> Response {
-        if let Some(tokens) = tokens {
-            self.context_tokens = tokens;
-        }
-        self
-    }
-
-    pub(crate) fn with_container(mut self, container: Option<Container>) -> Response {
-        self.container = container;
-        self
     }
 
     #[must_use]
@@ -77,11 +60,6 @@ impl Response {
     }
 
     #[must_use]
-    pub fn context_tokens(&self) -> u64 {
-        self.context_tokens
-    }
-
-    #[must_use]
     pub fn text(&self) -> String {
         Content::joined_text(&self.content)
     }
@@ -105,6 +83,6 @@ impl Response {
 
     #[must_use]
     pub fn into_message(self) -> Message {
-        Message::assistant(self.content).with_container(self.container)
+        Message::assistant(self.content)
     }
 }

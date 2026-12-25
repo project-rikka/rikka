@@ -4,7 +4,7 @@ A material's picture is a stack of layers worked out on the surface itself, in m
 
 Order: finish the form, name regions, `uv.unwrap` each part (check with `{{view_tool}}` `checker`), then paint. Parts that share a material share one picture and one square, so give each large part a material of its own.
 
-`material.set`: `toon` with `color`, `shade` for the shadow side and a thin `outline`, or `pbr` with `metallic` and `roughness`. Shadow colors are darker, more saturated and turned a little towards purple or red, never grey. The shadow picture is the painted one, tinted by `shade`.
+`material.set`: `toon` with `color`, `shade` for the shadow side and a thin `outline`, or `pbr` with `metallic` and `roughness`. The shadow picture is the painted one, tinted by `shade`.
 
 `paint.layer` `content` and `mask` kinds. A mask lets the layer show where it is white:
 - color {color}
@@ -23,6 +23,6 @@ Order: finish the form, name regions, `uv.unwrap` each part (check with `{{view_
 
 `colors` are [share, color] pairs. A clear color such as `#00000000` leaves what lies below.
 
-A good stack for cloth: base color; large soft noise at 5–8 % for life; `surface` openness, dark in folds, `multiply` at 30–50 %; `surface` curvature, light on edges, `soft-light` at 20–30 %; panels and trims by region; stitches and seams as strokes 1–2 mm wide; buttons and prints as shapes. For anime looks keep it calm: flat colors, one soft gradient towards hems or tips, crisp lines. Hair: a gradient from root to tip, fine noise stretched along the locks, a highlight band as a `gradient` mask around the crown.
+`blend` the shading layers over the base color: `surface` openness with `multiply` darkens folds, `surface` curvature with `soft-light` lifts edges. Stitches and seams are strokes 1–2 mm wide.
 
 Faces and eyes are painted already; change them with layers above, and `below` or `above` to restack. `paint.set` `size` 2048 for faces and hero pieces, 512 for small ones.

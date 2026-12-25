@@ -290,6 +290,21 @@ title = "MCP"
 personal = "すべてのプロジェクト"
 project = "このプロジェクト"
 
+[ade.settings.web-search]
+title = "Web検索"
+key = "Brave Search API キー"
+placeholder = "API キー"
+replace = "新しいキーを入力すると置き換わります"
+save = "保存"
+remove = "削除"
+get = "キーを取得"
+kept = "キー保存済み"
+missing = "キー未設定。エージェントはページを読めますが、Web を検索できません。"
+checking = "キーを確認中…"
+refused = "Brave Search がこのキーを受け付けませんでした。"
+failed = "キーを保存できませんでした: {reason}"
+unreadable = "キーを読めませんでした: {reason}"
+
 [ade.settings.scope]
 here = "プロジェクト"
 mine = "個人"

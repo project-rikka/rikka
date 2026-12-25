@@ -1,8 +1,5 @@
 use std::sync::Arc;
 
-use rikka_llm::{HostedOutcome, HostedPart};
-
-use crate::call::{Call, CallResult};
 use crate::reply::Reply;
 use crate::round::Round;
 use crate::turn::TurnText;
@@ -11,7 +8,6 @@ use crate::turn::TurnText;
 enum Phase {
     Streaming,
     Running,
-    Hosted,
 }
 
 #[derive(Clone, Debug)]
@@ -42,7 +38,7 @@ impl Answer {
         self.folding = matches!(reply, Reply::Compacting);
         match reply {
             Reply::Delta(delta) => {
-                if matches!(self.phase, Phase::Running | Phase::Hosted) {
+                if self.phase == Phase::Running {
                     self.begin();
                 }
                 self.open().say(delta);
@@ -60,8 +56,6 @@ impl Answer {
             Reply::Started { id, tool, input } => self.open().started(id, tool, input),
 
             Reply::Finished { id, result } => self.open().set_result(id, result.clone()),
-
-            Reply::Hosted(part) => self.hosted(part),
 
             Reply::Noticed(notice) => self.open().noticed(notice.clone()),
 
@@ -122,34 +116,6 @@ impl Answer {
         (reply, rounds)
     }
 
-    fn hosted(&mut self, part: &HostedPart) {
-        match part {
-            HostedPart::Call {
-                id, tool, input, ..
-            } => {
-                if self.phase == Phase::Running {
-                    self.begin();
-                }
-                self.open().add(Call::hosted(
-                    Arc::from(id.as_str()),
-                    Arc::from(tool.name()),
-                    Arc::new(input.clone()),
-                ));
-                self.phase = Phase::Hosted;
-            }
-            HostedPart::Result { id, outcome, .. } => {
-                let asked = self
-                    .rounds
-                    .iter_mut()
-                    .rev()
-                    .find(|round| round.calls().iter().any(|call| call.id() == id));
-                if let Some(round) = asked {
-                    Arc::make_mut(round).set_result(id, hosted_result(outcome));
-                }
-            }
-        }
-    }
-
     fn begin(&mut self) {
         self.fresh_round();
         self.phase = Phase::Streaming;
@@ -167,13 +133,5 @@ impl Answer {
             .last_mut()
             .expect("answer should have an open round");
         Arc::make_mut(round)
-    }
-}
-
-fn hosted_result(outcome: &HostedOutcome) -> CallResult {
-    CallResult {
-        output: Arc::from(outcome.to_string()),
-        failed: outcome.is_failed(),
-        ..CallResult::default()
     }
 }

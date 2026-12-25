@@ -290,6 +290,21 @@ title = "MCP"
 personal = "所有项目"
 project = "当前项目"
 
+[ade.settings.web-search]
+title = "网页搜索"
+key = "Brave Search API 密钥"
+placeholder = "API 密钥"
+replace = "输入新密钥即可替换已保存的密钥"
+save = "保存"
+remove = "移除"
+get = "获取密钥"
+kept = "密钥已保存"
+missing = "未设置密钥。智能体可以读取网页，但无法搜索网络。"
+checking = "正在检查密钥…"
+refused = "Brave Search 不接受此密钥。"
+failed = "无法保存密钥：{reason}"
+unreadable = "无法读取密钥：{reason}"
+
 [ade.settings.scope]
 here = "项目"
 mine = "个人"

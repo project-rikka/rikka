@@ -30,10 +30,6 @@ impl Round {
         ));
     }
 
-    pub(crate) fn add(&mut self, call: Call) {
-        self.calls.push(call);
-    }
-
     pub(crate) fn set_result(&mut self, id: &str, result: CallResult) {
         if let Some(call) = self.call(id) {
             call.set_result(result);

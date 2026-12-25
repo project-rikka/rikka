@@ -6,22 +6,29 @@ const BOLD_WEIGHT: f32 = 600.0;
 const IMPORTANT: &str = "!important";
 
 pub(super) fn is_hidden(element: Element<'_>) -> bool {
-    styled(element, Style::default()).is_none()
+    element.attribute("hidden").is_some()
+        || element
+            .attribute("style")
+            .is_some_and(|style| conceals(&style))
 }
 
-pub(super) fn styled(element: Element<'_>, mut style: Style) -> Option<Style> {
-    if element.attribute("hidden").is_some() {
-        return None;
-    }
-    for (property, value) in declarations(element) {
+pub(crate) fn conceals(style: &str) -> bool {
+    declarations(style).any(|(property, value)| {
         let is = |name: &str| property.eq_ignore_ascii_case(name);
         let means = |word: &str| value.eq_ignore_ascii_case(word);
-        if (is("display") && means("none"))
+        (is("display") && means("none"))
             || (is("visibility") && means("hidden"))
             || (is("mso-hide") && means("all"))
-        {
-            return None;
-        }
+    })
+}
+
+pub(super) fn styled(element: Element<'_>, mut style: Style) -> Style {
+    let Some(written) = element.attribute("style") else {
+        return style;
+    };
+    for (property, value) in declarations(&written) {
+        let is = |name: &str| property.eq_ignore_ascii_case(name);
+        let means = |word: &str| value.eq_ignore_ascii_case(word);
         if is("font-weight") {
             if means("bold") || means("bolder") {
                 style.strong = true;
@@ -45,27 +52,23 @@ pub(super) fn styled(element: Element<'_>, mut style: Style) -> Option<Style> {
             style.strike = true;
         }
     }
-    Some(style)
+    style
 }
 
-fn declarations(element: Element<'_>) -> impl Iterator<Item = (&str, &str)> {
-    element
-        .attribute("style")
-        .into_iter()
-        .flat_map(|style| style.split(';'))
-        .filter_map(|declaration| {
-            let (property, value) = declaration.split_once(':')?;
-            let value = value.trim();
-            let value = match value
-                .len()
-                .checked_sub(IMPORTANT.len())
-                .and_then(|at| value.get(at..).map(|tail| (at, tail)))
-            {
-                Some((at, tail)) if tail.eq_ignore_ascii_case(IMPORTANT) => value[..at].trim_end(),
-                _ => value,
-            };
-            Some((property.trim(), value))
-        })
+fn declarations(style: &str) -> impl Iterator<Item = (&str, &str)> {
+    style.split(';').filter_map(|declaration| {
+        let (property, value) = declaration.split_once(':')?;
+        let value = value.trim();
+        let value = match value
+            .len()
+            .checked_sub(IMPORTANT.len())
+            .and_then(|at| value.get(at..).map(|tail| (at, tail)))
+        {
+            Some((at, tail)) if tail.eq_ignore_ascii_case(IMPORTANT) => value[..at].trim_end(),
+            _ => value,
+        };
+        Some((property.trim(), value))
+    })
 }
 
 fn starts_with(value: &str, prefix: &str) -> bool {

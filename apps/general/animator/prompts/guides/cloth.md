@@ -7,7 +7,6 @@ Changes the `physics` mode ({{physics_modes}}), the bone `gravity` (0–2, 1 as 
 - `sway` is how much and how long a piece swings on its own: low settles calmly, high swings freely and far.
 - `response` is how strongly the body's own motion (hip sways, turns, steps) throws it: 0 rides along with the body, 1 swings out further than real inertia would.
 - `weight` is how heavy it hangs: low floats and catches the air, high falls and drops heavier.
-- Use the whole figure's `feel` for requests about everything the figure wears, a piece's `feel` for one piece. Set only the feels the request is about.
 - Feels and pieces shape the `mesh` mode; in `bones` mode the model's own physics settings decide the motion, `gravity` lightens or weighs it down, and the mesh cloth rests.
 - Choose `bones` when the person asks for the model's MMD physics, rigid bodies or spring bones; Inspect `cloth` tells whether the model has any.
 - Physics runs during playback and renders; view a moving frame range to judge a change.

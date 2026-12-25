@@ -35,6 +35,7 @@ ade-thread.workspace = true
 ade-tools.workspace = true
 ade-tree.workspace = true
 ade-watch.workspace = true
+ade-web.workspace = true
 rikka-agent.workspace = true
 rikka-app.workspace = true
 rikka-appearance.workspace = true

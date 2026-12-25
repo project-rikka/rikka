@@ -536,6 +536,7 @@ remote = "远程桌面"
 twitter = "X"
 pixiv = "pixiv"
 bilibili = "哔哩哔哩"
+web-search = "ADE 网页搜索"
 other = "其他应用"
 
 [settings.lock-screen]

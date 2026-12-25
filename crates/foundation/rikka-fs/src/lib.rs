@@ -9,6 +9,7 @@ mod permissions;
 mod relocate;
 mod rename;
 mod replace;
+mod retention;
 mod staged;
 mod symlinks;
 
@@ -24,5 +25,6 @@ pub use permissions::set_mode;
 pub use relocate::{Catalog, Relocation, locate, relative_path};
 pub use rename::rename_new;
 pub use replace::{Replace, replace};
+pub use retention::Retention;
 pub use staged::Staged;
 pub use symlinks::resolve_symlinks;

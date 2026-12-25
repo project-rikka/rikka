@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use rikka_html::{Document, tokens};
+use rikka_html::{Article, Document, tokens};
+use url::Url;
 
 const REPEATS: usize = 200_000;
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -18,11 +19,23 @@ fn hostile_pages_parse_promptly() {
             "<table><tr><td>".repeat(REPEATS / 10) + "x",
         ),
         ("nested lists", "<ul><li>".repeat(REPEATS / 10) + "x"),
+        ("nested links", "<a href=/x><p>".repeat(REPEATS / 10) + "x"),
+        ("titles", "<h1><nav>".repeat(REPEATS / 20) + "x"),
+        (
+            "notices beside titles",
+            "<h1>x</h1><div class=ad>y</div>".repeat(REPEATS),
+        ),
+        (
+            "pictures in a link",
+            "<a href=/x>".to_owned() + &"<img alt=abcd>".repeat(REPEATS),
+        ),
     ];
+    let address = Url::parse("https://example.com/").expect("address parses");
     for (name, page) in hostile {
         let started = Instant::now();
         let document = Document::parse(&page);
         std::hint::black_box((document.to_markdown(), document.to_text()));
+        std::hint::black_box(Article::read(&page, &address));
         let took = started.elapsed();
         assert!(took < PATIENCE, "{name} took {took:?}");
     }

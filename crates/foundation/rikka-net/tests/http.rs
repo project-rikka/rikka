@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use rikka_net::{CancelToken, Client, Error, RetryPolicy, StatusCode};
+use rikka_net::{CancelToken, Client, Error, Proxy, RetryPolicy, StatusCode};
 use serde::{Deserialize, Serialize};
 
 use crate::support::{Request, response, spawn};
@@ -246,4 +246,65 @@ async fn errors_and_debug_output_keep_secrets_out() {
         !format!("{unreachable:?}").contains("hidden"),
         "{unreachable:?}"
     );
+}
+
+#[tokio::test]
+async fn public_client_lets_no_proxy_resolve_names() {
+    let proxy = spawn(|_| Some(response(200, &[], b"through the proxy"))).await;
+    let builder = || {
+        Client::builder()
+            .retry(RetryPolicy::never())
+            .proxy(Proxy::all(&proxy).expect("the proxy's address parses"))
+    };
+    let internal = "http://intranet.invalid/";
+    let proxied = builder().build().expect("the client builds");
+    proxied
+        .get_text(internal)
+        .await
+        .expect("the proxy answers for any name");
+
+    let direct = builder()
+        .public_addresses_only()
+        .build()
+        .expect("the client builds");
+    direct
+        .get_text(internal)
+        .await
+        .expect_err("the name leads nowhere");
+}
+
+#[tokio::test]
+async fn public_client_refuses_addresses_off_the_internet() {
+    let url = spawn(|_| Some(response(200, &[], b"internal"))).await;
+    let port = url.rsplit(':').next().expect("the address names a port");
+    let client = Client::builder()
+        .public_addresses_only()
+        .build()
+        .expect("the client builds");
+
+    for host in [
+        "127.0.0.1",
+        "localhost",
+        "2130706433",
+        "[::1]",
+        "[::ffff:127.0.0.1]",
+        "[64:ff9b::7f00:1]",
+        "10.0.0.1",
+        "100.100.0.1",
+        "169.254.169.254",
+        "[fd00::1]",
+        "0.0.0.0",
+    ] {
+        let error = client
+            .get(format!("http://{host}:{port}/"))
+            .send()
+            .await
+            .expect_err("the address is private");
+        assert!(matches!(error, Error::PrivateAddress(_)), "{host}: {error}");
+    }
+
+    Client::new()
+        .get_text(&url)
+        .await
+        .expect("other clients reach local servers");
 }

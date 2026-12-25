@@ -1,5 +1,4 @@
 use crate::document::Document;
-use crate::hosted::Hosted;
 use crate::reasoning::Reasoning;
 use crate::text::Text;
 use crate::tool_result::ToolResult;
@@ -15,7 +14,6 @@ pub enum Content {
     ToolUse(ToolUse),
     ToolResult(ToolResult),
     Reasoning(Reasoning),
-    Hosted(Hosted),
 }
 
 impl Content {
@@ -60,21 +58,13 @@ impl Content {
     }
 
     #[must_use]
-    pub fn as_hosted(&self) -> Option<&Hosted> {
-        match self {
-            Content::Hosted(hosted) => Some(hosted),
-            _ => None,
-        }
-    }
-
-    #[must_use]
     pub fn is_cached(&self) -> bool {
         match self {
             Content::Text(text) => text.is_cached(),
             Content::Image(image) => image.is_cached(),
             Content::Document(document) => document.is_cached(),
             Content::ToolResult(result) => result.is_cached(),
-            Content::ToolUse(_) | Content::Reasoning(_) | Content::Hosted(_) => false,
+            Content::ToolUse(_) | Content::Reasoning(_) => false,
         }
     }
 }
@@ -136,4 +126,3 @@ block!(Document, Document);
 block!(ToolUse, ToolUse);
 block!(ToolResult, ToolResult);
 block!(Reasoning, Reasoning);
-block!(Hosted, Hosted);

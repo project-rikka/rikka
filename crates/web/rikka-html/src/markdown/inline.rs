@@ -1,5 +1,5 @@
-use super::longest_backtick_run;
 use super::phrasing::{Phrasing, Piece, Style};
+use super::{Dialect, longest_backtick_run};
 
 const ESCAPED: [char; 16] = [
     '\\', '`', '*', '_', '[', ']', '<', '>', '#', '|', '$', '^', '~', '&', '{', '}',
@@ -35,19 +35,19 @@ struct Run<'a> {
     style: &'a Style,
 }
 
-pub(super) fn render(phrasing: &Phrasing, setting: Setting) -> String {
-    let separator = match setting {
-        Setting::Paragraph => "\\\n",
-        Setting::Heading | Setting::Cell => " ",
+pub(super) fn render(out: &mut String, phrasing: &Phrasing, setting: Setting, dialect: Dialect) {
+    let separator = match (setting, dialect) {
+        (Setting::Paragraph, Dialect::Exact) => "\\\n",
+        (Setting::Paragraph, Dialect::Plain) => "\n",
+        (Setting::Heading | Setting::Cell, _) => " ",
     };
-    let mut rendered = String::new();
     for (index, line) in phrasing
         .pieces
         .split(|piece| matches!(piece, Piece::Break))
         .enumerate()
     {
         if index > 0 {
-            rendered.push_str(separator);
+            out.push_str(separator);
         }
         let runs: Vec<Run<'_>> = line
             .iter()
@@ -57,21 +57,31 @@ pub(super) fn render(phrasing: &Phrasing, setting: Setting) -> String {
             })
             .collect();
         let mut writer = Line {
-            out: String::new(),
+            start: out.len(),
+            out,
             setting,
+            dialect,
         };
         writer.range(&runs, 0, None);
-        rendered.push_str(&writer.out);
     }
-    rendered
 }
 
-struct Line {
-    out: String,
+struct Line<'o> {
+    out: &'o mut String,
+    start: usize,
     setting: Setting,
+    dialect: Dialect,
 }
 
-impl Line {
+impl Line<'_> {
+    fn is_begun(&self) -> bool {
+        self.out.len() > self.start
+    }
+
+    fn before(&self) -> Option<char> {
+        self.out[self.start..].chars().next_back()
+    }
+
     fn key<'a>(&self, mark: Mark, style: &'a Style) -> Option<&'a str> {
         let on = match mark {
             Mark::Link => return style.link.as_deref(),
@@ -84,6 +94,12 @@ impl Line {
     }
 
     fn range(&mut self, runs: &[Run<'_>], level: usize, after: Option<char>) {
+        if let [run] = runs
+            && *run.style == Style::default()
+        {
+            self.escape(run.text);
+            return;
+        }
         let Some(&mark) = MARKS.get(level) else {
             for run in runs {
                 self.escape(run.text);
@@ -122,15 +138,27 @@ impl Line {
         self.spaces(lead);
         let core_after = if trail > 0 { Some(' ') } else { after };
         match mark {
+            Mark::Link if self.dialect == Dialect::Plain => {
+                let shown = self.out.len();
+                self.out.push('[');
+                self.range(&core, level + 1, Some(']'));
+                if self.out[shown + 1..] == *key {
+                    self.out.remove(shown);
+                } else {
+                    self.out.push_str("](");
+                    destination(self.out, key);
+                    self.out.push(')');
+                }
+            }
             Mark::Link => {
-                if self.out.ends_with('!') {
+                if self.before() == Some('!') {
                     self.out.pop();
                     self.out.push_str("\\!");
                 }
                 self.out.push('[');
                 self.range(&core, level + 1, Some(']'));
                 self.out.push_str("](<");
-                destination(&mut self.out, key);
+                destination(self.out, key);
                 self.out.push_str(">)");
             }
             Mark::Code => self.code(&core),
@@ -164,7 +192,7 @@ impl Line {
             true => '*',
             false => last.text.chars().next_back().unwrap_or(' '),
         };
-        opens(self.out.chars().next_back(), opening) && closes(closing, after)
+        opens(self.before(), opening) && closes(closing, after)
     }
 
     fn marked(&self, run: &Run<'_>, level: usize) -> bool {
@@ -189,9 +217,26 @@ impl Line {
     }
 
     fn escape(&mut self, text: &str) {
-        let marked = match self.out.is_empty() {
-            true => line_start_mark(text),
-            false => None,
+        match self.dialect {
+            Dialect::Exact => self.escape_exactly(text),
+            Dialect::Plain => {
+                if !self.is_begun() && self.setting == Setting::Paragraph && text.starts_with('#') {
+                    self.out.push('\\');
+                }
+                match self.setting {
+                    Setting::Cell if text.contains('|') => {
+                        self.out.push_str(&text.replace('|', "\\|"));
+                    }
+                    _ => self.out.push_str(text),
+                }
+            }
+        }
+    }
+
+    fn escape_exactly(&mut self, text: &str) {
+        let marked = match self.is_begun() {
+            false => line_start_mark(text),
+            true => None,
         };
         for (index, character) in text.char_indices() {
             if ESCAPED.contains(&character) || marked == Some(index) {

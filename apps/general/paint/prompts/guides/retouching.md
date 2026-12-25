@@ -1,13 +1,11 @@
 # Retouching
 
-Plan the look, measure, apply a whole pass as `adjust` steps of one call, verify, refine. Global before local:
-1. White balance: neutralise a measured cast with `white_balance` (lower `temperature` cools; `tint` − magenta, + green) or `color_balance` midtones, unless the mood wants it.
-2. Range: `levels` input at the luma 1st and 99th percentiles stretches a flat picture; `exposure` in stops; `shadows_highlights` opens shadows 20–50 or holds highlights 10–40.
-3. Contrast: a gentle S in `curves`.
-4. Color: `vibrance` before saturation; `hue_saturation` for one hue family; `selective_color` or `color_balance` to grade; `gradient_map` to tone.
-5. Local: a feathered selection or a step `mask` confines a step to a sky or a face. Feather 10–60 px, by its size. `select.wand` picks color regions (`mode` global for every similar pixel), refined by `select.expand`, `contract` or `smooth`.
-6. Detail last: `reduce_noise`, then `smart_sharpen` (amount 80–150, radius 0.5–1.5) or `clarity` 10–30.
+Decide the look, measure, then apply a whole pass of `adjust` steps in one call, global before local.
 
-Natural limits: exposure ±1 stop, saturation ±25, vibrance up to 40, sharpening radius under 2 px. Keep luma p1 above 2 and p99 below 253 unless deep blacks or pure whites are wanted. Creative effects such as `oil_paint`, `mosaic` or `glow` only when asked.
+- White balance: in `white_balance`, lower `temperature` cools and `tint` runs from − magenta to + green.
+- Range: `levels` input at the measured 1st and 99th luma percentiles stretches a flat picture; `exposure` is in stops; `shadows_highlights` opens shadows and holds highlights.
+- Color: `hue_saturation` works on one hue family; `selective_color`, `color_balance` and `gradient_map` grade.
+- Local: a feathered selection or a step's `mask` confines a step. `select.wand` picks color regions (`mode` global for every similar pixel), refined by `select.expand`, `contract` or `smooth`.
+- Values that still look natural: exposure ±1, saturation ±25, vibrance up to 40, shadows and highlights 10–50, `smart_sharpen` amount 80–150 at radius 0.5–1.5, `clarity` 10–30, feather 10–60 px by the size of the area.
 
 The selection limits `adjust` and the painting `draw` steps, not objects, until `select.none` clears it.

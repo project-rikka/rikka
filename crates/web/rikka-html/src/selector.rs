@@ -107,7 +107,7 @@ impl Compound {
             && self
                 .id
                 .as_deref()
-                .is_none_or(|id| element.attribute("id") == Some(id))
+                .is_none_or(|id| element.attribute("id").as_deref() == Some(id))
             && self.classes.iter().all(|class| element.has_class(class))
             && self
                 .attributes
@@ -131,7 +131,7 @@ impl Attribute {
         };
         match &self.test {
             Test::Present => true,
-            Test::Equals(wanted) => value == wanted.as_ref(),
+            Test::Equals(wanted) => *value == **wanted,
             Test::Contains(wanted) => !wanted.is_empty() && value.contains(wanted.as_ref()),
         }
     }

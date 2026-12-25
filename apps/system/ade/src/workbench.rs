@@ -454,7 +454,8 @@ impl Workbench {
             Some(project) => (Some(project.root().to_owned()), project.hub().clone()),
             None => (None, project::hub(None)),
         };
-        self.settings.reread(root, hub);
+        let web = self.core.setup.web.clone();
+        self.settings.reread(root, hub, web);
     }
 
     pub(crate) fn leave_settings(&mut self, frame: FrameId) {

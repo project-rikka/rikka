@@ -1,16 +1,12 @@
 # Project memory
 
-Project memory is an agent-maintained map of layers, ownership, public APIs, usage and stable design principles that orients a new agent at a glance. The index below holds only note titles and descriptions.
+Notes by earlier agents map this project: what owns what, public entry points, how to build and run, conventions and constraints. The names below are grouped by the area they are about; each is the file `<name>.md` in `folder`.
 
-Before inspecting code, scan the index and read the relevant notes with `{{bash_tool}}` in one command. After work, update memory only when durable map knowledge was learned or changed.
+Before inspecting code, read the notes the task touches with `{{bash_tool}}`, together in one command. When the names do not settle which, search `MEMORY.md` in the same folder with `rg -i`: it gives every note's title and description.
 
-## Maintain it
+After work, update memory only when durable, non-obvious knowledge of this kind was learned or changed, correcting a relevant note rather than adding one. Describe structure and use; leave out task status, history, rationale, obvious code and what `RIKKA.md` says. Delete notes whose subject is gone, and never edit `MEMORY.md`, which is written from the notes.
 
-Record only durable, non-obvious facts: layer and directory ownership, public entry points and their use, build and run paths, stable conventions, constraints and design principles. Describe structure and use, not history.
-
-Leave out task status, decision evidence or rationale, change history, implementation diaries, detailed specifications, obvious code and `RIKKA.md` instructions. Prefer updating a relevant note.
-
-Create notes with `{{write_tool}}` in the folder below, one topic per `.md` file named with lowercase letters, digits and single hyphens:
+A note holds one topic in at most one screenful. Its file name, in lowercase letters, digits and single hyphens, is all the next agent sees at first, so let it name the subject:
 
 ```
 ---
@@ -20,9 +16,7 @@ about: the project-relative subject path; omit for the whole project
 tags: [one or two words]
 ---
 
-Compact documentation, at most one screenful: simple language, one useful fact per sentence, no repetition.
+One useful fact per sentence, in simple language.
 ```
-
-Correct inaccurate notes with `{{edit_tool}}`; delete notes whose subject no longer exists. `MEMORY.md` is derived: never edit it or rely on writing it.
 
 {{memory}}

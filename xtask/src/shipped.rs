@@ -148,6 +148,13 @@ pub(crate) const SHARED: &[Shared] = &[
         into: "lib/rikka-mesa",
     },
     Shared {
+        name: "poppler",
+        library: "ade-web",
+        provision: Provision::Flake,
+        found_by: "RIKKA_POPPLER_PATH",
+        into: "lib/rikka-poppler",
+    },
+    Shared {
         name: "wine",
         library: "wine-launch",
         provision: Provision::Flake,

@@ -9,6 +9,7 @@ use ade_prompt::{AGENT, Facts, Prompt, Prompts, SKILL};
 use ade_stage::{AgentApp, Embedding, Installed, Stage};
 use ade_thread::Assistant;
 use ade_tools::Toolbox;
+use ade_web::Web;
 use rikka_agent::{CompactionPrompts, Function, ToolKit};
 
 use crate::project::catalogs::Catalogs;
@@ -40,6 +41,7 @@ pub(crate) struct Assembly {
     pub(crate) engine: Engine,
     pub(crate) installed: Installed,
     pub(crate) embedding: Embedding,
+    pub(crate) web: Web,
     pub(crate) models: String,
     pub(crate) language: String,
 }
@@ -51,6 +53,7 @@ impl Assembly {
             engine: setup.engine.clone(),
             installed: setup.installed.clone(),
             embedding: setup.embedding.clone(),
+            web: setup.web.clone(),
             models: setup.llm.roster().summary(),
             language: setup.llm.reply_language().to_owned(),
         }
@@ -77,7 +80,7 @@ pub(crate) fn assemble(
                 assembly.embedding.clone(),
             ))
             .askpass(rikka_open::companion(ASKPASS))
-            .web()
+            .web(assembly.web.clone())
             .path_instructions(Arc::new(Nearby::new(root))),
     );
 

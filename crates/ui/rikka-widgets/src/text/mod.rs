@@ -7,6 +7,7 @@ pub(crate) mod fitting;
 pub(crate) mod menu;
 pub(crate) mod number_field;
 pub(crate) mod preedit;
+pub(crate) mod revealable;
 pub(crate) mod rich_text;
 pub(crate) mod shortcut_field;
 pub(crate) mod text_field;

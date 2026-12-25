@@ -239,29 +239,15 @@ pub(crate) fn view(form: &EndpointForm) -> impl View {
 
 fn key(form: &EndpointForm) -> impl View {
     let revealed = form.revealed;
-    row! {
-        text_field(&form.key)
-            .secret(!revealed)
-            .placeholder(tr!("llm-settings.endpoint.key-placeholder"))
-            .control_size(ControlSize::Small)
-            .on_change(|| {})
-            .grow(1.0);
-        button(icon(match revealed {
-                true => MaterialSymbol::VISIBILITY_OFF,
-                false => MaterialSymbol::VISIBILITY,
-            })
-            .extent(Length::px(18.0)))
-        .icon_only()
-        .ghost()
-        .on_press(move |settings: &mut LlmSettings| {
-            if let Some(form) = open_form(settings) {
-                form.revealed = !revealed;
-            }
-        });
-    }
-    .gap(Space::TIGHT)
-    .align_items(Align::Center)
-    .fill_width()
+    let field = text_field(&form.key)
+        .placeholder(tr!("llm-settings.endpoint.key-placeholder"))
+        .control_size(ControlSize::Small)
+        .on_change(|| {});
+    revealable(field, revealed, move |settings: &mut LlmSettings| {
+        if let Some(form) = open_form(settings) {
+            form.revealed = !revealed;
+        }
+    })
 }
 
 fn headers(form: &EndpointForm) -> impl View {

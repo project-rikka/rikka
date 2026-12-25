@@ -23,7 +23,6 @@ pub struct Scripted {
 struct Script {
     answers: Mutex<VecDeque<Answer>>,
     usage: Mutex<Usage>,
-    last_sampled: Mutex<Option<Usage>>,
     queued: AtomicUsize,
 }
 
@@ -48,11 +47,6 @@ impl Scripted {
         self
     }
 
-    pub fn last_sampling(&self, usage: Usage) -> &Self {
-        *self.script.last_sampled.lock() = Some(usage);
-        self
-    }
-
     pub fn says(&self, content: impl IntoContent) -> &Self {
         self.answers(content, Stop::End)
     }
@@ -67,50 +61,6 @@ impl Scripted {
         self.answers(content, Stop::ToolUse)
     }
 
-    pub fn searches(
-        &self,
-        query: &str,
-        urls: &[&str],
-        content: impl IntoContent,
-        stop: Stop,
-    ) -> &Self {
-        let id = self.search_id();
-        let found: Vec<Value> = urls
-            .iter()
-            .map(|url| {
-                json!({
-                    "type": "web_search_result",
-                    "url": url,
-                    "title": url,
-                    "encrypted_content": "scripted",
-                })
-            })
-            .collect();
-        let mut blocks = vec![
-            frames::search(&id, query),
-            json!({ "type": "web_search_tool_result", "tool_use_id": id, "content": found }),
-        ];
-        blocks.extend(content.into_content().iter().map(frames::block));
-        self.respond(blocks, &stop)
-    }
-
-    pub fn searches_beside(&self, query: &str, calls: impl IntoIterator<Item = ToolUse>) -> &Self {
-        let mut blocks = vec![frames::search(&self.search_id(), query)];
-        blocks.extend(
-            calls
-                .into_iter()
-                .map(|call| frames::block(&Content::ToolUse(call))),
-        );
-        self.respond(blocks, &Stop::ToolUse)
-    }
-
-    fn search_id(&self) -> String {
-        format!(
-            "srvtoolu_{}",
-            self.script.queued.load(Ordering::Relaxed) + 1
-        )
-    }
-
     pub fn answers(&self, content: impl IntoContent, stop: Stop) -> &Self {
         let blocks = content.into_content().iter().map(frames::block).collect();
         self.respond(blocks, &stop)
@@ -122,8 +72,7 @@ impl Scripted {
             self.script.queued.fetch_add(1, Ordering::Relaxed) + 1
         );
         let usage = *self.script.usage.lock();
-        let last_sampled = *self.script.last_sampled.lock();
-        let response = frames::message(&id, blocks, stop, usage, last_sampled);
+        let response = frames::message(&id, blocks, stop, usage);
         self.queue(Answer::Said(response))
     }
 

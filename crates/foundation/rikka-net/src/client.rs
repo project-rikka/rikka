@@ -12,6 +12,7 @@ use crate::client_builder::ClientBuilder;
 use crate::download::DownloadBuilder;
 use crate::error::{Error, Result, exhausted, is_transient_status};
 use crate::into_url::IntoUrl;
+use crate::reach::Reach;
 use crate::request::RequestBuilder;
 use crate::response::Response;
 use crate::retry::{self, RetryPolicy};
@@ -32,6 +33,7 @@ pub(crate) struct Shared {
     pub(crate) headers: HeaderMap,
     pub(crate) socket_tls: SocketTls,
     pub(crate) connect_timeout: Option<Duration>,
+    pub(crate) reach: Reach,
 }
 
 impl Client {
@@ -157,6 +159,7 @@ impl Client {
         retry: Option<RetryPolicy>,
         cancel: Option<CancelToken>,
     ) -> Result<Response> {
+        self.shared.reach.admits(request.url())?;
         let policy = retry.unwrap_or_else(|| self.shared.retry.clone());
         let repeatable = policy.allows(request.method());
         let cancel = cancel.as_ref();

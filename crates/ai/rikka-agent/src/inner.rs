@@ -6,7 +6,7 @@ use std::sync::Arc;
 use futures_util::future::join_all;
 use rikka_llm::{
     Cache, CancelToken, Content, Effort, Event as ModelEvent, Format, Message, Model, Request,
-    Response, Reveal, ServerTool, Stop, Text, Tool, ToolResult, ToolUse, Ttl, Usage,
+    Response, Reveal, Stop, Text, Tool, ToolResult, ToolUse, Ttl, Usage,
 };
 
 use crate::budget::{Budget, Limit};
@@ -41,7 +41,6 @@ pub(crate) struct Inner {
     pub(crate) description: Option<String>,
     pub(crate) instructions: Vec<Text>,
     pub(crate) functions: Vec<Function>,
-    pub(crate) server_tools: Vec<ServerTool>,
     pub(crate) deferred: Deferred,
     pub(crate) rack: Option<ToolKitRegistry>,
     pub(crate) budget: Budget,
@@ -114,13 +113,12 @@ impl Inner {
             overflowed = false;
             turns += 1;
             let turn_usage = response.usage();
-            let context_tokens = response.context_tokens();
+            let context_tokens = turn_usage.total();
             usage += turn_usage;
             stop = response.stop().clone();
 
             let answer = response.into_message();
             let calls = answer.tool_calls().cloned().collect::<Vec<_>>();
-            let awaits_server_tools = answer.awaits_server_tools();
             let responded = self.observer.is_some().then(|| answer.clone());
             request.push(answer);
             *gauge = Gauge::counted(context_tokens, request.messages().len());
@@ -135,9 +133,7 @@ impl Inner {
             }
 
             if calls.is_empty() {
-                if stop.is_paused() {
-                    continue;
-                } else if stop != Stop::MaxTokens {
+                if stop != Stop::MaxTokens {
                     match self.deliver_notices(request).await? {
                         Some(notice_usage) => usage += notice_usage,
                         None => break None,
@@ -159,10 +155,6 @@ impl Inner {
                 let (results, ran) = self.run_tools(calls).await;
                 usage += ran;
                 let mut results_message = Message::tool_results(results);
-                if awaits_server_tools {
-                    request.push(results_message);
-                    continue;
-                }
                 if let Some((text, notice_usage)) = self.notice(self.notices.take()) {
                     usage += notice_usage;
                     results_message = results_message.with(Content::text(text));
@@ -293,7 +285,6 @@ impl Inner {
             .chat()
             .messages(history)
             .tools(self.declared())
-            .server_tools(self.server_tools.iter().copied())
             .parallel_tools(self.parallel_tools)
             .reveal(self.reveal)
             .cache(self.cache)
@@ -413,7 +404,6 @@ impl Inner {
             match event? {
                 ModelEvent::Text(text) => self.observe(Event::Text(text)),
                 ModelEvent::Reasoning(text) => self.observe(Event::Reasoning(text)),
-                ModelEvent::Hosted(part) => self.observe(Event::Hosted(part)),
                 ModelEvent::Done(response) => return Ok(*response),
                 _ => {}
             }

@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use rikka_net::Url;
+use rikka_net::{Url, is_public_address};
 use rikka_oauth::{Challenge, Metadata, ProtectedResource};
 
 const OFFLINE_ACCESS: &str = "offline_access";
@@ -200,28 +200,9 @@ fn is_loopback(address: &Url) -> bool {
 
 fn is_internal(address: &Url) -> bool {
     match numeric(address) {
-        Some(IpAddr::V4(numeric)) => is_internal_v4(numeric),
-        Some(IpAddr::V6(numeric)) => match numeric.to_ipv4_mapped() {
-            Some(mapped) => is_internal_v4(mapped),
-            None => {
-                numeric.is_loopback()
-                    || numeric.is_unspecified()
-                    || numeric.is_multicast()
-                    || numeric.is_unique_local()
-                    || numeric.is_unicast_link_local()
-            }
-        },
+        Some(numeric) => !is_public_address(numeric),
         None => is_loopback(address),
     }
-}
-
-fn is_internal_v4(numeric: std::net::Ipv4Addr) -> bool {
-    numeric.is_private()
-        || numeric.is_loopback()
-        || numeric.is_link_local()
-        || numeric.is_broadcast()
-        || numeric.is_unspecified()
-        || numeric.is_multicast()
 }
 
 fn numeric(address: &Url) -> Option<IpAddr> {

@@ -17,8 +17,6 @@ pub struct Call {
     detail: Option<Arc<SideEffect>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     loaded: Vec<Arc<str>>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    hosted: bool,
     #[serde(skip)]
     pictured: Vec<Attachment>,
     #[serde(skip)]
@@ -45,16 +43,8 @@ impl Call {
             failed: false,
             detail: None,
             loaded: Vec::new(),
-            hosted: false,
             pictured: Vec::new(),
             displayed: Vec::new(),
-        }
-    }
-
-    pub(crate) fn hosted(id: Arc<str>, tool: Arc<str>, input: Arc<Value>) -> Call {
-        Call {
-            hosted: true,
-            ..Call::new(id, tool, input)
         }
     }
 
@@ -111,11 +101,6 @@ impl Call {
 
     pub(crate) fn loaded(&self) -> &[Arc<str>] {
         &self.loaded
-    }
-
-    #[must_use]
-    pub fn is_hosted(&self) -> bool {
-        self.hosted
     }
 
     #[must_use]

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::{self, Write};
 
-use rikka_llm::{Content, HostedPart, Message, Role, Value};
+use rikka_llm::{Content, Message, Role, Value};
 
 const DROPPED_SHARE: usize = 5;
 
@@ -29,15 +29,6 @@ fn write_transcript(summary: &mut impl Write, messages: &[Message]) -> fmt::Resu
                 }
                 Content::Image(_) => summary.write_str("\n## a picture\n")?,
                 Content::Document(_) => summary.write_str("\n## a document\n")?,
-                Content::Hosted(hosted) => match hosted.part() {
-                    HostedPart::Call { tool, input, .. } => ran(summary, who, tool.name(), input)?,
-                    HostedPart::Result { tool, outcome, .. } => write_result(
-                        summary,
-                        tool.name(),
-                        outcome.is_failed(),
-                        &outcome.to_string(),
-                    )?,
-                },
                 _ => {}
             }
         }
@@ -66,11 +57,7 @@ pub(crate) fn tag(summary: &str) -> String {
 }
 
 pub(crate) fn formatted(text: &str) -> String {
-    let drafted = without(text, "analysis");
-    let summary = match tag_contents(&drafted, "summary") {
-        Some(summary) => summary.to_owned(),
-        None => drafted,
-    };
+    let summary = tag_contents(text, "summary").unwrap_or(text);
     let summary = collapsed(summary.trim());
     match summary.is_empty() {
         true => text.trim().to_owned(),
@@ -91,17 +78,6 @@ pub(crate) fn shortened(messages: &[Message]) -> Option<&[Message]> {
 
     let dropped = (rounds.len() / DROPPED_SHARE).clamp(1, rounds.len() - 1);
     Some(&messages[rounds[dropped]..])
-}
-
-fn without(text: &str, tag: &str) -> String {
-    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
-    let Some(start) = text.find(&open) else {
-        return text.to_owned();
-    };
-    match text[start..].find(&close) {
-        Some(end) => format!("{}{}", &text[..start], &text[start + end + close.len()..]),
-        None => text[..start].to_owned(),
-    }
 }
 
 fn tag_contents<'a>(text: &'a str, tag: &str) -> Option<&'a str> {

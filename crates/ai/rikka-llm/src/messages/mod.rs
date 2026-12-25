@@ -2,12 +2,10 @@ mod binding;
 mod decode;
 mod dialect;
 mod encode;
-mod hosted;
 mod stream;
 mod thread;
 
 pub use dialect::MessagesDialect;
-pub(crate) use hosted::part as hosted_part;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -24,20 +22,16 @@ use crate::failure::Failure;
 use crate::headers;
 use crate::messages::binding::Binding;
 use crate::messages::encode::{Encoding, Room};
-use crate::messages::hosted::{Caller, Hosting};
 use crate::messages::thread::{Key, Lapse, Ledger, Recording, Step};
 use crate::model::Model;
 use crate::model_info::ModelInfo;
 use crate::provider::{Call, Provider};
 use crate::request::Request;
 use crate::response::Response;
-use crate::server_tool::ServerTool;
 use crate::stream::Stream;
 use crate::thinking_off::ThinkingOff;
 use crate::transport::{Events, Transport};
 use crate::vendor::Vendor;
-
-const ITERATIONS_BETA: &str = "compact-2026-01-12";
 
 type Betas = Arc<dyn Fn(&Request, &str) -> String + Send + Sync>;
 type Delivery<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
@@ -50,8 +44,6 @@ pub struct Messages {
     max_tokens: Option<u32>,
     listed_output: Option<u32>,
     thinking_off: ThinkingOff,
-    server_tools: Vec<ServerTool>,
-    programmatic_tools: bool,
     betas: Option<Betas>,
     shape: fn(&mut Value),
     threaded: bool,
@@ -66,8 +58,6 @@ impl Messages {
             max_tokens: None,
             listed_output: None,
             thinking_off: ThinkingOff::Disabled,
-            server_tools: Vec::new(),
-            programmatic_tools: false,
             betas: None,
             shape: |_| {},
             threaded: false,
@@ -87,8 +77,6 @@ impl Messages {
     pub fn listed(mut self, model: &ModelInfo) -> Self {
         self.listed_output = Some(model.output()).filter(|tokens| *tokens > 0);
         self.thinking_off = model.thinking_off();
-        self.server_tools = model.server_tools().to_vec();
-        self.programmatic_tools = model.programmatic_tools();
         self
     }
 
@@ -131,29 +119,11 @@ impl Messages {
                 true => self.thinking_off,
                 false => ThinkingOff::Disabled,
             },
-            hosting: &self.hosting(request, model),
         };
         let mut body = encode::body(request, model, encoding)?;
         (self.shape)(&mut body);
         binding.apply(&mut body);
         Ok(body)
-    }
-
-    fn hosting(&self, request: &Request, model: &str) -> Hosting {
-        let tools = match model == self.model {
-            true => request
-                .server_tools
-                .iter()
-                .copied()
-                .filter(|tool| self.server_tools.contains(tool))
-                .collect(),
-            false => Vec::new(),
-        };
-        let caller = match self.programmatic_tools && request.parallel_tools {
-            true => Caller::Code,
-            false => Caller::Direct,
-        };
-        Hosting::new(tools, caller)
     }
 
     fn declared(&self, request: &Request, model: &str, binding: Binding) -> String {
@@ -162,9 +132,6 @@ impl Messages {
             .as_ref()
             .map(|betas| betas(request, model))
             .unwrap_or_default();
-        if !self.hosting(request, model).is_empty() {
-            betas = with_beta(&betas, ITERATIONS_BETA);
-        }
         if binding == Binding::Relaxed {
             betas = with_beta(&betas, binding::BETA);
         }

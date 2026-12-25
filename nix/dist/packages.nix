@@ -35,6 +35,7 @@ let
   flake = {
     icon-fonts = "${pkgs.callPackage ./icon-fonts.nix { }}/share/rikka/fonts";
     mesa = "${pkgs.mesa}";
+    poppler = "${pkgs.poppler-utils}/bin";
     wine = "${pkgs.callPackage ./wine-host.nix { }}/lib/rikka-wine";
   };
 

@@ -1,12 +1,10 @@
 # Posing
 
 - Humanoid figures are keyed per part: {{parts}}.
-- Pose from the core out: hips and torso (weight, lean, facing), head, limbs, then hands, face and gaze. Shape the silhouette: curve the spine, weight one leg, keep the shoulders asymmetric.
-- Block first: key storytelling poses (contacts, extremes, holds), view them, then add breakdowns. Space strong poses 8–15 frames for natural motion, 3–6 for snappy action. Trail arms and head 2–4 frames behind the body.
-- Motion plays exactly as keyed. `motion.refine` rewrites a figure's whole body motion once it is keyed: it steadies tremble, sets floating feet on the floor and holds planted ones, keeps joints within human range and speed, eases abrupt and mechanical moves, and adds coordination, balance, follow-through and breath while keeping poses and beat. Refine in a call of its own after the keys; refining again starts from the motion as it was, unless its keys changed since.
+- Motion plays exactly as keyed. `motion.refine` rewrites a figure's whole body motion to move like a person while keeping poses and beat: it steadies tremble, plants feet, keeps joints within human range and speed, eases mechanical moves and adds follow-through and breath. Refine in a call of its own after the keys; refining again starts from the motion as it was, unless its keys changed since.
 - Tags shape the approach to a key: `smooth` natural, no overshoot; `ease` slow in and out, holds; `hit` accelerates into impacts and beats; `linear`; `step` holds then jumps; `settle` overshoots and settles. Omitted, an existing key keeps its tag and a new key is `smooth`.
 - Pin feet that stay planted; `reach` puts a palm or ankle on a point, the body following by IK within the joint limits.
-- Expressions rest at 0–0.2 and read at 0.6–1. Mouth vowels are for speech and singing. Gaze `camera` follows the camera; `point` looks at `target`; `eyes` turn the eyes directly for glances.
+- Gaze `camera` follows the camera; `point` looks at `target`; `eyes` turn the eyes directly for glances.
 
 ## `figure.pose`
 

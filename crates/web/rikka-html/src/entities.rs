@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use memchr::memchr;
+
 const LONGEST_NAME: usize = 8;
 
 const LATIN_START: u32 = 160;
@@ -150,7 +152,7 @@ const WINDOWS_1252: [u32; 32] = [
 
 #[must_use]
 pub fn decode(text: &str) -> Cow<'_, str> {
-    let Some(first) = text.find('&') else {
+    let Some(first) = memchr(b'&', text.as_bytes()) else {
         return Cow::Borrowed(text);
     };
     let mut decoded = String::with_capacity(text.len());

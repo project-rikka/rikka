@@ -3,8 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rikka_agent::{
-    Agent, CancelToken, Content, Event, HostedOutcome, HostedPart, HostedTool, Message, Role,
-    ServerTool, Stop, Tool, ToolResult, Usage, Value, json,
+    Agent, CancelToken, Content, Event, Message, Role, Stop, Tool, ToolResult, Usage, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -249,71 +248,4 @@ async fn truncated_answer_is_continued() {
         Some("user".to_owned()),
         "the model is nudged to carry on"
     );
-}
-
-#[tokio::test]
-async fn paused_answer_resumes_without_user_turn() {
-    let script = Scripted::new();
-    script
-        .searches(
-            "rust 2026",
-            &["https://blog.rust-lang.org/"],
-            "Looking.",
-            Stop::Paused,
-        )
-        .says("Rust shipped a new edition.");
-    let hosted = Arc::new(Mutex::new(Vec::new()));
-    let heard = Arc::clone(&hosted);
-
-    let agent = Agent::new(script.model())
-        .server_tools(ServerTool::ALL)
-        .observer(move |event| {
-            if let Event::Hosted(part) = event {
-                heard.lock().expect("hosted parts").push(part);
-            }
-        })
-        .build()
-        .expect("agent configuration should be valid");
-    let outcome = agent
-        .run("what is new in rust?")
-        .await
-        .expect("run should finish");
-
-    assert_eq!(outcome.text(), "Rust shipped a new edition.");
-    assert_eq!(outcome.turns(), 2);
-    let requests = script.requests();
-    assert_eq!(
-        requests[1]
-            .messages()
-            .last()
-            .map(|turn| (turn.role().to_owned(), turn.blocks())),
-        Some(("assistant".to_owned(), 3)),
-        "the paused answer is sent back as it came"
-    );
-    let parts = hosted.lock().expect("hosted parts");
-    assert!(matches!(
-        parts.as_slice(),
-        [
-            HostedPart::Call { tool: HostedTool::WebSearch, .. },
-            HostedPart::Result { outcome: HostedOutcome::Found(found), .. },
-        ] if found[0].url() == "https://blog.rust-lang.org/"
-    ));
-}
-
-#[tokio::test]
-async fn client_tool_may_not_shadow_server_tool() {
-    let script = Scripted::new();
-    let shadow = Tool::new("web_search")
-        .description("Search")
-        .string("query", "What to find")
-        .build()
-        .expect("tool should be valid");
-
-    let error = Agent::new(script.model())
-        .server_tools([ServerTool::WebSearch])
-        .tool(shadow, answer_weather)
-        .build()
-        .expect_err("the model could not tell them apart");
-
-    assert!(matches!(error, rikka_agent::Error::DuplicateTool(name) if name == "web_search"));
 }

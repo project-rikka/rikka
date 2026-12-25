@@ -80,6 +80,7 @@ ade-thread = { path = "apps/system/ade/crates/ade-thread" }
 ade-tools = { path = "apps/system/ade/crates/ade-tools" }
 ade-tree = { path = "apps/system/ade/crates/ade-tree" }
 ade-watch = { path = "apps/system/ade/crates/ade-watch" }
+ade-web = { path = "apps/system/ade/crates/ade-web" }
 animator-assistant = { path = "apps/general/animator/crates/animator-assistant" }
 animator-body = { path = "apps/general/animator/crates/animator-body" }
 animator-booth = { path = "apps/general/animator/crates/animator-booth" }

@@ -16,11 +16,13 @@ pub const SECRET: &str = "secret";
 pub const TOOL_SEARCH: &str = "tool_search";
 pub(crate) const TOOL_SEARCH_SERVERS: &str = "tool_search_servers";
 pub const VIEW: &str = "view";
+pub const WEB_FETCH: &str = "web_fetch";
+pub const WEB_SEARCH: &str = "web_search";
 pub const WRITE: &str = "write";
 
 const UNLISTED: [&str; 2] = [DEFERRED, TOOL_SEARCH_SERVERS];
 
-const DOCUMENTS: [(&str, &str); 11] = [
+const DOCUMENTS: [(&str, &str); 13] = [
     (ASK, include_str!("../../../prompts/tools/ask.md")),
     (BASH, include_str!("../../../prompts/tools/bash.md")),
     (COMPUTER, include_str!("../../../prompts/tools/computer.md")),
@@ -37,6 +39,14 @@ const DOCUMENTS: [(&str, &str); 11] = [
         include_str!("../../../prompts/tools/tool_search_servers.md"),
     ),
     (VIEW, include_str!("../../../prompts/tools/view.md")),
+    (
+        WEB_FETCH,
+        include_str!("../../../prompts/tools/web_fetch.md"),
+    ),
+    (
+        WEB_SEARCH,
+        include_str!("../../../prompts/tools/web_search.md"),
+    ),
     (WRITE, include_str!("../../../prompts/tools/write.md")),
 ];
 

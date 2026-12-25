@@ -1,9 +1,10 @@
-use crate::document::{Child, Element, ROW_GROUPS};
+use crate::document::{Child, Element};
+use crate::traits::Traits;
 
 use super::block::Block;
-use super::css;
 use super::phrasing::{Phrasing, Style};
-use super::walk::{self, Depth, Flow};
+use super::reading::Reading;
+use super::walk::{self, Flow};
 
 const WIDEST_SPAN: usize = 1000;
 const MOST_CELLS: usize = 1 << 15;
@@ -29,58 +30,62 @@ const COMPLEX: &[&str] = &[
     "xmp",
 ];
 
-pub(super) fn table(element: Element<'_>, style: &Style, flow: &mut Flow, depth: Depth) {
+pub(super) fn table(element: Element<'_>, style: &Style, flow: &mut Flow, reading: Reading<'_>) {
     flow.paragraph_break();
     let mut rows = Vec::new();
     let mut headed = false;
     for child in element.children() {
         match child {
-            Child::Element(part) if css::is_hidden(part) => {}
+            Child::Element(part) if reading.hides(part) => {}
             Child::Element(row) if row.name() == "tr" => rows.push(row),
-            Child::Element(group) if ROW_GROUPS.contains(&group.name()) => {
+            Child::Element(group) if group.traits().has(Traits::ROW_GROUP) => {
                 headed |= group.name() == "thead";
                 for inner in group.children() {
                     match inner {
                         Child::Element(row) if row.name() == "tr" => {
-                            if !css::is_hidden(row) {
+                            if !reading.hides(row) {
                                 rows.push(row);
                             }
                         }
-                        other => walk::node(other, style, flow, depth.deeper(1)),
+                        other => walk::node(other, style, flow, reading.deeper(1)),
                     }
                 }
             }
             Child::Element(columns) if matches!(columns.name(), "colgroup" | "col") => {}
-            other => walk::node(other, style, flow, depth),
+            other => walk::node(other, style, flow, reading),
         }
     }
     flow.paragraph_break();
-    let depth = depth.deeper(2);
-    let grid = is_data(element, &rows, headed)
-        .then(|| data(&rows, style, depth))
+    let reading = reading.deeper(2);
+    let grid = is_data(element, &rows, headed, reading)
+        .then(|| data(&rows, style, reading))
         .flatten();
     match grid {
         Some(grid) => flow.push(Block::Table(grid)),
-        None => layout(&rows, style, flow, depth),
+        None => layout(&rows, style, flow, reading),
     }
 }
 
-fn cells<'a>(row: Element<'a>) -> impl Iterator<Item = Element<'a>> {
-    row.children().filter_map(|child| match child {
-        Child::Element(cell) if matches!(cell.name(), "td" | "th") && !css::is_hidden(cell) => {
+fn cells<'a>(row: Element<'a>, reading: Reading<'_>) -> impl Iterator<Item = Element<'a>> {
+    row.children().filter_map(move |child| match child {
+        Child::Element(cell) if matches!(cell.name(), "td" | "th") && !reading.hides(cell) => {
             Some(cell)
         }
         Child::Element(_) | Child::Text(_) => None,
     })
 }
 
-fn is_data(table: Element<'_>, rows: &[Element<'_>], headed: bool) -> bool {
-    if matches!(table.attribute("role"), Some("presentation" | "none")) || rows.len() < 2 {
+fn is_data(table: Element<'_>, rows: &[Element<'_>], headed: bool, reading: Reading<'_>) -> bool {
+    if matches!(
+        table.attribute("role").as_deref(),
+        Some("presentation" | "none")
+    ) || rows.len() < 2
+    {
         return false;
     }
-    let all_cells = || rows.iter().flat_map(|row| cells(*row));
+    let all_cells = || rows.iter().flat_map(|row| cells(*row, reading));
     (headed || all_cells().any(|cell| cell.name() == "th"))
-        && rows.iter().any(|row| cells(*row).nth(1).is_some())
+        && rows.iter().any(|row| cells(*row, reading).nth(1).is_some())
         && all_cells().all(|cell| {
             !cell
                 .descendants()
@@ -88,14 +93,14 @@ fn is_data(table: Element<'_>, rows: &[Element<'_>], headed: bool) -> bool {
         })
 }
 
-fn data(rows: &[Element<'_>], style: &Style, depth: Depth) -> Option<Vec<Vec<Phrasing>>> {
+fn data(rows: &[Element<'_>], style: &Style, reading: Reading<'_>) -> Option<Vec<Vec<Phrasing>>> {
     let widest = MOST_CELLS / rows.len();
     let mut grid: Vec<Vec<Phrasing>> = Vec::with_capacity(rows.len());
     let mut covered: Vec<usize> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         let mut line = Vec::new();
         let mut placed = Vec::new();
-        let mut pending = cells(*row);
+        let mut pending = cells(*row, reading);
         let mut column = 0;
         loop {
             if let Some(rest) = covered.get_mut(column).filter(|rest| **rest > 0) {
@@ -117,7 +122,7 @@ fn data(rows: &[Element<'_>], style: &Style, depth: Depth) -> Option<Vec<Vec<Phr
                 return None;
             }
             line.push(Phrasing::joined(
-                walk::contents(cell, style, depth)
+                walk::contents(cell, style, reading)
                     .into_iter()
                     .filter_map(Block::into_paragraph),
                 " ",
@@ -151,16 +156,16 @@ fn count(cell: Element<'_>, attribute: &str) -> Option<usize> {
         .and_then(|count| count.trim().parse::<usize>().ok())
 }
 
-fn layout(rows: &[Element<'_>], style: &Style, flow: &mut Flow, depth: Depth) {
+fn layout(rows: &[Element<'_>], style: &Style, flow: &mut Flow, reading: Reading<'_>) {
     for row in rows {
         let mut parts: Vec<Vec<Block>> = Vec::new();
         let mut loose = Flow::default();
         for child in row.children() {
             match child {
                 Child::Element(cell) if matches!(cell.name(), "td" | "th") => {
-                    parts.push(walk::contents(cell, style, depth));
+                    parts.push(walk::contents(cell, style, reading));
                 }
-                other => walk::node(other, style, &mut loose, depth),
+                other => walk::node(other, style, &mut loose, reading),
             }
         }
         parts.push(loose.finish());

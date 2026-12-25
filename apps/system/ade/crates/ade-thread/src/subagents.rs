@@ -7,7 +7,7 @@ use rikka_agent::{
     Agent, Budget, Compaction, CompactionPrompts, Error as AgentError, Event, Limit, Notice,
     Outcome,
 };
-use rikka_llm::{Effort, HostedPart, Message, Trouble, Usage};
+use rikka_llm::{Effort, Message, Trouble, Usage};
 use rikka_llm_accounts::{AccountId, ConnectedModel};
 use rikka_types::CancelToken;
 
@@ -606,9 +606,6 @@ impl Subagents {
             match &event {
                 Event::Text(text) => writing.append_output(text),
                 Event::ToolStarted { name, .. } => writing.append_output(&format!("\n[{name}]\n")),
-                Event::Hosted(HostedPart::Call { tool, .. }) => {
-                    writing.append_output(&format!("\n[{}]\n", tool.label()));
-                }
                 _ => {}
             }
             if let Some(reply) = reply_for(event) {

@@ -1,3 +1,4 @@
+mod article;
 mod escaping;
 mod hostile;
 mod markdown;

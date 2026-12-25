@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_llm::{Cache, CancelToken, Effort, Format, Model, Reveal, ServerTool, Text, Tool, Ttl};
+use rikka_llm::{Cache, CancelToken, Effort, Format, Model, Reveal, Text, Tool, Ttl};
 
 use crate::agent::Agent;
 use crate::budget::Budget;
@@ -23,7 +23,6 @@ pub struct AgentBuilder {
     description: Option<String>,
     instructions: Vec<Text>,
     functions: Vec<Function>,
-    server_tools: Vec<ServerTool>,
     deferred: Deferred,
     rack: Option<ToolKitRegistry>,
     budget: Budget,
@@ -54,7 +53,6 @@ impl AgentBuilder {
             description: None,
             instructions: Vec::new(),
             functions: Vec::new(),
-            server_tools: Vec::new(),
             deferred: Deferred::default(),
             rack: None,
             budget: Budget::default(),
@@ -104,11 +102,6 @@ impl AgentBuilder {
 
     pub fn functions(mut self, functions: impl IntoIterator<Item = Function>) -> Self {
         self.functions.extend(functions);
-        self
-    }
-
-    pub fn server_tools(mut self, tools: impl IntoIterator<Item = ServerTool>) -> Self {
-        self.server_tools.extend(tools);
         self
     }
 
@@ -232,21 +225,12 @@ impl AgentBuilder {
                 return Err(Error::DuplicateTool(function.name().to_owned()));
             }
         }
-        if let Some(function) = self.functions.iter().find(|function| {
-            self.server_tools
-                .iter()
-                .any(|tool| tool.name() == function.name())
-        }) {
-            return Err(Error::DuplicateTool(function.name().to_owned()));
-        }
-
         Ok(Agent::from_inner(Inner {
             model: self.model,
             name: self.name,
             description: self.description,
             instructions: self.instructions,
             functions: self.functions,
-            server_tools: self.server_tools,
             deferred: self.deferred,
             rack: self.rack,
             budget: self.budget,

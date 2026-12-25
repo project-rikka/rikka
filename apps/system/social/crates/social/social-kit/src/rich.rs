@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ops::Range;
 
 use rikka_html::Token;
@@ -56,7 +57,9 @@ impl Rich {
                         rich.text.push('\n');
                     }
                     "b" | "strong" => bold.push(rich.text.len()),
-                    "a" => links.push((rich.text.len(), tag.attribute("href").map(str::to_owned))),
+                    "a" => {
+                        links.push((rich.text.len(), tag.attribute("href").map(Cow::into_owned)))
+                    }
                     _ => {}
                 },
                 Token::Close(name) => match name.as_ref() {

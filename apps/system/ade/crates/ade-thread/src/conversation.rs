@@ -247,7 +247,6 @@ pub(crate) fn reply_for(event: Event) -> Option<Reply> {
     match event {
         Event::Text(text) => Some(Reply::Delta(text)),
         Event::Responded(message) => Some(Reply::Responded(Replay::from_message(message))),
-        Event::Hosted(part) => Some(Reply::Hosted(part)),
         Event::TurnFinished { context_tokens, .. } => Some(Reply::TurnFinished { context_tokens }),
         Event::Compacting => Some(Reply::Compacting),
         Event::Compacted { summary, .. } => Some(Reply::Compacted(summary)),
