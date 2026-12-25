@@ -11,16 +11,22 @@ use rustix::io::{FdFlags, fcntl_setfd};
 
 use crate::error::{Error, Result};
 use crate::process::profile::ProfileFolder;
+use crate::scrolling::toolkit_scroll_feature;
 
-const SWITCHES: [&str; 8] = [
+const SWITCHES: [&str; 7] = [
     "--no-startup-window",
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-breakpad",
     "--hide-crash-restore-bubble",
     "--disable-blink-features=DocumentPictureInPictureAPI",
-    "--enable-features=AcceleratedVideoDecodeLinuxGL,VaapiOnNvidiaGPUs,PdfUseSkiaRenderer",
     "--disable-features=OptimizationHints,OptimizationGuideModelExecution,OptimizationTargetPrediction,HttpsFirstDialogUi",
+];
+
+const FEATURES: [&str; 3] = [
+    "AcceleratedVideoDecodeLinuxGL",
+    "VaapiOnNvidiaGPUs",
+    "PdfUseSkiaRenderer",
 ];
 
 const NVIDIA_PLANES_SHARE_BUFFER: (&str, &str) = ("NVD_SINGLE_BUFFER", "1");
@@ -46,6 +52,11 @@ pub(crate) fn launch(launch: &Launch<'_>) -> Result<Child> {
             ProfileFolder::Scratch(_) => "--password-store=basic",
         })
         .args(SWITCHES)
+        .arg(format!(
+            "--enable-features={},{}",
+            FEATURES.join(","),
+            toolkit_scroll_feature()
+        ))
         .env(SOCKET_VARIABLE, launch.socket.as_raw_fd().to_string())
         .env(NVIDIA_PLANES_SHARE_BUFFER.0, NVIDIA_PLANES_SHARE_BUFFER.1)
         .stdin(Stdio::null());

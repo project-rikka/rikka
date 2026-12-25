@@ -7,6 +7,9 @@ const STILL: Duration = Duration::from_millis(50);
 
 const SHORTEST_SPAN: Duration = Duration::from_millis(4);
 
+const COAST_FLOOR: f32 = 60.0;
+const COAST_CEILING: f32 = 8000.0;
+
 #[derive(Debug, Default)]
 pub struct Velocity {
     samples: VecDeque<(Instant, f32)>,
@@ -46,5 +49,13 @@ impl Velocity {
             return 0.0;
         }
         (to - from) / span.as_secs_f32()
+    }
+
+    /// The speed at which content coasts on when the fingers lift at `now`, or `None` when they
+    /// had all but come to rest.
+    #[must_use]
+    pub fn coasting(&self, now: Instant) -> Option<f32> {
+        let speed = self.at(now).clamp(-COAST_CEILING, COAST_CEILING);
+        (speed.abs() >= COAST_FLOOR).then_some(speed)
     }
 }

@@ -1,6 +1,5 @@
-use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rikka_engine_protocol::messages::{
     CommitText, DragEnded, KeyEvent, PointerEvent, TouchpadPinchEvent, TouchpadScrollEvent,
@@ -24,9 +23,9 @@ use crate::display::{
     ViewShared, ViewState, now_nanos,
 };
 use crate::runtime::EngineWindow;
+use crate::scrolling::Stroke;
 use crate::session::Session;
 
-const FLING_WINDOW: Duration = Duration::from_millis(60);
 const SMALLEST_REDUCTION: f32 = 0.25;
 
 type PassThrough = Arc<dyn Fn(&Event) -> bool + Send + Sync>;
@@ -79,7 +78,7 @@ struct PointerState {
     pressed: Vec<PointerButton>,
     position: Option<Point>,
     modifiers: Modifiers,
-    scrolled: VecDeque<(Instant, Point)>,
+    stroke: Stroke,
     pinched: Option<f32>,
 }
 
@@ -567,20 +566,21 @@ fn scroll(
             notches_x: notches(offset.x),
             notches_y: notches(offset.y),
             modifiers,
+            delta: Some(device_point(offset, scale)),
         });
     };
     let now = Instant::now();
     if phase == ScrollPhase::Began {
-        state.scrolled.clear();
+        state.stroke = Stroke::default();
     }
     let (phase, delta) = match phase {
         ScrollPhase::Began | ScrollPhase::Moved => {
-            state.scrolled.push_back((now, offset));
+            state.stroke.moved(offset, now);
             (touchpad_scroll_event::Phase::Move, offset)
         }
         ScrollPhase::Ended => (
             touchpad_scroll_event::Phase::Fling,
-            velocity(&mut state.scrolled, now),
+            state.stroke.lifted(now),
         ),
     };
     to_engine::Message::TouchpadScroll(TouchpadScrollEvent {
@@ -591,26 +591,6 @@ fn scroll(
         delta: Some(device_point(delta, scale)),
         modifiers,
     })
-}
-
-fn velocity(scrolled: &mut VecDeque<(Instant, Point)>, now: Instant) -> Point {
-    while scrolled
-        .front()
-        .is_some_and(|(at, _)| now.duration_since(*at) > FLING_WINDOW)
-    {
-        scrolled.pop_front();
-    }
-    let Some((first, _)) = scrolled.front() else {
-        return Point::ZERO;
-    };
-    let elapsed = now.duration_since(*first).as_secs_f32();
-    let distance = scrolled
-        .drain(..)
-        .fold(Point::ZERO, |total, (_, offset)| total + offset);
-    match elapsed > 0.0 {
-        true => Point::new(distance.x / elapsed, distance.y / elapsed),
-        false => Point::ZERO,
-    }
 }
 
 fn draw_content(shared: &ViewShared, ctx: &mut PaintCtx<'_>) {

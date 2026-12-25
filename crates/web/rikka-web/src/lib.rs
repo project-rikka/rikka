@@ -8,6 +8,7 @@ mod outbox;
 mod preferences;
 mod process;
 mod runtime;
+mod scrolling;
 mod session;
 mod sign_in;
 mod storage;

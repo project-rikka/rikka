@@ -23,8 +23,6 @@ pub const APPROACH_ROOMS: f32 = 1.5;
 const STRAYED: f32 = 1.0;
 const RETURNED: f32 = 0.5;
 
-const COAST_FLOOR: f32 = 60.0;
-const COAST_CEILING: f32 = 8000.0;
 const COAST_REST: f32 = 0.25;
 
 pub const LANE: f32 = WIDTH + MARGIN * 2.0;
@@ -396,11 +394,10 @@ impl Scroll {
     }
 
     fn coast(&mut self, now: Instant, furthest: f32) {
-        let speed = self.hand.at(now).clamp(-COAST_CEILING, COAST_CEILING);
-        if speed.abs() < COAST_FLOOR {
+        let Some(speed) = self.hand.coasting(now) else {
             self.ease();
             return;
-        }
+        };
         self.target = (self.rendered + motion::COAST.launch_distance(speed)).clamp(0.0, furthest);
         self.hand.clear();
         self.launch = Some(speed);

@@ -12,8 +12,10 @@ use futures_util::{FutureExt, StreamExt};
 use rikka_png::{Decoder, Limits};
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
-use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi};
+use rikka_types::{
+    Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, SCROLL_LINE, ScrollDelta, Size,
+};
+use rikka_ui::{Element, Event as UiEvent, Rendering, ScrollSource, State, Styled, TypedUi};
 use rikka_web::{
     Disposition, DownloadState, Event, Find, InjectAt, Load, MessageHandler, PageState, Popup,
     Preferences, Runtime, RuntimeEvent, Session, SessionSettings, UserContent, UserScript,
@@ -439,6 +441,38 @@ fn presses_on_the_surface_reach_the_page() {
     loaded(&session, &mut events, Load::html(page));
     Surface::new(&session).click(Point::new(60.0, 27.0));
     until_page(&session, &mut events, |page| page.title == "60 27");
+}
+
+#[test]
+fn pages_scroll_as_the_toolkit_does() {
+    let (_engine, session, mut events) = opened();
+    let page = "<body style='margin:0'><script>const landed = new Promise(done => addEventListener('scrollend', () => done(scrollY), { once: true }))</script><div style='height:20000px'>";
+    loaded(&session, &mut events, Load::html(page));
+    let mut surface = Surface::new(&session);
+
+    for _ in 0..2 {
+        surface.ui.handle_event(UiEvent::Scroll {
+            position: Point::new(60.0, 60.0),
+            delta: ScrollDelta::from_offset(Point::new(0.0, SCROLL_LINE)),
+            modifiers: Modifiers::NONE,
+            source: ScrollSource::Wheel,
+        });
+    }
+    let offset = surface
+        .drawing_until(session.evaluate("landed", &World::Page))
+        .expect("the page scrolls");
+    assert_eq!(offset.as_f64(), Some(f64::from(2.0 * SCROLL_LINE)));
+
+    let jumped = session.evaluate(
+        "new Promise(done => { const began = performance.now(); addEventListener('scrollend', () => done(performance.now() - began), { once: true }); scrollTo({ top: 10000, behavior: 'smooth' }) })",
+        &World::Page,
+    );
+    let took = surface.drawing_until(jumped).expect("the page jumps");
+    let took = took.as_f64().expect("a time");
+    assert!(
+        took < 1200.0,
+        "Chromium's own curve takes 1500 ms, this took {took}"
+    );
 }
 
 #[test]
