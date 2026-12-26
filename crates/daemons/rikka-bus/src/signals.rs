@@ -15,6 +15,8 @@ const DEBOUNCE_MAX_DELAY: Duration = Duration::from_secs(2);
 
 const TASK: &str = "rikka-bus-signals";
 
+const ROOT_PATH: &str = "/";
+
 pub trait Coalesce: Send + 'static {
     fn merge(&mut self, other: Self);
 }
@@ -63,9 +65,12 @@ impl Rule {
         self
     }
 
+    /// Matches the object at `namespace` and every object below it. The root holds every object,
+    /// so it adds no condition: dbus-broker matches nothing against `path_namespace='/'`.
     #[must_use]
     pub fn path_namespace(mut self, namespace: impl Into<String>) -> Rule {
-        self.path = Some(PathMatch::Namespace(namespace.into()));
+        let namespace = namespace.into();
+        self.path = (namespace != ROOT_PATH).then_some(PathMatch::Namespace(namespace));
         self
     }
 

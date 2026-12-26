@@ -3,16 +3,15 @@ use std::pin::Pin;
 use futures_util::{Stream, StreamExt};
 use rikka_bluetooth::{Action, Bluetooth, Event, Request, State};
 use rikka_test_bus::{PrivateBus, TIMEOUT};
-use rikka_test_objects::FakeService;
+use rikka_test_objects::{FakeService, monitor};
 use tokio::runtime::Runtime;
-use zbus::{Connection, MessageStream, Variant};
+use zbus::{MessageStream, Variant};
 
 const SERVICE: &str = "org.bluez";
 const ROOT: &str = "/";
 const ADAPTER: &str = "org.bluez.Adapter1";
 const HCI0: &str = "/org/bluez/hci0";
 const IN_PROGRESS: &str = "org.bluez.Error.InProgress";
-const BUS: &str = "org.freedesktop.DBus";
 const NAME_HAS_OWNER: &str = "NameHasOwner";
 const ABSENCE_CHECK: &str =
     "type='method_call',interface='org.freedesktop.DBus',member='NameHasOwner',arg0='org.bluez'";
@@ -109,20 +108,6 @@ fn bluez(powered: bool) -> FakeService {
     bluez
 }
 
-fn monitor(rule: &str) -> MessageStream {
-    let monitor =
-        zbus::block_on(Connection::session()).expect("the private bus should accept a client");
-    zbus::block_on(monitor.call_method(
-        Some(BUS),
-        "/org/freedesktop/DBus",
-        Some("org.freedesktop.DBus.Monitoring"),
-        "BecomeMonitor",
-        &(vec![rule], 0_u32),
-    ))
-    .expect("the private bus should accept a monitor");
-    MessageStream::from(monitor)
-}
-
 fn discovering(state: &State) -> bool {
     state.radio().is_some_and(|adapter| adapter.discovering)
 }
@@ -133,7 +118,7 @@ fn radio_appears_when_bluez_starts_after_the_monitor() {
         return;
     };
     bus.stand_in_for_system_bus();
-    let mut checks = monitor(ABSENCE_CHECK);
+    let mut checks = monitor(&[ABSENCE_CHECK]);
     let bench = Bench::start();
     bench.until_called(&mut checks, NAME_HAS_OWNER);
 
