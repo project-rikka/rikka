@@ -1,4 +1,5 @@
 use ade_mcp::{Prompt, PromptArgument, Resource, ResourceTemplate};
+use ade_scope::strings::first_line;
 use rikka_ui::{Label, MaterialSymbol};
 
 use crate::builtin::Builtin;
@@ -211,10 +212,6 @@ fn hint(arguments: &[PromptArgument]) -> String {
         })
         .collect::<Vec<String>>()
         .join(" ")
-}
-
-pub(crate) fn first_line(text: &str) -> Option<&str> {
-    text.lines().map(str::trim).find(|line| !line.is_empty())
 }
 
 fn gist(text: Option<&str>) -> Label {

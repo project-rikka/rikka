@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::attachment::Attachment;
 use crate::side_effect::SideEffect;
@@ -21,6 +22,8 @@ pub struct Call {
     pictured: Vec<Attachment>,
     #[serde(skip)]
     displayed: Vec<Attachment>,
+    #[serde(skip)]
+    running_since: Option<Instant>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -45,6 +48,7 @@ impl Call {
             loaded: Vec::new(),
             pictured: Vec::new(),
             displayed: Vec::new(),
+            running_since: Some(Instant::now()),
         }
     }
 
@@ -55,6 +59,7 @@ impl Call {
         self.pictured = result.pictured;
         self.displayed = result.displayed;
         self.loaded = result.loaded;
+        self.running_since = None;
     }
 
     pub(crate) fn picture(&mut self, picture: Attachment) {
@@ -111,5 +116,35 @@ impl Call {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.output.is_none()
+    }
+
+    #[must_use]
+    pub fn running_since(&self) -> Option<Instant> {
+        self.running_since
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallSketch {
+    tool: Arc<str>,
+    running: bool,
+}
+
+impl CallSketch {
+    pub(crate) fn new(call: &Call) -> CallSketch {
+        CallSketch {
+            tool: Arc::clone(&call.tool),
+            running: call.is_running(),
+        }
+    }
+
+    #[must_use]
+    pub fn tool(&self) -> &str {
+        &self.tool
+    }
+
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.running
     }
 }

@@ -384,7 +384,14 @@ fn bar(workbench: &Workbench, frame: FrameId) -> Option<CaptionBar> {
                     .align_items(Align::Center),
                 ))
                 .center(scope_keyed(id, Projects::project_of, project::heading()))
-                .trailing(settings_button(frame))
+                .trailing(
+                    row! {
+                        project::tool_details_toggle(workbench);
+                        settings_button(frame);
+                    }
+                    .gap(Space::TIGHT)
+                    .align_items(Align::Center),
+                )
         }
         (Screen::Work, None) => caption()
             .leading(

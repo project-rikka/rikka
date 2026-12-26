@@ -1,6 +1,6 @@
+use ade_scope::strings::first_line;
 use rikka_widgets::column;
 
-use crate::offer::first_line;
 use crate::prelude::*;
 use crate::servers::offered::Listed;
 

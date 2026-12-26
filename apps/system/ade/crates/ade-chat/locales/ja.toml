@@ -78,5 +78,21 @@ unsaid = "/{command} の結果は空でした"
 empty = "@{mention} は空です"
 unattachable = "{name}（{kind}）は添付できません"
 
+[chat.calls]
+read = "読み取り {count} 件"
+search = "検索 {count} 件"
+list = "一覧 {count} 件"
+command = "コマンド {count} 件"
+picture = "画像 {count} 件"
+web-search = "Web 検索 {count} 件"
+web-page = "Web ページ {count} 件"
+computer = "コンピューター操作 {count} 件"
+job = "ジョブ操作 {count} 件"
+agent = "エージェント呼び出し {count} 件"
+skill = "スキル {count} 件"
+named = "{name} {count} 件"
+failed = "失敗 {count} 件"
+others = "ほか {count} 件"
+
 [chat.attachment]
 unseen = "{model} は画像に対応していません。画像があることだけが伝わります。"

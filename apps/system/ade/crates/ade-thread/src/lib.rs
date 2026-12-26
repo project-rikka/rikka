@@ -30,7 +30,7 @@ pub use answer::Answer;
 pub use ask::Ask;
 pub use assistant::{Assistant, AssistantBuilder, is_near_context_limit};
 pub use attachment::Attachment;
-pub use call::{Call, CallResult};
+pub use call::{Call, CallResult, CallSketch};
 pub use desk::{Desk, DeskEvent, Replies};
 pub use error::{Error, Result};
 pub use replay::Replay;

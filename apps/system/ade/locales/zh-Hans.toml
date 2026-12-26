@@ -80,6 +80,10 @@ no-threads = "没有会话"
 no-files = "此文件夹为空"
 reading = "正在加载项目…"
 
+[ade.tool-details]
+show = "显示所有工具详情"
+hide = "合并工具调用"
+
 [ade.chat]
 placeholder = "询问关于此项目的问题"
 answering = "正在处理…"

@@ -2,10 +2,13 @@ use ade_thread::Call;
 use ade_tools::{Inspection, ToolAction};
 use rikka_ui::MaterialSymbol;
 
+use crate::tally::CallKind;
+
 #[derive(Debug)]
 pub struct CallSummary<'a> {
     pub name: String,
     pub symbol: MaterialSymbol,
+    pub kind: CallKind,
     pub gist: Option<String>,
     pub action: ToolAction<'a>,
     pub pictures: bool,
@@ -13,6 +16,9 @@ pub struct CallSummary<'a> {
 
 pub trait SummarizeCall: 'static {
     fn summarize<'a>(&self, call: &'a Call) -> CallSummary<'a>;
+
+    /// Whether calls of `tool` show what they did in full, and so never fold into a run.
+    fn stands_alone(&self, tool: &str) -> bool;
 }
 
 #[must_use]

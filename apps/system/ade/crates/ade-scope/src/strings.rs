@@ -15,6 +15,12 @@ pub fn collapse_whitespace(text: &str) -> String {
     text.split_whitespace().collect::<Vec<&str>>().join(" ")
 }
 
+/// The first line of `text` that says anything, trimmed.
+#[must_use]
+pub fn first_line(text: &str) -> Option<&str> {
+    text.lines().map(str::trim).find(|line| !line.is_empty())
+}
+
 #[must_use]
 pub fn truncate(text: &str, most: usize) -> Option<String> {
     if text.chars().count() <= most {

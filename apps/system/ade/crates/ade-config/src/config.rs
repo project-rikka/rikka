@@ -10,6 +10,7 @@ const PINNED: &str = "pinned";
 const LAST: &str = "last";
 const TRUSTED: &str = "trusted";
 const SIDEBAR_HIDDEN: &str = "sidebar-hidden";
+const TOOL_DETAILS: &str = "tool-details";
 
 const WORKTREES: &str = ".rikka/worktrees";
 
@@ -28,6 +29,7 @@ pub struct Config {
     trusted: Vec<PathBuf>,
     last: Option<PathBuf>,
     sidebar_hidden: bool,
+    tool_details: bool,
 }
 
 impl Config {
@@ -50,6 +52,7 @@ impl Config {
             pinned: read_setting(settings.as_ref(), PINNED),
             last: (!last.is_empty()).then(|| PathBuf::from(last)),
             sidebar_hidden: read_setting(settings.as_ref(), SIDEBAR_HIDDEN),
+            tool_details: read_setting(settings.as_ref(), TOOL_DETAILS),
             settings,
         }
     }
@@ -86,6 +89,11 @@ impl Config {
             .key(
                 Key::bool(SIDEBAR_HIDDEN, false)
                     .summary("Whether the sidebar is hidden")
+                    .role(Role::State),
+            )
+            .key(
+                Key::bool(TOOL_DETAILS, false)
+                    .summary("Whether conversations show every tool call unfolded")
                     .role(Role::State),
             )
     }
@@ -235,6 +243,16 @@ impl Config {
     pub fn set_hides_sidebar(&mut self, hidden: bool) {
         self.sidebar_hidden = hidden;
         write_setting(self.settings.as_mut(), SIDEBAR_HIDDEN, &hidden);
+    }
+
+    #[must_use]
+    pub fn shows_tool_details(&self) -> bool {
+        self.tool_details
+    }
+
+    pub fn set_shows_tool_details(&mut self, shown: bool) {
+        self.tool_details = shown;
+        write_setting(self.settings.as_mut(), TOOL_DETAILS, &shown);
     }
 
     #[must_use]

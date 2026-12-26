@@ -78,5 +78,21 @@ unsaid = "/{command} returned nothing to send"
 empty = "@{mention} is empty"
 unattachable = "{name} can’t be attached ({kind})"
 
+[chat.calls]
+read = "{count, plural, one {# read} other {# reads}}"
+search = "{count, plural, one {# search} other {# searches}}"
+list = "{count, plural, one {# listing} other {# listings}}"
+command = "{count, plural, one {# command} other {# commands}}"
+picture = "{count, plural, one {# image} other {# images}}"
+web-search = "{count, plural, one {# web search} other {# web searches}}"
+web-page = "{count, plural, one {# web page} other {# web pages}}"
+computer = "{count, plural, one {# computer action} other {# computer actions}}"
+job = "{count, plural, one {# job action} other {# job actions}}"
+agent = "{count, plural, one {# agent call} other {# agent calls}}"
+skill = "{count, plural, one {# skill} other {# skills}}"
+named = "{name} × {count}"
+failed = "{count} failed"
+others = "+{count} more"
+
 [chat.attachment]
 unseen = "{model} can’t view images. It will only know that one is attached."

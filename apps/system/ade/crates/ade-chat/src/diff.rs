@@ -5,14 +5,14 @@ use rikka_syntax::Language;
 
 use crate::card::{CARD_INSET, card};
 use crate::chat::Labels;
-use crate::code::{self, BESIDE, Ink, Rows, TALLEST};
+use crate::code::{self, BESIDE, Ink, Rows};
 use crate::mono::{CODE_FONT_SIZE, mono};
 use crate::prelude::*;
 use rikka_widgets::{column, row};
 
 const GUTTER: f32 = 16.0;
 
-pub(crate) fn changed<C: Labels>(change: &Change) -> Container {
+pub(crate) fn changed<C: Labels>(change: &Change, tallest: f32) -> Container {
     let mut rows = Rows::upto(BESIDE);
     let language = Language::from_path(&change.path);
 
@@ -34,10 +34,11 @@ pub(crate) fn changed<C: Labels>(change: &Change) -> Container {
         change.path.clone(),
         code::diff_stat(change.added, change.removed),
         rows,
+        tallest,
     )
 }
 
-pub(crate) fn arriving<C: Labels>(path: &str, text: &str) -> Container {
+pub(crate) fn arriving<C: Labels>(path: &str, text: &str, tallest: f32) -> Container {
     let mut rows = Rows::upto(BESIDE);
     let language = Language::from_path(path);
     let lines: Vec<(Ink, &str)> = text.lines().map(|line| (Ink::Arriving, line)).collect();
@@ -48,10 +49,14 @@ pub(crate) fn arriving<C: Labels>(path: &str, text: &str) -> Container {
     }
 
     let total = rows.total();
-    file::<C>(path.to_owned(), code::diff_stat(total, 0), rows)
+    file::<C>(path.to_owned(), code::diff_stat(total, 0), rows, tallest)
 }
 
-pub(crate) fn replacing<C: Labels>(path: &str, edits: &[(String, &str)]) -> Container {
+pub(crate) fn replacing<C: Labels>(
+    path: &str,
+    edits: &[(String, &str)],
+    tallest: f32,
+) -> Container {
     let mut rows = Rows::upto(BESIDE);
     let language = Language::from_path(path);
     let (mut added, mut removed) = (0, 0);
@@ -77,11 +82,16 @@ pub(crate) fn replacing<C: Labels>(path: &str, edits: &[(String, &str)]) -> Cont
         }
     }
 
-    file::<C>(path.to_owned(), code::diff_stat(added, removed), rows)
+    file::<C>(
+        path.to_owned(),
+        code::diff_stat(added, removed),
+        rows,
+        tallest,
+    )
 }
 
-fn file<C: Labels>(title: String, stat: impl View, rows: Rows) -> Container {
-    let body = rows.into_body::<C>(Some(TALLEST));
+fn file<C: Labels>(title: String, stat: impl View, rows: Rows, tallest: f32) -> Container {
+    let body = rows.into_body::<C>(tallest);
     card(
         column! {
             heading(title, stat);

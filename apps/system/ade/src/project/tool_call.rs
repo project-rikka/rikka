@@ -1,16 +1,15 @@
-use std::borrow::Cow;
-
-use ade_chat::{CallSummary, SummarizeCall};
+use ade_chat::{CallKind, CallSummary, SummarizeCall};
 use ade_mcp::ToolCall;
 use ade_prompt::{AGENT, SKILL};
+use ade_scope::strings::{collapse_whitespace, first_line};
 use ade_thread::Call;
-use ade_tools::ToolAction;
+use ade_tools::{ASK, EDIT, TOOL_SEARCH, ToolAction, WRITE};
 use rikka_assist::{Apps, UsedTool};
 use rikka_format::truncate;
 use rikka_llm::Value;
 use rikka_ui::MaterialSymbol;
 
-const GIST: usize = 96;
+const GIST: usize = 200;
 
 pub(crate) struct ToolCallLabels {
     apps: Apps,
@@ -34,10 +33,15 @@ impl SummarizeCall for ToolCallLabels {
         CallSummary {
             name: deed.name(call.tool()).to_owned(),
             symbol: symbol(&deed),
-            gist: gist(&deed).map(Cow::into_owned),
+            kind: kind(&deed, call.tool()),
+            gist: gist(&deed),
             pictures: matches!(deed, ToolAction::View { .. }),
             action: deed,
         }
+    }
+
+    fn stands_alone(&self, tool: &str) -> bool {
+        matches!(ade_prompt::naming().stem(tool), Some(EDIT | WRITE | ASK))
     }
 }
 
@@ -45,21 +49,26 @@ fn applied<'a>(used: &UsedTool, input: &Value, deed: ToolAction<'a>) -> CallSumm
     CallSummary {
         name: format!("{} · {}", used.app(), used.tool()),
         symbol: MaterialSymbol::WIDGETS,
-        gist: used.gist(input).map(|gist| shorten(&gist).into_owned()),
+        kind: CallKind::Named(used.app().to_string()),
+        gist: used.gist(input).map(|gist| shorten(&gist)),
         pictures: true,
         action: deed,
     }
 }
 
 fn served<'a>(called: ToolCall<'_>, tool: &str, deed: ToolAction<'a>) -> CallSummary<'a> {
-    let name = match called {
-        ToolCall::Tool { server, tool } => format!("{server} · {tool}"),
-        ToolCall::Managed { .. } | ToolCall::Resources { .. } => deed.name(tool).to_owned(),
+    let (name, counted) = match called {
+        ToolCall::Tool { server, tool } => (format!("{server} · {tool}"), server.to_string()),
+        ToolCall::Managed { .. } | ToolCall::Resources { .. } => {
+            let name = deed.name(tool).to_owned();
+            (name.clone(), name)
+        }
     };
     CallSummary {
         name,
         symbol: MaterialSymbol::EXTENSION,
-        gist: called.gist().map(|gist| shorten(&gist).into_owned()),
+        kind: CallKind::Named(counted),
+        gist: called.gist().map(|gist| shorten(&gist)),
         pictures: false,
         action: deed,
     }
@@ -77,8 +86,21 @@ fn symbol(deed: &ToolAction<'_>) -> MaterialSymbol {
     }
 }
 
-fn gist<'a>(deed: &'a ToolAction<'a>) -> Option<Cow<'a, str>> {
+fn kind(deed: &ToolAction<'_>, tool: &str) -> CallKind {
     match deed {
+        ToolAction::Tool { stem: AGENT, .. } => CallKind::Agent,
+        ToolAction::Tool { stem: SKILL, .. } => CallKind::Skill,
+        _ if ade_prompt::naming().stem(tool) == Some(TOOL_SEARCH) => {
+            CallKind::Named(tool.to_owned())
+        }
+        other => CallKind::of(other, tool),
+    }
+}
+
+fn gist(deed: &ToolAction<'_>) -> Option<String> {
+    match deed {
+        ToolAction::Command { command } => first_line(command).map(shorten),
+        ToolAction::Write { path, .. } | ToolAction::Edit { path } => Some(shorten(path)),
         ToolAction::Inspect { look, .. } => look.subject().map(shorten),
         ToolAction::View { path } => Some(shorten(path)),
         ToolAction::Search { query } => Some(shorten(query)),
@@ -86,26 +108,19 @@ fn gist<'a>(deed: &'a ToolAction<'a>) -> Option<Cow<'a, str>> {
         ToolAction::Tool { stem: SKILL, input } => Some(shorten(string_field(input, "skill"))),
         ToolAction::Fetch { url } => Some(shorten(url)),
         ToolAction::Job { action, id } => Some(match id {
-            Some(id) => Cow::Owned(format!("{action} {id}")),
-            None => Cow::Borrowed(*action),
+            Some(id) => format!("{action} {id}"),
+            None => (*action).to_owned(),
         }),
         ToolAction::Action { action, text } => Some(match text {
-            Some(text) => Cow::Owned(shorten(&format!("{action} {text}")).into_owned()),
+            Some(text) => shorten(&format!("{action} {text}")),
             None => shorten(action),
         }),
-        ToolAction::Operate(operation) => {
-            Some(Cow::Owned(shorten(&operation.to_string()).into_owned()))
-        }
-        ToolAction::Command { .. }
-        | ToolAction::Write { .. }
-        | ToolAction::Edit { .. }
-        | ToolAction::Ask { .. }
-        | ToolAction::Tool { .. }
-        | ToolAction::Unknown => None,
+        ToolAction::Operate(operation) => Some(shorten(&operation.to_string())),
+        ToolAction::Ask { .. } | ToolAction::Tool { .. } | ToolAction::Unknown => None,
     }
 }
 
-fn labelled(input: &Value) -> Option<Cow<'_, str>> {
+fn labelled(input: &Value) -> Option<String> {
     let labels: Vec<&str> = input
         .get("tasks")
         .and_then(Value::as_array)
@@ -115,16 +130,13 @@ fn labelled(input: &Value) -> Option<Cow<'_, str>> {
         .filter(|label| !label.trim().is_empty())
         .collect();
 
-    match labels.is_empty() {
-        true => None,
-        false => Some(Cow::Owned(shorten(&labels.join(", ")).into_owned())),
-    }
+    (!labels.is_empty()).then(|| shorten(&labels.join(", ")))
 }
 
 fn string_field<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn shorten(text: &str) -> Cow<'_, str> {
-    truncate(text, GIST)
+fn shorten(text: &str) -> String {
+    truncate(&collapse_whitespace(text), GIST).into_owned()
 }
