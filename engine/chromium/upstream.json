@@ -1,1 +1,5 @@
-{"release":"159.0.8154.112-19","sha256":"3adda25fe65f3384a278d62ede91e1692523153d705d968c3abd44833ef53a78","url":"https://github.com/project-rikka/rikka-chromium/releases/download/159.0.8154.112-19/rikka-chromium.tar.zst"}
+{
+  "release": "159.0.8154.112-19",
+  "url": "https://github.com/project-rikka/rikka-chromium/releases/download/159.0.8154.112-19/rikka-chromium.tar.zst",
+  "sha256": "3adda25fe65f3384a278d62ede91e1692523153d705d968c3abd44833ef53a78"
+}
