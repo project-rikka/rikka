@@ -29,7 +29,7 @@ jobs:
       - name: Pin the release and its protocol
         id: follow
         run: |
-          gh api "repos/$ENGINE/releases/latest" --jq '{
+          gh api "repos/$ENGINE/releases/latest" | jq '{
             release: .tag_name,
             url: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .browser_download_url),
             sha256: (.assets[] | select(.name == "rikka-chromium.tar.zst") | .digest | ltrimstr("sha256:"))
@@ -67,3 +67,9 @@ jobs:
           git push --quiet origin "$branch"
           gh pr create --head "$branch" --title "Follow Chromium $RELEASE" \
             --body "Moves the engine onto [\`$RELEASE\`](https://github.com/$ENGINE/releases/tag/$RELEASE) and takes its protocol along."
+          superseded=$(gh pr list --state open --json number,headRefName --jq '
+            .[] | select((.headRefName | startswith("chromium/")) and .headRefName != "chromium/\(env.RELEASE)") | .number
+          ')
+          for number in $superseded; do
+            gh pr close "$number" --delete-branch --comment "Superseded by $RELEASE."
+          done
