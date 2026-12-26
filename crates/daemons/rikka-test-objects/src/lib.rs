@@ -11,6 +11,9 @@ use zbus::{Connection, DynamicType, Message, MessageStream, ObjectPath, OwnedVar
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+const MONITORING: &str = "org.freedesktop.DBus.Monitoring";
 
 type Values = HashMap<String, OwnedVariant>;
 type Interfaces = HashMap<String, Values>;
@@ -208,6 +211,20 @@ impl Drop for FakeService {
             eprintln!("fake service connection did not close: {error}");
         }
     }
+}
+
+pub fn monitor(rules: &[&str]) -> MessageStream {
+    let monitor =
+        zbus::block_on(Connection::session()).expect("the private bus should accept a client");
+    zbus::block_on(monitor.call_method(
+        Some(BUS),
+        BUS_PATH,
+        Some(MONITORING),
+        "BecomeMonitor",
+        &(rules.to_vec(), 0_u32),
+    ))
+    .expect("the private bus should accept a monitor");
+    MessageStream::from(monitor)
 }
 
 fn answer(connection: &Connection, root: &str, tree: &Mutex<Tree>, call: &Message) {
