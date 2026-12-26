@@ -20,6 +20,8 @@ path = "tests/main.rs"
 
 [dependencies]
 ade-mcp.workspace = true
+ade-outline.workspace = true
+ade-scope.workspace = true
 ade-thread.workspace = true
 ade-tools.workspace = true
 futures-util.workspace = true

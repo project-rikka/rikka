@@ -10,8 +10,6 @@ use rikka_widgets::row;
 
 pub(crate) const CHIP: f32 = 11.0;
 
-pub(crate) const TALLEST: f32 = 420.0;
-
 pub const CODE_ROW_HEIGHT: f32 = 18.0;
 
 pub(crate) const BESIDE: usize = 240;
@@ -170,7 +168,7 @@ impl Rows {
         self.visible_rows.len() + self.rest
     }
 
-    pub(crate) fn into_body<C: Labels>(mut self, tallest: Option<f32>) -> Option<Element> {
+    pub(crate) fn into_body<C: Labels>(mut self, tallest: f32) -> Option<Element> {
         if self.visible_rows.is_empty() {
             return None;
         }
@@ -181,13 +179,13 @@ impl Rows {
         }
 
         let rows = self.visible_rows;
-        let lines = lazy_column(rows.len(), move |slot| rows[slot.index]())
-            .estimate(CODE_ROW_HEIGHT)
-            .fill_width();
-        Some(match tallest {
-            Some(tallest) => lines.max_height(tallest).any(),
-            None => lines.grow(1.0).any(),
-        })
+        Some(
+            lazy_column(rows.len(), move |slot| rows[slot.index]())
+                .estimate(CODE_ROW_HEIGHT)
+                .fill_width()
+                .max_height(tallest)
+                .any(),
+        )
     }
 }
 

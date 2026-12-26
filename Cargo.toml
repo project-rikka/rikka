@@ -69,6 +69,7 @@ ade-git = { path = "apps/system/ade/crates/ade-git" }
 ade-guide = { path = "apps/system/ade/crates/ade-guide" }
 ade-mcp = { path = "apps/system/ade/crates/ade-mcp" }
 ade-memory = { path = "apps/system/ade/crates/ade-memory" }
+ade-outline = { path = "apps/system/ade/crates/ade-outline" }
 ade-paths = { path = "apps/system/ade/crates/ade-paths" }
 ade-prompt = { path = "apps/system/ade/crates/ade-prompt" }
 ade-scope = { path = "apps/system/ade/crates/ade-scope" }

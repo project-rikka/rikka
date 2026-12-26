@@ -226,6 +226,19 @@ impl Workbench {
         config.set_hides_sidebar(!config.hides_sidebar());
     }
 
+    pub(crate) fn shows_tool_details(&self) -> bool {
+        self.setup().config.shows_tool_details()
+    }
+
+    pub(crate) fn toggle_tool_details(&mut self) {
+        let config = &mut self.setup_mut().config;
+        let shown = !config.shows_tool_details();
+        config.set_shows_tool_details(shown);
+        for id in self.core.projects.ids() {
+            within(id, move |project, _| project.show_tool_details(shown));
+        }
+    }
+
     pub(crate) fn shelf(&self) -> &[PathBuf] {
         self.setup().config.projects()
     }

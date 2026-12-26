@@ -39,6 +39,12 @@
           "default": false,
           "summary": "Whether the sidebar is hidden",
           "role": "state"
+        },
+        {
+          "name": "tool-details",
+          "default": false,
+          "summary": "Whether conversations show every tool call unfolded",
+          "role": "state"
         }
       ]
     },

@@ -80,6 +80,10 @@ no-threads = "No threads"
 no-files = "This folder is empty"
 reading = "Loading project…"
 
+[ade.tool-details]
+show = "Show all tool details"
+hide = "Group tool calls"
+
 [ade.chat]
 placeholder = "Ask about this project"
 answering = "Working…"

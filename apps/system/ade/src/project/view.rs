@@ -1,6 +1,7 @@
 use ade_chat::{Transcript, transcript};
 use ade_thread::Thread;
 use rikka_app::prelude::*;
+use rikka_input::Chord;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::search::{Action, Step};
 use rikka_widgets::{column, find_bar, find_mark, row};
@@ -20,6 +21,8 @@ const PALETTE: &str = "ade-palette-mark";
 const PALETTE_SHOWN: &str = "ade-palette";
 const PALETTE_INSET: f32 = 24.0;
 const PALETTE_DROP: f32 = 72.0;
+const TOGGLE: f32 = 17.0;
+const TOOL_DETAILS: Key = Key::Char('o');
 
 pub(crate) fn view(frame: FrameId) -> impl View {
     let body = column! {
@@ -57,6 +60,11 @@ pub(crate) fn view(frame: FrameId) -> impl View {
             Modifiers::CONTROL,
             |workbench: &mut Workbench| workbench.toggle_sidebar(),
         )
+        .on_chord(
+            TOOL_DETAILS,
+            Modifiers::CONTROL,
+            |workbench: &mut Workbench| workbench.toggle_tool_details(),
+        )
         .fill()
 }
 
@@ -67,6 +75,20 @@ fn summoned_palette(project: &Project) -> Option<Element> {
             .keyed(PALETTE_SHOWN)
             .anchored(Anchor::new(PALETTE, AnchorEdge::BelowStart).offset(0.0, PALETTE_DROP)),
     )
+}
+
+pub(crate) fn tool_details_toggle(workbench: &Workbench) -> impl View {
+    let shown = workbench.shows_tool_details();
+    let (symbol, label) = match shown {
+        true => (MaterialSymbol::UNFOLD_LESS, tr!("ade.tool-details.hide")),
+        false => (MaterialSymbol::UNFOLD_MORE, tr!("ade.tool-details.show")),
+    };
+    button(motion::mark(shown, icon(symbol).extent(Length::px(TOGGLE))))
+        .icon_only()
+        .ghost()
+        .small()
+        .on_press(|workbench: &mut Workbench| workbench.toggle_tool_details())
+        .tooltip(Tooltip::new(label).shortcut(Chord::new(Modifiers::CONTROL, TOOL_DETAILS)))
 }
 
 pub(crate) fn heading() -> Element {

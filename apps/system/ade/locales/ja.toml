@@ -80,6 +80,10 @@ no-threads = "スレッドはありません"
 no-files = "このフォルダーは空です"
 reading = "プロジェクトを読み込み中…"
 
+[ade.tool-details]
+show = "ツールの詳細をすべて表示"
+hide = "ツール呼び出しをまとめる"
+
 [ade.chat]
 placeholder = "このプロジェクトについて質問"
 answering = "作業中…"

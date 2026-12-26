@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ade_chat::{Draft, Drafts, Models, Offers, Picking, Transcript};
+use ade_chat::{Detail, Draft, Drafts, Models, Offers, Picking, Transcript};
 use ade_mcp::Hub;
 use ade_thread::{Attachment, Store, Summary, Thread, Unseen};
 use ade_tools::Entered;
@@ -171,7 +171,10 @@ impl Project {
             sending: Tracked::new(false),
             handle: handle.clone(),
             terminals: Terminals::new(handle),
-            transcript: Transcript::new(ToolCallLabels::new(setup.apps.clone())),
+            transcript: Transcript::new(
+                ToolCallLabels::new(setup.apps.clone()),
+                detail_of(setup.config.shows_tool_details()),
+            ),
             error_message: Tracked::new(None),
             minute: Tracked::new(0),
             here: canonical_path(&root),
@@ -189,6 +192,10 @@ impl Project {
 
     pub(crate) fn listed(&self) -> Vec<Summary> {
         self.threads.listed().to_vec()
+    }
+
+    pub(crate) fn show_tool_details(&mut self, shown: bool) {
+        self.transcript.show_detail(detail_of(shown));
     }
 
     fn aged(&mut self) {
@@ -502,6 +509,13 @@ fn recall(project: PathBuf) {
 fn kept_in(project: &Path) -> Result<PathBuf, String> {
     let home = rikka_dirs::data_home().ok_or_else(|| tr!("ade.chat.homeless").to_string())?;
     Ok(home.join(THREADS).join(ade_thread::named(project)))
+}
+
+fn detail_of(shows_tool_details: bool) -> Detail {
+    match shows_tool_details {
+        true => Detail::Every,
+        false => Detail::Grouped,
+    }
 }
 
 impl std::fmt::Debug for Project {

@@ -27,6 +27,8 @@ name = "ade-chat"
 version = "0.1.0"
 dependencies = [
  "ade-mcp",
+ "ade-outline",
+ "ade-scope",
  "ade-test-mcp",
  "ade-thread",
  "ade-tools",
@@ -172,6 +174,14 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ade-outline"
+version = "0.1.0"
+dependencies = [
+ "ade-thread",
+ "rikka-llm",
 ]
 
 [[package]]

@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 use rikka_llm::Content;
 
 use crate::attachment::Attachment;
+use crate::call::CallSketch;
 use crate::journal::{Journal, Placement};
 use crate::replay::Replay;
 use crate::resident;
@@ -183,10 +184,10 @@ impl Brief {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundSummary {
     has_text: bool,
-    calls: usize,
+    calls: Arc<[CallSketch]>,
     notices: usize,
 }
 
@@ -195,7 +196,7 @@ impl RoundSummary {
     pub fn new(round: &Round) -> RoundSummary {
         RoundSummary {
             has_text: !round.text().trim().is_empty(),
-            calls: round.calls().len(),
+            calls: round.calls().iter().map(CallSketch::new).collect(),
             notices: round.notices().len(),
         }
     }
@@ -206,8 +207,8 @@ impl RoundSummary {
     }
 
     #[must_use]
-    pub fn calls(&self) -> usize {
-        self.calls
+    pub fn calls(&self) -> &[CallSketch] {
+        &self.calls
     }
 
     #[must_use]

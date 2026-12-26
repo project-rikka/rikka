@@ -78,5 +78,21 @@ unsaid = "/{command} 没有返回可发送的内容"
 empty = "@{mention} 为空"
 unattachable = "无法附加 {name}（{kind}）"
 
+[chat.calls]
+read = "读取 {count} 次"
+search = "搜索 {count} 次"
+list = "列出 {count} 次"
+command = "命令 {count} 条"
+picture = "图片 {count} 张"
+web-search = "网络搜索 {count} 次"
+web-page = "网页 {count} 个"
+computer = "电脑操作 {count} 次"
+job = "任务操作 {count} 次"
+agent = "智能体调用 {count} 次"
+skill = "技能 {count} 个"
+named = "{name} {count} 次"
+failed = "失败 {count} 次"
+others = "另有 {count} 个"
+
 [chat.attachment]
 unseen = "{model} 不支持图片，只会得知附有图片。"
