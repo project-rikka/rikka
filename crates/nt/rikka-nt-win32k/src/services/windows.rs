@@ -488,7 +488,9 @@ fn exchange_long(
         USER_DATA => std::mem::replace(&mut window.user_data, value),
         THEME => std::mem::replace(&mut window.theme, value),
         PARENT if window.style & STYLE_CHILD == 0 => {
-            std::mem::replace(&mut window.owner, value as u32).into()
+            let before = std::mem::replace(&mut window.owner, value as u32);
+            session.display.own(handle, windows.owners(handle));
+            before.into()
         }
         PARENT => {
             drop(windows);

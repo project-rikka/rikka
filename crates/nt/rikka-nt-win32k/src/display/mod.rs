@@ -33,9 +33,7 @@ use crate::writing::Field;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    Toplevel {
-        owner: u32,
-    },
+    Toplevel,
     Popup {
         parent: u32,
         at: Point,
@@ -113,6 +111,7 @@ enum Command {
         serial: Option<u32>,
     },
     Hide(u32),
+    Own(u32, Vec<u32>),
     Title(u32, String),
     Arrange(u32, Arrangement),
     StartMove(u32),
@@ -402,6 +401,10 @@ impl Display {
         for within in covers.values_mut() {
             within.remove(&window);
         }
+    }
+
+    pub(crate) fn own(&self, window: u32, owners: Vec<u32>) {
+        self.send(window, Command::Own(window, owners));
     }
 
     pub(crate) fn set_title(&self, window: u32, title: String) {

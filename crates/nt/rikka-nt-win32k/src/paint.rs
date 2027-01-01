@@ -4,7 +4,9 @@ use crate::gdi::Target;
 use crate::geometry::{Rect, Region};
 use crate::messages::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT, send};
 use crate::session::Session;
-use crate::windows::{Area, STYLE_CHILD, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Window, Windows};
+use crate::windows::{
+    Area, EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Window, Windows,
+};
 
 pub(crate) const REDRAW_INVALIDATE: u32 = 0x0001;
 const REDRAW_INTERNAL: u32 = 0x0002;
@@ -150,7 +152,29 @@ pub(crate) fn next_to_paint(
         }
         false
     });
-    unpainted.into_iter().find(|handle| accepts(*handle))
+    let found = unpainted.into_iter().find(|handle| accepts(*handle))?;
+    let beneath = painted_before(&session.windows.lock(), found, accepts);
+    Some(beneath.unwrap_or(found))
+}
+
+fn is_see_through(window: &Window) -> bool {
+    window.extended_style & EXTENDED_TRANSPARENT != 0
+}
+
+fn painted_before(windows: &Windows, handle: u32, accepts: impl Fn(u32) -> bool) -> Option<u32> {
+    let window = windows
+        .get(handle)
+        .filter(|window| is_see_through(window))?;
+    let siblings = &windows.get(window.parent)?.children;
+    let beneath = siblings.iter().skip_while(|other| **other != handle);
+    beneath.copied().skip(1).find(|other| {
+        windows.get(*other).is_some_and(|sibling| {
+            !is_see_through(sibling)
+                && sibling.thread == window.thread
+                && sibling.style & STYLE_VISIBLE != 0
+                && sibling.needs_paint()
+        }) && accepts(*other)
+    })
 }
 
 pub(crate) fn take_paint_message(session: &Session, handle: u32) {
@@ -237,7 +261,9 @@ pub(crate) fn update_now(session: &Session, handle: u32) {
         let Some(window) = windows.get(handle) else {
             return;
         };
-        (can_paint && window.needs_paint(), window.children.clone())
+        let mut children = window.children.clone();
+        children.sort_by_key(|child| windows.get(*child).is_some_and(is_see_through));
+        (can_paint && window.needs_paint(), children)
     };
     if needs_paint {
         take_paint_message(session, handle);

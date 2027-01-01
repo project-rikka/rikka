@@ -628,6 +628,21 @@ impl Windows {
         at
     }
 
+    pub(crate) fn owners(&self, handle: u32) -> Vec<u32> {
+        let mut owners = Vec::new();
+        let mut at = handle;
+        while let Some(window) = self.all.get(&at)
+            && window.owner != 0
+        {
+            at = self.top_level(window.owner);
+            if at == handle || owners.contains(&at) {
+                break;
+            }
+            owners.push(at);
+        }
+        owners
+    }
+
     pub(crate) fn is_visible(&self, handle: u32) -> bool {
         let mut at = handle;
         while at != self.root {
