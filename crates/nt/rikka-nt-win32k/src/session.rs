@@ -22,7 +22,7 @@ use crate::cursors::Cursors;
 use crate::default::FORWARDED;
 use crate::display::Display;
 use crate::events::EventHooks;
-use crate::gdi::{Brush, Gdi, GdiObject, LogFont, SYSTEM_FONT, fonts, typography};
+use crate::gdi::{Brush, Gdi, GdiObject, LogFont, SYSTEM_FONT, Target, fonts, typography};
 use crate::geometry::Rect;
 use crate::handles::HandleKind;
 use crate::heap::Heap;
@@ -201,6 +201,17 @@ impl Session {
         if self.display.is_chosen_by(process) {
             self.choose_screen(None);
         }
+    }
+
+    pub(crate) fn is_own_dc(&self, dc: u32) -> bool {
+        let target = self.gdi.dc(dc).map(|dc| dc.lock().target);
+        let Some(Target::Window { handle, .. }) = target else {
+            return false;
+        };
+        let windows = self.windows.lock();
+        windows
+            .get(handle)
+            .is_some_and(|window| window.own_dc == dc)
     }
 
     pub(crate) fn remove_window(&self, window: u32) {

@@ -98,13 +98,7 @@ pub(super) fn release_dc(dc: u32) -> bool {
     let Some(session) = session() else {
         return false;
     };
-    let window = window_of_dc(dc);
-    let is_own = session
-        .windows
-        .lock()
-        .get(window as u32)
-        .is_some_and(|window| window.own_dc == dc);
-    is_own || session.gdi.remove(dc)
+    session.is_own_dc(dc) || session.gdi.remove(dc)
 }
 
 pub(super) fn begin(handle: u64, to: User<Paint>) -> u32 {
