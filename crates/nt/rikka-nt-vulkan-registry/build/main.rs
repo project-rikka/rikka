@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 struct Command<'a> {
     name: &'a str,
+    is_of_physical_device: bool,
     floats: u32,
     parameters: Vec<Kind<'a>>,
 }
@@ -52,6 +53,7 @@ impl<'a> Tables<'a> {
             let (floats, parameters) = shapes.command(name)?;
             Ok(Command {
                 name,
+                is_of_physical_device: shapes.is_of_physical_device(name),
                 floats,
                 parameters,
             })
@@ -85,11 +87,17 @@ impl<'a> Tables<'a> {
         let count = self.commands.len();
         writeln!(out, "pub static COMMANDS: [Command; {count}] = [")?;
         for command in &self.commands {
-            let Command { name, floats, .. } = command;
+            let Command {
+                name,
+                is_of_physical_device,
+                floats,
+                ..
+            } = command;
             let parameters = self.list(&command.parameters)?;
             writeln!(
                 out,
-                "Command {{ name: {name:?}, floats: {floats:#x}, parameters: &[{parameters}] }},"
+                "Command {{ name: {name:?}, is_of_physical_device: {is_of_physical_device}, \
+                 floats: {floats:#x}, parameters: &[{parameters}] }},"
             )?;
         }
         writeln!(out, "];")?;

@@ -242,9 +242,7 @@ impl Wall {
         if let Some(meter) = &mut self.meter {
             meter.count(&self.stretch.rect(self.area));
         }
-        if let Some(old) = self.held.pop_back_if(|held| held.is_replaceable) {
-            old.pass_over();
-        }
+        self.held.pop_back_if(|held| held.is_replaceable);
         let is_early = !self.awaited.is_empty() || frame.is_replaceable && self.due.is_some();
         self.held.push_back(frame);
         if !is_early {
@@ -275,7 +273,7 @@ impl Wall {
         }
     }
 
-    fn hang(&mut self, tools: &mut Tools<'_>, frame: Frame) {
+    fn hang(&mut self, tools: &mut Tools<'_>, mut frame: Frame) {
         const PICTURES: usize = 8;
         let gallery = tools.gallery;
         let picture = &frame.picture;
@@ -332,10 +330,11 @@ impl Wall {
             self.is_untold = true;
         }
         self.awaited.push_back(Awaited {
-            pace: frame.pace,
+            pace: frame.pace.clone(),
             number: frame.number,
         });
         self.surface.commit();
+        frame.take();
     }
 }
 
@@ -363,9 +362,6 @@ impl Wall {
 impl Drop for Wall {
     fn drop(&mut self) {
         self.meter = None;
-        for frame in self.held.drain(..) {
-            frame.pass_over();
-        }
         for (_, hung) in self.hung.drain() {
             hung.buffer.destroy();
             hung.timeline.destroy();

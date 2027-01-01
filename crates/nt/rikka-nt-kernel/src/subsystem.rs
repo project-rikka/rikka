@@ -17,7 +17,7 @@ use rikka_nt_shared::Private;
 
 pub use crate::cpu::{
     Answer, CONTROL_LEN, Calls, Captured, Conversion, DriverFunction, Entry, Frame, HostFunction,
-    IS_ARRAY_OF_OBJECTS, LONGEST_CONTENTS, Order, Postponed, User, call_function, call_user,
+    IS_ARRAY_OF_OBJECTS, LONGEST_CONTENTS, Manner, Order, Postponed, User, call_function, call_user,
     copy_in, copy_out, driver_functions, postponing_functions,
 };
 use crate::files::{Location, locate};

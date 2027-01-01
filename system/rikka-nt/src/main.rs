@@ -18,7 +18,9 @@ use rikka_nt_opengl::opengl_library;
 use rikka_nt_restart::restart_library;
 use rikka_nt_shared::Private;
 use rikka_nt_toast::{toast_library, toast_values};
-use rikka_nt_vulkan::vulkan_library;
+use rikka_nt_vulkan::{
+    vulkan_driver, vulkan_driver_files, vulkan_driver_values, vulkan_library,
+};
 use rikka_nt_win32k::{WindowManager, receive_drags, serve_taskbar};
 use rikka_shipped::Shipped;
 
@@ -107,6 +109,7 @@ fn run(wish: Wish) -> Result<u32, Box<dyn std::error::Error>> {
             .chain(driver_libraries())
             .chain([
                 vulkan_library(),
+                vulkan_driver(),
                 opengl_library(),
                 media_library(),
                 input_method_library(),
@@ -122,6 +125,8 @@ fn run(wish: Wish) -> Result<u32, Box<dyn std::error::Error>> {
     .values(input_method_values())
     .values(toast_values())
     .values(links_values())
+    .values(vulkan_driver_values())
+    .host_files(vulkan_driver_files(&cache)?)
     .values(place.values)
     .driver_kernel(DRIVER_KERNEL_FOLDER.find(DRIVER_KERNEL))
     .shared_folders(place.folders)

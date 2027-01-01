@@ -611,7 +611,6 @@ impl State {
     fn show_picture(&mut self, window: u32, target: u32, client: Option<Rect>, frame: Frame) {
         let globals = &self.globals;
         let (Some(gallery), Some(shown)) = (&globals.gallery, self.windows.get_mut(&window)) else {
-            frame.pace.never_shown(frame.number);
             return;
         };
         let mut has_moved = false;
@@ -632,7 +631,6 @@ impl State {
             }
         }
         let Some(wall) = shown.walls.get_mut(&target) else {
-            frame.pace.never_shown(frame.number);
             return;
         };
         let mut tools = Tools {

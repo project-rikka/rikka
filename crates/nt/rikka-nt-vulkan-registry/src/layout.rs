@@ -110,6 +110,15 @@ pub(crate) struct Placed {
     pub(crate) wide: Layout,
 }
 
+impl Placed {
+    pub(crate) fn of(&self, width: Width) -> &Layout {
+        match width {
+            Width::Narrow => &self.narrow,
+            Width::Wide => &self.wide,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Tables {
     pub(crate) structures: Vec<Placed>,
@@ -156,13 +165,8 @@ impl Tables {
 /// The structures that differ with the width of programs, with how they lie in
 /// the memory of those of one width.
 pub fn layouts(width: Width) -> impl Iterator<Item = (&'static str, &'static Layout)> {
-    Tables::get().structures.iter().map(move |placed| {
-        let layout = match width {
-            Width::Narrow => &placed.narrow,
-            Width::Wide => &placed.wide,
-        };
-        (placed.structure.name, layout)
-    })
+    let structures = Tables::get().structures.iter();
+    structures.map(move |placed| (placed.structure.name, placed.of(width)))
 }
 
 /// How many bytes a structure of a chain takes of programs of 64 bits.
