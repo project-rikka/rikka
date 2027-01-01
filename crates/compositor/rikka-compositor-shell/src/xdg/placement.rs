@@ -13,6 +13,7 @@ use crate::shell::Shell;
 #[derive(Debug)]
 pub(crate) struct ToplevelPlacement {
     resource: RikkaPlacementV1,
+    serial: u32,
     asked: Option<Point<i32, Logical>>,
     known: Option<Point<i32, Logical>>,
 }
@@ -37,6 +38,7 @@ pub(crate) fn manager<S: ShellHost>(
     id.set_key(toplevel);
     record.placement = Some(ToplevelPlacement {
         resource: id,
+        serial: 0,
         asked: None,
         known: None,
     });
@@ -47,7 +49,7 @@ pub(crate) fn request<S: ShellHost>(
     placement: RikkaPlacementV1,
     request: placement::Request,
 ) {
-    let placement::Request::SetPosition { x, y } = request else {
+    let placement::Request::SetPosition { serial, x, y } = request else {
         return;
     };
     let Some(toplevel) = placement.key::<ToplevelId>() else {
@@ -57,6 +59,7 @@ pub(crate) fn request<S: ShellHost>(
     let Some(own) = record.and_then(|record| record.placement.as_mut()) else {
         return;
     };
+    own.serial = serial;
     own.asked = Some(Point::new(x, y));
     emit(state, toplevel, ToplevelEvent::Position);
 }
@@ -79,7 +82,7 @@ impl ToplevelPlacement {
     fn tell(&self, from: Point<i32, Logical>, to: Point<i32, Logical>) {
         if from != to {
             let by = to - from;
-            self.resource.moved(by.x, by.y);
+            self.resource.moved(self.serial, by.x, by.y);
         }
     }
 }

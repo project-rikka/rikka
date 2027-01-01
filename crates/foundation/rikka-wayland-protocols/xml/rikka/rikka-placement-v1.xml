@@ -73,7 +73,11 @@
         A mapped toplevel beside a mapped parent moves at once. Otherwise it
         goes there as soon as both are mapped. The compositor keeps it on the
         screen, and ignores the request while the toplevel does not float.
+
+        The serial is a number of the client's choice that the moved event
+        repeats.
       </description>
+      <arg name="serial" type="uint"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
     </request>
@@ -85,7 +89,13 @@
         screen. Moves the client asked for are not told, and neither are those
         of other toplevels. While the person moves or resizes the window, this
         is sent only once they let go.
+
+        The serial is that of the last position the client asked for, or zero
+        before the first. When the client has asked for another since, the
+        distance is from a place it no longer wants, and the position it asked
+        for last counts.
       </description>
+      <arg name="serial" type="uint"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
     </event>

@@ -273,6 +273,14 @@ pub(crate) fn begin(session: &Session, handle: u32) -> Option<Paint> {
     })
 }
 
+pub(crate) fn end(session: &Session, dc: u32) {
+    if session.is_own_dc(dc) {
+        session.gdi.limit(dc, None);
+    } else {
+        session.gdi.remove(dc);
+    }
+}
+
 fn is_below_unpainted(windows: &Windows, handle: u32) -> bool {
     let mut at = handle;
     while let Some(window) = windows.get(at)

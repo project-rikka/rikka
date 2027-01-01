@@ -45,7 +45,7 @@ pub(crate) struct ShellRecord {
     pub(crate) mods: Mods,
     pub(crate) keymaps: Vec<(OwnedFd, u32)>,
     pub(crate) decorations: Vec<(u32, zxdg_toplevel_decoration_v1::Mode)>,
-    pub(crate) moves: Vec<(u32, i32, i32)>,
+    pub(crate) moves: Vec<(u32, u32, i32, i32)>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -373,8 +373,10 @@ fn on_rikka_placement_v1(
     proxy: rikka_placement_v1::RikkaPlacementV1,
     event: rikka_placement_v1::Event,
 ) {
-    if let (Some(tag), rikka_placement_v1::Event::Moved { x, y }) = (proxy.key::<u32>(), event) {
-        recorded.shell.moves.push((tag, x, y));
+    if let (Some(tag), rikka_placement_v1::Event::Moved { serial, x, y }) =
+        (proxy.key::<u32>(), event)
+    {
+        recorded.shell.moves.push((tag, serial, x, y));
     }
 }
 

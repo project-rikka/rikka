@@ -214,7 +214,10 @@ impl Home {
         self.session().join("program-log")
     }
 
-    pub(crate) fn forget_program_log(&self) -> Result<()> {
+    pub(crate) fn forget_ended_program_log(&self) -> Result<()> {
+        if self.processes().is_ok_and(|running| !running.is_empty()) {
+            return Ok(());
+        }
         match fs::remove_file(self.program_log()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),

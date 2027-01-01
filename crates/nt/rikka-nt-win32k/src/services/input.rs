@@ -5,10 +5,9 @@ use rikka_nt_measures::key::{state_word, state_word_now};
 use super::session;
 use crate::cursors::{CursorData, Look, Wanted};
 use crate::geometry::{Point, Rect};
-use crate::input::{
-    Button, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, point_at, press_button, press_key, press_text,
-};
+use crate::input::{Button, text_action};
 use crate::keyboard::{KeyStates, ScanCode, Typed};
+use crate::low_level::{self, Action};
 use crate::mouse::{self, Tracking};
 use crate::session::Session;
 use crate::text::{NameOrAtom, read_name, write_terminated};
@@ -553,12 +552,13 @@ pub(super) fn use_mouse(session: &Session, words: &[u32; 8]) {
                 y: before.y + y,
             }
         };
+        low_level::enter(session, Action::Motion { at }, true);
         session.input.place_pointer(session, at);
     }
     for (down, button) in BUTTONS {
         for (bit, is_pressed) in [(down, true), (down << 1, false)] {
             if flags & bit != 0 {
-                press_button(session, button, is_pressed);
+                low_level::enter(session, Action::Button { button, is_pressed }, true);
             }
         }
     }
@@ -569,12 +569,16 @@ pub(super) fn use_mouse(session: &Session, words: &[u32; 8]) {
             } else {
                 Button::Extra
             };
-            press_button(session, button, is_pressed);
+            low_level::enter(session, Action::Button { button, is_pressed }, true);
         }
     }
-    for (bit, number) in [(WHEEL, WM_MOUSEWHEEL), (HORIZONTAL_WHEEL, WM_MOUSEHWHEEL)] {
+    for (bit, is_horizontal) in [(WHEEL, false), (HORIZONTAL_WHEEL, true)] {
         if flags & bit != 0 {
-            point_at(session, number, data as u16);
+            let action = Action::Wheel {
+                delta: (data as i32),
+                is_horizontal,
+            };
+            low_level::enter(session, action, true);
         }
     }
 }
@@ -586,7 +590,8 @@ pub(super) fn use_keyboard(session: &Session, codes: u32, flags: u32) {
     const IS_SCAN_CODE: u32 = 8;
     let is_pressed = flags & IS_RELEASE == 0;
     if flags & IS_TEXT != 0 {
-        press_text(session, (codes >> 16) as u16, is_pressed);
+        let action = text_action((codes >> 16) as u16, is_pressed);
+        low_level::enter(session, action, true);
         return;
     }
     let extended = if flags & IS_EXTENDED != 0 { 0xe000 } else { 0 };
@@ -597,7 +602,7 @@ pub(super) fn use_keyboard(session: &Session, codes: u32, flags: u32) {
     } else {
         codes as u8
     };
-    press_key(session, key, scan, is_pressed);
+    low_level::enter(session, Action::key(key, scan, is_pressed), true);
 }
 
 pub(super) fn send_input(count: u32, requests: User<InputRequest>, len: u32) -> u32 {

@@ -12,6 +12,7 @@ use crate::objects::Object;
 use crate::process::Process;
 use crate::security::{Sid, Token, unique_id};
 use crate::session::{Session, run_beside_person, run_part};
+use crate::stations::let_person_in;
 use crate::text::to_utf16_bytes;
 use crate::user_calls::{Library, UserCalls};
 use crate::volume::Volume;
@@ -153,6 +154,9 @@ fn announce() -> u32 {
 fn tell_user_manager(logon: &Logon) -> Result<(), NtStatus> {
     const ALL_ACCESS: u32 = 0xf_01ff;
     logon.ensure(|| run_part(None, Some(log_on)));
+    if let Err(status) = let_person_in() {
+        tracing::error!(%status, "person is not in the session");
+    }
     let told = logon
         .token()
         .ok_or(NtStatus::NO_SUCH_LOGON_SESSION)

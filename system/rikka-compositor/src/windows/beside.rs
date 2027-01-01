@@ -10,7 +10,7 @@ pub(crate) struct Spot {
     pub(crate) at: Point<i32, Logical>,
 }
 
-fn kept_within(
+pub(super) fn kept_within(
     at: Point<i32, Logical>,
     size: Size<i32, Logical>,
     area: Rect<i32, Logical>,

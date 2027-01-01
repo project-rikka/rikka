@@ -21,7 +21,7 @@ use crate::driver::fields::Handles;
 use crate::driver::result;
 use crate::driver::slot::Slot;
 use crate::fences;
-use crate::gpu::{Buffer, Device, EVERYTHING, Error, Queue, Timeline, Work};
+use crate::gpu::{Buffer, Device, EVERYTHING, Error, Queue, Timeline, Work, is_lost, noting_loss};
 use crate::kmt::structures;
 use crate::latency;
 use crate::schedule::{self, Engine};
@@ -282,6 +282,11 @@ impl Commands {
         if self.submissions.is_empty() {
             return Ok(());
         }
+        if is_lost() {
+            self.submissions.clear();
+            self.due.clear();
+            return Ok(());
+        }
         if self
             .submissions
             .last()
@@ -305,7 +310,10 @@ impl Commands {
         {
             let queue = self.queue.raw.lock();
             let fence = vk::Fence::null();
-            unsafe { self.device.raw.queue_submit2(*queue, &submissions, fence)? };
+            noting_loss(unsafe {
+                let raw = &self.device.raw;
+                raw.queue_submit2(*queue, &submissions, fence)
+            })?;
         }
         for due in self.due.drain(..) {
             due.fence.handed_over(due.value);
@@ -442,11 +450,11 @@ impl Commands {
             }
         }
         let queue = self.queue.raw.lock();
-        unsafe {
+        noting_loss(unsafe {
             self.device
                 .raw
-                .queue_bind_sparse(*queue, &[information], vk::Fence::null())?;
-        }
+                .queue_bind_sparse(*queue, &[information], vk::Fence::null())
+        })?;
         drop(queue);
         self.count += 1;
         self.progress

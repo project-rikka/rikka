@@ -16,11 +16,12 @@ use super::kernels::Kernels;
 use super::requirements::{EXTENSIONS, Needed};
 use super::resolving::Resolving;
 use super::samplers::Samplers;
-use super::{Abilities, Error, Format, Gpu, budget, cuda, reachable};
+use super::{Abilities, Error, Format, Gpu, budget, cuda, is_lost, noting_loss, reachable};
 use crate::shared::SharedSignal;
 use crate::video::{self, Engine};
 
 const MOST_QUEUES: u32 = 4;
+const DETECTION_NANOSECONDS: u64 = 2_000_000_000;
 
 pub(crate) struct Queue {
     pub(crate) raw: Mutex<vk::Queue>,
@@ -405,10 +406,12 @@ impl Device {
     }
 
     pub(crate) fn wait_until_idle(&self) {
-        let _queues: Vec<_> = self.queues.iter().map(|queue| queue.raw.lock()).collect();
-        if let Err(error) = unsafe { self.raw.device_wait_idle() } {
-            tracing::error!("failed to wait for graphics processor: {error}");
+        self.probe_queues();
+        if is_lost() {
+            return;
         }
+        let _queues: Vec<_> = self.queues.iter().map(|queue| queue.raw.lock()).collect();
+        report_wait(unsafe { self.raw.device_wait_idle() });
     }
 
     pub(crate) fn wait_for(&self, timeline: vk::Semaphore, count: u64) {
@@ -416,9 +419,37 @@ impl Device {
         let information = vk::SemaphoreWaitInfo::default()
             .semaphores(&semaphores)
             .values(&values);
-        if let Err(error) = unsafe { self.raw.wait_semaphores(&information, u64::MAX) } {
-            tracing::error!("failed to wait for graphics processor: {error}");
+        let done = loop {
+            let waited = unsafe {
+                self.raw
+                    .wait_semaphores(&information, DETECTION_NANOSECONDS)
+            };
+            match waited {
+                Err(vk::Result::TIMEOUT) if !is_lost() => self.probe_queues(),
+                done => break done,
+            }
+        };
+        report_wait(done);
+    }
+
+    fn probe_queues(&self) {
+        for queue in &self.queues {
+            let handed = {
+                let raw = queue.raw.lock();
+                unsafe { self.raw.queue_submit2(*raw, &[], vk::Fence::null()) }
+            };
+            if noting_loss(handed).is_err() {
+                return;
+            }
         }
+    }
+}
+
+fn report_wait(done: Result<(), vk::Result>) {
+    match noting_loss(done) {
+        Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+        Err(_) if is_lost() => {}
+        Err(error) => tracing::error!("failed to wait for graphics processor: {error}"),
     }
 }
 

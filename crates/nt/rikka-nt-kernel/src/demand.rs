@@ -355,6 +355,10 @@ impl Demands {
         service.is_some()
     }
 
+    pub(crate) fn want_sessions(&self) {
+        self.ask(KEEPER_OF_SESSIONS);
+    }
+
     pub(crate) fn note_change(&self, name: StateName) {
         self.raise(&state(name));
     }

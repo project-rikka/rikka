@@ -28,7 +28,7 @@ use crate::session::Session;
 use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
-    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, STYLE_CAPTION, STYLE_CHILD,
+    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, Reshaping, STYLE_CAPTION, STYLE_CHILD,
     STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_POPUP,
     STYLE_THICK_FRAME, STYLE_VISIBLE, Window, Windows,
 };
@@ -239,14 +239,21 @@ pub(crate) fn refresh_look(session: &Session, handle: u32) {
     }
 }
 
-fn standing_of(session: &Session, window: &Window) -> Standing {
-    const TOLERANCE: i32 = 2;
+fn corner_of(window: &Window) -> Point {
     let part = frame::shown_part(window);
     let above = if frame::is_framed(window) {
         0
     } else {
         part.top
     };
+    Point {
+        x: window.rect.left + part.left,
+        y: window.rect.top + above,
+    }
+}
+
+fn standing_of(session: &Session, window: &Window) -> Standing {
+    const TOLERANCE: i32 = 2;
     let screen = session.screen();
     let is_middle = |first: i32, last: i32, len: i32| (first + last - len).abs() <= 2 * TOLERANCE;
     let rect = window.rect;
@@ -254,10 +261,7 @@ fn standing_of(session: &Session, window: &Window) -> Standing {
         && is_middle(rect.top, rect.bottom, screen.height());
     Standing {
         owners: session.windows.lock().owners(window.handle),
-        corner: Point {
-            x: rect.left + part.left,
-            y: rect.top + above,
-        },
+        corner: corner_of(window),
         is_chosen: !is_in_middle_of_screen,
     }
 }
@@ -272,10 +276,10 @@ pub(crate) fn stand(session: &Session, handle: u32) {
     }
 }
 
-pub(crate) fn shift(session: &Session, handle: u32, by: Point) {
+pub(crate) fn shift(session: &Session, handle: u32, from: Point, by: Point) {
     const WHOLE: u64 = 9;
-    let rect = session.windows.lock().get(handle).map(|window| window.rect);
-    let Some(rect) = rect else {
+    let window = session.windows.lock().get(handle).cloned();
+    let Some(Window { rect, .. }) = window.filter(|window| corner_of(window) == from) else {
         return;
     };
     send(session, handle, WM_ENTERSIZEMOVE, 0, 0);
@@ -303,6 +307,7 @@ fn update_display(
     serial: Option<u32>,
 ) {
     let was_visible = before.style & STYLE_VISIBLE != 0;
+    let corner = corner_of(before);
     let before = before.rect;
     let Some(mut window) = session.windows.lock().get(handle).cloned() else {
         return;
@@ -344,7 +349,7 @@ fn update_display(
     let has_moved = before.origin() != window.rect.origin();
     let role = match role {
         Role::Toplevel(standing) if was_visible => {
-            if has_moved {
+            if standing.corner != corner {
                 session.display.stand(handle, standing);
             }
             None
@@ -519,10 +524,11 @@ fn place(
         flags = format_args!("{flags:#x}"),
         "window placed"
     );
-    {
+    let before = {
         let mut windows = session.windows.lock();
-        let children = match windows.get_mut(handle) {
+        let before = match windows.get_mut(handle) {
             Some(window) => {
+                let before = window.clone();
                 window.rect = rect;
                 window.client = client;
                 if flags & SHOW != 0 {
@@ -544,7 +550,7 @@ fn place(
                 if window.style & (STYLE_MAXIMIZED | STYLE_MINIMIZED) == 0 {
                     window.normal = rect;
                 }
-                window.children.clone()
+                before
             }
             None => return false,
         };
@@ -553,15 +559,16 @@ fn place(
             y: client.top - before.client.top,
         };
         if moved != Point::default() {
-            for child in children {
-                windows.translate(&session.desktop, child, moved);
+            for child in &before.children {
+                windows.translate(&session.desktop, *child, moved);
             }
         }
         windows.publish(&session.desktop, handle);
         if flags & NO_ORDER == 0 {
             windows.restack(&session.desktop, handle, place_of(position.after));
         }
-    }
+        before
+    };
     update_display(session, handle, &before, flags & FRAME_CHANGED != 0, serial);
     if flags & (NO_SIZE | NO_MOVE) != NO_SIZE | NO_MOVE || flags & SHOW != 0 {
         place_visuals(session, handle);
@@ -733,10 +740,10 @@ pub(crate) fn show(session: &Session, handle: u32, how: u32) -> bool {
             } else {
                 flags & keeps_place
             };
-            rearrange(session, handle, Change::to(wanted, flags));
             if !is_child {
                 session.display.arrange(handle, wanted);
             }
+            rearrange(session, handle, Change::to(wanted, flags));
             if wanted == Arrangement::Minimized {
                 events::raise(session, event::MINIMIZE_BEGAN, handle, object::WINDOW);
                 if !is_child {
@@ -856,6 +863,23 @@ fn rect_for(session: &Session, window: &Window, arrangement: Arrangement) -> Rec
 }
 
 fn rearrange(session: &Session, handle: u32, change: Change) {
+    let swap = |next: Reshaping| {
+        let mut windows = session.windows.lock();
+        let window = windows.get_mut(handle)?;
+        Some(std::mem::replace(&mut window.reshaping, next))
+    };
+    let before = swap(Reshaping::Ongoing { asked: None });
+    rearrange_at_once(session, handle, change);
+    let asked = match swap(before.unwrap_or_default()) {
+        Some(Reshaping::Ongoing { asked }) => asked,
+        _ => None,
+    };
+    if let Some(asked) = asked {
+        follow(session, handle, asked);
+    }
+}
+
+fn rearrange_at_once(session: &Session, handle: u32, change: Change) {
     let (window, before) = {
         let mut windows = session.windows.lock();
         let Some(window) = windows.get_mut(handle) else {
@@ -876,7 +900,11 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
         (window, before)
     };
     let has_changed = before != arrangement_of(&window);
-    let mut rect = if has_changed || change.arrangement == Arrangement::Fullscreen {
+    let fills_screen = matches!(
+        change.arrangement,
+        Arrangement::Maximized | Arrangement::Fullscreen
+    );
+    let mut rect = if has_changed || fills_screen {
         rect_for(session, &window, change.arrangement)
     } else {
         window.rect
@@ -915,9 +943,16 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
 }
 
 pub(crate) fn follow(session: &Session, handle: u32, configured: Configured) {
-    let window = session.windows.lock().get(handle).cloned();
-    let Some(window) = window else {
-        return;
+    let window = {
+        let mut windows = session.windows.lock();
+        let Some(window) = windows.get_mut(handle) else {
+            return;
+        };
+        if let Reshaping::Ongoing { asked } = &mut window.reshaping {
+            *asked = Some(configured);
+            return;
+        }
+        window.clone()
     };
     let arrangement = if configured.is_fullscreen {
         Arrangement::Fullscreen

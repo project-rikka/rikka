@@ -4,7 +4,7 @@ use rikka_nt_abi::memory::{
     PAGE_NOACCESS, PAGE_NOCACHE, PAGE_READONLY, PAGE_READWRITE, PAGE_TREATMENT, PAGE_WRITECOMBINE,
     PAGE_WRITECOPY,
 };
-use rustix::mm::{MprotectFlags, ProtFlags};
+use rustix::mm::ProtFlags;
 
 use super::space::Access;
 
@@ -100,7 +100,12 @@ impl Protect {
         }
     }
 
-    pub(crate) fn host_change(self) -> MprotectFlags {
-        MprotectFlags::from_bits_retain(self.host().bits())
+    pub(crate) fn host_where(self, runs_data: bool) -> ProtFlags {
+        let rights = self.host();
+        if runs_data && rights.contains(ProtFlags::READ) {
+            rights | ProtFlags::EXEC
+        } else {
+            rights
+        }
     }
 }

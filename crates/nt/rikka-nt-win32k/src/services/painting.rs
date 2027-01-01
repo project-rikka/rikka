@@ -100,12 +100,7 @@ pub(super) fn end(handle: u64, from: User<Paint>) -> bool {
     let (Some(session), Ok(painting)) = (session(), from.read()) else {
         return false;
     };
-    let dc = painting.dc as u32;
-    if session.is_own_dc(dc) {
-        session.gdi.limit(dc, None);
-    } else {
-        session.gdi.remove(dc);
-    }
+    paint::end(session, painting.dc as u32);
     crate::caret::show(session, handle as u32);
     true
 }

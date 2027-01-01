@@ -3,6 +3,7 @@ use rikka_nt_graphics::{AdapterDescription, ColorSpace, Light};
 use rikka_nt_kernel::subsystem::{Card, DONE, Reply, User, device_interfaces, set_last_error};
 
 use super::session;
+use crate::display::{DEPTHS, FULL_DEPTH};
 use crate::metrics::{MILLIHERTZ, Screen};
 use crate::session::Session;
 
@@ -110,7 +111,12 @@ pub(super) fn display_device(device: u64, index: u32, to: User<u8>, flags: u32) 
 }
 
 pub(super) fn modes(screen: Screen) -> Vec<Screen> {
-    const SIZES: [(i32, i32); 20] = [
+    const SIZES: [(i32, i32); 25] = [
+        (320, 200),
+        (320, 240),
+        (400, 300),
+        (512, 384),
+        (640, 400),
         (640, 480),
         (720, 480),
         (800, 600),
@@ -235,12 +241,16 @@ pub(super) fn display_settings(_device: u64, mode: u32, to: User<u8>, _flags: u3
     const FIELDS: u32 = 0x2000_0000 | 0x0020 | 0x0080 | 0x007c_0000;
     const DRIVER: &str = "cdd";
     let display = &Session::current()?.display;
-    let chosen = match mode {
-        CURRENT => display.screen(),
-        REGISTRY => display.own_screen(),
-        index => *modes(display.own_screen())
-            .get(index as usize)
-            .ok_or(NtStatus::INVALID_PARAMETER_2)?,
+    let (chosen, depth) = match mode {
+        CURRENT => (display.screen(), display.depth()),
+        REGISTRY => (display.own_screen(), FULL_DEPTH),
+        index => {
+            let index = index as usize;
+            let screen = *modes(display.own_screen())
+                .get(index / DEPTHS.len())
+                .ok_or(NtStatus::INVALID_PARAMETER_2)?;
+            (screen, DEPTHS[index % DEPTHS.len()])
+        }
     };
     let mut record = Record::new(LEN);
     record
@@ -250,7 +260,7 @@ pub(super) fn display_settings(_device: u64, mode: u32, to: User<u8>, _flags: u3
         .half(68, LEN as u16)
         .word(72, FIELDS)
         .half(166, 96)
-        .word(168, 32)
+        .word(168, depth)
         .word(172, chosen.width as u32)
         .word(176, chosen.height as u32)
         .word(184, chosen.hertz());
@@ -498,8 +508,10 @@ pub(super) fn change_settings(
     const DONE: i32 = 0;
     const NO_SUCH_MODE: i32 = -2;
     const FIELDS: usize = 72;
+    const DEPTH: usize = 168;
     const WIDTH: usize = 172;
     const REFRESH: usize = 184;
+    const HAS_DEPTH: u32 = 0x0004_0000;
     const HAS_SIZE: u32 = 0x0008_0000 | 0x0010_0000;
     const HAS_REFRESH: u32 = 0x0040_0000;
     const ONLY_TESTS: u32 = 2;
@@ -508,7 +520,7 @@ pub(super) fn change_settings(
         if let Some(session) = session()
             && flags & (ONLY_TESTS | NOT_YET) == 0
         {
-            session.choose_screen(None);
+            session.choose_screen(None, FULL_DEPTH);
         }
         return DONE;
     };
@@ -525,6 +537,10 @@ pub(super) fn change_settings(
     } else {
         (width as i32, height as i32)
     };
+    let depth = match word(DEPTH) {
+        Ok(depth) if fields & HAS_DEPTH != 0 && depth != 0 => depth,
+        _ => session.display.depth(),
+    };
     let refresh = match word(REFRESH) {
         Ok(refresh) if fields & HAS_REFRESH != 0 && refresh > 1 => Some(refresh),
         _ => None,
@@ -536,11 +552,11 @@ pub(super) fn change_settings(
         .rfind(|mode| {
             refresh.is_none_or(|refresh| refresh_matches(mode.refresh, refresh * MILLIHERTZ))
         });
-    let Some(found) = found else {
+    let Some(found) = found.filter(|_| DEPTHS.contains(&depth)) else {
         return NO_SUCH_MODE;
     };
     if flags & (ONLY_TESTS | NOT_YET) == 0 {
-        session.choose_screen(Some(*found));
+        session.choose_screen(Some(*found), depth);
     }
     DONE
 }

@@ -4,7 +4,7 @@ mod remote;
 
 use rikka_nt_abi::NtStatus;
 
-use crate::objects::{Event, Object};
+use crate::objects::{Event, Name, Object};
 use crate::session::{Session, run_beside_person, run_in_session};
 
 pub(crate) const MANAGER_PORT: &str = "\\SmApiPort";
@@ -47,6 +47,14 @@ pub(crate) fn expect_service() {
     if let Err(status) = prepared {
         tracing::error!(%status, "failed to prepare for sessions");
     }
+}
+
+pub(crate) fn let_person_in() -> Result<(), NtStatus> {
+    let session = Session::current();
+    if session.namespace.open(&Name::absolute(LET_IN)).is_err() {
+        session.demands.want_sessions();
+    }
+    session.parts.wait_for_signal(LET_IN)
 }
 
 pub(crate) fn answer(request: &[u8]) -> Vec<u8> {

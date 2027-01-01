@@ -38,7 +38,7 @@ fn moves_are_told_unless_the_client_asked_for_them() {
     let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
     let window = client.toplevel(&wm_base, 1);
     let placement = placements.get_placement(&window.toplevel).with_key(9u32);
-    placement.set_position(-20, 30);
+    placement.set_position(7, -20, 30);
     client.roundtrip();
     server.expect("event: Position");
     let id = server.call(|state| state.last_toplevel());
@@ -56,7 +56,7 @@ fn moves_are_told_unless_the_client_asked_for_them() {
     });
     assert_eq!(server.call(asked), None);
     client.roundtrip();
-    assert_eq!(client.received.moves, vec![(9, 5, -10), (9, -100, 0)]);
+    assert_eq!(client.received.moves, vec![(9, 7, 5, -10), (9, 7, -100, 0)]);
 
     placement.destroy();
     client.roundtrip();

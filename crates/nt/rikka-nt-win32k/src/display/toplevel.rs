@@ -45,6 +45,7 @@ pub(super) struct Place {
 #[derive(Debug)]
 pub(super) struct Placement {
     placed: RikkaPlacementV1,
+    serial: u32,
     told: Option<Point>,
 }
 
@@ -53,6 +54,7 @@ impl Placement {
         let placements = globals.placements.as_ref()?;
         Some(Self {
             placed: placements.get_placement(toplevel).with_key(window),
+            serial: 0,
             told: None,
         })
     }
@@ -88,7 +90,10 @@ impl Shell {
         if let (Some(placement), Some(position)) = (placement, place.position) {
             let position = stretch.point(position);
             if placement.told.replace(position) != Some(position) {
-                placement.placed.set_position(position.x, position.y);
+                placement.serial = placement.serial.wrapping_add(1);
+                placement
+                    .placed
+                    .set_position(placement.serial, position.x, position.y);
             }
         }
     }
@@ -309,6 +314,16 @@ impl Shown {
 
     pub(super) fn stand(&mut self, place: &Place) {
         self.shell.stand(place, self.stretch);
+    }
+
+    pub(super) fn awaits_place(&self, serial: u32) -> bool {
+        match &self.shell {
+            Shell::Toplevel {
+                placement: Some(placement),
+                ..
+            } => placement.serial != serial,
+            _ => false,
+        }
     }
 
     pub(super) fn stands_at(&mut self, place: &Place) {
