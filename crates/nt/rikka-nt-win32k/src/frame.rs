@@ -159,7 +159,7 @@ pub(crate) fn shown_part(window: &Window) -> Rect {
         let top = border + caption_height(window.dots);
         return whole.inset(Rect::new(border, top, border, border));
     }
-    if !has(style, STYLE_THICK_FRAME) {
+    if !has(style, STYLE_THICK_FRAME) && !has(style, STYLE_CAPTION) {
         return whole;
     }
     let (rect, client) = (window.rect, window.client);
