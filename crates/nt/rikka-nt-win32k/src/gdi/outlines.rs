@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use rikka_nt_kernel::subsystem::{User, copy_out};
+use rikka_nt_measures::font::{GlyphFormat, glyph_picture};
 use rikka_types::Point;
 use rikka_vector::{Path, Segment, Transform};
 
@@ -81,8 +82,8 @@ pub(crate) fn glyph_outline(
     }
     let bytes = match wanted {
         Wanted::Measures => return 0,
-        Wanted::Bitmap => bitmap(&shape.mask),
-        Wanted::Levels(most) => levels(&shape.mask, most),
+        Wanted::Bitmap => picture(&shape.mask, GlyphFormat::Bitmap),
+        Wanted::Levels(most) => picture(&shape.mask, GlyphFormat::Levels(most)),
         Wanted::Curves => curves(&shape.path(&font, glyph), false),
         Wanted::Cubics => curves(&shape.path(&font, glyph), true),
     };
@@ -141,29 +142,9 @@ impl<'f> Shape<'f> {
     }
 }
 
-fn bitmap(mask: &Mask) -> Vec<u8> {
-    const HALF: u8 = 128;
-    let (width, height) = (mask.width as usize, mask.height as usize);
-    let stride = width.div_ceil(32) * 4;
-    let mut bytes = vec![0; stride * height];
-    for (index, coverage) in mask.coverage.iter().enumerate() {
-        if *coverage >= HALF {
-            let (x, y) = (index % width, index / width);
-            bytes[y * stride + x / 8] |= 0x80 >> (x % 8);
-        }
-    }
-    bytes
-}
-
-fn levels(mask: &Mask, most: u32) -> Vec<u8> {
-    let (width, height) = (mask.width as usize, mask.height as usize);
-    let stride = width.next_multiple_of(4);
-    let mut bytes = vec![0; stride * height];
-    for (index, coverage) in mask.coverage.iter().enumerate() {
-        let level = (u32::from(*coverage) * most + 127) / 255;
-        bytes[index / width * stride + index % width] = level as u8;
-    }
-    bytes
+fn picture(mask: &Mask, format: GlyphFormat) -> Vec<u8> {
+    let (width, height) = (mask.width.max(0), mask.height.max(0));
+    glyph_picture(&mask.coverage, width as usize, height as usize, format)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
