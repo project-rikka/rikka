@@ -48,6 +48,19 @@ impl Protect {
         self.0
     }
 
+    pub(crate) fn file_access(self) -> u32 {
+        const READ_DATA: u32 = 0x1;
+        const WRITE_DATA: u32 = 0x2;
+        const EXECUTE: u32 = 0x20;
+        match self.0 & 0xff {
+            PAGE_READWRITE => READ_DATA | WRITE_DATA,
+            PAGE_EXECUTE => EXECUTE,
+            PAGE_EXECUTE_READ | PAGE_EXECUTE_WRITECOPY => EXECUTE | READ_DATA,
+            PAGE_EXECUTE_READWRITE => EXECUTE | READ_DATA | WRITE_DATA,
+            _ => READ_DATA,
+        }
+    }
+
     pub(crate) fn is_guard(self) -> bool {
         self.0 & PAGE_GUARD != 0
     }

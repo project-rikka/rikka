@@ -627,7 +627,6 @@ impl Drop for CommandQueue {
 
 pub(super) mod flag {
     pub(in super::super) const GRAPHICS: u32 = 0x1;
-    pub(in super::super) const COMPUTE: u32 = 0x2;
     pub(in super::super) const DECODES: u32 = 0x10;
     pub(in super::super) const PROCESSES: u32 = 0x20;
 }
@@ -635,10 +634,8 @@ pub(super) mod flag {
 pub(super) fn work_of(flags: u32) -> Work {
     if flags & (flag::GRAPHICS | flag::PROCESSES) != 0 {
         Work::Graphics
-    } else if flags & flag::COMPUTE != 0 {
-        Work::Compute
     } else {
-        Work::Copy
+        Work::Compute
     }
 }
 
