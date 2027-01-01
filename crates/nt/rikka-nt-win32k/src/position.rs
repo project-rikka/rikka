@@ -162,7 +162,7 @@ fn role_of(session: &Session, window: &Window) -> Role {
         return Role::Floating(floating_of(session, window));
     }
     if !is_popup(window) {
-        return Role::Toplevel;
+        return Role::Toplevel(standing_of(session, window));
     }
     let floating = floating_of(session, window);
     let windows = session.windows.lock();
@@ -183,10 +183,11 @@ fn role_of(session: &Session, window: &Window) -> Role {
             otherwise: floating,
         };
     }
+    drop(windows);
     if window.extended_style & (EXTENDED_TOOL_WINDOW | EXTENDED_NO_ACTIVATE) != 0 {
         Role::Floating(floating)
     } else {
-        Role::Toplevel
+        Role::Toplevel(standing_of(session, window))
     }
 }
 
@@ -331,11 +332,16 @@ fn update_display(
     let contents = contents_of(session, &window, surface);
     let role = role_of(session, &window);
     let has_moved = before.origin() != window.rect.origin();
-    if role == Role::Toplevel && (!was_visible || has_moved) {
-        session.display.stand(handle, standing_of(session, &window));
-    }
-    let is_moved_popup = role != Role::Toplevel && has_moved;
-    if !was_visible || is_moved_popup {
+    let role = match role {
+        Role::Toplevel(standing) if was_visible => {
+            if has_moved {
+                session.display.stand(handle, standing);
+            }
+            None
+        }
+        role => Some(role).filter(|_| !was_visible || has_moved),
+    };
+    if let Some(role) = role {
         session
             .display
             .show(handle, role, window.title.clone(), contents);

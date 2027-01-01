@@ -42,9 +42,9 @@ pub(crate) struct Standing {
     pub(crate) is_chosen: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    Toplevel,
+    Toplevel(Standing),
     Popup {
         parent: u32,
         at: Point,

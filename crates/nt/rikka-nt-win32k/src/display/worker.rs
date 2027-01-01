@@ -567,7 +567,10 @@ impl State {
                     contents,
                 };
                 let shown = match role {
-                    Role::Toplevel => Shown::toplevel(&self.globals, opening, &self.place(window)),
+                    Role::Toplevel(standing) => {
+                        self.standings.insert(window, standing);
+                        Shown::toplevel(&self.globals, opening, &self.place(window))
+                    }
                     Role::Popup {
                         parent,
                         at,
