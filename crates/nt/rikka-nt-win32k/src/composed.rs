@@ -1,11 +1,17 @@
 use std::collections::BTreeMap;
 
 use rikka_nt_kernel::subsystem::{Keeper, User};
+use rikka_nt_measures::caption::{Bar, Button, Buttons, Sizing};
 
+use crate::frame;
 use crate::geometry::{Point, Rect};
 use crate::position;
 use crate::session::Session;
-use crate::windows::{STYLE_CAPTION, STYLE_POPUP, Window};
+use crate::windows::{
+    STYLE_CAPTION, STYLE_CHILD, STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX,
+    STYLE_POPUP, STYLE_THICK_FRAME, Window,
+};
+use crate::worlds::World;
 
 pub(crate) const PORT: (&str, Keeper) = ("\\Sessions\\1\\Windows\\DwmApiPort", answer);
 
@@ -29,6 +35,7 @@ pub(crate) struct Composition {
     is_clear: bool,
     accent: Accent,
     below: Option<Rect>,
+    pointer: Option<Point>,
     values: BTreeMap<u32, u32>,
 }
 
@@ -44,6 +51,7 @@ pub(crate) struct Glass {
     pub(crate) tint: u32,
     pub(crate) blurred: Option<Rect>,
     pub(crate) corners: Corners,
+    bar: Option<Bar>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,7 +92,8 @@ impl Glass {
         let pixel = if self.opaque.contains(at) {
             pixel | OPAQUE
         } else {
-            let behind = scaled(self.tint, 255 - (pixel >> 24));
+            let behind = self.bar.map_or(self.tint, |bar| bar.color(at, self.tint));
+            let behind = scaled(behind, 255 - (pixel >> 24));
             let sums = pixel.to_le_bytes().into_iter().zip(behind.to_le_bytes());
             let mut light = [0; 4];
             for (light, (one, other)) in light.iter_mut().zip(sums) {
@@ -110,10 +119,8 @@ impl Composition {
 
     fn opaque_part(&self, window: &Window) -> Rect {
         let whole = Rect::from_size(0, 0, window.rect.width(), window.rect.height());
-        let shows_through = self.is_clear
-            || self.accent.state != 0
-            || window.extended_style & EXTENDED_NO_BITMAP != 0
-            || self.margins.iter().any(|margin| *margin < 0);
+        let shows_through =
+            self.shows_through_whole(window) || self.margins.iter().any(|margin| *margin < 0);
         if shows_through {
             return Rect::default();
         }
@@ -176,6 +183,48 @@ impl Composition {
         }
     }
 
+    fn shows_through_whole(&self, window: &Window) -> bool {
+        self.is_clear || self.accent.state != 0 || window.extended_style & EXTENDED_NO_BITMAP != 0
+    }
+
+    fn bar(&self, window: &Window, opaque: Rect) -> Option<Bar> {
+        let has_frame =
+            window.style & STYLE_THICK_FRAME != 0 || window.style & STYLE_CAPTION == STYLE_CAPTION;
+        let is_extended = self.margins != [0; 4];
+        if !is_extended
+            || !has_frame
+            || window.style & STYLE_CHILD != 0
+            || self.shows_through_whole(window)
+        {
+            return None;
+        }
+        let area = frame::caption_buttons(window);
+        let middle = Point {
+            x: area.left + area.width() / 2,
+            y: area.top + area.height() / 2,
+        };
+        let is_in_sight = !frame::is_framed(window) && !area.is_empty() && !opaque.contains(middle);
+        let sizing = frame::sizing_buttons(window);
+        let buttons = is_in_sight.then(|| Buttons {
+            area,
+            sizing: (sizing != 0).then_some(Sizing {
+                can_minimize: sizing & STYLE_MINIMIZE_BOX != 0,
+                can_maximize: sizing & STYLE_MAXIMIZE_BOX != 0,
+            }),
+            is_maximized: window.style & STYLE_MAXIMIZED != 0,
+        });
+        let hovered = self
+            .pointer
+            .zip(buttons)
+            .and_then(|(pointer, buttons)| buttons.at(within(window, pointer)));
+        Some(Bar {
+            buttons,
+            hovered,
+            is_dark: self.value(attribute::HAS_DARK_COLORS) != 0,
+            dots: window.dots.0,
+        })
+    }
+
     pub(crate) fn glass(&self, window: &Window) -> Option<Glass> {
         let opaque = self.opaque_part(window);
         let corners = self.corners(window);
@@ -191,8 +240,27 @@ impl Composition {
             blurred: if is_blurred { Some(whole) } else { below }
                 .filter(|area| opaque.intersection(area) != *area),
             corners,
+            bar: self.bar(window, opaque),
         })
     }
+}
+
+fn within(window: &Window, point: Point) -> Point {
+    Point {
+        x: point.x - window.rect.left,
+        y: point.y - window.rect.top,
+    }
+}
+
+fn button_at(handle: u64, physical: Point) -> Option<(Point, Option<Button>)> {
+    let session = Session::current().ok()?;
+    let windows = session.windows.lock();
+    let window = windows.get(windows.resolve(handle as u32)?)?;
+    let empty = Rect::from_size(physical.x, physical.y, 0, 0);
+    let fineness = session.display.fineness();
+    let point = fineness.rect(empty, World::Exact, window.world).origin();
+    let buttons = window.composition.glass(window)?.bar?.buttons?;
+    Some((point, buttons.at(within(window, point))))
 }
 
 fn change(handle: u64, change: impl FnOnce(&mut Composition)) -> bool {
@@ -254,7 +322,7 @@ fn answer(message: &[u8]) -> Vec<u8> {
     const INVALID_ARGUMENT: u32 = 0x8007_0057;
     let mut answer = message.to_vec();
     answer.resize(message.len().max(BODY_AT), 0);
-    let result = match obey(&message[message.len().min(BODY_AT)..]) {
+    let result = match obey(&message[message.len().min(BODY_AT)..], &mut answer) {
         Some(true) => 0,
         Some(false) => INVALID_ARGUMENT,
         None => {
@@ -266,11 +334,36 @@ fn answer(message: &[u8]) -> Vec<u8> {
     answer
 }
 
-fn obey(request: &[u8]) -> Option<bool> {
+fn hit_test(handle: u64, at: Point, answer: &mut [u8]) {
+    const HIT_AT: usize = 0x34;
+    const IS_HANDLED_AT: usize = 0x38;
+    const HIT_MINIMIZE: u32 = 8;
+    const HIT_MAXIMIZE: u32 = 9;
+    const HIT_CLOSE: u32 = 20;
+    let (pointer, button) = button_at(handle, at).unzip();
+    let button = button.flatten();
+    change(handle, |known| {
+        known.pointer = pointer.filter(|_| button.is_some())
+    });
+    let hit = match button {
+        Some(Button::Minimize) => HIT_MINIMIZE,
+        Some(Button::Maximize) => HIT_MAXIMIZE,
+        Some(Button::Close) => HIT_CLOSE,
+        None => return,
+    };
+    if let Some(to) = answer.get_mut(HIT_AT..IS_HANDLED_AT + size_of::<u32>()) {
+        let (code, is_handled) = to.split_at_mut(IS_HANDLED_AT - HIT_AT);
+        code.copy_from_slice(&hit.to_le_bytes());
+        is_handled.copy_from_slice(&1u32.to_le_bytes());
+    }
+}
+
+fn obey(request: &[u8], answer: &mut [u8]) -> Option<bool> {
     const EXTEND_FRAME: u32 = 0x4000_001a;
     const BLUR_BEHIND: u32 = 0x4000_0022;
     const DEFAULT_PROCEDURE: u32 = 0x4000_0018;
     const POINTER_LEFT: u32 = 0x4000_001b;
+    const WM_NCHITTEST: u32 = 0x0084;
     const FLUSH: u32 = 0x8000_000a;
     let word = |at: usize| {
         request
@@ -300,7 +393,20 @@ fn obey(request: &[u8]) -> Option<bool> {
             rikka_nt_graphics::wait_for_beat();
             Some(true)
         }
-        DEFAULT_PROCEDURE | POINTER_LEFT => Some(true),
+        DEFAULT_PROCEDURE => {
+            if word(12)? == WM_NCHITTEST {
+                let at = Point {
+                    x: word(16)? as i32,
+                    y: word(20)? as i32,
+                };
+                hit_test(window()?, at, answer);
+            }
+            Some(true)
+        }
+        POINTER_LEFT => {
+            change(window()?, |known| known.pointer = None);
+            Some(true)
+        }
         _ => None,
     }
 }

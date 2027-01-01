@@ -243,6 +243,10 @@ fn is_child(session: &Session, handle: u32) -> bool {
 }
 
 fn press_frame(session: &Session, handle: u32, hit: u32, long: u64) {
+    let is_button = matches!(hit, HIT_MINIMIZE | HIT_MAXIMIZE | HIT_CLOSE);
+    if is_button && !child_frame::is_clicked(session, handle, hit) {
+        return;
+    }
     let command = match hit {
         HIT_CAPTION => COMMAND_MOVE,
         HIT_SYSTEM_MENU => return,
@@ -256,6 +260,7 @@ fn press_frame(session: &Session, handle: u32, hit: u32, long: u64) {
         }
         HIT_LEFT..=HIT_BOTTOM_RIGHT => COMMAND_SIZE | u64::from(hit - HIT_LEFT + 1),
         HIT_MINIMIZE => COMMAND_MINIMIZE,
+        HIT_MAXIMIZE if is_restoring(session, handle) => COMMAND_RESTORE,
         HIT_MAXIMIZE => COMMAND_MAXIMIZE,
         HIT_CLOSE => COMMAND_CLOSE,
         crate::scroll::HIT_HORIZONTAL | crate::scroll::HIT_VERTICAL => {
@@ -264,17 +269,14 @@ fn press_frame(session: &Session, handle: u32, hit: u32, long: u64) {
         }
         _ => return,
     };
-    let is_button = matches!(hit, HIT_MINIMIZE | HIT_MAXIMIZE | HIT_CLOSE);
-    if is_button && is_child(session, handle) {
-        if !child_frame::is_clicked(session, handle, hit) {
-            return;
-        }
-        if hit == HIT_MAXIMIZE {
-            toggle_maximized(session, handle);
-            return;
-        }
-    }
     send(session, handle, WM_SYSCOMMAND, command, long);
+}
+
+fn is_restoring(session: &Session, handle: u32) -> bool {
+    let windows = session.windows.lock();
+    windows
+        .get(handle)
+        .is_some_and(|window| position::arrangement_of(window) != Arrangement::Normal)
 }
 
 fn toggle_maximized(session: &Session, handle: u32) {
