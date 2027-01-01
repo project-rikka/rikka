@@ -101,6 +101,7 @@ impl Host {
             | ToplevelEvent::WindowMenu { .. }
             | ToplevelEvent::Minimize
             | ToplevelEvent::DragAttached { .. }
+            | ToplevelEvent::Buttons
             | ToplevelEvent::Position => {}
         }
     }

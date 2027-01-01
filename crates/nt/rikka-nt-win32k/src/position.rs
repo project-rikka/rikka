@@ -29,8 +29,8 @@ use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
     EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, STYLE_CAPTION, STYLE_CHILD,
-    STYLE_MAXIMIZED, STYLE_MINIMIZED, STYLE_POPUP, STYLE_THICK_FRAME, STYLE_VISIBLE, Window,
-    Windows,
+    STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_POPUP,
+    STYLE_THICK_FRAME, STYLE_VISIBLE, Window, Windows,
 };
 
 pub(crate) const NO_SIZE: u32 = 0x0001;
@@ -212,6 +212,8 @@ fn contents_of(session: &Session, window: &Window, surface: Arc<Mutex<Surface>>)
         part: frame::shown_part(window),
         casts_shadow: glass.is_some_and(|glass| glass.corners.radius > 0) || casts_shadow(),
         has_frame: frame::is_framed(window),
+        can_minimize: frame::sizing_buttons(window) & STYLE_MINIMIZE_BOX != 0,
+        can_maximize: frame::sizing_buttons(window) & STYLE_MAXIMIZE_BOX != 0,
         is_resizable: window.style & STYLE_THICK_FRAME != 0,
         is_sized_by_program: window.style & STYLE_MAXIMIZED == 0 && !covers_screen(session, window),
         look: Look {

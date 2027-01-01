@@ -57,6 +57,7 @@ pub enum ToplevelEvent {
     AppId,
     Parent,
     Decoration,
+    Buttons,
     Modal,
     Position,
     Icon,

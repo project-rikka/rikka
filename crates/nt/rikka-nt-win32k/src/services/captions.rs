@@ -37,12 +37,11 @@ pub(super) fn title_information(handle: u64, to: User<TitleInformation>) -> bool
     let border = frame::border(found.style, found.extended_style, found.dots);
     let mut title = found.rect.inset(Rect::new(border, border, border, border));
     title.bottom = title.top + frame::caption_height(found.dots);
-    let can_resize =
-        has(STYLE_SYSTEM_MENU) && found.style & (STYLE_MINIMIZE_BOX | STYLE_MAXIMIZE_BOX) != 0;
-    let button = |bit: u32| match (can_resize, has(bit)) {
-        (false, _) => INVISIBLE,
-        (true, false) => UNAVAILABLE,
-        (true, true) => 0,
+    let buttons = frame::sizing_buttons(&found);
+    let button = |bit: u32| match buttons {
+        0 => INVISIBLE,
+        buttons if buttons & bit == 0 => UNAVAILABLE,
+        _ => 0,
     };
     let states = if has(STYLE_CAPTION) {
         let close = if has(STYLE_SYSTEM_MENU) { 0 } else { INVISIBLE };

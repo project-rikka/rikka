@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use rikka_blur::{BlurredSurface, CastingSurface};
 use rikka_types::RoundedRect;
+use rikka_wayland_client::rikka_caption_v1::{Buttons, RikkaCaptionV1};
 use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_viewport::WpViewport;
@@ -63,6 +64,7 @@ pub(super) enum Shell {
         xdg: XdgSurface,
         toplevel: XdgToplevel,
         decoration: Option<ZxdgToplevelDecorationV1>,
+        caption: Option<RikkaCaptionV1>,
         placement: Option<Placement>,
     },
     Popup {
@@ -188,6 +190,13 @@ fn limit_size(toplevel: &XdgToplevel, contents: &Contents, stretch: Stretch) {
     toplevel.set_max_size(width, height);
 }
 
+fn buttons_of(contents: &Contents) -> Buttons {
+    let mut buttons = Buttons::empty();
+    buttons.set(Buttons::MINIMIZE, contents.can_minimize);
+    buttons.set(Buttons::MAXIMIZE, contents.can_maximize);
+    buttons
+}
+
 fn mode_of(contents: &Contents) -> Mode {
     if contents.has_frame {
         Mode::ServerSide
@@ -262,7 +271,15 @@ impl Shown {
             if let Some(decoration) = &decoration {
                 decoration.set_mode(mode_of(&contents));
             }
+            let caption = globals
+                .captions
+                .as_ref()
+                .map(|captions| captions.get_caption(&toplevel));
+            if let Some(caption) = &caption {
+                caption.set_buttons(buttons_of(&contents));
+            }
             let mut shell = Shell::Toplevel {
+                caption,
                 placement: Placement::new(globals, &toplevel, key),
                 xdg,
                 toplevel,
@@ -392,6 +409,7 @@ impl Shown {
         if let Shell::Toplevel {
             toplevel,
             decoration,
+            caption,
             ..
         } = &self.shell
         {
@@ -402,6 +420,11 @@ impl Shown {
                 && let Some(decoration) = decoration
             {
                 decoration.set_mode(mode_of(&contents));
+            }
+            if buttons_of(&contents) != buttons_of(&self.contents)
+                && let Some(caption) = caption
+            {
+                caption.set_buttons(buttons_of(&contents));
             }
         }
         let size = |part: Rect| (part.width(), part.height());
@@ -522,8 +545,12 @@ impl Drop for Shown {
                 xdg,
                 toplevel,
                 decoration,
+                caption,
                 placement,
             } => {
+                if let Some(caption) = caption {
+                    caption.destroy();
+                }
                 if let Some(decoration) = decoration {
                     decoration.destroy();
                 }

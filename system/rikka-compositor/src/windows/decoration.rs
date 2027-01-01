@@ -3,6 +3,7 @@ use std::sync::Arc;
 use rikka_compositor_caption::{Button, Caption};
 use rikka_compositor_desktop::{Frame, Placement, WindowId, WindowKind};
 use rikka_compositor_geometry::{Logical, Rect, Size};
+use rikka_compositor_protocols::rikka_caption_v1::Buttons;
 use rikka_compositor_shell::{DecorationMode, DecorationPreference, ToplevelConfigure};
 use rikka_compositor_xwm::{FrameExtents, WindowType, XWindow};
 
@@ -18,7 +19,8 @@ pub(crate) enum Decoration {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Decorated {
     pub(crate) title: Arc<str>,
-    pub(crate) resizable: bool,
+    pub(crate) minimizable: bool,
+    pub(crate) maximizable: bool,
 }
 
 impl Decoration {
@@ -120,6 +122,16 @@ impl WindowsCtx<'_> {
         }
     }
 
+    fn caption_buttons(&self, kind: WindowKind) -> Buttons {
+        match kind {
+            WindowKind::Xdg(toplevel) => self
+                .shell
+                .toplevel(toplevel)
+                .map_or(Buttons::all(), |state| state.caption_buttons()),
+            WindowKind::X11(_) => Buttons::all(),
+        }
+    }
+
     pub(crate) fn size_limits(
         &mut self,
         window: WindowId,
@@ -143,6 +155,7 @@ impl WindowsCtx<'_> {
         let decoration = self.decoration_of(kind);
         let resizable = resizable(self.client_limits(window));
         let frame = decoration.frame(placement, resizable);
+        let buttons = self.caption_buttons(kind);
         let known = self
             .windows
             .desktop
@@ -151,7 +164,8 @@ impl WindowsCtx<'_> {
             .map(|decorated| decorated.title.clone());
         let decorated = (decoration == Decoration::Server).then(|| Decorated {
             title: known.unwrap_or_else(|| self.window_title(window)),
-            resizable,
+            minimizable: buttons.contains(Buttons::MINIMIZE),
+            maximizable: resizable && buttons.contains(Buttons::MAXIMIZE),
         });
         let Some((record, policy)) = self.windows.desktop.window_and_policy_mut(window) else {
             return false;

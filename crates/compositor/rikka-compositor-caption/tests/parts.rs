@@ -53,7 +53,7 @@ fn points_name_the_part_under_them() {
 }
 
 #[test]
-fn buttons_follow_resizability_and_maximization() {
+fn buttons_follow_what_the_window_can_do() {
     let buttons =
         |caption: Caption| -> Vec<Button> { caption.buttons().map(|(button, _)| button).collect() };
     let caption = Caption::new(Size::new(400, 300));
@@ -66,12 +66,16 @@ fn buttons_follow_resizability_and_maximization() {
         [Button::Minimize, Button::Restore, Button::Close]
     );
     assert_eq!(
-        buttons(caption.with_resizable(false)),
+        buttons(caption.with_maximizable(false)),
         [Button::Minimize, Button::Close]
     );
     assert_eq!(
+        buttons(caption.with_minimizable(false)),
+        [Button::Maximize, Button::Close]
+    );
+    assert_eq!(
         caption
-            .with_resizable(false)
+            .with_maximizable(false)
             .part_at(Point::new(330.0, 20.0)),
         Some(Part::Button(Button::Minimize))
     );

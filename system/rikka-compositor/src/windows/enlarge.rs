@@ -82,13 +82,13 @@ impl WindowsCtx<'_> {
     }
 
     pub(crate) fn toggle_maximized(&mut self, window: WindowId) {
-        let resizable = self
+        let maximizable = self
             .windows
             .desktop
             .policy(window)
             .and_then(|policy| policy.decorated.as_ref())
-            .is_some_and(|decorated| decorated.resizable);
-        if !resizable {
+            .is_some_and(|decorated| decorated.maximizable);
+        if !maximizable {
             return;
         }
         match self.windows.enlargements(window).maximized {

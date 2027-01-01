@@ -1,3 +1,5 @@
+use rikka_compositor_protocols::rikka_caption_manager_v1::RikkaCaptionManagerV1;
+use rikka_compositor_protocols::rikka_caption_v1::RikkaCaptionV1;
 use rikka_compositor_protocols::rikka_placement_manager_v1::RikkaPlacementManagerV1;
 use rikka_compositor_protocols::rikka_placement_v1::RikkaPlacementV1;
 use rikka_compositor_protocols::xdg_activation_token_v1::XdgActivationTokenV1;
@@ -24,7 +26,7 @@ use rikka_compositor_protocols::zxdg_toplevel_decoration_v1::ZxdgToplevelDecorat
 use rikka_compositor_server::{DisplayHandle, Module};
 
 use super::{
-    activation, bell, decoration, dialog, drag, foreign, icon, placement, popup_requests,
+    activation, bell, caption, decoration, dialog, drag, foreign, icon, placement, popup_requests,
     positioner_requests, surface, tag, toplevel_requests, wm_base,
 };
 use crate::host::ShellHost;
@@ -84,6 +86,10 @@ impl<S: ShellHost> Module<S> for XdgShell {
         display
             .serve::<XdgDialogV1>(dialog::request)
             .destroyed(dialog::destroyed);
+        display.serve::<RikkaCaptionManagerV1>(caption::manager);
+        display
+            .serve::<RikkaCaptionV1>(caption::request)
+            .destroyed(caption::destroyed);
         display.serve::<RikkaPlacementManagerV1>(placement::manager);
         display
             .serve::<RikkaPlacementV1>(placement::request)
@@ -105,6 +111,7 @@ impl<S: ShellHost> Module<S> for XdgShell {
         display.global::<ZxdgExporterV2>().publish();
         display.global::<ZxdgImporterV2>().publish();
         display.global::<XdgWmDialogV1>().publish();
+        display.global::<RikkaCaptionManagerV1>().publish();
         display.global::<RikkaPlacementManagerV1>().publish();
         display.global::<XdgToplevelTagManagerV1>().publish();
         display.global::<XdgToplevelDragManagerV1>().publish();

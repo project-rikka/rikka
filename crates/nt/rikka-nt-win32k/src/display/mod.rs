@@ -69,6 +69,8 @@ pub(crate) struct Contents {
     pub(crate) part: Rect,
     pub(crate) casts_shadow: bool,
     pub(crate) has_frame: bool,
+    pub(crate) can_minimize: bool,
+    pub(crate) can_maximize: bool,
     pub(crate) is_resizable: bool,
     pub(crate) is_sized_by_program: bool,
     pub(crate) look: Look,

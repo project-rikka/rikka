@@ -10,6 +10,7 @@ use rikka_nt_kernel::subsystem::program_name;
 use rikka_nt_shared::{Mutex, Private};
 use rikka_wayland::{Display, EventLoop, Host};
 use rikka_wayland_client::Route;
+use rikka_wayland_client::rikka_caption_manager_v1::RikkaCaptionManagerV1;
 use rikka_wayland_client::rikka_placement_manager_v1::RikkaPlacementManagerV1;
 use rikka_wayland_client::rikka_placement_v1::{self, RikkaPlacementV1};
 use rikka_wayland_client::wl_buffer::{self, WlBuffer};
@@ -69,6 +70,7 @@ pub(super) struct Globals {
     pub(super) app_id: String,
     pub(super) glass: Option<Glass>,
     pub(super) shadows: Option<ShadowCasting>,
+    pub(super) captions: Option<RikkaCaptionManagerV1>,
     pub(super) placements: Option<RikkaPlacementManagerV1>,
     activation: Option<XdgActivationV1>,
     pub(super) viewporter: Option<WpViewporter>,
@@ -110,6 +112,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         app_id: app_id(),
         glass: Glass::bind(&host),
         shadows: ShadowCasting::bind(&host),
+        captions: display.bind_optional_on(&route, 1..=1),
         placements: display.bind_optional_on(&route, 1..=1),
         activation: display.bind_optional_on(&route, 1..=1),
         viewporter: display.bind_optional_on(&route, 1..=1),
