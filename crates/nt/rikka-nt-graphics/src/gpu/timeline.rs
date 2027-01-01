@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rikka_vulkan::vk;
 
-use super::{Device, Error};
+use super::{Device, Error, is_lost, noting_loss};
 
 #[derive(Debug)]
 pub(crate) struct Timeline {
@@ -42,11 +42,11 @@ impl Timeline {
             .wait_semaphore_infos(waits)
             .command_buffer_infos(&buffers)
             .signal_semaphore_infos(&all_signals);
-        unsafe {
+        noting_loss(unsafe {
             self.device
                 .raw
-                .queue_submit2(*queue, &[submission], vk::Fence::null())?;
-        }
+                .queue_submit2(*queue, &[submission], vk::Fence::null())
+        })?;
         self.submitted.store(count, Ordering::Release);
         Ok(count)
     }
@@ -61,7 +61,8 @@ impl Timeline {
 
     pub(crate) fn finished(&self) -> u64 {
         let count = unsafe { self.device.raw.get_semaphore_counter_value(self.raw) };
-        let count = count.unwrap_or_default();
+        let count = noting_loss(count).unwrap_or_default();
+        let count = if is_lost() { u64::MAX } else { count };
         self.known_finished.fetch_max(count, Ordering::Relaxed);
         count
     }
