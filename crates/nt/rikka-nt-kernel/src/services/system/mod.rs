@@ -238,6 +238,20 @@ fn reply_bytes(bytes: &[u8], to: User<u8>, len: u32, returned: User<u32>) -> Rep
     Fields::default().bytes(bytes).reply(to, len, returned)
 }
 
+fn reply_numa_map(first_node: u64, to: User<u8>, len: u32, returned: User<u32>) -> Reply {
+    const HIGHEST_NODE_LEN: u32 = 4;
+    if len < HIGHEST_NODE_LEN {
+        return Err(NtStatus::INFO_LENGTH_MISMATCH);
+    }
+    let map = Fields::default().word(0).word(first_node);
+    let map = (0..NUMA_NODE_LIMIT * 2 - 1).fold(map, |map, _| map.word(0));
+    let (_, written) = map.reply_partly(to, len)?;
+    if let Some(returned) = returned.given() {
+        returned.write(written as u32)?;
+    }
+    DONE
+}
+
 fn process_name(to: User<u8>, returned: User<u32>) -> Reply {
     const LEN: u32 = 0x18;
     let [id, sizes, buffer] = to.cast::<[u64; 3]>().read()?;
@@ -389,15 +403,12 @@ pub(super) fn query(class: u32, to: User<u8>, len: u32, returned: User<u32>) -> 
         class::KERNEL_START => Fields::default().word(KERNEL_ADDRESS),
         class::VERIFIER => return Err(NtStatus::NOT_SUPPORTED),
         class::NUMA_PROCESSOR_MAP => {
-            let map = Fields::default()
-                .word(0)
-                .word(Topology::current().processors());
-            (0..NUMA_NODE_LIMIT * 2 - 1).fold(map, |map, _| map.word(0))
+            let processors = Topology::current().processors();
+            return reply_numa_map(processors, to, len, returned);
         }
         class::NUMA_MEMORY => {
             let bytes = memory::Usage::now().available * PAGE_SIZE as u64;
-            let map = Fields::default().word(0).word(bytes);
-            (0..NUMA_NODE_LIMIT * 2 - 1).fold(map, |map, _| map.word(0))
+            return reply_numa_map(bytes, to, len, returned);
         }
         class::SHARED_DATA_ALIGNMENT => Fields::default().half(CACHE_LINE_LEN),
         class::OBJECT_SECURITY_MODE => Fields::default().half(1),

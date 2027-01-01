@@ -136,9 +136,10 @@ fn mix(ground: u32, ink: u32, share: u32) -> u32 {
     u32::from_le_bytes(mixed)
 }
 
-type Dot = (f32, f32);
+type Spot = (f32, f32);
+type Line = (Spot, Spot);
 
-fn distance(point: Dot, from: Dot, to: Dot) -> f32 {
+fn distance(point: Spot, from: Spot, to: Spot) -> f32 {
     let (along_x, along_y) = (to.0 - from.0, to.1 - from.1);
     let length = along_x * along_x + along_y * along_y;
     let part = if length > 0.0 {
@@ -166,7 +167,7 @@ fn coverage(button: Button, is_maximized: bool, slot: Rect, at: Point, dots: u16
             ((left, bottom), (left, top)),
         ]
     };
-    let nearest = |lines: &[(Dot, Dot)]| {
+    let nearest = |lines: &[Line]| {
         let distances = lines.iter().map(|(from, to)| distance(point, *from, *to));
         distances.fold(f32::INFINITY, f32::min)
     };

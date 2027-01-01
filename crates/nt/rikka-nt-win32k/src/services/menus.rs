@@ -8,7 +8,9 @@ use crate::create;
 use crate::geometry::{Point, Rect};
 use crate::handles::HandleKind;
 use crate::keyboard::{VK_CONTROL, VK_MENU, VK_SHIFT};
-use crate::menus::{self, Item, Mark, Popup, Position, STATE_DEFAULT};
+use crate::menus::{
+    self, Item, Mark, Popup, Position, STATE_DEFAULT, TYPE_OWNER_DRAWN, TYPE_SEPARATOR,
+};
 use crate::messages::{Message, WM_CHAR, WM_KEYDOWN, WM_SYSCHAR, WM_SYSKEYDOWN, send};
 use crate::position::{
     self, FRAME_CHANGED, NO_ACTIVATE, NO_MOVE, NO_ORDER, NO_SIZE, WindowPosition,
@@ -137,7 +139,8 @@ fn apply(item: &mut Item, given: &ItemInformation, text: Option<String>) {
     if has(BITMAP) {
         item.bitmap = given.bitmap;
     }
-    if has(TEXT) || has(KIND) && given.kind & IS_BITMAP == 0 {
+    let is_text = given.kind & (IS_BITMAP | TYPE_OWNER_DRAWN | TYPE_SEPARATOR) == 0;
+    if has(TEXT) || has(KIND) && is_text {
         item.text = text;
     }
     item.separate_if_empty();
