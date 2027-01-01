@@ -15,6 +15,7 @@ use crate::gdi::region::RegionObject;
 use crate::geometry::{Point, Rect, Region};
 use crate::handles::{HandleKind, Handles};
 use crate::heap::Heap;
+use crate::input::Configured;
 use crate::layout::{desktop_info, server_info, window as field};
 use crate::menus::Menus;
 use crate::metrics::Dots;
@@ -52,6 +53,15 @@ pub(crate) const EXTENDED_TRANSPARENT: u32 = 0x0000_0020;
 pub(crate) const EXTENDED_LAYERED: u32 = 0x0008_0000;
 pub(crate) const EXTENDED_MDI_CHILD: u32 = 0x0000_0040;
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum Reshaping {
+    #[default]
+    None,
+    Ongoing {
+        asked: Option<Configured>,
+    },
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Window {
     pub(crate) handle: u32,
@@ -76,6 +86,7 @@ pub(crate) struct Window {
     pub(crate) client: Rect,
     pub(crate) normal: Rect,
     pub(crate) returns_to_maximized: bool,
+    pub(crate) reshaping: Reshaping,
     pub(crate) identifier: u64,
     pub(crate) user_data: u64,
     pub(crate) theme: u64,
@@ -507,6 +518,7 @@ impl Windows {
             client: new.rect,
             normal: new.rect,
             returns_to_maximized: false,
+            reshaping: Reshaping::None,
             identifier: new.identifier,
             user_data: 0,
             theme: 0,

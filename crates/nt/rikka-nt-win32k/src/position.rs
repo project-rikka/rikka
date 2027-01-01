@@ -28,7 +28,7 @@ use crate::session::Session;
 use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
-    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, STYLE_CAPTION, STYLE_CHILD,
+    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, Reshaping, STYLE_CAPTION, STYLE_CHILD,
     STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_POPUP,
     STYLE_THICK_FRAME, STYLE_VISIBLE, Window, Windows,
 };
@@ -519,10 +519,11 @@ fn place(
         flags = format_args!("{flags:#x}"),
         "window placed"
     );
-    {
+    let before = {
         let mut windows = session.windows.lock();
-        let children = match windows.get_mut(handle) {
+        let before = match windows.get_mut(handle) {
             Some(window) => {
+                let before = window.clone();
                 window.rect = rect;
                 window.client = client;
                 if flags & SHOW != 0 {
@@ -544,7 +545,7 @@ fn place(
                 if window.style & (STYLE_MAXIMIZED | STYLE_MINIMIZED) == 0 {
                     window.normal = rect;
                 }
-                window.children.clone()
+                before
             }
             None => return false,
         };
@@ -553,15 +554,16 @@ fn place(
             y: client.top - before.client.top,
         };
         if moved != Point::default() {
-            for child in children {
-                windows.translate(&session.desktop, child, moved);
+            for child in &before.children {
+                windows.translate(&session.desktop, *child, moved);
             }
         }
         windows.publish(&session.desktop, handle);
         if flags & NO_ORDER == 0 {
             windows.restack(&session.desktop, handle, place_of(position.after));
         }
-    }
+        before
+    };
     update_display(session, handle, &before, flags & FRAME_CHANGED != 0, serial);
     if flags & (NO_SIZE | NO_MOVE) != NO_SIZE | NO_MOVE || flags & SHOW != 0 {
         place_visuals(session, handle);
@@ -856,6 +858,23 @@ fn rect_for(session: &Session, window: &Window, arrangement: Arrangement) -> Rec
 }
 
 fn rearrange(session: &Session, handle: u32, change: Change) {
+    let swap = |next: Reshaping| {
+        let mut windows = session.windows.lock();
+        let window = windows.get_mut(handle)?;
+        Some(std::mem::replace(&mut window.reshaping, next))
+    };
+    let before = swap(Reshaping::Ongoing { asked: None });
+    rearrange_at_once(session, handle, change);
+    let asked = match swap(before.unwrap_or_default()) {
+        Some(Reshaping::Ongoing { asked }) => asked,
+        _ => None,
+    };
+    if let Some(asked) = asked {
+        follow(session, handle, asked);
+    }
+}
+
+fn rearrange_at_once(session: &Session, handle: u32, change: Change) {
     let (window, before) = {
         let mut windows = session.windows.lock();
         let Some(window) = windows.get_mut(handle) else {
@@ -919,9 +938,16 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
 }
 
 pub(crate) fn follow(session: &Session, handle: u32, configured: Configured) {
-    let window = session.windows.lock().get(handle).cloned();
-    let Some(window) = window else {
-        return;
+    let window = {
+        let mut windows = session.windows.lock();
+        let Some(window) = windows.get_mut(handle) else {
+            return;
+        };
+        if let Reshaping::Ongoing { asked } = &mut window.reshaping {
+            *asked = Some(configured);
+            return;
+        }
+        window.clone()
     };
     let arrangement = if configured.is_fullscreen {
         Arrangement::Fullscreen
