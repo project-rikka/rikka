@@ -116,7 +116,7 @@ fn main() -> Result<()> {
         }
         Task::Windows { home, arguments } => {
             let home = Home::open(&home)?;
-            home.forget_program_log()?;
+            home.forget_ended_program_log()?;
             let status = home.windows(&arguments)?.status()?;
             if !status.success() {
                 bail!("rikka windows ended with {status}");

@@ -181,15 +181,22 @@ impl Store {
 
 pub(crate) fn find_private(directory: &Path, shown: &str, wanted: &Identity) -> Option<Assembly> {
     type Read = fn(&Path) -> Result<Manifest>;
-    let name = &wanted.name;
-    let inner = named(directory, name).map(|inner| (inner, format!("{shown}{name}\\")));
-    let folders = [Some((directory.to_owned(), shown.to_owned())), inner];
+    let mut directory = directory.to_owned();
+    let mut shown = shown.to_owned();
+    let mut name = wanted.name.as_str();
+    while let Some((within, rest)) = name.split_once('\\') {
+        directory = named(&directory, within)?;
+        shown = format!("{shown}{within}\\");
+        name = rest;
+    }
+    let inner = named(&directory, name).map(|inner| (inner, format!("{shown}{name}\\")));
+    let folders = [Some((directory, shown)), inner];
     let files: [(&str, Read); 2] = [("dll", read_embedded_manifest), ("manifest", read_manifest)];
     folders.into_iter().flatten().find_map(|(folder, shown)| {
         files.iter().find_map(|(extension, read)| {
             let file = format!("{name}.{extension}");
             let manifest = read(&named(&folder, &file)?).ok()?;
-            let is_wanted = manifest.identity.name.eq_ignore_ascii_case(name)
+            let is_wanted = manifest.identity.name.eq_ignore_ascii_case(&wanted.name)
                 && manifest.identity.version.satisfies(wanted.version);
             is_wanted.then(|| Assembly {
                 manifest,
