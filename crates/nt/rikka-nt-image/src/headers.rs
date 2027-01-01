@@ -18,6 +18,7 @@ const SECTION_SHARED: u32 = 0x1000_0000;
 
 const RELOCATIONS_STRIPPED: u16 = 0x0001;
 const DYNAMIC_BASE: u16 = 0x0040;
+const NX_COMPATIBLE: u16 = 0x0100;
 
 /// The instruction set an image is built for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,6 +246,12 @@ impl Headers {
     /// Whether the image asks for a base chosen by the system.
     pub fn wants_dynamic_base(&self) -> bool {
         self.is_relocatable() && self.dll_characteristics & DYNAMIC_BASE != 0
+    }
+
+    /// Whether a program of this image keeps pages of data from running, as
+    /// Windows does unless a 32-bit program does not say it can live with it.
+    pub fn prevents_data_execution(&self) -> bool {
+        self.machine != Machine::X86 || self.dll_characteristics & NX_COMPATIBLE != 0
     }
 
     /// The length of the mapped image, in whole pages.
