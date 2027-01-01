@@ -265,7 +265,7 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
-        self.tell_positions_around(window);
+        self.place_those_around(window);
         self.welcome(window);
     }
 

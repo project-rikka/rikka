@@ -55,6 +55,16 @@ impl WindowsCtx<'_> {
         }
     }
 
+    pub(crate) fn place_those_around(&mut self, window: WindowId) {
+        self.tell_position(window);
+        for dialog in windows_ref!(self).dialogs_of(window) {
+            let record = self.windows.desktop.window(dialog);
+            if let Some(WindowKind::Xdg(toplevel)) = record.map(|record| record.kind()) {
+                self.position_asked(toplevel);
+            }
+        }
+    }
+
     pub(crate) fn tell_positions_around(&mut self, window: WindowId) {
         self.tell_position(window);
         for dialog in windows_ref!(self).dialogs_of(window) {

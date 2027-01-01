@@ -10,6 +10,8 @@ use rikka_nt_kernel::subsystem::program_name;
 use rikka_nt_shared::{Mutex, Private};
 use rikka_wayland::{Display, EventLoop, Host};
 use rikka_wayland_client::Route;
+use rikka_wayland_client::rikka_placement_manager_v1::RikkaPlacementManagerV1;
+use rikka_wayland_client::rikka_placement_v1::{self, RikkaPlacementV1};
 use rikka_wayland_client::wl_buffer::{self, WlBuffer};
 use rikka_wayland_client::wl_callback::{self, WlCallback};
 use rikka_wayland_client::wl_compositor::WlCompositor;
@@ -44,10 +46,10 @@ use super::moments::Moments;
 use super::pictures::{Gallery, Tools, Wall, of_wall_key, wall_key};
 use super::seat::Seat;
 use super::stretch::{Stretch, size_asked};
-use super::toplevel::{Asked, Opening, Shell, Shown};
+use super::toplevel::{Asked, Opening, Place, Shell, Shown};
 use super::writing::Writing;
-use super::{Command, Features, Keyboard, Link, PlacedLayer, Role};
-use crate::geometry::Rect;
+use super::{Command, Features, Keyboard, Link, PlacedLayer, Role, Standing};
+use crate::geometry::{Point, Rect};
 use crate::input::{self, Hold};
 use crate::metrics::Screen;
 use crate::session::Session;
@@ -67,6 +69,7 @@ pub(super) struct Globals {
     pub(super) app_id: String,
     pub(super) glass: Option<Glass>,
     pub(super) shadows: Option<ShadowCasting>,
+    pub(super) placements: Option<RikkaPlacementManagerV1>,
     activation: Option<XdgActivationV1>,
     pub(super) viewporter: Option<WpViewporter>,
     pub(super) layers: Option<ZwlrLayerShellV1>,
@@ -78,7 +81,7 @@ pub(super) struct Globals {
 pub(super) struct State {
     pub(super) globals: Globals,
     pub(super) windows: HashMap<u32, Shown>,
-    owners: FxHashMap<u32, Vec<u32>>,
+    standings: FxHashMap<u32, Standing>,
     pub(super) outside: Option<Scrim>,
     pub(super) seat: Seat,
     pub(super) writing: Writing,
@@ -107,6 +110,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         app_id: app_id(),
         glass: Glass::bind(&host),
         shadows: ShadowCasting::bind(&host),
+        placements: display.bind_optional_on(&route, 1..=1),
         activation: display.bind_optional_on(&route, 1..=1),
         viewporter: display.bind_optional_on(&route, 1..=1),
         layers: display.bind_optional_on(&route, 4..=4),
@@ -128,7 +132,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         moments: Moments::new(&display, &route),
         globals,
         windows: HashMap::new(),
-        owners: FxHashMap::default(),
+        standings: FxHashMap::default(),
         outside: None,
         screen: super::HEADLESS,
         logical_size: None,
@@ -316,6 +320,13 @@ fn listen(events: &mut EventLoop<State>) {
             _ => {}
         }
     });
+    events.on::<RikkaPlacementV1>(|state, placement, event| {
+        if let (Some(window), rikka_placement_v1::Event::Position { x, y }) =
+            (placement.key::<u32>(), event)
+        {
+            state.moved(window, x, y);
+        }
+    });
     events.on::<XdgActivationTokenV1>(|state, token, event| {
         if let xdg_activation_token_v1::Event::Done { token: name } = event {
             let shown = token
@@ -458,20 +469,68 @@ impl State {
         }
     }
 
-    fn relate(&self) {
-        for (window, owners) in &self.owners {
-            let Some(Shell::Toplevel { toplevel, .. }) =
-                self.windows.get(window).map(|shown| &shown.shell)
-            else {
-                continue;
-            };
-            let is_below = |owner: &&u32| {
-                let above = self.owners.get(*owner);
-                above.is_none_or(|above| !above.contains(window))
-            };
-            let shown = owners.iter().filter(is_below);
-            let parent = { shown }.find_map(|owner| self.parent_toplevel(*owner));
-            toplevel.set_parent(parent.as_ref());
+    fn relation(&self, window: u32) -> Option<(XdgToplevel, u32)> {
+        let is_below = |owner: &&u32| {
+            let above = self.standings.get(*owner);
+            above.is_none_or(|above| !above.owners.contains(&window))
+        };
+        let owners = self.standings.get(&window)?.owners.iter();
+        owners
+            .filter(is_below)
+            .find_map(|owner| Some((self.parent_toplevel(*owner)?, *owner)))
+    }
+
+    fn place(&self, window: u32) -> Place {
+        let Some((parent, owner)) = self.relation(window) else {
+            return Place::default();
+        };
+        let corner = |window: u32| Some(self.standings.get(&window)?.corner);
+        let standing = self.standings.get(&window);
+        let chosen = standing.filter(|standing| standing.is_chosen);
+        let position = chosen.and_then(|standing| {
+            let from = corner(owner)?;
+            Some(Point {
+                x: standing.corner.x.saturating_sub(from.x),
+                y: standing.corner.y.saturating_sub(from.y),
+            })
+        });
+        Place {
+            parent: Some(parent),
+            position,
+        }
+    }
+
+    fn relate(&mut self) {
+        for window in self.standings.keys().copied().collect::<Vec<_>>() {
+            let place = self.place(window);
+            if let Some(shown) = self.windows.get_mut(&window) {
+                shown.stand(&self.globals, window, &place);
+            }
+        }
+    }
+
+    fn moved(&mut self, window: u32, x: i32, y: i32) {
+        let owner = self.relation(window).map(|(_, owner)| owner);
+        let from = owner.and_then(|owner| Some(self.standings.get(&owner)?.corner));
+        let (Some(from), Some(shown), Some(standing)) = (
+            from,
+            self.windows.get_mut(&window),
+            self.standings.get_mut(&window),
+        ) else {
+            return;
+        };
+        let position = shown.stood(Point { x, y });
+        let corner = Point {
+            x: from.x.saturating_add(position.x),
+            y: from.y.saturating_add(position.y),
+        };
+        let before = std::mem::replace(&mut standing.corner, corner);
+        let by = Point {
+            x: corner.x - before.x,
+            y: corner.y - before.y,
+        };
+        if by != Point::default() {
+            input::window_moved(window, by);
         }
     }
 
@@ -508,7 +567,7 @@ impl State {
                     contents,
                 };
                 let shown = match role {
-                    Role::Toplevel => Shown::toplevel(&self.globals, opening),
+                    Role::Toplevel => Shown::toplevel(&self.globals, opening, &self.place(window)),
                     Role::Popup {
                         parent,
                         at,
@@ -539,22 +598,14 @@ impl State {
                 self.seat.forget(window);
                 self.awake.forget(window);
                 self.windows.remove(&window);
-                self.owners.remove(&window);
+                self.standings.remove(&window);
                 self.relate();
                 if !self.windows.values().any(Shown::ends_outside) {
                     self.outside = None;
                 }
             }
-            Command::Own(window, owners) if owners.is_empty() => {
-                if self.owners.remove(&window).is_some()
-                    && let Some(Shell::Toplevel { toplevel, .. }) =
-                        self.windows.get(&window).map(|shown| &shown.shell)
-                {
-                    toplevel.set_parent(None);
-                }
-            }
-            Command::Own(window, owners) => {
-                self.owners.insert(window, owners);
+            Command::Stand(window, standing) => {
+                self.standings.insert(window, standing);
                 self.relate();
             }
             Command::Title(window, title) => {

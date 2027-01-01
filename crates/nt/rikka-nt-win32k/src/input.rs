@@ -333,6 +333,13 @@ pub(super) fn configured(window: u32, configured: Configured) {
     }
 }
 
+pub(super) fn window_moved(window: u32, by: Point) {
+    let _shared = Private::leave();
+    if let Some(session) = session() {
+        hand_over(session, window, Task::Moved(window, by));
+    }
+}
+
 pub(super) fn close_requested(window: u32) {
     let _shared = Private::leave();
     if let Some(session) = session() {

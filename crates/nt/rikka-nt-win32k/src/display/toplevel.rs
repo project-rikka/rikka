@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use rikka_blur::{BlurredSurface, CastingSurface};
 use rikka_types::RoundedRect;
+use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_viewport::WpViewport;
 use rikka_wayland_client::xdg_popup::XdgPopup;
@@ -34,18 +35,69 @@ impl Asked {
     }
 }
 
+/// What a toplevel is to stand beside, and how far from it in pixels if the
+/// program chose that.
+#[derive(Debug, Default)]
+pub(super) struct Place {
+    pub(super) parent: Option<XdgToplevel>,
+    pub(super) position: Option<Point>,
+}
+
+#[derive(Debug)]
+pub(super) struct Placement {
+    placed: RikkaPlacementV1,
+    told: Option<Point>,
+}
+
+impl Placement {
+    fn follow(&mut self, position: Point) {
+        if self.told.replace(position) != Some(position) {
+            self.placed.set_position(position.x, position.y);
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum Shell {
     Toplevel {
         xdg: XdgSurface,
         toplevel: XdgToplevel,
         decoration: Option<ZxdgToplevelDecorationV1>,
+        placement: Option<Placement>,
     },
     Popup {
         xdg: XdgSurface,
         popup: XdgPopup,
     },
     Floating(Float),
+}
+
+impl Shell {
+    fn stand(&mut self, globals: &Globals, window: u32, place: &Place, stretch: Stretch) {
+        let Self::Toplevel {
+            toplevel,
+            placement,
+            ..
+        } = self
+        else {
+            return;
+        };
+        toplevel.set_parent(place.parent.as_ref());
+        let Some(position) = place.position else {
+            return;
+        };
+        if placement.is_none()
+            && let Some(placements) = &globals.placements
+        {
+            *placement = Some(Placement {
+                placed: placements.get_placement(toplevel).with_key(window),
+                told: None,
+            });
+        }
+        if let Some(placement) = placement {
+            placement.follow(stretch.point(position));
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -200,7 +252,7 @@ impl Shown {
         }
     }
 
-    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>) -> Self {
+    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>, place: &Place) -> Self {
         let (key, title) = (opening.key, opening.title);
         let contents = opening.contents.clone();
         Self::new(globals, opening, |surface| {
@@ -218,12 +270,34 @@ impl Shown {
             if let Some(decoration) = &decoration {
                 decoration.set_mode(mode_of(&contents));
             }
-            Shell::Toplevel {
+            let mut shell = Shell::Toplevel {
                 xdg,
                 toplevel,
                 decoration,
-            }
+                placement: None,
+            };
+            shell.stand(globals, key, place, Stretch::usual());
+            shell
         })
+    }
+
+    pub(super) fn stand(&mut self, globals: &Globals, window: u32, place: &Place) {
+        self.shell.stand(globals, window, place, self.stretch);
+    }
+
+    /// Notes where the compositor says it stands, and answers that in pixels.
+    pub(super) fn stood(&mut self, position: Point) -> Point {
+        if let Shell::Toplevel {
+            placement: Some(placement),
+            ..
+        } = &mut self.shell
+        {
+            placement.told = Some(position);
+        }
+        Point {
+            x: self.stretch.pixels(position.x),
+            y: self.stretch.pixels(position.y),
+        }
     }
 
     pub(super) fn popup(
@@ -262,7 +336,7 @@ impl Shown {
 
     pub(super) fn floating(globals: &Globals, opening: Opening<'_>, floating: Floating) -> Self {
         let Some(layers) = &globals.layers else {
-            return Self::toplevel(globals, opening);
+            return Self::toplevel(globals, opening, &Place::default());
         };
         let (key, part) = (opening.key, opening.contents.part);
         Self::new(globals, opening, |surface| {
@@ -460,9 +534,13 @@ impl Drop for Shown {
                 xdg,
                 toplevel,
                 decoration,
+                placement,
             } => {
                 if let Some(decoration) = decoration {
                     decoration.destroy();
+                }
+                if let Some(placement) = placement {
+                    placement.placed.destroy();
                 }
                 toplevel.destroy();
                 xdg.destroy();

@@ -293,6 +293,29 @@ fn palettes_stand_where_their_program_puts_them() {
 }
 
 #[test]
+fn palettes_shown_before_their_window_go_to_it_when_it_comes() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let palette = mapped(&mut client, 1, (40, 30), BLUE);
+    let window = client.toplevel(2);
+    palette.toplevel.set_parent(Some(&window.toplevel));
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let placement = placements.get_placement(&palette.toplevel);
+    placement.set_position(100, 50);
+    client.ack(&window.xdg, 2);
+    let pixels = client.pixels(180, 120, 2);
+    pixels.fill(0..120, GREEN);
+    client.show(&window.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        let (x, y) = (80, 80);
+        shows(snapshot, x + 105, y + 55, SHOWN_BLUE) && shows(snapshot, x + 50, y + 55, SHOWN_GREEN)
+    });
+    client.roundtrip();
+    assert_eq!(client.received.shell.positions, []);
+}
+
+#[test]
 fn locked_session_shows_only_lock_surface() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
