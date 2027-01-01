@@ -97,6 +97,7 @@ impl Detail {
 }
 
 fn main() -> Result<()> {
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     match Lab::parse().task {
         Task::New { home } => Home::create(&home),
         Task::Run {
@@ -114,7 +115,9 @@ fn main() -> Result<()> {
             Ok(())
         }
         Task::Windows { home, arguments } => {
-            let status = Home::open(&home)?.windows(&arguments)?.status()?;
+            let home = Home::open(&home)?;
+            home.forget_program_log()?;
+            let status = home.windows(&arguments)?.status()?;
             if !status.success() {
                 bail!("rikka windows ended with {status}");
             }

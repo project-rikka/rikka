@@ -1,5 +1,5 @@
 use std::fmt;
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
@@ -172,11 +172,14 @@ impl Home {
         if let Some(folder) = folder {
             command.current_dir(folder);
         }
+        fs::create_dir_all(self.session())?;
+        command.stderr(File::create(self.program_log())?);
         let child = command.spawn().context("failed to start rikka-nt")?;
         let end = match limit {
             Some(limit) => self.end_after(child, limit)?,
             None => End::Exited(wait(child)?),
         };
+        io::copy(&mut File::open(self.program_log())?, &mut io::stderr())?;
         Ok(end)
     }
 
@@ -207,9 +210,27 @@ impl Home {
         self.transient.join("rikka/nt/person")
     }
 
+    fn program_log(&self) -> PathBuf {
+        self.session().join("program-log")
+    }
+
+    pub(crate) fn forget_program_log(&self) -> Result<()> {
+        match fs::remove_file(self.program_log()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn log(&self) -> Result<String> {
         let path = self.session().join("log");
-        let bytes = fs::read(&path).with_context(|| format!("no log at {}", path.display()))?;
+        let of_session =
+            fs::read(&path).with_context(|| format!("no log at {}", path.display()))?;
+        let mut bytes = match fs::read(self.program_log()) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error).context("failed to read the program's log"),
+        };
+        bytes.extend(of_session);
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
