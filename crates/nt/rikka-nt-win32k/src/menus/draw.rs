@@ -82,6 +82,11 @@ fn font() -> Arc<Font> {
     fonts().realize(dots().title_font())
 }
 
+fn average_width(font: &Font) -> i32 {
+    const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    (label_width(font, LETTERS) / 26 + 1) / 2
+}
+
 fn color(session: &Session, index: usize) -> u32 {
     from_color_ref(session.system_color(index))
 }
@@ -114,7 +119,11 @@ fn measure(
             data: item.data,
         };
         let answer = send_structure(session, owner, WM_MEASUREITEM, 0, asked).1;
-        let extra = if is_bar { 0 } else { scale(ARROW_ROOM) };
+        let extra = if is_bar {
+            2 * average_width(font)
+        } else {
+            scale(ARROW_ROOM)
+        };
         return (answer.width + extra, 0, answer.height);
     }
     if item.is_separator() {
