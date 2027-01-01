@@ -19,8 +19,8 @@ use crate::taskbar;
 use crate::tasks::Task;
 use crate::text::{LargeString, NameOrAtom, read_name, write_terminated};
 use crate::windows::{
-    EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED, STYLE_MINIMIZED,
-    STYLE_VISIBLE,
+    EXTENDED_LAYERED, EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED,
+    STYLE_MINIMIZED, STYLE_VISIBLE,
 };
 
 const ERROR_CANNOT_FIND_CLASS: u32 = 1407;
@@ -414,12 +414,18 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
         let mut windows = session.windows.lock();
         if let Some(window) = windows.get_mut(handle) {
             if is_extended {
+                if window.extended_style & !after & EXTENDED_LAYERED != 0 {
+                    window.look.forget_layering();
+                }
                 window.extended_style = after;
             } else {
                 window.style = after;
             }
         }
         windows.publish(&session.desktop, handle);
+    }
+    if is_extended && (before ^ after) & EXTENDED_LAYERED != 0 {
+        position::refresh_look(session, handle);
     }
     send_structure(session, handle, WM_STYLECHANGED, wide, [before, after]);
     before
