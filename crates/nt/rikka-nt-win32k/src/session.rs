@@ -209,9 +209,10 @@ impl Session {
             return false;
         };
         let windows = self.windows.lock();
-        windows
-            .get(handle)
-            .is_some_and(|window| window.own_dc == dc)
+        windows.classes.keeps(dc)
+            || windows
+                .get(handle)
+                .is_some_and(|window| window.own_dc == dc)
     }
 
     pub(crate) fn remove_window(&self, window: u32) {
