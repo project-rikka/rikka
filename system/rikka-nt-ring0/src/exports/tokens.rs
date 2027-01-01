@@ -3,6 +3,7 @@ use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use rikka_nt_executive::Tag;
+use rikka_nt_executive::security::FILE_RIGHTS;
 
 use super::{process as processes, system};
 use crate::attributes::Attributes;
@@ -386,36 +387,32 @@ pub(super) unsafe extern "win64" fn set_object_security(
     SUCCESS
 }
 
-pub(super) static FILE_RIGHTS: [u32; 4] = [0x0012_0089, 0x0012_0116, 0x0012_00a0, 0x001f_01ff];
+pub(super) static FILE_MAPPING: [u32; 4] = FILE_RIGHTS;
 
-pub(crate) unsafe fn may_open(object: NonNull<u8>, wanted: u32) -> Result<(), u32> {
+pub(super) unsafe fn may_open(
+    object: NonNull<u8>,
+    subject: *const Subject,
+    wanted: u32,
+) -> Result<(), u32> {
     unsafe {
         let descriptor = descriptor_of(object).cast_const();
         let is_program = !Thread::is_of_system(Thread::current());
         if descriptor.is_null() || !is_program {
             return Ok(());
         }
-        let mut subject = Subject {
-            client: ptr::null_mut(),
-            level: 0,
-            primary: ptr::null_mut(),
-            process: 0,
-        };
         let (mut granted, mut status) = (0, ACCESS_DENIED);
-        capture_subject(&raw mut subject);
         let may = check_access(
             descriptor,
-            &raw const subject,
+            subject,
             0,
             wanted,
             0,
             ptr::null_mut(),
-            FILE_RIGHTS.as_ptr(),
+            FILE_MAPPING.as_ptr(),
             1,
             &raw mut granted,
             &raw mut status,
         );
-        release_subject(&raw mut subject);
         if may != 0 { Ok(()) } else { Err(status) }
     }
 }

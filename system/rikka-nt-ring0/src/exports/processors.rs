@@ -14,7 +14,7 @@ use crate::status::{
     INFO_LENGTH_MISMATCH, INSUFFICIENT_RESOURCES, INVALID_PARAMETER, NOT_SUPPORTED, SUCCESS,
 };
 use crate::thread::Thread;
-use crate::{broadcast, memory, processor, time};
+use crate::{broadcast, exception, memory, processor, time};
 
 const TAG: Tag = Tag(u32::from_le_bytes(*b"Proc"));
 const ANY_GROUP: u16 = 0xffff;
@@ -257,7 +257,7 @@ pub(super) unsafe extern "win64" fn call_with_room(
         let first = stack.as_ptr() as u64;
         let top = first + pages as u64 * PAGE_LEN;
         let before = Thread::replace_stack(thread, (first, top));
-        call_on(top, callout, parameter);
+        exception::apart(|| call_on(top, callout, parameter));
         Thread::replace_stack(thread, before);
         space::give_back(NonNull::new_unchecked(stack.as_ptr()));
     }

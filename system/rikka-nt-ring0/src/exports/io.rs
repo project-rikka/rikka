@@ -2,7 +2,7 @@ use core::arch::naked_asm;
 use core::mem::MaybeUninit;
 use core::ptr;
 
-use super::tokens::FILE_RIGHTS;
+use super::tokens::FILE_MAPPING;
 use super::{pool, process, system};
 
 use crate::attributes::Attributes;
@@ -668,7 +668,7 @@ pub(super) unsafe extern "win64" fn allocate_irp_of(
 }
 
 pub(super) extern "win64" fn file_mapping() -> *const u32 {
-    FILE_RIGHTS.as_ptr()
+    FILE_MAPPING.as_ptr()
 }
 
 type Reinitialize = unsafe extern "win64" fn(*mut Driver, *mut u8, u32);

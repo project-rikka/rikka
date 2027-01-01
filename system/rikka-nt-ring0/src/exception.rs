@@ -1,5 +1,5 @@
 use core::arch::{asm, global_asm, naked_asm};
-use core::mem::{offset_of, size_of, transmute};
+use core::mem::{MaybeUninit, offset_of, size_of, transmute};
 use core::ptr;
 use core::slice;
 
@@ -8,6 +8,7 @@ use rikka_nt_executive::unwind::{
 };
 use rikka_nt_ring0_abi::selector;
 
+use crate::module::Module;
 use crate::panic::stop;
 use crate::thread::Thread;
 use crate::{log, module};
@@ -99,13 +100,15 @@ struct Step {
 
 pub(crate) struct Crossing {
     onward: *const Context,
+    handling: *const Dispatch,
     above: *mut Crossing,
 }
 
 impl Crossing {
-    fn new(onward: *const Context) -> Self {
+    fn new(onward: *const Context, handling: *const Dispatch) -> Self {
         Self {
             onward,
+            handling,
             above: ptr::null_mut(),
         }
     }
@@ -129,93 +132,125 @@ impl Crossing {
         }
     }
 
-    unsafe fn onward_from(stack: u64) -> Option<*const Context> {
+    unsafe fn above<'a>(stack: u64) -> Option<&'a Self> {
         unsafe {
             let mut at = (*Thread::current()).crossings;
             while at as u64 <= stack {
                 at = at.as_ref()?.above;
             }
-            Some((*at).onward)
+            at.as_ref()
         }
+    }
+
+    unsafe fn scope(&self) -> u32 {
+        unsafe { self.handling.as_ref() }.map_or(0, |handling| handling.scope)
     }
 }
 
-unsafe fn cross_kernel(context: &mut Context) {
+pub(crate) unsafe fn apart<T>(act: impl FnOnce() -> T) -> T {
     unsafe {
-        while module::containing(context.rip).is_none()
-            && let Some(onward) = Crossing::onward_from(context.registers[STACK])
-        {
-            *context = *onward;
+        let thread = Thread::current();
+        let crossings = ptr::replace(&raw mut (*thread).crossings, ptr::null_mut());
+        let done = act();
+        (*thread).crossings = crossings;
+        done
+    }
+}
+
+unsafe fn cross_kernel(context: &mut Context) -> Option<(Module, u32)> {
+    let mut scope = 0;
+    loop {
+        if let Some(module) = module::containing(context.rip) {
+            return Some((module, scope));
+        }
+        unsafe {
+            let crossing = Crossing::above(context.registers[STACK])?;
+            *context = *crossing.onward;
+            scope = crossing.scope();
         }
     }
 }
 
-unsafe fn step(context: &mut Context, wanted: Wanted) -> Option<Step> {
-    let module = module::containing(context.rip)?;
+unsafe fn step(module: &Module, context: &mut Context, wanted: Wanted) -> Step {
     let memory = unsafe { Own::new() };
     let Some(function) = module.function(context.rip) else {
         let frame = context.registers[STACK];
         let Ok(()) = leave_leaf(&memory, context);
-        return Some(Step {
+        return Step {
             left: Left {
                 frame,
                 handler: None,
             },
             image: module.base,
             function: ptr::null(),
-        });
+        };
     };
     let Ok(left) = leave(&memory, module.base, function, wanted, context);
-    Some(Step {
+    Step {
         left,
         image: module.base,
         function,
-    })
+    }
 }
 
-unsafe fn call(
-    handler: Handler,
-    step: &Step,
-    record: *mut Record,
-    original: *mut Context,
-    within: &mut Context,
-    target: u64,
-) -> u32 {
-    let mut dispatch = Dispatch {
-        address: within.rip,
-        image: step.image,
-        function: step.function,
-        frame: step.left.frame,
-        target,
-        context: within,
-        handler: handler.address,
-        data: handler.data,
+impl Dispatch {
+    const NONE: Self = Self {
+        address: 0,
+        image: 0,
+        function: ptr::null(),
+        frame: 0,
+        target: 0,
+        context: ptr::null_mut(),
+        handler: 0,
+        data: 0,
         history: 0,
         scope: 0,
         reserved: 0,
     };
-    unsafe {
-        let routine: Routine = transmute(handler.address);
-        routine(record, step.left.frame, original, &raw mut dispatch)
+
+    unsafe fn new(
+        handler: Handler,
+        step: &Step,
+        within: *mut Context,
+        target: u64,
+        scope: u32,
+    ) -> Self {
+        Self {
+            address: unsafe { (*within).rip },
+            image: step.image,
+            function: step.function,
+            frame: step.left.frame,
+            target,
+            context: within,
+            handler: handler.address,
+            data: handler.data,
+            scope,
+            ..Self::NONE
+        }
+    }
+
+    unsafe fn call(this: *mut Self, record: *mut Record, original: *mut Context) -> u32 {
+        unsafe {
+            let routine: Routine = transmute((*this).handler);
+            routine(record, (*this).frame, original, this)
+        }
     }
 }
 
 pub(crate) unsafe fn dispatch(record: &mut Record, context: &mut Context) -> ! {
     let context = &raw mut *context;
-    let mut crossing = Crossing::new(context);
+    let mut crossing = Crossing::new(context, ptr::null());
     unsafe {
         Crossing::begin(&raw mut crossing);
         let mut at = *context;
-        loop {
-            cross_kernel(&mut at);
+        while let Some((module, scope)) = cross_kernel(&mut at) {
             let mut within = at;
-            let Some(step) = step(&mut at, Wanted::ForExceptions) else {
-                break;
-            };
+            let step = step(&module, &mut at, Wanted::ForExceptions);
             let Some(handler) = step.left.handler else {
                 continue;
             };
-            if call(handler, &step, record, context, &mut within, 0) == CONTINUE_EXECUTION {
+            let mut handling = Dispatch::new(handler, &step, &raw mut within, 0, scope);
+            if Dispatch::call(&raw mut handling, record, context) == CONTINUE_EXECUTION {
                 if record.flags & flag::NOT_CONTINUABLE != 0 {
                     break;
                 }
@@ -255,8 +290,11 @@ pub(crate) unsafe fn unwind(
 ) -> ! {
     let mut at = *from;
     let mut original = *from;
-    let place = &raw mut at;
-    let mut crossing = Crossing::new(place);
+    let mut within = MaybeUninit::<Context>::uninit();
+    let within = within.as_mut_ptr();
+    let mut handling = Dispatch::NONE;
+    let handling = &raw mut handling;
+    let mut crossing = Crossing::new(within, handling);
     record.flags |= flag::UNWINDS;
     if frame == 0 {
         record.flags |= flag::UNWINDS_TO_THE_END;
@@ -264,29 +302,23 @@ pub(crate) unsafe fn unwind(
     unsafe {
         Crossing::begin(&raw mut crossing);
         loop {
-            cross_kernel(&mut *place);
-            let mut within = *place;
-            let Some(step) = step(&mut *place, Wanted::ForUnwinding) else {
-                stop(UNHANDLED, [record.code.into(), within.rip, frame, target]);
+            let Some((module, scope)) = cross_kernel(&mut at) else {
+                stop(UNHANDLED, [record.code.into(), at.rip, frame, target]);
             };
+            within.write(at);
+            let step = step(&module, &mut at, Wanted::ForUnwinding);
             let is_target = step.left.frame == frame;
             if is_target {
                 record.flags |= flag::IS_TARGET;
             }
             if let Some(handler) = step.left.handler {
-                call(
-                    handler,
-                    &step,
-                    record,
-                    &raw mut original,
-                    &mut within,
-                    target,
-                );
+                handling.write(Dispatch::new(handler, &step, within, target, scope));
+                Dispatch::call(handling, record, &raw mut original);
             }
             if is_target {
-                within.registers[0] = result;
-                within.rip = target;
-                restore(&raw const within);
+                (*within).registers[0] = result;
+                (*within).rip = target;
+                restore(within);
             }
         }
     }
@@ -673,13 +705,14 @@ unsafe fn walk(context: &Context, skipped: u32, to: *mut u64, room: u32) -> u32 
     let mut at = *context;
     let mut count = 0;
     let mut seen = 0;
-    while count < room {
-        if !is_on_stack(at.registers[STACK])
-            || unsafe { step(&mut at, Wanted::ForExceptions) }.is_none()
-        {
-            break;
-        }
-        if module::containing(at.rip).is_none() {
+    let mut next = module::containing(at.rip);
+    while count < room
+        && is_on_stack(at.registers[STACK])
+        && let Some(module) = next
+    {
+        unsafe { step(&module, &mut at, Wanted::ForExceptions) };
+        next = module::containing(at.rip);
+        if next.is_none() {
             break;
         }
         seen += 1;

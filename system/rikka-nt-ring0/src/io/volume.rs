@@ -12,7 +12,7 @@ use super::request::{self, Irp, operation};
 use crate::attributes::Attributes;
 use crate::attributes::attribute;
 use crate::driver::{self, Driver, UnicodeString};
-use crate::exports::{Standing, zw};
+use crate::exports::zw;
 use crate::level::Spin;
 use crate::status::{INSUFFICIENT_RESOURCES, INVALID_DEVICE_REQUEST};
 use crate::{exports, foreign, machine, memory, nls, object};
@@ -323,7 +323,7 @@ pub(crate) unsafe fn ask_filters(path: &UnicodeString, opening: &FileOpening) ->
         let device = Volume::device(volume);
         let sharing = u64::from(opening.sharing) << 16 | u64::from(opening.attributes);
         let options = opening.options;
-        let sent = exports::with_context(access, options, Standing::Asked, |context| {
+        let sent = exports::with_context(None, access, options, |context| {
             let given = [context, options.into(), sharing, 0];
             FileObject::send_to(file, device, operation::CREATE, given)
         });

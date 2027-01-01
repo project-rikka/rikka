@@ -240,7 +240,7 @@ unsafe extern "C" fn on_trap(frame: &mut Frame) {
         );
     }
     if frame.vector >= FIRST_INTERRUPT || frame.vector == apic::ASYNCHRONOUS.into() {
-        return on_interrupt(frame.vector as u8);
+        return unsafe { exception::apart(|| on_interrupt(frame.vector as u8)) };
     }
     let address = cpu::fault_address();
     if is_of_program(frame, address) {

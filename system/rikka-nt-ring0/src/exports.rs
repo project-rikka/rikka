@@ -43,7 +43,7 @@ use rikka_nt_ring0_abi::Export;
 
 use crate::{driver, exception, leaf, nls};
 
-pub(crate) use access::{Standing, with_context};
+pub(crate) use access::with_context;
 pub(crate) use alarms::{crash_callbacks, on_unmaskable, tell_of_crash};
 pub(crate) use devices::forget_timer;
 pub(crate) use executive::begin_workers;
@@ -53,7 +53,6 @@ pub(crate) use notices::{tell, tell_wanted};
 pub(crate) use runtime::{build_name, crash_data, set_release};
 pub(crate) use security::Descriptor;
 pub(crate) use system::{SystemCallNumber, finish as finish_system_call, invoke, zw};
-pub(crate) use tokens::may_open;
 
 macro_rules! exports {
     ($($name:literal => $item:expr,)*) => {

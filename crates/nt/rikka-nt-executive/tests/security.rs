@@ -1,4 +1,4 @@
-use rikka_nt_executive::{Mistake, write_descriptor, write_sid};
+use rikka_nt_executive::security::{Mistake, write_descriptor, write_sid};
 
 type Write = fn(&[u16], &mut [u8]) -> Result<usize, Mistake>;
 

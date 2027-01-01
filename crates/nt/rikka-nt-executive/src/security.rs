@@ -1,3 +1,45 @@
+//! Security descriptors and identifiers: the numbers they are made of, and the
+//! language in which Windows writes them as text.
+
+use self::authority::{AUTHENTICATION, BUILT_IN, CREATOR, MANDATORY, NT, PACKAGES, WORLD};
+
+/// The revision of descriptors and identifiers.
+pub const REVISION: u8 = 1;
+/// The revision of lists whose entries name no types of objects.
+pub const LIST_REVISION: u8 = 2;
+/// What reading, writing, executing and everything mean for a file.
+pub const FILE_RIGHTS: [u32; 4] = [0x0012_0089, 0x0012_0116, 0x0012_00a0, 0x001f_01ff];
+
+/// Who issues identifiers, and what their first part may be.
+pub mod authority {
+    pub const WORLD: u8 = 1;
+    pub const LOCAL: u8 = 2;
+    pub const CREATOR: u8 = 3;
+    pub const NT: u8 = 5;
+    pub const PACKAGES: u8 = 15;
+    pub const MANDATORY: u8 = 16;
+    pub const AUTHENTICATION: u8 = 18;
+    pub const PROCESS_TRUST: u8 = 19;
+    pub const BUILT_IN: u32 = 32;
+}
+
+/// The flags of a descriptor.
+pub mod control {
+    pub const OWNER_BY_DEFAULT: u16 = 1;
+    pub const GROUP_BY_DEFAULT: u16 = 2;
+    pub const HAS_ACCESS_LIST: u16 = 4;
+    pub const ACCESS_LIST_BY_DEFAULT: u16 = 8;
+    pub const HAS_AUDIT_LIST: u16 = 0x10;
+    pub const AUDIT_LIST_BY_DEFAULT: u16 = 0x20;
+    pub const ACCESS_LIST_WANTS_INHERITANCE: u16 = 0x100;
+    pub const AUDIT_LIST_WANTS_INHERITANCE: u16 = 0x200;
+    pub const ACCESS_LIST_INHERITED: u16 = 0x400;
+    pub const AUDIT_LIST_INHERITED: u16 = 0x800;
+    pub const ACCESS_LIST_PROTECTED: u16 = 0x1000;
+    pub const AUDIT_LIST_PROTECTED: u16 = 0x2000;
+    pub const IS_RELATIVE: u16 = 0x8000;
+}
+
 /// What a text about security has wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mistake {
@@ -8,16 +50,6 @@ pub enum Mistake {
     /// A list of access that cannot be read.
     List,
 }
-
-const REVISION: u8 = 1;
-
-const WORLD: u8 = 1;
-const CREATOR: u8 = 3;
-const NT: u8 = 5;
-const PACKAGES: u8 = 15;
-const MANDATORY: u8 = 16;
-const AUTHENTICATION: u8 = 18;
-const BUILT_IN: u32 = 32;
 
 const IDENTIFIERS: &[(&str, u8, &[u32])] = &[
     ("WD", WORLD, &[0]),
@@ -110,10 +142,10 @@ const RIGHTS: &[(&str, u32)] = &[
     ("DT", 0x40),
     ("LO", 0x80),
     ("CR", 0x100),
-    ("FA", 0x001f_01ff),
-    ("FR", 0x0012_0089),
-    ("FW", 0x0012_0116),
-    ("FX", 0x0012_00a0),
+    ("FR", FILE_RIGHTS[0]),
+    ("FW", FILE_RIGHTS[1]),
+    ("FX", FILE_RIGHTS[2]),
+    ("FA", FILE_RIGHTS[3]),
     ("KA", 0x000f_003f),
     ("KR", 0x0002_0019),
     ("KW", 0x0002_0006),
@@ -122,12 +154,6 @@ const RIGHTS: &[(&str, u32)] = &[
     ("NR", 2),
     ("NX", 4),
 ];
-
-mod control {
-    pub(super) const HAS_ACCESS_LIST: u16 = 4;
-    pub(super) const HAS_AUDIT_LIST: u16 = 0x10;
-    pub(super) const IS_RELATIVE: u16 = 0x8000;
-}
 
 struct Place {
     at: usize,
@@ -143,12 +169,20 @@ const CONTROL_AT: usize = 2;
 const AUDIT_LIST: Place = Place {
     at: 12,
     has: control::HAS_AUDIT_LIST,
-    flags: [("AR", 0x200), ("AI", 0x800), ("P", 0x2000)],
+    flags: [
+        ("AR", control::AUDIT_LIST_WANTS_INHERITANCE),
+        ("AI", control::AUDIT_LIST_INHERITED),
+        ("P", control::AUDIT_LIST_PROTECTED),
+    ],
 };
 const ACCESS_LIST: Place = Place {
     at: 16,
     has: control::HAS_ACCESS_LIST,
-    flags: [("AR", 0x100), ("AI", 0x400), ("P", 0x1000)],
+    flags: [
+        ("AR", control::ACCESS_LIST_WANTS_INHERITANCE),
+        ("AI", control::ACCESS_LIST_INHERITED),
+        ("P", control::ACCESS_LIST_PROTECTED),
+    ],
 };
 
 struct Sheet<'a> {
@@ -308,7 +342,6 @@ fn write_list(
     sheet: &mut Sheet<'_>,
     place: &Place,
 ) -> Result<u16, Mistake> {
-    const LIST_REVISION: u8 = 2;
     const LEN_AT: usize = 2;
     const COUNT_AT: usize = 4;
     let mut control = place.has;

@@ -10,7 +10,7 @@ use super::volume::Volume;
 use super::{NO_SUCH_DEVICE, is_error};
 use crate::dispatcher::{Header, kind};
 use crate::driver::UnicodeString;
-use crate::exports::{Standing, zw};
+use crate::exports::zw;
 use crate::list::ListEntry;
 use crate::status::{INSUFFICIENT_RESOURCES, INVALID_PARAMETER};
 use crate::text::{Text, letters_of};
@@ -257,12 +257,10 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
         if Device::is_initializing(device) {
             return Err(NO_SUCH_DEVICE);
         }
-        let access = opening.access as u32;
-        exports::may_open(named, access)?;
-        let file = new(device, opening).ok_or(INSUFFICIENT_RESOURCES)?;
         let [attributes, attributes_len] = opening.attributes;
-        let sent = exports::with_context(access, 0, Standing::Granted, |context| {
-            send(file.as_ptr(), operation::CREATE, |irp, location| {
+        exports::with_context(Some(named), opening.access as u32, 0, |context| {
+            let file = new(device, opening).ok_or(INSUFFICIENT_RESOURCES)?;
+            let sent = send(file.as_ptr(), operation::CREATE, |irp, location| {
                 if attributes_len != 0 {
                     (*irp).buffer = attributes;
                     (*location).parameters[ATTRIBUTES_LEN_AT] = attributes_len;
@@ -270,18 +268,18 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
                 (*location).parameters[0] = context;
                 (*location).parameters[CREATE_OPTIONS_AT] = EXISTING;
                 (*location).parameters[SHARING_AT] = opening.sharing << 16;
-            })
-        });
-        match sent {
-            Err(status) if is_error(status) => {
-                object::dereference(file.cast());
-                Err(status)
+            });
+            match sent {
+                Err(status) if is_error(status) => {
+                    object::dereference(file.cast());
+                    Err(status)
+                }
+                _ => {
+                    (*file.as_ptr()).flags |= IS_OPENED;
+                    Ok(file.as_ptr() as u64)
+                }
             }
-            _ => {
-                (*file.as_ptr()).flags |= IS_OPENED;
-                Ok(file.as_ptr() as u64)
-            }
-        }
+        })
     }
 }
 
