@@ -197,9 +197,12 @@ pub fn run_beside_person(routine: fn() -> u32) -> Result<(), NtStatus> {
     crate::session::run_beside_person(routine)
 }
 
-/// Runs `routine` as Windows Explorer, which is the shell of the person and
-/// ends with the last of their programs.
+/// Tells Windows that the person is logged on, then runs `routine` as Windows
+/// Explorer, which is the shell of the person and ends with the last of their
+/// programs.
 pub fn run_as_shell(routine: fn() -> u32) -> Result<(), NtStatus> {
+    let _shared = Private::leave();
+    Session::current().logon.ensure_announced();
     crate::session::run_as_shell(routine)
 }
 

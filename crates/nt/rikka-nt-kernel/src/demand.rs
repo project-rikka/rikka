@@ -6,11 +6,10 @@ use std::time::Duration;
 use rikka_nt_abi::NtStatus;
 use rikka_nt_shared::Mutex;
 
-use crate::logon;
 use crate::parts::Parts;
 use crate::process::Process;
 use crate::registry::{Key, Registry};
-use crate::session::{Session, run_beside_person, run_part};
+use crate::session::{Session, run_part};
 use crate::states::StateName;
 use crate::stations;
 use crate::subsystem::last_error;
@@ -415,11 +414,7 @@ pub(crate) fn note_program(line: &str) {
     };
     match service {
         KEEPER_OF_SESSIONS => stations::expect_service(),
-        KEEPER_OF_USERS => {
-            if let Err(status) = run_beside_person(logon::announce) {
-                tracing::error!(%status, "failed to announce logon");
-            }
-        }
+        KEEPER_OF_USERS => Session::current().logon.announce_again(),
         _ => {}
     }
 }
