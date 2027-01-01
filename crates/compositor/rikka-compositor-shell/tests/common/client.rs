@@ -4,8 +4,8 @@ use std::os::unix::net::UnixStream;
 use rikka_test_display::Client;
 use rikka_wayland_client::{
     Queue, ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1,
-    ext_session_lock_surface_v1, ext_session_lock_v1, wl_compositor, wl_surface,
-    xdg_activation_token_v1, xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel,
+    ext_session_lock_surface_v1, ext_session_lock_v1, rikka_placement_v1, wl_compositor,
+    wl_surface, xdg_activation_token_v1, xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel,
     xdg_toplevel_icon_manager_v1, xdg_wm_base, zwlr_layer_surface_v1, zxdg_exported_v2,
     zxdg_imported_v2, zxdg_toplevel_decoration_v1,
 };
@@ -49,6 +49,7 @@ pub(crate) struct Received {
     pub(crate) foreign: Vec<ForeignHandle>,
     pub(crate) exported: Vec<String>,
     pub(crate) imports_destroyed: Vec<u32>,
+    pub(crate) positions: Vec<(u32, i32, i32)>,
     pub(crate) icon_sizes: Vec<i32>,
     pub(crate) icon_done: bool,
 }
@@ -259,6 +260,17 @@ fn on_zxdg_imported_v2(
     }
 }
 
+fn on_rikka_placement_v1(
+    received: &mut Received,
+    proxy: rikka_placement_v1::RikkaPlacementV1,
+    event: rikka_placement_v1::Event,
+) {
+    let tag = proxy.key::<u32>().expect("the object is tagged");
+    if let rikka_placement_v1::Event::Position { x, y } = event {
+        received.positions.push((tag, x, y));
+    }
+}
+
 fn on_xdg_toplevel_icon_manager_v1(
     received: &mut Received,
     _: xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
@@ -319,6 +331,7 @@ fn listen(queue: &mut Queue<Received>) {
     );
     queue.on::<zxdg_exported_v2::ZxdgExportedV2>(on_zxdg_exported_v2);
     queue.on::<zxdg_imported_v2::ZxdgImportedV2>(on_zxdg_imported_v2);
+    queue.on::<rikka_placement_v1::RikkaPlacementV1>(on_rikka_placement_v1);
     queue.on::<xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1>(
         on_xdg_toplevel_icon_manager_v1,
     );

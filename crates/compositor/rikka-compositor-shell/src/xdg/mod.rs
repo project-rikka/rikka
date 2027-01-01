@@ -7,6 +7,7 @@ mod foreign;
 mod icon;
 mod module;
 pub(crate) mod ping;
+mod placement;
 mod popup;
 mod popup_commands;
 mod popup_lifecycle;

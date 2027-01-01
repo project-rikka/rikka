@@ -84,7 +84,9 @@ fn negotiating() -> DriverFunction {
 /// The driver for programs that bring the loader of Vulkan along.
 #[must_use]
 pub fn vulkan_driver() -> Library {
-    let asking = [GET_COMMAND, GET_PHYSICAL_COMMAND].into_iter().filter_map(asking);
+    let asking = [GET_COMMAND, GET_PHYSICAL_COMMAND]
+        .into_iter()
+        .filter_map(asking);
     let functions = asking.chain([negotiating()]);
     Library {
         name: LIBRARY,

@@ -331,9 +331,8 @@ fn has_objects(kind: &Kind) -> bool {
     };
     match *kind {
         Kind::Objects(_) | Kind::To(Target::Objects, ..) => true,
-        Kind::Inline(index) | Kind::To(Target::Structures(index) | Target::Addresses(index), ..) => {
-            of_structure(index)
-        }
+        Kind::Inline(index)
+        | Kind::To(Target::Structures(index) | Target::Addresses(index), ..) => of_structure(index),
         Kind::Choice(index, _) => {
             let kinds = CHOICES[index].kinds;
             kinds.iter().any(|(_, kind)| has_objects(kind))

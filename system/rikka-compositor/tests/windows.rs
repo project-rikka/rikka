@@ -4,8 +4,10 @@ use rikka_seam::Request;
 use rikka_session::lock::{self, LockState};
 use rikka_session::toplevels::{self, ToplevelRef};
 use rikka_theme::Theme;
+use rikka_wayland_client::rikka_placement_manager_v1;
 use rikka_wayland_client::wl_compositor;
 use rikka_wayland_client::zwlr_layer_surface_v1::Anchor;
+use rikka_wayland_client::zxdg_toplevel_decoration_v1::Mode;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -237,6 +239,57 @@ fn modal_dialog_holds_focus_over_its_parent() {
     assert_eq!(client.received.shell.pressed.len(), before + 1);
     assert_eq!(client.received.shell.keyboard_on, Some(dialog));
     harness.frame_where(move |snapshot| shows(snapshot, 148, 128, SHOWN_BLUE));
+}
+
+#[test]
+fn palettes_stand_where_their_program_puts_them() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let parent = client.decorated_toplevel(1, Mode::ServerSide);
+    client.ack(&parent.xdg, 1);
+    let pixels = client.pixels(200, 120, 1);
+    pixels.fill(0..120, GREEN);
+    client.show(&parent.surface, &pixels);
+
+    let palette = client.dialog(2, &parent, false);
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let placement = placements.get_placement(&palette.toplevel);
+    placement.set_position(150, 60);
+    client.ack(&palette.xdg, 2);
+    let pixels = client.pixels(40, 30, 2);
+    pixels.fill(0..30, BLUE);
+    client.show(&palette.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 48 + 155, 48 + 65, SHOWN_BLUE)
+            && shows(snapshot, 48 + 145, 48 + 75, SHOWN_GREEN)
+    });
+    client.roundtrip();
+    assert_eq!(client.received.shell.positions, []);
+
+    placement.set_position(20, 80);
+    client.roundtrip();
+    harness.frame_where(|snapshot| shows(snapshot, 48 + 25, 48 + 85, SHOWN_BLUE));
+
+    placement.set_position(1000, 80);
+    client.until("palette kept on the screen", |recorded| {
+        recorded.shell.positions == [(320 - 40 - 48, 80)]
+    });
+
+    let button = |pressed| Injected::Button {
+        code: BTN_LEFT,
+        pressed,
+    };
+    harness.inject(&[
+        Injected::PointerTo { x: 90.0, y: 60.0 },
+        button(true),
+        Injected::PointerTo { x: 80.0, y: 60.0 },
+        Injected::PointerTo { x: 70.0, y: 80.0 },
+        button(false),
+    ]);
+    client.until("palette told that its parent moved", |recorded| {
+        recorded.shell.positions.last() == Some(&(320 - 40 - 48 + 20, 60))
+    });
 }
 
 #[test]

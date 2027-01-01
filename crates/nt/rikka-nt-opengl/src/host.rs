@@ -4,8 +4,7 @@ use std::sync::OnceLock;
 
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{
-    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Manner, Width,
-    allocate_static,
+    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Manner, Width, allocate_static,
     call_function, driver_functions, library_import,
 };
 

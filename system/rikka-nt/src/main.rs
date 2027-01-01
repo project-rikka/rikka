@@ -18,9 +18,7 @@ use rikka_nt_opengl::opengl_library;
 use rikka_nt_restart::restart_library;
 use rikka_nt_shared::Private;
 use rikka_nt_toast::{toast_library, toast_values};
-use rikka_nt_vulkan::{
-    vulkan_driver, vulkan_driver_files, vulkan_driver_values, vulkan_library,
-};
+use rikka_nt_vulkan::{vulkan_driver, vulkan_driver_files, vulkan_driver_values, vulkan_library};
 use rikka_nt_win32k::{WindowManager, receive_drags, serve_taskbar};
 use rikka_shipped::Shipped;
 

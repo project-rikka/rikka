@@ -3,6 +3,7 @@ use std::os::fd::OwnedFd;
 use rikka_wayland_client::xdg_wm_dialog_v1;
 use rikka_wayland_client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
+    rikka_placement_v1,
 };
 use rikka_wayland_client::{wl_keyboard, wl_pointer, wl_seat, wl_surface};
 use rikka_wayland_client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -44,6 +45,7 @@ pub(crate) struct ShellRecord {
     pub(crate) mods: Mods,
     pub(crate) keymaps: Vec<(OwnedFd, u32)>,
     pub(crate) decorations: Vec<(u32, zxdg_toplevel_decoration_v1::Mode)>,
+    pub(crate) positions: Vec<(i32, i32)>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -366,6 +368,16 @@ fn on_zxdg_toplevel_decoration_v1(
     recorded.shell.decorations.push((tag, mode));
 }
 
+fn on_rikka_placement_v1(
+    recorded: &mut Recorded,
+    _: rikka_placement_v1::RikkaPlacementV1,
+    event: rikka_placement_v1::Event,
+) {
+    if let rikka_placement_v1::Event::Position { x, y } = event {
+        recorded.shell.positions.push((x, y));
+    }
+}
+
 fn on_xdg_popup(recorded: &mut Recorded, proxy: xdg_popup::XdgPopup, event: xdg_popup::Event) {
     let Some(tag) = proxy.key::<u32>() else {
         return;
@@ -529,6 +541,7 @@ pub(crate) fn listen(queue: &mut rikka_wayland_client::Queue<Recorded>) {
     queue.on::<xdg_surface::XdgSurface>(on_xdg_surface);
     queue.on::<xdg_toplevel::XdgToplevel>(on_xdg_toplevel);
     queue.on::<xdg_popup::XdgPopup>(on_xdg_popup);
+    queue.on::<rikka_placement_v1::RikkaPlacementV1>(on_rikka_placement_v1);
     queue.on::<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>(
         on_zxdg_toplevel_decoration_v1,
     );

@@ -176,12 +176,17 @@ fn programs_of_64_bits_have_handles_of_their_own() {
     let mut made = [0_u64; 3];
     let mut count = 3_u32;
     let arguments = [1, &raw mut count as u64, made.as_mut_ptr() as u64];
-    call_from(Width::Wide, "vkEnumeratePhysicalDevices", &arguments, |given| {
-        let to = unsafe { at_mut::<[u64; 3]>(given[2]) };
-        to[..2].copy_from_slice(&[FAR + 3, FAR + 4]);
-        *unsafe { at_mut::<u32>(given[1]) } = 2;
-        0
-    });
+    call_from(
+        Width::Wide,
+        "vkEnumeratePhysicalDevices",
+        &arguments,
+        |given| {
+            let to = unsafe { at_mut::<[u64; 3]>(given[2]) };
+            to[..2].copy_from_slice(&[FAR + 3, FAR + 4]);
+            *unsafe { at_mut::<u32>(given[1]) } = 2;
+            0
+        },
+    );
     assert_eq!((count, made), (2, [3, 4, 0]));
 }
 
