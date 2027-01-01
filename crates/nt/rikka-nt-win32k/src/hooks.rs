@@ -329,8 +329,7 @@ pub(crate) fn run_framework(routine: u64, kind: i32, wide: u64, data: &mut Data)
         kind,
         ..Hook::default()
     };
-    let code = (kind as u32) << 16;
-    call(hook, routine, code, wide, data).unwrap_or_else(|status| {
+    call(hook, routine, 0, wide, data).unwrap_or_else(|status| {
         tracing::debug!(%status, kind, "text services failed");
         0
     })
@@ -406,6 +405,7 @@ fn call(hook: Hook, dispatch: u64, code: u32, wide: u64, data: &mut Data) -> Res
             block.extend(mouse);
             (callback::MOUSE, 0, 0)
         }
+    let code = (hook.kind as u32) << 16 | code;
         Data::Activate(activate) => {
             push(&mut block, &[code.into(), wide]);
             block.extend(activate);
