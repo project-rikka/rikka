@@ -200,11 +200,7 @@ impl Shown {
         }
     }
 
-    pub(super) fn toplevel(
-        globals: &Globals,
-        opening: Opening<'_>,
-        parent: Option<&XdgToplevel>,
-    ) -> Self {
+    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>) -> Self {
         let (key, title) = (opening.key, opening.title);
         let contents = opening.contents.clone();
         Self::new(globals, opening, |surface| {
@@ -212,7 +208,6 @@ impl Shown {
             let toplevel = xdg.get_toplevel().with_key(key);
             toplevel.set_app_id(&globals.app_id);
             toplevel.set_title(title);
-            toplevel.set_parent(parent);
             if !contents.is_resizable {
                 limit_size(&toplevel, &contents, Stretch::usual());
             }
@@ -267,7 +262,7 @@ impl Shown {
 
     pub(super) fn floating(globals: &Globals, opening: Opening<'_>, floating: Floating) -> Self {
         let Some(layers) = &globals.layers else {
-            return Self::toplevel(globals, opening, None);
+            return Self::toplevel(globals, opening);
         };
         let (key, part) = (opening.key, opening.contents.part);
         Self::new(globals, opening, |surface| {

@@ -78,6 +78,7 @@ pub(super) struct Globals {
 pub(super) struct State {
     pub(super) globals: Globals,
     pub(super) windows: HashMap<u32, Shown>,
+    owners: FxHashMap<u32, Vec<u32>>,
     pub(super) outside: Option<Scrim>,
     pub(super) seat: Seat,
     pub(super) writing: Writing,
@@ -127,6 +128,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         moments: Moments::new(&display, &route),
         globals,
         windows: HashMap::new(),
+        owners: FxHashMap::default(),
         outside: None,
         screen: super::HEADLESS,
         logical_size: None,
@@ -456,6 +458,23 @@ impl State {
         }
     }
 
+    fn relate(&self) {
+        for (window, owners) in &self.owners {
+            let Some(Shell::Toplevel { toplevel, .. }) =
+                self.windows.get(window).map(|shown| &shown.shell)
+            else {
+                continue;
+            };
+            let is_below = |owner: &&u32| {
+                let above = self.owners.get(*owner);
+                above.is_none_or(|above| !above.contains(window))
+            };
+            let shown = owners.iter().filter(is_below);
+            let parent = { shown }.find_map(|owner| self.parent_toplevel(*owner));
+            toplevel.set_parent(parent.as_ref());
+        }
+    }
+
     pub(super) fn pressed_outside(&self) {
         if let Some(outside) = &self.outside {
             outside.let_presses_through(&self.globals);
@@ -489,10 +508,7 @@ impl State {
                     contents,
                 };
                 let shown = match role {
-                    Role::Toplevel { owner } => {
-                        let parent = self.parent_toplevel(owner);
-                        Shown::toplevel(&self.globals, opening, parent.as_ref())
-                    }
+                    Role::Toplevel => Shown::toplevel(&self.globals, opening),
                     Role::Popup {
                         parent,
                         at,
@@ -508,6 +524,7 @@ impl State {
                 };
                 self.awake.watch(window, &shown.surface);
                 self.windows.insert(window, shown);
+                self.relate();
             }
             Command::Fit {
                 window,
@@ -522,9 +539,23 @@ impl State {
                 self.seat.forget(window);
                 self.awake.forget(window);
                 self.windows.remove(&window);
+                self.owners.remove(&window);
+                self.relate();
                 if !self.windows.values().any(Shown::ends_outside) {
                     self.outside = None;
                 }
+            }
+            Command::Own(window, owners) if owners.is_empty() => {
+                if self.owners.remove(&window).is_some()
+                    && let Some(Shell::Toplevel { toplevel, .. }) =
+                        self.windows.get(&window).map(|shown| &shown.shell)
+                {
+                    toplevel.set_parent(None);
+                }
+            }
+            Command::Own(window, owners) => {
+                self.owners.insert(window, owners);
+                self.relate();
             }
             Command::Title(window, title) => {
                 if let Some(Shell::Toplevel { toplevel, .. }) =
