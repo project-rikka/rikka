@@ -4,7 +4,7 @@ use core::ptr;
 use core::slice;
 
 use rikka_nt_executive::unwind::{
-    Context, Function, Handler, Left, STACK, Wanted, leave, leave_leaf,
+    Context, Function, Handler, Left, Own, STACK, Wanted, leave, leave_leaf,
 };
 use rikka_nt_ring0_abi::selector;
 
@@ -99,9 +99,10 @@ struct Step {
 
 unsafe fn step(context: &mut Context, wanted: Wanted) -> Option<Step> {
     let module = module::containing(context.rip)?;
+    let memory = unsafe { Own::new() };
     let Some(function) = module.function(context.rip) else {
         let frame = context.registers[STACK];
-        unsafe { leave_leaf(context) };
+        let Ok(()) = leave_leaf(&memory, context);
         return Some(Step {
             left: Left {
                 frame,
@@ -111,8 +112,9 @@ unsafe fn step(context: &mut Context, wanted: Wanted) -> Option<Step> {
             function: ptr::null(),
         });
     };
+    let Ok(left) = leave(&memory, module.base, function, wanted, context);
     Some(Step {
-        left: unsafe { leave(module.base, function, wanted, context) },
+        left,
         image: module.base,
         function,
     })
@@ -582,7 +584,7 @@ pub(crate) unsafe extern "win64" fn unwind_one(
         Wanted::ForExceptions
     };
     unsafe {
-        let left = leave(image, &*function, wanted, &mut *context);
+        let Ok(left) = leave(&Own::new(), image, &*function, wanted, &mut *context);
         frame.write(left.frame);
         match left.handler.filter(|_| kind != 0) {
             Some(handler) => {

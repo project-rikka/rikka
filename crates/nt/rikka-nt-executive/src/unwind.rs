@@ -1,3 +1,4 @@
+use core::convert::Infallible;
 use core::mem::{offset_of, size_of};
 use core::ptr;
 
@@ -99,6 +100,37 @@ pub struct Left {
     pub handler: Option<Handler>,
 }
 
+/// Where the stack and the code of a function are read from.
+pub trait Memory {
+    type Error;
+
+    /// The bytes at an address.
+    fn bytes<const N: usize>(&self, address: u64) -> Result<[u8; N], Self::Error>;
+}
+
+/// The memory of this program, read where it lies.
+#[derive(Debug)]
+pub struct Own(());
+
+impl Own {
+    /// # Safety
+    ///
+    /// Everything that is read through it must be readable: the stack of a
+    /// context that is left and the image its function lies in.
+    #[must_use]
+    pub unsafe fn new() -> Self {
+        Self(())
+    }
+}
+
+impl Memory for Own {
+    type Error = Infallible;
+
+    fn bytes<const N: usize>(&self, address: u64) -> Result<[u8; N], Infallible> {
+        Ok(unsafe { ptr::read_unaligned(address as *const [u8; N]) })
+    }
+}
+
 const IS_CHAINED: u8 = 4;
 const HEADER_LEN: u64 = 4;
 
@@ -131,14 +163,39 @@ struct Code {
     info: u8,
 }
 
-unsafe fn read<T: Copy>(address: u64) -> T {
-    unsafe { ptr::read_unaligned(address as *const T) }
+fn byte<M: Memory>(memory: &M, address: u64) -> Result<u8, M::Error> {
+    memory.bytes(address).map(u8::from_le_bytes)
+}
+
+fn relative<M: Memory>(memory: &M, address: u64) -> Result<i64, M::Error> {
+    let bytes = memory.bytes(address)?;
+    Ok(i32::from_le_bytes(bytes).into())
+}
+
+fn double<M: Memory>(memory: &M, address: u64) -> Result<u32, M::Error> {
+    memory.bytes(address).map(u32::from_le_bytes)
+}
+
+fn word<M: Memory>(memory: &M, address: u64) -> Result<u64, M::Error> {
+    memory.bytes(address).map(u64::from_le_bytes)
+}
+
+fn words<M: Memory>(memory: &M, address: u64) -> Result<[u64; 2], M::Error> {
+    Ok([word(memory, address)?, word(memory, address + 8)?])
+}
+
+fn function_at<M: Memory>(memory: &M, address: u64) -> Result<Function, M::Error> {
+    Ok(Function {
+        begin: double(memory, address)?,
+        end: double(memory, address + 4)?,
+        unwinding: double(memory, address + 8)?,
+    })
 }
 
 impl Info {
-    unsafe fn read(address: u64) -> Self {
-        let [first, prologue, count, frame]: [u8; 4] = unsafe { read(address) };
-        Self {
+    fn read<M: Memory>(memory: &M, address: u64) -> Result<Self, M::Error> {
+        let [first, prologue, count, frame] = memory.bytes(address)?;
+        Ok(Self {
             address,
             version: first & 7,
             flags: first >> 3,
@@ -146,25 +203,26 @@ impl Info {
             count,
             frame_register: usize::from(frame & 15),
             frame_offset: u64::from(frame >> 4) * 16,
-        }
+        })
     }
 
-    unsafe fn half(&self, index: u8) -> u16 {
-        unsafe { read(self.address + HEADER_LEN + u64::from(index) * 2) }
+    fn half<M: Memory>(&self, memory: &M, index: u8) -> Result<u16, M::Error> {
+        let at = self.address + HEADER_LEN + u64::from(index) * 2;
+        memory.bytes(at).map(u16::from_le_bytes)
     }
 
-    unsafe fn code(&self, index: u8) -> Code {
-        let [at, operation] = unsafe { self.half(index) }.to_le_bytes();
-        Code {
+    fn code<M: Memory>(&self, memory: &M, index: u8) -> Result<Code, M::Error> {
+        let [at, operation] = self.half(memory, index)?.to_le_bytes();
+        Ok(Code {
             at,
             operation: operation & 15,
             info: operation >> 4,
-        }
+        })
     }
 
-    unsafe fn far(&self, index: u8) -> u64 {
-        let (low, high) = unsafe { (self.half(index), self.half(index + 1)) };
-        u64::from(low) | u64::from(high) << 16
+    fn far<M: Memory>(&self, memory: &M, index: u8) -> Result<u64, M::Error> {
+        let (low, high) = (self.half(memory, index)?, self.half(memory, index + 1)?);
+        Ok(u64::from(low) | u64::from(high) << 16)
     }
 
     fn after_codes(&self) -> u64 {
@@ -179,41 +237,52 @@ impl Info {
         }
     }
 
-    unsafe fn has_frame(&self, offset: u64) -> bool {
+    fn has_frame<M: Memory>(&self, memory: &M, offset: u64) -> Result<bool, M::Error> {
         if self.frame_register == 0 {
-            return false;
+            return Ok(false);
         }
         if offset >= u64::from(self.prologue) || self.flags & IS_CHAINED != 0 {
-            return true;
+            return Ok(true);
         }
         let mut index = 0;
         while index < self.count {
-            let code = unsafe { self.code(index) };
+            let code = self.code(memory, index)?;
             if code.operation == SET_FRAME {
-                return offset >= u64::from(code.at);
+                return Ok(offset >= u64::from(code.at));
             }
             index += self.slots(code);
         }
-        false
+        Ok(false)
     }
 
-    unsafe fn frame(&self, offset: Option<u64>, context: &Context) -> u64 {
+    fn frame<M: Memory>(
+        &self,
+        memory: &M,
+        offset: Option<u64>,
+        context: &Context,
+    ) -> Result<u64, M::Error> {
         let has_frame = match offset {
-            Some(offset) => unsafe { self.has_frame(offset) },
+            Some(offset) => self.has_frame(memory, offset)?,
             None => self.frame_register != 0,
         };
-        if has_frame {
+        Ok(if has_frame {
             context.registers[self.frame_register].wrapping_sub(self.frame_offset)
         } else {
             context.registers[STACK]
-        }
+        })
     }
 
-    unsafe fn undo(&self, offset: Option<u64>, saves: u64, context: &mut Context) -> bool {
+    fn undo<M: Memory>(
+        &self,
+        memory: &M,
+        offset: Option<u64>,
+        saves: u64,
+        context: &mut Context,
+    ) -> Result<bool, M::Error> {
         let mut has_machine_frame = false;
         let mut index = 0;
         while index < self.count {
-            let code = unsafe { self.code(index) };
+            let code = self.code(memory, index)?;
             let next = index + self.slots(code);
             let is_done = offset.is_none_or(|offset| offset >= u64::from(code.at));
             if !is_done || code.operation == EPILOGUE {
@@ -222,75 +291,76 @@ impl Info {
             }
             let stack = context.registers[STACK];
             let register = usize::from(code.info);
-            unsafe {
-                match code.operation {
-                    PUSH => {
-                        context.registers[register] = read(stack);
-                        context.registers[STACK] = stack + 8;
-                    }
-                    ALLOCATE_MUCH => {
-                        let len = match code.info {
-                            0 => u64::from(self.half(index + 1)) * 8,
-                            _ => self.far(index + 1),
-                        };
-                        context.registers[STACK] = stack + len;
-                    }
-                    ALLOCATE => {
-                        context.registers[STACK] = stack + u64::from(code.info) * 8 + 8;
-                    }
-                    SET_FRAME => {
-                        let frame = context.registers[self.frame_register];
-                        context.registers[STACK] = frame.wrapping_sub(self.frame_offset);
-                    }
-                    SAVE => {
-                        let at = u64::from(self.half(index + 1)) * 8;
-                        context.registers[register] = read(saves + at);
-                    }
-                    SAVE_FAR => {
-                        context.registers[register] = read(saves + self.far(index + 1));
-                    }
-                    SAVE_VECTOR => {
-                        let at = u64::from(self.half(index + 1)) * 16;
-                        context.set_vector(register, read(saves + at));
-                    }
-                    SAVE_VECTOR_FAR => {
-                        context.set_vector(register, read(saves + self.far(index + 1)));
-                    }
-                    PUSH_MACHINE_FRAME => {
-                        let frame = stack + u64::from(code.info) * 8;
-                        context.rip = read(frame);
-                        context.registers[STACK] = read(frame + 24);
-                        has_machine_frame = true;
-                    }
-                    _ => {}
+            match code.operation {
+                PUSH => {
+                    context.registers[register] = word(memory, stack)?;
+                    context.registers[STACK] = stack + 8;
                 }
+                ALLOCATE_MUCH => {
+                    let len = match code.info {
+                        0 => u64::from(self.half(memory, index + 1)?) * 8,
+                        _ => self.far(memory, index + 1)?,
+                    };
+                    context.registers[STACK] = stack + len;
+                }
+                ALLOCATE => {
+                    context.registers[STACK] = stack + u64::from(code.info) * 8 + 8;
+                }
+                SET_FRAME => {
+                    let frame = context.registers[self.frame_register];
+                    context.registers[STACK] = frame.wrapping_sub(self.frame_offset);
+                }
+                SAVE => {
+                    let at = u64::from(self.half(memory, index + 1)?) * 8;
+                    context.registers[register] = word(memory, saves + at)?;
+                }
+                SAVE_FAR => {
+                    let at = self.far(memory, index + 1)?;
+                    context.registers[register] = word(memory, saves + at)?;
+                }
+                SAVE_VECTOR => {
+                    let at = u64::from(self.half(memory, index + 1)?) * 16;
+                    context.set_vector(register, words(memory, saves + at)?);
+                }
+                SAVE_VECTOR_FAR => {
+                    let at = self.far(memory, index + 1)?;
+                    context.set_vector(register, words(memory, saves + at)?);
+                }
+                PUSH_MACHINE_FRAME => {
+                    let frame = stack + u64::from(code.info) * 8;
+                    context.rip = word(memory, frame)?;
+                    context.registers[STACK] = word(memory, frame + 24)?;
+                    has_machine_frame = true;
+                }
+                _ => {}
             }
             index = next;
         }
-        has_machine_frame
+        Ok(has_machine_frame)
     }
 }
 
 const WIDE_PREFIX: u8 = 0x48;
 const REGISTER_PREFIX: u8 = 0x41;
 
-unsafe fn leaves_through_epilogue(
+fn leaves_through_epilogue<M: Memory>(
+    memory: &M,
     image: u64,
     function: &Function,
     info: &Info,
     context: &mut Context,
-) -> bool {
+) -> Result<bool, M::Error> {
     let mut at = context.rip;
     let mut undone = *context;
-    let byte = |at: u64| unsafe { read::<u8>(at) };
+    let byte = |at: u64| byte(memory, at);
     let stack = &mut undone.registers[STACK];
-    match [byte(at), byte(at + 1), byte(at + 2)] {
+    match [byte(at)?, byte(at + 1)?, byte(at + 2)?] {
         [WIDE_PREFIX, 0x83, 0xc4] => {
-            *stack = stack.wrapping_add_signed(i64::from(byte(at + 3) as i8));
+            *stack = stack.wrapping_add_signed(i64::from(byte(at + 3)? as i8));
             at += 4;
         }
         [WIDE_PREFIX, 0x81, 0xc4] => {
-            *stack = stack.wrapping_add_signed(i64::from(unsafe { read::<i32>(at + 3) }));
+            *stack = stack.wrapping_add_signed(relative(memory, at + 3)?);
             at += 7;
         }
         [prefix @ (0x48 | 0x49), 0x8d, form]
@@ -301,9 +371,9 @@ unsafe fn leaves_through_epilogue(
             let frame = context.registers[info.frame_register];
             let (offset, len) = match form >> 6 {
                 0 => (0, 3),
-                1 => (i64::from(byte(at + 3) as i8), 4),
-                2 => (i64::from(unsafe { read::<i32>(at + 3) }), 7),
-                _ => return false,
+                1 => (i64::from(byte(at + 3)? as i8), 4),
+                2 => (relative(memory, at + 3)?, 7),
+                _ => return Ok(false),
             };
             *stack = frame.wrapping_add_signed(offset);
             at += len;
@@ -311,13 +381,13 @@ unsafe fn leaves_through_epilogue(
         _ => {}
     }
     loop {
-        let (register, len) = match [byte(at), byte(at + 1)] {
+        let (register, len) = match [byte(at)?, byte(at + 1)?] {
             [pop @ 0x58..=0x5f, _] => (pop & 7, 1),
             [REGISTER_PREFIX, pop @ 0x58..=0x5f] => (pop & 7 | 8, 2),
             _ => break,
         };
         let stack = undone.registers[STACK];
-        undone.registers[usize::from(register)] = unsafe { read(stack) };
+        undone.registers[usize::from(register)] = word(memory, stack)?;
         undone.registers[STACK] = stack + 8;
         at += len;
     }
@@ -326,86 +396,77 @@ unsafe fn leaves_through_epilogue(
         let is_inside = within >= function.begin.into() && within < function.end.into();
         !is_inside || within == function.begin.into() && info.flags & IS_CHAINED == 0
     };
-    let is_end = match [byte(at), byte(at + 1), byte(at + 2)] {
+    let is_end = match [byte(at)?, byte(at + 1)?, byte(at + 2)?] {
         [0xc3 | 0xc2, ..] | [0xf3, 0xc3, _] | [0xff, 0x25, _] => true,
         [0x48..=0x4f, 0xff, form] => form >> 3 & 7 == 4,
         [0xeb, offset, _] => leaves_to((at + 2).wrapping_add_signed(i64::from(offset as i8))),
-        [0xe9, ..] => {
-            let offset = i64::from(unsafe { read::<i32>(at + 1) });
-            leaves_to((at + 5).wrapping_add_signed(offset))
-        }
+        [0xe9, ..] => leaves_to((at + 5).wrapping_add_signed(relative(memory, at + 1)?)),
         _ => false,
     };
     if is_end {
         *context = undone;
-        let stack = context.registers[STACK];
-        context.rip = unsafe { read(stack) };
-        context.registers[STACK] = stack + 8;
+        leave_leaf(memory, context)?;
     }
-    is_end
+    Ok(is_end)
 }
 
 /// Leaves a function that has no entry in the table of its image, because it
 /// changes nothing.
-///
-/// # Safety
-///
-/// The stack of the context must be readable.
-pub unsafe fn leave_leaf(context: &mut Context) {
+pub fn leave_leaf<M: Memory>(memory: &M, context: &mut Context) -> Result<(), M::Error> {
     let stack = context.registers[STACK];
-    context.rip = unsafe { read(stack) };
+    context.rip = word(memory, stack)?;
     context.registers[STACK] = stack + 8;
+    Ok(())
 }
 
 /// Changes a context from within a function to what it is after the function
 /// returned.
 ///
-/// # Safety
-///
-/// The image must lie at its address, and the stack of the context must be
-/// readable and be that of the function.
-pub unsafe fn leave(
+/// The image must lie at its address, and the stack of the context must be that
+/// of the function.
+pub fn leave<M: Memory>(
+    memory: &M,
     image: u64,
     function: &Function,
     wanted: Wanted,
     context: &mut Context,
-) -> Left {
+) -> Result<Left, M::Error> {
     const IS_INDIRECT: u32 = 1;
     let mut function = *function;
     if function.unwinding & IS_INDIRECT != 0 {
-        function = unsafe { read(image + u64::from(function.unwinding & !IS_INDIRECT)) };
+        function = function_at(memory, image + u64::from(function.unwinding & !IS_INDIRECT))?;
     }
-    let first = unsafe { Info::read(image + u64::from(function.unwinding)) };
+    let first = Info::read(memory, image + u64::from(function.unwinding))?;
     let offset = context.rip - image - u64::from(function.begin);
-    let frame = unsafe { first.frame(Some(offset), context) };
+    let frame = first.frame(memory, Some(offset), context)?;
     let is_in_prologue = offset < u64::from(first.prologue);
-    if !is_in_prologue && unsafe { leaves_through_epilogue(image, &function, &first, context) } {
-        return Left {
+    if !is_in_prologue && leaves_through_epilogue(memory, image, &function, &first, context)? {
+        return Ok(Left {
             frame,
             handler: None,
-        };
+        });
     }
-    let mut has_machine_frame = unsafe { first.undo(Some(offset), frame, context) };
+    let mut has_machine_frame = first.undo(memory, Some(offset), frame, context)?;
     let mut info = first;
     while info.flags & IS_CHAINED != 0 {
-        unsafe {
-            let before: Function = read(info.after_codes());
-            info = Info::read(image + u64::from(before.unwinding));
-            let saves = info.frame(None, context);
-            has_machine_frame |= info.undo(None, saves, context);
-        }
+        let before = function_at(memory, info.after_codes())?;
+        info = Info::read(memory, image + u64::from(before.unwinding))?;
+        let saves = info.frame(memory, None, context)?;
+        has_machine_frame |= info.undo(memory, None, saves, context)?;
     }
     if !has_machine_frame {
-        unsafe { leave_leaf(context) };
+        leave_leaf(memory, context)?;
     }
     let has_handler = first.flags & wanted as u8 != 0 && !is_in_prologue;
     let known_version = matches!(first.version, 1 | 2);
-    let handler = (has_handler && known_version && first.flags & IS_CHAINED == 0).then(|| {
+    let handler = if has_handler && known_version && first.flags & IS_CHAINED == 0 {
         let at = first.after_codes();
-        Handler {
-            address: image + u64::from(unsafe { read::<u32>(at) }),
+        Some(Handler {
+            address: image + u64::from(double(memory, at)?),
             data: at + 4,
-        }
-    });
-    Left { frame, handler }
+        })
+    } else {
+        None
+    };
+    Ok(Left { frame, handler })
 }
