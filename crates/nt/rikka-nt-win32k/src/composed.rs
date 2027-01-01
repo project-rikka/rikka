@@ -207,7 +207,7 @@ impl Composition {
         let sizing = frame::sizing_buttons(window);
         let buttons = is_in_sight.then(|| Buttons {
             area,
-            sizing: (sizing != 0).then(|| Sizing {
+            sizing: (sizing != 0).then_some(Sizing {
                 can_minimize: sizing & STYLE_MINIMIZE_BOX != 0,
                 can_maximize: sizing & STYLE_MAXIMIZE_BOX != 0,
             }),

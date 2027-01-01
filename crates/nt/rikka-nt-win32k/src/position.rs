@@ -433,6 +433,20 @@ pub(crate) fn set(
     wanted: WindowPosition,
     serial: Option<u32>,
 ) -> bool {
+    place(session, handle, wanted, serial, true)
+}
+
+pub(crate) fn set_untold(session: &Session, handle: u32, wanted: WindowPosition) -> bool {
+    place(session, handle, wanted, None, false)
+}
+
+fn place(
+    session: &Session,
+    handle: u32,
+    wanted: WindowPosition,
+    serial: Option<u32>,
+    is_told: bool,
+) -> bool {
     let Some(before) = session.windows.lock().get(handle).cloned() else {
         return false;
     };
@@ -448,7 +462,7 @@ pub(crate) fn set(
         position.width = before.rect.width();
         position.height = before.rect.height();
     }
-    if position.flags & NO_CHANGING == 0 {
+    if is_told && position.flags & NO_CHANGING == 0 {
         position = send_structure(session, handle, WM_WINDOWPOSCHANGING, 0, position).1;
     }
     let Some(before) = session.windows.lock().get(handle).cloned() else {
@@ -479,7 +493,15 @@ pub(crate) fn set(
     } else {
         flags &= !HIDE;
     }
-    let client = if flags & NO_SIZE == 0 || flags & FRAME_CHANGED != 0 {
+    let client = if !is_told {
+        let (rect_before, client) = (before.rect, before.client);
+        rect.inset(Rect::new(
+            client.left - rect_before.left,
+            client.top - rect_before.top,
+            rect_before.right - client.right,
+            rect_before.bottom - client.bottom,
+        ))
+    } else if flags & NO_SIZE == 0 || flags & FRAME_CHANGED != 0 {
         position.flags = flags;
         client_for(session, &before, rect, position)
     } else {
@@ -568,11 +590,13 @@ pub(crate) fn set(
     }
     let has_changed = flags & UNCHANGED != UNCHANGED
         || flags & (SHOW | HIDE | FRAME_CHANGED | STATE_CHANGED) != 0;
-    if has_changed {
+    if has_changed && is_told {
         position.flags = flags;
         position.x = rect.left - origin.x;
         position.y = rect.top - origin.y;
         send_structure(session, handle, WM_WINDOWPOSCHANGED, 0, position);
+    }
+    if has_changed {
         raise_events(session, handle, before.parent, flags);
     }
     true

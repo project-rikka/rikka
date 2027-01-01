@@ -37,7 +37,7 @@ pub(super) fn update(
     };
     let read = |point: User<Point>| point.given().and_then(|point| point.read().ok());
     let (to, size, from) = (read(to), read(size), read(from).unwrap_or_default());
-    let mut change = NO_ORDER | NO_ACTIVATE;
+    let mut change = NO_ORDER | NO_ACTIVATE | NO_REDRAW;
     if to.is_none() {
         change |= NO_MOVE;
     }
@@ -53,7 +53,7 @@ pub(super) fn update(
         flags: change,
         ..WindowPosition::default()
     };
-    position::set(session, handle, wanted, None);
+    position::set_untold(session, handle, wanted);
     let blend = blend.given().and_then(|blend| blend.read().ok());
     let (rect, has_new_look) = {
         let mut windows = session.windows.lock();
