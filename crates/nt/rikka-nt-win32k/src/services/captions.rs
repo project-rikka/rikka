@@ -8,7 +8,7 @@ use crate::geometry::{Point, Rect};
 use crate::menus;
 use crate::session::Session;
 use crate::text::{NameOrAtom, read_name};
-use crate::windows::STYLE_CAPTION;
+use crate::windows::{STYLE_CAPTION, STYLE_MAXIMIZE_BOX, STYLE_MINIMIZE_BOX, STYLE_SYSTEM_MENU};
 
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
@@ -24,9 +24,6 @@ pub(super) fn title_information(handle: u64, to: User<TitleInformation>) -> bool
     const FOCUSABLE: u32 = 0x0010_0000;
     const INVISIBLE: u32 = 0x8000;
     const UNAVAILABLE: u32 = 1;
-    const HAS_SYSTEM_MENU: u32 = 0x0008_0000;
-    const HAS_MINIMIZE: u32 = 0x0002_0000;
-    const HAS_MAXIMIZE: u32 = 0x0001_0000;
     let Some(session) = session() else {
         return false;
     };
@@ -40,19 +37,20 @@ pub(super) fn title_information(handle: u64, to: User<TitleInformation>) -> bool
     let border = frame::border(found.style, found.extended_style, found.dots);
     let mut title = found.rect.inset(Rect::new(border, border, border, border));
     title.bottom = title.top + frame::caption_height(found.dots);
-    let can_resize = has(HAS_SYSTEM_MENU) && found.style & (HAS_MINIMIZE | HAS_MAXIMIZE) != 0;
+    let can_resize =
+        has(STYLE_SYSTEM_MENU) && found.style & (STYLE_MINIMIZE_BOX | STYLE_MAXIMIZE_BOX) != 0;
     let button = |bit: u32| match (can_resize, has(bit)) {
         (false, _) => INVISIBLE,
         (true, false) => UNAVAILABLE,
         (true, true) => 0,
     };
     let states = if has(STYLE_CAPTION) {
-        let close = if has(HAS_SYSTEM_MENU) { 0 } else { INVISIBLE };
+        let close = if has(STYLE_SYSTEM_MENU) { 0 } else { INVISIBLE };
         [
             FOCUSABLE,
             0,
-            button(HAS_MINIMIZE),
-            button(HAS_MAXIMIZE),
+            button(STYLE_MINIMIZE_BOX),
+            button(STYLE_MAXIMIZE_BOX),
             INVISIBLE,
             close,
         ]

@@ -5,7 +5,10 @@ use super::menus::system;
 use super::{session, window};
 use crate::geometry::Point;
 use crate::menus::{self, Position, STATE_SELECTED};
-use crate::windows::{STYLE_MAXIMIZED, STYLE_MINIMIZED, STYLE_THICK_FRAME};
+use crate::windows::{
+    STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_SYSTEM_MENU,
+    STYLE_THICK_FRAME,
+};
 
 const ERROR_INVALID_FLAGS: u32 = 1004;
 const ERROR_INVALID_MENU_HANDLE: u32 = 1401;
@@ -123,7 +126,6 @@ pub(super) fn system_place(handle: u64) -> u64 {
 }
 
 pub(super) fn set_system(handle: u64, menu: u64) -> bool {
-    const STYLE_SYSTEM_MENU: u32 = 0x0008_0000;
     let Some(session) = session() else {
         return false;
     };
@@ -157,8 +159,6 @@ pub(super) fn update_system(handle: u64) -> bool {
     const MAXIMIZE: u32 = 0xf030;
     const RESTORE: u32 = 0xf120;
     const GRAYED: u32 = 3;
-    const HAS_MINIMIZE: u32 = 0x0002_0000;
-    const HAS_MAXIMIZE: u32 = 0x0001_0000;
     let menu = system(handle, false) as u32;
     let Some(session) = session() else {
         return false;
@@ -174,8 +174,8 @@ pub(super) fn update_system(handle: u64) -> bool {
     let can_do = |command: u32| match command {
         SIZE => style & STYLE_THICK_FRAME != 0 && !is_minimized && !is_maximized,
         MOVE => !is_maximized,
-        MINIMIZE => style & HAS_MINIMIZE != 0 && !is_minimized,
-        MAXIMIZE => style & HAS_MAXIMIZE != 0 && !is_maximized,
+        MINIMIZE => style & STYLE_MINIMIZE_BOX != 0 && !is_minimized,
+        MAXIMIZE => style & STYLE_MAXIMIZE_BOX != 0 && !is_maximized,
         RESTORE => is_minimized || is_maximized,
         _ => true,
     };
