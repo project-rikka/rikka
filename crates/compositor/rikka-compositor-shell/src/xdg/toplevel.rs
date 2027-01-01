@@ -131,8 +131,9 @@ impl Toplevel {
         self.modal
     }
 
-    pub fn position(&self) -> Option<Point<i32, Logical>> {
-        self.placement.as_ref()?.position()
+    /// Where the client wants it beside its parent, until it is there.
+    pub fn asked_position(&self) -> Option<Point<i32, Logical>> {
+        self.placement.as_ref()?.asked()
     }
 
     pub fn icon(&self) -> Option<&Icon> {

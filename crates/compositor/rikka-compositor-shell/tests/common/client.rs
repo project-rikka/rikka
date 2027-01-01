@@ -49,7 +49,7 @@ pub(crate) struct Received {
     pub(crate) foreign: Vec<ForeignHandle>,
     pub(crate) exported: Vec<String>,
     pub(crate) imports_destroyed: Vec<u32>,
-    pub(crate) positions: Vec<(u32, i32, i32)>,
+    pub(crate) moves: Vec<(u32, i32, i32)>,
     pub(crate) icon_sizes: Vec<i32>,
     pub(crate) icon_done: bool,
 }
@@ -266,8 +266,8 @@ fn on_rikka_placement_v1(
     event: rikka_placement_v1::Event,
 ) {
     let tag = proxy.key::<u32>().expect("the object is tagged");
-    if let rikka_placement_v1::Event::Position { x, y } = event {
-        received.positions.push((tag, x, y));
+    if let rikka_placement_v1::Event::Moved { x, y } = event {
+        received.moves.push((tag, x, y));
     }
 }
 

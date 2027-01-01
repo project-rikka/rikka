@@ -44,7 +44,7 @@ impl WindowsCtx<'_> {
                     record.set_geometry(rect);
                 }
                 if !self.input.grabs.requests.is_active() {
-                    self.tell_positions_around(window);
+                    self.tell_place(window);
                 }
             }
             WindowKind::X11(_) => {

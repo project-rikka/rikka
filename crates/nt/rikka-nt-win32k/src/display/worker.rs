@@ -321,7 +321,7 @@ fn listen(events: &mut EventLoop<State>) {
         }
     });
     events.on::<RikkaPlacementV1>(|state, placement, event| {
-        if let (Some(window), rikka_placement_v1::Event::Position { x, y }) =
+        if let (Some(window), rikka_placement_v1::Event::Moved { x, y }) =
             (placement.key::<u32>(), event)
         {
             state.moved(window, x, y);
@@ -500,38 +500,33 @@ impl State {
         }
     }
 
-    fn relate(&mut self) {
+    fn for_each_place(&mut self, tell: impl Fn(&mut Shown, &Place)) {
         for window in self.standings.keys().copied().collect::<Vec<_>>() {
             let place = self.place(window);
             if let Some(shown) = self.windows.get_mut(&window) {
-                shown.stand(&self.globals, window, &place);
+                tell(shown, &place);
             }
         }
     }
 
+    fn relate(&mut self) {
+        self.for_each_place(Shown::stand);
+    }
+
     fn moved(&mut self, window: u32, x: i32, y: i32) {
-        let owner = self.relation(window).map(|(_, owner)| owner);
-        let from = owner.and_then(|owner| Some(self.standings.get(&owner)?.corner));
-        let (Some(from), Some(shown), Some(standing)) = (
-            from,
-            self.windows.get_mut(&window),
-            self.standings.get_mut(&window),
-        ) else {
+        let (Some(shown), Some(standing)) =
+            (self.windows.get(&window), self.standings.get_mut(&window))
+        else {
             return;
         };
-        let position = shown.stood(Point { x, y });
-        let corner = Point {
-            x: from.x.saturating_add(position.x),
-            y: from.y.saturating_add(position.y),
-        };
-        let before = std::mem::replace(&mut standing.corner, corner);
         let by = Point {
-            x: corner.x - before.x,
-            y: corner.y - before.y,
+            x: shown.stretch.pixels(x),
+            y: shown.stretch.pixels(y),
         };
-        if by != Point::default() {
-            input::window_moved(window, by);
-        }
+        standing.corner.x += by.x;
+        standing.corner.y += by.y;
+        self.for_each_place(Shown::stands_at);
+        input::window_moved(window, by);
     }
 
     pub(super) fn pressed_outside(&self) {

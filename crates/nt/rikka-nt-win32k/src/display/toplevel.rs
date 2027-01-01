@@ -48,10 +48,12 @@ pub(super) struct Placement {
 }
 
 impl Placement {
-    fn follow(&mut self, position: Point) {
-        if self.told.replace(position) != Some(position) {
-            self.placed.set_position(position.x, position.y);
-        }
+    fn new(globals: &Globals, toplevel: &XdgToplevel, window: u32) -> Option<Self> {
+        let placements = globals.placements.as_ref()?;
+        Some(Self {
+            placed: placements.get_placement(toplevel).with_key(window),
+            told: None,
+        })
     }
 }
 
@@ -71,7 +73,7 @@ pub(super) enum Shell {
 }
 
 impl Shell {
-    fn stand(&mut self, globals: &Globals, window: u32, place: &Place, stretch: Stretch) {
+    fn stand(&mut self, place: &Place, stretch: Stretch) {
         let Self::Toplevel {
             toplevel,
             placement,
@@ -81,19 +83,11 @@ impl Shell {
             return;
         };
         toplevel.set_parent(place.parent.as_ref());
-        let Some(position) = place.position else {
-            return;
-        };
-        if placement.is_none()
-            && let Some(placements) = &globals.placements
-        {
-            *placement = Some(Placement {
-                placed: placements.get_placement(toplevel).with_key(window),
-                told: None,
-            });
-        }
-        if let Some(placement) = placement {
-            placement.follow(stretch.point(position));
+        if let (Some(placement), Some(position)) = (placement, place.position) {
+            let position = stretch.point(position);
+            if placement.told.replace(position) != Some(position) {
+                placement.placed.set_position(position.x, position.y);
+            }
         }
     }
 }
@@ -269,31 +263,28 @@ impl Shown {
                 decoration.set_mode(mode_of(&contents));
             }
             let mut shell = Shell::Toplevel {
+                placement: Placement::new(globals, &toplevel, key),
                 xdg,
                 toplevel,
                 decoration,
-                placement: None,
             };
-            shell.stand(globals, key, place, Stretch::usual());
+            shell.stand(place, Stretch::usual());
             shell
         })
     }
 
-    pub(super) fn stand(&mut self, globals: &Globals, window: u32, place: &Place) {
-        self.shell.stand(globals, window, place, self.stretch);
+    pub(super) fn stand(&mut self, place: &Place) {
+        self.shell.stand(place, self.stretch);
     }
 
-    pub(super) fn stood(&mut self, position: Point) -> Point {
+    pub(super) fn stands_at(&mut self, place: &Place) {
+        let stretch = self.stretch;
         if let Shell::Toplevel {
             placement: Some(placement),
             ..
         } = &mut self.shell
         {
-            placement.told = Some(position);
-        }
-        Point {
-            x: self.stretch.pixels(position.x),
-            y: self.stretch.pixels(position.y),
+            placement.told = place.position.map(|position| stretch.point(position));
         }
     }
 

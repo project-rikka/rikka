@@ -27,8 +27,8 @@
     <description summary="places of toplevels beside their parents">
       Programs made of several windows, such as a picture editor with palettes
       around its canvas, lay these out themselves. This protocol lets a client
-      say where a toplevel is to be relative to its parent and learn where the
-      person put it instead. Nobody learns where windows are on the screen.
+      say where a toplevel is to be relative to its parent and learn how far
+      the person moved it. Nobody learns where windows are on the screen.
     </description>
 
     <enum name="error">
@@ -43,9 +43,10 @@
     </request>
 
     <request name="get_placement">
-      <description summary="place a toplevel beside its parent">
-        Creates the placement object of a toplevel. A toplevel has at most
-        one; asking for another is the already_used error.
+      <description summary="follow and choose the place of a toplevel">
+        Creates the placement object of a toplevel, which may have a parent or
+        not. A toplevel has at most one; asking for another is the
+        already_used error.
       </description>
       <arg name="id" type="new_id" interface="rikka_placement_v1"/>
       <arg name="toplevel" type="object" interface="xdg_toplevel"/>
@@ -53,10 +54,8 @@
   </interface>
 
   <interface name="rikka_placement_v1" version="1">
-    <description summary="the place of one toplevel beside its parent">
-      Positions are how far the upper left corner of the toplevel is from that
-      of its parent, in surface-local coordinates. Corners are those of the
-      whole windows, with the title bar when the compositor draws one.
+    <description summary="the place of one toplevel">
+      Distances are in surface-local coordinates.
     </description>
 
     <request name="destroy" type="destructor">
@@ -67,20 +66,25 @@
 
     <request name="set_position">
       <description summary="move the toplevel beside its parent">
-        Asks for a position. A mapped toplevel moves at once, another appears
-        there. The compositor keeps the toplevel on the screen, and ignores
-        the request while the toplevel has no parent or does not float.
+        Asks for a position, which is how far the upper left corner of the
+        toplevel is from that of its parent. Corners are those of the whole
+        windows, with the title bar when the compositor draws one.
+
+        A mapped toplevel beside a mapped parent moves at once. Otherwise it
+        goes there as soon as both are mapped. The compositor keeps it on the
+        screen, and ignores the request while the toplevel does not float.
       </description>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
     </request>
 
-    <event name="position">
-      <description summary="the toplevel is elsewhere">
-        Sent when the toplevel has another position than the client asked for
-        or was last told of, because the person moved it or its parent or
-        because it would not have been on the screen. While the person moves
-        or resizes a window, it is sent only once they let go.
+    <event name="moved">
+      <description summary="the toplevel was moved">
+        Tells how far this toplevel was moved from where the client knew it,
+        because the person moved it or because it would not have been on the
+        screen. Moves the client asked for are not told, and neither are those
+        of other toplevels. While the person moves or resizes the window, this
+        is sent only once they let go.
       </description>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
