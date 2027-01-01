@@ -142,6 +142,7 @@ pub fn services() -> HashMap<&'static str, Entry> {
         NtGdiDdDDIGetMemoryBudgetTarget => is_not_supported,
         NtGdiDdDDIGetYieldPercentage => is_not_supported,
         NtGdiDdDDICacheHybridQueryValue => is_not_supported,
+        NtGdiDdDDICreateOutputDupl => is_not_supported,
         NtGdiDdDDIGetCachedHybridQueryValue => is_not_supported,
         NtGdiDdDDISetContextInProcessSchedulingPriority => schedule::accept,
         NtGdiDdDDISetContextSchedulingPriority => schedule::accept,
