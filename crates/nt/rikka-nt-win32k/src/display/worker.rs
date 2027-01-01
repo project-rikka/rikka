@@ -530,10 +530,11 @@ impl State {
             x: shown.stretch.pixels(by.x),
             y: shown.stretch.pixels(by.y),
         };
+        let from = standing.corner;
         standing.corner.x += by.x;
         standing.corner.y += by.y;
         self.for_each_place(Shown::stands_at);
-        input::window_moved(window, by);
+        input::window_moved(window, from, by);
     }
 
     pub(super) fn pressed_outside(&self) {

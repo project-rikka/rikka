@@ -14,7 +14,7 @@ const COMMAND_CLOSE: u64 = 0xf060;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Task {
     Configured(u32, Configured),
-    Moved(u32, Point),
+    Moved { window: u32, from: Point, by: Point },
     Close(u32),
     Dismissed(u32),
     Focused(u32),
@@ -32,7 +32,7 @@ impl Task {
     pub(crate) fn perform(self, session: &Session) {
         match self {
             Self::Configured(window, configured) => position::follow(session, window, configured),
-            Self::Moved(window, by) => position::shift(session, window, by),
+            Self::Moved { window, from, by } => position::shift(session, window, from, by),
             Self::Close(window) => {
                 post(session, window, WM_SYSCOMMAND, COMMAND_CLOSE, 0);
             }

@@ -239,14 +239,21 @@ pub(crate) fn refresh_look(session: &Session, handle: u32) {
     }
 }
 
-fn standing_of(session: &Session, window: &Window) -> Standing {
-    const TOLERANCE: i32 = 2;
+fn corner_of(window: &Window) -> Point {
     let part = frame::shown_part(window);
     let above = if frame::is_framed(window) {
         0
     } else {
         part.top
     };
+    Point {
+        x: window.rect.left + part.left,
+        y: window.rect.top + above,
+    }
+}
+
+fn standing_of(session: &Session, window: &Window) -> Standing {
+    const TOLERANCE: i32 = 2;
     let screen = session.screen();
     let is_middle = |first: i32, last: i32, len: i32| (first + last - len).abs() <= 2 * TOLERANCE;
     let rect = window.rect;
@@ -254,10 +261,7 @@ fn standing_of(session: &Session, window: &Window) -> Standing {
         && is_middle(rect.top, rect.bottom, screen.height());
     Standing {
         owners: session.windows.lock().owners(window.handle),
-        corner: Point {
-            x: rect.left + part.left,
-            y: rect.top + above,
-        },
+        corner: corner_of(window),
         is_chosen: !is_in_middle_of_screen,
     }
 }
@@ -272,10 +276,10 @@ pub(crate) fn stand(session: &Session, handle: u32) {
     }
 }
 
-pub(crate) fn shift(session: &Session, handle: u32, by: Point) {
+pub(crate) fn shift(session: &Session, handle: u32, from: Point, by: Point) {
     const WHOLE: u64 = 9;
-    let rect = session.windows.lock().get(handle).map(|window| window.rect);
-    let Some(rect) = rect else {
+    let window = session.windows.lock().get(handle).cloned();
+    let Some(Window { rect, .. }) = window.filter(|window| corner_of(window) == from) else {
         return;
     };
     send(session, handle, WM_ENTERSIZEMOVE, 0, 0);
@@ -303,6 +307,7 @@ fn update_display(
     serial: Option<u32>,
 ) {
     let was_visible = before.style & STYLE_VISIBLE != 0;
+    let corner = corner_of(before);
     let before = before.rect;
     let Some(mut window) = session.windows.lock().get(handle).cloned() else {
         return;
@@ -344,7 +349,7 @@ fn update_display(
     let has_moved = before.origin() != window.rect.origin();
     let role = match role {
         Role::Toplevel(standing) if was_visible => {
-            if has_moved {
+            if standing.corner != corner {
                 session.display.stand(handle, standing);
             }
             None
