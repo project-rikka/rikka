@@ -58,6 +58,7 @@ pub enum ToplevelEvent {
     Parent,
     Decoration,
     Modal,
+    Position,
     Icon,
     Tag,
     Description,

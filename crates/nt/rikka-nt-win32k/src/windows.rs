@@ -36,6 +36,9 @@ pub(crate) const STYLE_DIALOG_FRAME: u32 = 0x0040_0000;
 pub(crate) const STYLE_VERTICAL_SCROLL: u32 = 0x0020_0000;
 pub(crate) const STYLE_HORIZONTAL_SCROLL: u32 = 0x0010_0000;
 pub(crate) const STYLE_THICK_FRAME: u32 = 0x0004_0000;
+pub(crate) const STYLE_SYSTEM_MENU: u32 = 0x0008_0000;
+pub(crate) const STYLE_MINIMIZE_BOX: u32 = 0x0002_0000;
+pub(crate) const STYLE_MAXIMIZE_BOX: u32 = 0x0001_0000;
 
 pub(crate) const EXTENDED_DIALOG_FRAME: u32 = 0x0000_0001;
 pub(crate) const EXTENDED_WINDOW_EDGE: u32 = 0x0000_0100;
@@ -626,6 +629,21 @@ impl Windows {
             at = window.parent;
         }
         at
+    }
+
+    pub(crate) fn owners(&self, handle: u32) -> Vec<u32> {
+        let mut owners = Vec::new();
+        let mut at = handle;
+        while let Some(window) = self.all.get(&at)
+            && window.owner != 0
+        {
+            at = self.top_level(window.owner);
+            if at == handle || owners.contains(&at) {
+                break;
+            }
+            owners.push(at);
+        }
+        owners
     }
 
     pub(crate) fn is_visible(&self, handle: u32) -> bool {

@@ -11,6 +11,7 @@ pub(crate) const PORT: (&str, Keeper) = ("\\Sessions\\1\\Windows\\DwmApiPort", a
 
 pub(crate) mod attribute {
     pub(crate) const FRAME_IS_COMPOSED: u32 = 1;
+    pub(crate) const CAPTION_BUTTON_BOUNDS: u32 = 5;
     pub(crate) const FRAME_BOUNDS: u32 = 8;
     pub(crate) const CLOAK: u32 = 17;
     pub(crate) const CLOAKED: u32 = 18;

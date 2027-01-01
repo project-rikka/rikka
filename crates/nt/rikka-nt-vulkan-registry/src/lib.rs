@@ -1,5 +1,6 @@
 //! What the registry of Vulkan says about its commands and structures, and how
-//! a program of 32 bits calls a driver of 64 bits with that.
+//! a program that has other handles than the driver calls it with that, be it of
+//! 32 or 64 bits.
 //!
 //! Structures of both widths have the same members, but addresses, sizes and
 //! the handles calls are dispatched by are as wide as the program is. The
@@ -12,7 +13,7 @@ mod kind;
 mod layout;
 mod tables;
 
-pub use convert::Objects;
+pub use convert::{Handles, Objects};
 pub use kind::Command;
 pub use layout::{Layout, Width, layouts, length_of};
 pub use tables::{COMMANDS, EXTENSIONS};

@@ -87,7 +87,7 @@ unsafe extern "sysv64" fn first_of_host(frame: &mut Frame) -> u64 {
         return 0;
     };
     let answer = function.answer(frame, name);
-    if function.ignored == 0 && !frame.is_compat() {
+    if function.is_forwarded() && !frame.is_compat() {
         register(frame.number as u32, host::forward_found);
     }
     answer

@@ -3,12 +3,12 @@ use std::ffi::{CStr, CString, c_char};
 use std::sync::OnceLock;
 
 use rikka_nt_kernel::subsystem::{
-    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Width, driver_functions,
+    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Manner, Width, driver_functions,
 };
-use rikka_nt_vulkan_registry::{COMMANDS, Command};
+use rikka_nt_vulkan_registry::{COMMANDS, Command, Handles};
 use rikka_vulkan::vk;
 
-use crate::narrow::Converted;
+use crate::handles::{BEHIND, Converted};
 use crate::{
     device, guests, instance, latency, memory, names, sharing, signals, submit, surface, swapchain,
 };
@@ -244,7 +244,24 @@ fn find(name: &'static str) -> Option<*const ()> {
     }
 }
 
-fn answering(command: &'static Command) -> DriverFunction {
+fn find_for_loader(name: &'static str) -> Option<*const ()> {
+    match name {
+        "vkGetInstanceProcAddr" => Some(loader_instance_command as *const ()),
+        "vkGetDeviceProcAddr" => Some(loader_device_command as *const ()),
+        name => find(name),
+    }
+}
+
+/// Who programs call the commands through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Door {
+    /// Our own library.
+    Library,
+    /// The loader of Windows, which writes to the handles we give it.
+    Loader,
+}
+
+pub(crate) fn answering(command: &'static Command, door: Door) -> DriverFunction {
     const FLOATS: [&[usize]; 16] = [
         &[],
         &[0],
@@ -266,35 +283,54 @@ fn answering(command: &'static Command) -> DriverFunction {
     DriverFunction {
         name: command.name,
         answer: Answer::Host(HostFunction {
-            find,
+            find: match door {
+                Door::Library => find,
+                Door::Loader => find_for_loader,
+            },
             count: command.count(),
             floats: command.floats,
             longs: command.longs(),
             ignored: command.ignored(),
+            manner: match (door, command.handles()) {
+                (Door::Library, _) | (Door::Loader, Handles::None) => Manner::Direct,
+                (Door::Loader, Handles::First) => Manner::Behind(BEHIND),
+                (Door::Loader, Handles::Within) => Manner::Converted,
+            },
             conversion: Some(Box::leak(Box::new(Converted(command)))),
         }),
         floats: FLOATS[command.floats as usize % FLOATS.len()],
     }
 }
 
-fn functions() -> &'static [DriverFunction] {
-    static FUNCTIONS: OnceLock<Vec<DriverFunction>> = OnceLock::new();
-    FUNCTIONS.get_or_init(|| COMMANDS.iter().map(answering).collect())
+fn functions(door: Door) -> Vec<DriverFunction> {
+    let commands = COMMANDS.iter();
+    commands.map(|command| answering(command, door)).collect()
 }
 
-fn addresses() -> &'static HashMap<&'static str, u64> {
-    static ADDRESSES: OnceLock<HashMap<&'static str, u64>> = OnceLock::new();
-    ADDRESSES.get_or_init(|| {
-        let addresses = driver_functions(functions()).unwrap_or_else(|status| {
+type Addresses = HashMap<&'static str, u64>;
+
+fn addresses(door: Door) -> &'static Addresses {
+    static OF_LIBRARY: OnceLock<Addresses> = OnceLock::new();
+    static FOR_LOADER: OnceLock<Addresses> = OnceLock::new();
+    let known = match door {
+        Door::Library => &OF_LIBRARY,
+        Door::Loader => &FOR_LOADER,
+    };
+    known.get_or_init(|| {
+        let addresses = driver_functions(&functions(door)).unwrap_or_else(|status| {
             tracing::error!(%status, "failed to make commands of Vulkan");
             Vec::new()
         });
-        let names = functions().iter().map(|function| function.name);
+        let names = COMMANDS.iter().map(|command| command.name);
         names.zip(addresses).collect()
     })
 }
 
-unsafe fn address_if(name: *const c_char, is_there: impl FnOnce(&CStr, Needs) -> bool) -> u64 {
+unsafe fn address_if(
+    door: Door,
+    name: *const c_char,
+    is_there: impl FnOnce(&CStr, Needs) -> bool,
+) -> u64 {
     if name.is_null() {
         return 0;
     }
@@ -302,7 +338,7 @@ unsafe fn address_if(name: *const c_char, is_there: impl FnOnce(&CStr, Needs) ->
     let known = name.to_str().ok().filter(|_| !HIDDEN.contains(&name));
     let known = known.and_then(|text| {
         let needs = own(text).map_or(WhatTheHostDoes, |own| own.needs);
-        Some((*addresses().get(text)?, needs))
+        Some((*addresses(door).get(text)?, needs))
     });
     match known {
         Some((address, needs)) if is_there(name, needs) => address,
@@ -315,6 +351,17 @@ unsafe fn address_if(name: *const c_char, is_there: impl FnOnce(&CStr, Needs) ->
 }
 
 unsafe extern "C" fn instance_command(instance: vk::Instance, name: *const c_char) -> u64 {
+    unsafe { command_of_instance(Door::Library, instance, name) }
+}
+
+pub(crate) unsafe extern "C" fn loader_instance_command(
+    instance: vk::Instance,
+    name: *const c_char,
+) -> u64 {
+    unsafe { command_of_instance(Door::Loader, instance, name) }
+}
+
+unsafe fn command_of_instance(door: Door, instance: vk::Instance, name: *const c_char) -> u64 {
     let is_there = |name: &CStr, needs: Needs| {
         if instance.is_null() {
             return GLOBAL.contains(&name);
@@ -325,10 +372,18 @@ unsafe extern "C" fn instance_command(instance: vk::Instance, name: *const c_cha
             OfDevice(_) => true,
         }
     };
-    unsafe { address_if(name, is_there) }
+    unsafe { address_if(door, name, is_there) }
 }
 
 unsafe extern "C" fn device_command(device: vk::Device, name: *const c_char) -> u64 {
+    unsafe { command_of_device(Door::Library, device, name) }
+}
+
+unsafe extern "C" fn loader_device_command(device: vk::Device, name: *const c_char) -> u64 {
+    unsafe { command_of_device(Door::Loader, device, name) }
+}
+
+unsafe fn command_of_device(door: Door, device: vk::Device, name: *const c_char) -> u64 {
     let is_there = |name: &CStr, needs: Needs| {
         device::known(device).is_some_and(|device| match needs {
             WhatTheHostDoes => device.finds(name),
@@ -336,7 +391,7 @@ unsafe extern "C" fn device_command(device: vk::Device, name: *const c_char) -> 
             OfDevice(extensions) => extensions.iter().any(|name| device.has(name)),
         })
     };
-    unsafe { address_if(name, is_there) }
+    unsafe { address_if(door, name, is_there) }
 }
 
 /// The library programs load, with the commands the loader of Windows exports.
@@ -351,8 +406,8 @@ pub fn vulkan_library() -> Library {
             .all(|letter| letter.is_ascii_uppercase());
         !is_extension || name.ends_with("KHR") && SHOWING.iter().any(|part| name.contains(part))
     };
-    let exported = functions()
-        .iter()
+    let exported = functions(Door::Library)
+        .into_iter()
         .filter(|function| is_exported(function.name));
     Library {
         name: "vulkan-1.dll",
@@ -361,7 +416,7 @@ pub fn vulkan_library() -> Library {
             .map(|(ordinal, function)| LibraryFunction {
                 name: Some(function.name),
                 ordinal,
-                function: *function,
+                function,
             })
             .collect(),
         imports: Vec::new(),

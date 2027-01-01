@@ -158,14 +158,11 @@ fn floating_of(session: &Session, window: &Window) -> Floating {
 }
 
 fn role_of(session: &Session, window: &Window) -> Role {
-    let own = Role::Toplevel {
-        owner: window.owner,
-    };
     if window.stands_on_desktop {
         return Role::Floating(floating_of(session, window));
     }
     if !is_popup(window) {
-        return own;
+        return Role::Toplevel;
     }
     let floating = floating_of(session, window);
     let windows = session.windows.lock();
@@ -189,7 +186,7 @@ fn role_of(session: &Session, window: &Window) -> Role {
     if window.extended_style & (EXTENDED_TOOL_WINDOW | EXTENDED_NO_ACTIVATE) != 0 {
         Role::Floating(floating)
     } else {
-        own
+        Role::Toplevel
     }
 }
 
@@ -282,12 +279,15 @@ fn update_display(
     };
     let contents = contents_of(session, &window, surface);
     let role = role_of(session, &window);
-    let is_moved_popup =
-        !matches!(role, Role::Toplevel { .. }) && before.origin() != window.rect.origin();
+    let is_moved_popup = role != Role::Toplevel && before.origin() != window.rect.origin();
     if !was_visible || is_moved_popup {
         session
             .display
             .show(handle, role, window.title.clone(), contents);
+        if role == Role::Toplevel {
+            let owners = session.windows.lock().owners(handle);
+            session.display.own(handle, owners);
+        }
         if window.style & STYLE_MAXIMIZED != 0 {
             session.display.arrange(handle, Arrangement::Maximized);
         } else if covers_screen(session, &window) {

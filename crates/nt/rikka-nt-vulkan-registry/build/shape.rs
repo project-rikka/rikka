@@ -101,6 +101,12 @@ impl<'a> Shapes<'a> {
         Ok(false)
     }
 
+    pub(crate) fn is_of_physical_device(&self, name: &str) -> bool {
+        let command = self.registry.commands.get(self.registry.current(name));
+        let first = command.and_then(|command| command.parameters.first());
+        first.is_some_and(|first| first.declaration.base == "VkPhysicalDevice")
+    }
+
     pub(crate) fn command(&self, name: &str) -> Shaped<(u32, Vec<Kind<'a>>)> {
         let command = self.registry.commands.get(self.registry.current(name));
         let command = command.ok_or_else(|| format!("{name} is no command"))?;

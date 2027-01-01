@@ -1,9 +1,9 @@
-use crate::common::Server;
-use crate::common::map_toplevel;
+use crate::common::{Server, State, map_toplevel};
+use rikka_compositor_geometry::Point;
 use rikka_compositor_shell::{DecorationMode, DecorationPreference, ToplevelConfigure};
 use rikka_wayland_client::{
-    wl_seat, xdg_activation_v1, xdg_wm_dialog_v1, zxdg_decoration_manager_v1, zxdg_exporter_v2,
-    zxdg_importer_v2, zxdg_toplevel_decoration_v1,
+    rikka_placement_manager_v1, wl_seat, xdg_activation_v1, xdg_wm_dialog_v1,
+    zxdg_decoration_manager_v1, zxdg_exporter_v2, zxdg_importer_v2, zxdg_toplevel_decoration_v1,
 };
 
 #[test]
@@ -28,6 +28,39 @@ fn dialog_modal_until_destroyed() {
     dialogs.get_xdg_dialog(&window.toplevel);
     assert!(client.fails());
     server.expect("protocol error 0 on xdg_wm_dialog_v1");
+}
+
+#[test]
+fn position_is_told_only_when_it_changes() {
+    let server = Server::start();
+    let mut client = server.connect();
+    let wm_base = client.wm_base();
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let window = client.toplevel(&wm_base, 1);
+    let placement = placements.get_placement(&window.toplevel).with_key(9u32);
+    placement.set_position(-20, 30);
+    client.roundtrip();
+    server.expect("event: Position");
+    let id = server.call(|state| state.last_toplevel());
+    let position = move |state: &mut State| state.shell.toplevel(id).unwrap().position();
+    assert_eq!(server.call(position), Some(Point::new(-20, 30)));
+
+    server.call(move |state| {
+        state.shell.tell_position(id, Point::new(-20, 30));
+        state.shell.tell_position(id, Point::new(5, 6));
+        state.shell.tell_position(id, Point::new(5, 6));
+    });
+    client.roundtrip();
+    assert_eq!(client.received.positions, vec![(9, 5, 6)]);
+
+    placement.destroy();
+    client.roundtrip();
+    assert_eq!(server.call(position), None);
+    let _again = placements.get_placement(&window.toplevel);
+    client.roundtrip();
+    placements.get_placement(&window.toplevel);
+    assert!(client.fails());
+    server.expect("protocol error 0 on rikka_placement_manager_v1");
 }
 
 #[test]

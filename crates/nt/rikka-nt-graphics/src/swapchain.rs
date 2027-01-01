@@ -290,14 +290,16 @@ impl Pace {
     }
 }
 
-/// A picture on its way to the screen.
-#[derive(Clone, Debug)]
+/// A picture on its way to the screen. Whoever drops it gives the picture back
+/// without the display having shown it.
+#[derive(Debug)]
 pub struct Frame {
     pub picture: Arc<Picture>,
     /// The point of the timeline at which the picture is finished.
     pub ready: u64,
-    /// The point the display signals when it is done with it.
+    /// The point signaled when the display is done with it.
     pub free: u64,
+    is_taken: bool,
     pub number: u64,
     pub pace: Arc<Pace>,
     pub coloring: Coloring,
@@ -309,8 +311,38 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Gives the picture back without the display having shown it.
-    pub fn pass_over(self) {
+    /// A picture that is finished at the first of two points of its timeline and
+    /// has to be given back at the second.
+    pub fn new(
+        picture: Arc<Picture>,
+        [ready, free]: [u64; 2],
+        number: u64,
+        pace: Arc<Pace>,
+    ) -> Self {
+        Self {
+            picture,
+            ready,
+            free,
+            is_taken: false,
+            number,
+            pace,
+            coloring: Coloring::default(),
+            is_replaceable: false,
+            covered: None,
+        }
+    }
+
+    /// Leaves it to the caller to have the picture given back.
+    pub fn take(&mut self) {
+        self.is_taken = true;
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        if self.is_taken {
+            return;
+        }
         self.pace.never_shown(self.number);
         let Some(shared) = shared() else {
             return;
@@ -557,6 +589,14 @@ impl Swapchain {
         })
     }
 
+    fn frame(&self, index: usize, points: [u64; 2]) -> Frame {
+        let picture = self.slots[index].picture.clone();
+        let mut frame = Frame::new(picture, points, self.number, self.pace.clone());
+        frame.coloring = self.coloring;
+        frame.covered = self.covered;
+        frame
+    }
+
     fn free_slot(&mut self, device: &Device, node: &RenderNode) -> Result<usize, Error> {
         const PATIENCE: Duration = Duration::from_secs(1);
         const LITTLE_PATIENCE: Duration = Duration::from_millis(100);
@@ -693,16 +733,7 @@ fn finish_after(
     let (ready, free) = (slot.point + 1, slot.point + 2);
     slot.point = free;
     signal(slot.timeline, ready)?;
-    Ok(Frame {
-        picture: slot.picture.clone(),
-        ready,
-        free,
-        number: swapchain.number,
-        pace: swapchain.pace.clone(),
-        coloring: swapchain.coloring,
-        is_replaceable: false,
-        covered: swapchain.covered,
-    })
+    Ok(swapchain.frame(index, [ready, free]))
 }
 
 pub(crate) fn show(device: &Device, shown: &Shown, pending: &Pending) -> Result<(), Error> {
@@ -712,29 +743,21 @@ pub(crate) fn show(device: &Device, shown: &Shown, pending: &Pending) -> Result<
     shown.send(&frame.pace, frame.number);
     let waits = shown.interval > 0;
     crate::latency::show(&frame.pace, frame.number, waits);
-    hand_on(shown.to, pending.index, frame, waits)
+    hand_on(shown.to, frame, waits);
+    Ok(())
 }
 
-fn hand_on(to: Destination, index: usize, mut frame: Frame, waits: bool) -> Result<(), Error> {
+fn hand_on(to: Destination, mut frame: Frame, waits: bool) {
     frame.is_replaceable = !waits;
     let pace = frame.pace.clone();
     let number = frame.number;
-    let free = frame.free;
     if !to.show(frame) {
-        pace.tell();
-        let shared = shared().ok_or(Error::NoGpu)?;
-        let all = shared.all.lock();
-        if let Some(swapchain) = all.get(&to) {
-            let slot = &swapchain.slots[index];
-            shared.node.signal(slot.timeline, free)?;
-        }
-        return Ok(());
+        return;
     }
     if waits {
         pace.wait_for(number.saturating_sub(1));
     }
     pace.hold_back();
-    Ok(())
 }
 
 /// A picture for the next frame of a window, for others to draw into.
@@ -767,10 +790,9 @@ impl NextPicture {
     /// it `waits`, until the display took the one before.
     pub fn show(self, finished: Option<&OwnedFd>, waits: bool) {
         let to = Destination::Window(self.window);
-        let shown = finish_after(to, self.index, finished, &[])
-            .and_then(|frame| hand_on(to, self.index, frame, waits));
-        if let Err(error) = shown {
-            tracing::warn!("failed to show picture: {error}");
+        match finish_after(to, self.index, finished, &[]) {
+            Ok(frame) => hand_on(to, frame, waits),
+            Err(error) => tracing::warn!("failed to show picture: {error}"),
         }
     }
 }
@@ -796,22 +818,13 @@ pub(crate) fn latest(to: Destination) -> Option<Frame> {
         .signal(slot.timeline, ready)
         .inspect_err(|error| tracing::warn!("failed to show picture again: {error}"))
         .ok()?;
-    Some(Frame {
-        picture: slot.picture.clone(),
-        ready,
-        free,
-        number: swapchain.number,
-        pace: swapchain.pace.clone(),
-        coloring: swapchain.coloring,
-        is_replaceable: false,
-        covered: swapchain.covered,
-    })
+    Some(swapchain.frame(index, [ready, free]))
 }
 
 pub(crate) fn borrow(to: Destination) -> Option<Borrowed> {
     const PATIENCE: Duration = Duration::from_secs(1);
     let shared = shared()?;
-    let frame = latest(to)?;
+    let mut frame = latest(to)?;
     let (image, timeline) = {
         let all = shared.all.lock();
         let slots = &all.get(&to)?.slots;
@@ -825,6 +838,7 @@ pub(crate) fn borrow(to: Destination) -> Option<Borrowed> {
         .first_ready(&[timeline], &[frame.ready], Instant::now() + PATIENCE)
         .inspect_err(|error| tracing::warn!("failed to wait for picture: {error}"))
         .ok()??;
+    frame.take();
     Some(Borrowed {
         image,
         format: frame.coloring.space.format().0,

@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use rikka_nt_vulkan_registry::{Objects, command};
+use rikka_nt_vulkan_registry::{Handles, Objects, Width, command};
 use rikka_vulkan::vk;
 use rustix::mm::{MapFlags, ProtFlags, mmap_anonymous};
 
@@ -48,21 +48,27 @@ struct Far;
 const FAR: u64 = 0x7700_0000_0000;
 
 impl Objects for Far {
-    fn wide(&self, narrow: u32) -> u64 {
-        if narrow == 0 {
-            0
-        } else {
-            FAR + u64::from(narrow)
-        }
+    fn of_driver(&self, program: u64) -> u64 {
+        if program == 0 { 0 } else { FAR + program }
     }
 
-    fn narrow(&self, wide: u64) -> u32 {
-        if wide == 0 { 0 } else { (wide - FAR) as u32 }
+    fn of_program(&self, driver: u64) -> u64 {
+        if driver == 0 { 0 } else { driver - FAR }
     }
 }
 
 fn call(name: &str, arguments: &[u64], function: impl FnOnce(&[u64]) -> u64) -> u64 {
-    unsafe { command(name).unwrap().call(arguments, &Far, function) }
+    call_from(Width::Narrow, name, arguments, function)
+}
+
+fn call_from(
+    width: Width,
+    name: &str,
+    arguments: &[u64],
+    function: impl FnOnce(&[u64]) -> u64,
+) -> u64 {
+    let command = command(name).unwrap();
+    unsafe { command.call(width, arguments, &Far, function) }
 }
 
 unsafe fn at<'a, T>(address: u64) -> &'a T {
@@ -140,6 +146,68 @@ fn submissions_reach_the_driver_with_their_chain_and_objects() {
         0xffff_fffc
     });
     assert_eq!(answer, 0xffff_fffc);
+}
+
+#[test]
+fn programs_of_64_bits_have_handles_of_their_own() {
+    let semaphores = [LARGE];
+    let commands = [5_u64, 6];
+    let mut timeline = vk::TimelineSemaphoreSubmitInfo::default().wait_semaphore_values(&[LARGE]);
+    let submit = vk::SubmitInfo {
+        command_buffer_count: 2,
+        p_command_buffers: commands.as_ptr().cast(),
+        signal_semaphore_count: 1,
+        p_signal_semaphores: semaphores.as_ptr().cast(),
+        ..vk::SubmitInfo::default()
+    };
+    let submit = submit.push_next(&mut timeline);
+    let arguments = [9, 1, &raw const submit as u64, LARGE];
+    call_from(Width::Wide, "vkQueueSubmit", &arguments, |given| {
+        assert_eq!((given[0], given[1], given[3]), (FAR + 9, 1, LARGE));
+        let submit = unsafe { at::<vk::SubmitInfo<'_>>(given[2]) };
+        let commands = unsafe { *submit.p_command_buffers.cast::<[u64; 2]>() };
+        assert_eq!(commands, [FAR + 5, FAR + 6]);
+        assert_eq!(unsafe { *submit.p_signal_semaphores }.as_raw(), LARGE);
+        let timeline: &vk::TimelineSemaphoreSubmitInfo<'_> = unsafe { next(submit.p_next) };
+        assert_eq!(unsafe { *timeline.p_wait_semaphore_values }, LARGE);
+        0
+    });
+
+    let mut made = [0_u64; 3];
+    let mut count = 3_u32;
+    let arguments = [1, &raw mut count as u64, made.as_mut_ptr() as u64];
+    call_from(
+        Width::Wide,
+        "vkEnumeratePhysicalDevices",
+        &arguments,
+        |given| {
+            let to = unsafe { at_mut::<[u64; 3]>(given[2]) };
+            to[..2].copy_from_slice(&[FAR + 3, FAR + 4]);
+            *unsafe { at_mut::<u32>(given[1]) } = 2;
+            0
+        },
+    );
+    assert_eq!((count, made), (2, [3, 4, 0]));
+}
+
+#[test]
+fn commands_tell_where_they_have_handles() {
+    let cases = [
+        ("vkEnumerateInstanceVersion", Handles::None),
+        ("vkCmdDraw", Handles::First),
+        ("vkQueuePresentKHR", Handles::First),
+        ("vkGetDeviceProcAddr", Handles::First),
+        ("vkCreateInstance", Handles::Within),
+        ("vkEnumeratePhysicalDeviceGroups", Handles::Within),
+        ("vkGetDeviceQueue2", Handles::Within),
+        ("vkAllocateCommandBuffers", Handles::Within),
+        ("vkFreeCommandBuffers", Handles::Within),
+        ("vkCmdExecuteCommands", Handles::Within),
+        ("vkQueueSubmit2", Handles::Within),
+    ];
+    for (name, handles) in cases {
+        assert_eq!(command(name).unwrap().handles(), handles, "{name}");
+    }
 }
 
 #[test]

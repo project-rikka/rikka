@@ -2,6 +2,7 @@ mod announce;
 mod around;
 mod arrange;
 mod arrive;
+mod beside;
 mod caption_paint;
 mod caption_pointer;
 mod columns;

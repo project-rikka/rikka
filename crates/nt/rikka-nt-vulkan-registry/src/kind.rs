@@ -53,6 +53,8 @@ pub(crate) struct Choice {
 #[derive(Debug)]
 pub struct Command {
     pub name: &'static str,
+    /// Whether it asks a graphics processor that no device was made of yet.
+    pub is_of_physical_device: bool,
     /// Bits for the parameters that are floating point numbers.
     pub floats: u32,
     pub(crate) parameters: &'static [Kind],

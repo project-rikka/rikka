@@ -233,8 +233,9 @@ impl WindowsCtx<'_> {
             .outer_size(size);
         let at = match windows_ref!(self).dragged_along(toplevel) {
             Some(at) => at.to_i32_round(),
-            None => parent
-                .and_then(|parent| self.windows.dialog_spot(parent, outer))
+            None => windows_ref!(self)
+                .asked_spot(toplevel, outer)
+                .or_else(|| parent.and_then(|parent| self.windows.dialog_spot(parent, outer)))
                 .unwrap_or(plan.at),
         };
         let mut new = NewWindow::xdg(toplevel, surface, Rect::new(at, size));
@@ -264,6 +265,7 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
+        self.tell_positions_around(window);
         self.welcome(window);
     }
 

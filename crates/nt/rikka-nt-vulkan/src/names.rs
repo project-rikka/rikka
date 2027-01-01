@@ -1,9 +1,7 @@
-use rikka_nt_kernel::subsystem::Width;
-use rikka_nt_vulkan_registry::Objects as _;
 use rikka_vulkan::vk;
 
+use crate::handles::Handles;
 use crate::host::loaded;
-use crate::narrow::Handles;
 
 fn known(kind: vk::ObjectType, handle: u64) -> Option<u64> {
     match kind {
@@ -15,11 +13,7 @@ fn known(kind: vk::ObjectType, handle: u64) -> Option<u64> {
         | vk::ObjectType::PHYSICAL_DEVICE
         | vk::ObjectType::DEVICE
         | vk::ObjectType::QUEUE
-        | vk::ObjectType::COMMAND_BUFFER
-            if Width::of_process() == Width::Narrow =>
-        {
-            Some(Handles.wide(handle as u32))
-        }
+        | vk::ObjectType::COMMAND_BUFFER => Some(Handles.resolve(handle)),
         _ => Some(handle),
     }
 }

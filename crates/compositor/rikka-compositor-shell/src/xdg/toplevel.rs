@@ -1,4 +1,4 @@
-use rikka_compositor_geometry::{Logical, Rect, Size};
+use rikka_compositor_geometry::{Logical, Point, Rect, Size};
 use rikka_compositor_protocols::xdg_dialog_v1::XdgDialogV1;
 use rikka_compositor_protocols::xdg_surface::XdgSurface;
 use rikka_compositor_protocols::xdg_toplevel::XdgToplevel;
@@ -7,6 +7,7 @@ use rikka_wayland_wire::ClientId;
 
 use super::decoration::{Decoration, DecorationPreference};
 use super::icon::Icon;
+use super::placement::ToplevelPlacement;
 use super::toplevel_configure::{ToplevelConfigure, WmCapabilities};
 use super::window::WindowState;
 use crate::ids::ToplevelId;
@@ -25,6 +26,7 @@ pub struct Toplevel {
     pub(crate) decoration: Option<Decoration>,
     pub(crate) dialog: Option<XdgDialogV1>,
     pub(crate) modal: bool,
+    pub(crate) placement: Option<ToplevelPlacement>,
     pub(crate) icon: Option<Icon>,
     pub(crate) tag: Option<String>,
     pub(crate) description: Option<String>,
@@ -44,6 +46,7 @@ impl Toplevel {
             decoration: None,
             dialog: None,
             modal: false,
+            placement: None,
             icon: None,
             tag: None,
             description: None,
@@ -126,6 +129,10 @@ impl Toplevel {
 
     pub fn modal(&self) -> bool {
         self.modal
+    }
+
+    pub fn position(&self) -> Option<Point<i32, Logical>> {
+        self.placement.as_ref()?.position()
     }
 
     pub fn icon(&self) -> Option<&Icon> {
