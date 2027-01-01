@@ -9,6 +9,7 @@ use rikka_dirs::Paths;
 use rikka_nt_audio::sound_libraries;
 use rikka_nt_drag::{drag_library, drag_receiver};
 use rikka_nt_graphics::driver_libraries;
+use rikka_nt_http_server::http_library;
 use rikka_nt_ime::{input_method_library, input_method_values};
 use rikka_nt_kernel::{Launch, choose_preferences};
 use rikka_nt_links::{links_library, links_values};
@@ -115,6 +116,7 @@ fn run(wish: Wish) -> Result<u32, Box<dyn std::error::Error>> {
                 toast_library(),
                 links_library(),
                 restart_library(),
+                http_library(),
             ])
             .chain(nvapi_libraries()),
         cache.join("libraries"),

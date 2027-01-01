@@ -1,0 +1,26 @@
+[package]
+name = "rikka-nt-http"
+version.workspace = true
+edition.workspace = true
+autotests = false
+
+[package.metadata.rikka]
+visibility = [
+    "crates/nt/rikka-nt-http-server/**",
+]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[dependencies]
+jiff.workspace = true
+percent-encoding.workspace = true
+thiserror.workspace = true

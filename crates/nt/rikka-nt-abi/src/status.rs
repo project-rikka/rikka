@@ -10,6 +10,11 @@ impl NtStatus {
     pub fn is_success(self) -> bool {
         self.0 < 0x8000_0000
     }
+
+    /// Whether the call failed, which is more than a warning.
+    pub fn is_error(self) -> bool {
+        self.0 >= 0xc000_0000
+    }
 }
 
 macro_rules! statuses {
@@ -92,6 +97,7 @@ statuses! {
     PIPE_BROKEN = 0xc000_014b,
     IO_TIMEOUT = 0xc000_00b5,
     CONNECTION_REFUSED = 0xc000_0236,
+    CONNECTION_INVALID = 0xc000_023a,
     PROCESS_IS_TERMINATING = 0xc000_010a,
     PARTIAL_COPY = 0x8000_000d,
     INVALID_PARAMETER = 0xc000_000d,

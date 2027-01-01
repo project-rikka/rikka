@@ -466,6 +466,8 @@ rikka-nt-names = { path = "crates/nt/rikka-nt-names" }
 rikka-nt-processor = { path = "crates/nt/rikka-nt-processor" }
 rikka-nt-executive = { path = "crates/nt/rikka-nt-executive" }
 rikka-nt-home = { path = "crates/nt/rikka-nt-home" }
+rikka-nt-http = { path = "crates/nt/rikka-nt-http" }
+rikka-nt-http-server = { path = "crates/nt/rikka-nt-http-server" }
 rikka-nt-image = { path = "crates/nt/rikka-nt-image" }
 rikka-nt-image-cache = { path = "crates/nt/rikka-nt-image-cache" }
 rikka-nt-machine = { path = "crates/nt/rikka-nt-machine" }

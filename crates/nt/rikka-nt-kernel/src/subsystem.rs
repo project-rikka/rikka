@@ -28,6 +28,7 @@ pub use crate::memory::Protect;
 pub use crate::narrow::Width;
 pub use crate::objects::{Deadline, Event, read_text};
 use crate::objects::{Foreign, IoCompletion, Name, Object, Section, SectionContents};
+pub use crate::operations::{Operation, channel_number, file_behind, open_channel};
 use crate::process::Process;
 use crate::registry::KeyValue;
 pub use crate::services::arguments::{Argument, DONE, Flag, Long, Outcome, Reply, Service};

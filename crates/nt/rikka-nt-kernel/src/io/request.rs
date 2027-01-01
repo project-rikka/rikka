@@ -415,7 +415,7 @@ impl Request {
             return;
         };
         let skips = self.completion.modes() & SKIPS_PORT_ON_SUCCESS != 0
-            && status == NtStatus::SUCCESS
+            && !status.is_error()
             && !self.is_deferred.load(Ordering::Acquire);
         if self.target.context == 0 || skips {
             return;

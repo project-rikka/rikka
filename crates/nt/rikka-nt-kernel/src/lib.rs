@@ -33,6 +33,7 @@ mod monitor;
 mod narrow;
 mod nls;
 mod objects;
+mod operations;
 mod parameters;
 mod parts;
 mod pci;

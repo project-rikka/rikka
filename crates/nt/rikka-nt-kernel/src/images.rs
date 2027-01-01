@@ -22,50 +22,59 @@ use rikka_nt_layers::Layers;
 const IMAGE_ARENA: Range<u64> = 0x7000_0000_0000..0x7400_0000_0000;
 const NARROW_ARENA: Range<u64> = 0x5000_0000..0x7ff0_0000;
 const SWITCHER: &str = "wow64cpu.dll";
-const FORWARDED: [(&str, &str, &str); 9] = [
-    ("ole32.dll", "DoDragDrop", "rikkadrag.DoDragDrop"),
+const FORWARDED: [(&str, &str, &[&str]); 3] = [
+    ("ole32.dll", "rikkadrag", &["DoDragDrop"]),
     (
         "advapi32.dll",
-        "AbortSystemShutdownA",
-        "rikkarestart.AbortSystemShutdownA",
+        "rikkarestart",
+        &[
+            "AbortSystemShutdownA",
+            "AbortSystemShutdownW",
+            "InitiateShutdownA",
+            "InitiateShutdownW",
+            "InitiateSystemShutdownA",
+            "InitiateSystemShutdownExA",
+            "InitiateSystemShutdownExW",
+            "InitiateSystemShutdownW",
+        ],
     ),
     (
-        "advapi32.dll",
-        "AbortSystemShutdownW",
-        "rikkarestart.AbortSystemShutdownW",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateShutdownA",
-        "rikkarestart.InitiateShutdownA",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateShutdownW",
-        "rikkarestart.InitiateShutdownW",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateSystemShutdownA",
-        "rikkarestart.InitiateSystemShutdownA",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateSystemShutdownExA",
-        "rikkarestart.InitiateSystemShutdownExA",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateSystemShutdownExW",
-        "rikkarestart.InitiateSystemShutdownExW",
-    ),
-    (
-        "advapi32.dll",
-        "InitiateSystemShutdownW",
-        "rikkarestart.InitiateSystemShutdownW",
+        "httpapi.dll",
+        "rikkahttp",
+        &[
+            "HttpAddUrl",
+            "HttpAddUrlToUrlGroup",
+            "HttpCancelHttpRequest",
+            "HttpCloseRequestQueue",
+            "HttpCloseServerSession",
+            "HttpCloseUrlGroup",
+            "HttpCreateHttpHandle",
+            "HttpCreateRequestQueue",
+            "HttpCreateServerSession",
+            "HttpCreateUrlGroup",
+            "HttpFlushResponseCache",
+            "HttpInitialize",
+            "HttpIsFeatureSupported",
+            "HttpQueryRequestQueueProperty",
+            "HttpQueryServerSessionProperty",
+            "HttpQueryUrlGroupProperty",
+            "HttpReceiveHttpRequest",
+            "HttpReceiveRequestEntityBody",
+            "HttpRemoveUrl",
+            "HttpRemoveUrlFromUrlGroup",
+            "HttpSendHttpResponse",
+            "HttpSendResponseEntityBody",
+            "HttpSetRequestQueueProperty",
+            "HttpSetServerSessionProperty",
+            "HttpSetUrlGroupProperty",
+            "HttpShutdownRequestQueue",
+            "HttpTerminate",
+            "HttpWaitForDisconnect",
+            "HttpWaitForDisconnectEx",
+        ],
     ),
 ];
-const LAYOUT: u32 = 5;
+const LAYOUT: u32 = 6;
 const MOST_CACHED: u64 = 16 << 30;
 const MEDIA_CONTROLS: &str = "Windows.Media.MediaControl.dll";
 const SLOT_LEN: u64 = 0x1_0000;
@@ -151,11 +160,14 @@ fn lay_out(file: &File, identity: &Identity, path: &Path) -> Result<Vec<u8>> {
         let base = identity.base(flat.bytes().len() as u64, arena);
         flat.relocate(base).map_err(unusable)?;
     }
-    for (library, function, to) in FORWARDED {
-        if is_named(path, library)
-            && let Err(error) = flat.forward(function, to)
-        {
-            tracing::warn!(library, function, "failed to forward function: {error}");
+    for (library, to, functions) in FORWARDED {
+        if !is_named(path, library) {
+            continue;
+        }
+        for function in functions {
+            if let Err(error) = flat.forward(function, &format!("{to}.{function}")) {
+                tracing::warn!(library, function, "failed to forward function: {error}");
+            }
         }
     }
     if is_switcher {
