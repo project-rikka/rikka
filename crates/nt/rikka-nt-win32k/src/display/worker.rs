@@ -176,6 +176,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         };
         (link, features)
     };
+    link.notifier.leave_copy()?;
     let shared = link.clone();
     rikka_nt_shared::spawn(
         std::thread::Builder::new().name(THREAD_NAME.to_owned()),
