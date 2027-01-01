@@ -4,6 +4,7 @@ use crate::dragging;
 use crate::events::{self, Notice, event, object};
 use crate::geometry::Point;
 use crate::input::Configured;
+use crate::low_level::{self, Action};
 use crate::messages::{WM_CANCELMODE, WM_SYSCOMMAND, call_window, post};
 use crate::position;
 use crate::session::Session;
@@ -26,6 +27,7 @@ pub(crate) enum Task {
     Drag,
     Render(u32),
     Event(Notice),
+    Hooked(Action, bool),
 }
 
 impl Task {
@@ -66,6 +68,7 @@ impl Task {
             Self::Drag => dragging::deliver(),
             Self::Render(format) => session.clipboard.render(session, format),
             Self::Event(notice) => notice.deliver(),
+            Self::Hooked(action, is_injected) => low_level::run(session, action, is_injected),
         }
     }
 }
