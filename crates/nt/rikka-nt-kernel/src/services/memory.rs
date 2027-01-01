@@ -5,7 +5,9 @@ use rikka_nt_abi::memory::{
     BasicInformation, HIGHEST_USER_ADDRESS, ImageInformation, MEM_COALESCE_PLACEHOLDERS,
     MEM_COMMIT, MEM_DECOMMIT, MEM_FREE, MEM_PRESERVE_PLACEHOLDER, MEM_RELEASE,
     MEM_REPLACE_PLACEHOLDER, MEM_RESERVE, MEM_RESERVE_PLACEHOLDER, MEM_RESET, MEM_RESET_UNDO,
-    MEM_TOP_DOWN, MEM_WRITE_WATCH, PAGE_NOACCESS, PAGE_SIZE,
+    MEM_TOP_DOWN, MEM_WRITE_WATCH, PAGE_EXECUTE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE,
+    PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_SIZE,
+    PAGE_WRITECOPY,
 };
 use rikka_nt_abi::{Handle, IoStatusBlock, NtStatus};
 use rikka_nt_image::{STUB_LEN, redirected_stubs, restored_stubs};
@@ -21,6 +23,7 @@ use crate::session::Session;
 use crate::shared_data::ENTRY_POINTER;
 
 const BASIC: u32 = 0;
+const WORKING_SET_LIST: u32 = 1;
 const MAPPED_FILE: u32 = 2;
 const REGION: u32 = 3;
 const REGION_PRIVATE: u64 = 1;
@@ -399,6 +402,72 @@ fn query_working_set(memory: &AddressSpace, pages: User<[u64; 2]>, len: u64) -> 
     DONE
 }
 
+fn working_set_block(kind: Kind, page: Page) -> Option<u64> {
+    const ONE_SHARER: u64 = 1 << 5;
+    const SHARED: u64 = 1 << 8;
+    let Page::Committed(protect) = page else {
+        return None;
+    };
+    if protect.bits() & PAGE_GUARD != 0 {
+        return None;
+    }
+    let protection = match protect.bits() & 0xff {
+        PAGE_READONLY => 1,
+        PAGE_EXECUTE => 2,
+        PAGE_EXECUTE_READ => 3,
+        PAGE_READWRITE => 4,
+        PAGE_WRITECOPY => 5,
+        PAGE_EXECUTE_READWRITE => 6,
+        PAGE_EXECUTE_WRITECOPY => 7,
+        _ => return None,
+    };
+    let shared = if kind == Kind::Private { 0 } else { SHARED };
+    Some(protection | ONE_SHARER | shared)
+}
+
+fn working_set_list(memory: &AddressSpace) -> Vec<u64> {
+    let mut list = vec![0];
+    let mut at = 0;
+    while at <= HIGHEST_USER_ADDRESS {
+        at = match memory.query(at) {
+            Query::Free(range) => range.end,
+            Query::Used {
+                kind, run, page, ..
+            } => {
+                if let Some(block) = working_set_block(kind, page) {
+                    let pages = run.clone().step_by(PAGE_SIZE);
+                    list.extend(pages.map(|page| page as u64 | block));
+                }
+                run.end
+            }
+        };
+    }
+    list[0] = list.len() as u64 - 1;
+    list
+}
+
+fn query_working_set_list(
+    memory: &AddressSpace,
+    to: User<u64>,
+    len: u64,
+    returned: User<u64>,
+) -> Reply {
+    if len < 8 {
+        return Err(NtStatus::INFO_LENGTH_MISMATCH);
+    }
+    let list = working_set_list(memory);
+    let size = size_of_val(list.as_slice()) as u64;
+    if len < size {
+        to.write(list[0])?;
+        return Err(NtStatus::INFO_LENGTH_MISMATCH);
+    }
+    to.write_all(&list)?;
+    if let Some(returned) = returned.given() {
+        returned.write(size)?;
+    }
+    DONE
+}
+
 pub(super) fn query(
     process: Handle,
     address: u64,
@@ -413,6 +482,9 @@ pub(super) fn query(
     let process = process_of(process)?;
     let memory = &process.memory;
     let len_given = len;
+    if class == WORKING_SET_LIST {
+        return query_working_set_list(memory, to.cast(), len, returned);
+    }
     if class == WORKING_SET {
         return query_working_set(memory, to.cast(), len);
     }
