@@ -150,8 +150,12 @@ impl Drivers {
     pub(crate) fn load(&self, service: &str) -> Result<(), NtStatus> {
         let service = Service::find(service)?;
         tracing::debug!(service.name, image = ?service.image, "driver wanted");
-        let host = self.host()?;
         let path = service.object_path();
+        if service.is_provided() {
+            Self::show(path);
+            return Ok(());
+        }
+        let host = self.host()?;
         host.within(move |_| {
             let driver = host::with_loader(|loader| loader.load(&service))?;
             plug::begin_devices(&service.name, driver);
@@ -225,10 +229,12 @@ impl Drivers {
     }
 
     pub(crate) fn unload(&self, service: &str) -> Result<(), NtStatus> {
-        let host = self.running().ok_or(NtStatus::OBJECT_NAME_NOT_FOUND)?;
         let service = Service::find(service)?;
-        let name = service.name.clone();
-        host.within(move |_| host::with_loader(|loader| loader.unload(&name)))?;
+        if !service.is_provided() {
+            let host = self.running().ok_or(NtStatus::OBJECT_NAME_NOT_FOUND)?;
+            let name = service.name.clone();
+            host.within(move |_| host::with_loader(|loader| loader.unload(&name)))?;
+        }
         let namespace = &Session::current().namespace;
         if let Ok(object) = namespace.open(&Name::absolute(service.object_path())) {
             namespace.remove(&object);

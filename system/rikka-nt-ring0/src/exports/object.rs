@@ -413,6 +413,48 @@ pub(super) unsafe extern "win64" fn reference_by_name(
     }
 }
 
+pub(super) unsafe extern "win64" fn open_by_name(
+    attributes: *const Attributes,
+    kind: *const Type,
+    mode: u8,
+    state: *const u8,
+    access: u32,
+    context: *const u8,
+    to: *mut u64,
+) -> u32 {
+    let mut given = Attributes::NONE;
+    let mut found = ptr::null_mut();
+    unsafe {
+        let place = (&raw mut given).cast();
+        if !exception::copy_safely(place, attributes.cast(), size_of::<Attributes>()) {
+            return ACCESS_VIOLATION;
+        }
+        let (name, flags) = (given.name, given.flags);
+        let status = reference_by_name(
+            name,
+            flags,
+            state,
+            access,
+            kind,
+            mode,
+            context,
+            &raw mut found,
+        );
+        let Some(found) = NonNull::new(found).filter(|_| status == 0) else {
+            return status;
+        };
+        let handed = hand_out(found, flags, access);
+        object::dereference(found);
+        match handed {
+            Ok(handle) => {
+                to.write(handle);
+                0
+            }
+            Err(status) => status,
+        }
+    }
+}
+
 pub(super) unsafe extern "win64" fn create_type(
     name: *const UnicodeString,
     info: *const TypeInfo,

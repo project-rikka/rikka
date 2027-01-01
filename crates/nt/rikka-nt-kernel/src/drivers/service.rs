@@ -94,6 +94,11 @@ impl Service {
         })
     }
 
+    pub(super) fn is_provided(&self) -> bool {
+        const SERVER_OF_HTTP: &str = "HTTP";
+        !self.is_added && self.name.eq_ignore_ascii_case(SERVER_OF_HTTP)
+    }
+
     pub(super) fn object_path(&self) -> String {
         let folder = if self.is_file_system {
             "FileSystem"

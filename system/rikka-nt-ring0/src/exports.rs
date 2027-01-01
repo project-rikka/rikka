@@ -829,6 +829,7 @@ exports! {
     "ObIsKernelHandle" => object::is_kernel_handle,
     "ObLogSecurityDescriptor" => access::share_descriptor,
     "ObMakeTemporaryObject" => runtime::nothing,
+    "ObOpenObjectByName" => object::open_by_name,
     "ObOpenObjectByPointer" => object::open_by_pointer,
     "ObQueryNameString" => object::query_name,
     "ObQueryObjectAuditingByHandle" => access::is_audited,

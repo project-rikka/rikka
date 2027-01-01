@@ -9,6 +9,7 @@ use rikka_nt_executive::dump::{ThreadShape, ThreadStackShape};
 use rikka_nt_ring0_abi::{PAGE_LEN, ThreadFacts};
 
 use crate::dispatcher::{self, Header, Semaphore, Timer, WaitBlock, kind};
+use crate::exception::Crossing;
 use crate::level::{self, Level, PASSIVE};
 use crate::list::ListEntry;
 use crate::process::{self, Process};
@@ -115,6 +116,7 @@ pub(crate) struct Thread {
     pub(crate) returns: [Return; trace::DEPTH],
     pub(crate) return_count: usize,
     assumed_token: *mut u8,
+    pub(crate) crossings: *mut Crossing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -213,13 +213,27 @@ pub(super) unsafe extern "win64" fn read_bus(
     len: u32,
 ) -> u32 {
     const PCI_CONFIGURATION: u32 = 4;
+    const CONFIGURATION_LEN: u32 = 4096;
+    const NO_VENDOR: [u8; 2] = [0xff; 2];
     if kind != PCI_CONFIGURATION {
         return 0;
     }
+    let len = len.min(CONFIGURATION_LEN);
+    let Some(held) = memory::take(len as usize, TAG) else {
+        return 0;
+    };
     let place = u64::from(bus) << 16 | u64::from(slot & 0xff);
     let part = u64::from(offset) << 32 | u64::from(len);
-    let read = machine::serve(Service::ReadBus, [place, to as u64, part, 0]);
-    read.map_or(0, |read| read as u32)
+    let read = machine::serve(Service::ReadBus, [place, held.as_ptr() as u64, part, 0]);
+    unsafe {
+        let told = match read {
+            Ok(read) => slice::from_raw_parts(held.as_ptr(), read as usize),
+            Err(_) => &NO_VENDOR[..NO_VENDOR.len().min(len as usize)],
+        };
+        ptr::copy_nonoverlapping(told.as_ptr(), to, told.len());
+        memory::give_back(held);
+        told.len() as u32
+    }
 }
 
 pub(super) unsafe extern "win64" fn read_bus_from_start(
