@@ -199,6 +199,21 @@ fn prefers_an_assembly_next_to_the_program() {
 }
 
 #[test]
+fn finds_an_assembly_that_names_its_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Runtime");
+    fs::create_dir(&folder).unwrap();
+    let named = |text: &str| text.replace("Example.Controls\"", "runtime\\controls\"");
+    fs::write(folder.join("controls.manifest"), named(CONTROLS)).unwrap();
+    let context = Reader(build_of(&named(PROGRAM), root.path()).unwrap());
+    let libraries = context.section(2);
+    let library = context.data(libraries, "controls.dll");
+    let segment = libraries + context.word(library + 0x10);
+    let path = context.text(libraries + context.word(segment + 4), context.word(segment));
+    assert_eq!(path, "C:\\app\\runtime\\controls.dll");
+}
+
+#[test]
 fn reports_an_assembly_that_is_missing() {
     let root = tempfile::tempdir().unwrap();
     install(&root.path().join("WinSxS"), &["5.82.300.1"]);
