@@ -512,6 +512,18 @@ impl Gdi {
         Ok(self.insert(GdiObject::Dc(dc), address))
     }
 
+    pub(crate) fn aim(&self, handle: u32, target: Target) {
+        if let Some(dc) = self.dc(handle) {
+            dc.lock().target = target;
+        }
+    }
+
+    pub(crate) fn limit(&self, handle: u32, limit: Option<Region>) {
+        if let Some(dc) = self.dc(handle) {
+            dc.lock().limit = limit;
+        }
+    }
+
     pub(crate) fn create_attended_dc(&self, target: Target) -> Result<u32, NtStatus> {
         let (dc, address) = self.make_dc(target, None)?;
         Ok(self.insert(GdiObject::AttendedDc(dc), address))

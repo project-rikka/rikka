@@ -203,6 +203,35 @@ fn erase(session: &Session, handle: u32, dc: u32) -> bool {
     needs_erase && send(session, handle, WM_ERASEBKGND, dc.into(), 0) == 0
 }
 
+pub(crate) fn kept_context(session: &Session, handle: u32, area: Area) -> Option<u32> {
+    const OWN_CONTEXT: u32 = 0x0020;
+    const CONTEXT_OF_CLASS: u32 = 0x0040;
+    let (class, is_own, kept) = {
+        let windows = session.windows.lock();
+        let window = windows.get(handle)?;
+        let class = windows.classes.get(window.class)?;
+        let is_own = class.style & OWN_CONTEXT != 0;
+        if !is_own && class.style & CONTEXT_OF_CLASS == 0 {
+            return None;
+        }
+        let kept = if is_own { window.own_dc } else { class.context };
+        (window.class, is_own, kept)
+    };
+    let target = Target::Window { handle, area };
+    if kept != 0 {
+        session.gdi.aim(kept, target);
+        return Some(kept);
+    }
+    let made = session.gdi.create_dc(target, None).ok()?;
+    let mut windows = session.windows.lock();
+    if !is_own {
+        windows.classes.get_mut(class)?.context = made;
+    } else {
+        windows.get_mut(handle)?.own_dc = made;
+    }
+    Some(made)
+}
+
 pub(crate) fn begin(session: &Session, handle: u32) -> Option<Paint> {
     paint_frame(session, handle);
     let (update, client, style) = {
@@ -220,8 +249,16 @@ pub(crate) fn begin(session: &Session, handle: u32) -> Option<Paint> {
         Area::Client
     };
     let bounds = update.bounds();
-    let target = Target::Window { handle, area };
-    let dc = session.gdi.create_dc(target, Some(update)).ok()?;
+    let dc = match kept_context(session, handle, area) {
+        Some(dc) => {
+            session.gdi.limit(dc, Some(update));
+            dc
+        }
+        None => {
+            let target = Target::Window { handle, area };
+            session.gdi.create_dc(target, Some(update)).ok()?
+        }
+    };
     let still_needs = erase(session, handle, dc);
     Some(Paint {
         dc: dc.into(),

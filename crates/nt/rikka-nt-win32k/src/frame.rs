@@ -136,9 +136,13 @@ pub(crate) fn caption_buttons(window: &Window) -> Rect {
     let count = if sizing_buttons(window) == 0 { 1 } else { 3 };
     let border = border_of(window);
     let right = window.rect.width() - border;
+    let mut top = (window.client.top - window.rect.top).clamp(0, border);
+    if has(window.style, STYLE_MAXIMIZED) {
+        top = top.max((-window.rect.top).clamp(0, border));
+    }
     Rect::new(
         right - count * window.dots.scale(CAPTION_BUTTON_WIDTH),
-        border,
+        top,
         right,
         border + caption_height(window.dots),
     )

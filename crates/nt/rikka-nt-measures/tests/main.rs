@@ -1,3 +1,4 @@
+mod caption;
 mod color;
 mod contact;
 mod cover;
