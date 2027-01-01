@@ -100,7 +100,8 @@ impl Host {
             | ToplevelEvent::Resize { .. }
             | ToplevelEvent::WindowMenu { .. }
             | ToplevelEvent::Minimize
-            | ToplevelEvent::DragAttached { .. } => {}
+            | ToplevelEvent::DragAttached { .. }
+            | ToplevelEvent::Position => {}
         }
     }
 

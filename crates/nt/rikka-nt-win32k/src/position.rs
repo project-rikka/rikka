@@ -339,7 +339,7 @@ fn update_display(
             }
             None
         }
-        role => Some(role).filter(|_| !was_visible || has_moved),
+        role => (!was_visible || has_moved).then_some(role),
     };
     if let Some(role) = role {
         session
