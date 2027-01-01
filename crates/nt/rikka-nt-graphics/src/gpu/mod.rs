@@ -18,6 +18,7 @@ mod kept;
 mod kernels;
 mod late_view;
 mod libraries;
+mod loss;
 mod memory;
 mod pipelines;
 mod reachable;
@@ -45,6 +46,7 @@ pub(crate) use heaps::{Heap, HeapPlace, HeapRoom, Heaps, Mappings, StagePush, by
 pub(crate) use kernels::{FeedbackWay, Rows};
 pub(crate) use late_view::LateView;
 pub(crate) use libraries::{Attachments, Code, Part, StageCode};
+pub(crate) use loss::{is_lost, noting_loss};
 pub(crate) use memory::{Buffer, Image, Shown};
 pub(crate) use pipelines::{LinkedShader, ScreenPipeline, words};
 pub(crate) use resolving::{Resolve, Way, Written};

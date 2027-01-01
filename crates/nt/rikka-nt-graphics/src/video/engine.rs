@@ -6,7 +6,7 @@ use rikka_sync::Mutex;
 use rikka_vulkan::vk;
 
 use super::codec::Codec;
-use crate::gpu::{Device, Error, Gpu};
+use crate::gpu::{Device, Error, Gpu, noting_loss};
 
 pub(crate) struct Engine {
     pub(super) family: u32,
@@ -138,11 +138,11 @@ impl Engine {
             .wait_semaphore_infos(waits)
             .command_buffer_infos(&buffers)
             .signal_semaphore_infos(&signals);
-        unsafe {
+        noting_loss(unsafe {
             device
                 .raw
-                .queue_submit2(*queue, &[submission], vk::Fence::null())?;
-        }
+                .queue_submit2(*queue, &[submission], vk::Fence::null())
+        })?;
         self.submitted.store(count, Ordering::Release);
         Ok(count)
     }
