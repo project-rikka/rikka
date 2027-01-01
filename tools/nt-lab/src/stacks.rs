@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use rikka_nt_abi::entry::{self, frame};
 use rikka_nt_abi::layout::teb;
 use rikka_nt_executive::unwind::{self, Context, STACK, Wanted, find_function};
@@ -16,15 +16,24 @@ const LASTING: [usize; 8] = [3, FRAME_REGISTER, 6, 7, 12, 13, 14, 15];
 const ARGUMENTS: [usize; 4] = [10, 2, 8, 9];
 
 pub(crate) fn print(home: &Home, program: Option<&str>, depth: usize) -> Result<()> {
-    for (process, name) in home.processes()? {
-        let is_wanted = |wanted: &str| {
+    let processes = home.processes()?;
+    let is_wanted = |name: &str| {
+        program.is_none_or(|wanted| {
             let name = name.to_ascii_lowercase();
             name.contains(&wanted.to_ascii_lowercase())
-        };
-        if program.is_none_or(is_wanted) {
-            println!("===== {name} {process}");
-            print_process(process, depth)?;
-        }
+        })
+    };
+    if !processes.iter().any(|(_, name)| is_wanted(name)) {
+        let names: Vec<_> = processes.iter().map(|(_, name)| name.as_str()).collect();
+        bail!(
+            "no program is called so; programs name themselves after their first thread, and \
+             these run: {}",
+            names.join(", ")
+        );
+    }
+    for (process, name) in processes.iter().filter(|(_, name)| is_wanted(name)) {
+        println!("===== {name} {process}");
+        print_process(*process, depth)?;
     }
     Ok(())
 }

@@ -246,15 +246,16 @@ fn palettes_stand_where_their_program_puts_them() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
     let _devices = client.devices();
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
     let parent = client.decorated_toplevel(1, Mode::ServerSide);
+    let _followed = placements.get_placement(&parent.toplevel).with_key(1u32);
     client.ack(&parent.xdg, 1);
     let pixels = client.pixels(200, 120, 1);
     pixels.fill(0..120, GREEN);
     client.show(&parent.surface, &pixels);
 
     let palette = client.dialog(2, &parent, false);
-    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
-    let placement = placements.get_placement(&palette.toplevel);
+    let placement = placements.get_placement(&palette.toplevel).with_key(2u32);
     placement.set_position(150, 60);
     client.ack(&palette.xdg, 2);
     let pixels = client.pixels(40, 30, 2);
@@ -265,7 +266,7 @@ fn palettes_stand_where_their_program_puts_them() {
             && shows(snapshot, 48 + 145, 48 + 75, SHOWN_GREEN)
     });
     client.roundtrip();
-    assert_eq!(client.received.shell.positions, []);
+    assert_eq!(client.received.shell.moves, []);
 
     placement.set_position(20, 80);
     client.roundtrip();
@@ -273,7 +274,7 @@ fn palettes_stand_where_their_program_puts_them() {
 
     placement.set_position(1000, 80);
     client.until("palette kept on the screen", |recorded| {
-        recorded.shell.positions == [(320 - 40 - 48, 80)]
+        recorded.shell.moves == [(2, 320 - 40 - 48 - 1000, 0)]
     });
 
     let button = |pressed| Injected::Button {
@@ -287,9 +288,34 @@ fn palettes_stand_where_their_program_puts_them() {
         Injected::PointerTo { x: 70.0, y: 80.0 },
         button(false),
     ]);
-    client.until("palette told that its parent moved", |recorded| {
-        recorded.shell.positions.last() == Some(&(320 - 40 - 48 + 20, 60))
+    client.until(
+        "program told that the person moved its window",
+        |recorded| recorded.shell.moves.last() == Some(&(1, -20, 20)),
+    );
+    assert_eq!(client.received.shell.moves.len(), 2);
+}
+
+#[test]
+fn palettes_shown_before_their_window_go_to_it_when_it_comes() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let palette = mapped(&mut client, 1, (40, 30), BLUE);
+    let window = client.toplevel(2);
+    palette.toplevel.set_parent(Some(&window.toplevel));
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let placement = placements.get_placement(&palette.toplevel).with_key(1u32);
+    placement.set_position(100, 50);
+    client.ack(&window.xdg, 2);
+    let pixels = client.pixels(180, 120, 2);
+    pixels.fill(0..120, GREEN);
+    client.show(&window.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        let (x, y) = (80, 80);
+        shows(snapshot, x + 105, y + 55, SHOWN_BLUE) && shows(snapshot, x + 50, y + 55, SHOWN_GREEN)
     });
+    client.roundtrip();
+    assert_eq!(client.received.shell.moves, []);
 }
 
 #[test]

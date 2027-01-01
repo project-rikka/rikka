@@ -31,7 +31,7 @@ fn dialog_modal_until_destroyed() {
 }
 
 #[test]
-fn position_is_told_only_when_it_changes() {
+fn moves_are_told_unless_the_client_asked_for_them() {
     let server = Server::start();
     let mut client = server.connect();
     let wm_base = client.wm_base();
@@ -42,20 +42,25 @@ fn position_is_told_only_when_it_changes() {
     client.roundtrip();
     server.expect("event: Position");
     let id = server.call(|state| state.last_toplevel());
-    let position = move |state: &mut State| state.shell.toplevel(id).unwrap().position();
-    assert_eq!(server.call(position), Some(Point::new(-20, 30)));
+    let asked = move |state: &mut State| state.shell.toplevel(id).unwrap().asked_position();
+    assert_eq!(server.call(asked), Some(Point::new(-20, 30)));
 
     server.call(move |state| {
-        state.shell.tell_position(id, Point::new(-20, 30));
-        state.shell.tell_position(id, Point::new(5, 6));
-        state.shell.tell_position(id, Point::new(5, 6));
+        let wanted = Point::new(80, 130);
+        state.shell.placed_toplevel(id, wanted, wanted);
+        state.shell.moved_toplevel(id, wanted);
+        state.shell.moved_toplevel(id, Point::new(85, 120));
+        state
+            .shell
+            .placed_toplevel(id, Point::new(900, 120), Point::new(800, 120));
     });
+    assert_eq!(server.call(asked), None);
     client.roundtrip();
-    assert_eq!(client.received.positions, vec![(9, 5, 6)]);
+    assert_eq!(client.received.moves, vec![(9, 5, -10), (9, -100, 0)]);
 
     placement.destroy();
     client.roundtrip();
-    assert_eq!(server.call(position), None);
+    server.call(move |state| state.shell.moved_toplevel(id, Point::new(1, 1)));
     let _again = placements.get_placement(&window.toplevel);
     client.roundtrip();
     placements.get_placement(&window.toplevel);

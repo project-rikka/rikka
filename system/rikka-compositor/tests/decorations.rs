@@ -1,5 +1,7 @@
 use rikka_compositor::{Extent, Injected};
 use rikka_theme::Theme;
+use rikka_wayland_client::rikka_caption_manager_v1::RikkaCaptionManagerV1;
+use rikka_wayland_client::rikka_caption_v1::Buttons;
 use rikka_wayland_client::zxdg_toplevel_decoration_v1::Mode;
 
 use crate::common::{BTN_LEFT, Client, Harness, Toplevel, shows};
@@ -114,6 +116,28 @@ fn double_click_on_title_maximizes_below_the_caption() {
                 && (configure.width, configure.height) == (320, 240 - CAPTION)
         })
     });
+}
+
+#[test]
+fn title_without_its_maximize_button_only_closes() {
+    const BESIDE_CLOSE: (f64, f64) = (179.0, 67.0);
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let captions: RikkaCaptionManagerV1 = client.global(1);
+    let window = framed(&mut client, 1, Mode::ServerSide);
+    let caption = captions.get_caption(&window.toplevel);
+    caption.set_buttons(Buttons::empty());
+    client.roundtrip();
+    harness.frame_where(move |snapshot| shows(snapshot, 240, 160, SHOWN_GREEN));
+
+    harness.click(BESIDE_CLOSE.0, BESIDE_CLOSE.1);
+    harness.click(TITLE.0, TITLE.1);
+    harness.click(TITLE.0, TITLE.1);
+    harness.click(CLOSE.0, CLOSE.1);
+    client.until("close asked", |recorded| recorded.shell.closed.contains(&1));
+    let last = client.received.shell.last_configure(1).unwrap();
+    assert!(!last.states.contains(&MAXIMIZED));
 }
 
 #[test]

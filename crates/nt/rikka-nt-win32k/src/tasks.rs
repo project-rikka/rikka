@@ -2,6 +2,7 @@ use crate::activation;
 use crate::create;
 use crate::dragging;
 use crate::events::{self, Notice, event, object};
+use crate::geometry::Point;
 use crate::input::Configured;
 use crate::messages::{WM_CANCELMODE, WM_SYSCOMMAND, call_window, post};
 use crate::position;
@@ -13,6 +14,7 @@ const COMMAND_CLOSE: u64 = 0xf060;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Task {
     Configured(u32, Configured),
+    Moved(u32, Point),
     Close(u32),
     Dismissed(u32),
     Focused(u32),
@@ -30,6 +32,7 @@ impl Task {
     pub(crate) fn perform(self, session: &Session) {
         match self {
             Self::Configured(window, configured) => position::follow(session, window, configured),
+            Self::Moved(window, by) => position::shift(session, window, by),
             Self::Close(window) => {
                 post(session, window, WM_SYSCOMMAND, COMMAND_CLOSE, 0);
             }

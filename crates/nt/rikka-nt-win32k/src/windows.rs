@@ -200,6 +200,10 @@ impl Default for Look {
 }
 
 impl Look {
+    pub(crate) fn forget_layering(&mut self) {
+        (self.key, self.opacity, self.has_alpha) = (None, u8::MAX, false);
+    }
+
     pub(crate) fn is_translucent(&self) -> bool {
         self.has_alpha || !self.is_copied()
     }
@@ -462,16 +466,26 @@ impl Windows {
         if let Some(class) = self.classes.get_mut(new.class) {
             class.windows += 1;
         }
-        if let Some(parent) = self.all.get_mut(&new.parent) {
-            if new.style & STYLE_CHILD != 0 {
-                parent.children.push(handle);
-            } else {
-                parent.children.insert(0, handle);
-            }
-        }
-        self.publish_family(desktop, new.parent);
+        self.publish(desktop, handle);
         self.publish_title(desktop, handle);
         Some(handle)
+    }
+
+    pub(crate) fn link(&mut self, desktop: &Worlds, handle: u32) {
+        let Some(window) = self.all.get(&handle) else {
+            return;
+        };
+        let (parent, is_child) = (window.parent, window.style & STYLE_CHILD != 0);
+        if let Some(found) = self.all.get_mut(&parent)
+            && !found.children.contains(&handle)
+        {
+            if is_child {
+                found.children.push(handle);
+            } else {
+                found.children.insert(0, handle);
+            }
+        }
+        self.publish_family(desktop, parent);
     }
 
     pub(crate) fn remove(

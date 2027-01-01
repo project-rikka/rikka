@@ -1,10 +1,12 @@
 use rikka_compositor_geometry::{Logical, Point, Rect, Size};
+use rikka_compositor_protocols::rikka_caption_v1::Buttons;
 use rikka_compositor_protocols::xdg_dialog_v1::XdgDialogV1;
 use rikka_compositor_protocols::xdg_surface::XdgSurface;
 use rikka_compositor_protocols::xdg_toplevel::XdgToplevel;
 use rikka_compositor_surface::SurfaceId;
 use rikka_wayland_wire::ClientId;
 
+use super::caption::ToplevelCaption;
 use super::decoration::{Decoration, DecorationPreference};
 use super::icon::Icon;
 use super::placement::ToplevelPlacement;
@@ -24,6 +26,7 @@ pub struct Toplevel {
     pub(crate) parent: Option<ToplevelId>,
     pub(crate) sent_capabilities: Option<WmCapabilities>,
     pub(crate) decoration: Option<Decoration>,
+    pub(crate) caption: Option<ToplevelCaption>,
     pub(crate) dialog: Option<XdgDialogV1>,
     pub(crate) modal: bool,
     pub(crate) placement: Option<ToplevelPlacement>,
@@ -44,6 +47,7 @@ impl Toplevel {
             parent: None,
             sent_capabilities: None,
             decoration: None,
+            caption: None,
             dialog: None,
             modal: false,
             placement: None,
@@ -127,12 +131,20 @@ impl Toplevel {
             })
     }
 
+    /// The buttons its title bar holds beside the one that closes it.
+    pub fn caption_buttons(&self) -> Buttons {
+        self.caption
+            .as_ref()
+            .map_or(Buttons::all(), |caption| caption.buttons)
+    }
+
     pub fn modal(&self) -> bool {
         self.modal
     }
 
-    pub fn position(&self) -> Option<Point<i32, Logical>> {
-        self.placement.as_ref()?.position()
+    /// Where the client wants it beside its parent, until it is there.
+    pub fn asked_position(&self) -> Option<Point<i32, Logical>> {
+        self.placement.as_ref()?.asked()
     }
 
     pub fn icon(&self) -> Option<&Icon> {

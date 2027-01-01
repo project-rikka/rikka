@@ -24,7 +24,8 @@ impl Windows {
         Some(
             Caption::new(record.geometry().size)
                 .with_reach(frame.reach)
-                .with_resizable(decorated.resizable)
+                .with_minimizable(decorated.minimizable)
+                .with_maximizable(decorated.maximizable)
                 .with_maximized(policy.mode.enlargements().maximized),
         )
     }

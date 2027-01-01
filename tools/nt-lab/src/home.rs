@@ -213,7 +213,6 @@ impl Home {
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
-    /// The processes of its session, each with the name of its program.
     pub(crate) fn processes(&self) -> Result<Vec<(i32, String)>> {
         let server = fs::read_to_string(self.session().join("server"))
             .context("nothing runs in this home")?;

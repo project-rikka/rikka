@@ -11,7 +11,7 @@ use rikka_nt_kernel::subsystem::{
 use crate::commands::COMMANDS;
 use crate::egl::display;
 use crate::order::ORDER;
-use crate::{context, drawable, narrow, pbuffer, wgl};
+use crate::{buffers, context, drawable, narrow, pbuffer, wgl};
 
 const LIBRARY: &str = "rikkaogl.dll";
 pub(crate) const CREATE_CONTEXT: &str = "wglCreateContext";
@@ -86,7 +86,8 @@ fn own_commands() -> Vec<DriverFunction> {
     };
     let mut commands = commands.to_vec();
     if Width::of_process() == Width::Narrow {
-        let narrow = narrow::commands();
+        let mut narrow = narrow::commands();
+        narrow.extend(buffers::commands());
         commands.retain(|own| !narrow.iter().any(|other| other.name == own.name));
         commands.extend(narrow);
     }

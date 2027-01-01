@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use rikka_blur::{BlurredSurface, CastingSurface};
 use rikka_types::RoundedRect;
+use rikka_wayland_client::rikka_caption_v1::{Buttons, RikkaCaptionV1};
+use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_viewport::WpViewport;
 use rikka_wayland_client::xdg_popup::XdgPopup;
@@ -34,18 +36,62 @@ impl Asked {
     }
 }
 
+#[derive(Debug, Default)]
+pub(super) struct Place {
+    pub(super) parent: Option<XdgToplevel>,
+    pub(super) position: Option<Point>,
+}
+
+#[derive(Debug)]
+pub(super) struct Placement {
+    placed: RikkaPlacementV1,
+    told: Option<Point>,
+}
+
+impl Placement {
+    fn new(globals: &Globals, toplevel: &XdgToplevel, window: u32) -> Option<Self> {
+        let placements = globals.placements.as_ref()?;
+        Some(Self {
+            placed: placements.get_placement(toplevel).with_key(window),
+            told: None,
+        })
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum Shell {
     Toplevel {
         xdg: XdgSurface,
         toplevel: XdgToplevel,
         decoration: Option<ZxdgToplevelDecorationV1>,
+        caption: Option<RikkaCaptionV1>,
+        placement: Option<Placement>,
     },
     Popup {
         xdg: XdgSurface,
         popup: XdgPopup,
     },
     Floating(Float),
+}
+
+impl Shell {
+    fn stand(&mut self, place: &Place, stretch: Stretch) {
+        let Self::Toplevel {
+            toplevel,
+            placement,
+            ..
+        } = self
+        else {
+            return;
+        };
+        toplevel.set_parent(place.parent.as_ref());
+        if let (Some(placement), Some(position)) = (placement, place.position) {
+            let position = stretch.point(position);
+            if placement.told.replace(position) != Some(position) {
+                placement.placed.set_position(position.x, position.y);
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -144,6 +190,13 @@ fn limit_size(toplevel: &XdgToplevel, contents: &Contents, stretch: Stretch) {
     toplevel.set_max_size(width, height);
 }
 
+fn buttons_of(contents: &Contents) -> Buttons {
+    let mut buttons = Buttons::empty();
+    buttons.set(Buttons::MINIMIZE, contents.can_minimize);
+    buttons.set(Buttons::MAXIMIZE, contents.can_maximize);
+    buttons
+}
+
 fn mode_of(contents: &Contents) -> Mode {
     if contents.has_frame {
         Mode::ServerSide
@@ -200,7 +253,7 @@ impl Shown {
         }
     }
 
-    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>) -> Self {
+    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>, place: &Place) -> Self {
         let (key, title) = (opening.key, opening.title);
         let contents = opening.contents.clone();
         Self::new(globals, opening, |surface| {
@@ -218,12 +271,38 @@ impl Shown {
             if let Some(decoration) = &decoration {
                 decoration.set_mode(mode_of(&contents));
             }
-            Shell::Toplevel {
+            let caption = globals
+                .captions
+                .as_ref()
+                .map(|captions| captions.get_caption(&toplevel));
+            if let Some(caption) = &caption {
+                caption.set_buttons(buttons_of(&contents));
+            }
+            let mut shell = Shell::Toplevel {
+                caption,
+                placement: Placement::new(globals, &toplevel, key),
                 xdg,
                 toplevel,
                 decoration,
-            }
+            };
+            shell.stand(place, Stretch::usual());
+            shell
         })
+    }
+
+    pub(super) fn stand(&mut self, place: &Place) {
+        self.shell.stand(place, self.stretch);
+    }
+
+    pub(super) fn stands_at(&mut self, place: &Place) {
+        let stretch = self.stretch;
+        if let Shell::Toplevel {
+            placement: Some(placement),
+            ..
+        } = &mut self.shell
+        {
+            placement.told = place.position.map(|position| stretch.point(position));
+        }
     }
 
     pub(super) fn popup(
@@ -262,7 +341,7 @@ impl Shown {
 
     pub(super) fn floating(globals: &Globals, opening: Opening<'_>, floating: Floating) -> Self {
         let Some(layers) = &globals.layers else {
-            return Self::toplevel(globals, opening);
+            return Self::toplevel(globals, opening, &Place::default());
         };
         let (key, part) = (opening.key, opening.contents.part);
         Self::new(globals, opening, |surface| {
@@ -330,6 +409,7 @@ impl Shown {
         if let Shell::Toplevel {
             toplevel,
             decoration,
+            caption,
             ..
         } = &self.shell
         {
@@ -340,6 +420,11 @@ impl Shown {
                 && let Some(decoration) = decoration
             {
                 decoration.set_mode(mode_of(&contents));
+            }
+            if buttons_of(&contents) != buttons_of(&self.contents)
+                && let Some(caption) = caption
+            {
+                caption.set_buttons(buttons_of(&contents));
             }
         }
         let size = |part: Rect| (part.width(), part.height());
@@ -460,9 +545,17 @@ impl Drop for Shown {
                 xdg,
                 toplevel,
                 decoration,
+                caption,
+                placement,
             } => {
+                if let Some(caption) = caption {
+                    caption.destroy();
+                }
                 if let Some(decoration) = decoration {
                     decoration.destroy();
+                }
+                if let Some(placement) = placement {
+                    placement.placed.destroy();
                 }
                 toplevel.destroy();
                 xdg.destroy();

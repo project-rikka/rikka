@@ -1,5 +1,6 @@
 mod activation;
 mod bell;
+mod caption;
 mod decoration;
 mod dialog;
 mod drag;

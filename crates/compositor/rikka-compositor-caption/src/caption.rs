@@ -10,7 +10,8 @@ use crate::part::Part;
 pub struct Caption {
     size: Size<f64, Logical>,
     reach: f64,
-    resizable: bool,
+    minimizable: bool,
+    maximizable: bool,
     maximized: bool,
 }
 
@@ -24,7 +25,8 @@ impl Caption {
         Self {
             size: size.to_f64(),
             reach: 0.0,
-            resizable: true,
+            minimizable: true,
+            maximizable: true,
             maximized: false,
         }
     }
@@ -36,8 +38,14 @@ impl Caption {
     }
 
     #[must_use]
-    pub fn with_resizable(mut self, resizable: bool) -> Self {
-        self.resizable = resizable;
+    pub fn with_minimizable(mut self, minimizable: bool) -> Self {
+        self.minimizable = minimizable;
+        self
+    }
+
+    #[must_use]
+    pub fn with_maximizable(mut self, maximizable: bool) -> Self {
+        self.maximizable = maximizable;
         self
     }
 
@@ -49,8 +57,8 @@ impl Caption {
 
     pub fn buttons(&self) -> impl Iterator<Item = (Button, Rect<f64, Logical>)> + '_ {
         let shown: [Option<Button>; 3] = [
-            Some(Button::Minimize),
-            self.resizable.then_some(match self.maximized {
+            self.minimizable.then_some(Button::Minimize),
+            self.maximizable.then_some(match self.maximized {
                 true => Button::Restore,
                 false => Button::Maximize,
             }),

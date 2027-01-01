@@ -13,7 +13,8 @@ use crate::shell::Shell;
 #[derive(Debug)]
 pub(crate) struct ToplevelPlacement {
     resource: RikkaPlacementV1,
-    position: Option<Point<i32, Logical>>,
+    asked: Option<Point<i32, Logical>>,
+    known: Option<Point<i32, Logical>>,
 }
 
 pub(crate) fn manager<S: ShellHost>(
@@ -36,7 +37,8 @@ pub(crate) fn manager<S: ShellHost>(
     id.set_key(toplevel);
     record.placement = Some(ToplevelPlacement {
         resource: id,
-        position: None,
+        asked: None,
+        known: None,
     });
 }
 
@@ -55,7 +57,7 @@ pub(crate) fn request<S: ShellHost>(
     let Some(own) = record.and_then(|record| record.placement.as_mut()) else {
         return;
     };
-    own.position = Some(Point::new(x, y));
+    own.asked = Some(Point::new(x, y));
     emit(state, toplevel, ToplevelEvent::Position);
 }
 
@@ -70,20 +72,43 @@ pub(crate) fn destroyed<S: ShellHost>(state: &mut S, placement: RikkaPlacementV1
 }
 
 impl ToplevelPlacement {
-    pub(crate) fn position(&self) -> Option<Point<i32, Logical>> {
-        self.position
+    pub(crate) fn asked(&self) -> Option<Point<i32, Logical>> {
+        self.asked
+    }
+
+    fn tell(&self, from: Point<i32, Logical>, to: Point<i32, Logical>) {
+        if from != to {
+            let by = to - from;
+            self.resource.moved(by.x, by.y);
+        }
     }
 }
 
 impl Shell {
-    pub fn tell_position(&mut self, toplevel: ToplevelId, position: Point<i32, Logical>) {
-        let record = self.toplevels.get_mut(toplevel);
-        let Some(placement) = record.and_then(|record| record.placement.as_mut()) else {
-            return;
-        };
-        if placement.position != Some(position) {
-            placement.position = Some(position);
-            placement.resource.position(position.x, position.y);
+    fn placement_mut(&mut self, toplevel: ToplevelId) -> Option<&mut ToplevelPlacement> {
+        self.toplevels.get_mut(toplevel)?.placement.as_mut()
+    }
+
+    /// Tells the client how far its toplevel is from where it asked for.
+    pub fn placed_toplevel(
+        &mut self,
+        toplevel: ToplevelId,
+        wanted: Point<i32, Logical>,
+        at: Point<i32, Logical>,
+    ) {
+        if let Some(placement) = self.placement_mut(toplevel) {
+            placement.asked = None;
+            placement.known = Some(at);
+            placement.tell(wanted, at);
+        }
+    }
+
+    /// Tells the client how far its toplevel is from where the client knew it.
+    pub fn moved_toplevel(&mut self, toplevel: ToplevelId, at: Point<i32, Logical>) {
+        if let Some(placement) = self.placement_mut(toplevel)
+            && let Some(known) = placement.known.replace(at)
+        {
+            placement.tell(known, at);
         }
     }
 }

@@ -231,13 +231,21 @@ impl WindowsCtx<'_> {
             .decoration_of(WindowKind::Xdg(toplevel))
             .frame(Placement::Floating, true)
             .outer_size(size);
-        let at = match windows_ref!(self).dragged_along(toplevel) {
-            Some(at) => at.to_i32_round(),
-            None => windows_ref!(self)
-                .asked_spot(toplevel, outer)
-                .or_else(|| parent.and_then(|parent| self.windows.dialog_spot(parent, outer)))
+        let dragged = windows_ref!(self).dragged_along(toplevel);
+        let asked = windows_ref!(self)
+            .asked_spot(toplevel, outer)
+            .filter(|_| dragged.is_none());
+        let at = match (dragged, asked) {
+            (Some(at), _) => at.to_i32_round(),
+            (None, Some(spot)) => spot.at,
+            (None, None) => parent
+                .and_then(|parent| self.windows.dialog_spot(parent, outer))
                 .unwrap_or(plan.at),
         };
+        match asked {
+            Some(spot) => self.shell.placed_toplevel(toplevel, spot.wanted, spot.at),
+            None => self.shell.moved_toplevel(toplevel, at),
+        }
         let mut new = NewWindow::xdg(toplevel, surface, Rect::new(at, size));
         if let Some(workspace) = workspace {
             new = new.with_workspace(workspace);
@@ -265,7 +273,7 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
-        self.tell_positions_around(window);
+        self.place_dialogs_of(window);
         self.welcome(window);
     }
 

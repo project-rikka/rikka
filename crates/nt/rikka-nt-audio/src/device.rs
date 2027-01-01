@@ -33,6 +33,23 @@ const DEVICE_ENUMERATOR: Interface = Interface {
     },
 };
 
+const PNP_DEVICE_ENUMERATOR: Interface = Interface {
+    id: Guid::new("3e52272f-3c89-45f8-be26-cb3b91ab42a0"),
+    extends: &[],
+    methods: || {
+        function_table! {
+            EnumDevnodes => devices_of_category,
+            EnumDeviceInterfaces => devices_of_category,
+            GetDeviceInterfaceFromPnpId => device_by_path,
+            RegisterPnpHandleNotificationCallback => watch_device,
+            UnregisterPnpHandleNotificationCallback => watch_device,
+            GetDevnodeFromDeviceInstanceId => device_by_path,
+            EnumDeviceInterfaces2 => devices_of_category_in_state,
+        }
+        .to_vec()
+    },
+};
+
 const DEVICE_COLLECTION: Interface = Interface {
     id: Guid::new("0bd7a1be-7a1a-44db-8397-cc5392387b5e"),
     extends: &[],
@@ -68,7 +85,7 @@ const ENDPOINT: Interface = Interface {
 #[derive(Debug)]
 struct Enumerator;
 
-sound_class!(Enumerator: DEVICE_ENUMERATOR);
+sound_class!(Enumerator: DEVICE_ENUMERATOR, PNP_DEVICE_ENUMERATOR);
 
 #[derive(Debug)]
 struct Collection(Vec<Endpoint>);
@@ -138,6 +155,32 @@ fn default_endpoint(_enumerator: u64, flow: u32, _role: u32, to: User<u64>) -> u
         hand_out(Arc::new(Device::default(direction)?), &DEVICE.id, to)
     };
     status_of(done())
+}
+
+fn devices_of_category(_enumerator: u64, _category: User<Guid>, to: User<u64>) -> u32 {
+    let none = Arc::new(Collection(Vec::new()));
+    status_of(hand_out(none, &DEVICE_COLLECTION.id, to))
+}
+
+fn devices_of_category_in_state(
+    enumerator: u64,
+    _state: u32,
+    category: User<Guid>,
+    to: User<u64>,
+) -> u32 {
+    devices_of_category(enumerator, category, to)
+}
+
+fn device_by_path(_enumerator: u64, _path: u64, to: User<u64>) -> u32 {
+    let done = || {
+        rikka_nt_kernel::subsystem::Width::of_process().write(to.address(), 0)?;
+        Err(HResult::NOT_FOUND)
+    };
+    status_of(done())
+}
+
+fn watch_device(_enumerator: u64, _id: u64, _client: u64) -> u32 {
+    status_of(Err(HResult::NOT_FOUND))
 }
 
 pub(crate) fn give_device(id: &str, to: User<u64>) -> Outcome {

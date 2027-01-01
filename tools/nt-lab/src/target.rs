@@ -9,15 +9,12 @@ use anyhow::{Context as _, Result};
 
 const PAGE: u64 = 0x1000;
 
-/// Part of the address space of a process.
 #[derive(Debug)]
 pub(crate) struct Mapping {
     pub(crate) range: Range<u64>,
     pub(crate) file: String,
 }
 
-/// The memory of another process, parts of which can be borrowed: they then
-/// lie in this process at the same address.
 pub(crate) struct Target {
     memory: File,
     mappings: Vec<Mapping>,
@@ -49,7 +46,6 @@ impl Target {
         &self.mappings
     }
 
-    /// The mappings from that of an address downwards.
     pub(crate) fn mappings_below(&self, address: u64) -> impl Iterator<Item = &Mapping> {
         let after = self
             .mappings
@@ -88,8 +84,6 @@ impl Target {
         bytes
     }
 
-    /// Whether the range lies in this process now. Pages nobody can read are
-    /// zero.
     pub(crate) fn borrow(&self, range: Range<u64>) -> bool {
         let range = range.start & !(PAGE - 1)..range.end.next_multiple_of(PAGE);
         let mut borrowed = self.borrowed.borrow_mut();
@@ -126,7 +120,6 @@ impl Drop for Target {
     }
 }
 
-/// A thread that is held still.
 pub(crate) struct Held(i32);
 
 fn traced(request: libc::c_uint, thread: i32, data: *mut libc::c_void) -> io::Result<()> {

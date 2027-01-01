@@ -31,9 +31,16 @@ use crate::windows::Look;
 use crate::worlds::{Fineness, World};
 use crate::writing::Field;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Standing {
+    pub(crate) owners: Vec<u32>,
+    pub(crate) corner: Point,
+    pub(crate) is_chosen: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    Toplevel,
+    Toplevel(Standing),
     Popup {
         parent: u32,
         at: Point,
@@ -62,6 +69,8 @@ pub(crate) struct Contents {
     pub(crate) part: Rect,
     pub(crate) casts_shadow: bool,
     pub(crate) has_frame: bool,
+    pub(crate) can_minimize: bool,
+    pub(crate) can_maximize: bool,
     pub(crate) is_resizable: bool,
     pub(crate) is_sized_by_program: bool,
     pub(crate) look: Look,
@@ -111,7 +120,7 @@ enum Command {
         serial: Option<u32>,
     },
     Hide(u32),
-    Own(u32, Vec<u32>),
+    Stand(u32, Standing),
     Title(u32, String),
     Arrange(u32, Arrangement),
     StartMove(u32),
@@ -403,8 +412,8 @@ impl Display {
         }
     }
 
-    pub(crate) fn own(&self, window: u32, owners: Vec<u32>) {
-        self.send(window, Command::Own(window, owners));
+    pub(crate) fn stand(&self, window: u32, standing: Standing) {
+        self.send(window, Command::Stand(window, standing));
     }
 
     pub(crate) fn set_title(&self, window: u32, title: String) {

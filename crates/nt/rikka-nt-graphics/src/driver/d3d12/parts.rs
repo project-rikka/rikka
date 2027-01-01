@@ -169,10 +169,6 @@ impl Recording {
         Ok(())
     }
 
-    pub(super) fn can_dispatch(&self) -> bool {
-        Some(self.parts.family) != self.device.copy_family
-    }
-
     pub(super) fn can_draw(&self) -> bool {
         self.parts.family == self.device.family
     }

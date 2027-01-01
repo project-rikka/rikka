@@ -6,6 +6,21 @@ use rikka_nt_graphics::render_node;
 
 pub(crate) type Raw = *mut c_void;
 
+macro_rules! host {
+    ($name:literal, fn($($argument:ty),*) $(-> $answer:ty)?) => {
+        $crate::egl::display()
+            .and_then(|display| display.address_of($name))
+            .map(|address| unsafe {
+                std::mem::transmute::<
+                    *const (),
+                    unsafe extern "C" fn($($argument),*) $(-> $answer)?,
+                >(address)
+            })
+    };
+}
+
+pub(crate) use host;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Object(pub(crate) Raw);
 
