@@ -185,6 +185,7 @@ impl Session {
     }
 
     pub(crate) fn forget_process(&self, process: u32) {
+        self.display.forget_process(process);
         let threads = self.threads.forget_process(process);
         for thread in threads {
             self.forget_thread(thread);
@@ -197,7 +198,6 @@ impl Session {
         self.cursors.forget_process(process);
         self.clipboard.forget_process(process);
         self.gdi.forget_process(process);
-        self.display.forget_process(process);
         if self.display.is_chosen_by(process) {
             self.choose_screen(None);
         }

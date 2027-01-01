@@ -1,6 +1,6 @@
 use rikka_nt_abi::{Handle, NtStatus, Plain, UnicodeString};
 use rikka_nt_kernel::subsystem::{
-    DONE, Reply, User, add_global_atom, call_user, current_thread_id, find_global_atom,
+    DONE, Reply, User, add_global_atom, call_user, current_thread_id, find_global_atom, process_id,
     set_last_error,
 };
 
@@ -781,11 +781,16 @@ pub(super) fn set_foreground(handle: u64) -> bool {
     };
     match window(session, handle) {
         Some(handle) => {
-            let (top, thread) = {
+            let (top, thread, is_free) = {
                 let windows = session.windows.lock();
                 let top = windows.top_level(handle);
-                (top, windows.get(top).map(|window| window.thread))
+                let holder = windows.get(windows.foreground);
+                let is_free = holder.is_none_or(|window| window.process == process_id());
+                (top, windows.get(top).map(|window| window.thread), is_free)
             };
+            if is_free {
+                session.set_foreground(top);
+            }
             if thread == Some(current_thread_id()) {
                 activation::activate(session, top, false);
             } else if let Some(owner) = thread.and_then(|thread| session.threads.get(thread)) {

@@ -2,8 +2,6 @@
 //! `AudioSes.dll`, whose objects play and record through PipeWire without a
 //! service in between.
 
-/// Every object of sound is passed between apartments as it is, as those of
-/// Windows are.
 macro_rules! sound_class {
     ($class:ty: $($interface:ident),+) => {
         impl rikka_nt_com::Class for $class {
