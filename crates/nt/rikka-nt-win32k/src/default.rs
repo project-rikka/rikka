@@ -413,7 +413,7 @@ pub(crate) fn answer(session: &Session, handle: u32, message: &Message, is_ansi:
         }
         WM_PAINT => {
             if let Some(painting) = paint::begin(session, handle) {
-                session.gdi.remove(painting.dc as u32);
+                paint::end(session, painting.dc as u32);
             }
             0
         }
