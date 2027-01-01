@@ -271,6 +271,7 @@ fn obey(request: &[u8]) -> Option<bool> {
     const BLUR_BEHIND: u32 = 0x4000_0022;
     const DEFAULT_PROCEDURE: u32 = 0x4000_0018;
     const POINTER_LEFT: u32 = 0x4000_001b;
+    const FLUSH: u32 = 0x8000_000a;
     let word = |at: usize| {
         request
             .get(at..)?
@@ -294,6 +295,10 @@ fn obey(request: &[u8]) -> Option<bool> {
                     known.is_clear = is_enabled;
                 }
             }))
+        }
+        FLUSH => {
+            rikka_nt_graphics::wait_for_beat();
+            Some(true)
         }
         DEFAULT_PROCEDURE | POINTER_LEFT => Some(true),
         _ => None,

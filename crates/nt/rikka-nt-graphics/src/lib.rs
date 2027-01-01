@@ -26,6 +26,7 @@ mod swapchain;
 mod video;
 
 pub use adapter::AdapterDescription;
+pub use beat::wait_for_beat;
 pub use color::{ColorSpace, Coloring, Light, Mastering};
 pub use composition::{taker_of_input, window_changed};
 pub use described::ImageDescription;

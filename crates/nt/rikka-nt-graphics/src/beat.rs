@@ -48,10 +48,15 @@ fn elapsed() -> i64 {
     (performance_counter() - LAST.lock().at).rem_euclid(period())
 }
 
-pub(crate) fn wait(_request: u64) -> Reply {
+/// Returns when the screen begins its next refresh.
+pub fn wait_for_beat() {
     const NANOSECONDS: u64 = 100;
     let left = (period() - elapsed()) as u64;
     std::thread::sleep(Duration::from_nanos(left * NANOSECONDS));
+}
+
+pub(crate) fn wait(_request: u64) -> Reply {
+    wait_for_beat();
     DONE
 }
 
