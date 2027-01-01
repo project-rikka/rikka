@@ -98,20 +98,28 @@ pub(super) struct Buffers {
     width: i32,
     height: i32,
     has_alpha: bool,
+    is_blank: bool,
 }
 
 impl Buffers {
-    pub(super) fn new(width: i32, height: i32, has_alpha: bool) -> Self {
+    pub(super) fn new(width: i32, height: i32, has_alpha: bool, is_blank: bool) -> Self {
         Self {
             all: Vec::new(),
             width: bounded(width),
             height: bounded(height),
-            has_alpha,
+            has_alpha: has_alpha || is_blank,
+            is_blank,
         }
     }
 
-    pub(super) fn is_for(&self, width: i32, height: i32, has_alpha: bool) -> bool {
-        (self.width, self.height, self.has_alpha) == (bounded(width), bounded(height), has_alpha)
+    pub(super) fn is_for(&self, width: i32, height: i32, has_alpha: bool, is_blank: bool) -> bool {
+        (self.width, self.height, self.has_alpha, self.is_blank)
+            == (
+                bounded(width),
+                bounded(height),
+                has_alpha || is_blank,
+                is_blank,
+            )
     }
 
     pub(super) fn release(&mut self, released: &WlBuffer) -> bool {
@@ -163,6 +171,10 @@ impl Buffers {
             let to = unsafe {
                 std::slice::from_raw_parts_mut(buffer.pixels.as_ptr().add(at), end - start)
             };
+            if self.is_blank {
+                to.fill(0);
+                continue;
+            }
             if look.is_copied() {
                 to.copy_from_slice(&row[start..end]);
                 continue;
