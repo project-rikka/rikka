@@ -264,10 +264,7 @@ impl Shown {
         let part = self.contents.part;
         let (width, height) = (part.width(), part.height());
         let (is_translucent, is_blank) = (self.contents.look.is_translucent(), self.is_blank());
-        if !self
-            .buffers
-            .is_for(width, height, is_translucent, is_blank)
-        {
+        if !self.buffers.is_for(width, height, is_translucent, is_blank) {
             self.buffers = Buffers::new(width, height, is_translucent, is_blank);
             self.damage = Rect::from_size(0, 0, width, height);
         }

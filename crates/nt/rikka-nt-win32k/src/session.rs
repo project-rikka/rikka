@@ -46,7 +46,7 @@ pub(crate) const HANDLE_LIMIT: usize = 0x1_0000;
 const HANDLES_AT: usize = server_info::LEN;
 const MESSAGE_SET_AT: usize = HANDLES_AT + HANDLE_LIMIT * handle_entry::LEN;
 const MESSAGE_LIMIT: usize = 0x1_0000;
-const DESKTOP_INFO_AT: usize = MESSAGE_SET_AT + MESSAGE_LIMIT / 8;
+pub(crate) const DESKTOP_INFO_AT: usize = MESSAGE_SET_AT + MESSAGE_LIMIT / 8;
 const FORWARDED_AT: usize = DESKTOP_INFO_AT + desktop_info::LEN;
 const DISPLAY_INFO_AT: usize = FORWARDED_AT + MESSAGE_LIMIT / 8;
 const MONITOR_AT: usize = DISPLAY_INFO_AT + display_info::LEN;
@@ -610,8 +610,7 @@ impl Session {
     }
 
     pub(crate) fn set_foreground(&self, window: u32) {
-        self.windows.lock().foreground = window;
-        self.shared.put(server_info::FOREGROUND, u64::from(window));
+        self.windows.lock().set_foreground(&self.shared, window);
     }
 
     pub(crate) fn connect(&self, data: User<u8>, len: u32) -> Result<(), NtStatus> {

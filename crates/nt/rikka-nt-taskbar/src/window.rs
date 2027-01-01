@@ -12,17 +12,23 @@ use crate::icons::Icons;
 use crate::order::Order;
 
 const WM_COPYDATA: u32 = 0x004a;
+const WM_CLOSE: u32 = 0x0010;
+const WM_DISPLAYCHANGE: u32 = 0x007e;
 const ORDER_FOR_ICON: u64 = 1;
 
-const CLASSES: [&str; 2] = ["Shell_TrayWnd", "TrayNotifyWnd"];
 const STYLE_POPUP: u64 = 0x8000_0000;
 const STYLE_CHILD: u64 = 0x4000_0000;
+const STYLE_CLIP_SIBLINGS: u64 = 0x0400_0000;
+const STYLE_CLIP_CHILDREN: u64 = 0x0200_0000;
 const TOOL_WINDOW: u64 = 0x80;
+const DESKTOP_STYLE: u64 = STYLE_POPUP | STYLE_CLIP_SIBLINGS | STYLE_CLIP_CHILDREN;
 
 static ICONS: Mutex<Option<Icons>> = Mutex::new(None);
 static DEFAULT_PROCEDURE: OnceLock<u64> = OnceLock::new();
+static COVER: OnceLock<Cover> = OnceLock::new();
 
-/// Runs as the taskbar in a process of its own, until the session ends.
+/// Runs as the shell in a process of its own, until the session ends: the
+/// desktop every program can find and the taskbar.
 #[must_use]
 pub fn serve() -> u32 {
     match run() {
@@ -51,12 +57,84 @@ impl Desk {
         let units = text.encode_utf16().chain([0]);
         self.put(&units.flat_map(u16::to_le_bytes).collect::<Vec<_>>())
     }
+
+    fn window(&mut self, maker: Maker, wanted: Wanted) -> Result<u64, NtStatus> {
+        const CLASS_LEN: u32 = 80;
+        const CLASS_WORDS: usize = 9;
+        let class_name = self.text(wanted.class)?;
+        let title = match wanted.title {
+            Some(title) => self.text(title)?,
+            None => 0,
+        };
+        let mut words = [0u64; CLASS_WORDS + 1];
+        words[0] = CLASS_LEN.into();
+        words[1] = wanted.procedure;
+        words[8] = class_name;
+        let class = self.put(&words.map(u64::to_le_bytes).concat())?;
+        call_function(maker.register, &[class])?;
+        let [style, extended_style] = [wanted.style, wanted.extended_style];
+        let parent = wanted.parent;
+        let arguments = [
+            extended_style,
+            class_name,
+            title,
+            style,
+            0,
+            0,
+            0,
+            0,
+            parent,
+            0,
+            0,
+            0,
+        ];
+        match call_function(maker.create, &arguments)? {
+            0 => Err(NtStatus::UNSUCCESSFUL),
+            window => Ok(window),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Maker {
+    register: u64,
+    create: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Wanted {
+    class: &'static str,
+    title: Option<&'static str>,
+    procedure: u64,
+    style: u64,
+    extended_style: u64,
+    parent: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Cover {
+    metric: u64,
+    place: u64,
+}
+
+impl Cover {
+    fn screen(self, window: u64) -> Result<(), NtStatus> {
+        const VIRTUAL_SCREEN: [u64; 4] = [76, 77, 78, 79];
+        const BOTTOM: u64 = 1;
+        const NO_ACTIVATE_AND_SHOW: u64 = 0x0010 | 0x0040;
+        let mut sides = [0; VIRTUAL_SCREEN.len()];
+        for (side, metric) in sides.iter_mut().zip(VIRTUAL_SCREEN) {
+            *side = call_function(self.metric, &[metric])?;
+        }
+        let [x, y, width, height] = sides;
+        let arguments = [window, BOTTOM, x, y, width, height, NO_ACTIVATE_AND_SHOW];
+        call_function(self.place, &arguments)?;
+        Ok(())
+    }
 }
 
 fn run() -> Result<(), NtStatus> {
     const DESK_LEN: usize = 0x1000;
-    const CLASS_LEN: u32 = 80;
-    const CLASS_WORDS: usize = 9;
     const MESSAGE_LEN: usize = 48;
     let names = [
         "RegisterClassExW",
@@ -64,38 +142,69 @@ fn run() -> Result<(), NtStatus> {
         "DefWindowProcW",
         "GetMessageW",
         "DispatchMessageW",
+        "GetSystemMetrics",
+        "SetWindowPos",
+        "SetShellWindow",
+        "SetProgmanWindow",
     ];
-    let [register, create, default, get, dispatch] = windows_functions("user32.dll", names)?;
+    let [
+        register,
+        create,
+        default,
+        get,
+        dispatch,
+        metric,
+        place,
+        set_shell,
+        set_program_manager,
+    ] = windows_functions("user32.dll", names)?;
     let _ = DEFAULT_PROCEDURE.set(default);
-    let procedure = driver_functions(function_table! { TaskbarWindow => heard, })?[0];
+    let procedures = driver_functions(function_table! {
+        TaskbarWindow => heard,
+        DesktopWindow => heard_by_desktop,
+    })?;
     let mut desk = Desk {
         next: allocate(DESK_LEN, Protect::READ_WRITE)?.start as u64,
     };
+    let maker = Maker { register, create };
+    let cover = *COVER.get_or_init(|| Cover { metric, place });
+    let desktop = desk.window(
+        maker,
+        Wanted {
+            class: "Progman",
+            title: Some("Program Manager"),
+            procedure: procedures[1],
+            style: DESKTOP_STYLE,
+            extended_style: TOOL_WINDOW,
+            parent: 0,
+        },
+    )?;
+    call_function(set_shell, &[desktop])?;
+    call_function(set_program_manager, &[desktop])?;
+    cover.screen(desktop)?;
     *ICONS.lock() = Some(Icons::new());
-    let mut parent = 0;
-    let mut taskbar = 0;
-    for name in CLASSES {
-        let name = desk.text(name)?;
-        let mut words = [0u64; CLASS_WORDS + 1];
-        words[0] = CLASS_LEN.into();
-        words[1] = procedure;
-        words[8] = name;
-        let class = desk.put(&words.map(u64::to_le_bytes).concat())?;
-        call_function(register, &[class])?;
-        let (style, extended_style) = if parent == 0 {
-            (STYLE_POPUP, TOOL_WINDOW)
-        } else {
-            (STYLE_CHILD, 0)
-        };
-        let arguments = [extended_style, name, 0, style, 0, 0, 0, 0, parent, 0, 0, 0];
-        parent = call_function(create, &arguments)?;
-        if parent == 0 {
-            return Err(NtStatus::UNSUCCESSFUL);
-        }
-        if taskbar == 0 {
-            taskbar = parent;
-        }
-    }
+    let taskbar = desk.window(
+        maker,
+        Wanted {
+            class: "Shell_TrayWnd",
+            title: None,
+            procedure: procedures[0],
+            style: STYLE_POPUP,
+            extended_style: TOOL_WINDOW,
+            parent: 0,
+        },
+    )?;
+    desk.window(
+        maker,
+        Wanted {
+            class: "TrayNotifyWnd",
+            title: None,
+            procedure: procedures[0],
+            style: STYLE_CHILD,
+            extended_style: 0,
+            parent: taskbar,
+        },
+    )?;
     open_taskbar(taskbar as u32);
     let message = desk.put(&[0; MESSAGE_LEN])?;
     while call_function(get, &[message, 0, 0, 0])? as i32 > 0 {
@@ -113,14 +222,29 @@ fn heard(window: u64, number: u32, wide: u64, long: u64) -> u64 {
             }
             0
         }
-        _ => {
-            let Some(default) = DEFAULT_PROCEDURE.get() else {
-                return 0;
-            };
-            let arguments = [window, number.into(), wide, long];
-            call_function(*default, &arguments).unwrap_or_default()
-        }
+        _ => by_default(window, number, wide, long),
     }
+}
+
+fn heard_by_desktop(window: u64, number: u32, wide: u64, long: u64) -> u64 {
+    match number {
+        WM_CLOSE => 0,
+        WM_DISPLAYCHANGE => {
+            if let Some(Err(status)) = COVER.get().map(|cover| cover.screen(window)) {
+                tracing::warn!(%status, "failed to cover screen with desktop");
+            }
+            0
+        }
+        _ => by_default(window, number, wide, long),
+    }
+}
+
+fn by_default(window: u64, number: u32, wide: u64, long: u64) -> u64 {
+    let Some(default) = DEFAULT_PROCEDURE.get() else {
+        return 0;
+    };
+    let arguments = [window, number.into(), wide, long];
+    call_function(*default, &arguments).unwrap_or_default()
 }
 
 fn obey(data: u64) -> Result<bool, NtStatus> {
