@@ -14,6 +14,49 @@ pub fn file_sum(data: &[u8]) -> u32 {
     })
 }
 
+/// The pixel formats `GetGlyphOutline` gives the picture of a letter in.
+#[derive(Clone, Copy, Debug)]
+pub enum GlyphFormat {
+    /// A bit per pixel.
+    Bitmap,
+    /// A byte per pixel, from none up to this level.
+    Levels(u32),
+}
+
+/// The picture of a letter, `width` by `height` bytes of coverage at the start
+/// of `coverage`, as rows of whole 32-bit words. A letter without ink has no
+/// bytes.
+#[must_use]
+pub fn glyph_picture(coverage: &[u8], width: usize, height: usize, format: GlyphFormat) -> Vec<u8> {
+    const HALF: u8 = 128;
+    if width == 0 {
+        return Vec::new();
+    }
+    let stride = match format {
+        GlyphFormat::Bitmap => width.div_ceil(32) * 4,
+        GlyphFormat::Levels(_) => width.next_multiple_of(4),
+    };
+    let mut picture = vec![0; stride * height];
+    for (from, to) in coverage
+        .chunks_exact(width)
+        .zip(picture.chunks_exact_mut(stride))
+    {
+        match format {
+            GlyphFormat::Bitmap => {
+                for (x, _) in from.iter().enumerate().filter(|(_, part)| **part >= HALF) {
+                    to[x / 8] |= 0x80 >> (x % 8);
+                }
+            }
+            GlyphFormat::Levels(most) => {
+                for (to, part) in to.iter_mut().zip(from) {
+                    *to = ((u32::from(*part) * most + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+    picture
+}
+
 /// How large a font is realized, for [`extended_metrics`].
 #[derive(Clone, Copy, Debug)]
 pub struct Slopes {
