@@ -248,6 +248,19 @@ fn modal_dialog_holds_focus_over_its_parent() {
 }
 
 #[test]
+fn windows_arrive_within_the_screen_when_they_fit() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let _large = mapped(&mut client, 1, (300, 230), GREEN);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 160, 12, SHOWN_GREEN)
+            && shows(snapshot, 317, 120, SHOWN_GREEN)
+            && !shows(snapshot, 18, 100, SHOWN_GREEN)
+    });
+}
+
+#[test]
 fn palettes_stand_where_their_program_puts_them() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
