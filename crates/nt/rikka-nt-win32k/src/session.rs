@@ -20,7 +20,7 @@ use crate::colors::SYSTEM_COLORS;
 use crate::contacts::Contacts;
 use crate::cursors::Cursors;
 use crate::default::FORWARDED;
-use crate::display::Display;
+use crate::display::{Display, FULL_DEPTH};
 use crate::events::EventHooks;
 use crate::gdi::{Brush, Gdi, GdiObject, LogFont, SYSTEM_FONT, Target, fonts, typography};
 use crate::geometry::Rect;
@@ -199,7 +199,7 @@ impl Session {
         self.clipboard.forget_process(process);
         self.gdi.forget_process(process);
         if self.display.is_chosen_by(process) {
-            self.choose_screen(None);
+            self.choose_screen(None, FULL_DEPTH);
         }
     }
 
@@ -465,8 +465,8 @@ impl Session {
         }
     }
 
-    pub(crate) fn choose_screen(&self, screen: Option<Screen>) {
-        if !self.display.choose(screen) {
+    pub(crate) fn choose_screen(&self, screen: Option<Screen>, depth: u32) {
+        if !self.display.choose(screen, depth) {
             return;
         }
         self.describe_screen();
@@ -483,13 +483,13 @@ impl Session {
 
     fn tell_of_screen(&self) {
         const WM_DISPLAYCHANGE: u32 = 0x007e;
-        const BITS_PER_PIXEL: u64 = 32;
         self.gdi.note_screen_change();
+        let depth = u64::from(self.display.depth());
         let screen = self.display.screen();
         let size = (screen.height as u64) << 16 | screen.width as u64;
         let tops = self.windows.lock().top_levels();
         for top in tops {
-            crate::messages::post(self, top, WM_DISPLAYCHANGE, BITS_PER_PIXEL, size);
+            crate::messages::post(self, top, WM_DISPLAYCHANGE, depth, size);
         }
     }
 

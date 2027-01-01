@@ -2,6 +2,7 @@ use rikka_nt_abi::NtStatus;
 use rikka_nt_kernel::subsystem::{DONE, Reply, User};
 
 use super::displays::{modes, refresh_matches};
+use crate::display::FULL_DEPTH;
 use crate::session::Session;
 
 const INVALID_PARAMETER: NtStatus = NtStatus(0xc000_000d);
@@ -27,7 +28,7 @@ pub(super) fn set(count: u32, ways: User<u8>, flags: u32) -> Reply {
             0 => Err(INVALID_PARAMETER),
             wanted if wanted & EXTERNAL != 0 => {
                 if applies {
-                    session.choose_screen(None);
+                    session.choose_screen(None, FULL_DEPTH);
                 }
                 DONE
             }
@@ -54,7 +55,7 @@ pub(super) fn set(count: u32, ways: User<u8>, flags: u32) -> Reply {
         .rfind(|mode| refresh.is_none_or(|refresh| refresh_matches(mode.refresh, refresh)));
     let found = found.ok_or(NOT_SUPPORTED)?;
     if applies {
-        session.choose_screen(Some(*found));
+        session.choose_screen(Some(*found), session.display.depth());
     }
     DONE
 }

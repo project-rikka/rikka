@@ -216,9 +216,13 @@ pub(crate) struct Display {
 
 #[derive(Clone, Copy, Debug)]
 struct Chosen {
-    screen: Screen,
+    screen: Option<Screen>,
+    depth: u32,
     process: u32,
 }
+
+pub(crate) const FULL_DEPTH: u32 = 32;
+pub(crate) const DEPTHS: [u32; 3] = [8, 16, FULL_DEPTH];
 
 pub(crate) const HEADLESS: Screen = Screen {
     width: 1920,
@@ -279,18 +283,23 @@ impl Display {
     }
 
     pub(crate) fn chosen(&self) -> Option<Screen> {
-        self.chosen.lock().map(|chosen| chosen.screen)
+        self.chosen.lock().and_then(|chosen| chosen.screen)
     }
 
-    pub(crate) fn choose(&self, screen: Option<Screen>) -> bool {
+    pub(crate) fn depth(&self) -> u32 {
+        self.chosen.lock().map_or(FULL_DEPTH, |chosen| chosen.depth)
+    }
+
+    pub(crate) fn choose(&self, screen: Option<Screen>, depth: u32) -> bool {
         let screen = screen.filter(|screen| *screen != self.own_screen());
         let mut chosen = self.chosen.lock();
-        let has_changed = chosen.map(|chosen| chosen.screen) != screen;
-        *chosen = screen.map(|screen| Chosen {
+        let before = chosen.map_or((None, FULL_DEPTH), |chosen| (chosen.screen, chosen.depth));
+        *chosen = (screen.is_some() || depth != FULL_DEPTH).then(|| Chosen {
             screen,
+            depth,
             process: process_id(),
         });
-        has_changed
+        before != (screen, depth)
     }
 
     pub(crate) fn is_chosen_by(&self, process: u32) -> bool {
