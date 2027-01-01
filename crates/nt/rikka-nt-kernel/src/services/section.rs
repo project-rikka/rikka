@@ -92,8 +92,14 @@ pub(super) fn create_section(
         None => 0,
     };
     if !file.is_null() {
-        let object = Process::current().handles.get(file)?;
+        let handles = &Process::current().handles;
+        let object = handles.get(file)?;
+        let (granted, _) = handles.grant(file)?;
         let file = object.expect::<File>()?;
+        let needed = protect.file_access();
+        if granted & needed != needed {
+            return Err(NtStatus::ACCESS_DENIED);
+        }
         let protection = protect.bits();
         drivers::file_used(file, FileDeed::Map { protection })?;
         let section = section_of_file(file.disk()?, kind, len, protect)?;
