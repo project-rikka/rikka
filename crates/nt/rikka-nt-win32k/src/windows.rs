@@ -200,6 +200,10 @@ impl Default for Look {
 }
 
 impl Look {
+    pub(crate) fn forget_layering(&mut self) {
+        (self.key, self.opacity, self.has_alpha) = (None, u8::MAX, false);
+    }
+
     pub(crate) fn is_translucent(&self) -> bool {
         self.has_alpha || !self.is_copied()
     }
