@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rikka_nt_abi::Handle;
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, hand_out, status_of, this};
+use rikka_nt_com::{Guid, HResult, Interface, Outcome, hand_out, status_of, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{Long, ObjectRef, User, Width, program_name};
 use rikka_nt_shared::Mutex;
@@ -70,9 +70,7 @@ pub(crate) struct AudioClient {
     open: Mutex<Option<Open>>,
 }
 
-impl Class for AudioClient {
-    const INTERFACES: &'static [&'static Interface] = &[&CLIENT];
-}
+sound_class!(AudioClient: CLIENT);
 
 struct Wish {
     is_exclusive: bool,

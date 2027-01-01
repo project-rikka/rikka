@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_nt_com::{Class, Guid, HResult, Interface, status_of, this};
+use rikka_nt_com::{Guid, HResult, Interface, status_of, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{User, performance_counter};
 
@@ -34,9 +34,7 @@ const ADJUSTMENT: Interface = Interface {
 #[derive(Debug)]
 pub(crate) struct Clock(Arc<Voice>);
 
-impl Class for Clock {
-    const INTERFACES: &'static [&'static Interface] = &[&CLOCK, &DEVICE_CLOCK, &ADJUSTMENT];
-}
+sound_class!(Clock: CLOCK, DEVICE_CLOCK, ADJUSTMENT);
 
 impl Clock {
     pub(crate) const IDS: [Guid; 3] = [CLOCK.id, DEVICE_CLOCK.id, ADJUSTMENT.id];

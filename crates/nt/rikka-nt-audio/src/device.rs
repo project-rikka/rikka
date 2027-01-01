@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this};
+use rikka_nt_com::{
+    Class as _, Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this,
+};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::User;
 
@@ -66,16 +68,12 @@ const ENDPOINT: Interface = Interface {
 #[derive(Debug)]
 struct Enumerator;
 
-impl Class for Enumerator {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE_ENUMERATOR];
-}
+sound_class!(Enumerator: DEVICE_ENUMERATOR);
 
 #[derive(Debug)]
 struct Collection(Vec<Endpoint>);
 
-impl Class for Collection {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE_COLLECTION];
-}
+sound_class!(Collection: DEVICE_COLLECTION);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Device {
@@ -83,9 +81,7 @@ pub(crate) struct Device {
     pub(crate) is_default: bool,
 }
 
-impl Class for Device {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE, &ENDPOINT];
-}
+sound_class!(Device: DEVICE, ENDPOINT);
 
 impl Device {
     pub(crate) fn default(direction: Direction) -> Outcome<Self> {

@@ -1,13 +1,18 @@
 use rikka_nt_com::{Guid, HResult, class_object, status_of};
 use rikka_nt_kernel::function_table;
-use rikka_nt_kernel::subsystem::{DriverFunction, Library, LibraryFunction, User};
+use rikka_nt_kernel::subsystem::{DriverFunction, Library, LibraryFunction, User, library_import};
 
 use crate::{activation, device, path};
 
 pub(crate) const DEVICES: &str = "MMDevAPI.dll";
 pub(crate) const SESSIONS: &str = "AudioSes.dll";
 pub(crate) const TASK_ALLOCATE: &str = "CoTaskMemAlloc";
-const COM: (&str, &[&str]) = ("combase.dll", &[TASK_ALLOCATE]);
+const MARSHALER: &str = "CoCreateFreeThreadedMarshaler";
+const COM: (&str, &[&str]) = ("combase.dll", &[TASK_ALLOCATE, MARSHALER]);
+
+pub(crate) fn marshaler_factory() -> Option<u64> {
+    library_import(DEVICES, MARSHALER).or_else(|| library_import(SESSIONS, MARSHALER))
+}
 
 fn exports(functions: &[DriverFunction], numbers: &[(u16, bool)]) -> Vec<LibraryFunction> {
     functions
