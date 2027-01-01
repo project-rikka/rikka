@@ -131,12 +131,15 @@ pub(crate) fn has_unpainted(session: &Session, thread: u32) -> bool {
 }
 
 pub(crate) fn paint_frames(session: &Session, thread: u32) {
-    let mut painted = Vec::new();
+    let mut seen = Vec::new();
     while let Some(handle) = find_of_thread(session, thread, |handle, window| {
-        window.needs_frame && !painted.contains(&handle)
+        window.needs_frame && !seen.contains(&handle)
     }) {
-        painted.push(handle);
-        paint_frame(session, handle);
+        seen.push(handle);
+        let is_covered = is_below_unpainted(&session.windows.lock(), handle);
+        if !is_covered {
+            paint_frame(session, handle);
+        }
     }
 }
 
@@ -276,6 +279,7 @@ fn is_below_unpainted(windows: &Windows, handle: u32) -> bool {
         && window.style & STYLE_CHILD != 0
         && let Some(around) = windows.get(window.parent)
         && around.style & STYLE_CLIP_CHILDREN == 0
+        && around.thread == window.thread
     {
         if !around.update.is_empty() {
             return true;
