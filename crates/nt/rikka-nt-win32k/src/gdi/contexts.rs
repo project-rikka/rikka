@@ -102,7 +102,7 @@ pub(crate) fn open_dc() -> u32 {
 
 pub(crate) fn delete_object(handle: u32) -> bool {
     super::printing::close(handle);
-    gdi().is_some_and(|gdi| gdi.remove(handle))
+    session().is_some_and(|session| session.is_own_dc(handle) || session.gdi.remove(handle))
 }
 
 pub(crate) fn select_bitmap(dc: u32, bitmap: u32) -> u32 {
