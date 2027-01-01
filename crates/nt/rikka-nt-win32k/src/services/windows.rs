@@ -1198,10 +1198,14 @@ pub(super) fn composition_attribute(handle: u64, asked: User<CompositionAttribut
     let Ok(asked) = asked.read() else {
         return false;
     };
-    if asked.attribute == attribute::FRAME_BOUNDS {
+    let area = match asked.attribute {
+        attribute::FRAME_BOUNDS => Some(shown_bounds(handle)),
+        attribute::CAPTION_BUTTON_BOUNDS => Some(caption_bounds(handle)),
+        _ => None,
+    };
+    if let Some(area) = area {
         return asked.len as usize >= size_of::<Rect>()
-            && shown_bounds(handle)
-                .is_some_and(|bounds| User::new(asked.data).write(bounds).is_ok());
+            && area.is_some_and(|area| User::new(asked.data).write(area).is_ok());
     }
     let answer = match asked.attribute {
         attribute::FRAME_IS_COMPOSED => Some(u32::from(is_top_level(handle))),
@@ -1222,6 +1226,13 @@ pub(super) fn set_composition_attribute(handle: u64, wanted: User<CompositionAtt
         set_last_error(ERROR_INVALID_WINDOW_HANDLE);
     }
     is_set
+}
+
+fn caption_bounds(handle: u64) -> Option<Rect> {
+    let session = session()?;
+    let windows = session.windows.lock();
+    let window = windows.get(windows.resolve(handle as u32)?)?;
+    Some(crate::frame::caption_buttons(window))
 }
 
 fn shown_bounds(handle: u64) -> Option<Rect> {

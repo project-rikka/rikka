@@ -3,10 +3,12 @@ use crate::metrics::Dots;
 use crate::windows::{
     EXTENDED_CLIENT_EDGE, EXTENDED_DIALOG_FRAME, EXTENDED_LEFT_SCROLL_BAR, EXTENDED_STATIC_EDGE,
     STYLE_BORDER, STYLE_CAPTION, STYLE_CHILD, STYLE_DIALOG_FRAME, STYLE_HORIZONTAL_SCROLL,
-    STYLE_MAXIMIZED, STYLE_THICK_FRAME, STYLE_VERTICAL_SCROLL, Window,
+    STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_SYSTEM_MENU, STYLE_THICK_FRAME,
+    STYLE_VERTICAL_SCROLL, Window,
 };
 
 const CAPTION_HEIGHT: i32 = 22;
+const CAPTION_BUTTON_WIDTH: i32 = 36;
 const LINE: i32 = 1;
 const SCROLL_BAR_SIZE: i32 = 17;
 const SIZING_PADDING: i32 = 4;
@@ -117,6 +119,25 @@ pub(crate) fn is_framed(window: &Window) -> bool {
     has(window.style, STYLE_CAPTION)
         && window.style & STYLE_CHILD == 0
         && window.client.top - window.rect.top >= frame
+}
+
+pub(crate) fn caption_buttons(window: &Window) -> Rect {
+    if !has(window.style, STYLE_CAPTION | STYLE_SYSTEM_MENU) {
+        return Rect::default();
+    }
+    let count = if window.style & (STYLE_MINIMIZE_BOX | STYLE_MAXIMIZE_BOX) == 0 {
+        1
+    } else {
+        3
+    };
+    let border = border_of(window);
+    let right = window.rect.width() - border;
+    Rect::new(
+        right - count * window.dots.scale(CAPTION_BUTTON_WIDTH),
+        border,
+        right,
+        border + caption_height(window.dots),
+    )
 }
 
 pub(crate) fn shown_part(window: &Window) -> Rect {

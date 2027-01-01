@@ -36,6 +36,9 @@ pub(crate) const STYLE_DIALOG_FRAME: u32 = 0x0040_0000;
 pub(crate) const STYLE_VERTICAL_SCROLL: u32 = 0x0020_0000;
 pub(crate) const STYLE_HORIZONTAL_SCROLL: u32 = 0x0010_0000;
 pub(crate) const STYLE_THICK_FRAME: u32 = 0x0004_0000;
+pub(crate) const STYLE_SYSTEM_MENU: u32 = 0x0008_0000;
+pub(crate) const STYLE_MINIMIZE_BOX: u32 = 0x0002_0000;
+pub(crate) const STYLE_MAXIMIZE_BOX: u32 = 0x0001_0000;
 
 pub(crate) const EXTENDED_DIALOG_FRAME: u32 = 0x0000_0001;
 pub(crate) const EXTENDED_WINDOW_EDGE: u32 = 0x0000_0100;
