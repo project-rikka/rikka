@@ -21,9 +21,6 @@ use crate::shared::SharedSignal;
 use crate::video::{self, Engine};
 
 const MOST_QUEUES: u32 = 4;
-const OF_VIDEO: vk::QueueFlags = vk::QueueFlags::VIDEO_DECODE_KHR
-    .union(vk::QueueFlags::VIDEO_ENCODE_KHR)
-    .union(vk::QueueFlags::OPTICAL_FLOW_NV);
 
 pub(crate) struct Queue {
     pub(crate) raw: Mutex<vk::Queue>,
@@ -34,7 +31,6 @@ pub(crate) struct Queue {
 pub(crate) enum Work {
     Graphics,
     Compute,
-    Copy,
 }
 
 pub(crate) struct Device {
@@ -44,7 +40,6 @@ pub(crate) struct Device {
     pub(crate) takes_program_memory: bool,
     pub(crate) family: u32,
     pub(crate) families: Vec<u32>,
-    pub(crate) copy_family: Option<u32>,
     queues: Vec<Queue>,
     pub(super) samplers: Samplers,
     pub(super) replaced: rikka_vulkan::Replaced,
@@ -85,11 +80,7 @@ impl Device {
             family.queue_flags.contains(vk::QueueFlags::COMPUTE)
                 && !family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
         });
-        let copy = families.iter().position(|family| {
-            family.queue_flags.contains(vk::QueueFlags::TRANSFER)
-                && !family.queue_flags.intersects(wanted | OF_VIDEO)
-        });
-        let all_bind_tiles = [Some(family as usize), compute, copy]
+        let all_bind_tiles = [Some(family as usize), compute]
             .into_iter()
             .flatten()
             .all(|index| {
@@ -97,7 +88,7 @@ impl Device {
                     .queue_flags
                     .contains(vk::QueueFlags::SPARSE_BINDING)
             });
-        let used: Vec<(u32, u32)> = [Some(family as usize), compute, copy]
+        let used: Vec<(u32, u32)> = [Some(family as usize), compute]
             .into_iter()
             .flatten()
             .map(|index| {
@@ -123,7 +114,7 @@ impl Device {
         let mut optional = Optional::default();
         let (mut abilities, extras) = Abilities::query(gpu, &mut optional);
         abilities.has_sparse_images &= all_bind_tiles;
-        let copies_on = copy.or(compute).unwrap_or(family as usize);
+        let copies_on = compute.unwrap_or(family as usize);
         abilities.has_copy_timestamps = families[copies_on].timestamp_valid_bits != 0;
         let mut names: vk::ExtensionSet = EXTENSIONS.into_iter().chain(extras).collect();
         let takes_any_vertices = gpu.has_extension(vk::Extension::ExtLegacyVertexAttributes);
@@ -272,7 +263,6 @@ impl Device {
                 })
                 .collect(),
             families,
-            copy_family: copy.map(|index| index as u32),
             samplers: Samplers::default(),
             replaced: unsafe { instance.replaced(raw.handle()) },
             kernels: Kernels::default(),
@@ -359,7 +349,6 @@ impl Device {
         let family = match work {
             Work::Graphics => self.families[0],
             Work::Compute => self.families.get(1).copied().unwrap_or(self.families[0]),
-            Work::Copy => self.families.last().copied().unwrap_or(self.families[0]),
         };
         let fitting: Vec<&Queue> = self
             .queues
