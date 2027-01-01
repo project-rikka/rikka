@@ -1,6 +1,7 @@
 use rikka_nt_abi::NtStatus;
 
 const WINDOWS_INET6: u16 = 23;
+const UNIX_PATH_AT: usize = 2;
 pub(super) const LEN_LIMIT: usize = 128;
 
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +21,6 @@ pub(super) fn family_from(windows: i32) -> Result<i32, NtStatus> {
 
 impl Address {
     pub(super) fn from_windows(bytes: &[u8]) -> Result<Self, NtStatus> {
-        const UNIX_PATH_AT: usize = 2;
         let family = bytes.first_chunk().ok_or(NtStatus::INVALID_PARAMETER)?;
         let family = family_from(u16::from_le_bytes(*family).into())?;
         let needed = match family {
@@ -69,6 +69,46 @@ impl Address {
         };
         address.bytes[..address.len].copy_from_slice(&bytes[..address.len]);
         address
+    }
+
+    pub(super) fn unix(path: &[u8]) -> Result<Self, NtStatus> {
+        let len = UNIX_PATH_AT + path.len() + 1;
+        if len > size_of::<libc::sockaddr_un>() {
+            return Err(NtStatus::INVALID_PARAMETER);
+        }
+        let mut address = Self {
+            bytes: [0; LEN_LIMIT],
+            len,
+        };
+        address.bytes[..UNIX_PATH_AT].copy_from_slice(&(libc::AF_UNIX as u16).to_le_bytes());
+        address.bytes[UNIX_PATH_AT..len - 1].copy_from_slice(path);
+        Ok(address)
+    }
+
+    pub(super) fn autobound() -> Self {
+        let mut address = Self {
+            bytes: [0; LEN_LIMIT],
+            len: UNIX_PATH_AT,
+        };
+        address.bytes[..UNIX_PATH_AT].copy_from_slice(&(libc::AF_UNIX as u16).to_le_bytes());
+        address
+    }
+
+    pub(super) fn unix_path(&self) -> Option<&[u8]> {
+        if self.family() != libc::AF_UNIX {
+            return None;
+        }
+        let path = self.bytes.get(UNIX_PATH_AT..self.len)?;
+        path.split(|byte| *byte == 0).next()
+    }
+
+    pub(super) fn without_host_name(self) -> Self {
+        if self.family() != libc::AF_UNIX {
+            return self;
+        }
+        let mut unnamed = Self::autobound();
+        unnamed.len += 1;
+        unnamed
     }
 
     pub(super) fn pointer(&self) -> *const libc::sockaddr {
