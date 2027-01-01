@@ -419,6 +419,8 @@ impl Process {
         for thread in &threads {
             thread.end(NtStatus(self.exit_status()));
         }
+        self.handles
+            .cancel_io(|request| request.is_of_process(self.id));
         for object in self.handles.take_all() {
             if let Object::Mutant(mutant) = &*object {
                 threads

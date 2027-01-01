@@ -4,6 +4,8 @@ use rikka_nt_abi::{Handle, NtStatus};
 use rikka_nt_shared::RwLock;
 
 use super::Object;
+use crate::files::File;
+use crate::io::Request;
 
 const HANDLE_STEP: u64 = 4;
 const TAG_BITS: u64 = HANDLE_STEP - 1;
@@ -153,6 +155,14 @@ impl HandleTable {
         for entry in slots.entries.iter().flatten() {
             if let Object::Mutant(mutant) = &*entry.object {
                 mutant.abandon(thread);
+            }
+        }
+    }
+
+    pub(crate) fn cancel_io(&self, is_wanted: impl Fn(&Request) -> bool) {
+        for (_, object, ..) in self.list() {
+            if let Ok(file) = object.expect::<File>() {
+                file.completion.cancel(&is_wanted);
             }
         }
     }
