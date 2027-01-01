@@ -275,7 +275,7 @@ fn palettes_stand_where_their_program_puts_them() {
 
     let palette = client.dialog(2, &parent, false);
     let placement = placements.get_placement(&palette.toplevel).with_key(2u32);
-    placement.set_position(150, 60);
+    placement.set_position(1, 150, 60);
     client.ack(&palette.xdg, 2);
     let pixels = client.pixels(40, 30, 2);
     pixels.fill(0..30, BLUE);
@@ -287,13 +287,13 @@ fn palettes_stand_where_their_program_puts_them() {
     client.roundtrip();
     assert_eq!(client.received.shell.moves, []);
 
-    placement.set_position(20, 80);
+    placement.set_position(2, 20, 80);
     client.roundtrip();
     harness.frame_where(|snapshot| shows(snapshot, 48 + 25, 48 + 85, SHOWN_BLUE));
 
-    placement.set_position(1000, 80);
+    placement.set_position(3, 1000, 80);
     client.until("palette kept on the screen", |recorded| {
-        recorded.shell.moves == [(2, 320 - 40 - 48 - 1000, 0)]
+        recorded.shell.moves == [(2, 3, 320 - 40 - 48 - 1000, 0)]
     });
 
     let button = |pressed| Injected::Button {
@@ -309,7 +309,7 @@ fn palettes_stand_where_their_program_puts_them() {
     ]);
     client.until(
         "program told that the person moved its window",
-        |recorded| recorded.shell.moves.last() == Some(&(1, -20, 20)),
+        |recorded| recorded.shell.moves.last() == Some(&(1, 0, -20, 20)),
     );
     assert_eq!(client.received.shell.moves.len(), 2);
 }
@@ -324,7 +324,7 @@ fn palettes_shown_before_their_window_go_to_it_when_it_comes() {
     palette.toplevel.set_parent(Some(&window.toplevel));
     let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
     let placement = placements.get_placement(&palette.toplevel).with_key(1u32);
-    placement.set_position(100, 50);
+    placement.set_position(1, 100, 50);
     client.ack(&window.xdg, 2);
     let pixels = client.pixels(180, 120, 2);
     pixels.fill(0..120, GREEN);

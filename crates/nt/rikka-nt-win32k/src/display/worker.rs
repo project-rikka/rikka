@@ -325,10 +325,10 @@ fn listen(events: &mut EventLoop<State>) {
         }
     });
     events.on::<RikkaPlacementV1>(|state, placement, event| {
-        if let (Some(window), rikka_placement_v1::Event::Moved { x, y }) =
+        if let (Some(window), rikka_placement_v1::Event::Moved { serial, x, y }) =
             (placement.key::<u32>(), event)
         {
-            state.moved(window, x, y);
+            state.moved(window, serial, Point { x, y });
         }
     });
     events.on::<XdgActivationTokenV1>(|state, token, event| {
@@ -517,15 +517,18 @@ impl State {
         self.for_each_place(Shown::stand);
     }
 
-    fn moved(&mut self, window: u32, x: i32, y: i32) {
+    fn moved(&mut self, window: u32, serial: u32, by: Point) {
         let (Some(shown), Some(standing)) =
             (self.windows.get(&window), self.standings.get_mut(&window))
         else {
             return;
         };
+        if shown.awaits_place(serial) {
+            return;
+        }
         let by = Point {
-            x: shown.stretch.pixels(x),
-            y: shown.stretch.pixels(y),
+            x: shown.stretch.pixels(by.x),
+            y: shown.stretch.pixels(by.y),
         };
         standing.corner.x += by.x;
         standing.corner.y += by.y;

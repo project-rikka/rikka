@@ -733,10 +733,10 @@ pub(crate) fn show(session: &Session, handle: u32, how: u32) -> bool {
             } else {
                 flags & keeps_place
             };
-            rearrange(session, handle, Change::to(wanted, flags));
             if !is_child {
                 session.display.arrange(handle, wanted);
             }
+            rearrange(session, handle, Change::to(wanted, flags));
             if wanted == Arrangement::Minimized {
                 events::raise(session, event::MINIMIZE_BEGAN, handle, object::WINDOW);
                 if !is_child {
@@ -876,7 +876,11 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
         (window, before)
     };
     let has_changed = before != arrangement_of(&window);
-    let mut rect = if has_changed || change.arrangement == Arrangement::Fullscreen {
+    let fills_screen = matches!(
+        change.arrangement,
+        Arrangement::Maximized | Arrangement::Fullscreen
+    );
+    let mut rect = if has_changed || fills_screen {
         rect_for(session, &window, change.arrangement)
     } else {
         window.rect
