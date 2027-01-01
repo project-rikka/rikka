@@ -207,6 +207,7 @@ struct Regions {
     highest: Option<usize>,
     committed: usize,
     shared: BTreeSet<usize>,
+    runs_data: bool,
 }
 
 #[derive(Debug, Default)]
@@ -256,9 +257,9 @@ fn erase(range: &Range<usize>) -> Result<(), NtStatus> {
     .map_err(translate)
 }
 
-fn protect(range: &Range<usize>, protect: Protect) -> Result<(), NtStatus> {
-    unsafe { rustix::mm::mprotect(range.start as *mut _, range.len(), protect.host_change()) }
-        .map_err(translate)
+fn protect(range: &Range<usize>, rights: ProtFlags) -> Result<(), NtStatus> {
+    let rights = MprotectFlags::from_bits_retain(rights.bits());
+    unsafe { rustix::mm::mprotect(range.start as *mut _, range.len(), rights) }.map_err(translate)
 }
 
 impl Regions {
@@ -444,6 +445,7 @@ impl Regions {
     }
 
     fn commit(&mut self, range: Range<usize>, value: Protect) -> Result<(), NtStatus> {
+        let runs_data = self.runs_data;
         let (_, region) = self
             .containing_mut(range.start)
             .ok_or(NtStatus::CONFLICTING_ADDRESSES)?;
@@ -453,7 +455,7 @@ impl Regions {
         if region.reservation == Reservation::Placeholder {
             return Err(NtStatus::CONFLICTING_ADDRESSES);
         }
-        protect(&range, value)?;
+        protect(&range, value.host_where(runs_data))?;
         if region.reservation == Reservation::WatchedMemory {
             for (run, page) in region.pages.within(range.clone()) {
                 if page == Page::Reserved {
@@ -501,6 +503,7 @@ impl Regions {
         if value.is_guard() || !value.allows(Access::Read) {
             return Err(NtStatus::ACCESS_VIOLATION);
         }
+        let rights = value.host_where(self.runs_data);
         let was_seen_by_others = region.kind == Kind::Mapped && !value.is_copy_on_write();
         if was_seen_by_others {
             return Err(NtStatus::NOT_SUPPORTED);
@@ -511,10 +514,9 @@ impl Regions {
             let bytes = std::slice::from_raw_parts(page as *const u8, PAGE_SIZE);
             let copied = rustix::io::pwrite(file, bytes, offset);
             if copied != Ok(PAGE_SIZE) {
-                protect(&range, value)?;
+                protect(&range, rights)?;
                 return Err(NtStatus::ACCESS_VIOLATION);
             }
-            let rights = value.host();
             let flags = MapFlags::SHARED | MapFlags::FIXED;
             rustix::mm::mmap(page as *mut _, PAGE_SIZE, rights, flags, file, offset)
                 .map_err(translate)?;
@@ -551,7 +553,7 @@ impl AddressSpace {
         let range = regions.claim(len, Placement::ANYWHERE)?;
         regions.insert(range.clone(), Kind::Mapped, Protect::READ_WRITE);
         let flags = MapFlags::SHARED | MapFlags::FIXED;
-        let rights = Protect::READ_WRITE.host();
+        let rights = Protect::READ_WRITE.host_where(regions.runs_data);
         for (page, &offset) in range.clone().step_by(PAGE_SIZE).zip(places) {
             let mapped =
                 unsafe { rustix::mm::mmap(page as *mut _, PAGE_SIZE, rights, flags, file, offset) };
@@ -578,6 +580,10 @@ impl AddressSpace {
 
     pub(crate) fn confine(&self, highest: usize) {
         self.regions.lock().highest = Some(highest);
+    }
+
+    pub(crate) fn let_data_run(&self) {
+        self.regions.lock().runs_data = true;
     }
 
     pub(crate) fn highest_within(&self, bounds: &Bounds, len: usize) -> usize {
@@ -781,6 +787,7 @@ impl AddressSpace {
         let end = base.checked_add(len).and_then(page_ceiling);
         let range = page_floor(base)..end.ok_or(NtStatus::INVALID_PARAMETER)?;
         let mut regions = self.regions.lock();
+        let runs_data = regions.runs_data;
         let (_, region) = regions
             .containing_mut(base)
             .ok_or(NtStatus::CONFLICTING_ADDRESSES)?;
@@ -794,7 +801,7 @@ impl AddressSpace {
             };
             previous.get_or_insert(value);
         }
-        protect(&range, value)?;
+        protect(&range, value.host_where(runs_data))?;
         region.pages.set(range.clone(), Page::Committed(value));
         Self::tell_drivers(regions, &range, false);
         Ok((range, previous.ok_or(NtStatus::NOT_COMMITTED)?))
@@ -891,7 +898,7 @@ impl AddressSpace {
                 rustix::mm::mmap(
                     target.start as *mut _,
                     target.len(),
-                    view.protect.host(),
+                    view.protect.host_where(regions.runs_data),
                     sharing | MapFlags::FIXED,
                     source.file,
                     source.offset + view.range.start as u64,
@@ -957,6 +964,7 @@ impl AddressSpace {
     pub(crate) fn fault(&self, address: usize, access: Access) -> Outcome {
         let page = page_floor(address);
         let mut regions = self.regions.lock();
+        let runs_data = regions.runs_data;
         let Some((base, region)) = regions.containing_mut(page) else {
             return Outcome::Violation;
         };
@@ -972,7 +980,7 @@ impl AddressSpace {
         }
         let range = page..page + PAGE_SIZE;
         let disarmed = value.without_guard();
-        if protect(&range, disarmed).is_err() {
+        if protect(&range, disarmed.host_where(runs_data)).is_err() {
             return Outcome::Violation;
         }
         region.pages.set(range, Page::Committed(disarmed));
@@ -985,7 +993,7 @@ impl AddressSpace {
         }
         let below = page - STACK_GUARD_LEN..page;
         let guard = disarmed.with_guard();
-        if protect(&below, guard).is_err() {
+        if protect(&below, guard.host_where(runs_data)).is_err() {
             return Outcome::StackOverflow;
         }
         let change = region.set(below, Page::Committed(guard));

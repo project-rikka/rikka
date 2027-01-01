@@ -517,6 +517,9 @@ fn prepare(birth: Birth) -> Result<(&'static Process, Arc<Thread>)> {
     if is_narrow {
         memory.confine(narrow::highest_address(program.headers()));
     }
+    if !program.headers().prevents_data_execution() {
+        memory.let_data_run();
+    }
     let mapped = program.map(&memory)?;
     let image_base = mapped.start as u64;
     let api_sets = write_api_sets(&memory, &session.api_sets)?;
