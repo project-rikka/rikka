@@ -27,7 +27,7 @@ struct Demand {
 const KEEPER_OF_SESSIONS: &str = "LSM";
 const KEEPER_OF_USERS: &str = "UserManager";
 
-const DEMANDS: [Demand; 10] = [
+const DEMANDS: [Demand; 11] = [
     Demand {
         service: "AudioEndpointBuilder",
         interfaces: &["0b09de02-03fb-4767-8205-66ce2cd06767"],
@@ -108,6 +108,11 @@ const DEMANDS: [Demand; 10] = [
             "\\RPC Control\\LSMApi",
             "\\PIPE\\LSM_API_service",
         ],
+    },
+    Demand {
+        service: "netprofm",
+        interfaces: &["3f787932-3452-4363-8651-6ea97bb373bb"],
+        names: &[],
     },
     Demand {
         service: "nsi",
