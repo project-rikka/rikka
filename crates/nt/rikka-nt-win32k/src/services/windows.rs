@@ -15,7 +15,6 @@ use crate::messages::{WM_CANCELMODE, WM_ENABLE, send, send_structure};
 use crate::position::{self, WindowPosition};
 use crate::procedures::Procedure;
 use crate::session::{DESKTOP_PROCESS, Session};
-use crate::taskbar;
 use crate::tasks::Task;
 use crate::text::{LargeString, NameOrAtom, read_name, write_terminated};
 use crate::windows::{
@@ -343,11 +342,6 @@ pub(super) fn find(
         .given()
         .and_then(|class| read_name(class).ok())
         .filter(|name| *name != NameOrAtom::Atom(0));
-    if let Some(NameOrAtom::Name(name)) = &wanted
-        && name.eq_ignore_ascii_case(taskbar::CLASS)
-    {
-        session.taskbar.wait(session);
-    }
     let wanted = wanted.map(|name| class_atom(session, &name, false));
     if wanted == Some(None) {
         return 0;
@@ -809,7 +803,7 @@ pub(super) fn foreground() -> u64 {
         if windows.foreground == 0 && session.display.is_headless() {
             return windows.attention().active.into();
         }
-        windows.foreground.into()
+        windows.shown_foreground().into()
     })
 }
 

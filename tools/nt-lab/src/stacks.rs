@@ -162,22 +162,23 @@ impl Walk<'_> {
                 return self.follow_narrow(&context);
             }
             let stack = context.registers[STACK];
-            if stack >= end || !self.target.borrow(stack..end) {
+            if stack >= end {
                 return;
             }
             let has_left = match module {
                 Some(module) if module.machine == Machine::X64 => {
                     let base = module.range.start;
-                    if !self.target.borrow(module.range.clone()) {
-                        return println!("  its image cannot be borrowed");
-                    }
                     let within = (context.rip - base) as u32;
-                    match find_function(module.functions(), within) {
+                    let left = match find_function(module.functions(), within) {
                         Some(function) => {
                             let wanted = Wanted::ForUnwinding;
-                            unsafe { unwind::leave(base, function, wanted, &mut context) };
+                            unwind::leave(self.target, base, function, wanted, &mut context)
+                                .map(|_| ())
                         }
-                        None => unsafe { unwind::leave_leaf(&mut context) },
+                        None => unwind::leave_leaf(self.target, &mut context),
+                    };
+                    if let Err(error) = left {
+                        return println!("  its stack cannot be read: {error}");
                     }
                     true
                 }

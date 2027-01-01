@@ -11,7 +11,7 @@ use crate::cpu::User;
 use crate::objects::Object;
 use crate::process::Process;
 use crate::security::{Sid, Token, unique_id};
-use crate::session::{Session, run_part};
+use crate::session::{Session, run_beside_person, run_part};
 use crate::text::to_utf16_bytes;
 use crate::user_calls::{Library, UserCalls};
 use crate::volume::Volume;
@@ -21,57 +21,96 @@ const AUTHORITY_PORT: &str = "\\LsaAuthenticationPort";
 const ACCOUNTS_READY: &str = "\\SAM_SERVICE_STARTED";
 const ACCOUNT_FILE: &str = "person.sid";
 
-#[derive(Debug, Default)]
-enum State {
-    #[default]
+#[derive(Debug)]
+enum Stage<T> {
     Unasked,
     Underway,
-    Done(Arc<Object>),
+    Done(T),
     Failed,
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct Logon {
-    state: Mutex<State>,
+#[derive(Debug)]
+struct Step<T> {
+    stage: Mutex<Stage<T>>,
     changed: Condvar,
 }
 
-impl Logon {
-    pub(crate) fn id(&self) -> Option<u64> {
-        match &*self.state.lock() {
-            State::Done(token) => token.expect::<Token>().ok().map(Token::logon),
+impl<T> Default for Step<T> {
+    fn default() -> Self {
+        Self {
+            stage: Mutex::new(Stage::Unasked),
+            changed: Condvar::default(),
+        }
+    }
+}
+
+impl<T: Clone> Step<T> {
+    fn result(&self) -> Option<T> {
+        match &*self.stage.lock() {
+            Stage::Done(result) => Some(result.clone()),
             _ => None,
         }
     }
 
-    pub(crate) fn token(&self) -> Option<Arc<Object>> {
-        match &*self.state.lock() {
-            State::Done(token) => Some(token.clone()),
-            _ => None,
+    fn begin(&self, is_again_wanted: bool, start: impl FnOnce() -> Result<(), NtStatus>) {
+        let mut stage = self.stage.lock();
+        let is_over = matches!(*stage, Stage::Done(_) | Stage::Failed);
+        if !matches!(*stage, Stage::Unasked) && !(is_again_wanted && is_over) {
+            return;
+        }
+        *stage = Stage::Underway;
+        drop(stage);
+        if let Err(status) = start() {
+            tracing::error!(%status, "failed to start logon");
+            self.finish(Stage::Failed);
         }
     }
 
-    pub(crate) fn ensure(&self, start: impl FnOnce() -> Result<(), NtStatus>) {
-        let mut state = self.state.lock();
-        if matches!(*state, State::Unasked) {
-            *state = State::Underway;
-            drop(state);
-            if let Err(status) = start() {
-                tracing::error!(%status, "failed to start logon");
-                self.finish(State::Failed);
-            }
-            state = self.state.lock();
-        }
-        let is_underway = |state: &mut State| matches!(state, State::Underway);
-        let (_, waited) = self.changed.wait_timeout_while(state, LIMIT, is_underway);
+    fn wait(&self) {
+        let is_underway = |stage: &mut Stage<T>| matches!(stage, Stage::Underway);
+        let stage = self.stage.lock();
+        let (_, waited) = self.changed.wait_timeout_while(stage, LIMIT, is_underway);
         if waited.timed_out() {
             tracing::error!("logon takes too long");
         }
     }
 
-    fn finish(&self, state: State) {
-        *self.state.lock() = state;
+    fn finish(&self, stage: Stage<T>) {
+        *self.stage.lock() = stage;
         self.changed.notify_all();
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Logon {
+    token: Step<Arc<Object>>,
+    announcement: Step<()>,
+}
+
+impl Logon {
+    pub(crate) fn id(&self) -> Option<u64> {
+        let token = self.token()?;
+        token.expect::<Token>().ok().map(Token::logon)
+    }
+
+    pub(crate) fn token(&self) -> Option<Arc<Object>> {
+        self.token.result()
+    }
+
+    pub(crate) fn ensure(&self, start: impl FnOnce() -> Result<(), NtStatus>) {
+        self.token.begin(false, start);
+        self.token.wait();
+    }
+
+    pub(crate) fn announce_again(&self) {
+        self.announcement
+            .begin(true, || run_beside_person(announce));
+    }
+
+    pub(crate) fn ensure_announced(&self) {
+        self.announcement
+            .begin(false, || run_beside_person(announce));
+        self.announcement.wait();
     }
 }
 
@@ -90,20 +129,29 @@ pub(crate) fn log_on() -> u32 {
     let session = Session::current();
     session.parts.start_for(AUTHORITY_PORT);
     let token = UserCalls::new().and_then(|calls| token_of_logon(&calls));
-    let (state, status) = match token {
-        Ok(token) => (State::Done(token), NtStatus::SUCCESS),
+    let (stage, status) = match token {
+        Ok(token) => (Stage::Done(token), NtStatus::SUCCESS),
         Err(status) => {
             tracing::error!(%status, "failed to log on");
-            (State::Failed, status)
+            (Stage::Failed, status)
         }
     };
-    session.logon.finish(state);
+    session.logon.token.finish(stage);
     status.0
 }
 
-pub(crate) fn announce() -> u32 {
-    const ALL_ACCESS: u32 = 0xf_01ff;
+fn announce() -> u32 {
     let logon = &Session::current().logon;
+    let told = tell_user_manager(logon);
+    logon.announcement.finish(match told {
+        Ok(()) => Stage::Done(()),
+        Err(_) => Stage::Failed,
+    });
+    told.err().unwrap_or(NtStatus::SUCCESS).0
+}
+
+fn tell_user_manager(logon: &Logon) -> Result<(), NtStatus> {
+    const ALL_ACCESS: u32 = 0xf_01ff;
     logon.ensure(|| run_part(None, Some(log_on)));
     let told = logon
         .token()
@@ -116,14 +164,14 @@ pub(crate) fn announce() -> u32 {
             calls.call(manager, "UMgrInformUserLogon", &[token.0])
         });
     match told.map(|answer| answer as u32 as i32) {
-        Ok(0..) => NtStatus::SUCCESS.0,
+        Ok(0..) => Ok(()),
         Ok(error) => {
             tracing::error!("failed to announce logon: {error:#x}");
-            NtStatus::UNSUCCESSFUL.0
+            Err(NtStatus::UNSUCCESSFUL)
         }
         Err(status) => {
             tracing::error!(%status, "failed to announce logon");
-            status.0
+            Err(status)
         }
     }
 }

@@ -1,5 +1,5 @@
 use rikka_nt_executive::unwind::{
-    Context, Function, Handler, Left, STACK, Wanted, find_function, leave, leave_leaf,
+    Context, Function, Handler, Left, Memory, Own, STACK, Wanted, find_function, leave, leave_leaf,
 };
 
 const RBX: usize = 3;
@@ -34,6 +34,26 @@ fn context(image: &Image, offset: u64, stack: &[u64]) -> Context {
     context.rip = base(image) + 0x100 + offset;
     context.registers[STACK] = stack.as_ptr() as u64;
     context
+}
+
+fn own() -> Own {
+    unsafe { Own::new() }
+}
+
+#[derive(Debug, PartialEq)]
+struct Unreadable(u64);
+
+struct Only<'a>(&'a [u64]);
+
+impl Memory for Only<'_> {
+    type Error = Unreadable;
+
+    fn bytes<const N: usize>(&self, address: u64) -> Result<[u8; N], Unreadable> {
+        let bytes: Vec<u8> = self.0.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let at = address.checked_sub(self.0.as_ptr() as u64);
+        let found = at.and_then(|at| bytes.get(at as usize..)?.first_chunk());
+        found.copied().ok_or(Unreadable(address))
+    }
 }
 
 fn stack_len(context: &Context, stack: &[u64]) -> u64 {
@@ -85,7 +105,8 @@ fn a_function_is_left_from_anywhere() {
         let mut context = context(&image, offset, stack);
         context.registers[RBX] = 0xb3;
         context.registers[R12] = 0xc12;
-        let left = unsafe { leave(base(&image), &FUNCTION, Wanted::ForExceptions, &mut context) };
+        let wanted = Wanted::ForExceptions;
+        let Ok(left) = leave(&own(), base(&image), &FUNCTION, wanted, &mut context);
         assert_eq!(context.rip, RETURNS_TO, "{offset}");
         assert_eq!(
             stack_len(&context, stack),
@@ -101,7 +122,8 @@ fn a_function_is_left_from_anywhere() {
         assert_eq!(left, expected, "{offset}");
     }
     let mut inside = context(&image, 8, &whole);
-    let left = unsafe { leave(base(&image), &FUNCTION, Wanted::ForUnwinding, &mut inside) };
+    let wanted = Wanted::ForUnwinding;
+    let Ok(left) = leave(&own(), base(&image), &FUNCTION, wanted, &mut inside);
     assert_eq!(left.handler, None);
 }
 
@@ -116,7 +138,8 @@ fn frames_saved_registers_and_vectors_are_restored() {
     context.registers[RBP] = stack.as_ptr() as u64 + 32;
     context.registers[STACK] = 0x10;
     let frame = stack.as_ptr() as u64;
-    let left = unsafe { leave(base(&image), &FUNCTION, Wanted::ForExceptions, &mut context) };
+    let wanted = Wanted::ForExceptions;
+    let Ok(left) = leave(&own(), base(&image), &FUNCTION, wanted, &mut context);
     assert_eq!(left.frame, frame);
     assert_eq!(context.rip, RETURNS_TO);
     assert_eq!(stack_len(&context, &stack), 7);
@@ -154,6 +177,19 @@ fn leaves_and_missing_functions_are_told_apart() {
     let stack = [RETURNS_TO, 0];
     let mut context = Context::EMPTY;
     context.registers[STACK] = stack.as_ptr() as u64;
-    unsafe { leave_leaf(&mut context) };
+    let Ok(()) = leave_leaf(&own(), &mut context);
     assert_eq!((context.rip, stack_len(&context, &stack)), (RETURNS_TO, 1));
+}
+
+#[test]
+fn a_walk_ends_where_memory_cannot_be_read() {
+    let stack = [RETURNS_TO];
+    let mut context = Context::EMPTY;
+    context.registers[STACK] = stack.as_ptr() as u64;
+    assert_eq!(leave_leaf(&Only(&stack), &mut context), Ok(()));
+    let past = context.registers[STACK];
+    assert_eq!(
+        leave_leaf(&Only(&stack), &mut context),
+        Err(Unreadable(past))
+    );
 }

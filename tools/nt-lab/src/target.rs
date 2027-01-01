@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io;
 use std::ops::Range;
@@ -6,6 +5,7 @@ use std::os::unix::fs::FileExt as _;
 use std::ptr;
 
 use anyhow::{Context as _, Result};
+use rikka_nt_executive::unwind::Memory;
 
 const PAGE: u64 = 0x1000;
 
@@ -18,7 +18,16 @@ pub(crate) struct Mapping {
 pub(crate) struct Target {
     memory: File,
     mappings: Vec<Mapping>,
-    borrowed: RefCell<Vec<Range<u64>>>,
+}
+
+impl Memory for Target {
+    type Error = io::Error;
+
+    fn bytes<const N: usize>(&self, address: u64) -> io::Result<[u8; N]> {
+        let mut bytes = [0; N];
+        self.memory.read_exact_at(&mut bytes, address)?;
+        Ok(bytes)
+    }
 }
 
 fn mapping(line: &str) -> Option<Mapping> {
@@ -38,7 +47,6 @@ impl Target {
         Ok(Self {
             memory: File::open(format!("{folder}/mem")).context("failed to open its memory")?,
             mappings: maps.lines().filter_map(mapping).collect(),
-            borrowed: RefCell::default(),
         })
     }
 
@@ -58,18 +66,13 @@ impl Target {
         found.range.contains(&address).then_some(found)
     }
 
-    pub(crate) fn bytes<const N: usize>(&self, address: u64) -> Option<[u8; N]> {
-        let mut bytes = [0; N];
-        self.memory.read_exact_at(&mut bytes, address).ok()?;
-        Some(bytes)
-    }
-
     pub(crate) fn word(&self, address: u64) -> Option<u64> {
-        self.bytes(address).map(u64::from_le_bytes)
+        self.bytes(address).ok().map(u64::from_le_bytes)
     }
 
     pub(crate) fn narrow_word(&self, address: u64) -> Option<u64> {
         self.bytes(address)
+            .ok()
             .map(|bytes| u32::from_le_bytes(bytes).into())
     }
 
@@ -82,41 +85,6 @@ impl Target {
             let _ = self.memory.read_exact_at(page, at);
         }
         bytes
-    }
-
-    pub(crate) fn borrow(&self, range: Range<u64>) -> bool {
-        let range = range.start & !(PAGE - 1)..range.end.next_multiple_of(PAGE);
-        let mut borrowed = self.borrowed.borrow_mut();
-        let has = |known: &Range<u64>| known.start <= range.start && known.end >= range.end;
-        if borrowed.iter().any(has) {
-            return true;
-        }
-        let len = (range.end - range.start) as usize;
-        let place = unsafe {
-            libc::mmap(
-                range.start as *mut _,
-                len,
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_FIXED_NOREPLACE,
-                -1,
-                0,
-            )
-        };
-        if place == libc::MAP_FAILED {
-            return false;
-        }
-        let bytes = self.read(range.clone());
-        unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), place.cast(), len) };
-        borrowed.push(range);
-        true
-    }
-}
-
-impl Drop for Target {
-    fn drop(&mut self) {
-        for range in self.borrowed.get_mut() {
-            unsafe { libc::munmap(range.start as *mut _, (range.end - range.start) as usize) };
-        }
     }
 }
 

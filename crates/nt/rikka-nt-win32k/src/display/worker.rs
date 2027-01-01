@@ -772,6 +772,7 @@ impl State {
                 wall.show_part(layer.source, layer.opacity);
             }
         }
+        shown.renew_buffers();
         shown.confine_walls();
         shown.stack_walls();
         shown.commit_placement();
@@ -835,7 +836,9 @@ impl State {
             if area.is_empty() {
                 continue;
             }
+            shown.is_drawn = true;
             shown.damage = shown.damage.union(&area);
+            shown.renew_buffers();
             shown.buffers.damage(&area);
         }
     }

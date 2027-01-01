@@ -169,7 +169,9 @@ fn role_of(session: &Session, window: &Window) -> Role {
     let windows = session.windows.lock();
     let is_shown = |handle: &u32| {
         let shown = windows.get(*handle);
-        *handle != window.handle && shown.is_some_and(|shown| shown.style & STYLE_VISIBLE != 0)
+        *handle != window.handle
+            && *handle != windows.shell_window()
+            && shown.is_some_and(|shown| shown.style & STYLE_VISIBLE != 0)
     };
     let owner = windows.top_level(window.owner);
     let candidates = [owner, windows.attention().active, windows.foreground];
@@ -305,7 +307,7 @@ fn update_display(
     let Some(mut window) = session.windows.lock().get(handle).cloned() else {
         return;
     };
-    if window.parent != session.root() {
+    if window.parent != session.root() || session.windows.lock().shell_window() == handle {
         return;
     }
     let is_visible = window.style & STYLE_VISIBLE != 0;
@@ -647,31 +649,25 @@ fn place_visuals(session: &Session, handle: u32) {
 }
 
 fn lose_focus(session: &Session, handle: u32) {
-    let (focus, active, owner) = {
+    let (focus, active, foreground, next) = {
         let windows = session.windows.lock();
-        let owner = windows.get(handle).map_or(0, |window| window.owner);
         (
             windows.is_within(windows.attention().focus, handle),
             windows.attention().active == handle,
-            owner,
+            windows.foreground == handle,
+            windows.successor(handle),
         )
     };
     if active {
-        let next = {
-            let windows = session.windows.lock();
-            let is_shown = |handle: &u32| {
-                windows
-                    .get(*handle)
-                    .is_some_and(|window| window.style & STYLE_VISIBLE != 0)
-            };
-            Some(owner).filter(is_shown)
-        };
         match next {
             Some(next) => activation::activate(session, next, false),
             None => activation::deactivate(session, handle),
         }
     } else if focus {
         activation::set_focus(session, 0);
+    }
+    if foreground {
+        session.set_foreground(next.unwrap_or_default());
     }
 }
 

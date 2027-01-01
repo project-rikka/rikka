@@ -15,11 +15,11 @@ use crate::gdi::region::RegionObject;
 use crate::geometry::{Point, Rect, Region};
 use crate::handles::{HandleKind, Handles};
 use crate::heap::Heap;
-use crate::layout::{server_info, window as field};
+use crate::layout::{desktop_info, server_info, window as field};
 use crate::menus::Menus;
 use crate::metrics::Dots;
 use crate::procedures::{Procedure, Procedures};
-use crate::session::DESKTOP_IDENTITY;
+use crate::session::{DESKTOP_IDENTITY, DESKTOP_INFO_AT};
 use crate::worlds::{self, Fineness, World, Worlds};
 
 pub(crate) const STYLE_CHILD: u32 = 0x4000_0000;
@@ -266,6 +266,22 @@ pub(crate) struct Windows {
     pub(crate) procedures: Procedures,
     pub(crate) foreground: u32,
     pub(crate) fineness: Fineness,
+    shell: [u32; ShellRole::ALL.len()],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellRole {
+    Shell,
+    TaskManager,
+    ProgramManager,
+}
+
+impl ShellRole {
+    const ALL: [Self; 3] = [Self::Shell, Self::TaskManager, Self::ProgramManager];
+
+    fn published_at(self) -> usize {
+        DESKTOP_INFO_AT + desktop_info::SHELL_WINDOWS + self as usize * size_of::<u64>()
+    }
 }
 
 impl Windows {
@@ -282,7 +298,71 @@ impl Windows {
             procedures: Procedures::default(),
             foreground: 0,
             fineness: Fineness::default(),
+            shell: Default::default(),
         }
+    }
+
+    pub(crate) fn shell_window(&self) -> u32 {
+        self.shell[ShellRole::Shell as usize]
+    }
+
+    pub(crate) fn assign_shell_role(
+        &mut self,
+        shared: &Worlds,
+        desktop: &Worlds,
+        role: ShellRole,
+        handle: u32,
+    ) -> bool {
+        let current = self.shell[role as usize];
+        if role == ShellRole::Shell && handle != 0 && current != 0 && current != handle {
+            return false;
+        }
+        self.shell[role as usize] = handle;
+        let at = self.all.get(&handle).map_or(0, |window| window.at as u64);
+        shared.put(role.published_at(), at);
+        if role == ShellRole::Shell {
+            self.restack(desktop, handle, Place::Bottom);
+            self.publish_foreground(shared);
+        }
+        true
+    }
+
+    pub(crate) fn shown_foreground(&self) -> u32 {
+        match self.foreground {
+            0 => self.shell_window(),
+            foreground => foreground,
+        }
+    }
+
+    pub(crate) fn set_foreground(&mut self, shared: &Worlds, window: u32) {
+        self.foreground = window;
+        self.publish_foreground(shared);
+    }
+
+    fn publish_foreground(&self, shared: &Worlds) {
+        shared.put(server_info::FOREGROUND, u64::from(self.shown_foreground()));
+    }
+
+    pub(crate) fn successor(&self, handle: u32) -> Option<u32> {
+        let window = self.all.get(&handle)?;
+        let is_shown = |candidate: &u32| {
+            self.all
+                .get(candidate)
+                .is_some_and(|other| other.style & STYLE_VISIBLE != 0)
+        };
+        let takes_over = |candidate: &u32| {
+            let excluded = STYLE_DISABLED | STYLE_MINIMIZED;
+            *candidate != handle
+                && *candidate != self.shell_window()
+                && self.all.get(candidate).is_some_and(|other| {
+                    other.thread == window.thread
+                        && other.style & (STYLE_VISIBLE | excluded) == STYLE_VISIBLE
+                        && other.extended_style & EXTENDED_NO_ACTIVATE == 0
+                })
+        };
+        Some(window.owner)
+            .filter(is_shown)
+            .or_else(|| self.top_levels().into_iter().find(takes_over))
     }
 
     pub(crate) fn resolve(&self, handle: u32) -> Option<u32> {
@@ -507,10 +587,16 @@ impl Windows {
         }
         self.handles.remove(shared, handle);
         self.heap.free(window.at);
+        for role in ShellRole::ALL {
+            if self.shell[role as usize] == handle {
+                self.shell[role as usize] = 0;
+                shared.put(role.published_at(), 0u64);
+            }
+        }
         if self.foreground == handle {
             self.foreground = 0;
-            shared.put(server_info::FOREGROUND, 0u64);
         }
+        self.publish_foreground(shared);
         self.attentions.forget_window(handle);
         Some(window)
     }
@@ -751,6 +837,7 @@ impl Windows {
     }
 
     pub(crate) fn restack(&mut self, desktop: &Worlds, handle: u32, place: Place) {
+        let shell = self.shell_window();
         let Some(parent) = self.all.get(&handle).map(|window| window.parent) else {
             return;
         };
@@ -758,13 +845,12 @@ impl Windows {
             return;
         };
         siblings.retain(|&sibling| sibling != handle);
+        let position = |wanted: u32| siblings.iter().position(|&sibling| sibling == wanted);
         let index = match place {
+            _ if handle == shell => siblings.len(),
             Place::Top => 0,
-            Place::Bottom => siblings.len(),
-            Place::Behind(after) => siblings
-                .iter()
-                .position(|&sibling| sibling == after)
-                .map_or(0, |index| index + 1),
+            Place::Behind(after) if after != shell => position(after).map_or(0, |index| index + 1),
+            Place::Bottom | Place::Behind(_) => position(shell).unwrap_or(siblings.len()),
         };
         siblings.insert(index, handle);
         self.publish_family(desktop, parent);

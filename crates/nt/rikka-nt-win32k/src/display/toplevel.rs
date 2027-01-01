@@ -114,6 +114,7 @@ pub(super) struct Shown {
     pub(super) is_resized: bool,
     pub(super) leaves_full_screen: bool,
     pub(super) awaits_frame: bool,
+    pub(super) is_drawn: bool,
 }
 
 #[derive(Debug)]
@@ -237,6 +238,7 @@ impl Shown {
                 part.width(),
                 part.height(),
                 opening.contents.look.is_translucent(),
+                false,
             ),
             contents: opening.contents,
             walls: HashMap::new(),
@@ -250,6 +252,21 @@ impl Shown {
             is_resized: false,
             leaves_full_screen: false,
             awaits_frame: false,
+            is_drawn: false,
+        }
+    }
+
+    fn is_blank(&self) -> bool {
+        !self.is_drawn && self.layers.values().any(|layers| !layers.is_empty())
+    }
+
+    pub(super) fn renew_buffers(&mut self) {
+        let part = self.contents.part;
+        let (width, height) = (part.width(), part.height());
+        let (is_translucent, is_blank) = (self.contents.look.is_translucent(), self.is_blank());
+        if !self.buffers.is_for(width, height, is_translucent, is_blank) {
+            self.buffers = Buffers::new(width, height, is_translucent, is_blank);
+            self.damage = Rect::from_size(0, 0, width, height);
         }
     }
 
@@ -396,13 +413,6 @@ impl Shown {
         for wall in self.walls.values_mut() {
             wall.follow(stretch);
         }
-        if !self
-            .buffers
-            .is_for(part.width(), part.height(), contents.look.is_translucent())
-        {
-            self.buffers =
-                Buffers::new(part.width(), part.height(), contents.look.is_translucent());
-        }
         if let Some(float) = self.float() {
             float.size(part);
         }
@@ -433,6 +443,7 @@ impl Shown {
         self.stretch = stretch;
         self.contents = contents;
         self.damage = Rect::from_size(0, 0, part.width(), part.height());
+        self.renew_buffers();
         self.buffers.damage(&self.damage);
         if serial.is_some() {
             self.serial = serial;

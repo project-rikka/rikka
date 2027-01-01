@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 
-use rikka_nt_executive::unwind::Function;
+use rikka_nt_executive::unwind::{Function, Memory as _};
 use rikka_nt_image::{Directory, FlatImage, Headers, Machine};
 
 use crate::target::Target;
@@ -147,7 +147,7 @@ impl<'a> Modules<'a> {
             if address - base > FURTHEST {
                 return None;
             }
-            if self.target.bytes(base) != Some(*b"MZ") {
+            if !self.target.bytes(base).is_ok_and(|start| start == *b"MZ") {
                 continue;
             }
             let Ok(headers) = Headers::parse(&self.target.read(base..base + HEADERS)) else {

@@ -198,6 +198,15 @@ pub fn run_beside_person(routine: fn() -> u32) -> Result<(), NtStatus> {
     crate::session::run_beside_person(routine)
 }
 
+/// Tells Windows that the person is logged on, then runs `routine` as Windows
+/// Explorer, which is the shell of the person and ends with the last of their
+/// programs.
+pub fn run_as_shell(routine: fn() -> u32) -> Result<(), NtStatus> {
+    let _shared = Private::leave();
+    Session::current().logon.ensure_announced();
+    crate::session::run_as_shell(routine)
+}
+
 /// Takes addresses of the program, where something else can be mapped.
 pub fn reserve(len: usize) -> Result<Range<usize>, NtStatus> {
     Process::current().memory.reserve(
@@ -615,6 +624,12 @@ pub fn process_environment() -> u64 {
 /// The identifier Windows programs know this process by.
 pub fn process_id() -> u32 {
     crate::thread::process_identifier() as u32
+}
+
+/// Whether this process runs a program the person started, not a part of the
+/// system or something working for one.
+pub fn is_of_person() -> bool {
+    Process::current().is_of_person()
 }
 
 /// The folder of Linux for what can be made again.

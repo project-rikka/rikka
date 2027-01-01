@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use rikka_nt_kernel::subsystem::{current_thread_id, run_beside_person};
+use rikka_nt_kernel::subsystem::{current_thread_id, run_as_shell};
 use rikka_nt_shared::{Condvar, Mutex, Private};
 
 use crate::cursors::Look;
@@ -11,7 +11,6 @@ use crate::geometry::Point;
 use crate::messages::post;
 use crate::session::Session;
 
-pub(crate) const CLASS: &str = "Shell_TrayWnd";
 const LIMIT: Duration = Duration::from_secs(5);
 
 /// The message that tells the taskbar that a window it watches is gone.
@@ -19,8 +18,8 @@ pub const WM_WATCHED_GONE: u32 = 0x0400 + 0x100;
 
 static ROUTINE: OnceLock<fn() -> u32> = OnceLock::new();
 
-/// Has `routine` run as the taskbar, in a process of its own, when somebody
-/// looks for it.
+/// Has `routine` run as the shell with its desktop and taskbar, in a process of
+/// its own, before the first program of the person uses a window.
 pub fn serve_taskbar(routine: fn() -> u32) {
     let _ = ROUTINE.set(routine);
 }
@@ -59,8 +58,8 @@ impl Taskbar {
         if !state.is_asked {
             state.is_asked = true;
             drop(state);
-            if let Err(status) = run_beside_person(*routine) {
-                tracing::error!(%status, "failed to start taskbar");
+            if let Err(status) = run_as_shell(*routine) {
+                tracing::error!(%status, "failed to start shell");
                 return;
             }
             state = self.state.lock();
@@ -68,7 +67,7 @@ impl Taskbar {
         let is_closed = |state: &mut State| state.window == 0;
         let (_, waited) = self.opened.wait_timeout_while(state, LIMIT, is_closed);
         if waited.timed_out() {
-            tracing::error!("taskbar takes too long");
+            tracing::error!("shell takes too long");
         }
     }
 
