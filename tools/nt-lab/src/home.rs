@@ -1,5 +1,6 @@
 use std::fmt;
 use std::fs;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
@@ -45,8 +46,11 @@ fn homes() -> Result<PathBuf> {
     Ok(std::path::absolute(folder)?)
 }
 
-fn transient(name: &str) -> Result<PathBuf> {
+fn transient(folder: &Path) -> Result<PathBuf> {
     let session = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
+    let mut hasher = DefaultHasher::new();
+    folder.hash(&mut hasher);
+    let name = format!("{:016x}", hasher.finish());
     Ok(Path::new(&session).join("nt-lab").join(name))
 }
 
@@ -66,9 +70,10 @@ impl Home {
             !name.is_empty() && !name.contains(['/', '.']),
             "`{name}` cannot name a home"
         );
+        let folder = homes()?.join(name);
         Ok(Self {
-            folder: homes()?.join(name),
-            transient: transient(name)?,
+            transient: transient(&folder)?,
+            folder,
         })
     }
 
