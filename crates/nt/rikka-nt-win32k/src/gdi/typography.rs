@@ -414,6 +414,7 @@ pub(crate) fn letter_widths(
 ) -> bool {
     const ARE_WHOLE: u32 = 2;
     const ARE_GLYPHS: u32 = 8;
+    const FRACTION_OF_UNIT: f32 = 1.0 / 16.0;
     let (Some(font), Some(letters)) = (font_of(dc), letters(first, count, given)) else {
         return false;
     };
@@ -425,7 +426,7 @@ pub(crate) fn letter_widths(
             if flags & ARE_WHOLE != 0 {
                 width as u32
             } else {
-                (width as f32).to_bits()
+                (width as f32 * FRACTION_OF_UNIT).to_bits()
             }
         })
         .collect();
