@@ -8,8 +8,9 @@ use rikka_nt_graphics::screen;
 use rikka_nt_kernel::subsystem::{Width, call_function, can_call_programs};
 use rikka_sync::Mutex;
 
+use crate::buffers;
 use crate::drawable::{self, Drawable};
-use crate::egl::{Object, display, token};
+use crate::egl::{Object, display, host, token};
 use crate::host::table;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +33,7 @@ impl Default for Wish {
 #[derive(Debug)]
 pub(crate) struct Context {
     wish: Wish,
+    group: AtomicU64,
     raw: Mutex<Object>,
 }
 
@@ -58,6 +60,14 @@ fn find(number: u64) -> Option<Arc<Context>> {
 
 pub(crate) fn current() -> Option<Current> {
     CURRENT.with_borrow(Clone::clone)
+}
+
+pub(crate) fn group() -> u64 {
+    CURRENT.with_borrow(|current| {
+        current
+            .as_ref()
+            .map_or(0, |current| current.context.group())
+    })
 }
 
 pub(crate) fn source() -> u64 {
@@ -88,6 +98,12 @@ impl Wish {
     }
 }
 
+impl Context {
+    fn group(&self) -> u64 {
+        self.group.load(Ordering::Acquire)
+    }
+}
+
 impl Current {
     pub(crate) fn apply(&self) -> bool {
         let Some(display) = display() else {
@@ -110,6 +126,7 @@ pub(crate) fn create(_dc: u64) -> u64 {
     };
     let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     let context = Context {
+        group: AtomicU64::new(find(wish.shared).map_or(number, |shared| shared.group())),
         wish,
         raw: Mutex::new(raw),
     };
@@ -125,15 +142,20 @@ pub(crate) fn create_for_layer(dc: u64, layer: i32) -> u64 {
 }
 
 pub(crate) fn delete(number: u64) -> bool {
-    let gone = CONTEXTS
-        .lock()
-        .as_mut()
-        .and_then(|contexts| contexts.remove(&number));
-    let Some(context) = gone else {
+    let mut contexts = CONTEXTS.lock();
+    let Some(contexts) = contexts.as_mut() else {
         return false;
     };
+    let Some(context) = contexts.remove(&number) else {
+        return false;
+    };
+    let group = context.group();
+    let is_last = contexts.values().all(|other| other.group() != group);
     if let Some(display) = display() {
         display.destroy_context(*context.raw.lock());
+    }
+    if is_last {
+        buffers::forget_group(group);
     }
     true
 }
@@ -186,7 +208,7 @@ pub(crate) fn set(dc: u64, number: u64, _set_table: u64) -> u64 {
 }
 
 pub(crate) fn share(first: u64, second: u64) -> bool {
-    let Some(second) = find(second) else {
+    let (Some(other), Some(second)) = (find(first), find(second)) else {
         return false;
     };
     let wish = Wish {
@@ -196,6 +218,7 @@ pub(crate) fn share(first: u64, second: u64) -> bool {
     let Some(fresh) = wish.make() else {
         return false;
     };
+    second.group.store(other.group(), Ordering::Release);
     let old = std::mem::replace(&mut *second.raw.lock(), fresh);
     if let Some(display) = display() {
         display.destroy_context(old);
@@ -261,12 +284,10 @@ unsafe extern "C" fn hear(
 }
 
 pub(crate) fn set_listener(routine: u64, argument: u64) {
-    type Set = unsafe extern "C" fn(*const c_void, *const c_void);
-    const NAME: &str = "glDebugMessageCallback";
-    let Some(address) = display().and_then(|display| display.address_of(NAME)) else {
+    let set = host!("glDebugMessageCallback", fn(*const c_void, *const c_void));
+    let Some(set) = set else {
         return;
     };
-    let set: Set = unsafe { std::mem::transmute(address) };
     if routine == 0 {
         unsafe { set(std::ptr::null(), std::ptr::null()) };
         return;

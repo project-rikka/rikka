@@ -15,6 +15,7 @@ mod fences;
 mod gpu;
 mod kmt;
 pub mod latency;
+mod mapped;
 mod ownership;
 mod pace;
 mod primary;
@@ -32,6 +33,7 @@ pub use described::ImageDescription;
 pub use driver::{cubin, driver_libraries};
 pub use exported::{ExportedImage, ImageMemory, Maker, Wanted, modifiers_of, render_node_of};
 pub use fences::{Progress, SharedFence};
+pub use mapped::MappedMemory;
 pub use services::services;
 pub use shared::{
     Backing, Held, Order, Place, Shareable, Shared, SharedMemory, SharedSignal, Turns,
