@@ -8,7 +8,7 @@ use rikka_nt_shared::Mutex;
 use super::known_dlls::KnownDlls;
 use super::{Event, Foreign, Object, SectionContents};
 use crate::cpu::{User, copy_in};
-use crate::devices::BUILT_IN_DRIVERS;
+use crate::devices::{BUILT_IN_DEVICES, BUILT_IN_DRIVERS};
 use crate::objects::Section;
 use crate::parts::Parts;
 use crate::ports::{Keeper, Port};
@@ -283,6 +283,14 @@ impl Namespace {
                     })
                 });
             }
+        }
+        for device in BUILT_IN_DEVICES {
+            namespace.add(&format!("\\Device\\{device}"), |_| {
+                Object::Foreign(Foreign {
+                    kind: "Device",
+                    data: Arc::new(()),
+                })
+            });
         }
         for session in [0, 1] {
             let shared = crate::csr::shared_section(session, build)?;
