@@ -24,6 +24,7 @@ pub(crate) struct Class {
     pub(crate) menu: MenuName,
     pub(crate) at: usize,
     pub(crate) windows: u32,
+    pub(crate) context: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -130,6 +131,13 @@ impl Classes {
         if let Some(class) = self.all[id.0].take() {
             heap.free(class.at);
         }
+    }
+
+    pub(crate) fn keeps(&self, context: u32) -> bool {
+        self.all
+            .iter()
+            .flatten()
+            .any(|class| class.context == context)
     }
 
     pub(crate) fn get(&self, id: ClassId) -> Option<&Class> {

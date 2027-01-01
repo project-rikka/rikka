@@ -13,7 +13,6 @@ const NO_CLIP_CHILDREN_DC: u32 = 0x0008;
 const EXCLUDE_REGION: u32 = 0x0040;
 const INTERSECT_REGION: u32 = 0x0080;
 const INTERSECT_UPDATE: u32 = 0x0200;
-const HAS_OWN_DC: u32 = 0x0020;
 
 fn make_dc(session: &Session, handle: u32, area: Area, limit: Option<Region>) -> u32 {
     let target = Target::Window { handle, area };
@@ -33,23 +32,12 @@ pub(super) fn dc_extended(handle: u64, region: u32, flags: u32) -> u32 {
     let Some(handle) = window(session, handle) else {
         return 0;
     };
-    let (style, class_style, own_dc, whole, client, update) = {
+    let (style, whole, client, update) = {
         let windows = session.windows.lock();
         let Some(found) = windows.get(handle) else {
             return 0;
         };
-        let class_style = windows
-            .classes
-            .get(found.class)
-            .map_or(0, |class| class.style);
-        (
-            found.style,
-            class_style,
-            found.own_dc,
-            found.rect,
-            found.client,
-            found.update.clone(),
-        )
+        (found.style, found.rect, found.client, found.update.clone())
     };
     let area = if flags & WINDOW_DC != 0 {
         Area::Window
@@ -59,15 +47,8 @@ pub(super) fn dc_extended(handle: u64, region: u32, flags: u32) -> u32 {
         Area::Client
     };
     let is_plain = flags & !NO_CLIP_CHILDREN_DC == 0 && region == 0;
-    if class_style & HAS_OWN_DC != 0 && is_plain {
-        if own_dc != 0 {
-            return own_dc;
-        }
-        let made = make_dc(session, handle, area, None);
-        if let Some(window) = session.windows.lock().get_mut(handle) {
-            window.own_dc = made;
-        }
-        return made;
+    if is_plain && let Some(kept) = paint::kept_context(session, handle, area) {
+        return kept;
     }
     let mut limit = None;
     if flags & INTERSECT_UPDATE != 0 {
@@ -119,7 +100,12 @@ pub(super) fn end(handle: u64, from: User<Paint>) -> bool {
     let (Some(session), Ok(painting)) = (session(), from.read()) else {
         return false;
     };
-    session.gdi.remove(painting.dc as u32);
+    let dc = painting.dc as u32;
+    if session.is_own_dc(dc) {
+        session.gdi.limit(dc, None);
+    } else {
+        session.gdi.remove(dc);
+    }
     crate::caret::show(session, handle as u32);
     true
 }
