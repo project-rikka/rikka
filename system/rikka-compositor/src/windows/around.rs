@@ -1,4 +1,4 @@
-use rikka_compositor_desktop::{Drawn, SceneLayers, WindowId};
+use rikka_compositor_desktop::{Drawn, Placement, SceneLayers, WindowId};
 use rikka_compositor_geometry::{Logical, Rect};
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_compositor_types::OutputId;
@@ -100,10 +100,12 @@ fn layers_around(
             })
         })
     });
+    let leaves_bars = window.placement() == Placement::Fullscreen
+        && !window.geometry().contains_rect(display.geometry());
     SceneLayers {
         top: false,
         windows: true,
-        backdrop: !hides,
+        backdrop: !hides && !leaves_bars,
     }
 }
 
