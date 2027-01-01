@@ -41,31 +41,37 @@ const TILED_LEFT: u32 = 5;
 fn small_fullscreen_window_is_centred_on_black() {
     const FULLSCREEN: u32 = 2;
     const BLACK: [u8; 4] = [0, 0, 0, 255];
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let window = mapped(&mut client, 1, (40, 30), GREEN);
-    window.toplevel.set_fullscreen(None);
-    client.until("window configured as fullscreen", |recorded| {
-        recorded
-            .shell
-            .last_configure(1)
-            .is_some_and(|configure| configure.states.contains(&FULLSCREEN))
-    });
-    client.ack(&window.xdg, 1);
-    let pixels = client.pixels(200, 240, 2);
-    pixels.fill(0..240, GREEN);
-    let compositor: wl_compositor::WlCompositor = client.global(4);
-    let opaque = compositor.create_region();
-    opaque.add(0, 0, 200, 240);
-    window.surface.set_opaque_region(Some(&opaque));
-    client.show(&window.surface, &pixels);
+    for says_it_is_opaque in [true, false] {
+        let harness = Harness::headless(EXTENT);
+        let mut client = harness.client();
+        let _beneath = mapped(&mut client, 9, (320, 240), RED);
+        harness.frame_where(move |snapshot| shows(snapshot, 60, 60, SHOWN_RED));
+        let window = mapped(&mut client, 1, (40, 30), GREEN);
+        window.toplevel.set_fullscreen(None);
+        client.until("window configured as fullscreen", |recorded| {
+            recorded
+                .shell
+                .last_configure(1)
+                .is_some_and(|configure| configure.states.contains(&FULLSCREEN))
+        });
+        client.ack(&window.xdg, 1);
+        let pixels = client.pixels(200, 240, 2);
+        pixels.fill(0..240, GREEN);
+        if says_it_is_opaque {
+            let compositor: wl_compositor::WlCompositor = client.global(4);
+            let opaque = compositor.create_region();
+            opaque.add(0, 0, 200, 240);
+            window.surface.set_opaque_region(Some(&opaque));
+        }
+        client.show(&window.surface, &pixels);
 
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, 10, 120, BLACK)
-            && shows(snapshot, 70, 120, SHOWN_GREEN)
-            && shows(snapshot, 250, 120, SHOWN_GREEN)
-            && shows(snapshot, 310, 120, BLACK)
-    });
+        harness.frame_where(move |snapshot| {
+            shows(snapshot, 10, 120, BLACK)
+                && shows(snapshot, 70, 120, SHOWN_GREEN)
+                && shows(snapshot, 250, 120, SHOWN_GREEN)
+                && shows(snapshot, 310, 120, BLACK)
+        });
+    }
 }
 
 #[test]

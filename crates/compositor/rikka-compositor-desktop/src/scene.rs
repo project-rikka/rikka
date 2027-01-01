@@ -50,7 +50,11 @@ impl<P> Desktop<P> {
             self.draw_layers(drawn, output, Level::Bottom);
         }
         if around.windows {
-            for id in self.windows_drawn_on(trees, output) {
+            let floor = self.floor(output, around);
+            let above = self
+                .windows_drawn_on(trees, output)
+                .skip_while(|id| floor.is_some_and(|floor| *id != floor));
+            for id in above {
                 self.draw_window(drawn, id);
             }
         }
@@ -109,6 +113,15 @@ impl<P> Desktop<P> {
             })
             .filter(|(_, window)| window.fills(area))
             .map(|(id, _)| id)
+    }
+
+    pub(crate) fn floor(&self, output: OutputId, around: SceneLayers) -> Option<WindowId> {
+        let area = self.output_record(output)?.geometry();
+        let owner = self.fullscreen_on(output).filter(|_| !around.backdrop)?;
+        let window = self.windows.get(owner)?;
+        self.on_screen(window)
+            .then_some(owner)
+            .filter(|_| window.geometry.overlaps(area))
     }
 
     pub(crate) fn drawn_on(

@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use crate::common::{World, drawn_hit, rect, under};
 use rikka_compositor_desktop::{
-    Drawn, Error, Frame, Placement, SceneLayers, SnapshotId, Stack, Visibility, WindowId, Workspace,
+    Drawn, Error, Frame, Placement, SceneLayers, SnapshotId, Stack, Target, Visibility, WindowId,
+    Workspace,
 };
 use rikka_compositor_geometry::{Logical, Rect};
 use rikka_compositor_shell::PopupParent;
@@ -428,6 +429,49 @@ fn undecorated_window_as_large_as_the_output_owns_it() {
             reach: 0,
         });
     assert_eq!(world.desktop.fullscreen_on(output), None);
+}
+
+#[test]
+fn nothing_shows_beside_a_fullscreen_window_that_leaves_bars() {
+    let mut world = World::new(10);
+    let output = world.output(rect(0, 0, 1280, 720));
+    let under_it = world.window(rect(20, 20, 400, 300));
+    let game = world.window(rect(160, 0, 960, 720));
+    place(&mut world, game, Placement::Fullscreen);
+    let dialog = world.window(rect(300, 200, 200, 100));
+    let bare = SceneLayers {
+        top: false,
+        windows: true,
+        backdrop: false,
+    };
+    let cases = [
+        (
+            SceneLayers::ALL,
+            vec![under_it, game, dialog],
+            Some(under_it),
+        ),
+        (bare, vec![game, dialog], None),
+    ];
+    for (around, shown, in_the_bar) in cases {
+        let drawn: Vec<_> = world
+            .drawn(output, around)
+            .iter()
+            .filter_map(|drawn| match drawn {
+                Drawn::Surface {
+                    target: Target::Window(id),
+                    ..
+                } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn, shown, "{around:?}");
+        let hit =
+            world
+                .desktop
+                .element_under(&world.trees, crate::common::point(40.0, 40.0), |_| around);
+        let hit = hit.map(|under| under.target);
+        assert_eq!(hit, in_the_bar.map(Target::Window), "{around:?}");
+    }
 }
 
 #[test]
