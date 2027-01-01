@@ -43,6 +43,7 @@ use rikka_nt_ring0_abi::Export;
 
 use crate::{driver, exception, leaf, nls};
 
+pub(crate) use access::{Standing, with_context};
 pub(crate) use alarms::{crash_callbacks, on_unmaskable, tell_of_crash};
 pub(crate) use devices::forget_timer;
 pub(crate) use executive::begin_workers;
@@ -1159,6 +1160,8 @@ exports! {
     "SeCaptureSubjectContextEx" => tokens::capture_subject_of,
     "SeCloseObjectAuditAlarm" => runtime::nothing,
     "SeCloseObjectAuditAlarmForNonObObject" => runtime::nothing,
+    "SeConvertStringSecurityDescriptorToSecurityDescriptor" => security::descriptor_of_text,
+    "SeConvertStringSidToSid" => security::sid_of_text,
     "SeCreateAccessState" => access::create_state,
     "SeCreateClientSecurity" => impersonation::create,
     "SeCreateClientSecurityFromSubjectContext" => impersonation::create_from_subject,

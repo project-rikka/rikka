@@ -6,7 +6,7 @@ use rikka_instance::TAG_ENV;
 
 use crate::builder::{self, BUILD_FOLDER, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{Component, Contents, Program, SHARED, Shared};
+use crate::shipped::{BIN, Component, Contents, Program, SHARED, Shared};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -92,7 +92,7 @@ fn nest(
     };
 
     let tree = lay(workspace, profile, name, session, trees)?;
-    let compositor = tree.join(tree::BIN).join(COMPOSITOR);
+    let compositor = tree.join(BIN).join(COMPOSITOR);
     let data = data_dirs(&tree.join("share"))?;
     println!("\n===== starting {} =====", compositor.display());
     if mode == DisplayMode::Window {
@@ -176,7 +176,8 @@ pub(crate) fn session_program(named: &str) -> Result<(&'static Component, &'stat
     let programs = || {
         COMPONENTS.iter().flat_map(|component| {
             let programs = component.session.programs.iter();
-            programs.map(move |program| (component, program))
+            let commands = programs.filter(|program| program.is_command());
+            commands.map(move |program| (component, program))
         })
     };
     programs()

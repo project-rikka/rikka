@@ -1,7 +1,10 @@
 use core::mem::{offset_of, size_of};
-use core::ptr;
+use core::{ptr, slice};
+
+use rikka_nt_executive::{Mistake, write_descriptor, write_sid};
 
 use crate::status::{BUFFER_TOO_SMALL, INSUFFICIENT_RESOURCES, SUCCESS};
+use crate::text::letters_until_end;
 
 const UNKNOWN_REVISION: u32 = 0xc000_0058;
 const ALLOTTED_SPACE_EXCEEDED: u32 = 0xc000_0099;
@@ -525,6 +528,71 @@ pub(super) unsafe extern "win64" fn capture(
             return SUCCESS;
         }
         make_relative(from, made, &raw mut room)
+    }
+}
+
+fn status_of(mistake: Mistake) -> u32 {
+    const INVALID_PARAMETER: u32 = 0xc007_0057;
+    const INVALID_ACL: u32 = 0xc007_0538;
+    const INVALID_SID: u32 = 0xc007_0539;
+    match mistake {
+        Mistake::Part => INVALID_PARAMETER,
+        Mistake::Identifier => INVALID_SID,
+        Mistake::List => INVALID_ACL,
+    }
+}
+
+unsafe fn write_told(
+    text: *const u16,
+    write: fn(&[u16], &mut [u8]) -> Result<usize, Mistake>,
+) -> Result<(*mut u8, usize), u32> {
+    const TAG: u32 = u32::from_le_bytes(*b"SeSd");
+    unsafe {
+        let text = letters_until_end(text);
+        let len = write(text, &mut []).map_err(status_of)?;
+        let made = super::pool::allocate_tagged(0, len, TAG);
+        if made.is_null() {
+            return Err(INSUFFICIENT_RESOURCES);
+        }
+        made.write_bytes(0, len);
+        let len = write(text, slice::from_raw_parts_mut(made, len)).map_err(status_of)?;
+        Ok((made, len))
+    }
+}
+
+pub(super) unsafe extern "win64" fn descriptor_of_text(
+    text: *const u16,
+    revision: u32,
+    to: *mut *mut u8,
+    len: *mut u32,
+) -> u32 {
+    const UNKNOWN_TEXT_REVISION: u32 = 0xc007_0519;
+    if revision != REVISION.into() {
+        return UNKNOWN_TEXT_REVISION;
+    }
+    unsafe {
+        match write_told(text, write_descriptor) {
+            Ok((made, made_len)) => {
+                to.write(made);
+                if let Some(len) = len.as_mut() {
+                    *len = made_len as u32;
+                }
+                SUCCESS
+            }
+            Err(status) => status,
+        }
+    }
+}
+
+pub(super) unsafe extern "win64" fn sid_of_text(text: *const u16, to: *mut *mut u8) -> u32 {
+    unsafe {
+        match write_told(text, write_sid) {
+            Ok((made, _)) => {
+                to.write(made);
+                SUCCESS
+            }
+            Err(status) => status,
+        }
     }
 }
 

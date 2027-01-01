@@ -634,8 +634,6 @@ const FUNCTIONS: &[&str] = &[
     "SeComputeAutoInheritByObjectType",
     "SeConvertSecurityDescriptorToStringSecurityDescriptor",
     "SeConvertSidToStringSid",
-    "SeConvertStringSecurityDescriptorToSecurityDescriptor",
-    "SeConvertStringSidToSid",
     "SeCreateAndRegisterAccessCheckDebugContext",
     "SeDeassignSecurity",
     "SeDeleteClientSecurity",

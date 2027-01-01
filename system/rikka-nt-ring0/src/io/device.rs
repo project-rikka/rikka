@@ -107,6 +107,10 @@ impl Device {
         }
     }
 
+    pub(super) unsafe fn is_initializing(this: *mut Self) -> bool {
+        unsafe { (*this).flags & IS_INITIALIZING != 0 }
+    }
+
     pub(crate) unsafe fn any_is_used(driver: *mut Driver) -> bool {
         let _stacks = STACKS.lock();
         unsafe {

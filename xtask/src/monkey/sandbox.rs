@@ -9,8 +9,8 @@ use super::Play;
 use crate::builder::Profile;
 use crate::components::COMPONENTS;
 use crate::run::{self, DATA_DIRS_ENV, Trees};
-use crate::shipped::{Component, Contents};
-use crate::{host, nix, tree};
+use crate::shipped::{BIN, Component, Contents};
+use crate::{host, nix};
 
 const TOOLCHAIN: &str = "RIKKA_TOOLCHAIN";
 
@@ -160,5 +160,5 @@ fn show(command: &mut Command, outside: &Path, inside: &Path) {
 }
 
 pub(super) fn compositor(tree: &Path) -> PathBuf {
-    tree.join(tree::BIN).join(run::COMPOSITOR)
+    tree.join(BIN).join(run::COMPOSITOR)
 }

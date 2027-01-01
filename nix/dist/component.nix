@@ -25,6 +25,9 @@ stdenv.mkDerivation {
 
   dontConfigure = true;
   dontBuild = true;
+  dontAutoPatchelf = true;
+
+  stripExclude = [ "lib/rikka/nt/*" ];
 
   installPhase = ''
     runHook preInstall
@@ -43,6 +46,10 @@ stdenv.mkDerivation {
       '') links
     )}
     runHook postInstall
+  '';
+
+  postFixup = ''
+    autoPatchelf -- "$out/bin"
   '';
 
   passthru = {

@@ -386,8 +386,9 @@ pub(super) unsafe extern "win64" fn set_object_security(
     SUCCESS
 }
 
+pub(super) static FILE_RIGHTS: [u32; 4] = [0x0012_0089, 0x0012_0116, 0x0012_00a0, 0x001f_01ff];
+
 pub(crate) unsafe fn may_open(object: NonNull<u8>, wanted: u32) -> Result<(), u32> {
-    static FILE_RIGHTS: [u32; 4] = [0x0012_0089, 0x0012_0116, 0x0012_00a0, 0x001f_01ff];
     unsafe {
         let descriptor = descriptor_of(object).cast_const();
         let is_program = !Thread::is_of_system(Thread::current());

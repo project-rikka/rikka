@@ -90,7 +90,7 @@ pub(crate) struct Driver {
     entry: u64,
     start_io: u64,
     unload: Option<Unload>,
-    operations: [Operation; OPERATIONS],
+    operations: [Option<Operation>; OPERATIONS],
 }
 
 const _: () = {
@@ -187,7 +187,7 @@ impl Driver {
     }
 
     pub(crate) unsafe fn operation(this: *mut Self, major: u8) -> Operation {
-        unsafe { (*this).operations[usize::from(major) % OPERATIONS] }
+        unsafe { (*this).operations[usize::from(major) % OPERATIONS] }.unwrap_or(refuse)
     }
 }
 
@@ -299,7 +299,7 @@ unsafe fn make(loading: &Loading, operation: Operation) -> Option<*mut Driver> {
             entry: loading.entry,
             start_io: 0,
             unload: None,
-            operations: [operation; OPERATIONS],
+            operations: [Some(operation); OPERATIONS],
         });
         let mut line = DRIVERS.lock();
         (*made).next = line.0;
@@ -425,6 +425,9 @@ pub(crate) unsafe extern "win64" fn delete(driver: *mut Driver) {
 
 unsafe fn forget(driver: *mut Driver) {
     unsafe {
+        while let Some(device) = ptr::NonNull::new(Driver::devices(driver).read()) {
+            io::delete(device.as_ptr());
+        }
         {
             let mut line = DRIVERS.lock();
             list::unlink(&raw mut line.0, driver.cast(), |known| {

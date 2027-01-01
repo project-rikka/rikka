@@ -1,11 +1,13 @@
-use core::mem::size_of;
+use core::mem::{MaybeUninit, size_of};
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicI64, Ordering};
 
 use rikka_nt_executive::Tag;
 
 use super::security::{Descriptor, assign, len, sid_len};
-use super::tokens::{Subject, capture_subject, check_access, effective, release_subject};
+use super::tokens::{
+    FILE_RIGHTS, Subject, capture_subject, check_access, effective, release_subject,
+};
 use super::{pool, process as processes, system};
 use crate::driver::UnicodeString;
 use crate::exports::zw;
@@ -105,6 +107,47 @@ pub(super) unsafe extern "win64" fn create_state(
         (*more).privileges = &raw mut (*state).privileges;
     }
     SUCCESS
+}
+
+#[repr(C)]
+struct Context {
+    quality: u64,
+    state: *mut AccessState,
+    wanted: u32,
+    options: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    Asked,
+    Granted,
+}
+
+pub(crate) unsafe fn with_context<T>(
+    wanted: u32,
+    options: u32,
+    standing: Standing,
+    act: impl FnOnce(u64) -> T,
+) -> T {
+    let mut state = MaybeUninit::<AccessState>::uninit();
+    let mut more = MaybeUninit::<MoreState>::uninit();
+    let state = state.as_mut_ptr();
+    unsafe {
+        create_state(state, more.as_mut_ptr(), wanted, &raw const FILE_RIGHTS);
+        if standing == Standing::Granted {
+            (*state).granted = (*state).remaining;
+            (*state).remaining = 0;
+        }
+        let context = Context {
+            quality: 0,
+            state,
+            wanted,
+            options,
+        };
+        let done = act((&raw const context) as u64);
+        delete_state(state);
+        done
+    }
 }
 
 pub(super) unsafe extern "win64" fn delete_state(state: *mut AccessState) {
