@@ -19,6 +19,7 @@ use crate::geometry::Point;
 use crate::keyboard::KeyStates;
 use crate::layout::client_info;
 use crate::mouse::{self, HOVER_ROUTINE, MouseInput};
+use crate::paint;
 use crate::raw::Report;
 use crate::record::Record;
 use crate::session::Session;
@@ -536,12 +537,16 @@ impl Queue {
         {
             return Some(message);
         }
-        if filter.kinds & kinds::PAINT != 0
-            && filter.accepts_number(WM_PAINT)
-            && let Some(window) = crate::paint::next_to_paint(session, current_thread_id())
-            && filter.accepts_window(window)
-        {
-            return Some(Message::new(window, WM_PAINT, 0, 0));
+        if filter.kinds & kinds::PAINT != 0 && filter.accepts_number(WM_PAINT) {
+            let thread = current_thread_id();
+            paint::paint_frames(session, thread);
+            let accepts = |window| filter.accepts_window(window);
+            if let Some(window) = paint::next_to_paint(session, thread, accepts) {
+                if removes {
+                    paint::take_paint_message(session, window);
+                }
+                return Some(Message::new(window, WM_PAINT, 0, 0));
+            }
         }
         if filter.kinds & kinds::TIMER == 0 {
             return None;
@@ -645,7 +650,7 @@ impl Queue {
     fn look(&self, session: &Session) -> Seen {
         self.collect();
         self.keep_time(session);
-        let has_paint = crate::paint::next_to_paint(session, current_thread_id()).is_some();
+        let has_paint = paint::has_unpainted(session, current_thread_id());
         let now = monotonic_nanoseconds();
         let mut pending = self.pending.lock();
         let mut waiting = pending.waiting();

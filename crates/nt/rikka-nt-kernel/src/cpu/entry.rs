@@ -85,7 +85,17 @@ pub(crate) fn current_frame() -> Option<&'static Frame> {
     }
 }
 
-const _: () = assert!(offset_of!(Frame, xmm) % 16 == 0);
+const _: () = {
+    use rikka_nt_abi::entry::{BLOCK_BEFORE_ENVIRONMENT, FRAME, frame};
+    assert!(offset_of!(Frame, xmm) % 16 == 0);
+    assert!(offset_of!(Frame, number) == frame::NUMBER);
+    assert!(offset_of!(Frame, rbx) == frame::LASTING);
+    assert!(offset_of!(Frame, rsp) == frame::RSP);
+    assert!(offset_of!(Frame, rip) == frame::RIP);
+    assert!(offset_of!(Frame, registers) == frame::ARGUMENTS);
+    assert!(offset_of!(ThreadBlock, frame) == FRAME);
+    assert!(BLOCK_LEN == BLOCK_BEFORE_ENVIRONMENT);
+};
 
 impl Frame {
     const EMPTY: Self = Self {

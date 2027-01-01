@@ -44,6 +44,7 @@ members = [
     "system/*/crates/*",
     "tools/cloth-lab",
     "tools/nt-frames",
+    "tools/nt-lab",
     "xtask",
     "xtask/settings-catalog",
 ]

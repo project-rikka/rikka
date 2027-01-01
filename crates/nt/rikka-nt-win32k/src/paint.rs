@@ -4,7 +4,7 @@ use crate::gdi::Target;
 use crate::geometry::{Rect, Region};
 use crate::messages::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT, send};
 use crate::session::Session;
-use crate::windows::{Area, STYLE_CHILD, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Windows};
+use crate::windows::{Area, STYLE_CHILD, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Window, Windows};
 
 pub(crate) const REDRAW_INVALIDATE: u32 = 0x0001;
 const REDRAW_INTERNAL: u32 = 0x0002;
@@ -103,13 +103,11 @@ pub(crate) fn validate(session: &Session, handle: u32, region: Option<&Region>) 
     }
 }
 
-pub(crate) fn validate_unpainted(session: &Session, handle: u32) {
-    if let Some(window) = session.windows.lock().get_mut(handle) {
-        window.needs_paint_message = false;
-    }
-}
-
-pub(crate) fn next_to_paint(session: &Session, thread: u32) -> Option<u32> {
+fn find_of_thread(
+    session: &Session,
+    thread: u32,
+    mut is_wanted: impl FnMut(u32, &Window) -> bool,
+) -> Option<u32> {
     let windows = session.windows.lock();
     let mut waiting = vec![session.root()];
     while let Some(handle) = waiting.pop() {
@@ -117,14 +115,48 @@ pub(crate) fn next_to_paint(session: &Session, thread: u32) -> Option<u32> {
         if handle != session.root() && window.style & STYLE_VISIBLE == 0 {
             continue;
         }
-        if window.thread == thread
-            && (!window.update.is_empty() || window.needs_frame || window.needs_paint_message)
-        {
+        if window.thread == thread && is_wanted(handle, window) {
             return Some(handle);
         }
         waiting.extend(window.children.iter().rev());
     }
     None
+}
+
+pub(crate) fn has_unpainted(session: &Session, thread: u32) -> bool {
+    let is_unpainted = |_, window: &Window| window.needs_frame || window.needs_paint();
+    find_of_thread(session, thread, is_unpainted).is_some()
+}
+
+pub(crate) fn paint_frames(session: &Session, thread: u32) {
+    let mut painted = Vec::new();
+    while let Some(handle) = find_of_thread(session, thread, |handle, window| {
+        window.needs_frame && !painted.contains(&handle)
+    }) {
+        painted.push(handle);
+        paint_frame(session, handle);
+    }
+}
+
+pub(crate) fn next_to_paint(
+    session: &Session,
+    thread: u32,
+    accepts: impl Fn(u32) -> bool,
+) -> Option<u32> {
+    let mut unpainted = Vec::new();
+    find_of_thread(session, thread, |handle, window| {
+        if window.needs_paint() {
+            unpainted.push(handle);
+        }
+        false
+    });
+    unpainted.into_iter().find(|handle| accepts(*handle))
+}
+
+pub(crate) fn take_paint_message(session: &Session, handle: u32) {
+    if let Some(window) = session.windows.lock().get_mut(handle) {
+        window.needs_paint_message = false;
+    }
 }
 
 fn paint_frame(session: &Session, handle: u32) {
@@ -193,17 +225,22 @@ fn is_below_unpainted(windows: &Windows, handle: u32) -> bool {
 }
 
 pub(crate) fn update_now(session: &Session, handle: u32) {
+    let can_paint = {
+        let windows = session.windows.lock();
+        windows.is_visible(handle) && !is_below_unpainted(&windows, handle)
+    };
+    if can_paint {
+        paint_frame(session, handle);
+    }
     let (needs_paint, children) = {
         let windows = session.windows.lock();
         let Some(window) = windows.get(handle) else {
             return;
         };
-        let needs_paint = windows.is_visible(handle)
-            && !is_below_unpainted(&windows, handle)
-            && (!window.update.is_empty() || window.needs_frame || window.needs_paint_message);
-        (needs_paint, window.children.clone())
+        (can_paint && window.needs_paint(), window.children.clone())
     };
     if needs_paint {
+        take_paint_message(session, handle);
         send(session, handle, WM_PAINT, 0, 0);
     }
     for child in children {

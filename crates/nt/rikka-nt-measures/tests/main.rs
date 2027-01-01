@@ -7,3 +7,4 @@ mod geometry;
 mod halftone;
 mod key;
 mod scroll;
+mod view;

@@ -110,6 +110,10 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    pub(crate) fn needs_paint(&self) -> bool {
+        !self.update.is_empty() || self.needs_paint_message
+    }
+
     pub(crate) fn shape(&self) -> Region {
         match &self.look.region {
             Some(region) => {

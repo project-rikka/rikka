@@ -4,6 +4,7 @@
 
 mod context;
 pub mod csr;
+pub mod entry;
 mod flags;
 mod guid;
 pub mod layout;
