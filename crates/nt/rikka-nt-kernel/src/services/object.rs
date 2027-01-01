@@ -36,7 +36,7 @@ pub(super) fn resolve(handle: Handle) -> Result<Arc<Object>, NtStatus> {
     }
 }
 
-pub(super) fn process_of(handle: Handle) -> Result<Arc<Process>, NtStatus> {
+pub(crate) fn process_of(handle: Handle) -> Result<Arc<Process>, NtStatus> {
     if handle == Handle::CURRENT_PROCESS {
         return Ok(Process::current_shared());
     }

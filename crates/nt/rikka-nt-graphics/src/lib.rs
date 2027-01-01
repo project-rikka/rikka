@@ -23,6 +23,7 @@ mod protection;
 mod schedule;
 mod services;
 mod shared;
+mod statistics;
 mod swapchain;
 mod video;
 

@@ -31,6 +31,7 @@ use crate::objects::{Foreign, IoCompletion, Name, Object, Section, SectionConten
 use crate::process::Process;
 use crate::registry::KeyValue;
 pub use crate::services::arguments::{Argument, DONE, Flag, Long, Outcome, Reply, Service};
+use crate::services::object::process_of;
 use crate::session::Session;
 pub use crate::session::{HostFile, RegistryRoot, RegistryValue, ValueData};
 pub use crate::shared_data::{interrupt_time, monotonic_nanoseconds};
@@ -614,6 +615,11 @@ pub fn process_environment() -> u64 {
 /// The identifier Windows programs know this process by.
 pub fn process_id() -> u32 {
     crate::thread::process_identifier() as u32
+}
+
+/// Whether a handle stands for the calling process.
+pub fn is_own_process(handle: Handle) -> Result<bool, NtStatus> {
+    Ok(process_of(handle)?.id() == Process::current().id())
 }
 
 /// The folder of Linux for what can be made again.
