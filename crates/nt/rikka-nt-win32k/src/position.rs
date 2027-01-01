@@ -8,6 +8,7 @@ use rikka_nt_shared::Mutex;
 
 use crate::activation;
 use crate::child_frame;
+use crate::child_frame::{WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING};
 use crate::composed::EXTENDED_NO_BITMAP;
 use crate::create;
 use crate::display::{Arrangement, Contents, Floating, Keyboard, Role, Standing};
@@ -268,21 +269,26 @@ pub(crate) fn stand(session: &Session, handle: u32) {
 }
 
 pub(crate) fn shift(session: &Session, handle: u32, by: Point) {
+    const WHOLE: u64 = 9;
     let rect = session.windows.lock().get(handle).map(|window| window.rect);
     let Some(rect) = rect else {
         return;
     };
+    send(session, handle, WM_ENTERSIZEMOVE, 0, 0);
+    let (_, rect) = send_structure(session, handle, WM_MOVING, WHOLE, rect.offset(by));
     let wanted = WindowPosition {
         window: handle.into(),
         after: 0,
-        x: rect.left + by.x,
-        y: rect.top + by.y,
+        x: rect.left,
+        y: rect.top,
         width: 0,
         height: 0,
         flags: NO_SIZE | NO_ORDER | NO_ACTIVATE,
         padding: 0,
     };
     set(session, handle, wanted, None);
+    send(session, handle, WM_EXITSIZEMOVE, 0, 0);
+    stand(session, handle);
 }
 
 fn update_display(

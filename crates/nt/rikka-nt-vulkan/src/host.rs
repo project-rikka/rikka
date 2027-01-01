@@ -252,12 +252,9 @@ fn find_for_loader(name: &'static str) -> Option<*const ()> {
     }
 }
 
-/// Who programs call the commands through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Door {
-    /// Our own library.
     Library,
-    /// The loader of Windows, which writes to the handles we give it.
     Loader,
 }
 

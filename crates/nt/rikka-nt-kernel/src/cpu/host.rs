@@ -133,8 +133,6 @@ impl HostFunction {
         }
     }
 
-    /// Whether programs of 64 bits need nothing but [`forward_found`] once it
-    /// is found.
     pub(super) fn is_forwarded(&self) -> bool {
         self.ignored == 0 && self.manner != Manner::Converted
     }

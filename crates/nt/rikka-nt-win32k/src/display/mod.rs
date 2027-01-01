@@ -31,14 +31,10 @@ use crate::windows::Look;
 use crate::worlds::{Fineness, World};
 use crate::writing::Field;
 
-/// Where a window with a place of its own is among the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Standing {
-    /// The closest first.
     pub(crate) owners: Vec<u32>,
-    /// Its upper left corner, as the person sees it.
     pub(crate) corner: Point,
-    /// Whether the program chose the corner.
     pub(crate) is_chosen: bool,
 }
 

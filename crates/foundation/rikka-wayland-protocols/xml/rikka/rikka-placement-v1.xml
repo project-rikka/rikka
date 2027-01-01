@@ -79,7 +79,8 @@
       <description summary="the toplevel is elsewhere">
         Sent when the toplevel has another position than the client asked for
         or was last told of, because the person moved it or its parent or
-        because it would not have been on the screen.
+        because it would not have been on the screen. While the person moves
+        or resizes a window, it is sent only once they let go.
       </description>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>

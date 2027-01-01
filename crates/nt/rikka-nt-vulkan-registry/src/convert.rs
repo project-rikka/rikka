@@ -6,7 +6,6 @@ use crate::tables::CHOICES;
 const WIDE: usize = Width::Wide.word();
 const MOST_PARAMETERS: usize = 32;
 
-/// What the loader of Windows tells layers, not drivers.
 const LOADER_STRUCTURES: [i32; 2] = [47, 48];
 
 /// The handles calls are dispatched by, which are addresses of the driver for

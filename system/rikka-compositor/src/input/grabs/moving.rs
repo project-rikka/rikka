@@ -30,6 +30,7 @@ impl Drag {
     pub(crate) fn finish(&self, state: &mut Compositor) {
         input_ctx!(state).apply_grab_requests();
         state.input.grabs.requests.end();
+        windows_ctx!(state).tell_positions_around(self.window);
         if windows_ctx!(state).snap_dropped() {
             return;
         }

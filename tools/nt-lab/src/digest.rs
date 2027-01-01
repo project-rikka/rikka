@@ -9,7 +9,6 @@ struct Kind<'a> {
     place: usize,
 }
 
-/// The line without its time, when it is one of a log.
 fn entry(line: &str) -> Option<&str> {
     let (time, rest) = line.split_once(char::is_whitespace)?;
     let rest = rest.trim_start();
@@ -17,7 +16,6 @@ fn entry(line: &str) -> Option<&str> {
     is_entry.then_some(rest)
 }
 
-/// What lines have in common that differ only in numbers.
 fn kind(line: &str) -> String {
     let mut kind = String::with_capacity(line.len());
     let mut letters = line.chars().peekable();

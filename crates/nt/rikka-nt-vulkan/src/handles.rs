@@ -7,15 +7,9 @@ use rikka_sync::Mutex;
 
 const PLACE_WORDS: usize = 2;
 
-/// How far behind a handle of a program the one of the driver lies. In front of
-/// it is room for what the loader of Windows dispatches by.
 pub(crate) const BEHIND: u8 = size_of::<u64>() as u8;
+const LOADER_MAGIC: u64 = 0x01cd_c0de;
 
-/// What the loader of Windows wants to find in that room.
-const MAGIC: u64 = 0x01cd_c0de;
-
-/// The handles programs have for those calls are dispatched by: all those of
-/// 32 bits, and those that come through the loader of Windows.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Handles;
 
@@ -51,7 +45,6 @@ unsafe fn read(place: u64) -> u64 {
 }
 
 impl Handles {
-    /// The handle of the driver, be it behind one of a program or itself.
     pub(crate) fn resolve(self, handle: u64) -> u64 {
         let places = PLACES.lock();
         let mut rooms = places.iter().flat_map(|places| &places.rooms);
@@ -83,7 +76,7 @@ impl Objects for Handles {
         let Some(place) = places.take() else {
             return 0;
         };
-        unsafe { (place as *mut [u64; PLACE_WORDS]).write([MAGIC, driver]) };
+        unsafe { (place as *mut [u64; PLACE_WORDS]).write([LOADER_MAGIC, driver]) };
         places.known.insert(driver, place);
         place
     }

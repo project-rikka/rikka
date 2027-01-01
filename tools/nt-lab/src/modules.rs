@@ -10,7 +10,6 @@ use rikka_nt_image::{Directory, FlatImage, Headers, Machine};
 
 use crate::target::Target;
 
-/// An image a process has loaded.
 pub(crate) struct Module {
     pub(crate) range: Range<u64>,
     pub(crate) machine: Machine,
@@ -110,7 +109,6 @@ impl Module {
         &self.functions
     }
 
-    /// An address the way debuggers write it.
     pub(crate) fn describe(&self, address: u64) -> String {
         let within = (address - self.range.start) as u32;
         let after = self.exports.partition_point(|(at, _)| *at <= within);
@@ -123,7 +121,6 @@ impl Module {
     }
 }
 
-/// The images of a process, read as they are met.
 pub(crate) struct Modules<'a> {
     target: &'a Target,
     known: RefCell<Vec<Rc<Module>>>,

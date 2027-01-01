@@ -35,8 +35,6 @@ impl Asked {
     }
 }
 
-/// What a toplevel is to stand beside, and how far from it in pixels if the
-/// program chose that.
 #[derive(Debug, Default)]
 pub(super) struct Place {
     pub(super) parent: Option<XdgToplevel>,
@@ -285,7 +283,6 @@ impl Shown {
         self.shell.stand(globals, window, place, self.stretch);
     }
 
-    /// Notes where the compositor says it stands, and answers that in pixels.
     pub(super) fn stood(&mut self, position: Point) -> Point {
         if let Shell::Toplevel {
             placement: Some(placement),
