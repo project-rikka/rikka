@@ -55,7 +55,7 @@ impl WindowsCtx<'_> {
         };
         let rect = Rect::new(to, record.geometry().size);
         let kind = record.kind();
-        self.rehome(window, rect);
+        self.rehome_free(window, rect);
         match kind {
             WindowKind::Xdg(_) => {
                 if let Some(record) = self.windows.desktop.window_mut(window) {

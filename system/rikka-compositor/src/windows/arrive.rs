@@ -292,13 +292,10 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
-        if let Some(geometry) = self
-            .windows
-            .desktop
-            .window(window)
-            .map(|record| record.geometry())
+        if !self.windows.tiles(window)
+            && let Some(record) = self.windows.desktop.window(window)
         {
-            self.rehome(window, geometry);
+            self.rehome_free(window, record.geometry());
         }
         self.place_dialogs_of(window);
         self.welcome(window);
