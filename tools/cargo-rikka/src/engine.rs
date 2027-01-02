@@ -636,16 +636,28 @@ impl Shop {
 
     async fn read_script(&self, index: usize, action: &Action) -> Result<ScriptRun, Halt> {
         let finished = self.perform(action).await.map_err(failed)?;
+        let path = rustc::script_folder(&self.plan, index);
+        let printed = match finished.files.get(&script::directives_file(&path)) {
+            Some(file) => {
+                let bytes = self.executor.read(&file.digest).await.map_err(failed)?;
+                Some(String::from_utf8_lossy(&bytes).into_owned())
+            }
+            None => None,
+        };
         if finished.exit_code != 0 {
             return Err(failed(anyhow!(
-                "failed to {} (exit code {})\n{}{}",
+                "failed to {} (exit code {})\n{}{}{}",
                 action.label,
                 finished.exit_code,
+                printed.unwrap_or_default(),
                 finished.stdout,
                 finished.stderr
             )));
         }
-        let directives = Directives::parse(&finished.stdout)
+        let printed = printed
+            .with_context(|| format!("{} left no directives", action.label))
+            .map_err(failed)?;
+        let directives = Directives::parse(&printed)
             .with_context(|| format!("failed to {}", action.label))
             .map_err(failed)?;
         if self.plan.placed(index).member {
@@ -661,7 +673,7 @@ impl Shop {
             .map_err(failed)?;
         Ok(ScriptRun {
             directives: Arc::new(directives),
-            path: rustc::script_folder(&self.plan, index),
+            path,
             folder,
         })
     }

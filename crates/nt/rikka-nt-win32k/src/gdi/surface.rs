@@ -23,6 +23,18 @@ impl Format {
         }
     }
 
+    pub(super) fn short_masks(&self) -> Option<[u32; 3]> {
+        match self {
+            Self::Rgb16 {
+                has_wide_green: true,
+            } => Some([0xf800, 0x07e0, 0x001f]),
+            Self::Rgb16 {
+                has_wide_green: false,
+            } => Some([0x7c00, 0x03e0, 0x001f]),
+            _ => None,
+        }
+    }
+
     pub(crate) fn monochrome() -> Self {
         Self::Indexed {
             bits: 1,

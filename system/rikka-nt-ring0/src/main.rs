@@ -36,6 +36,7 @@ mod plug;
 mod process;
 mod processor;
 mod segments;
+mod sockets;
 mod space;
 mod status;
 mod text;

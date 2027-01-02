@@ -13,6 +13,17 @@ const FILE_SYSTEM: u32 = 2;
 const SYSTEM_ROOT: &str = "\\SystemRoot";
 pub(super) const SERVICES: &str = "\\Registry\\Machine\\System\\CurrentControlSet\\Services";
 
+const GROUPS: &str = "\\Registry\\Machine\\System\\CurrentControlSet\\Control\\ServiceGroupOrder";
+const FIRST_GROUP: &str = "Core";
+const TAGS: &str = "\\Registry\\Machine\\System\\CurrentControlSet\\Control\\GroupOrderList";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Turn {
+    start: u32,
+    group: usize,
+    tag: usize,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Service {
     pub(super) name: String,
@@ -38,6 +49,45 @@ impl Service {
         let path = format!("{SERVICES}\\{name}");
         let key = Session::current().registry.open(None, &path);
         key.is_ok_and(|key| start_of(&key).is_some())
+    }
+
+    pub(super) fn turn(name: &str) -> Turn {
+        let registry = &Session::current().registry;
+        let unknown = Turn {
+            start: u32::MAX,
+            group: usize::MAX,
+            tag: usize::MAX,
+        };
+        let Ok(service) = registry.open(None, &format!("{SERVICES}\\{name}")) else {
+            return unknown;
+        };
+        let start = start_of(&service).unwrap_or(u32::MAX);
+        let group = service.value("Group");
+        let group = group.and_then(|group| from_utf16_bytes(&group.data).ok());
+        let Some(group) = group else {
+            return Turn { start, ..unknown };
+        };
+        let group = group.trim_end_matches('\0');
+        let position = |path: &str, name: &str| registry.open(None, path).ok()?.value(name);
+        let groups = position(GROUPS, "List");
+        let groups = groups.and_then(|groups| from_utf16_bytes(&groups.data).ok());
+        let groups = groups.unwrap_or_default();
+        let groups = std::iter::once(FIRST_GROUP).chain(groups.split('\0'));
+        let place = groups
+            .enumerate()
+            .find_map(|(index, known)| known.eq_ignore_ascii_case(group).then_some(index));
+        let own = service.value("Tag").and_then(|tag| tag.number());
+        let tags = position(TAGS, group).map_or_else(Vec::new, |tags| tags.data);
+        let (tags, _) = tags.as_chunks::<4>();
+        let tag = tags
+            .iter()
+            .skip(1)
+            .position(|tag| Some(u32::from_le_bytes(*tag)) == own);
+        Turn {
+            start,
+            group: place.unwrap_or(usize::MAX),
+            tag: tag.unwrap_or(usize::MAX),
+        }
     }
 
     pub(super) fn is_added_by_name(name: &str) -> bool {

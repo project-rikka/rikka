@@ -881,23 +881,32 @@ pub(super) fn keymap_changed(keymap: &str) {
     devices.layout = layout;
 }
 
-pub(super) fn focus_changed(window: u32) {
+pub(super) fn focus_arrived(window: u32) {
+    let _shared = Private::leave();
+    if let Some(session) = session() {
+        session.set_foreground(window);
+        let_go_of_all(session);
+        hand_over(session, window, Task::Focused(window));
+    }
+}
+
+pub(super) fn focus_left(window: u32) {
     let _shared = Private::leave();
     let Some(session) = session() else {
         return;
     };
+    if session.leave_foreground(window) {
+        let_go_of_all(session);
+    }
+    hand_over(session, window, Task::Unfocused(window));
+}
+
+fn let_go_of_all(session: &Session) {
     {
         let mut devices = session.input.devices.lock();
         for state in &mut devices.keys {
             *state &= !HELD;
         }
     }
-    let before = session.windows.lock().foreground;
-    session.set_foreground(window);
     session.input.let_go();
-    if window != 0 {
-        hand_over(session, window, Task::Focused(window));
-    } else {
-        hand_over(session, before, Task::Unfocused(before));
-    }
 }

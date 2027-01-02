@@ -2,7 +2,7 @@ use super::cards::{self, NetworkCard};
 use crate::bytes::{byte, half, short};
 use std::fs;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
 const HEADER_LEN: usize = 16;
 const ATTRIBUTE_HEADER_LEN: usize = 4;
@@ -89,6 +89,22 @@ pub(super) fn open(groups: u32) -> io::Result<OwnedFd> {
         return Err(io::Error::last_os_error());
     }
     Ok(file)
+}
+
+pub(crate) fn send_through(socket: RawFd, family: i32, link: u32) -> io::Result<()> {
+    let (level, name) = if family == libc::AF_INET6 {
+        (libc::IPPROTO_IPV6, libc::IPV6_UNICAST_IF)
+    } else {
+        (libc::IPPROTO_IP, libc::IP_UNICAST_IF)
+    };
+    let link = link.to_be();
+    let len = size_of_val(&link) as libc::socklen_t;
+    let set = unsafe { libc::setsockopt(socket, level, name, (&raw const link).cast(), len) };
+    if set == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 pub(super) fn receive(file: &OwnedFd, to: &mut [u8]) -> io::Result<usize> {

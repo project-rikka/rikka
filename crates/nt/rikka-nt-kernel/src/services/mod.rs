@@ -24,6 +24,7 @@ mod ring;
 mod room;
 mod section;
 mod session;
+mod signing;
 mod sync;
 mod system;
 mod table;

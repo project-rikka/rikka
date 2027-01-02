@@ -3,10 +3,10 @@ use std::sync::OnceLock;
 use rikka_nt_abi::NtStatus;
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{
-    Protect, User, allocate, call_function, driver_functions, windows_functions,
+    AppShell, Protect, User, allocate, call_function, driver_functions, windows_functions,
 };
 use rikka_nt_shared::Mutex;
-use rikka_nt_win32k::{WM_WATCHED_GONE, open_taskbar};
+use rikka_nt_win32k::{WM_HOST_APPS, WM_WATCHED_GONE, open_taskbar};
 
 use crate::icons::Icons;
 use crate::order::Order;
@@ -26,9 +26,12 @@ const DESKTOP_STYLE: u64 = STYLE_POPUP | STYLE_CLIP_SIBLINGS | STYLE_CLIP_CHILDR
 static ICONS: Mutex<Option<Icons>> = Mutex::new(None);
 static DEFAULT_PROCEDURE: OnceLock<u64> = OnceLock::new();
 static COVER: OnceLock<Cover> = OnceLock::new();
+static TASK_MANAGER: OnceLock<u64> = OnceLock::new();
+static APPS: OnceLock<AppShell> = OnceLock::new();
 
 /// Runs as the shell in a process of its own, until the session ends: the
-/// desktop every program can find and the taskbar.
+/// desktop every program can find, the taskbar and, once asked for, what shows
+/// apps.
 #[must_use]
 pub fn serve() -> u32 {
     match run() {
@@ -141,6 +144,7 @@ fn run() -> Result<(), NtStatus> {
         "CreateWindowExW",
         "DefWindowProcW",
         "GetMessageW",
+        "TranslateMessage",
         "DispatchMessageW",
         "GetSystemMetrics",
         "SetWindowPos",
@@ -152,6 +156,7 @@ fn run() -> Result<(), NtStatus> {
         create,
         default,
         get,
+        translate,
         dispatch,
         metric,
         place,
@@ -162,6 +167,7 @@ fn run() -> Result<(), NtStatus> {
     let procedures = driver_functions(function_table! {
         TaskbarWindow => heard,
         DesktopWindow => heard_by_desktop,
+        TaskManagerWindow => heard_by_task_manager,
     })?;
     let mut desk = Desk {
         next: allocate(DESK_LEN, Protect::READ_WRITE)?.start as u64,
@@ -182,6 +188,18 @@ fn run() -> Result<(), NtStatus> {
     call_function(set_shell, &[desktop])?;
     call_function(set_program_manager, &[desktop])?;
     cover.screen(desktop)?;
+    let task_manager = desk.window(
+        maker,
+        Wanted {
+            class: "TaskSwitcherWnd",
+            title: Some("Task Switching"),
+            procedure: procedures[2],
+            style: STYLE_POPUP,
+            extended_style: TOOL_WINDOW,
+            parent: 0,
+        },
+    )?;
+    let _ = TASK_MANAGER.set(task_manager);
     *ICONS.lock() = Some(Icons::new());
     let taskbar = desk.window(
         maker,
@@ -208,6 +226,7 @@ fn run() -> Result<(), NtStatus> {
     open_taskbar(taskbar as u32);
     let message = desk.put(&[0; MESSAGE_LEN])?;
     while call_function(get, &[message, 0, 0, 0])? as i32 > 0 {
+        call_function(translate, &[message])?;
         call_function(dispatch, &[message])?;
     }
     Ok(())
@@ -222,8 +241,32 @@ fn heard(window: u64, number: u32, wide: u64, long: u64) -> u64 {
             }
             0
         }
+        WM_HOST_APPS => {
+            host_apps();
+            0
+        }
         _ => by_default(window, number, wide, long),
     }
+}
+
+fn host_apps() {
+    let Some(task_manager) = TASK_MANAGER.get().filter(|_| APPS.get().is_none()) else {
+        return;
+    };
+    match AppShell::start(*task_manager) {
+        Ok(apps) => {
+            let _ = APPS.set(apps);
+            tracing::debug!("shell shows apps");
+        }
+        Err(status) => tracing::error!(%status, "failed to start shell of apps"),
+    }
+}
+
+fn heard_by_task_manager(window: u64, number: u32, wide: u64, long: u64) -> u64 {
+    if APPS.get().is_some_and(|apps| apps.hear(number, wide, long)) {
+        return 0;
+    }
+    by_default(window, number, wide, long)
 }
 
 fn heard_by_desktop(window: u64, number: u32, wide: u64, long: u64) -> u64 {

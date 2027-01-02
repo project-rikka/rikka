@@ -15,19 +15,25 @@ pub(super) fn create_directory(
     access: u32,
     attributes: User<ObjectAttributes>,
 ) -> Reply {
-    create(handle, access, attributes, |path| {
-        Ok(Object::Directory(Directory::new(path)))
-    })
+    create_directory_extended(handle, access, attributes, Handle::NULL, 0)
 }
 
 pub(super) fn create_directory_extended(
     handle: User<Handle>,
     access: u32,
     attributes: User<ObjectAttributes>,
-    _shadow: Handle,
+    shadow: Handle,
     _flags: u32,
 ) -> Reply {
-    create_directory(handle, access, attributes)
+    let shadow = (!shadow.is_null())
+        .then(|| Process::current().handles.get(shadow))
+        .transpose()?;
+    if let Some(shadow) = &shadow {
+        shadow.expect::<Directory>()?;
+    }
+    create(handle, access, attributes, |path| {
+        Ok(Object::Directory(Directory::over(shadow, path)))
+    })
 }
 
 pub(super) fn open_directory(
@@ -206,7 +212,11 @@ pub(super) fn open_private(
 ) -> Reply {
     let object = Session::current()
         .namespace
-        .open(&boundary_name(boundary)?)?;
+        .open(&boundary_name(boundary)?)
+        .map_err(|status| match status {
+            NtStatus::OBJECT_NAME_NOT_FOUND => NtStatus::OBJECT_PATH_NOT_FOUND,
+            status => status,
+        })?;
     handle.write(Process::current().handles.insert(object, access, false))?;
     DONE
 }

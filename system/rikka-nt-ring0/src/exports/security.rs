@@ -183,7 +183,7 @@ pub(super) unsafe extern "win64" fn audit_list(
     unsafe { tell_list(descriptor, AUDIT_LIST, flags, is_present, to, is_default) }
 }
 
-pub(super) unsafe extern "win64" fn len(descriptor: *const Descriptor) -> u32 {
+pub(crate) unsafe extern "win64" fn len(descriptor: *const Descriptor) -> u32 {
     unsafe {
         let is_relative = (*descriptor).control & control::IS_RELATIVE != 0;
         let header = if is_relative {

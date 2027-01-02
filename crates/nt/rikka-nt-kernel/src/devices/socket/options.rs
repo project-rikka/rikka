@@ -87,6 +87,34 @@ pub(super) fn limit_unanswered(socket: RawFd, limit: Option<Duration>) -> Result
     set_raw(socket, libc::IPPROTO_TCP, name, &limit, size_of::<u32>())
 }
 
+pub(super) fn sending_link(socket: RawFd) -> Result<u32, NtStatus> {
+    let mut link = 0u32;
+    let mut len = size_of::<u32>() as libc::socklen_t;
+    let got = unsafe {
+        libc::getsockopt(
+            socket,
+            libc::IPPROTO_IP,
+            libc::IP_UNICAST_IF,
+            (&raw mut link).cast(),
+            &raw mut len,
+        )
+    };
+    if got == 0 {
+        Ok(u32::from_be(link))
+    } else {
+        Err(failed())
+    }
+}
+
+pub(super) fn send_through(socket: RawFd, link: u32) -> Result<(), NtStatus> {
+    crate::devices::network::send_through(socket, libc::AF_INET, link).map_err(|_| failed())
+}
+
+pub(super) fn keep_to_version_6(socket: RawFd) -> Result<(), NtStatus> {
+    let name = libc::IPV6_V6ONLY;
+    set_raw(socket, libc::IPPROTO_IPV6, name, &1_i32, size_of::<i32>())
+}
+
 pub(super) fn set(socket: RawFd, level: u32, name: u32, bytes: &[u8]) -> Result<(), NtStatus> {
     const DOES_NOT_FRAGMENT: (u32, u32) = (0, 14);
     let Some((host_level, host_name, value)) = known(level, name) else {

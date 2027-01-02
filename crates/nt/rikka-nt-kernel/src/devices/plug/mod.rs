@@ -2,10 +2,13 @@ mod arrivals;
 mod changes;
 mod configuration;
 mod controller;
+mod database;
 mod input;
+mod matches;
 mod ndr;
 mod queries;
 mod reports;
+mod software;
 
 use std::sync::Arc;
 
@@ -33,6 +36,7 @@ pub(super) fn open(path: &str) -> Option<Result<Arc<dyn Device>, NtStatus>> {
         "deviceapi\\cmapi" => Ok(Arc::new(configuration::Configuration)),
         "deviceapi\\cmnotify" => Ok(arrivals::Arrivals::open()),
         "deviceapi\\dev\\query" => Ok(queries::Query::open()),
+        "deviceapi\\swdevice" => Ok(Arc::new(software::Software::default())),
         path if path.contains("#{") => match behind(path) {
             Ok(Behind::Reports(gamepad)) => Ok(reports::Reports::open(gamepad)),
             Ok(Behind::Controller(gamepad)) => Ok(controller::Controller::open(gamepad)),

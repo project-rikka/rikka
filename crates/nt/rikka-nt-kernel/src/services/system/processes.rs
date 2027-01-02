@@ -93,20 +93,55 @@ impl Counters {
     }
 }
 
-pub(in crate::services) fn transfers(fields: Fields, process: &Process) -> Fields {
-    let text = fs::read_to_string(format!("/proc/{}/io", process.host_id())).unwrap_or_default();
-    let number = |name: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(name)?.trim().parse::<u64>().ok())
-            .unwrap_or_default()
-    };
-    fields
-        .word(number("syscr:"))
-        .word(number("syscw:"))
-        .word(0)
-        .word(number("rchar:"))
-        .word(number("wchar:"))
-        .word(0)
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::services) struct Transfers {
+    reads: u64,
+    writes: u64,
+    read: u64,
+    written: u64,
+    read_from_disk: u64,
+    written_to_disk: u64,
+}
+
+impl Transfers {
+    pub(in crate::services) fn of<'p>(processes: impl IntoIterator<Item = &'p Process>) -> Self {
+        processes.into_iter().fold(Self::default(), |sum, process| {
+            let path = format!("/proc/{}/io", process.host_id());
+            let text = fs::read_to_string(path).unwrap_or_default();
+            let number = |name: &str| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix(name)?.trim().parse::<u64>().ok())
+                    .unwrap_or_default()
+            };
+            Self {
+                reads: sum.reads + number("syscr:"),
+                writes: sum.writes + number("syscw:"),
+                read: sum.read + number("rchar:"),
+                written: sum.written + number("wchar:"),
+                read_from_disk: sum.read_from_disk + number("read_bytes:"),
+                written_to_disk: sum.written_to_disk + number("write_bytes:"),
+            }
+        })
+    }
+
+    pub(in crate::services) fn put(self, fields: Fields) -> Fields {
+        fields
+            .word(self.reads)
+            .word(self.writes)
+            .word(0)
+            .word(self.read)
+            .word(self.written)
+            .word(0)
+    }
+
+    pub(in crate::services) fn put_disk(self, fields: Fields) -> Fields {
+        fields
+            .word(self.read_from_disk)
+            .word(self.written_to_disk)
+            .word(0)
+            .word(0)
+            .word(0)
+    }
 }
 
 fn thread(fields: Fields, thread: &Thread, base: i32) -> Fields {
@@ -214,10 +249,7 @@ impl Entry<'_> {
             .half(self.session)
             .word(self.id.into());
         fields = counters.memory(fields);
-        fields = match self.process {
-            Some(process) => transfers(fields, process),
-            None => (0..6).fold(fields, |fields, _| fields.word(0)),
-        };
+        fields = Transfers::of(self.process.map(|process| &**process)).put(fields);
         for known in &threads {
             fields = thread(fields, known, priority);
             if detail != Detail::Plain {

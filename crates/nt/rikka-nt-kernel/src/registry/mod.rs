@@ -33,6 +33,18 @@ use crate::{Error, Result, installation, trust};
 const REGISTRY_IO_FAILED: NtStatus = NtStatus(0xc000_014d);
 const LINK_LIMIT: usize = 32;
 
+pub(crate) mod stored {
+    pub(crate) const NOTHING: u32 = 0;
+    pub(crate) const TEXT: u32 = 1;
+    pub(crate) const EXPANDED_TEXT: u32 = 2;
+    pub(crate) const BYTES: u32 = 3;
+    pub(crate) const NUMBER: u32 = 4;
+    pub(crate) const TEXTS: u32 = 7;
+    pub(crate) const LONG_NUMBER: u32 = 11;
+}
+
+const USERS: &str = "\\REGISTRY\\USER";
+
 #[derive(Debug)]
 enum Contents {
     Mapped(MappedFile),
@@ -90,12 +102,16 @@ fn unreadable(error: rikka_nt_hive::Error) -> NtStatus {
     NtStatus(0xc000_014c)
 }
 
+fn has_owner(descriptor: &[u8]) -> bool {
+    const OWNER_AT: usize = 4;
+    descriptor
+        .get(OWNER_AT..OWNER_AT + 4)
+        .is_some_and(|owner| owner != [0; 4])
+}
+
 fn on_system_drive(kind: u32, mut data: Vec<u8>) -> Vec<u8> {
-    const TEXT: u32 = 1;
-    const EXPANDED_TEXT: u32 = 2;
-    const SEVERAL_TEXTS: u32 = 7;
     const MADE_ON: [u8; 6] = *b"X\0:\0\\\0";
-    if matches!(kind, TEXT | EXPANDED_TEXT | SEVERAL_TEXTS) {
+    if matches!(kind, stored::TEXT | stored::EXPANDED_TEXT | stored::TEXTS) {
         for at in (0..data.len().saturating_sub(MADE_ON.len() - 1)).step_by(2) {
             if data[at..at + MADE_ON.len()].eq_ignore_ascii_case(&MADE_ON) {
                 data[at] = b'C';
@@ -353,10 +369,16 @@ impl Key {
 
     pub(crate) fn security(&self) -> Option<Arc<[u8]>> {
         let given = self.security.lock().clone();
-        given.or_else(|| {
-            let marks = &self.layer.as_ref()?.marks;
-            marks.security.as_deref().map(Arc::from)
-        })
+        given
+            .or_else(|| {
+                let marks = &self.layer.as_ref()?.marks;
+                marks.security.as_deref().map(Arc::from)
+            })
+            .or_else(|| {
+                let (hive, offset) = self.source.as_ref()?;
+                let descriptor = hive.key(*offset).ok()?.security().ok()??;
+                has_owner(descriptor).then(|| descriptor.into())
+            })
     }
 
     pub(crate) fn is_deleted(&self) -> bool {
@@ -400,7 +422,9 @@ const OLDER_FRAMEWORK: &str = "Windows\\Microsoft.NET\\Framework64\\v2.0.50727\\
 
 impl Registry {
     pub(crate) fn load(volume: &Volume, profile: &Profile, person: Option<&Sid>) -> Result<Self> {
-        let system = |name: &str| load(volume.place(&format!("Windows\\System32\\config\\{name}")));
+        const DRIVERS: &str = "DRIVERS";
+        let hive = |name: &str| format!("Windows\\System32\\config\\{name}");
+        let system = |name: &str| load(volume.place(&hive(name)));
         let unusable = |name: &str| {
             let path = name.into();
             move |source| Error::Hive { path, source }
@@ -420,6 +444,11 @@ impl Registry {
             machine
                 .attach(name, Some(system(name)?))
                 .map_err(unusable(name))?;
+        }
+        if volume.place(&hive(DRIVERS)).exists() {
+            machine
+                .attach(DRIVERS, Some(system(DRIVERS)?))
+                .map_err(unusable(DRIVERS))?;
         }
         for name in [".DEFAULT", "S-1-5-18"] {
             user.attach(name, Some(system("DEFAULT")?))
@@ -461,10 +490,27 @@ impl Registry {
             registry.set_up(profile.registry_values(person));
         }
         registry.follow();
+        if let Some(person) = person
+            && let Err(status) = registry.link_classes(&person.to_text())
+        {
+            tracing::error!(%status, "failed to link classes of person");
+        }
         if let Ok(system) = registry.open(None, "\\REGISTRY\\MACHINE\\SYSTEM") {
             crate::demand::declare_dependencies(&system)?;
         }
         Ok(registry)
+    }
+
+    fn link_classes(&self, person: &str) -> Result<(), NtStatus> {
+        const NAME: &str = "Classes";
+        let classes = format!("{USERS}\\{person}_Classes");
+        let software = self.ensure(&format!("{USERS}\\{person}\\Software"))?;
+        if let Some(apart) = software.subkey(NAME)? {
+            self.copy(&apart, &classes)?;
+            self.delete_tree(&apart)?;
+        }
+        software.add(NAME, Some(classes));
+        Ok(())
     }
 
     pub(crate) fn set_up(&self, settings: Vec<Setting>) {
@@ -764,6 +810,12 @@ impl Registry {
             is_volatile: false,
             class: key.class().to_owned(),
         })?;
+        if let Some(descriptor) = key.security() {
+            self.record(&Change::SetSecurity {
+                path: target.to_owned(),
+                descriptor: descriptor.to_vec(),
+            })?;
+        }
         for KeyValue { name, kind, data } in key.values() {
             let path = target.to_owned();
             self.record(&Change::SetValue {

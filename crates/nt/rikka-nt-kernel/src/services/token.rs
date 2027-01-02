@@ -1,14 +1,18 @@
 use std::sync::Arc;
 
-use rikka_nt_abi::{Handle, NtStatus, ObjectAttributes, Plain};
+use rikka_nt_abi::{Handle, NtStatus, ObjectAttributes, Plain, UnicodeString};
+use rikka_nt_protection::Trust;
 
 use super::arguments::{DONE, Flag, Reply};
 use super::fields::Fields;
 use super::room;
+use crate::claims::Claims;
 use crate::cpu::User;
-use crate::objects::{Name, Object};
+use crate::objects::{Name, Object, read_text};
 use crate::process::Process;
-use crate::security::{IMPERSONATES, Identity, Sid, Token, TokenKind, default_access, group};
+use crate::security::{
+    Container, IMPERSONATES, Identity, Sid, Token, TokenKind, default_access, group,
+};
 
 const USER: u32 = 1;
 const GROUPS: u32 = 2;
@@ -59,6 +63,7 @@ const ELEVATION_DEFAULT: u32 = 1;
 const NO_WRITE_UP: u32 = 1;
 const PRIVILEGE_CHECK_ALL: u32 = 1;
 const PRIVILEGE_ENABLED: u32 = 2;
+const TRUSTED: u32 = 7;
 const COUNT_LIMIT: u32 = 1024;
 
 #[derive(Clone, Copy, Debug)]
@@ -205,16 +210,19 @@ pub(super) fn query(
         ORIGIN => Fields::default().word(0),
         ELEVATION_TYPE => Fields::default().half(ELEVATION_DEFAULT),
         LINKED_TOKEN => return Err(NtStatus::NO_SUCH_LOGON_SESSION),
-        ELEVATION => flag(true),
+        ELEVATION => flag(identity.is_elevated()),
         HAS_RESTRICTIONS | IS_RESTRICTED => flag(!identity.restricted.is_empty()),
+        IS_LESS_PRIVILEGED => flag(identity.is_less_privileged()),
+        IS_APP_CONTAINER => flag(identity.container.is_some()),
+        APP_CONTAINER_NUMBER => {
+            let number = identity.container.as_ref().map(Container::number);
+            Fields::default().half(number.unwrap_or_default())
+        }
         IS_INERT
-        | IS_LESS_PRIVILEGED
         | IS_SANDBOXED
         | VIRTUALIZATION_ALLOWED
         | VIRTUALIZATION_ENABLED
         | UI_ACCESS
-        | IS_APP_CONTAINER
-        | APP_CONTAINER_NUMBER
         | PRIVATE_NAME_SPACE
         | CHILD_PROCESS_FLAGS
         | IS_APP_SILO => flag(false),
@@ -222,10 +230,22 @@ pub(super) fn query(
         MANDATORY_POLICY => Fields::default().half(NO_WRITE_UP),
         LOGON_SID => attributed(to, true, &with(group::LOGON)),
         RESTRICTED_SIDS => attributed(to, true, &identity.restricted),
-        CAPABILITIES | DEVICE_GROUPS => attributed(to, true, &[]),
+        CAPABILITIES => {
+            let container = identity.container.as_ref();
+            let capabilities = container.map(|container| container.capabilities.as_slice());
+            attributed(to, true, capabilities.unwrap_or_default())
+        }
+        DEVICE_GROUPS => attributed(to, true, &[]),
+        APP_CONTAINER_SID if let Some(container) = &identity.container => {
+            pointed(to, &container.package.to_bytes())
+        }
+        TRUST_LEVEL if identity.trust != Trust::default() => {
+            pointed(to, &Sid::of_trust(identity.trust).to_bytes())
+        }
         APP_CONTAINER_SID | TRUST_LEVEL => Fields::default().word(0),
         OBJECT_ISOLATION => Fields::default().word(0).word(0),
-        USER_CLAIMS | DEVICE_CLAIMS | SECURITY_ATTRIBUTES | SINGLETON_ATTRIBUTES => {
+        SECURITY_ATTRIBUTES => Fields::default().bytes(&identity.claims.to_bytes(to.address())?),
+        USER_CLAIMS | DEVICE_CLAIMS | SINGLETON_ATTRIBUTES => {
             Fields::default().short(1).short(0).half(0).word(0)
         }
         class => {
@@ -268,6 +288,12 @@ pub(super) fn set(handle: Handle, class: u32, from: User<u8>, _len: u32) -> Repl
                 }
             });
         }
+        SECURITY_ATTRIBUTES => {
+            let caller = Process::current().acting_token();
+            caller.expect::<Token>()?.uses_privilege(TRUSTED)?;
+            let claims = token.identity().claims.changed(from)?;
+            token.change(|identity| identity.claims = claims);
+        }
         class => tracing::debug!(class, "token setting has no effect"),
     }
     DONE
@@ -301,6 +327,41 @@ fn read_groups(at: User<u32>) -> Result<Vec<(Sid, u32)>, NtStatus> {
         .into_iter()
         .map(|member| Ok((read_sid(member.sid)?, member.attributes)))
         .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn create_contained(
+    handle: User<Handle>,
+    existing: Handle,
+    access: u32,
+    attributes: User<ObjectAttributes>,
+    package: u64,
+    capability_count: u32,
+    capabilities: User<Member>,
+    held_count: u32,
+    held: User<Handle>,
+) -> Reply {
+    if capability_count > COUNT_LIMIT || held_count > COUNT_LIMIT {
+        return Err(NtStatus::INVALID_PARAMETER);
+    }
+    let object = token(existing)?;
+    let capabilities = capabilities.read_all(capability_count as usize)?;
+    let capabilities = capabilities
+        .into_iter()
+        .map(|member| Ok((read_sid(member.sid)?, member.attributes)));
+    let handles = &Process::current().handles;
+    let held = held.read_all(held_count as usize)?;
+    let container = Container {
+        package: read_sid(package)?,
+        capabilities: capabilities.collect::<Result<_, NtStatus>>()?,
+        _held: held
+            .into_iter()
+            .map(|handle| handles.get(handle))
+            .collect::<Result<_, _>>()?,
+    };
+    let is_inherited = Name::read(attributes)?.is_inherited();
+    let made = object.expect::<Token>()?.contained(container)?;
+    hand_out(made, access, is_inherited, handle)
 }
 
 fn read_privileges(at: User<u32>) -> Result<Vec<(u32, u32)>, NtStatus> {
@@ -361,6 +422,9 @@ pub(super) fn create(
             Some(list) => read_access_list(list.read()?)?,
             None => default_access(),
         },
+        container: None,
+        claims: Claims::default(),
+        trust: Trust::default(),
     };
     let (kind, is_inherited) = kind_from(kind, attributes)?;
     let token = Token::described(identity, logon.read()?, kind);
@@ -495,7 +559,10 @@ pub(super) fn filter(
     let is_dropped = |number: u32| {
         (drops_most && number != TRAVERSES) || dropped.iter().any(|(known, _)| *known == number)
     };
-    let restricted = read_groups(restricted)?;
+    let restricted = read_groups(restricted)?
+        .into_iter()
+        .map(|(sid, _)| (sid, group::MEMBER))
+        .collect();
     let filtered = object.expect::<Token>()?.filtered(
         &disabled,
         is_dropped,
@@ -531,10 +598,10 @@ pub(super) fn compare(first: Handle, second: Handle, are_equal: User<u8>) -> Rep
         first.expect::<Token>()?.identity(),
         second.expect::<Token>()?.identity(),
     );
-    let same = first.user == second.user
-        && first.groups == second.groups
-        && first.restricted == second.restricted
-        && first.privileges == second.privileges;
+    let same = first.is_equivalent(&second);
+    if !same {
+        tracing::debug!(?first, ?second, "tokens differ");
+    }
     are_equal.write(same.into())?;
     DONE
 }
@@ -647,20 +714,25 @@ pub(super) fn impersonate_anonymous(thread: Handle) -> Reply {
 
 pub(super) fn query_attributes(
     handle: Handle,
-    _names: u64,
+    names: User<UnicodeString>,
     count: u32,
     to: User<u8>,
     len: u32,
     returned: User<u32>,
 ) -> Reply {
-    const VERSION: u16 = 1;
-    token(handle)?.expect::<Token>()?;
-    if count != 0 {
-        returned.write(0)?;
-        return Err(NtStatus::NOT_FOUND);
+    if count > COUNT_LIMIT {
+        return Err(NtStatus::INVALID_PARAMETER);
     }
-    let list = Fields::default().short(VERSION).short(0).half(0).word(0);
-    let list = list.into_bytes();
+    let mut claims = token(handle)?.expect::<Token>()?.identity().claims;
+    if count != 0 {
+        let names = (0..count as usize).map(|index| read_text(names.at(index)));
+        claims = claims.named(&names.collect::<Result<Vec<_>, _>>()?);
+        if claims.is_empty() {
+            returned.write(0)?;
+            return Err(NtStatus::NOT_FOUND);
+        }
+    }
+    let list = claims.to_bytes(to.address())?;
     returned.write(list.len() as u32)?;
     if (len as usize) < list.len() {
         return Err(NtStatus::BUFFER_TOO_SMALL);

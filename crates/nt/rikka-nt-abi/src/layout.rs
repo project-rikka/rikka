@@ -64,12 +64,17 @@ pub mod peb {
     pub const LEN: usize = 0x7d8;
     pub const BEING_DEBUGGED: usize = 0x02;
     pub const BIT_FIELD: usize = 0x03;
+    pub const PROTECTED: u8 = 1 << 1;
     pub const DYNAMICALLY_RELOCATED: u8 = 1 << 2;
+    pub const PACKAGED: u8 = 1 << 4;
+    pub const CONTAINED: u8 = 1 << 5;
+    pub const PROTECTED_LIGHT: u8 = 1 << 6;
     pub const LONG_PATH_AWARE: u8 = 1 << 7;
     pub const MUTANT: usize = 0x08;
     pub const IMAGE_BASE: usize = 0x10;
     pub const PROCESS_PARAMETERS: usize = 0x20;
     pub const PROCESS_HEAP: usize = 0x30;
+    pub const KERNEL_CALLBACKS: usize = 0x58;
     pub const API_SET_MAP: usize = 0x68;
     pub const READ_ONLY_SHARED_MEMORY: usize = 0x88;
     pub const READ_ONLY_STATIC_SERVER_DATA: usize = 0x98;

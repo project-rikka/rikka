@@ -28,6 +28,7 @@ mod path;
 mod property;
 mod result;
 mod session;
+mod shell;
 mod stream;
 mod text;
 mod transfer;

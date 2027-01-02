@@ -6,7 +6,7 @@ use super::{session, window};
 use crate::child_frame;
 use crate::geometry::{Point, Rect};
 use crate::position::{self, NO_ACTIVATE, NO_ORDER, WindowPosition};
-use crate::windows::{STYLE_CHILD, STYLE_VISIBLE, ShellRole};
+use crate::windows::{STYLE_CHILD, STYLE_VISIBLE};
 
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_PARAMETER: u32 = 87;
@@ -362,35 +362,6 @@ pub(super) fn receiver(thread: u32) -> u64 {
         fail(ERROR_INVALID_PARAMETER);
     }
     0
-}
-
-fn keep_shell_window(role: ShellRole, handle: u64) -> bool {
-    let Some(session) = session() else {
-        return false;
-    };
-    let handle = match handle {
-        0 => 0,
-        handle => match window(session, handle) {
-            Some(handle) => handle,
-            None => return false,
-        },
-    };
-    session
-        .windows
-        .lock()
-        .assign_shell_role(&session.shared, &session.desktop, role, handle)
-}
-
-pub(super) fn set_shell(handle: u64, _list: u64) -> bool {
-    keep_shell_window(ShellRole::Shell, handle)
-}
-
-pub(super) fn set_program_manager(handle: u64) -> bool {
-    keep_shell_window(ShellRole::ProgramManager, handle)
-}
-
-pub(super) fn set_task_manager(handle: u64) -> bool {
-    keep_shell_window(ShellRole::TaskManager, handle)
 }
 
 pub(super) fn set_foreground_for(handle: u64) -> bool {

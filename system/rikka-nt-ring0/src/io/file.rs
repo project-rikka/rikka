@@ -250,7 +250,6 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
     const CREATE_OPTIONS_AT: usize = 1;
     const SHARING_AT: usize = 2;
     const ATTRIBUTES_LEN_AT: usize = 3;
-    const EXISTING: u64 = 1 << 24;
     unsafe {
         let device = opening.device as *mut Device;
         let named = NonNull::new(device.cast()).ok_or(INSUFFICIENT_RESOURCES)?;
@@ -258,7 +257,8 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
             return Err(NO_SUCH_DEVICE);
         }
         let [attributes, attributes_len] = opening.attributes;
-        exports::with_context(Some(named), opening.access as u32, 0, |context| {
+        let (access, options) = (opening.access as u32, opening.options as u32);
+        exports::with_context(Some(named), access, options, |context| {
             let file = new(device, opening).ok_or(INSUFFICIENT_RESOURCES)?;
             let sent = send(file.as_ptr(), operation::CREATE, |irp, location| {
                 if attributes_len != 0 {
@@ -266,7 +266,7 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
                     (*location).parameters[ATTRIBUTES_LEN_AT] = attributes_len;
                 }
                 (*location).parameters[0] = context;
-                (*location).parameters[CREATE_OPTIONS_AT] = EXISTING;
+                (*location).parameters[CREATE_OPTIONS_AT] = opening.options;
                 (*location).parameters[SHARING_AT] = opening.sharing << 16;
             });
             match sent {
@@ -284,10 +284,12 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
 }
 
 pub(crate) unsafe fn open_own(device: *mut Device) -> Result<*mut FileObject, u32> {
+    const EXISTING: u64 = 1 << 24;
     let opening = Opening {
         device: device as u64,
         access: u64::from(READS | WRITES),
         sharing: 7,
+        options: EXISTING,
         is_synchronous: 1,
         ..Opening::default()
     };

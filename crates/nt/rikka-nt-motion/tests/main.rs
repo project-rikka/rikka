@@ -1,3 +1,4 @@
+mod bonds;
 mod formulas;
 mod glides;
 mod keyframes;

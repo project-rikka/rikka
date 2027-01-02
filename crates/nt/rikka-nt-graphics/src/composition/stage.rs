@@ -12,18 +12,25 @@ use super::layout::Placement;
 use super::painter::Painter;
 use super::picture::{Item, Part, Shape};
 use super::surfaces::Surface;
-use crate::swapchain::{self, Frame, screen};
+use crate::swapchain::{self, Frame, ShownWindow, screen};
 
 #[derive(Clone, Debug)]
-enum Level {
+enum Drawing {
     Part(Part),
     Shapes(Arc<Surface>, Arc<[Shape]>),
+}
+
+#[derive(Clone, Debug)]
+struct Level {
+    drawing: Drawing,
+    is_above_children: bool,
 }
 
 #[derive(Debug, Default)]
 struct Window {
     items: [Vec<Item>; 3],
     below: [Option<[i32; 4]>; 3],
+    windows: [Vec<ShownWindow>; 3],
     levels: Vec<Level>,
     drawn: Vec<Arc<Surface>>,
 }
@@ -32,7 +39,7 @@ impl Window {
     fn has_shapes(&self) -> bool {
         self.levels
             .iter()
-            .any(|level| matches!(level, Level::Shapes(..)))
+            .any(|level| matches!(level.drawing, Drawing::Shapes(..)))
     }
 }
 
@@ -55,36 +62,50 @@ impl Stage {
     }
 }
 
-fn levels(items: Vec<Item>, drawn: &mut Vec<Arc<Surface>>) -> Vec<Level> {
+fn levels(items: [Vec<Item>; 3], drawn: &mut Vec<Arc<Surface>>) -> Vec<Level> {
+    let [frame, back, front] = items;
+    let first_above = frame.len() + back.len();
+    let items: Vec<Item> = [frame, back, front].into_iter().flatten().collect();
     let mut levels = Vec::new();
     let mut shapes: Vec<Shape> = Vec::new();
+    let mut first_shape = 0;
     let mut count = 0;
-    let mut finish = |shapes: &mut Vec<Shape>, levels: &mut Vec<Level>| {
+    let mut finish = |shapes: &mut Vec<Shape>, first: usize, levels: &mut Vec<Level>| {
         if shapes.is_empty() {
             return;
         }
         if drawn.len() == count {
             drawn.push(Arc::new(Surface::new()));
         }
-        levels.push(Level::Shapes(
-            drawn[count].clone(),
-            std::mem::take(shapes).into(),
-        ));
+        let shapes = std::mem::take(shapes).into();
+        levels.push(Level {
+            drawing: Drawing::Shapes(drawn[count].clone(), shapes),
+            is_above_children: first >= first_above,
+        });
         count += 1;
     };
     let sees_beneath = |item: &Item| matches!(item, Item::Shape(shape) if shape.sees_beneath());
     let drawn_together = items.iter().rposition(sees_beneath).unwrap_or(0);
     for (index, item) in items.into_iter().enumerate() {
+        if index == first_above && index > drawn_together {
+            finish(&mut shapes, first_shape, &mut levels);
+        }
+        if shapes.is_empty() {
+            first_shape = index;
+        }
         match item {
             Item::Part(part) if index < drawn_together => shapes.push(part.into_shape()),
             Item::Shape(shape) => shapes.push(shape),
             Item::Part(part) => {
-                finish(&mut shapes, &mut levels);
-                levels.push(Level::Part(part));
+                finish(&mut shapes, first_shape, &mut levels);
+                levels.push(Level {
+                    drawing: Drawing::Part(part),
+                    is_above_children: index >= first_above,
+                });
             }
         }
     }
-    finish(&mut shapes, &mut levels);
+    finish(&mut shapes, first_shape, &mut levels);
     drawn.truncate(count);
     levels
 }
@@ -98,10 +119,17 @@ fn joined(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
     ]
 }
 
-pub(super) fn set(window: u64, height: Height, items: Vec<Item>, below: [f32; 4]) {
+pub(super) fn set(
+    window: u64,
+    height: Height,
+    items: Vec<Item>,
+    below: [f32; 4],
+    windows: Vec<ShownWindow>,
+) {
     let mut stage = STAGE.lock();
     let stage = stage.get_or_insert_default();
-    if items.is_empty() && is_empty(below) && !stage.windows.contains_key(&window) {
+    let is_bare = items.is_empty() && is_empty(below) && windows.is_empty();
+    if is_bare && !stage.windows.contains_key(&window) {
         return;
     }
     let shown = stage.windows.entry(window).or_default();
@@ -112,9 +140,15 @@ pub(super) fn set(window: u64, height: Height, items: Vec<Item>, below: [f32; 4]
         let all = shown.below.iter().flatten().copied();
         screen.show_below(window, all.reduce(joined));
     }
+    if shown.windows[height as usize] != windows
+        && let Some(screen) = screen()
+    {
+        shown.windows[height as usize] = windows;
+        screen.show_windows(window, shown.windows.concat());
+    }
     let mut drawn = std::mem::take(&mut shown.drawn);
     shown.items[height as usize] = items;
-    shown.levels = levels(shown.items.concat(), &mut drawn);
+    shown.levels = levels(shown.items.clone(), &mut drawn);
     shown.drawn = drawn;
     let has_shapes = shown.has_shapes();
     stage.sources.retain(|_, home| *home != window);
@@ -122,7 +156,7 @@ pub(super) fn set(window: u64, height: Height, items: Vec<Item>, below: [f32; 4]
         let shown = &stage.windows[&window];
         let mut sources = Vec::new();
         for level in &shown.levels {
-            if let Level::Shapes(_, shapes) = level {
+            if let Drawing::Shapes(_, shapes) = &level.drawing {
                 let mut add = |surface: &Arc<Surface>| sources.push(surface.number());
                 shapes.iter().for_each(|shape| shape.surfaces(&mut add));
             }
@@ -182,7 +216,7 @@ pub(super) fn paint(painter: &mut Painter, window: u64) {
     let room = room_of(window);
     let mut painted = HashMap::new();
     for level in &levels {
-        let Level::Shapes(surface, shapes) = level else {
+        let Drawing::Shapes(surface, shapes) = &level.drawing else {
             continue;
         };
         for shape in shapes.iter() {
@@ -220,9 +254,9 @@ fn settle(
     let mut layers = Vec::new();
     let mut frames = Vec::new();
     for level in &shown.levels {
-        let (surface, placement) = match level {
-            Level::Part(Part { surface, placement }) => (surface, *placement),
-            Level::Shapes(surface, _) => {
+        let (surface, placement) = match &level.drawing {
+            Drawing::Part(Part { bitmap, placement }) => (&bitmap.surface, *placement),
+            Drawing::Shapes(surface, _) => {
                 let Some((corner, frame)) = painted.remove(&surface.number()) else {
                     continue;
                 };
@@ -243,7 +277,8 @@ fn settle(
         stage
             .homes
             .insert(number, (window, extent.unwrap_or_default()));
-        let layer = extent.and_then(|extent| placement.layer(number, extent, room));
+        let layer = extent
+            .and_then(|extent| placement.layer(number, extent, room, level.is_above_children));
         let Some(layer) = layer else {
             continue;
         };
@@ -252,7 +287,7 @@ fn settle(
             frames.extend(abroad::move_in(number, window).map(|frame| (number, frame)));
         }
         let is_new = !before.contains(&number) || renewed.contains(&number);
-        if is_new && matches!(level, Level::Part(_)) {
+        if is_new && matches!(level.drawing, Drawing::Part(_)) {
             frames.extend(swapchain::latest(to).map(|frame| (number, frame)));
         }
     }

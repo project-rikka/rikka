@@ -8,11 +8,14 @@ use rikka_nt_shared::{Condvar, Mutex};
 
 use crate::Error;
 use crate::cpu::User;
+use crate::demand;
 use crate::objects::Object;
 use crate::process::Process;
-use crate::security::{Sid, Token, unique_id};
+use crate::security::{PERSON_SESSION, Sid, Token, unique_id};
 use crate::session::{Session, run_beside_person, run_part};
+use crate::shell;
 use crate::stations::let_person_in;
+use crate::subsystem::Subsystem;
 use crate::text::to_utf16_bytes;
 use crate::user_calls::{Library, UserCalls};
 use crate::volume::Volume;
@@ -109,8 +112,10 @@ impl Logon {
     }
 
     pub(crate) fn ensure_announced(&self) {
-        self.announcement
-            .begin(false, || run_beside_person(announce));
+        self.announcement.begin(false, || {
+            Session::current().demands.want_users();
+            run_beside_person(announce)
+        });
         self.announcement.wait();
     }
 }
@@ -142,39 +147,82 @@ pub(crate) fn log_on() -> u32 {
 }
 
 fn announce() -> u32 {
-    let logon = &Session::current().logon;
-    let told = tell_user_manager(logon);
-    logon.announcement.finish(match told {
+    let told = introduce_person();
+    let stage = match told {
         Ok(()) => Stage::Done(()),
         Err(_) => Stage::Failed,
-    });
+    };
+    Session::current().logon.announcement.finish(stage);
     told.err().unwrap_or(NtStatus::SUCCESS).0
 }
 
-fn tell_user_manager(logon: &Logon) -> Result<(), NtStatus> {
+fn introduce_person() -> Result<(), NtStatus> {
     const ALL_ACCESS: u32 = 0xf_01ff;
-    logon.ensure(|| run_part(None, Some(log_on)));
     if let Err(status) = let_person_in() {
         tracing::error!(%status, "person is not in the session");
     }
+    demand::wait_for_users()?;
+    tell_user_manager("UMgrInformUserLogon", |_, token| {
+        let handles = &Process::current().handles;
+        Ok(handles.insert(token, ALL_ACCESS, false).0)
+    })
+}
+
+pub(crate) fn start_shell() -> u32 {
+    let started = have_shell_host_apps();
+    if let Err(status) = started {
+        tracing::error!(%status, "failed to have shell host apps");
+    }
+    started.err().unwrap_or(NtStatus::SUCCESS).0
+}
+
+fn have_shell_host_apps() -> Result<(), NtStatus> {
+    let subsystem = Session::current().subsystem.as_ref();
+    let subsystem = subsystem.ok_or(NtStatus::NOT_SUPPORTED)?;
+    subsystem.hide_shell();
+    let started = start_host_of_shell(subsystem.as_ref());
+    subsystem.reveal_shell();
+    started?;
+    subsystem.host_apps();
+    Ok(())
+}
+
+fn start_host_of_shell(subsystem: &dyn Subsystem) -> Result<(), NtStatus> {
+    const ALL_ACCESS: u32 = 0x1f_ffff;
+    tell_user_manager("UMgrLaunchShellInfrastructureHost", |calls, token| {
+        calls.bytes(&token.expect::<Token>()?.user().to_bytes())
+    })?;
+    tell_user_manager("UMgrSetShellInformation", |_, _| {
+        let shell = Session::current().process(subsystem.shell()?);
+        let shell = Arc::new(Object::Process(shell.ok_or(NtStatus::INVALID_CID)?));
+        let handles = &Process::current().handles;
+        Ok(handles.insert(shell, ALL_ACCESS, false).0)
+    })?;
+    shell::wait_for_host()
+}
+
+fn tell_user_manager(
+    news: &str,
+    about: impl FnOnce(&UserCalls, Arc<Object>) -> Result<u64, NtStatus>,
+) -> Result<(), NtStatus> {
+    let logon = &Session::current().logon;
+    logon.ensure(|| run_part(None, Some(log_on)));
     let told = logon
         .token()
         .ok_or(NtStatus::NO_SUCH_LOGON_SESSION)
         .and_then(|token| {
-            let handles = &Process::current().handles;
-            let token = handles.insert(token, ALL_ACCESS, false);
             let calls = UserCalls::new()?;
             let manager = calls.load("usermgrcli.dll")?;
-            calls.call(manager, "UMgrInformUserLogon", &[token.0])
+            calls.call(manager, news, &[about(&calls, token)?])
         });
     match told.map(|answer| answer as u32 as i32) {
         Ok(0..) => Ok(()),
         Ok(error) => {
-            tracing::error!("failed to announce logon: {error:#x}");
+            tracing::error!(news, "manager of users refuses: {error:#x}");
             Err(NtStatus::UNSUCCESSFUL)
         }
         Err(status) => {
-            tracing::error!(%status, "failed to announce logon");
+            tracing::error!(news, %status, "failed to tell manager of users");
             Err(status)
         }
     }
@@ -327,7 +375,7 @@ fn token_of_logon(calls: &UserCalls) -> Result<Arc<Object>, NtStatus> {
     calls.try_call(authority, "LsaLogonUser", &arguments)?;
     let token = User::<Handle>::new(token).read()?;
     let token = Process::current().handles.get(token)?;
-    token.expect::<Token>()?;
+    token.expect::<Token>()?.set_session(PERSON_SESSION);
     Ok(token)
 }
 

@@ -98,23 +98,31 @@ impl OpenKey {
     }
 
     pub(crate) fn read(&self, name: &str) -> Result<Value, u32> {
-        const PARTIAL_VALUE: u64 = 2;
-        const FIRST_ROOM: usize = 256;
         let mut wanted = Text::new(name.len()).ok_or(INSUFFICIENT_RESOURCES)?;
         wanted.add_plain(name);
+        self.ask_value(zw!("ZwQueryValueKey"), wanted.as_unicode() as u64)
+    }
+
+    pub(crate) fn values(&self) -> impl Iterator<Item = Value> {
+        (0..).map_while(|index| self.ask_value(zw!("ZwEnumerateValueKey"), index).ok())
+    }
+
+    fn ask_value(&self, service: SystemCallNumber, which: u64) -> Result<Value, u32> {
+        const PARTIAL_VALUE: u64 = 2;
+        const FIRST_ROOM: usize = 256;
         let mut room = FIRST_ROOM;
         loop {
             let block = memory::take(room, TAG).ok_or(INSUFFICIENT_RESOURCES)?;
             let mut needed = 0_u32;
             let given = [
                 self.0,
-                wanted.as_unicode() as u64,
+                which,
                 PARTIAL_VALUE,
                 block.as_ptr() as u64,
                 room as u64,
                 (&raw mut needed) as u64,
             ];
-            let status = invoke(zw!("ZwQueryValueKey"), &given);
+            let status = invoke(service, &given);
             if status == SUCCESS {
                 let head = block.cast::<[u32; 3]>();
                 let [_, kind, len] = unsafe { head.read() };

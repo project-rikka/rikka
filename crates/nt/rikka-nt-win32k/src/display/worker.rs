@@ -75,7 +75,7 @@ pub(super) struct Globals {
     activation: Option<XdgActivationV1>,
     pub(super) viewporter: Option<WpViewporter>,
     pub(super) layers: Option<ZwlrLayerShellV1>,
-    gallery: Option<Gallery>,
+    pub(super) gallery: Option<Gallery>,
     route: Route,
 }
 
@@ -84,6 +84,7 @@ pub(super) struct State {
     pub(super) globals: Globals,
     pub(super) windows: HashMap<u32, Shown>,
     standings: FxHashMap<u32, Standing>,
+    leaving: Vec<Shown>,
     pub(super) outside: Option<Scrim>,
     pub(super) seat: Seat,
     pub(super) writing: Writing,
@@ -136,6 +137,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         globals,
         windows: HashMap::new(),
         standings: FxHashMap::default(),
+        leaving: Vec::new(),
         outside: None,
         screen: super::HEADLESS,
         logical_size: None,
@@ -225,7 +227,7 @@ fn listen(events: &mut EventLoop<State>) {
     events.on::<WlBuffer>(|state, buffer, event| {
         if matches!(event, wl_buffer::Event::Release) {
             for shown in state.windows.values_mut() {
-                if shown.buffers.release(&buffer) {
+                if shown.release(&buffer) {
                     break;
                 }
             }
@@ -546,6 +548,23 @@ impl State {
         }
     }
 
+    fn carries_any(&self, popup: &Shown) -> bool {
+        let others = self.windows.values().chain(&self.leaving);
+        others.into_iter().any(|other| popup.carries(other))
+    }
+
+    fn let_go(&mut self, mut gone: Shown) {
+        if self.carries_any(&gone) {
+            gone.vanish(&self.globals);
+            self.leaving.push(gone);
+            return;
+        }
+        drop(gone);
+        while let Some(free) = self.leaving.iter().position(|left| !self.carries_any(left)) {
+            self.leaving.remove(free);
+        }
+    }
+
     fn obey(&mut self, command: Command) {
         match command {
             Command::Show {
@@ -577,18 +596,22 @@ impl State {
                     Role::Popup {
                         parent,
                         at,
+                        is_kept_on_screen,
                         otherwise,
                     } => match self.windows.get(&parent) {
                         Some(parent) => {
                             let at = parent.stretch.point(at);
-                            Shown::popup(&self.globals, opening, &parent.shell, at)
+                            let place = (at, is_kept_on_screen);
+                            Shown::popup(&self.globals, opening, &parent.shell, place)
                         }
                         None => Shown::floating(&self.globals, opening, otherwise),
                     },
                     Role::Floating(floating) => Shown::floating(&self.globals, opening, floating),
                 };
                 self.awake.watch(window, &shown.surface);
-                self.windows.insert(window, shown);
+                if let Some(replaced) = self.windows.insert(window, shown) {
+                    self.let_go(replaced);
+                }
                 self.relate();
             }
             Command::Fit {
@@ -603,7 +626,9 @@ impl State {
             Command::Hide(window) => {
                 self.seat.forget(window);
                 self.awake.forget(window);
-                self.windows.remove(&window);
+                if let Some(hidden) = self.windows.remove(&window) {
+                    self.let_go(hidden);
+                }
                 self.standings.remove(&window);
                 self.relate();
                 if !self.windows.values().any(Shown::ends_outside) {
@@ -690,7 +715,7 @@ impl State {
             } => self.arrange_layers(window, target, layers),
             Command::Parts(window, parts) => {
                 if let Some(shown) = self.windows.get_mut(&window) {
-                    shown.set_parts(parts);
+                    shown.set_parts(&self.globals, parts);
                 }
             }
         }
@@ -707,8 +732,7 @@ impl State {
                 let key = wall_key(window, target);
                 let wall = Wall::new(globals, gallery, &shown.surface, key);
                 shown.walls.extend(wall.map(|wall| (target, wall)));
-                shown.confine_walls();
-                shown.stack_walls();
+                shown.arrange_levels(globals);
             }
             let area = frame.covered.map_or(client, |[left, top, right, bottom]| {
                 Rect::new(left, top, right, bottom).offset(client.origin())
@@ -778,8 +802,7 @@ impl State {
             }
         }
         shown.renew_buffers();
-        shown.confine_walls();
-        shown.stack_walls();
+        shown.arrange_levels(globals);
         shown.commit_placement();
     }
 
@@ -841,10 +864,7 @@ impl State {
             if area.is_empty() {
                 continue;
             }
-            shown.is_drawn = true;
-            shown.damage = shown.damage.union(&area);
-            shown.renew_buffers();
-            shown.buffers.damage(&area);
+            shown.note_drawn(area);
         }
     }
 
@@ -860,6 +880,9 @@ impl State {
                 continue;
             }
             if !shown.damage.is_empty() {
+                if !shown.refresh_panes(globals)? {
+                    continue;
+                }
                 let filled = shown
                     .buffers
                     .filled(&globals.shm, &globals.route, &shown.contents)?;

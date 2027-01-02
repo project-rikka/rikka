@@ -4,6 +4,7 @@ mod locals;
 mod options;
 mod reactor;
 mod unix;
+mod way;
 
 use crate::bytes::array;
 use std::collections::{HashMap, VecDeque};
@@ -22,6 +23,7 @@ use crate::narrow::Width;
 use crate::objects::{Event, Object};
 use crate::process::Process;
 use address::{Address, LEN_LIMIT, family_from};
+use way::Way;
 
 const FILE_DEVICE_NAMED_PIPE: u32 = 0x11;
 const LONGEST_CONNECTING: Duration = Duration::from_secs(21);
@@ -512,6 +514,9 @@ impl Socket {
             return Err(failed());
         }
         let file = unsafe { OwnedFd::from_raw_fd(file) };
+        if family == libc::AF_INET6 {
+            options::keep_to_version_6(file.as_raw_fd())?;
+        }
         Ok(Self::with(file, host_kind != libc::SOCK_STREAM))
     }
 
@@ -604,7 +609,9 @@ impl Socket {
             }
         }
         if let Some((at, len_at)) = transfer.control {
-            let records = translate_control(&message, Width::of_process());
+            let sender = Address::from_linux(&from[..message.msg_namelen as usize]);
+            let link = way::link_to_resolver(self.raw()?, &sender)?;
+            let records = translate_control(&message, link, Width::of_process());
             let room = User::<u32>::new(len_at).read().unwrap_or_default() as usize;
             let len = records.len().min(room);
             User::new(at).write_all(&records[..len])?;
@@ -623,6 +630,10 @@ impl Socket {
 
     fn send(&self, transfer: &Transfer, sent: &mut usize) -> Result<Progress, NtStatus> {
         let whole = transfer.len();
+        let _way = match &transfer.to {
+            Some(to) => Some(Way::to(self.raw()?, to)?),
+            None => None,
+        };
         loop {
             let mut skipped = *sent;
             let mut vectors = transfer.vectors();
@@ -771,6 +782,7 @@ impl Socket {
         }
         let host = unix::host(address)?;
         self.limit_connecting(Some(LONGEST_CONNECTING));
+        Way::to(self.raw()?, address)?.keep();
         let is_local = address.unix_path().is_some();
         let mut state = self.state.lock();
         state.refusal = None;
@@ -1166,6 +1178,7 @@ impl Socket {
         const CONTROL: u32 = 3;
         const BYTES_TO_READ: u32 = 0x4004_667f;
         const KEEP_ALIVE: u32 = 0x9800_0004;
+        const SORT_ADDRESSES: u32 = 0xc800_0019;
         const LONGEST: u64 = 0x1_0000;
         let mut fields = input.fields();
         let (kind, level, name) = (fields.half()?, fields.half()?, fields.half()?);
@@ -1194,6 +1207,7 @@ impl Socket {
                 options::set(file, 6, 17, &seconds(8)?.to_le_bytes())?;
                 Ok(Progress::done(Vec::new()))
             }
+            (CONTROL, SORT_ADDRESSES) => Ok(Progress::done(value)),
             (kind, name) => {
                 tracing::debug!(
                     kind,
@@ -1301,7 +1315,7 @@ impl Socket {
     }
 }
 
-fn translate_control(message: &libc::msghdr, width: Width) -> Vec<u8> {
+fn translate_control(message: &libc::msghdr, link: Option<u32>, width: Width) -> Vec<u8> {
     const NUMBERS_LEN: usize = 8;
     let begin = |bytes: &mut Vec<u8>, data_len: usize| {
         let len = width.slot(0, 1) as usize + NUMBERS_LEN + data_len;
@@ -1319,7 +1333,7 @@ fn translate_control(message: &libc::msghdr, width: Width) -> Vec<u8> {
             bytes.extend(0u32.to_le_bytes());
             bytes.extend(PACKET_INFORMATION.to_le_bytes());
             bytes.extend(known.ipi_addr.s_addr.to_ne_bytes());
-            bytes.extend((known.ipi_ifindex as u32).to_le_bytes());
+            bytes.extend(link.unwrap_or(known.ipi_ifindex as u32).to_le_bytes());
         } else if (header.cmsg_level, header.cmsg_type) == (libc::IPPROTO_IPV6, libc::IPV6_PKTINFO)
         {
             let known = unsafe { data.cast::<libc::in6_pktinfo>().read_unaligned() };

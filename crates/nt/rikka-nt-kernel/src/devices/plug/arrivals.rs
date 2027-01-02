@@ -129,7 +129,7 @@ impl Interest {
                     class.is_none_or(|class| interface.class == class)
                 };
                 let tell = |interface: &hardware::Interface| {
-                    let path = device.interface_path(interface.class);
+                    let path = device.interface_path(interface);
                     let subject = [&interface.class.0[..], &terminated(&path)].concat();
                     event(category::INTERFACE, what, filter::INTERFACE, &subject)
                 };

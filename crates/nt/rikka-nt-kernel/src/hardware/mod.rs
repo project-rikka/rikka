@@ -17,7 +17,7 @@ pub(crate) use board::{Processor, fact};
 pub use card::Card;
 pub(crate) use gamepads::{Follower, Gamepad, MAKER, NAME, PRODUCT, VENDOR, VERSION, preparsed};
 pub(crate) use machine::interface;
-pub(crate) use property::{Properties, PropertyKey, Value, key, kind};
+pub(crate) use property::{Properties, PropertyChange, PropertyKey, Value, key, kind};
 pub(crate) use tree::{Behind, Device, Interface, Object, ObjectKind, ROOT, Stage, Tree, problem};
 
 use crate::registry::Registry;
@@ -180,6 +180,20 @@ impl Hardware {
         self.arrive(&[device]);
     }
 
+    pub(crate) fn device_changed(&self, id: &str, changes: Vec<PropertyChange>) {
+        let changed = {
+            let mut tree = self.tree();
+            let Some(device) = tree.device_mut(id) else {
+                return;
+            };
+            device.properties.apply(changes);
+            device.clone()
+        };
+        if let Err(status) = changed.describe(&Session::current().registry) {
+            tracing::warn!(%status, "failed to describe device");
+        }
+    }
+
     pub(crate) fn device_planned(&self, device: Device) {
         self.forget(&device.id);
         self.tree().devices.push(device);
@@ -207,9 +221,7 @@ impl Hardware {
             let Some(device) = tree.device_mut(id) else {
                 return;
             };
-            device
-                .interfaces
-                .retain(|known| known.class != interface.class);
+            device.interfaces.retain(|known| !known.is(&interface));
             if is_there {
                 device.interfaces.push(interface.clone());
             }
@@ -225,6 +237,17 @@ impl Hardware {
             self.tell(&tree, &change);
         }
         self.tell_windows();
+    }
+
+    pub(crate) fn describe_interface(&self, id: &str, interface: &Interface) {
+        let mut tree = self.tree();
+        let Some(device) = tree.device_mut(id) else {
+            return;
+        };
+        let known = device.interfaces.iter_mut();
+        for known in known.filter(|known| known.is(interface)) {
+            known.properties.clone_from(&interface.properties);
+        }
     }
 
     fn tell_windows(&self) {
@@ -268,7 +291,7 @@ pub fn gamepads() -> Vec<InputDevice> {
         .filter_map(|(device, interface)| match &interface.behind {
             Behind::Reports(gamepad) => Some(InputDevice {
                 number: gamepad.number(),
-                path: device.interface_path(interface.class),
+                path: device.interface_path(interface),
                 identity: [VENDOR, PRODUCT, VERSION],
                 usage: [DESKTOP, GAMEPAD],
                 preparsed: preparsed(),
@@ -282,6 +305,6 @@ pub fn gamepads() -> Vec<InputDevice> {
 pub fn interfaces(class: rikka_nt_abi::Guid) -> Vec<String> {
     let tree = Session::current().hardware.tree();
     tree.interfaces(Some(class))
-        .map(|(device, interface)| device.interface_path(interface.class))
+        .map(|(device, interface)| device.interface_path(interface))
         .collect()
 }

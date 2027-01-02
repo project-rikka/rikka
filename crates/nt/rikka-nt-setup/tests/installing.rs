@@ -120,6 +120,24 @@ fn broken_off_installations_go_on() {
 }
 
 #[test]
+fn bases_get_the_files_they_lack() {
+    let place = Place::new();
+    let id = place.install().expect("Windows is installed");
+    let base = place.bases().get(&id).expect("the base is there");
+    let system = base.drive().join("Windows/System32");
+    fs::remove_file(base.folder.join("contents.json")).expect("it looks older");
+    fs::remove_file(system.join("ja-JP/own.dll.mui")).expect("the texts are gone");
+    let before = inode(&system.join("own.dll"));
+    let older = place.bases().get(&id).expect("programs still run");
+    assert!(!older.is_complete());
+    assert_eq!(place.install().expect("the rest comes"), id);
+    let base = place.bases().get(&id).expect("the base is there");
+    assert!(base.is_complete());
+    assert!(system.join("ja-JP/own.dll.mui").exists());
+    assert_eq!(inode(&system.join("own.dll")), before);
+}
+
+#[test]
 fn servers_that_fail_are_left_for_others() {
     let place = Place::new();
     let missing = Server::start(WINDOWS.to_vec(), Fault::Missing);

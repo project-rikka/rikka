@@ -1,5 +1,5 @@
 use rikka_test_fonts::Writer;
-use rikka_text_font::{Font, NameId};
+use rikka_text_font::{Font, NameId, windows_language};
 
 fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_be_bytes).collect()
@@ -37,6 +37,17 @@ fn name_table() -> Vec<u8> {
     }
     table.raw(&language_tag);
     table.finish()
+}
+
+#[test]
+fn windows_languages_have_tags() {
+    for (number, tag) in [
+        (0x0409, Some("en-US")),
+        (0x0411, Some("ja-JP")),
+        (0xffff, None),
+    ] {
+        assert_eq!(windows_language(number), tag, "{number:#x}");
+    }
 }
 
 #[test]

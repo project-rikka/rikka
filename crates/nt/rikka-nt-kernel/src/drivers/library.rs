@@ -541,6 +541,7 @@ const FUNCTIONS: &[&str] = &[
     "RtlLookupElementGenericTableFullAvl",
     "RtlLookupEntryHashTable",
     "RtlMapGenericMask",
+    "RtlMapSecurityErrorToNtStatus",
     "RtlMergeBitMaps",
     "RtlMergeBitMapsEx",
     "RtlNextUnicodePrefix",
@@ -773,7 +774,7 @@ const VARIABLES: &[(&str, usize)] = &[
 
 const JUMP_LEN: u32 = 12;
 
-fn jump_to(address: u64) -> [u8; JUMP_LEN as usize] {
+pub(super) fn jump_to(address: u64) -> [u8; JUMP_LEN as usize] {
     let [a, b, c, d, e, f, g, h] = address.to_le_bytes();
     [0x48, 0xb8, a, b, c, d, e, f, g, h, 0xff, 0xe0]
 }

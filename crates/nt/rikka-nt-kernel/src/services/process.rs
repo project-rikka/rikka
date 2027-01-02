@@ -6,6 +6,7 @@ use rikka_nt_abi::layout::{narrow_teb, parameters, peb, teb};
 use rikka_nt_abi::{
     ClientId, Context, ExceptionRecord, Handle, NtStatus, ObjectAttributes, context_flags,
 };
+use rikka_nt_protection::Protection;
 use rikka_nt_shared::on_server;
 
 use super::arguments::{DONE, Flag, Reply};
@@ -14,11 +15,12 @@ use super::debug::debugger_of;
 use super::fields::Fields;
 use super::job::job_of;
 use super::memory::highest_for;
-use super::object::process_of;
+use super::object::{process_for, process_of};
 use super::room;
 use super::section::image_information;
-use super::system::processes::{Counters, transfers};
+use super::system::processes::{Counters, Transfers};
 use super::thread::thread_of;
+use crate::access::right;
 use crate::cpu::{Delivery, User, Vectors, copy_in, dispatch_exception, resume};
 use crate::debugging::{self, Debugged};
 use crate::drivers::{self, Subject};
@@ -31,6 +33,7 @@ use crate::process::{Arrival, Birth, Born, PRIORITY_CLASS, Parameters, Process, 
 use crate::security::{Token, TokenKind};
 use crate::session::Session;
 use crate::shared_data::{interrupt_time, system_time};
+use crate::shielding::{allowed, expect_program};
 use crate::thread::Thread;
 use crate::topology::Topology;
 
@@ -233,7 +236,11 @@ pub(super) fn query(
                 .word(process.id().into())
                 .word(process.parent.into());
             if u64::from(len) == EXTENDED_LEN {
-                basic.word(0)
+                const IS_PROTECTED: u64 = 1 << 0;
+                const IS_NARROW: u64 = 1 << 1;
+                let flag = |is_set: bool, flag: u64| if is_set { flag } else { 0 };
+                let is_protected = flag(process.protection.is_some(), IS_PROTECTED);
+                basic.word(is_protected | flag(process.narrow.is_some(), IS_NARROW))
             } else {
                 basic
             }
@@ -254,7 +261,7 @@ pub(super) fn query(
                 limits.word(0).word(0).word(0).word(0).word(0)
             }
         }
-        IO_COUNTERS => transfers(Fields::default(), &process),
+        IO_COUNTERS => Transfers::of([&*process]).put(Fields::default()),
         MEMORY_COUNTERS => {
             let counters = Counters::of(&process);
             let mut bytes = counters
@@ -307,7 +314,11 @@ pub(super) fn query(
                         .half(0)
                 })
         }
-        IS_PRIVATE | PROTECTION => Fields::default().byte(0),
+        IS_PRIVATE => Fields::default().byte(0),
+        PROTECTION => {
+            let protection = process.protection.map_or(0, Protection::to_byte);
+            Fields::default().byte(protection)
+        }
         TELEMETRY => telemetry(&process),
         CPU_SETS | ALLOWED_CPU_SETS => Fields::default(),
         CHILD_POLICY => Fields::default().byte(0).byte(0).byte(0),
@@ -549,12 +560,21 @@ fn set_priority_class(process: &Process, class: Vec<u8>) {
     threads.iter().for_each(|thread| thread.apply_priority());
 }
 
+fn process_to_set(process: Handle, class: u32) -> Result<Arc<Process>, NtStatus> {
+    match class {
+        QUOTA_LIMITS => process_for(process, right::PROCESS_SET_QUOTA),
+        CPU_SETS | ALLOWED_CPU_SETS => process_for(process, right::PROCESS_SET_INFORMATION)
+            .or_else(|_| process_for(process, right::PROCESS_SET_LIMITED_INFORMATION)),
+        _ => process_for(process, right::PROCESS_SET_INFORMATION),
+    }
+}
+
 pub(super) fn set(process: Handle, class: u32, from: User<u8>, len: u32) -> Reply {
     let is_wrong = |lens: &[u32]| !lens.contains(&len);
     if REMEMBERED.contains(&class) && exact_lens(class).is_some_and(is_wrong) {
         return Err(NtStatus::INFO_LENGTH_MISMATCH);
     }
-    let process = process_of(process)?;
+    let process = process_to_set(process, class)?;
     match class {
         ACCESS_TOKEN => {
             let token = from.cast::<Handle>().read()?;
@@ -691,7 +711,7 @@ pub(super) fn terminate(process: Handle, status: NtStatusArgument) -> Reply {
         Process::current().threads.end_others(status.0);
         return DONE;
     }
-    let process = process_of(process)?;
+    let process = process_for(process, right::PROCESS_TERMINATE)?;
     if process.is_current() {
         drop(process);
         Process::current().exit(status.0);
@@ -794,8 +814,9 @@ pub(super) fn open(
         .process_or_rest(client.process as u32)
         .or_else(|| drivers::system_process(client.process))
         .ok_or(NtStatus::INVALID_CID)?;
+    let object = Arc::new(Object::Process(process.clone()));
+    let access = allowed(&object, access)?;
     let access = drivers::handle_opened(Subject::Process(&process), access);
-    let object = Arc::new(Object::Process(process));
     let handles = &Process::current().handles;
     handle.write(handles.insert(object, access, name.is_inherited()))?;
     DONE
@@ -811,6 +832,7 @@ mod attribute {
     pub(super) const IMAGE_INFORMATION: u64 = 6;
     pub(super) const STANDARD_HANDLES: u64 = 10;
     pub(super) const HANDLES: u64 = 11;
+    pub(super) const PROTECTION: u64 = 17;
     pub(super) const JOBS: u64 = 19;
 }
 
@@ -824,6 +846,7 @@ struct Attributes {
     information: Option<User<u8>>,
     copies_streams: bool,
     handles: Option<Vec<Handle>>,
+    protection: Option<Protection>,
     jobs: Vec<Handle>,
 }
 
@@ -855,6 +878,11 @@ impl Attributes {
                     let handles = User::<u64>::new(value).read_all(size as usize / 8)?;
                     found.handles = Some(handles.into_iter().map(Handle).collect());
                 }
+                attribute::PROTECTION if value as u8 != 0 => {
+                    let protection = Protection::from_byte(value as u8);
+                    found.protection = Some(protection.ok_or(NtStatus::INVALID_PARAMETER)?);
+                }
+                attribute::PROTECTION => {}
                 attribute::JOBS => {
                     let jobs = User::<u64>::new(value).read_all(size as usize / 8)?;
                     found.jobs = jobs.into_iter().map(Handle).collect();
@@ -912,8 +940,11 @@ pub(super) fn create(
     if Parts::does_without(program.path()) {
         return Err(NtStatus::OBJECT_NAME_NOT_FOUND);
     }
+    if let Some(protection) = wanted.protection {
+        expect_program(program.path(), protection)?;
+    }
     let parent = match wanted.parent {
-        Some(parent) => process_of(parent)?,
+        Some(parent) => process_for(parent, right::PROCESS_CREATE_PROCESS)?,
         None => Process::current_shared(),
     };
     let handles = if process_flags & INHERITS_HANDLES != 0 {
@@ -935,9 +966,12 @@ pub(super) fn create(
         let _ = handles.adopt(console, &creator.handles);
     }
     let token = match wanted.token {
-        Some(token) => primary_token(token)?,
-        None => parent.token(),
+        Some(token) => primary_token(token)?
+            .expect::<Token>()?
+            .duplicate(TokenKind::Primary),
+        None => parent.token().expect::<Token>()?.inherited(),
     };
+    let token = token.trusted(wanted.protection.map(Protection::trust).unwrap_or_default());
     let mut jobs = parent.jobs();
     jobs.retain(|job| job.takes_child(process_flags & BREAKS_AWAY != 0));
     for job in &wanted.jobs {
@@ -962,7 +996,8 @@ pub(super) fn create(
         handles,
         parent: parent.id(),
         origin: Some(creator.origin),
-        token,
+        protection: wanted.protection,
+        token: Arc::new(Object::Token(token)),
         jobs,
         debugged,
         terminal: None,
@@ -982,6 +1017,11 @@ pub(super) fn create(
         }
     }
     tracing::debug!(id = born.process.host_id(), "program started");
+    let process = Arc::new(Object::Process(born.process.clone()));
+    let thread = Arc::new(Object::Thread(born.thread.clone()));
+    let accesses = allowed(&process, process_access)
+        .and_then(|own| Ok([own, allowed(&thread, thread_access)?]))
+        .inspect_err(|status| born.process.terminate(*status))?;
     report.succeed(&born, &program)?;
     if let Some(client) = wanted.client {
         client.write(born.thread.client)?;
@@ -990,17 +1030,12 @@ pub(super) fn create(
         let bytes = image_information(&program);
         bytes.reply(information, u32::MAX, User::new(0))?;
     }
-    let [process_name, thread_name] = names;
-    let object = Arc::new(Object::Process(born.process));
-    let handle = creator
-        .handles
-        .insert(object, process_access, process_name.is_inherited());
-    process_handle.write(handle)?;
-    let object = Arc::new(Object::Thread(born.thread));
-    let handle = creator
-        .handles
-        .insert(object, thread_access, thread_name.is_inherited());
-    thread_handle.write(handle)?;
+    let places = [process_handle, thread_handle];
+    let born = [process, thread].into_iter().zip(accesses);
+    for (((object, access), name), place) in born.zip(names).zip(places) {
+        let handles = &creator.handles;
+        place.write(handles.insert(object, access, name.is_inherited()))?;
+    }
     DONE
 }
 
@@ -1062,17 +1097,18 @@ fn hand_out(object: Object, access: u32, attributes: u32, to: User<Handle>) -> R
     const IS_INHERITED: u32 = 2;
     let handles = &Process::current().handles;
     let is_inherited = attributes & IS_INHERITED != 0;
+    let access = allowed(&object, access)?;
     to.write(handles.insert(Arc::new(object), access, is_inherited))?;
     DONE
 }
 
 pub(super) fn suspend(process: Handle) -> Reply {
-    process_of(process)?.suspend();
+    process_for(process, right::PROCESS_SUSPEND_RESUME)?.suspend();
     DONE
 }
 
 pub(super) fn resume_all(process: Handle) -> Reply {
-    process_of(process)?.resume();
+    process_for(process, right::PROCESS_SUSPEND_RESUME)?.resume();
     DONE
 }
 

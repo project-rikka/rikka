@@ -22,7 +22,7 @@ const IS_OF_PROGRAM: u16 = 0x4000;
 #[derive(Debug)]
 #[repr(C)]
 pub(crate) struct Mdl {
-    next: *mut Mdl,
+    pub(crate) next: *mut Mdl,
     len: u16,
     pub(crate) flags: u16,
     process: u64,

@@ -132,8 +132,10 @@ pub(crate) struct Pipes {
     changed: Condvar,
 }
 
-#[derive(Debug)]
-pub(super) struct PipeFolder;
+#[derive(Debug, Default)]
+pub(crate) struct PipeFolder {
+    path: String,
+}
 
 #[derive(Debug)]
 struct End {
@@ -423,6 +425,17 @@ fn wait_for_instance(input: &[u8]) -> Result<Progress, NtStatus> {
     }
 }
 
+impl PipeFolder {
+    pub(crate) fn path_of(&self, name: &str) -> String {
+        let name = name.trim_matches('\\');
+        match self.path.as_str() {
+            "" => name.to_owned(),
+            folder if name.is_empty() => folder.to_owned(),
+            folder => format!("{folder}\\{name}"),
+        }
+    }
+}
+
 impl Device for PipeFolder {
     fn kind(&self) -> u32 {
         FILE_DEVICE_NAMED_PIPE
@@ -435,8 +448,12 @@ impl Device for PipeFolder {
         }
     }
 
-    fn open(&self, name: &str, _opening: &Opening) -> Result<Arc<dyn Device>, NtStatus> {
-        connect(&name.to_lowercase())
+    fn open(&self, name: &str, opening: &Opening) -> Result<Arc<dyn Device>, NtStatus> {
+        let path = self.path_of(name).to_lowercase();
+        if name.is_empty() || opening.is_directory() {
+            return Ok(Arc::new(Self { path }));
+        }
+        connect(&path)
     }
 }
 

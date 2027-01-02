@@ -6,8 +6,9 @@ use super::arguments::{DONE, Reply};
 use super::fields::Fields;
 use super::room;
 use super::thread::thread_of;
+use crate::access::right;
 use crate::cpu::User;
-use crate::descriptor::Parts;
+use crate::descriptor::{Parts, part};
 use crate::drivers::{self, Subject};
 use crate::files::{FileKind, SECURITY, attribute, set_attribute};
 use crate::objects::Object;
@@ -15,6 +16,7 @@ use crate::process::Process;
 use crate::registry::Key;
 use crate::security::{Identity, Sid, Token, port_folder_access};
 use crate::session::Session;
+use crate::shielding::allowed;
 
 const CLOSE_SOURCE: u32 = 1;
 const NO_WRITE_UP: u32 = 1;
@@ -46,6 +48,24 @@ pub(crate) fn process_of(handle: Handle) -> Result<Arc<Process>, NtStatus> {
     }
 }
 
+pub(super) fn expect_rights(handle: Handle, rights: u32) -> Result<(), NtStatus> {
+    if matches!(handle, Handle::CURRENT_PROCESS | Handle::CURRENT_THREAD) {
+        return Ok(());
+    }
+    let (granted, _) = Process::current().handles.grant(handle)?;
+    if granted & rights == rights {
+        Ok(())
+    } else {
+        Err(NtStatus::ACCESS_DENIED)
+    }
+}
+
+pub(super) fn process_for(handle: Handle, rights: u32) -> Result<Arc<Process>, NtStatus> {
+    let process = process_of(handle)?;
+    expect_rights(handle, rights)?;
+    Ok(process)
+}
+
 pub(super) fn duplicate(
     source_process: Handle,
     source: Handle,
@@ -56,7 +76,7 @@ pub(super) fn duplicate(
     options: u32,
 ) -> Reply {
     const ALL_ACCESS: u32 = 0x1f_ffff;
-    let from = process_of(source_process)?;
+    let from = process_for(source_process, right::PROCESS_COPY_HANDLES)?;
     let is_pseudo = matches!(source, Handle::CURRENT_PROCESS | Handle::CURRENT_THREAD);
     let (object, own_access, is_inherited) = if is_pseudo && from.is_current() {
         (resolve(source)?, ALL_ACCESS, false)
@@ -67,7 +87,7 @@ pub(super) fn duplicate(
         (from.handles.get(source)?, own_access, is_inherited)
     };
     let copy = || {
-        let to = process_of(target_process)?;
+        let to = process_for(target_process, right::PROCESS_COPY_HANDLES)?;
         let access = if options & SAME_ACCESS != 0 {
             own_access
         } else {
@@ -76,7 +96,11 @@ pub(super) fn duplicate(
                 let identity = token.expect::<Token>()?.identity();
                 section.allows(&identity, own_access, access)?;
             }
-            access
+            if object.mapping().granted(access) & !own_access == 0 {
+                access
+            } else {
+                allowed(&object, access)?
+            }
         };
         let is_inherited = if options & SAME_ATTRIBUTES != 0 {
             is_inherited
@@ -167,7 +191,14 @@ pub(super) fn query(
             }
             fields
         }
-        NAME => named(to, 16, &object.name()),
+        NAME => {
+            const HEADER_LEN: u32 = 16;
+            let name = named(to, HEADER_LEN.into(), &object.name());
+            if matches!(&*object, Object::File(_)) && len >= HEADER_LEN {
+                return name.reply_as_far(to, len, returned);
+            }
+            name
+        }
         TYPE => named(to, 0x68, object.kind_name()),
         HANDLE_FLAGS => {
             let (_, is_inherited) = handles.grant(handle)?;
@@ -264,6 +295,14 @@ pub(super) fn query_security(
 pub(super) fn set_security(handle: Handle, changed: u32, descriptor: User<u8>) -> Reply {
     let object = resolve(handle)?;
     let given = Parts::read(descriptor)?;
+    if changed & part::TRUST != 0
+        && let Some(trust) = given.trust()
+    {
+        let caller = Process::current().acting_token();
+        if !caller.expect::<Token>()?.identity().trust.reaches(trust) {
+            return Err(NtStatus::ACCESS_DENIED);
+        }
+    }
     match &*object {
         Object::File(file) => {
             if let Ok(disk) = file.disk()

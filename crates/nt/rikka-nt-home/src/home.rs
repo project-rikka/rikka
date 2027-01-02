@@ -6,7 +6,7 @@ use rikka_dirs::Paths;
 use rikka_file_format::JsonFormat;
 use rustix::fs::{FlockOperation, flock};
 
-use crate::bases::{Base, Bases, remove_tree};
+use crate::bases::{Base, Bases, Manifest, remove_tree};
 use crate::config::{Config, ProgramOrigin};
 use crate::error::{At, Error, Result};
 use crate::installation::Installation;
@@ -79,13 +79,27 @@ impl Home {
     pub fn newest_base(&self) -> Option<Base> {
         let bases = self.bases.iter().flat_map(Bases::list);
         bases.reduce(|best, base| {
-            let version = |base: &Base| (base.manifest.build, base.manifest.revision);
+            let version = |base: &Base| {
+                let Manifest {
+                    build, revision, ..
+                } = base.manifest;
+                (build, revision, base.is_complete())
+            };
             if version(&base) > version(&best) {
                 base
             } else {
                 best
             }
         })
+    }
+
+    /// The Windows of drive C:, should it lack files that installing it again
+    /// adds.
+    pub fn incomplete_base(&self) -> Result<Option<Base>> {
+        if self.newest_base().is_some_and(|base| base.is_complete()) {
+            return Ok(None);
+        }
+        Ok(self.read()?.base.filter(|base| !base.is_complete()))
     }
 
     fn config(&self) -> Result<Config> {
@@ -103,8 +117,13 @@ impl Home {
     pub fn read(&self) -> Result<Installation> {
         let config = self.config()?;
         let known = config.base.as_deref().and_then(|id| {
-            let mut found = self.bases.iter().filter_map(|bases| bases.get(id).ok());
-            found.next()
+            let found = self.bases.iter().filter_map(|bases| bases.get(id).ok());
+            found.reduce(
+                |best, base| match (best.is_complete(), base.is_complete()) {
+                    (false, true) => base,
+                    _ => best,
+                },
+            )
         });
         Ok(Installation {
             base: known.or_else(|| self.newest_base()),

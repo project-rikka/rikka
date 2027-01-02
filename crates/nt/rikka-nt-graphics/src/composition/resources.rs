@@ -38,6 +38,7 @@ pub(super) mod kind {
         DYNAMIC_TEXTURE = 34,
         SURFACE_BITMAP = 41,
         CONTAINER_SHAPE = 44,
+        WINDOW_PICTURE = 45,
         EFFECT_BRUSH = 55,
         EFFECT_GROUP = 56,
         ELLIPSE = 57,
@@ -45,6 +46,7 @@ pub(super) mod kind {
         GAUSSIAN_BLUR = 62,
         HUE = 81,
         TRACKER = 88,
+        TRACKER_BONDS = 89,
         KEYFRAMES = 90,
         LAYER_VISUAL = 91,
         LINEAR_GRADIENT = 97,
@@ -145,6 +147,7 @@ pub(super) mod binding {
     pub(in crate::composition) const IS_BOUND: u32 = 1;
     pub(super) const TARGET: u32 = 2;
     pub(super) const PROPERTY: u32 = 3;
+    pub(in crate::composition) const CHANNELS: u32 = 5;
     pub(in crate::composition) const IS_BROKEN: u32 = 6;
 }
 
@@ -229,6 +232,13 @@ fn usual(kind: ResourceKind, property: u32, parts: &mut [f32]) {
 }
 
 impl Resource {
+    pub(super) fn node(kind: ResourceKind) -> Node {
+        Node::new(RwLock::new(Self {
+            kind,
+            ..Self::default()
+        }))
+    }
+
     pub(super) fn plain_number(&self, property: u32) -> Option<f32> {
         match self.properties.get(&property) {
             Some(Property::Number(number)) => Some(*number),

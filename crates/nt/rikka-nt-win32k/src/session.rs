@@ -27,6 +27,7 @@ use crate::geometry::Rect;
 use crate::handles::HandleKind;
 use crate::heap::Heap;
 use crate::hooks::Hooks;
+use crate::immersive::ShellAccess;
 use crate::input::InputState;
 use crate::layout::{
     desktop_info, display_info, handle_entry, monitor, resolution, server_info, shared_info,
@@ -34,6 +35,8 @@ use crate::layout::{
 use crate::metrics::{Dots, RESOLUTION_METRICS, Screen, scaled, system_metrics};
 use crate::position::WindowPosition;
 use crate::services::Parameters;
+use crate::shell_hooks::ShellHooks;
+use crate::standing::Standing;
 use crate::stations::Stations;
 use crate::taskbar::Taskbar;
 use crate::text::has_wide_letters;
@@ -95,6 +98,8 @@ pub(crate) struct Session {
     pub(crate) stations: Stations,
     pub(crate) event_hooks: EventHooks,
     pub(crate) writers: Writers,
+    pub(crate) shell_access: ShellAccess,
+    pub(crate) shell_hooks: ShellHooks,
     root: u32,
     message_root: u32,
     monitor: u32,
@@ -146,6 +151,8 @@ impl Session {
             stations: Stations::new(),
             event_hooks: EventHooks::default(),
             writers: Writers::default(),
+            shell_access: ShellAccess::default(),
+            shell_hooks: ShellHooks::default(),
             root: 0,
             message_root: 0,
             monitor: 0,
@@ -197,6 +204,7 @@ impl Session {
         self.contacts.forget_process(self, process);
         self.cursors.forget_process(process);
         self.clipboard.forget_process(process);
+        self.shell_access.forget_process(process);
         self.gdi.forget_process(process);
         if self.display.is_chosen_by(process) {
             self.choose_screen(None, FULL_DEPTH);
@@ -221,6 +229,7 @@ impl Session {
             windows.remove(&self.shared, &self.desktop, window)
         };
         self.taskbar.window_gone(self, window);
+        self.shell_hooks.forget_window(window);
         if let Some(window) = removed {
             self.gdi.remove(window.own_dc);
             if let Some((shape, _)) = window.shown_shape {
@@ -269,6 +278,8 @@ impl Session {
             .classes
             .insert(&self.desktop, &mut windows.heap, class)?;
         let root = |class: ClassId| NewWindow {
+            standing: Standing::ORDINARY,
+            app_frame: None,
             thread: DESKTOP_THREAD,
             process: DESKTOP_PROCESS,
             class,
@@ -612,6 +623,15 @@ impl Session {
 
     pub(crate) fn set_foreground(&self, window: u32) {
         self.windows.lock().set_foreground(&self.shared, window);
+    }
+
+    pub(crate) fn leave_foreground(&self, window: u32) -> bool {
+        let mut windows = self.windows.lock();
+        let is_there = windows.foreground == window;
+        if is_there {
+            windows.set_foreground(&self.shared, 0);
+        }
+        is_there
     }
 
     pub(crate) fn connect(&self, data: User<u8>, len: u32) -> Result<(), NtStatus> {

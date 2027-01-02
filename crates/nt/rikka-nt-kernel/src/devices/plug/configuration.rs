@@ -3,13 +3,14 @@ use std::sync::Arc;
 use rikka_nt_abi::{Guid, Handle, NtStatus};
 
 use super::changes;
+use super::database::Shelf;
 use super::input::Input;
 use crate::devices::{Control, Device};
-use crate::hardware::{self, ObjectKind, Properties, PropertyKey, Tree, Value, key};
+use crate::hardware::{self, Interface, ObjectKind, Properties, PropertyKey, Tree, Value, key};
 use crate::io::{Progress, Request};
 use crate::objects::Object;
 use crate::process::Process;
-use crate::registry::{Key, OpenKey};
+use crate::registry::{Key, OpenKey, stored};
 use crate::session::Session;
 use crate::text::to_utf16_bytes;
 
@@ -40,6 +41,10 @@ mod call {
     pub(super) const OPEN_INTERFACE_KEY: u32 = 0x0047_0853;
     pub(super) const OPEN_DEVICE_KEY: u32 = 0x0047_085b;
     pub(super) const OPEN_CLASS_KEY: u32 = 0x0047_0863;
+    pub(super) const OPEN_OBJECT_KEY: u32 = 0x0047_086b;
+    pub(super) const CREATE_OBJECT: u32 = 0x0047_086f;
+    pub(super) const DELETE_OBJECT: u32 = 0x0047_0873;
+    pub(super) const OBJECT_LIST: u32 = 0x0047_0877;
 }
 
 mod thing {
@@ -98,6 +103,10 @@ impl Device for Configuration {
             call::OPEN_DEVICE_KEY => handed(device_key(&mut input)),
             call::OPEN_CLASS_KEY => handed(class_key(&mut input)),
             call::OPEN_INTERFACE_KEY => handed(interface_key(&mut input)),
+            call::OPEN_OBJECT_KEY => handed(object_key(&mut input)),
+            call::CREATE_OBJECT => words(create_object(&mut input), &[]),
+            call::DELETE_OBJECT => words(delete_object(&mut input), &[]),
+            call::OBJECT_LIST => objects(&mut input)?.into_bytes(call.capacity),
             code => {
                 tracing::warn!(
                     code = format_args!("{code:#x}"),
@@ -260,7 +269,7 @@ fn interfaces(input: &mut Input<'_>) -> Result<Answer, NtStatus> {
     let paths = tree
         .interfaces(Some(class))
         .filter(|(device, _)| of.as_deref().is_none_or(|id| device.is(id)))
-        .map(|(device, interface)| device.interface_path(interface.class));
+        .map(|(device, interface)| device.interface_path(interface));
     Ok(Answer::of_list(paths.collect()))
 }
 
@@ -349,10 +358,60 @@ fn properties_of(kind: u32, id: &str) -> Result<Properties, NtStatus> {
         .ok_or(NtStatus::NO_SUCH_DEVICE)
 }
 
+fn shelved(input: &mut Input<'_>) -> Result<(Shelf, String), NtStatus> {
+    let _flags = input.word()?;
+    let shelf = Shelf::of(input.word()?).ok_or(NtStatus::NOT_SUPPORTED)?;
+    Ok((shelf, input.name()?))
+}
+
+fn create_object(input: &mut Input<'_>) -> Result<(), NtStatus> {
+    let (shelf, name) = shelved(input)?;
+    shelf.ensure(&name).map(drop)
+}
+
+fn delete_object(input: &mut Input<'_>) -> Result<(), NtStatus> {
+    let (shelf, name) = shelved(input)?;
+    shelf.delete(&name)
+}
+
+fn objects(input: &mut Input<'_>) -> Result<Answer, NtStatus> {
+    let _flags = input.word()?;
+    let shelf = Shelf::of(input.word()?);
+    Ok(shelf.map_or_else(
+        || Answer::failed(NtStatus::NOT_SUPPORTED),
+        |shelf| Answer::of_list(shelf.names()),
+    ))
+}
+
+fn object_key(input: &mut Input<'_>) -> Result<(Arc<Key>, u32), NtStatus> {
+    let request = KeyRequest::read(input)?;
+    if matches!(
+        request.kind,
+        thing::INSTALLER_CLASS | thing::INTERFACE_CLASS
+    ) {
+        return request.open_class();
+    }
+    let shelf = Shelf::of(request.kind).ok_or(NtStatus::NOT_SUPPORTED)?;
+    let name = request.name.as_deref().unwrap_or_default();
+    let key = if request.creates {
+        shelf.ensure(name)
+    } else {
+        shelf.open(name)
+    };
+    Ok((key?, request.access))
+}
+
 fn property_keys(input: &mut Input<'_>) -> Result<Answer, NtStatus> {
     let _flags = input.word()?;
     let kind = input.word()?;
     let id = input.name()?;
+    if let Some(shelf) = Shelf::of(kind) {
+        return Ok(shelf
+            .property_keys(&id)
+            .map_or_else(Answer::failed, |keys| {
+                Answer::new(0, keys.into_iter().flat_map(PropertyKey::bytes).collect())
+            }));
+    }
     Ok(match properties_of(kind, &id) {
         Ok(properties) => {
             let keys = properties.iter().flat_map(|(key, _)| key.bytes());
@@ -384,6 +443,10 @@ fn property(input: &mut Input<'_>) -> Result<Answer, NtStatus> {
     let kind = input.word()?;
     let id = input.name()?;
     let key = input.property()?;
+    if let Some(shelf) = Shelf::of(kind) {
+        let found = shelf.property(&id, key);
+        return Ok(found.map_or_else(Answer::failed, |(kind, bytes)| Answer::new(kind, bytes)));
+    }
     let tell = |value: &Value| (value.kind(), value.bytes());
     Ok(answer_property(properties_of(kind, &id), key, tell))
 }
@@ -435,22 +498,22 @@ fn set_property(input: &mut Input<'_>) -> Result<(), NtStatus> {
     let kind = input.word()?;
     let id = input.name()?;
     let key = input.property()?;
-    let value = Value::Raw(input.word()?, input.contents()?);
-    change(kind, &id, key, value)
+    let (value_kind, bytes) = (input.word()?, input.contents()?);
+    if let Some(shelf) = Shelf::of(kind) {
+        return shelf.set_property(&id, key, value_kind, bytes);
+    }
+    change(kind, &id, key, Value::Raw(value_kind, bytes))
 }
 
 fn set_old_property(input: &mut Input<'_>) -> Result<(), NtStatus> {
-    const TEXT: u32 = 1;
-    const NUMBER: u32 = 4;
-    const TEXTS: u32 = 7;
     let _flags = input.word()?;
     let kind = input.word()?;
     let id = input.name()?;
     let key = old_key(kind, input.word()?);
     let value_kind = match input.word()? {
-        TEXT => hardware::kind::TEXT,
-        TEXTS => hardware::kind::TEXTS,
-        NUMBER => hardware::kind::NUMBER,
+        stored::TEXT => hardware::kind::TEXT,
+        stored::TEXTS => hardware::kind::TEXTS,
+        stored::NUMBER => hardware::kind::NUMBER,
         _ => hardware::kind::BYTES,
     };
     change(kind, &id, key, Value::Raw(value_kind, input.contents()?))
@@ -483,8 +546,7 @@ fn alias(input: &mut Input<'_>) -> Result<Answer, NtStatus> {
     let tree = Session::current().hardware.tree();
     let found = tree
         .interface(&path)
-        .filter(|(device, _)| device.interface(class).is_some())
-        .map(|(device, _)| device.interface_path(class));
+        .and_then(|(device, _)| Some(device.interface_path(device.interface(class)?)));
     Ok(found.map_or_else(
         || Answer::failed(NtStatus::OBJECT_NAME_NOT_FOUND),
         |path| Answer::of_text(&path),
@@ -527,6 +589,18 @@ impl KeyRequest {
         };
         Ok((key?, self.access))
     }
+
+    fn open_class(&self) -> Result<(Arc<Key>, u32), NtStatus> {
+        let root = if self.kind == thing::INTERFACE_CLASS {
+            INTERFACE_CLASSES
+        } else {
+            CLASSES
+        };
+        match &self.name {
+            Some(name) => self.open(&format!("{root}\\{name}")),
+            None => self.open(root),
+        }
+    }
 }
 
 fn device_key(input: &mut Input<'_>) -> Result<(Arc<Key>, u32), NtStatus> {
@@ -558,16 +632,7 @@ fn delete_key(key: Result<(Arc<Key>, u32), NtStatus>) -> Result<(), NtStatus> {
 }
 
 fn class_key(input: &mut Input<'_>) -> Result<(Arc<Key>, u32), NtStatus> {
-    let request = KeyRequest::read(input)?;
-    let root = if request.kind == thing::INTERFACE_CLASS {
-        INTERFACE_CLASSES
-    } else {
-        CLASSES
-    };
-    match &request.name {
-        Some(name) => request.open(&format!("{root}\\{name}")),
-        None => request.open(root),
-    }
+    KeyRequest::read(input)?.open_class()
 }
 
 fn interface_key(input: &mut Input<'_>) -> Result<(Arc<Key>, u32), NtStatus> {
@@ -578,11 +643,12 @@ fn interface_key(input: &mut Input<'_>) -> Result<(Arc<Key>, u32), NtStatus> {
         let tree = Session::current().hardware.tree();
         let found = tree.interface(path);
         let (device, interface) = found.ok_or(NtStatus::OBJECT_NAME_NOT_FOUND)?;
-        let name = device.interface_path(interface.class);
+        let name = device.interface_path(&Interface::plain(interface.class));
         format!(
-            "{INTERFACE_CLASSES}\\{}\\{}\\#\\Device Parameters",
+            "{INTERFACE_CLASSES}\\{}\\{}\\#{}\\Device Parameters",
             interface.class.braced(),
             name.replace("\\\\?\\", "##?#"),
+            interface.reference.as_deref().unwrap_or_default(),
         )
     };
     request.open(&path)

@@ -21,8 +21,9 @@ use crate::debugging::Debugged;
 use crate::demand::Demands;
 use crate::devices::console::Terminal;
 use crate::devices::mailslot::Mailslots;
+use crate::devices::network::NetworkState;
 use crate::devices::pipe::Pipes;
-use crate::devices::secrets::SessionKey;
+use crate::devices::secrets::SessionSecrets;
 use crate::drivers::Drivers;
 use crate::drives::{self, Drives};
 use crate::event_tracing::Tracing;
@@ -46,6 +47,7 @@ use crate::process::{Arrival, Birth, Dispatchers, KernelRoutine, Parameters, Pro
 use crate::profile::Profile;
 use crate::registry::Registry;
 use crate::security::{Sid, Token};
+use crate::shielding::expect_program;
 use crate::states::States;
 use crate::subsystem::Subsystem;
 use crate::themes::Themes;
@@ -89,7 +91,8 @@ pub(crate) struct Session {
     pub(crate) open_files: OpenFiles,
     pub(crate) change_journal: ChangeJournal,
     pub(crate) messages: Messages,
-    pub(crate) secrets: SessionKey,
+    pub(crate) secrets: SessionSecrets,
+    pub(crate) network: NetworkState,
     pub(crate) parts: Parts,
     pub(crate) demands: Demands,
     pub(crate) states: States,
@@ -258,7 +261,8 @@ impl Session {
             open_files: OpenFiles::default(),
             change_journal: ChangeJournal::default(),
             messages: Messages::default(),
-            secrets: SessionKey::default(),
+            secrets: SessionSecrets::default(),
+            network: NetworkState::default(),
             parts: Parts::default(),
             demands,
             states: States::default(),
@@ -392,7 +396,7 @@ struct Reception {
 const LINGERING: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Standing {
+pub(crate) enum Standing {
     Person,
     Servant,
     System,
@@ -467,12 +471,17 @@ fn start(server: &mut Server, request: Request, errand: Errand) -> Result<u32> {
         })
         .collect();
     drop(streams);
+    let protection = Parts::protection_of(program.path());
+    if let Some(protection) = protection {
+        expect_program(program.path(), protection)?;
+    }
     let birth = Birth {
         program,
         parameters,
         handles,
         parent: 0,
         origin: None,
+        protection,
         token: Arc::new(Object::Token(standing.token())),
         jobs: Vec::new(),
         debugged: Debugged::default(),
@@ -574,11 +583,15 @@ fn send_out(program: &'static str, errand: Errand) -> Result<(), NtStatus> {
     }
 }
 
-pub(crate) fn start_helper(server: &mut Server, routine: KernelRoutine) -> Result<u32> {
+pub(crate) fn start_helper(
+    server: &mut Server,
+    standing: Standing,
+    routine: KernelRoutine,
+) -> Result<u32> {
     let request = quiet_request(KERNEL_HELPER)?;
     let errand = Errand {
         routine: Some(routine),
-        ..Standing::System.into()
+        ..standing.into()
     };
     start(server, request, errand)
 }
@@ -606,9 +619,12 @@ fn has_programs() -> bool {
 }
 
 fn end_system_alone() {
-    if has_programs() {
-        return;
+    if !has_programs() {
+        end_system();
     }
+}
+
+pub(crate) fn end_system() {
     let (was_ending, left): (_, Vec<_>) = {
         let mut population = Session::current().population.lock();
         let was_ending = std::mem::replace(&mut population.is_ending, true);
@@ -844,7 +860,7 @@ impl Request {
 
 pub(crate) fn run_alone(
     place: &Place,
-    subsystem: impl FnOnce() -> Option<Box<dyn Subsystem>>,
+    subsystem: impl Fn() -> Option<Box<dyn Subsystem>>,
     request: Request,
 ) -> Result<u32> {
     Session::start(place, founding::prepare(place, subsystem)?)?;
@@ -861,7 +877,7 @@ pub(crate) fn run_alone(
 
 pub(crate) fn run_shared(
     place: &Place,
-    subsystem: impl FnOnce() -> Option<Box<dyn Subsystem>>,
+    subsystem: impl Fn() -> Option<Box<dyn Subsystem>>,
     request: &Request,
 ) -> Result<u32> {
     fs::create_dir_all(&place.runtime)?;
@@ -896,7 +912,7 @@ fn let_go_of_streams(request: &Request, log: &Path) -> io::Result<()> {
 fn found(
     place: &Place,
     socket: &Path,
-    subsystem: impl FnOnce() -> Option<Box<dyn Subsystem>>,
+    subsystem: impl Fn() -> Option<Box<dyn Subsystem>>,
     request: &Request,
 ) -> Result<UnixStream> {
     use rustix::fs::{FlockOperation, flock};
@@ -928,7 +944,7 @@ fn found(
 fn serve(
     place: &Place,
     listener: &UnixListener,
-    subsystem: impl FnOnce() -> Option<Box<dyn Subsystem>>,
+    subsystem: impl Fn() -> Option<Box<dyn Subsystem>>,
 ) -> Result<()> {
     unsafe { libc::setsid() };
     fs::write(place.runtime.join(SERVER), std::process::id().to_string())?;

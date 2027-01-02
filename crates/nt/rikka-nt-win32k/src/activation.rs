@@ -1,5 +1,3 @@
-use rikka_nt_kernel::subsystem::process_id;
-
 use crate::events::{self, event, object};
 use crate::hooks;
 use crate::layout::server_info;
@@ -23,7 +21,7 @@ fn send_if(session: &Session, window: u32, number: u32, wide: u64, long: u64) ->
 }
 
 pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
-    let (before, is_new_program) = {
+    let (before, [from, to]) = {
         let windows = session.windows.lock();
         let Some(wanted) = windows.get(window) else {
             return;
@@ -31,8 +29,9 @@ pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
         if wanted.style & (STYLE_CHILD | STYLE_DISABLED) != 0 {
             return;
         }
-        let is_new_program = !windows.has_active(process_id());
-        (windows.attention().active, is_new_program)
+        let before = windows.attention().active;
+        let from = windows.get(before).map_or(0, |before| before.thread);
+        (before, [from, wanted.thread])
     };
     if before == window || !hooks::allows_activation(session, window, is_click, before) {
         return;
@@ -50,8 +49,9 @@ pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
         windows.change_attention(|attention| attention.active = window);
         windows.restack(&session.desktop, window, Place::Top);
     }
-    if is_new_program {
-        broadcast_program(session, true);
+    if from != to {
+        tell_windows_of(session, from, false, to);
+        tell_windows_of(session, to, true, from);
     }
     send(session, window, WM_NCACTIVATE, 1, before.into());
     let how = if is_click { CLICK_ACTIVE } else { ACTIVE };
@@ -73,10 +73,14 @@ pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
 }
 
 pub(crate) fn deactivate(session: &Session, window: u32) {
-    let active = session.windows.lock().attention().active;
-    if active == 0 || active != window {
-        return;
-    }
+    let (active, thread) = {
+        let windows = session.windows.lock();
+        let active = windows.attention().active;
+        let Some(known) = windows.get(active).filter(|_| active == window) else {
+            return;
+        };
+        (active, known.thread)
+    };
     tracing::debug!(window, "window is active no more");
     send(session, active, WM_NCACTIVATE, 0, 0);
     send(session, active, WM_ACTIVATE, INACTIVE, 0);
@@ -84,19 +88,20 @@ pub(crate) fn deactivate(session: &Session, window: u32) {
         .windows
         .lock()
         .change_attention(|attention| attention.active = 0);
-    if !session.windows.lock().has_active(process_id()) {
-        broadcast_program(session, false);
-    }
+    tell_windows_of(session, thread, false, 0);
     set_focus(session, 0);
 }
 
-fn broadcast_program(session: &Session, is_active: bool) {
+fn tell_windows_of(session: &Session, thread: u32, is_active: bool, other: u32) {
+    if thread == 0 {
+        return;
+    }
     let tops: Vec<u32> = {
         let windows = session.windows.lock();
         let is_own = |window: &&u32| {
             windows
                 .get(**window)
-                .is_some_and(|window| window.process == process_id())
+                .is_some_and(|window| window.thread == thread)
         };
         windows
             .top_levels()
@@ -106,7 +111,7 @@ fn broadcast_program(session: &Session, is_active: bool) {
             .collect()
     };
     for top in tops {
-        let told = Message::new(top, WM_ACTIVATEAPP, is_active.into(), 0);
+        let told = Message::new(top, WM_ACTIVATEAPP, is_active.into(), other.into());
         send_from_program(session, top, &told, false, Manner::Notify);
     }
 }
@@ -119,6 +124,7 @@ pub(crate) fn set_focus(session: &Session, window: u32) -> u32 {
     if before == window {
         return before;
     }
+    tracing::debug!(window, before, "focus moves");
     if before != 0 {
         let about = if window == 0 { before } else { window };
         text_services::tell_of_focus(session, about, false);

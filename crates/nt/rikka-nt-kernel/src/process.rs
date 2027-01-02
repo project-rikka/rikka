@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use rikka_nt_abi::NtStatus;
 use rikka_nt_abi::layout::peb;
 use rikka_nt_abi::memory::PAGE_SIZE;
 use rikka_nt_image::{FlatImage, Resources};
+use rikka_nt_protection::Protection;
 use rikka_nt_shared::{Condvar, Mutex, Worker, leave_files, share_files, stop_others};
 
 use crate::assemblies::{Origin, Tested};
@@ -16,6 +17,7 @@ use crate::counter;
 use crate::cpu::{User, copy_in, copy_out};
 use crate::debugging::Debugged;
 use crate::devices::console::Terminal;
+use crate::devices::lending::LentMemory;
 use crate::files::FileKind;
 use crate::images::LoadedImage;
 use crate::memory::{AddressSpace, Placement, Protect};
@@ -26,12 +28,12 @@ pub(crate) use crate::parameters::Parameters;
 use crate::ports::Views;
 use crate::power::Wishes;
 use crate::preferences::{self, preferences};
-use crate::security::{Sid, Token};
+use crate::security::{Identity, Sid, Token};
 use crate::session::Session;
 use crate::shared_data::system_time;
 use crate::thread::{NewThread, STILL_ACTIVE, Start, Thread, Threads, process_identifier};
 use crate::topology::Topology;
-use crate::{Error, Result, assemblies, compatibility, debugging};
+use crate::{Error, Result, assemblies, compatibility, debugging, shielding};
 
 const NTDLL: &str = "ntdll.dll";
 const CRITICAL_SECTION_TIMEOUT: i64 = -150 * 24 * 3600 * 10_000_000;
@@ -116,10 +118,13 @@ pub(crate) struct Process {
     id: u32,
     pub(crate) parent: u32,
     pub(crate) origin: u32,
+    pub(crate) protection: Option<Protection>,
     is_servant: bool,
+    speaks_as_kernel: AtomicBool,
     pub(crate) preferred: Option<String>,
     pub(crate) modes: String,
     pub(crate) memory: AddressSpace,
+    pub(crate) lent: LentMemory,
     pub(crate) nls: Nls,
     pub(crate) handles: HandleTable,
     pub(crate) program: Arc<LoadedImage>,
@@ -156,6 +161,7 @@ pub(crate) struct Birth {
     pub(crate) handles: HandleTable,
     pub(crate) parent: u32,
     pub(crate) origin: Option<u32>,
+    pub(crate) protection: Option<Protection>,
     pub(crate) token: Arc<Object>,
     pub(crate) jobs: Vec<Arc<Job>>,
     pub(crate) debugged: Debugged,
@@ -197,6 +203,18 @@ impl Arrival {
 
 fn session_of(token: &Arc<Object>) -> u32 {
     token.expect::<Token>().map_or(0, Token::session)
+}
+
+fn package_flags(identity: &Identity) -> u8 {
+    const PACKAGE: &str = "WIN://SYSAPPID";
+    let mut flags = 0;
+    if identity.claims.has(PACKAGE) {
+        flags |= peb::PACKAGED;
+    }
+    if identity.container.is_some() {
+        flags |= peb::CONTAINED;
+    }
+    flags
 }
 
 static CURRENT: OnceLock<Arc<Process>> = OnceLock::new();
@@ -263,6 +281,14 @@ impl Process {
         for thread in self.threads.all() {
             thread.resume();
         }
+    }
+
+    pub(crate) fn speak_as_kernel(&self) {
+        self.speaks_as_kernel.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn speaks_as_kernel(&self) -> bool {
+        self.speaks_as_kernel.load(Ordering::Acquire)
     }
 
     pub(crate) fn name(&self) -> String {
@@ -531,6 +557,10 @@ fn prepare(birth: Birth) -> Result<(&'static Process, Arc<Thread>)> {
     let headers = program.headers();
     let block = write_environment_block(&memory, &program, image_base, api_sets, parameters)?;
     User::new(block + peb::SESSION_ID as u64).write(session_of(&birth.token))?;
+    let flags = peb::DYNAMICALLY_RELOCATED
+        | shielding::block_flags(birth.protection)
+        | package_flags(&birth.token.expect::<Token>()?.identity());
+    User::new(block + peb::BIT_FIELD as u64).write(flags)?;
     let laid_out = unsafe { std::slice::from_raw_parts(mapped.start as *const u8, mapped.len()) };
     let resources = Resources::of(laid_out, headers);
     let tested = describe_assemblies(session, &memory, &program, resources, block)?;
@@ -568,10 +598,13 @@ fn prepare(birth: Birth) -> Result<(&'static Process, Arc<Thread>)> {
         id: process_identifier() as u32,
         parent: birth.parent,
         origin: birth.origin.unwrap_or(process_identifier() as u32),
+        protection: birth.protection,
         is_servant: birth.is_servant,
+        speaks_as_kernel: AtomicBool::new(false),
         preferred,
         modes: preferences().modes.clone(),
         memory,
+        lent: LentMemory::default(),
         nls,
         handles: birth.handles,
         program,
@@ -701,7 +734,6 @@ fn write_environment_block(
     let short = |offset: usize, value: u16| User::new(base + offset as u64).write(value);
     let topology = Topology::current();
 
-    User::new(base + peb::BIT_FIELD as u64).write(peb::DYNAMICALLY_RELOCATED)?;
     word(peb::MUTANT, u64::MAX)?;
     word(peb::IMAGE_BASE, image)?;
     word(peb::PROCESS_PARAMETERS, process_parameters)?;

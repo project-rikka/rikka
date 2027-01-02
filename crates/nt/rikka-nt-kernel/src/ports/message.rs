@@ -115,6 +115,10 @@ impl Message {
         self.state.lock().writer
     }
 
+    pub(crate) fn is_of_kernel(&self) -> bool {
+        self.state.lock().sender.is_kernel
+    }
+
     pub(crate) fn sender_token(&self) -> Arc<Object> {
         self.state.lock().sender.token.clone()
     }

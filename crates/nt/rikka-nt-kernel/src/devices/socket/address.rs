@@ -1,4 +1,8 @@
+use std::net::{IpAddr, Ipv6Addr};
+
 use rikka_nt_abi::NtStatus;
+
+use crate::bytes::array;
 
 const WINDOWS_INET6: u16 = 23;
 const UNIX_PATH_AT: usize = 2;
@@ -126,6 +130,15 @@ impl Address {
     pub(super) fn with_port(mut self, port: u16) -> Self {
         self.bytes[2..4].copy_from_slice(&port.to_be_bytes());
         self
+    }
+
+    pub(super) fn of_internet(&self) -> Option<(IpAddr, u16)> {
+        let address = match self.family() {
+            libc::AF_INET => IpAddr::from(array::<4>(&self.bytes, 4)?),
+            libc::AF_INET6 => Ipv6Addr::from(array::<16>(&self.bytes, 8)?).to_canonical(),
+            _ => return None,
+        };
+        Some((address, u16::from_be_bytes(array(&self.bytes, 2)?)))
     }
 
     pub(super) fn to_windows(self) -> Vec<u8> {

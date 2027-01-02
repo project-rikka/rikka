@@ -57,6 +57,19 @@ fn keys_and_values_are_read() {
 }
 
 #[test]
+fn keys_tell_who_may_use_them() {
+    const DESCRIPTOR: [u8; 20] = [
+        1, 0, 4, 0x80, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let mut builder = Builder::new();
+    let root = builder.key("ROOT", None, &[]);
+    builder.secure(root, &DESCRIPTOR);
+    let hive = Hive::new(builder.finish(root)).unwrap();
+    let security = hive.root().unwrap().security().unwrap();
+    assert_eq!(security, Some(&DESCRIPTOR[..]));
+}
+
+#[test]
 fn damaged_hives_are_refused() {
     assert_eq!(Hive::new(b"text").unwrap_err(), Error::Signature);
     let whole = hive(&[0; 20_000]);

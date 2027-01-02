@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 
 use rikka_blur::{BlurredSurface, CastingSurface};
+use rikka_nt_measures::levels::{Leaf, Level, levels};
 use rikka_types::RoundedRect;
 use rikka_wayland_client::rikka_caption_v1::{Buttons, RikkaCaptionV1};
 use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
+use rikka_wayland_client::wl_buffer::WlBuffer;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_viewport::WpViewport;
 use rikka_wayland_client::xdg_popup::XdgPopup;
@@ -14,9 +16,11 @@ use rikka_wayland_client::zxdg_toplevel_decoration_v1::{Mode, ZxdgToplevelDecora
 
 use super::buffers::Buffers;
 use super::floating::Float;
+use super::panes::Pane;
 use super::pictures::Wall;
+use super::seat::upload;
 use super::stretch::Stretch;
-use super::worker::Globals;
+use super::worker::{Error, Globals};
 use super::{Arrangement, Contents, Floating, Part, PlacedLayer};
 use crate::geometry::{Point, Rect, Region};
 
@@ -72,6 +76,7 @@ pub(super) enum Shell {
     Popup {
         xdg: XdgSurface,
         popup: XdgPopup,
+        parent: Option<XdgSurface>,
     },
     Floating(Float),
 }
@@ -110,6 +115,7 @@ pub(super) struct Shown {
     pub(super) buffers: Buffers,
     pub(super) walls: HashMap<u32, Wall>,
     pub(super) layers: HashMap<u32, Vec<PlacedLayer>>,
+    panes: HashMap<u32, Pane>,
     parts: Vec<Part>,
     pub(super) damage: Rect,
     pub(super) asked: Asked,
@@ -119,7 +125,8 @@ pub(super) struct Shown {
     pub(super) is_resized: bool,
     pub(super) leaves_full_screen: bool,
     pub(super) awaits_frame: bool,
-    pub(super) is_drawn: bool,
+    is_drawn: bool,
+    veil: Option<WlBuffer>,
 }
 
 #[derive(Debug)]
@@ -248,6 +255,7 @@ impl Shown {
             contents: opening.contents,
             walls: HashMap::new(),
             layers: HashMap::new(),
+            panes: HashMap::new(),
             parts: Vec::new(),
             damage: Rect::from_size(0, 0, part.width(), part.height()),
             asked: Asked::default(),
@@ -258,6 +266,7 @@ impl Shown {
             leaves_full_screen: false,
             awaits_frame: false,
             is_drawn: false,
+            veil: None,
         }
     }
 
@@ -341,8 +350,11 @@ impl Shown {
         globals: &Globals,
         opening: Opening<'_>,
         parent: &Shell,
-        at: Point,
+        (at, [slides_across, slides_down]): (Point, [bool; 2]),
     ) -> Self {
+        let mut adjustment = ConstraintAdjustment::empty();
+        adjustment.set(ConstraintAdjustment::SLIDE_X, slides_across);
+        adjustment.set(ConstraintAdjustment::SLIDE_Y, slides_down);
         let key = opening.key;
         let part = opening.contents.part;
         let size = Stretch::usual().rect(part.offset(part.origin().negated()));
@@ -353,22 +365,59 @@ impl Shown {
             positioner.set_anchor_rect(at.x, at.y, 1, 1);
             positioner.set_anchor(Anchor::TopLeft);
             positioner.set_gravity(Gravity::BottomRight);
-            positioner.set_constraint_adjustment(
-                ConstraintAdjustment::SLIDE_X | ConstraintAdjustment::SLIDE_Y,
-            );
-            let popup = match parent {
-                Shell::Toplevel { xdg: parent, .. } | Shell::Popup { xdg: parent, .. } => {
-                    xdg.get_popup(Some(parent), &positioner).with_key(key)
-                }
-                Shell::Floating(parent) => {
-                    let popup = xdg.get_popup(None, &positioner).with_key(key);
-                    parent.layer.get_popup(&popup);
-                    popup
-                }
+            positioner.set_constraint_adjustment(adjustment);
+            let (below, layer) = match parent {
+                Shell::Toplevel { xdg, .. } | Shell::Popup { xdg, .. } => (Some(xdg), None),
+                Shell::Floating(float) => (None, Some(&float.layer)),
             };
+            let popup = xdg.get_popup(below, &positioner).with_key(key);
+            if let Some(layer) = layer {
+                layer.get_popup(&popup);
+            }
             positioner.destroy();
-            Shell::Popup { xdg, popup }
+            Shell::Popup {
+                xdg,
+                popup,
+                parent: below.cloned(),
+            }
         })
+    }
+
+    pub(super) fn carries(&self, other: &Self) -> bool {
+        match (&self.shell, &other.shell) {
+            (Shell::Popup { xdg, .. }, Shell::Popup { parent, .. }) => parent.as_ref() == Some(xdg),
+            _ => false,
+        }
+    }
+
+    pub(super) fn vanish(&mut self, globals: &Globals) {
+        if let Shell::Popup { xdg, popup, .. } = &self.shell {
+            xdg.take_key::<u32>();
+            popup.take_key::<u32>();
+        }
+        self.surface.take_key::<u32>();
+        self.walls.clear();
+        self.panes.clear();
+        self.surroundings = None;
+        let nothing = globals.compositor.create_region();
+        self.surface.set_input_region(Some(&nothing));
+        nothing.destroy();
+        if !self.is_configured {
+            return;
+        }
+        if let Some(serial) = self.serial.take() {
+            self.acknowledge(serial);
+        }
+        self.veil = upload(globals, 1, 1, &[0]).ok();
+        if let (Some(viewport), Some(veil)) = (&self.viewport, &self.veil) {
+            let part = self.contents.part;
+            let [width, height] =
+                [part.width(), part.height()].map(|side| self.stretch.side(side).max(1));
+            viewport.set_destination(width, height);
+            self.surface.attach(Some(veil), 0, 0);
+            self.surface.damage_buffer(0, 0, 1, 1);
+        }
+        self.surface.commit();
     }
 
     pub(super) fn floating(globals: &Globals, opening: Opening<'_>, floating: Floating) -> Self {
@@ -457,9 +506,9 @@ impl Shown {
         self.is_resized = contents.is_sized_by_program && (self.is_resized || has_new_size);
         self.stretch = stretch;
         self.contents = contents;
-        self.damage = Rect::from_size(0, 0, part.width(), part.height());
+        self.arrange_levels(globals);
         self.renew_buffers();
-        self.buffers.damage(&self.damage);
+        self.take_damage(Rect::from_size(0, 0, part.width(), part.height()));
         if serial.is_some() {
             self.serial = serial;
             self.is_configured = true;
@@ -472,30 +521,115 @@ impl Shown {
         }
     }
 
-    pub(super) fn stack_walls(&self) {
-        let order = self.parts.iter().map(|part| &part.window);
-        let known = order.chain(self.layers.keys());
-        let mut keys: Vec<u32> = Vec::new();
-        for target in known {
-            let layers = self.layers.get(target).into_iter().flatten();
-            for key in std::iter::once(*target).chain(layers.map(|layer| layer.surface)) {
-                if self.walls.contains_key(&key) && !keys.contains(&key) {
-                    keys.push(key);
-                }
-            }
-        }
-        let unknown = self.walls.keys().filter(|key| !keys.contains(key));
-        let walls: Vec<_> = keys
-            .iter()
-            .chain(unknown)
-            .filter_map(|key| self.walls.get(key))
-            .collect();
-        for pair in walls.windows(2) {
-            pair[1].raise_over(pair[0]);
+    pub(super) fn note_drawn(&mut self, area: Rect) {
+        self.is_drawn = true;
+        self.renew_buffers();
+        self.take_damage(area);
+    }
+
+    fn take_damage(&mut self, area: Rect) {
+        self.damage = self.damage.union(&area);
+        self.buffers.damage(&area);
+        for pane in self.panes.values_mut() {
+            pane.damage(area);
         }
     }
 
-    pub(super) fn set_parts(&mut self, parts: Vec<Part>) {
+    pub(super) fn release(&mut self, buffer: &WlBuffer) -> bool {
+        self.buffers.release(buffer) || { self.panes.values_mut() }.any(|pane| pane.release(buffer))
+    }
+
+    pub(super) fn refresh_panes(&mut self, globals: &Globals) -> Result<bool, Error> {
+        for part in &self.parts {
+            if let Some(pane) = self.panes.get_mut(&part.window)
+                && !pane.refresh(globals, part, &self.contents)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub(super) fn arrange_levels(&mut self, globals: &Globals) {
+        self.confine_walls();
+        let levels = self.levels();
+        self.place_panes(globals, &levels);
+        self.stack(&levels);
+    }
+
+    fn levels(&self) -> Vec<Level> {
+        let has_layers = |window: u32, is_above: bool| {
+            let mut layers = self.layers.get(&window).into_iter().flatten();
+            layers.any(|layer| layer.is_above_children == is_above)
+        };
+        let leaf = |part: &Part| Leaf {
+            window: part.window,
+            within: part.within,
+            is_painted: part.is_painted && part.is_visible && !part.clip.is_empty(),
+            is_apart: part.overlay.is_some() && part.is_visible && !part.clip.is_empty(),
+            has_pictures: self.walls.contains_key(&part.window) || has_layers(part.window, false),
+            has_pictures_above: has_layers(part.window, true),
+        };
+        levels(&self.parts.iter().map(leaf).collect::<Vec<_>>())
+    }
+
+    fn place_panes(&mut self, globals: &Globals, levels: &[Level]) {
+        self.panes
+            .retain(|window, _| levels.contains(&Level::Painted(*window)));
+        let Some(gallery) = &globals.gallery else {
+            return;
+        };
+        let part = self.contents.part;
+        let whole = Rect::from_size(0, 0, part.width(), part.height());
+        for part in &self.parts {
+            if !levels.contains(&Level::Painted(part.window)) {
+                continue;
+            }
+            if !self.panes.contains_key(&part.window) {
+                let pane = Pane::new(globals, gallery, &self.surface);
+                self.panes.extend(pane.map(|pane| (part.window, pane)));
+            }
+            let area = part.clip.intersection(&whole);
+            if let Some(pane) = self.panes.get_mut(&part.window)
+                && pane.place(area, self.stretch, part, &self.contents.look)
+            {
+                self.damage = self.damage.union(&area);
+            }
+        }
+    }
+
+    fn stack(&self, levels: &[Level]) {
+        let mut keys: Vec<u32> = Vec::new();
+        let mut surfaces = Vec::new();
+        for level in levels {
+            let (window, is_above) = match *level {
+                Level::Painted(window) => {
+                    surfaces.extend(self.panes.get(&window).map(Pane::surfaces));
+                    continue;
+                }
+                Level::Pictures(window) => (window, false),
+                Level::PicturesAbove(window) => (window, true),
+            };
+            let layers = { self.layers.get(&window).into_iter().flatten() }
+                .filter(|layer| layer.is_above_children == is_above)
+                .map(|layer| layer.surface);
+            for key in { (!is_above).then_some(window).into_iter() }.chain(layers) {
+                if let Some(wall) = self.walls.get(&key)
+                    && !keys.contains(&key)
+                {
+                    keys.push(key);
+                    surfaces.push(wall.surfaces());
+                }
+            }
+        }
+        let unknown = self.walls.iter().filter(|(key, _)| !keys.contains(key));
+        surfaces.extend(unknown.map(|(_, wall)| wall.surfaces()));
+        for pair in surfaces.windows(2) {
+            pair[1].0.place_above(pair[0].1);
+        }
+    }
+
+    pub(super) fn set_parts(&mut self, globals: &Globals, parts: Vec<Part>) {
         if parts == self.parts {
             return;
         }
@@ -507,12 +641,15 @@ impl Shown {
             .collect();
         self.walls
             .retain(|key, _| layers.contains(key) || is_there(key));
-        self.confine_walls();
-        self.stack_walls();
+        self.arrange_levels(globals);
         self.commit_placement();
     }
 
-    pub(super) fn confine_walls(&mut self) {
+    fn confine_walls(&mut self) {
+        let opacity = f32::from(self.contents.look.opacity) / f32::from(u8::MAX);
+        for wall in self.walls.values_mut() {
+            wall.fade(opacity);
+        }
         for part in &self.parts {
             if let Some(wall) = self.walls.get_mut(&part.window) {
                 wall.follow_client(part.client.origin());
@@ -562,6 +699,7 @@ impl Shown {
 impl Drop for Shown {
     fn drop(&mut self) {
         self.walls.clear();
+        self.panes.clear();
         self.surroundings = None;
         if let Some(viewport) = &self.viewport {
             viewport.destroy();
@@ -586,12 +724,15 @@ impl Drop for Shown {
                 toplevel.destroy();
                 xdg.destroy();
             }
-            Shell::Popup { xdg, popup } => {
+            Shell::Popup { xdg, popup, .. } => {
                 popup.destroy();
                 xdg.destroy();
             }
             Shell::Floating(float) => float.end(),
         }
         self.surface.destroy();
+        if let Some(veil) = &self.veil {
+            veil.destroy();
+        }
     }
 }

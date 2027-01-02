@@ -10,6 +10,7 @@ use crate::session::Session;
 use crate::threads::{self, ThreadState};
 use crate::windows::STYLE_CHILD;
 
+const HIT_NOWHERE: i32 = 0;
 pub(crate) const HIT_CLIENT: i32 = 1;
 const HIT_TRANSPARENT: i32 = -1;
 
@@ -130,13 +131,16 @@ fn notify_parents(session: &Session, window: u32, number: u32, point: Point) {
 }
 
 fn activate(session: &Session, window: u32, hit: i32, number: u32) -> bool {
-    let top = session.windows.lock().top_level(window);
-    if session.windows.lock().attention().active == top {
+    let (top, active) = {
+        let windows = session.windows.lock();
+        (windows.top_level(window), windows.attention().active)
+    };
+    if active == window {
         return true;
     }
     let long = u64::from(hit as u16) | u64::from(number) << 16;
     let answer = call_window(session, window, WM_MOUSEACTIVATE, top.into(), long);
-    if !matches!(answer, NO_ACTIVATE | NO_ACTIVATE_AND_EAT) {
+    if active != top && !matches!(answer, NO_ACTIVATE | NO_ACTIVATE_AND_EAT) {
         activation::activate(session, top, true);
     }
     !matches!(answer, ACTIVATE_AND_EAT | NO_ACTIVATE_AND_EAT)
@@ -264,8 +268,13 @@ pub(crate) fn message(
     let capture = session.windows.lock().attention().capture;
     let (window, hit) = if capture != 0 {
         (capture, HIT_CLIENT)
+    } else if let Some(hit) = hit_test(session, surface, point) {
+        hit
     } else {
-        hit_test(session, surface, point)?
+        if removes {
+            leave_others(session, thread, 0, HIT_NOWHERE);
+        }
+        return None;
     };
     let (client, class_style) = {
         let windows = session.windows.lock();

@@ -708,14 +708,6 @@ pub(super) unsafe extern "win64" fn keep_counters(to: *mut *mut u8, given: u64) 
     SUCCESS
 }
 
-pub(super) unsafe extern "win64" fn register_extension(
-    to: *mut *mut u8,
-    _version: u32,
-    given: u64,
-) -> u32 {
-    unsafe { keep_counters(to, given) }
-}
-
 type TextOf<L> = (*mut L, usize, *const L);
 
 unsafe fn write_checked<L: Written>((to, room, text): TextOf<L>, arguments: *const u64) -> i32 {

@@ -691,14 +691,21 @@ impl Thread {
         Ok(())
     }
 
-    fn release_memory(&self, memory: &AddressSpace) {
+    fn release_blocks(&self, memory: &AddressSpace) {
+        release(memory, self.teb as usize - BLOCK_LEN);
+    }
+
+    fn release_stacks(&self, memory: &AddressSpace) {
         let narrow = self.narrow.map(|side| side.stack.allocation);
-        let wide = [self.stack.allocation, self.teb as usize - BLOCK_LEN];
-        for base in wide.into_iter().chain(narrow) {
-            if let Err(status) = memory.release(base, 0) {
-                tracing::warn!(%status, "failed to release thread memory");
-            }
+        for base in std::iter::once(self.stack.allocation).chain(narrow) {
+            release(memory, base);
         }
+    }
+}
+
+fn release(memory: &AddressSpace, base: usize) {
+    if let Err(status) = memory.release(base, 0) {
+        tracing::warn!(%status, "failed to release thread memory");
     }
 }
 
@@ -706,6 +713,7 @@ impl Thread {
 pub(crate) struct Threads {
     by_id: Mutex<HashMap<u32, Arc<Thread>>>,
     left: Condvar,
+    are_ending: AtomicBool,
 }
 
 impl Threads {
@@ -763,11 +771,16 @@ impl Threads {
         if let Err(error) = cpu::detach() {
             tracing::error!("failed to detach thread: {error}");
         }
-        thread.release_memory(&Process::current().memory);
+        let memory = &Process::current().memory;
+        thread.release_blocks(memory);
+        if !self.are_ending.load(Ordering::Acquire) {
+            thread.release_stacks(memory);
+        }
     }
 
     pub(crate) fn end_others(&self, status: NtStatus) {
         const LIMIT: Duration = Duration::from_secs(1);
+        self.are_ending.store(true, Ordering::Release);
         let own = current_thread_id();
         for thread in self.all() {
             if thread.id() != own {

@@ -8,8 +8,8 @@ use rikka_nt_shared::RwLock;
 use super::arguments::Service;
 use super::{
     access, atom, completion, debug, directory, file, job, license, lpc, memory, nls, notification,
-    object, partition, port, power, process, registry, ring, section, session, sync, system,
-    thread, timer, token, trace,
+    object, partition, port, power, process, registry, ring, section, session, signing, sync,
+    system, thread, timer, token, trace,
 };
 use crate::cpu::{Entry, Frame, RawEntry, SERVICE_COUNT, register};
 
@@ -134,6 +134,7 @@ table! {
     NtCreateKey => registry::create_key,
     NtCreateKeyTransacted => registry::create_key_transacted,
     NtCreateKeyedEvent => sync::create_keyed_event,
+    NtCreateLowBoxToken => token::create_contained,
     NtCreateMailslotFile => file::create_mailslot,
     NtCreateMutant => sync::create_mutant,
     NtCreateNamedPipeFile => file::create_pipe,
@@ -203,6 +204,7 @@ table! {
     NtFlushWriteBuffer => memory::flush_writes,
     NtFreeVirtualMemory => memory::free,
     NtFsControlFile => file::control,
+    NtGetCachedSigningLevel => signing::get_level,
     NtGetCompleteWnfStateSubscription => notification::next_delivery,
     NtGetContextThread => thread::get_context,
     NtGetCurrentProcessorNumber => thread::processor_number,
@@ -339,6 +341,8 @@ table! {
     NtRollbackTransaction => registry::roll_back_transaction,
     NtSecureConnectPort => lpc::connect_to_owner,
     NtSerializeBoot => system::count_boot,
+    NtSetCachedSigningLevel => signing::set_level,
+    NtSetCachedSigningLevel2 => signing::set_level_extended,
     NtSetContextThread => thread::set_context,
     NtSetDebugFilterState => system::set_debug_filter,
     NtSetEaFile => file::set_extended_attributes,

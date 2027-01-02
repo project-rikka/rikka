@@ -1,7 +1,7 @@
 use crate::certificate::{Algorithm, Certificate};
 use crate::element::{Element, Elements, tag};
 use crate::roots::Roots;
-use crate::{Error, Result};
+use crate::{Error, Result, Signer};
 
 pub(crate) mod kind {
     pub(crate) const OF_FILE: &[u8] = &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x01, 0x04];
@@ -103,7 +103,7 @@ impl<'a> Message<'a> {
             .collect()
     }
 
-    pub(crate) fn signer(&self, roots: &Roots) -> Result<String> {
+    pub(crate) fn signer(&self, roots: &Roots) -> Result<Signer> {
         let is_signer = |certificate: &&Certificate<'_>| {
             certificate.issuer == self.issuer && certificate.serial == self.serial
         };
@@ -117,7 +117,10 @@ impl<'a> Message<'a> {
         for _ in 0..LONGEST_CHAIN {
             if let Some(root) = roots.issuer_of(&at)? {
                 return if root.allows(signer) {
-                    Ok(signer.name())
+                    Ok(Signer {
+                        name: signer.name(),
+                        level: root.level_of(signer),
+                    })
                 } else {
                     Err(Error::WrongPurpose)
                 };

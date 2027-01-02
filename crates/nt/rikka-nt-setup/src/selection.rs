@@ -2,7 +2,7 @@ use rikka_nt_files::folded;
 
 const FALLBACK_LANGUAGE: &str = "EN-US";
 
-const UNNEEDED: [&str; 34] = [
+const UNNEEDED: [&str; 33] = [
     "INETPUB",
     "PERFLOGS",
     "PROGRAM FILES\\WINDOWS DEFENDER",
@@ -21,7 +21,6 @@ const UNNEEDED: [&str; 34] = [
     "WINDOWS\\SERVICING\\FODMETADATA",
     "WINDOWS\\SERVICING\\PACKAGES",
     "WINDOWS\\SERVICING\\SESSIONS",
-    "WINDOWS\\SYSTEMAPPS",
     "WINDOWS\\SYSTEM32\\BOOT",
     "WINDOWS\\SYSTEM32\\DRIVERSTORE",
     "WINDOWS\\SYSTEM32\\MICROSOFT-EDGE-WEBVIEW",
@@ -38,6 +37,17 @@ const UNNEEDED: [&str; 34] = [
     "WINDOWS\\WINSXS\\SETTINGSMANIFESTS",
     "WINDOWS\\WUMODELS",
 ];
+
+const SYSTEM_APPS: &str = "WINDOWS\\SYSTEMAPPS";
+const SIGN_IN_APPS: [&str; 4] = [
+    "MICROSOFT.AAD.BROKERPLUGIN_CW5N1H2TXYEWY",
+    "MICROSOFT.ACCOUNTSCONTROL_CW5N1H2TXYEWY",
+    "MICROSOFT.WINDOWS.CLOUDEXPERIENCEHOST_CW5N1H2TXYEWY",
+    "SHARED",
+];
+
+const SHARED_OF_APPS: &str = "WINDOWS\\SYSTEMAPPS\\SHARED";
+const WEB_VIEW: &str = "WEBVIEW2SDK";
 
 const ASSEMBLIES: [&str; 2] = ["WINDOWS\\WINSXS", "WINDOWS\\WINSXS\\MANIFESTS"];
 const SERVICED: [&str; 3] = ["31BF3856AD364E35", "B03F5F7F11D50A3A", "B77A5C561934E089"];
@@ -95,6 +105,12 @@ impl Selection {
         };
         if ASSEMBLIES.contains(&folder) {
             return self.keeps_assembly(name);
+        }
+        if folder == SYSTEM_APPS {
+            return SIGN_IN_APPS.contains(&name);
+        }
+        if folder == SHARED_OF_APPS {
+            return name == WEB_VIEW;
         }
         !is_directory || !is_language(name) || self.knows(name)
     }

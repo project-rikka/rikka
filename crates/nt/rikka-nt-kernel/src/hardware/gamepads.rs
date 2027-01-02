@@ -134,10 +134,10 @@ impl Gamepad {
             service: "xusb22",
             hardware_ids: vec![format!("{bus}&REV_{VERSION:04X}"), bus.clone()],
         }
-        .device(vec![Interface {
-            class: interface::CONTROLLER,
-            behind: Behind::Controller(self.clone()),
-        }]);
+        .device(vec![Interface::leading_to(
+            interface::CONTROLLER,
+            Behind::Controller(self.clone()),
+        )]);
         let mut reports = Description {
             id: hid_id,
             parent: controller.id.clone(),
@@ -152,10 +152,10 @@ impl Gamepad {
                 "HID_DEVICE".to_owned(),
             ],
         }
-        .device(vec![Interface {
-            class: interface::HID,
-            behind: Behind::Reports(self.clone()),
-        }]);
+        .device(vec![Interface::leading_to(
+            interface::HID,
+            Behind::Reports(self.clone()),
+        )]);
         for device in [&mut controller, &mut reports] {
             let mut container = rikka_nt_abi::Guid::new("5f3a1000-0a5e-4b1d-9c3e-000000000000").0;
             container[12..].copy_from_slice(&self.number.to_be_bytes());

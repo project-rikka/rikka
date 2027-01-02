@@ -6,7 +6,7 @@ use rikka_nt_executive::Tag;
 
 use super::security::{Descriptor, assign, len, sid_len};
 use super::tokens::{
-    FILE_MAPPING, Subject, capture_subject, check_access, effective, may_open, release_subject,
+    FILE_MAPPING, Subject, capture_subject_of, check_access, effective, may_open, release_subject,
 };
 use super::{pool, process as processes, system};
 use crate::driver::UnicodeString;
@@ -88,6 +88,18 @@ pub(super) unsafe extern "win64" fn create_state(
     wanted: u32,
     mapping: *const [u32; 4],
 ) -> u32 {
+    let (thread, process) = (Thread::current(), process::current());
+    unsafe { create_state_of(thread, process, state, more, wanted, mapping) }
+}
+
+pub(super) unsafe extern "win64" fn create_state_of(
+    thread: *mut Thread,
+    process: *mut Process,
+    state: *mut AccessState,
+    more: *mut MoreState,
+    wanted: u32,
+    mapping: *const [u32; 4],
+) -> u32 {
     const MAY_TRAVERSE: u32 = 1;
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     unsafe {
@@ -95,7 +107,7 @@ pub(super) unsafe extern "win64" fn create_state(
         more.write_bytes(0, 1);
         let mapping = mapping.as_ref().copied();
         let wanted = mapping.map_or(wanted, |mapping| without_generic(wanted, mapping));
-        capture_subject(&raw mut (*state).subject);
+        capture_subject_of(thread, process, &raw mut (*state).subject);
         (*state).id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         (*state).flags = MAY_TRAVERSE;
         (*state).remaining = wanted;

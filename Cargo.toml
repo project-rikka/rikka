@@ -458,6 +458,7 @@ rikka-nt-com = { path = "crates/nt/rikka-nt-com" }
 rikka-nt-files = { path = "crates/nt/rikka-nt-files" }
 rikka-nt-hazards = { path = "crates/nt/rikka-nt-hazards" }
 rikka-nt-hid = { path = "crates/nt/rikka-nt-hid" }
+rikka-nt-domains = { path = "crates/nt/rikka-nt-domains" }
 rikka-nt-drag = { path = "crates/nt/rikka-nt-drag" }
 rikka-nt-journal = { path = "crates/nt/rikka-nt-journal" }
 rikka-nt-etl = { path = "crates/nt/rikka-nt-etl" }
@@ -474,11 +475,14 @@ rikka-nt-image-cache = { path = "crates/nt/rikka-nt-image-cache" }
 rikka-nt-machine = { path = "crates/nt/rikka-nt-machine" }
 rikka-nt-ring0-abi = { path = "crates/nt/rikka-nt-ring0-abi" }
 rikka-nt-provision = { path = "crates/nt/rikka-nt-provision" }
+rikka-nt-protection = { path = "crates/nt/rikka-nt-protection" }
+rikka-nt-quirks = { path = "crates/nt/rikka-nt-quirks" }
 rikka-nt-restart = { path = "crates/nt/rikka-nt-restart" }
 rikka-nt-shader-cache = { path = "crates/nt/rikka-nt-shader-cache" }
 rikka-nt-setup = { path = "crates/nt/rikka-nt-setup" }
 rikka-nt-layers = { path = "crates/nt/rikka-nt-layers" }
 rikka-nt-launch = { path = "crates/nt/rikka-nt-launch" }
+rikka-nt-licensing = { path = "crates/nt/rikka-nt-licensing" }
 rikka-nt-links = { path = "crates/nt/rikka-nt-links" }
 rikka-nt-program = { path = "crates/nt/rikka-nt-program" }
 rikka-nt-shortcut = { path = "crates/nt/rikka-nt-shortcut" }
@@ -817,6 +821,7 @@ hmac = "0.13"
 http = "1"
 icu_experimental = "0.7"
 icu_locale_core = "2.4"
+idna = "1"
 ignore = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
 imara-diff = "0.2"

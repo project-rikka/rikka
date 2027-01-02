@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-use rikka_nt_kernel::subsystem::SectionPart;
 use rikka_nt_motion::{Channels, Kind, Quantity};
 use rikka_sync::RwLock;
 
@@ -19,8 +18,6 @@ pub(super) struct Scene {
     resources: HashMap<u32, Node>,
     tagged: Vec<(Weak<RwLock<Resource>>, u64)>,
     rooms: HashMap<u64, [u32; 2]>,
-    sections: HashMap<u32, SectionPart>,
-    early: HashMap<u32, Node>,
     watch: Watch,
     trackers: Trackers,
 }
@@ -62,20 +59,9 @@ impl Scene {
 
     fn apply(&mut self, command: Command, now: i64) {
         match command {
-            Command::Create { resource, kind } => {
-                let section = self.sections.remove(&resource);
-                if let Some(node) = self.early.remove(&resource) {
-                    node.write().section = section;
-                    self.resources.insert(resource, node);
-                    return;
-                }
-                let node = Node::new(RwLock::new(Resource {
-                    kind,
-                    section,
-                    made: now,
-                    ..Resource::default()
-                }));
-                if kind == kind::TRACKER {
+            Command::Create { resource, node } => {
+                node.write().made = now;
+                if node.read().kind == kind::TRACKER {
                     self.trackers.add(&node);
                 }
                 self.resources.insert(resource, node);
@@ -155,7 +141,7 @@ impl Scene {
         }
     }
 
-    fn set(&self, resource: &Node, property: u32, value: Value, now: i64) {
+    fn set(&mut self, resource: &Node, property: u32, value: Value, now: i64) {
         const TOLD: u32 = 0;
         let kind = resource.read().kind;
         if let Value::Integer(told) = value
@@ -169,7 +155,10 @@ impl Scene {
             Value::Integer(value) => {
                 if kind::is_animation(kind) && value != 0 {
                     match property {
-                        binding::IS_BOUND => bind(resource, now),
+                        binding::IS_BOUND => {
+                            bind(resource);
+                            self.watch.expect_end_of(resource);
+                        }
                         binding::IS_BROKEN => unbind(resource, now),
                         _ => {}
                     }
@@ -179,6 +168,10 @@ impl Scene {
             Value::Number(value) => Some(Property::Number(value)),
             Value::Bytes(value) if kind == kind::PROPERTY_SET => {
                 set_named(resource, &value);
+                return;
+            }
+            Value::Bytes(value) if kind == kind::TRACKER_BONDS => {
+                self.bind_trackers(&value);
                 return;
             }
             Value::Bytes(value) => {
@@ -208,7 +201,8 @@ impl Scene {
                 Some(Property::References(others))
             }
         };
-        let properties = &mut resource.write().properties;
+        let mut changed = resource.write();
+        let properties = &mut changed.properties;
         if kind::is_visual(kind) {
             match property {
                 visual::CLIP => _ = properties.remove(&visual::CLIP_AREA),
@@ -220,6 +214,21 @@ impl Scene {
             Some(value) => properties.insert(property, value),
             None => properties.remove(&property),
         };
+        drop(changed);
+        if kind::is_animation(kind) && property == binding::CHANNELS {
+            supersede(resource, now);
+        }
+    }
+
+    fn bind_trackers(&mut self, bond: &[u8]) {
+        let (words, _) = bond.as_chunks();
+        let Some(words) = words.first_chunk::<3>() else {
+            return;
+        };
+        let [one, other, parts] = words.map(u32::from_le_bytes);
+        if let (Some(one), Some(other)) = (self.node(one), self.node(other)) {
+            self.trackers.bind(&one, &other, parts);
+        }
     }
 
     pub(super) fn show(&mut self, moment: &Moment) -> Vec<News> {
@@ -229,7 +238,13 @@ impl Scene {
                 tracing::trace!(?content, "visuals of window");
                 let window = content.target.window;
                 self.rooms.insert(window, content.room);
-                stage::set(window, content.target.height, content.items, content.below);
+                stage::set(
+                    window,
+                    content.target.height,
+                    content.items,
+                    content.below,
+                    content.windows,
+                );
             }
         }
         news.extend(self.watch.news(moment));
@@ -253,35 +268,20 @@ impl Scene {
             .is_some_and(|room| *room != stage::room_of(window))
     }
 
-    pub(super) fn share(&mut self, resource: u32, waiting: &[Command]) -> Option<Node> {
+    pub(super) fn node_after(&self, resource: u32, waiting: &[Command]) -> Option<Node> {
         let made = waiting.iter().rev().find_map(|command| match command {
             Command::Create {
                 resource: made,
-                kind,
-            } if *made == resource => Some(*kind),
+                node,
+            } if *made == resource => Some(node.clone()),
             _ => None,
         });
-        let Some(kind) = made else {
-            return self.node(resource);
-        };
-        let node = self.early.entry(resource).or_insert_with(|| {
-            Node::new(RwLock::new(Resource {
-                kind,
-                ..Resource::default()
-            }))
-        });
-        Some(node.clone())
-    }
-
-    pub(super) fn bind_section(&mut self, resource: u32, section: SectionPart) {
-        self.sections.insert(resource, section);
+        made.or_else(|| self.node(resource))
     }
 
     pub(super) fn clear(&mut self) {
         self.resources.clear();
         self.rooms.clear();
-        self.sections.clear();
-        self.early.clear();
         self.watch.clear();
         self.trackers.clear();
     }
@@ -318,7 +318,16 @@ fn set_named(set: &Node, bytes: &[u8]) {
     set.write().properties.insert(number, value);
 }
 
-fn bind(animation: &Node, now: i64) {
+fn bind(animation: &Node) {
+    let Some((target, property)) = target_of(&animation.read()) else {
+        return;
+    };
+    let animations = &mut target.write().animations;
+    animations.retain(|(_, bound)| !Arc::ptr_eq(bound, animation));
+    animations.push((property, animation.clone()));
+}
+
+fn supersede(animation: &Node, now: i64) {
     let Some((target, property)) = target_of(&animation.read()) else {
         return;
     };
@@ -330,17 +339,15 @@ fn bind(animation: &Node, now: i64) {
         .filter(|(bound, other)| {
             let meets = |(own, other): (Channels, Channels)| own.overlaps(other);
             let others = animation::channels(&other.read());
-            *bound == property && own.zip(others).is_none_or(meets)
+            *bound == property
+                && !Arc::ptr_eq(other, animation)
+                && own.zip(others).is_none_or(meets)
         })
         .map(|(_, other)| other.clone())
         .collect();
     for other in replaced {
         unbind(&other, now);
     }
-    target
-        .write()
-        .animations
-        .push((property, animation.clone()));
 }
 
 fn unbind(animation: &Node, now: i64) {

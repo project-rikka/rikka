@@ -2,7 +2,7 @@ use rikka_nt_com::{Guid, HResult, class_object, status_of};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{DriverFunction, Library, LibraryFunction, User, library_import};
 
-use crate::{activation, device, path};
+use crate::{activation, device, path, shell};
 
 pub(crate) const DEVICES: &str = "MMDevAPI.dll";
 pub(crate) const SESSIONS: &str = "AudioSes.dll";
@@ -47,7 +47,7 @@ pub fn sound_libraries() -> [Library; 2] {
     let sessions = function_table! {
         DllCanUnloadNow => stays,
         DllGetActivationFactory => no_factory,
-        DllGetClassObject => activation::no_class,
+        DllGetClassObject => shell::class_of,
     };
     [
         Library {

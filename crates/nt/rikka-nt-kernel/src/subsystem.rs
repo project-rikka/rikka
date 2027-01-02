@@ -5,6 +5,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, Weak};
@@ -20,14 +21,16 @@ pub use crate::cpu::{
     IS_ARRAY_OF_OBJECTS, LONGEST_CONTENTS, Manner, Order, Postponed, User, call_function,
     call_user, copy_in, copy_out, driver_functions, postponing_functions,
 };
+pub use crate::devices::fill_random;
 use crate::files::{Location, locate};
+pub use crate::foreign::Foreign;
 pub use crate::hardware::{Card, InputDevice, gamepads, interfaces as device_interfaces};
 pub use crate::library::{Library, LibraryFunction, library_import};
 use crate::memory::Placement;
 pub use crate::memory::Protect;
 pub use crate::narrow::Width;
+use crate::objects::{self, IoCompletion, Name, Object, Section, SectionContents};
 pub use crate::objects::{Deadline, Event, read_text};
-use crate::objects::{Foreign, IoCompletion, Name, Object, Section, SectionContents};
 pub use crate::operations::{Operation, channel_number, file_behind, open_channel};
 use crate::process::Process;
 use crate::registry::KeyValue;
@@ -35,7 +38,9 @@ pub use crate::services::arguments::{Argument, DONE, Flag, Long, Outcome, Reply,
 use crate::services::object::process_of;
 use crate::session::Session;
 pub use crate::session::{HostFile, RegistryRoot, RegistryValue, ValueData};
+use crate::shared_data::UNIX_EPOCH_IN_TICKS;
 pub use crate::shared_data::{interrupt_time, monotonic_nanoseconds};
+pub use crate::shell::AppShell;
 pub use crate::text::from_utf16_bytes;
 pub use crate::thread::current_thread_id;
 use crate::user_calls::UserCalls;
@@ -100,6 +105,19 @@ pub trait Subsystem: fmt::Debug + Send + Sync + 'static {
     /// Brings back the bitmaps of an earlier session under the handles they
     /// had, and says whether it could.
     fn restore_shared_bitmaps(&self, sections: &[ObjectRef], saved: &[u8]) -> bool;
+
+    /// The process of the person's shell, started if it does not run yet.
+    fn shell(&self) -> Result<u32, NtStatus>;
+
+    /// Starts the shell if it does not run yet, and hides from programs that
+    /// there is one. The host of the shell ends any it finds when it starts.
+    fn hide_shell(&self);
+
+    /// Lets programs find the shell again.
+    fn reveal_shell(&self);
+
+    /// Has the shell show apps as well, which takes the host of the shell.
+    fn host_apps(&self);
 
     /// Forgets a process, which may be the calling one or already gone.
     fn process_exited(&self, process: u32);
@@ -727,7 +745,15 @@ pub fn host_path(name: &str) -> PathBuf {
 
 /// How Windows programs name a file of Linux.
 pub fn windows_path(path: &Path) -> String {
-    Session::current().dos_path(path)
+    let session = Session::current();
+    session.dos_path(&session.volume.layers().known_as(path.to_owned()))
+}
+
+/// When a file of Linux was last written, as Windows programs count time.
+pub fn written_at(path: &Path) -> std::io::Result<i64> {
+    const TICKS_PER_SECOND: i64 = 10_000_000;
+    let data = std::fs::metadata(path)?;
+    Ok(data.mtime() * TICKS_PER_SECOND + data.mtime_nsec() / 100 + UNIX_EPOCH_IN_TICKS)
 }
 
 /// An image below `C:\Windows`, laid out as in memory, to read data from.
@@ -840,7 +866,7 @@ impl ObjectRef {
 
     /// Makes an object of a subsystem, which Windows calls `kind`.
     pub fn new(kind: &'static str, data: Arc<dyn Any + Send + Sync>) -> Self {
-        Self(Arc::new(Object::Foreign(Foreign { kind, data })))
+        Self(Arc::new(Object::Foreign(objects::Foreign { kind, data })))
     }
 
     /// The same with a full name others find it by.
@@ -867,7 +893,7 @@ impl ObjectRef {
         name: &Name,
     ) -> Result<Self, NtStatus> {
         let _shared = Private::leave();
-        let object = |_| Ok(Object::Foreign(Foreign { kind, data }));
+        let object = |_| Ok(Object::Foreign(objects::Foreign { kind, data }));
         let (object, _) = Session::current().namespace.create(name, object)?;
         Ok(Self(object))
     }

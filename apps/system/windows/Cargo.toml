@@ -24,3 +24,4 @@ rikka-nt-provision.workspace = true
 rikka-open.workspace = true
 rikka-ui.workspace = true
 rikka-widgets.workspace = true
+tracing.workspace = true

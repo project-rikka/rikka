@@ -6,6 +6,7 @@ use std::thread::Builder;
 use std::{fs, io};
 
 use rikka_nt_abi::NtStatus;
+use rikka_nt_domains::{decode, prepare};
 use rikka_nt_machine::{Ending, Host, Machine, Processor, Refusal, Result, Size, Start};
 use rikka_nt_ring0_abi::{NoticeKind, OrderKind, RESULT_AT, Service};
 use rikka_nt_shared::{Private, spawn};
@@ -13,7 +14,9 @@ use rikka_sync::WorkQueue;
 
 use super::loader::Loader;
 use super::system_calls::{self, Answer};
-use super::{Module, State, current, device, library, objects, pages, plug, supply, traces};
+use super::{
+    Module, State, current, device, domains, library, objects, pages, plug, supply, traces,
+};
 use crate::installation;
 use crate::process::Process;
 use crate::session::Session;
@@ -114,6 +117,8 @@ impl Host for System {
                 set_seed_version(first);
                 Ok(0)
             }
+            Service::PrepareDomain => domains::convert(machine, given, prepare),
+            Service::DecodeDomain => domains::convert(machine, given, decode),
             Service::DeviceFound
             | Service::ShareMemory
             | Service::MapIntoProcess

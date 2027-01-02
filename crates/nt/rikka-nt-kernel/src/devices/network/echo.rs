@@ -315,11 +315,10 @@ fn checked(result: isize) -> io::Result<isize> {
 }
 
 fn refusal(error: &io::Error) -> NtStatus {
-    const HOST_UNREACHABLE: NtStatus = NtStatus(0xc000_023d);
     const TOO_LONG: NtStatus = NtStatus(0xc000_0206);
     match error.raw_os_error() {
         Some(libc::EMSGSIZE) => TOO_LONG,
-        Some(libc::ENETUNREACH | libc::EHOSTUNREACH) => HOST_UNREACHABLE,
+        Some(libc::ENETUNREACH | libc::EHOSTUNREACH) => NtStatus::HOST_UNREACHABLE,
         _ => {
             tracing::debug!("failed to send echo request: {error}");
             NtStatus::INSUFFICIENT_RESOURCES

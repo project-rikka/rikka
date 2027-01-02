@@ -705,21 +705,18 @@ unsafe fn walk(context: &Context, skipped: u32, to: *mut u64, room: u32) -> u32 
     let mut at = *context;
     let mut count = 0;
     let mut seen = 0;
-    let mut next = module::containing(at.rip);
     while count < room
-        && is_on_stack(at.registers[STACK])
-        && let Some(module) = next
+        && let Some(module) = module::containing(at.rip)
     {
-        unsafe { step(&module, &mut at, Wanted::ForExceptions) };
-        next = module::containing(at.rip);
-        if next.is_none() {
-            break;
-        }
         seen += 1;
         if seen > skipped {
             unsafe { to.add(count as usize).write(at.rip) };
             count += 1;
         }
+        if !is_on_stack(at.registers[STACK]) {
+            break;
+        }
+        unsafe { step(&module, &mut at, Wanted::ForExceptions) };
     }
     count
 }

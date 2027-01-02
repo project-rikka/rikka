@@ -2,6 +2,7 @@ use rikka_encoding::to_utf16_bytes;
 use rikka_nt_abi::{NtStatus, Plain};
 use rikka_nt_kernel::subsystem::{call_user, current_thread_id, process_id};
 
+use crate::app_frame::{self, AppFrame};
 use crate::classes::ClassId;
 use crate::events::{self, event, object};
 use crate::frame;
@@ -13,6 +14,7 @@ use crate::messages::{
 };
 use crate::position::{self, SHOW_HIDE, SHOW_MAXIMIZED, SHOW_MINIMIZED, SHOW_SHOW};
 use crate::session::Session;
+use crate::standing::WantedStanding;
 use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_DIALOG_FRAME, EXTENDED_WINDOW_EDGE, NewWindow, STYLE_CAPTION, STYLE_CHILD,
@@ -21,7 +23,7 @@ use crate::windows::{
 };
 
 const USE_DEFAULT: i32 = i32::MIN;
-const MESSAGE_PARENT: u64 = u64::MAX - 2;
+pub(crate) const MESSAGE_PARENT: u64 = u64::MAX - 2;
 const CASCADE_STEP: i32 = 26;
 const CASCADE_STEPS: i32 = 10;
 const CREATE_FAILED: u64 = u64::MAX;
@@ -32,6 +34,8 @@ const ERROR_CREATE_CHILD_WITHOUT_PARENT: u32 = 1406;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Request {
+    pub(crate) standing: WantedStanding,
+    pub(crate) app_frame: Option<AppFrame>,
     pub(crate) class: ClassId,
     pub(crate) class_name: String,
     pub(crate) title: Option<String>,
@@ -103,7 +107,7 @@ fn default_place(session: &Session, request: &Request) -> Rect {
     } else {
         (request.width, request.height)
     };
-    Rect::from_size(x, y, width.max(0), height.max(0))
+    Rect::of_window(x, y, width, height)
 }
 
 pub(crate) fn size_limits(session: &Session, handle: u32) -> Limits {
@@ -150,17 +154,18 @@ fn owner_and_parent(session: &Session, request: &Request) -> Result<(u32, u32), 
         return Ok((0, session.message_root()));
     }
     let given = request.parent as u32;
+    let is_child = request.style & (STYLE_CHILD | STYLE_POPUP) == STYLE_CHILD;
+    if given == 0 && is_child {
+        return Err(ERROR_CREATE_CHILD_WITHOUT_PARENT);
+    }
     if given == 0 || given == root {
-        if request.style & (STYLE_CHILD | STYLE_POPUP) == STYLE_CHILD {
-            return Err(ERROR_CREATE_CHILD_WITHOUT_PARENT);
-        }
         return Ok((0, root));
     }
     let windows = session.windows.lock();
     if windows.get(given).is_none() {
         return Err(ERROR_INVALID_WINDOW_HANDLE);
     }
-    if request.style & (STYLE_CHILD | STYLE_POPUP) == STYLE_CHILD {
+    if is_child {
         return Ok((0, given));
     }
     Ok((windows.top_level(given), root))
@@ -247,18 +252,26 @@ pub(crate) fn create(session: &Session, mut request: Request) -> Result<u32, u32
     let origin = parent_origin();
     let rect = if is_child {
         let or_zero = |value: i32| if value == USE_DEFAULT { 0 } else { value };
-        Rect::from_size(
+        Rect::of_window(
             or_zero(request.x),
             or_zero(request.y),
-            or_zero(request.width).max(0),
-            or_zero(request.height).max(0),
+            or_zero(request.width),
+            or_zero(request.height),
         )
         .offset(origin)
     } else {
         default_place(session, &request)
     };
     session.writers.prepare_context(session, &request);
+    let relative = if is_child { parent } else { owner };
+    let relative = session
+        .windows
+        .lock()
+        .get(relative)
+        .map(|window| window.standing);
     let new = NewWindow {
+        standing: request.standing.beside(relative),
+        app_frame: request.app_frame,
         thread: current_thread_id(),
         process: process_id(),
         class: request.class,
@@ -361,7 +374,8 @@ pub(crate) fn create(session: &Session, mut request: Request) -> Result<u32, u32
     } else {
         position::tell_size(session, handle);
     }
-    if is_child && extended & NO_PARENT_NOTIFY == 0 {
+    position::arrange_as_created(session, handle);
+    if is_child && parent != session.root() && extended & NO_PARENT_NOTIFY == 0 {
         let wide = u64::from(WM_CREATE) | (request.menu & 0xffff) << 16;
         send(session, parent, WM_PARENTNOTIFY, wide, handle.into());
     }
@@ -464,6 +478,7 @@ fn finish(session: &Session, handle: u32) {
 
 fn part_with_others(session: &Session, handle: u32) {
     let own = current_thread_id();
+    let guest = app_frame::guest_of(session, handle);
     let mut waiting = vec![handle];
     let mut others = Vec::new();
     {
@@ -486,7 +501,13 @@ fn part_with_others(session: &Session, handle: u32) {
             windows.reparent(&session.desktop, *child, session.message_root());
         }
     }
+    if let Some(guest) = guest {
+        app_frame::set_childhood(session, guest, false);
+    }
     for (child, thread) in others {
+        if Some(child) == guest {
+            continue;
+        }
         if let Some(thread) = session.threads.get(thread) {
             thread.queue.post_task(Task::Destroy(child));
         }

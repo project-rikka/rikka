@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use rikka_file_format::JsonFormat;
@@ -8,6 +9,8 @@ use crate::error::{At, Error, Result};
 
 const FORMAT: JsonFormat = JsonFormat::new("rikka-windows-base");
 const MANIFEST: &str = "base.json";
+const CONTENTS: JsonFormat = JsonFormat::new("rikka-windows-base-contents");
+const CONTENTS_FILE: &str = "contents.json";
 const STAGING_SUFFIX: &str = ".partial";
 
 /// What a base is.
@@ -44,9 +47,19 @@ pub struct Base {
     pub id: String,
     pub folder: PathBuf,
     pub manifest: Manifest,
+    contents: u32,
 }
 
 impl Base {
+    /// Counts up whenever installing takes more files of a Windows than before.
+    const CONTENTS: u32 = 1;
+
+    /// Whether it has all files of its Windows that programs are known to need.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.contents >= Self::CONTENTS
+    }
+
     /// The folder drive C: starts as.
     pub fn drive(&self) -> PathBuf {
         self.folder.join(Bases::DRIVE)
@@ -105,6 +118,7 @@ impl Bases {
         Ok(Base {
             id: id.to_owned(),
             manifest: FORMAT.load(folder.join(MANIFEST))?,
+            contents: known_contents(&folder.join(CONTENTS_FILE))?,
             folder,
         })
     }
@@ -128,9 +142,15 @@ impl Bases {
     /// Takes in a base that was put together.
     pub fn adopt(&self, id: &str, manifest: &Manifest) -> Result<Base> {
         let staging = self.staging(id);
-        FORMAT.save(staging.join(MANIFEST), manifest)?;
+        describe(&staging, manifest)?;
         let folder = self.folder.join(id);
         rikka_fs::rename_new(&staging, &folder).at(&folder)?;
+        self.get(id)
+    }
+
+    /// Notes that a base now has the files it lacked.
+    pub fn complete(&self, id: &str, manifest: &Manifest) -> Result<Base> {
+        describe(&self.get(id)?.folder, manifest)?;
         self.get(id)
     }
 
@@ -155,6 +175,23 @@ impl Bases {
         fs::rename(&base.folder, &doomed).at(&base.folder)?;
         remove_tree(&doomed)
     }
+}
+
+fn known_contents(file: &Path) -> Result<u32> {
+    match CONTENTS.load(file) {
+        Err(rikka_file_format::Error::Read { source, .. })
+            if source.kind() == io::ErrorKind::NotFound =>
+        {
+            Ok(0)
+        }
+        contents => Ok(contents?),
+    }
+}
+
+fn describe(folder: &Path, manifest: &Manifest) -> Result<()> {
+    FORMAT.save(folder.join(MANIFEST), manifest)?;
+    CONTENTS.save(folder.join(CONTENTS_FILE), &Base::CONTENTS)?;
+    Ok(())
 }
 
 pub(crate) fn remove_tree(folder: &Path) -> Result<()> {

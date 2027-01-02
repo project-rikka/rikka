@@ -1,15 +1,18 @@
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::os::fd::AsRawFd as _;
 
 use rikka_nt_abi::{Guid, NtStatus};
 
 use super::links::{self, Link, Local, Neighbour, Route};
 use super::sockets;
 use crate::services::Fields;
+use crate::session::Session;
 use crate::text::to_utf16_bytes;
 
 const FOR_EVER: u32 = u32::MAX;
 pub(super) const COMPARTMENT: u32 = 1;
+pub(super) const INTERNET_INTERFACES: u64 = 7;
 const INTERFACE_METRIC: u32 = 25;
 const LOOPBACK_METRIC: u32 = 75;
 const COMPARTMENT_GUID: [u8; 16] = Guid::new("b1062982-2b18-4b4f-b3d5-a78ddb9cdd49").0;
@@ -23,27 +26,39 @@ pub(super) enum Module {
     Interfaces,
 }
 
+const REST_OF_GUID: [u8; 15] = [
+    0x4a, 0x00, 0xeb, 0x1a, 0x9b, 0xd4, 0x11, 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59, 0xbc,
+];
+
 impl Module {
-    pub(super) fn from_guid(guid: [u8; 16]) -> Option<Self> {
-        const REST: [u8; 15] = [
-            0x4a, 0x00, 0xeb, 0x1a, 0x9b, 0xd4, 0x11, 0x91, 0x23, 0x00, 0x50, 0x04, 0x77, 0x59,
-            0xbc,
-        ];
-        let (number, rest) = guid.split_first()?;
-        if *rest != REST[..] {
-            return None;
-        }
-        Some(match number {
-            0x00 => Self::Internet4,
-            0x01 => Self::Internet6,
-            0x02 => Self::Udp,
-            0x03 => Self::Tcp,
-            0x11 => Self::Interfaces,
-            _ => return None,
-        })
+    const ALL: [Self; 5] = [
+        Self::Internet4,
+        Self::Internet6,
+        Self::Udp,
+        Self::Tcp,
+        Self::Interfaces,
+    ];
+
+    pub(super) fn to_guid(self) -> [u8; 16] {
+        let mut guid = [0; 16];
+        guid[0] = match self {
+            Self::Internet4 => 0x00,
+            Self::Internet6 => 0x01,
+            Self::Udp => 0x02,
+            Self::Tcp => 0x03,
+            Self::Interfaces => 0x11,
+        };
+        guid[1..].copy_from_slice(&REST_OF_GUID);
+        guid
     }
 
-    fn family(self) -> i32 {
+    pub(super) fn from_guid(guid: [u8; 16]) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|module| module.to_guid() == guid)
+    }
+
+    pub(super) fn family(self) -> i32 {
         if self == Self::Internet6 {
             libc::AF_INET6
         } else {
@@ -57,6 +72,16 @@ pub(super) enum Group {
     Settable,
     Changing,
     Fixed,
+}
+
+impl Group {
+    pub(super) fn number(self) -> u16 {
+        match self {
+            Self::Settable => 0,
+            Self::Changing => 1,
+            Self::Fixed => 2,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -361,7 +386,7 @@ fn links() -> Result<Vec<Link>, NtStatus> {
     links::links().map_err(|error| failed(&error))
 }
 
-fn failed(error: &std::io::Error) -> NtStatus {
+pub(super) fn failed(error: &std::io::Error) -> NtStatus {
     tracing::warn!("failed to read network configuration: {error}");
     NtStatus::UNSUCCESSFUL
 }
@@ -406,7 +431,7 @@ fn internet_interface(link: &Link, module: Module) -> Row {
     let settable = settable.half(link.mtu).half(prefix).until(SETTABLE_LEN);
     let changing = Fields::default()
         .half(link.index)
-        .half(0)
+        .half(COMPARTMENT)
         .half(0)
         .half(REACHABLE_TIME)
         .half(is_up(link).into())
@@ -428,7 +453,6 @@ fn address_key(link: &Link, address: &[u8]) -> Vec<u8> {
 fn local_address(link: &Link, local: &Local) -> Row {
     const MANUAL: u32 = 1;
     const WELL_KNOWN: u32 = 2;
-    const BY_DHCP: u32 = 3;
     const BY_ROUTER: u32 = 4;
     const FROM_LINK: u32 = 4;
     const PREFERRED: u32 = 4;
@@ -439,8 +463,7 @@ fn local_address(link: &Link, local: &Local) -> Row {
     let (prefix_origin, suffix_origin) = match (is_version4, is_static) {
         _ if is_loopback(link) => (WELL_KNOWN, WELL_KNOWN),
         (false, _) if is_link_local => (WELL_KNOWN, FROM_LINK),
-        (_, true) => (MANUAL, MANUAL),
-        (true, false) => (BY_DHCP, BY_DHCP),
+        (true, _) | (_, true) => (MANUAL, MANUAL),
         (false, false) => (BY_ROUTER, FROM_LINK),
     };
     let scope = if is_link_local { link.index } else { 0 };
@@ -465,7 +488,7 @@ fn local_address(link: &Link, local: &Local) -> Row {
     }
 }
 
-fn neighbour_row(link: &Link, neighbour: &Neighbour) -> Row {
+pub(super) fn neighbour_row(link: &Link, neighbour: &Neighbour) -> Row {
     const ADDRESS_ROOM: usize = 32;
     let state = match neighbour.state {
         libc::NUD_INCOMPLETE => 1,
@@ -506,13 +529,10 @@ fn origin(route: &Route) -> (u32, u32) {
     const LOCAL: u32 = 2;
     const MANAGED: u32 = 3;
     const WELL_KNOWN: u32 = 1;
-    const BY_DHCP: u32 = 2;
     const BY_ROUTER: u32 = 3;
     const MADE_BY_ROUTER: u8 = 9;
-    const MADE_BY_DHCP: u8 = 16;
     match route.origin {
         libc::RTPROT_KERNEL => (LOCAL, WELL_KNOWN),
-        MADE_BY_DHCP => (MANAGED, BY_DHCP),
         MADE_BY_ROUTER => (MANAGED, BY_ROUTER),
         _ => (MANAGED, 0),
     }
@@ -609,7 +629,7 @@ fn internet_rows(module: Module, table: u64) -> Result<Vec<Row>, NtStatus> {
         }
         3 => vec![control_statistics(module)],
         6 => vec![statistics(module)],
-        7 => links
+        INTERNET_INTERFACES => links
             .iter()
             .map(|link| internet_interface(link, module))
             .collect(),
@@ -771,6 +791,8 @@ pub(super) fn rows(module: Module, table: u64) -> Result<Vec<Row>, NtStatus> {
         Module::Tcp => sockets::tcp_rows(table).ok_or_else(|| unknown(module, table))?,
         Module::Udp => sockets::udp_rows(table).ok_or_else(|| unknown(module, table))?,
     };
+    let network = &Session::current().network;
+    network.settings.apply(module, table, &mut rows);
     if module == Module::Interfaces {
         rows.sort_by_key(|row| {
             row.key
@@ -811,7 +833,7 @@ pub(super) fn best_route(module: Module, key: &[u8]) -> Result<Row, NtStatus> {
         })
         .min_by_key(|(_, route)| (std::cmp::Reverse(route.prefix), route.metric))
         .ok_or(NtStatus::NETWORK_UNREACHABLE)?;
-    let source = match source_for(to) {
+    let source = match source_for(to, link) {
         Some(IpAddr::V4(address)) => address.octets().to_vec(),
         Some(IpAddr::V6(address)) => address.octets().to_vec(),
         None => vec![0; len],
@@ -831,7 +853,7 @@ pub(super) fn best_route(module: Module, key: &[u8]) -> Result<Row, NtStatus> {
     })
 }
 
-fn source_for(to: &[u8]) -> Option<IpAddr> {
+fn source_for(to: &[u8], through: &Link) -> Option<IpAddr> {
     const ANY_PORT: u16 = 9;
     let to = match to.len() {
         4 => IpAddr::V4(Ipv4Addr::from(<[u8; 4]>::try_from(to).ok()?)),
@@ -842,7 +864,13 @@ fn source_for(to: &[u8]) -> Option<IpAddr> {
     } else {
         Ipv6Addr::UNSPECIFIED.into()
     };
+    let family = if to.is_ipv4() {
+        libc::AF_INET
+    } else {
+        libc::AF_INET6
+    };
     let socket = std::net::UdpSocket::bind((any, 0)).ok()?;
+    links::send_through(socket.as_raw_fd(), family, through.index).ok()?;
     socket.connect((to, ANY_PORT)).ok()?;
     socket.local_addr().ok().map(|address| address.ip())
 }

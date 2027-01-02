@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt, stream};
-use rikka_nt_home::{Bases, Manifest};
+use rikka_nt_home::{Base, Bases, Manifest};
 use rikka_sync::Mutex;
 use rikka_wim::{ImageDescription, Wim, WindowsDescription};
 use rikka_worker::{Observable, Worker};
@@ -131,16 +131,18 @@ fn install(order: &Order, progress: &Progress) -> Result<String> {
     progress.check()?;
     let manifest = manifest(image, windows, &plan);
     let id = manifest.id();
-    if order.bases.get(&id).is_ok() {
+    let known = order.bases.get(&id).ok();
+    if known.as_ref().is_some_and(Base::is_complete) {
         return Err(Error::Installed);
     }
-    let staging = order.bases.staging(&id);
-    fs::create_dir_all(&staging).at(&staging)?;
-    let lock_path = staging.join("lock");
+    let is_known = known.is_some();
+    let folder = known.map_or_else(|| order.bases.staging(&id), |base| base.folder);
+    fs::create_dir_all(&folder).at(&folder)?;
+    let lock_path = folder.join("lock");
     let lock = File::create(&lock_path).at(&lock_path)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive).map_err(|_| Error::Busy)?;
-    check_space(&staging, &plan)?;
-    let drive = staging.join(Bases::DRIVE);
+    check_space(&folder, &plan)?;
+    let drive = folder.join(Bases::DRIVE);
     if !drive.exists() {
         fs::create_dir(&drive).at(&drive)?;
         compress_below(&drive);
@@ -154,11 +156,15 @@ fn install(order: &Order, progress: &Progress) -> Result<String> {
     };
     writer.write(&plan)?;
     progress.begin_finishing();
-    let descriptors = staging.join(Bases::DESCRIPTORS);
+    let descriptors = folder.join(Bases::DESCRIPTORS);
     plan.descriptors.save(&descriptors).at(&descriptors)?;
-    syncfs(&lock).at(&staging)?;
+    syncfs(&lock).at(&folder)?;
     progress.check()?;
     fs::remove_file(&lock_path).at(&lock_path)?;
-    order.bases.adopt(&id, &manifest)?;
+    if is_known {
+        order.bases.complete(&id, &manifest)?;
+    } else {
+        order.bases.adopt(&id, &manifest)?;
+    }
     Ok(id)
 }

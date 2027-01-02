@@ -68,6 +68,10 @@ pub trait Screen: Send + Sync + 'static {
     /// the left, upper, right and lower edge, and nowhere else.
     fn show_below(&self, window: u64, area: Option<[i32; 4]>);
 
+    /// Has visuals of a window show other windows, and no longer those they
+    /// did.
+    fn show_windows(&self, window: u64, shown: Vec<ShownWindow>);
+
     /// Has the process whose visuals a window shows arrange them anew.
     fn place_visuals(&self, window: u64);
 
@@ -95,6 +99,18 @@ pub struct Layer {
     pub source: [f32; 4],
     /// From 0 to 1.
     pub opacity: f32,
+    /// Whether it also shows above the child windows of the window.
+    pub is_above_children: bool,
+}
+
+/// Where a window shows in the client area of another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShownWindow {
+    pub window: u64,
+    /// Where its left upper corner goes.
+    pub corner: [i32; 2],
+    /// The left, upper, right and lower edge of where it shows at most.
+    pub clip: [i32; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

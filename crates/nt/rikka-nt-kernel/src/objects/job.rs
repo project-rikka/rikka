@@ -1,12 +1,13 @@
 use crate::bytes::{half, word};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use rikka_nt_abi::NtStatus;
 use rikka_nt_shared::Mutex;
 
 use super::{IoCompletion, Object, Packet, quotas};
 use crate::process::Process;
+use crate::states::StateName;
 
 mod limit {
     pub(super) const PROCESS_TIME: u32 = 0x2;
@@ -33,7 +34,7 @@ mod message {
     pub(super) const MEMORY_NOTED: u64 = 11;
 }
 
-pub(crate) const LIMITS_LEN: usize = 0x90;
+pub(crate) const LIMITS_LEN: usize = 0x98;
 const PROCESS_TIME_AT: usize = 0x00;
 const JOB_TIME_AT: usize = 0x08;
 const FLAGS_AT: usize = 0x10;
@@ -51,10 +52,12 @@ struct State {
     limits: [u8; LIMITS_LEN],
     restrictions: u32,
     completion: Option<(Arc<Object>, u64)>,
+    told: AtomicU64,
     time_of_gone: u64,
     time_at_round: u64,
     peaks: Peaks,
     noted_memory: Option<u64>,
+    transfer_attribution: u32,
     is_frozen: bool,
 }
 
@@ -66,23 +69,38 @@ struct Peaks {
 
 #[derive(Debug)]
 pub(crate) struct Job {
+    pub(crate) number: u32,
+    pub(crate) wake_channel: StateName,
     state: Mutex<State>,
     handles: AtomicU32,
 }
 
+fn next_number() -> u32 {
+    const COUNT_BITS: u32 = 16;
+    static MADE: AtomicU32 = AtomicU32::new(1);
+    let count = MADE.fetch_add(1, Ordering::Relaxed);
+    rikka_nt_shared::process_id() << COUNT_BITS | count & ((1 << COUNT_BITS) - 1)
+}
+
 impl Default for Job {
     fn default() -> Self {
+        const TEMPORARY: u32 = 3;
+        const FOR_EVERYONE: u32 = 0;
         Self {
+            number: next_number(),
+            wake_channel: StateName::new(TEMPORARY, FOR_EVERYONE, false),
             state: Mutex::new(State {
                 processes: Vec::new(),
                 total: 0,
                 limits: [0; LIMITS_LEN],
                 restrictions: 0,
                 completion: None,
+                told: AtomicU64::new(0),
                 time_of_gone: 0,
                 time_at_round: 0,
                 peaks: Peaks::default(),
                 noted_memory: None,
+                transfer_attribution: 0,
                 is_frozen: false,
             }),
             handles: AtomicU32::new(0),
@@ -130,8 +148,11 @@ impl State {
         let posted = port
             .expect::<IoCompletion>()
             .and_then(|port| port.post(packet));
-        if let Err(status) = posted {
-            tracing::warn!(%status, "failed to report to job");
+        match posted {
+            Ok(()) => {
+                self.told.fetch_add(1, Ordering::Relaxed);
+            }
+            Err(status) => tracing::warn!(%status, "failed to report to job"),
         }
     }
 }
@@ -238,6 +259,14 @@ impl Job {
         }
     }
 
+    pub(crate) fn transfer_attribution(&self) -> u32 {
+        self.state.lock().transfer_attribution
+    }
+
+    pub(crate) fn attribute_transfers(&self, flags: u32) {
+        self.state.lock().transfer_attribution = flags;
+    }
+
     pub(crate) fn freeze(&self, is_frozen: bool) {
         let mut state = self.state.lock();
         if std::mem::replace(&mut state.is_frozen, is_frozen) == is_frozen {
@@ -293,6 +322,12 @@ impl Job {
         self.state.lock().total
     }
 
+    pub(crate) fn memory(&self) -> [u64; 2] {
+        let state = self.state.lock();
+        let committed = state.committed();
+        [committed, state.peaks.job.max(committed)]
+    }
+
     pub(crate) fn limits(&self) -> [u8; LIMITS_LEN] {
         let state = self.state.lock();
         let committed = state.processes.iter().map(|known| known.memory.committed());
@@ -327,10 +362,19 @@ impl Job {
         port.expect::<IoCompletion>()?;
         let mut state = self.state.lock();
         state.completion = Some((port, key));
+        state.told = AtomicU64::new(0);
         for process in &state.processes {
             state.tell(message::PROCESS_CAME, process.id());
         }
         Ok(())
+    }
+
+    pub(crate) fn told(&self) -> u64 {
+        self.state.lock().told.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn report_to_nobody(&self) {
+        self.state.lock().completion = None;
     }
 
     pub(crate) fn terminate(&self, status: NtStatus) {

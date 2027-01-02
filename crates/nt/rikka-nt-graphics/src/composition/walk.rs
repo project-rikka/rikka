@@ -1,4 +1,4 @@
-use rikka_nt_motion::area::{around as joined, grown, overlap};
+use rikka_nt_motion::area::{around as joined, grown, is_empty, overlap};
 use rikka_nt_motion::{Space, Way};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -7,19 +7,19 @@ use rikka_nt_kernel::subsystem::ObjectRef;
 
 use super::animation::Moment;
 use super::brushes;
-use super::calls::Target;
+use super::calls::{Target, WindowPicture};
 use super::effects::DEVIATIONS_SEEN;
 use super::filters::{Filter, blurred};
 use super::layout::Placement;
 use super::outlines;
-use super::picture::{Blend, Fill, Item, Part, Picture, Piece, Shape, Source};
+use super::picture::{Bitmap, Blend, Fill, Item, Part, Picture, Piece, Shape, Source};
 use super::primitives::{self, Rectangle};
 use super::resources::{Node, Property, Resource, kind, visual};
 use super::shapes;
 use super::stage::{corner_radius, room_of};
-use super::surfaces::Surface;
 use super::surroundings::{Patch, Surroundings, Tree, gathered, painted};
 use super::transforms::space_of;
+use crate::swapchain::ShownWindow;
 
 #[derive(Debug)]
 pub(super) struct Content {
@@ -27,6 +27,7 @@ pub(super) struct Content {
     pub(super) room: [u32; 2],
     pub(super) items: Vec<Item>,
     pub(super) below: [f32; 4],
+    pub(super) windows: Vec<ShownWindow>,
 }
 
 pub(super) fn window_of(target: &Resource) -> Option<Arc<Target>> {
@@ -59,6 +60,7 @@ pub(super) fn content(target: &Resource, moment: &Moment) -> Option<Content> {
         room,
         items,
         below: moment.take_below(),
+        windows: moment.take_windows(),
     })
 }
 
@@ -482,22 +484,36 @@ fn collect_content(
     items: &mut Vec<Item>,
 ) {
     match content.kind {
+        kind::WINDOW_PICTURE => {
+            let picture =
+                { content.object.as_ref() }.and_then(ObjectRef::downcast::<WindowPicture>);
+            let corner = around.way().apply_to_point([0.0; 2]);
+            if let (Some(picture), Some(corner)) = (picture, corner) {
+                moment.show_window(ShownWindow {
+                    window: picture.window,
+                    corner: corner.map(|side| side.round() as i32),
+                    clip: around.clip.map(|edge| edge.round() as i32),
+                });
+            }
+        }
         kind::SURFACE_BITMAP | kind::DYNAMIC_TEXTURE => {
-            let Some(surface) = surface_of(content) else {
+            let Some(bitmap) = bitmap_of(content) else {
                 return;
             };
-            let way = surface
+            let way = bitmap
+                .surface
                 .own_way()
                 .map_or(around.way(), |own| own.then(around.way()));
+            let shows_as_it_is = bitmap.shows_as_it_is();
             let part = Part {
-                surface,
+                bitmap,
                 placement: Placement {
                     way,
                     clip: around.clip,
                     opacity: 1.0,
                 },
             };
-            if way.is_upright() && around.clips.is_empty() {
+            if shows_as_it_is && way.is_upright() && around.clips.is_empty() {
                 items.push(Item::Part(part));
                 return;
             }
@@ -542,27 +558,23 @@ fn rectangles_of(group: &Resource) -> Vec<Rectangle> {
 
 fn primitive_patches(group: &Resource) -> Vec<(Rectangle, Patch)> {
     const SURFACES: u32 = 0;
-    let surfaces: Vec<_> = group
+    let bitmaps: Vec<_> = group
         .references(SURFACES)
         .iter()
-        .map(|bitmap| surface_of(&bitmap.read()))
+        .map(|bitmap| bitmap_of(&bitmap.read()))
         .collect();
     let fill = |fill: Option<primitives::Fill>| match fill {
-        Some(fill) => surfaces
-            .get(fill.surface)
-            .cloned()
-            .flatten()
-            .map(|surface| {
-                Some(Fill {
-                    source: Source::Surface(surface),
-                    piece: Some(Piece {
-                        way: fill.way,
-                        bounds: fill.bounds,
-                        is_alone: false,
-                        is_in_texels: false,
-                    }),
-                })
-            }),
+        Some(fill) => bitmaps.get(fill.surface).cloned().flatten().map(|bitmap| {
+            Some(Fill {
+                source: Source::Surface(bitmap),
+                piece: Some(Piece {
+                    way: fill.way,
+                    bounds: fill.bounds,
+                    is_alone: false,
+                    is_in_texels: false,
+                }),
+            })
+        }),
         None => Some(None),
     };
     rectangles_of(group)
@@ -594,50 +606,62 @@ pub(super) fn natural_size(surface: &Resource, moment: &Moment) -> Option<[f32; 
             [right - left.min(0.0), bottom - top.min(0.0)]
         }
         kind::VISUAL_SURFACE => surface.parts(SOURCE_SIZE, [0.0; 2], moment),
-        _ => surface_of(surface)?.extent()?.map(|len| len as f32),
+        _ => bitmap_of(surface)?.surface.extent()?.map(|len| len as f32),
     };
     size.iter().all(|len| *len > 0.0).then_some(size)
 }
 
+fn drawn_by_primitives(group: &Resource, area: [f32; 4], density: f32) -> Vec<Patch> {
+    let patches: Vec<_> = primitive_patches(group)
+        .into_iter()
+        .map(|(rectangle, patch)| (Way::flat(rectangle.way), patch))
+        .collect();
+    if patches.iter().all(|(way, _)| way.is_upright()) {
+        return patches
+            .into_iter()
+            .filter_map(|(way, patch)| brushes::placed(patch, way, area))
+            .collect();
+    }
+    let bounds = patches
+        .iter()
+        .map(|(way, patch)| way.apply_to(patch.area))
+        .reduce(joined)
+        .unwrap_or_default();
+    let seen = overlap(bounds, area);
+    if is_empty(seen) {
+        return Vec::new();
+    }
+    let (extent, [across, down]) = super::surroundings::texels(seen, density);
+    let onto_picture = Way::offset(-seen[0], -seen[1]).then(Way::scaled(across, down));
+    let size = [seen[2] - seen[0], seen[3] - seen[1]];
+    let flat = Surroundings::of_target(Space::NONE, size, seen);
+    let shapes = patches
+        .into_iter()
+        .map(|(way, patch)| Shape {
+            way: way.then(onto_picture),
+            ..flat.shape(patch).into_shape()
+        })
+        .collect();
+    let picture = Picture::ground(extent, shapes);
+    vec![Patch::of_fill(seen, Fill::picture(picture, seen))]
+}
+
 pub(super) fn content_of_surface(
     surface: &Resource,
-    size: [f32; 2],
+    area: [f32; 4],
     around: &Surroundings,
     moment: &Moment,
 ) -> Vec<Patch> {
     const VISUAL: u32 = 0;
     const SOURCE_OFFSET: u32 = 1;
-    let area = [0.0, 0.0, size[0], size[1]];
     match surface.kind {
-        kind::PRIMITIVES => {
-            let patches: Vec<_> = primitive_patches(surface);
-            if patches
-                .iter()
-                .all(|(rectangle, _)| rectangle.way == UNMOVED)
-            {
-                return patches.into_iter().map(|(_, patch)| patch).collect();
-            }
-            let density = around.density();
-            let flat = Surroundings::of_target(Space::NONE, size, area);
-            let shapes = patches
-                .into_iter()
-                .map(|(rectangle, patch)| {
-                    let shape = flat.shape(patch).into_shape();
-                    Shape {
-                        way: Way::flat(rectangle.way).then(Way::scaled(density, density)),
-                        ..shape
-                    }
-                })
-                .collect();
-            let (extent, _) = super::surroundings::texels(area, density);
-            let picture = Picture::ground(extent, shapes);
-            vec![Patch::of_fill(area, Fill::picture(picture, area))]
-        }
+        kind::PRIMITIVES => drawn_by_primitives(surface, area, around.density()),
         kind::VISUAL_SURFACE => {
             let Some(shown) = surface.reference(VISUAL) else {
                 return Vec::new();
             };
             let [x, y] = surface.parts(SOURCE_OFFSET, [0.0; 2], moment);
+            let size = [area[2] - area[0], area[3] - area[1]];
             let density = around.density();
             let (extent, scale) = super::surroundings::texels(area, density);
             let space = {
@@ -646,7 +670,7 @@ pub(super) fn content_of_surface(
                 let (own, _) = placed(&shown, &around, moment);
                 own.inverted().unwrap_or(Space::NONE)
             }
-            .then(&Space::offset([-x, -y, 0.0]))
+            .then(&Space::offset([-x - area[0], -y - area[1], 0.0]))
             .then(&Space::scaled([scale[0], scale[1], 1.0], [0.0; 3]));
             let room = [0.0, 0.0, extent[0] as f32, extent[1] as f32];
             let inside = Surroundings::of_target(space, size, room);
@@ -659,12 +683,12 @@ pub(super) fn content_of_surface(
             let picture = Picture::ground(extent, shapes);
             vec![Patch::of_fill(area, Fill::picture(picture, area))]
         }
-        _ => surface_of(surface)
-            .map(|surface| {
+        _ => bitmap_of(surface)
+            .map(|bitmap| {
                 Patch::of_fill(
                     area,
                     Fill {
-                        source: Source::Surface(surface),
+                        source: Source::Surface(bitmap),
                         piece: Some(Piece::onto(area)),
                     },
                 )
@@ -673,8 +697,6 @@ pub(super) fn content_of_surface(
             .collect(),
     }
 }
-
-const UNMOVED: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 fn clip_of(
     visual: &Resource,
@@ -692,10 +714,17 @@ fn clip_of(
     Some((area, [[0.0; 2]; 4]))
 }
 
-pub(super) fn surface_of(bitmap: &Resource) -> Option<Arc<Surface>> {
+pub(super) fn bitmap_of(resource: &Resource) -> Option<Bitmap> {
     const SURFACE: u32 = 0;
-    match bitmap.properties.get(&SURFACE)? {
-        Property::Object(object) => object.downcast(),
-        _ => None,
-    }
+    const IGNORES_ALPHA: u32 = 1;
+    let Property::Object(object) = resource.properties.get(&SURFACE)? else {
+        return None;
+    };
+    Some(Bitmap {
+        surface: object.downcast()?,
+        ignores_alpha: resource.kind == kind::SURFACE_BITMAP
+            && resource
+                .integer(IGNORES_ALPHA)
+                .is_some_and(|flag| flag != 0),
+    })
 }

@@ -3,6 +3,7 @@
 
 mod accelerators;
 mod activation;
+mod app_frame;
 mod atoms;
 mod attention;
 mod caret;
@@ -25,6 +26,7 @@ mod gdi;
 mod handles;
 mod heap;
 mod hooks;
+mod immersive;
 mod input;
 mod keyboard;
 mod layout;
@@ -44,6 +46,8 @@ mod screen;
 mod scroll;
 mod services;
 mod session;
+mod shell_hooks;
+mod standing;
 mod stations;
 mod taskbar;
 mod tasks;
@@ -61,6 +65,7 @@ use rikka_nt_abi::NtStatus;
 use rikka_nt_kernel::Subsystem;
 use rikka_nt_kernel::subsystem::{Entry, Keeper, ObjectRef, Presence, User, is_of_person};
 use rikka_nt_measures::geometry;
+use rikka_nt_shared::Private;
 
 pub use crate::dragging::{
     DragEvent, EFFECT_COPY, EFFECT_LINK, EFFECT_MOVE, FILES, Offered, Picture, Position, Taker,
@@ -68,12 +73,13 @@ pub use crate::dragging::{
     finish_drag, inside_of, receive_drags, render_drag, start_drag,
 };
 pub use crate::taskbar::{
-    WM_WATCHED_GONE, call_from_taskbar, icon_picture, open_taskbar, post_message,
+    WM_HOST_APPS, WM_WATCHED_GONE, call_from_taskbar, icon_picture, open_taskbar, post_message,
     process_of_window, serve_taskbar, watch_window,
 };
 pub use crate::writing::{Composition, Field, arrived, attend, receive_compositions, show_caret};
 pub use rikka_nt_measures::geometry::Point;
 
+use crate::messages::post;
 use crate::session::Session;
 
 /// The kernel's part for windows and graphics.
@@ -106,8 +112,8 @@ impl Subsystem for WindowManager {
     fn attach_thread(&self) -> Result<(), NtStatus> {
         let session = Session::current()?;
         session.enter()?;
-        if is_of_person() {
-            session.taskbar.wait(session);
+        if is_of_person() && !session.display.is_headless() {
+            session.taskbar.ensure();
         }
         threads::attach(session)
     }
@@ -151,6 +157,36 @@ impl Subsystem for WindowManager {
 
     fn restore_shared_bitmaps(&self, sections: &[ObjectRef], saved: &[u8]) -> bool {
         Session::current().is_ok_and(|session| gdi::themes::restore(&session.gdi, sections, saved))
+    }
+
+    fn shell(&self) -> Result<u32, NtStatus> {
+        let _shared = Private::leave();
+        let session = Session::current()?;
+        let taskbar = session.taskbar.ensure();
+        let windows = session.windows.lock();
+        let taskbar = windows.get(taskbar).ok_or(NtStatus::NOT_FOUND)?;
+        Ok(taskbar.process)
+    }
+
+    fn hide_shell(&self) {
+        let _shared = Private::leave();
+        if let Ok(session) = Session::current() {
+            session.taskbar.hide_shell(session);
+        }
+    }
+
+    fn reveal_shell(&self) {
+        let _shared = Private::leave();
+        if let Ok(session) = Session::current() {
+            session.taskbar.reveal_shell(session);
+        }
+    }
+
+    fn host_apps(&self) {
+        let _shared = Private::leave();
+        if let Ok(session) = Session::current() {
+            post(session, session.taskbar.ensure(), WM_HOST_APPS, 0, 0);
+        }
     }
 
     fn process_exited(&self, process: u32) {

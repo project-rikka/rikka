@@ -161,7 +161,7 @@ impl Launch {
 
     /// Runs the program and returns its exit status. `subsystem` answers the
     /// system calls of windows and graphics in a session that starts for it.
-    pub fn run<S: Subsystem>(self, subsystem: impl FnOnce() -> S) -> Result<u32> {
+    pub fn run<S: Subsystem>(self, subsystem: impl Fn() -> S) -> Result<u32> {
         let streams = [
             io::stdin().as_fd().try_clone_to_owned()?,
             io::stdout().as_fd().try_clone_to_owned()?,

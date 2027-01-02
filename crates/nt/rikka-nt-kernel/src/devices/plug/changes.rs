@@ -3,7 +3,7 @@ use rikka_nt_abi::NtStatus;
 use super::configuration::Answer;
 use super::input::Input;
 use crate::drivers;
-use crate::hardware::{Value, key, problem};
+use crate::hardware::{Interface, Value, key, problem};
 use crate::session::Session;
 
 const CLASSES: &str = "\\Registry\\Machine\\System\\CurrentControlSet\\Control\\Class";
@@ -56,16 +56,15 @@ pub(super) fn register_interface(input: &mut Input<'_>) -> Result<Answer, NtStat
     let _flags = input.word()?;
     let class = input.id()?;
     let id = input.name()?;
-    let part = input.text()?;
+    let interface = Interface {
+        reference: input.text()?,
+        ..Interface::plain(class)
+    };
     let tree = Session::current().hardware.tree();
     let device = tree.device(&id).ok_or(NtStatus::NO_SUCH_DEVICE);
-    Ok(answered(device.map(|device| {
-        let path = device.interface_path(class);
-        match part {
-            Some(part) => format!("{path}\\{part}"),
-            None => path,
-        }
-    })))
+    Ok(answered(
+        device.map(|device| device.interface_path(&interface)),
+    ))
 }
 
 pub(super) fn ensure_driver_key(id: &str) -> Result<(), NtStatus> {

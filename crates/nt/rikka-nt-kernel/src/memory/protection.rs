@@ -16,6 +16,7 @@ impl Protect {
     pub(crate) const NO_ACCESS: Self = Self(PAGE_NOACCESS);
     pub const READ_ONLY: Self = Self(PAGE_READONLY);
     pub const READ_WRITE: Self = Self(PAGE_READWRITE);
+    pub(crate) const WRITE_COPY: Self = Self(PAGE_WRITECOPY);
     pub(crate) const EXECUTE_READ_WRITE: Self = Self(PAGE_EXECUTE_READWRITE);
     pub(crate) const EXECUTE_WRITE_COPY: Self = Self(PAGE_EXECUTE_WRITECOPY);
 

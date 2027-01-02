@@ -11,24 +11,26 @@ use rikka_nt_image::Machine;
 use super::arguments::{DONE, Reply};
 use super::birth::status_of;
 use super::fields::Fields;
-use super::object::process_of;
+use super::object::process_for;
 use super::room;
 use super::sync::{create, open};
-use crate::access::Descriptor;
+use crate::access::{Descriptor, right};
 use crate::cpu::User;
 use crate::debugging;
 use crate::drivers::{self, FileDeed};
 use crate::files::{Disk, File, refused};
 use crate::images::LoadedImage;
 use crate::memory::{Access, Bounds, Kind, Placement, Protect, Query};
-use crate::objects::{Name, Object, Section, SectionContents};
+use crate::objects::{Backing, Name, Object, Section, SectionContents};
 use crate::process::Process;
 use crate::session::Session;
+use crate::shielding::expect_library;
 
 const BASIC: u32 = 0;
 const IMAGE: u32 = 1;
 const RELOCATION: u32 = 2;
 const SEC_IMAGE: u32 = 0x0100_0000;
+const SEC_RESERVE: u32 = 0x0400_0000;
 const SEC_COMMIT: u32 = 0x0800_0000;
 const MAPPED_FILE_SIZE_ZERO: NtStatus = NtStatus(0xc000_011e);
 const IMAGE_CONTAINS_CODE: u8 = 1;
@@ -109,8 +111,13 @@ pub(super) fn create_section(
     if len == 0 {
         return Err(NtStatus::INVALID_PARAMETER_4);
     }
+    let backing = if kind & SEC_RESERVE != 0 {
+        Backing::Reserved
+    } else {
+        Backing::Committed
+    };
     create(handle, access, attributes, |_| {
-        let section = Section::anonymous(len)?;
+        let section = Section::of_memory(len, backing)?;
         Ok(Object::Section(section.with_access(security)))
     })
 }
@@ -163,7 +170,7 @@ pub(super) fn map_view(
     process: Handle,
     base: User<u64>,
     zero_bits: u64,
-    _commit: u64,
+    commit: u64,
     offset: User<u64>,
     size: User<u64>,
     _inherit: u32,
@@ -185,8 +192,12 @@ pub(super) fn map_view(
         base,
         offset,
         size,
-        (kind, protect),
-        bounds,
+        Wanted {
+            kind,
+            protect,
+            commit: commit as usize,
+            bounds,
+        },
     )
 }
 
@@ -209,9 +220,21 @@ pub(super) fn map_view_extended(
         base,
         offset,
         size,
-        (kind, protect),
-        bounds,
+        Wanted {
+            kind,
+            protect,
+            commit: 0,
+            bounds,
+        },
     )
+}
+
+#[derive(Clone, Copy)]
+struct Wanted {
+    kind: u32,
+    protect: u32,
+    commit: usize,
+    bounds: Bounds,
 }
 
 fn map_within(
@@ -220,14 +243,19 @@ fn map_within(
     base: User<u64>,
     offset: User<u64>,
     size: User<u64>,
-    (kind, protect): (u32, u32),
-    bounds: Bounds,
+    wanted: Wanted,
 ) -> Reply {
-    let target = process_of(process)?;
+    let target = process_for(process, right::PROCESS_CHANGE_MEMORY)?;
     let object = Process::current().handles.get(section)?;
     object.expect::<Section>()?;
-    let protect = Protect::new(protect)?;
-    let wanted = base.read()? as usize;
+    let Wanted {
+        kind,
+        commit,
+        bounds,
+        ..
+    } = wanted;
+    let protect = Protect::new(wanted.protect)?;
+    let address = base.read()? as usize;
     let replaces = kind & MEM_REPLACE_PLACEHOLDER != 0;
     let granularity = if replaces {
         PAGE_SIZE
@@ -239,7 +267,7 @@ fn map_within(
         None => 0,
     };
     let len = size.read()? as usize;
-    let placement = match wanted {
+    let placement = match address {
         0 => Placement::Anywhere {
             bounds,
             top_down: kind & MEM_TOP_DOWN != 0,
@@ -251,13 +279,16 @@ fn map_within(
         SectionContents::Image(image) if target.is_current() => Some(image.clone()),
         _ => None,
     };
+    if let Some(image) = &image {
+        expect_library(image.path())?;
+    }
     let is_foreign = image.as_ref().is_some_and(|image| {
         let is_pure = image.managed().is_some_and(|managed| managed.is_pure);
         image.headers().machine == Machine::X86 && !is_pure && target.narrow.is_none()
     });
     let range = target.within(move |process| {
         let section = object.expect::<Section>()?;
-        section.map(&process.memory, placement, start, len, protect)
+        section.map_committing(&process.memory, placement, start, len, commit, protect)
     })?;
     base.write(range.start as u64)?;
     size.write(range.len() as u64)?;
@@ -280,7 +311,7 @@ pub(super) fn unmap_view(process: Handle, address: u64) -> Reply {
 
 pub(super) fn unmap_view_extended(process: Handle, address: u64, flags: u32) -> Reply {
     let keeps_room = flags & MEM_PRESERVE_PLACEHOLDER != 0;
-    let process = process_of(process)?;
+    let process = process_for(process, right::PROCESS_CHANGE_MEMORY)?;
     let is_image = matches!(
         process.memory.query(address as usize),
         Query::Used {
@@ -344,15 +375,18 @@ pub(super) fn query_section(
         returned.write(returned.read()?)?;
     }
     let object = Process::current().handles.get(section)?;
-    let contents = object.expect::<Section>()?.contents();
-    let fields = match (class, contents) {
+    let section = object.expect::<Section>()?;
+    let fields = match (class, section.contents()) {
         (BASIC, SectionContents::Image(image)) => Fields::default()
             .word(0)
             .half(SEC_IMAGE)
             .word(image.headers().mapped_size() as u64),
         (BASIC, SectionContents::Data { len, .. }) => Fields::default()
             .word(0)
-            .half(SEC_COMMIT)
+            .half(match section.backing() {
+                Backing::Committed => SEC_COMMIT,
+                Backing::Reserved => SEC_RESERVE,
+            })
             .word(len.load(Ordering::Acquire)),
         (IMAGE, SectionContents::Image(image)) => image_information(image),
         (RELOCATION, SectionContents::Image(_)) => Fields::default().word(0),

@@ -1,4 +1,5 @@
 mod device;
+mod domains;
 mod host;
 mod library;
 mod loader;
@@ -7,7 +8,7 @@ mod objects;
 mod pages;
 mod plug;
 mod service;
-mod signatures;
+mod sockets;
 mod supply;
 mod system_calls;
 mod traces;
@@ -267,7 +268,6 @@ pub(crate) use plug::{
     create as create_device, start as start_device, stop as stop_device,
     uninstall as uninstall_device,
 };
-pub(crate) use signatures::are_checked;
 pub(crate) use system_calls::{acting_thread_id, calling_client};
 
 pub(crate) fn modules() -> Vec<Module> {

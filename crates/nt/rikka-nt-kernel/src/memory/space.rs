@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rikka_nt_abi::NtStatus;
 use rikka_nt_abi::memory::{
@@ -12,6 +13,7 @@ use rikka_nt_shared::{Mutex, MutexGuard};
 use rustix::io::Errno;
 use rustix::mm::{Advice, MapFlags, MprotectFlags, ProtFlags};
 
+use super::commitment::{Commitment, Promise};
 use super::protection::Protect;
 use super::runs::Runs;
 use super::watch;
@@ -120,6 +122,7 @@ struct Region {
     pages: Runs<Page>,
     file: Option<Box<Path>>,
     reservation: Reservation,
+    promise: Option<Promise>,
 }
 
 impl Region {
@@ -131,7 +134,57 @@ impl Region {
             pages: Runs::new(range, Page::Reserved),
             file: None,
             reservation: Reservation::Memory,
+            promise: None,
         }
+    }
+
+    fn seen_within(&self, range: Range<usize>) -> Vec<(Range<usize>, Page)> {
+        let mut seen: Vec<(Range<usize>, Page)> = Vec::new();
+        for (run, page) in self.pages.within(range) {
+            let parts = match &self.promise {
+                Some(promise) if page == Page::Reserved => promise.runs_within(&run),
+                _ => vec![(run, false)],
+            };
+            for (part, is_committed) in parts {
+                let page = if is_committed {
+                    Page::Committed(self.protect)
+                } else {
+                    page
+                };
+                match seen.last_mut() {
+                    Some((last, same)) if *same == page => last.end = part.end,
+                    _ => seen.push((part, page)),
+                }
+            }
+        }
+        seen
+    }
+
+    fn seen_from(&self, page: usize) -> Option<(Range<usize>, Page)> {
+        if self.promise.is_some() {
+            return self.seen_within(page..self.end).into_iter().next();
+        }
+        let (run, value) = self.pages.run_at(page)?;
+        Some((page..run.end, value))
+    }
+
+    fn follow_section(&mut self, range: &Range<usize>, runs_data: bool) -> Result<(), NtStatus> {
+        let Some(promise) = &self.promise else {
+            return Ok(());
+        };
+        let reserved = self
+            .pages
+            .within(range.clone())
+            .filter(|(_, page)| *page == Page::Reserved);
+        let committed: Vec<_> = reserved
+            .flat_map(|(run, _)| promise.runs_within(&run))
+            .filter(|(_, is_committed)| *is_committed)
+            .collect();
+        for (run, _) in committed {
+            protect(&run, self.protect.host_where(runs_data))?;
+            self.pages.set(run, Page::Committed(self.protect));
+        }
+        Ok(())
     }
 
     fn private_within(&self, range: &Range<usize>) -> usize {
@@ -179,6 +232,7 @@ pub(crate) struct Source<'a> {
     pub(crate) file: BorrowedFd<'a>,
     pub(crate) path: Option<&'a Path>,
     pub(crate) offset: u64,
+    pub(crate) commitment: Option<&'a Arc<Commitment>>,
 }
 
 #[derive(Clone, Debug)]
@@ -430,6 +484,7 @@ impl Regions {
             pages,
             file: None,
             reservation: region.reservation,
+            promise: region.promise.clone(),
         };
         region.end = at;
         self.by_base.insert(at, rest);
@@ -462,6 +517,9 @@ impl Regions {
                     watch::begin(&run)?;
                 }
             }
+        }
+        if let Some(promise) = &region.promise {
+            promise.commit(&range);
         }
         let change = region.set(range, Page::Committed(value));
         self.count(change);
@@ -597,7 +655,9 @@ impl AddressSpace {
         value: Protect,
         reservation: Reservation,
     ) -> Result<Range<usize>, NtStatus> {
-        let len = page_ceiling(len).ok_or(NtStatus::INVALID_PARAMETER)?;
+        let len = page_ceiling(len)
+            .filter(|len| *len != 0)
+            .ok_or(NtStatus::INVALID_PARAMETER)?;
         let placement = match placement {
             Placement::At(base) => Placement::At(base & !(ALLOCATION_GRANULARITY - 1)),
             anywhere => anywhere,
@@ -764,11 +824,13 @@ impl AddressSpace {
     ) -> Result<Range<usize>, NtStatus> {
         let end = base.checked_add(len).and_then(page_ceiling);
         let range = page_floor(base)..end.ok_or(NtStatus::INVALID_PARAMETER_3)?;
-        let regions = self.regions.lock();
+        let mut regions = self.regions.lock();
+        let runs_data = regions.runs_data;
         let (_, region) = regions
-            .containing(base)
+            .containing_mut(base)
             .filter(|(_, region)| region.end >= range.end)
             .ok_or(NtStatus::ACCESS_VIOLATION)?;
+        region.follow_section(&range, runs_data)?;
         for (run, page) in region.pages.within(range.clone()) {
             if page == Page::Reserved {
                 return Err(NtStatus::ACCESS_VIOLATION);
@@ -794,6 +856,7 @@ impl AddressSpace {
         if range.is_empty() || range.end > region.end {
             return Err(NtStatus::CONFLICTING_ADDRESSES);
         }
+        region.follow_section(&range, runs_data)?;
         let mut previous = None;
         for (_, page) in region.pages.within(range.clone()) {
             let Page::Committed(value) = page else {
@@ -811,13 +874,13 @@ impl AddressSpace {
         let regions = self.regions.lock();
         let page = page_floor(address);
         if let Some((base, region)) = regions.containing(page)
-            && let Some((run, value)) = region.pages.run_at(page)
+            && let Some((run, value)) = region.seen_from(page)
         {
             return Query::Used {
                 allocation_base: base,
                 allocation_protect: region.protect,
                 kind: region.kind,
-                run: page..run.end,
+                run,
                 page: value,
             };
         }
@@ -859,8 +922,8 @@ impl AddressSpace {
             return (0, 0);
         };
         let committed = region
-            .pages
-            .within(base..region.end)
+            .seen_within(base..region.end)
+            .into_iter()
             .filter(|(_, page)| *page != Page::Reserved)
             .map(|(run, _)| run.len())
             .sum();
@@ -881,11 +944,15 @@ impl AddressSpace {
         views: &[View],
     ) -> Result<Range<usize>, NtStatus> {
         let mut regions = self.regions.lock();
+        let runs_data = regions.runs_data;
         let len = page_ceiling(len).ok_or(NtStatus::INVALID_PARAMETER)?;
         let range = regions.claim(len, placement)?;
         regions.insert(range.clone(), kind, value);
         if let Some(region) = regions.by_base.get_mut(&range.start) {
             region.file = source.path.map(Box::from);
+            region.promise = source
+                .commitment
+                .map(|commitment| Promise::new(commitment, range.start, source.offset));
         }
         for view in views {
             let target = range.start + view.range.start..range.start + view.range.end;
@@ -894,11 +961,15 @@ impl AddressSpace {
             } else {
                 MapFlags::SHARED
             };
+            let rights = match source.commitment {
+                Some(_) => ProtFlags::empty(),
+                None => view.protect.host_where(runs_data),
+            };
             let mapped = unsafe {
                 rustix::mm::mmap(
                     target.start as *mut _,
                     target.len(),
-                    view.protect.host_where(regions.runs_data),
+                    rights,
                     sharing | MapFlags::FIXED,
                     source.file,
                     source.offset + view.range.start as u64,
@@ -911,7 +982,10 @@ impl AddressSpace {
                 return Err(translate(error));
             }
             if let Some(region) = regions.by_base.get_mut(&range.start) {
-                region.pages.set(target, Page::Committed(view.protect));
+                match source.commitment {
+                    Some(_) => region.follow_section(&target, runs_data)?,
+                    None => region.pages.set(target, Page::Committed(view.protect)),
+                }
             }
         }
         Ok(range)
@@ -968,6 +1042,12 @@ impl AddressSpace {
         let Some((base, region)) = regions.containing_mut(page) else {
             return Outcome::Violation;
         };
+        if region
+            .follow_section(&(page..page + PAGE_SIZE), runs_data)
+            .is_err()
+        {
+            return Outcome::Violation;
+        }
         let Some((_, Page::Committed(value))) = region.pages.run_at(page) else {
             return Outcome::Violation;
         };

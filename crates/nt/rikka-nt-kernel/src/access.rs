@@ -1,6 +1,7 @@
 use rikka_nt_abi::{NtStatus, ObjectAttributes};
 
 use crate::cpu::User;
+use crate::descriptor::part;
 use crate::saved_theme::{Parts, split_part};
 use crate::security::{Identity, Sid, group};
 
@@ -10,6 +11,22 @@ pub(crate) mod right {
     pub(crate) const WRITE_OWNER: u32 = 0x0008_0000;
     pub(crate) const SYSTEM_SECURITY: u32 = 0x0100_0000;
     pub(crate) const MAXIMUM_ALLOWED: u32 = 0x0200_0000;
+
+    pub(crate) const PROCESS_TERMINATE: u32 = 0x1;
+    pub(crate) const PROCESS_CREATE_THREAD: u32 = 0x2;
+    pub(crate) const PROCESS_CHANGE_MEMORY: u32 = 0x8;
+    pub(crate) const PROCESS_READ_MEMORY: u32 = 0x10;
+    pub(crate) const PROCESS_WRITE_MEMORY: u32 = 0x20;
+    pub(crate) const PROCESS_COPY_HANDLES: u32 = 0x40;
+    pub(crate) const PROCESS_CREATE_PROCESS: u32 = 0x80;
+    pub(crate) const PROCESS_SET_QUOTA: u32 = 0x100;
+    pub(crate) const PROCESS_SET_INFORMATION: u32 = 0x200;
+    pub(crate) const PROCESS_SUSPEND_RESUME: u32 = 0x800;
+    pub(crate) const PROCESS_SET_LIMITED_INFORMATION: u32 = 0x2000;
+
+    pub(crate) const THREAD_TERMINATE: u32 = 0x1;
+    pub(crate) const THREAD_GET_CONTEXT: u32 = 0x8;
+    pub(crate) const THREAD_SET_CONTEXT: u32 = 0x10;
 }
 
 const TAKE_OWNERSHIP: u32 = 9;
@@ -66,6 +83,7 @@ enum Effect {
     Allows,
     Denies,
     Labels,
+    Trusts,
 }
 
 #[derive(Debug)]
@@ -85,6 +103,7 @@ impl Entry {
             Effect::Allows => 0,
             Effect::Denies => 1,
             Effect::Labels => 2,
+            Effect::Trusts => 3,
         };
         let mut bytes = vec![effect];
         bytes.extend(self.rights.to_le_bytes());
@@ -104,7 +123,8 @@ impl Entry {
             effect: match bytes[0] {
                 0 => Effect::Allows,
                 1 => Effect::Denies,
-                _ => Effect::Labels,
+                2 => Effect::Labels,
+                _ => Effect::Trusts,
             },
             rights: u32::from_le_bytes(*rights.ok_or(broken)?),
             sid: Sid::from_bytes(sid)?,
@@ -147,9 +167,12 @@ fn entry_of(kind: u8, flags: u8, bytes: &[u8]) -> Result<Option<Entry>, NtStatus
     const ONLY_INHERITED: u8 = 0x8;
     const ALLOWED: u8 = 0;
     const DENIED: u8 = 1;
+    const AUDITED: u8 = 2;
     const ALLOWED_FOR_PART: u8 = 5;
     const DENIED_FOR_PART: u8 = 6;
+    const AUDITED_FOR_PART: u8 = 7;
     const LABEL: u8 = 0x11;
+    const TRUST: u8 = 0x14;
     const HAS_KIND: u32 = 1;
     const HAS_INHERITED_KIND: u32 = 2;
     const GUID_LEN: usize = 16;
@@ -161,6 +184,9 @@ fn entry_of(kind: u8, flags: u8, bytes: &[u8]) -> Result<Option<Entry>, NtStatus
         ALLOWED | ALLOWED_FOR_PART => Effect::Allows,
         DENIED | DENIED_FOR_PART => Effect::Denies,
         LABEL => Effect::Labels,
+        TRUST => Effect::Trusts,
+        kind if part::of_entry(kind) != part::AUDIT => return Ok(None),
+        AUDITED | AUDITED_FOR_PART => return Ok(None),
         kind => {
             tracing::debug!(kind, flags, ?bytes, "unknown entry of access list");
             return Ok(None);
@@ -291,13 +317,13 @@ impl Descriptor {
             match entry.effect {
                 Effect::Allows => allowed |= rights & !denied,
                 Effect::Denies => denied |= rights & !allowed,
-                Effect::Labels => {}
+                Effect::Labels | Effect::Trusts => {}
             }
         }
         allowed
     }
 
-    fn withheld(&self, identity: &Identity, mapping: &Mapping) -> u32 {
+    fn withheld(&self, identity: &Identity, mapping: &Mapping, contained: u32) -> u32 {
         const NO_WRITING: u32 = 1;
         const NO_READING: u32 = 2;
         const NO_EXECUTING: u32 = 4;
@@ -313,9 +339,22 @@ impl Descriptor {
         }
         let withheld = |rule: u32, rights: u32| if policy & rule == 0 { 0 } else { rights };
         let shared = mapping.read | mapping.execute;
-        withheld(NO_WRITING, mapping.write & !shared)
+        let given = if needed <= MEDIUM { contained } else { 0 };
+        let refused = withheld(NO_WRITING, mapping.write & !shared)
             | withheld(NO_READING, mapping.read)
-            | withheld(NO_EXECUTING, mapping.execute)
+            | withheld(NO_EXECUTING, mapping.execute);
+        refused & !given
+    }
+
+    fn distrusted(&self, identity: &Identity, mapping: &Mapping) -> u32 {
+        let labels = self.labels.iter();
+        let label = labels
+            .filter(|entry| entry.effect == Effect::Trusts)
+            .find_map(|entry| Some((entry.sid.trust()?, entry.rights)));
+        match label {
+            Some((needed, rights)) if !identity.trust.reaches(needed) => !mapping.specific(rights),
+            _ => 0,
+        }
     }
 
     pub(crate) fn check(
@@ -355,6 +394,12 @@ impl Descriptor {
             };
             granted &= self.granted(mapping, part, is_listed) | free;
         }
+        let contained = identity.container.as_ref().map(|container| {
+            self.granted(mapping, part, |sid, _| {
+                identity.is_contained_as(container, sid)
+            })
+        });
+        granted &= contained.unwrap_or(u32::MAX);
         if self
             .owner
             .as_ref()
@@ -368,7 +413,8 @@ impl Descriptor {
         if identity.uses(SECURITY) {
             granted |= right::SYSTEM_SECURITY;
         }
-        granted &= !self.withheld(identity, mapping);
+        granted &= !self.withheld(identity, mapping, contained.unwrap_or(0));
+        granted &= !self.distrusted(identity, mapping);
         if wanted & !granted != 0 {
             let is_privilege = wanted & !granted == right::SYSTEM_SECURITY;
             return Err(if is_privilege {

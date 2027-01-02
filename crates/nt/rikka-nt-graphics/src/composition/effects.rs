@@ -1,5 +1,5 @@
 use rikka_nt_motion::area::overlap;
-use rikka_nt_motion::{Kind, Way};
+use rikka_nt_motion::{Kind, Quantity, Way};
 use std::sync::Arc;
 
 use super::animation::Moment;
@@ -26,6 +26,48 @@ struct Named {
     effect: usize,
     offset: usize,
     kind: Kind,
+    mapping: Mapping,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mapping {
+    Direct,
+    Component(usize),
+    Degrees,
+    WithoutAlpha,
+}
+
+impl Mapping {
+    fn of(number: u32) -> Self {
+        const FIRST_COMPONENT: u32 = 2;
+        const LAST_COMPONENT: u32 = 5;
+        const RADIANS_TO_DEGREES: u32 = 7;
+        const COLOR_TO_VECTOR3: u32 = 9;
+        match number {
+            FIRST_COMPONENT..=LAST_COMPONENT => {
+                Self::Component((number - FIRST_COMPONENT) as usize)
+            }
+            RADIANS_TO_DEGREES => Self::Degrees,
+            COLOR_TO_VECTOR3 => Self::WithoutAlpha,
+            _ => Self::Direct,
+        }
+    }
+
+    fn start(self) -> usize {
+        match self {
+            Self::Component(index) => index * size_of::<f32>(),
+            _ => 0,
+        }
+    }
+
+    fn apply(self, value: &Quantity) -> Quantity {
+        const COLORS: usize = 3;
+        match self {
+            Self::Degrees => value.map(f32::to_degrees),
+            Self::WithoutAlpha => Quantity::new(Kind::Vector3, &value.first::<COLORS>()),
+            Self::Direct | Self::Component(_) => *value,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,7 +198,7 @@ impl Graph {
             .collect::<Option<Vec<_>>>()?;
         let mut named = Vec::new();
         for _ in 0..bytes.count()? {
-            let [effect, property, kind, place] =
+            let [effect, property, kind, mapping] =
                 [bytes.word()?, bytes.word()?, bytes.word()?, bytes.word()?];
             let kind = Kind::of(kind)?;
             let effect = effect as usize;
@@ -165,15 +207,12 @@ impl Graph {
                 tracing::debug!(effect, property, "number of effect does not move");
                 continue;
             };
-            let place = if kind == Kind::Scalar && place < 16 {
-                place
-            } else {
-                0
-            };
+            let mapping = Mapping::of(mapping);
             named.push(Named {
                 effect,
-                offset: start + place as usize * size_of::<f32>(),
+                offset: start + mapping.start(),
                 kind,
+                mapping,
             });
         }
         Some(Self { effects, named })
@@ -191,6 +230,7 @@ impl Graph {
             let Some(value) = set.quantity(number, named.kind, moment) else {
                 continue;
             };
+            let value = named.mapping.apply(&value);
             let settings = &mut graph.effects[named.effect].settings;
             for (place, part) in (named.offset..).step_by(4).zip(value.parts()) {
                 if let Some(bytes) = settings.get_mut(place..place + 4) {

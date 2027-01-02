@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rikka_nt_abi::NtStatus;
-use rikka_nt_shared::RwLock;
+use rikka_nt_shared::{Private, RwLock};
 
 use super::callback::{enter_callback, return_from_callback};
 use super::entry::{Entry, Frame, SERVICE_COUNT, current_frame, register};
@@ -167,6 +167,9 @@ pub(super) fn write_code(code: &[u8]) -> Result<u64, NtStatus> {
 
 /// Makes functions user mode can call and returns their addresses.
 pub fn driver_functions(functions: &[DriverFunction]) -> Result<Vec<u64>, NtStatus> {
+    if functions.is_empty() {
+        return Ok(Vec::new());
+    }
     let is_compat = Process::current().narrow.is_some();
     let first = number_functions(functions)?;
     let mut code = Vec::with_capacity(functions.len() * STUB_LEN);
@@ -218,6 +221,7 @@ fn trampoline() -> Result<u64, NtStatus> {
 /// User mode may call the kernel again before this returns, so no lock may be
 /// held.
 pub fn call_function(function: u64, arguments: &[u64]) -> Result<u64, NtStatus> {
+    let _shared = Private::leave();
     let frame = current_frame().ok_or(NtStatus::UNSUCCESSFUL)?;
     register(RETURN, returned.entry().0);
     if frame.is_compat() {

@@ -1,6 +1,8 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use rikka_nt_motion::area::{NOWHERE, around};
+
+use crate::swapchain::ShownWindow;
 
 const MOST_DEPTH: u32 = 64;
 
@@ -9,6 +11,7 @@ pub(in crate::composition) struct Moment {
     now: i64,
     is_moving: Cell<bool>,
     below: Cell<[f32; 4]>,
+    windows: RefCell<Vec<ShownWindow>>,
     depth: Cell<u32>,
 }
 
@@ -18,6 +21,7 @@ impl Moment {
             now,
             is_moving: Cell::new(false),
             below: Cell::new(NOWHERE),
+            windows: RefCell::default(),
             depth: Cell::new(0),
         }
     }
@@ -40,6 +44,14 @@ impl Moment {
 
     pub(in crate::composition) fn take_below(&self) -> [f32; 4] {
         self.below.replace(NOWHERE)
+    }
+
+    pub(in crate::composition) fn show_window(&self, window: ShownWindow) {
+        self.windows.borrow_mut().push(window);
+    }
+
+    pub(in crate::composition) fn take_windows(&self) -> Vec<ShownWindow> {
+        self.windows.take()
     }
 
     pub(in crate::composition) fn enter<T>(&self, act: impl FnOnce() -> T) -> Option<T> {

@@ -1,9 +1,10 @@
 use crate::geometry::Rect;
 
-const LEAST: f64 = 1.0 / 256.0;
+const STEPS: f64 = 256.0;
+const LEAST: f64 = 1.0 / STEPS;
 
 /// Where a picture shows and, unless it is all of it, its part that shows
-/// there, by its corner and size.
+/// there, by its corner and size in whole 256ths of a pixel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub area: Rect,
@@ -73,7 +74,9 @@ fn along(
         return None;
     }
     let within = |edge: i32| from + (f64::from(edge) - f64::from(start)) * share;
-    let near = within(first).clamp(0.0, len - LEAST);
-    let far = within(last).clamp(near + LEAST, len);
+    let down_to_step = |place: f64| (place * STEPS).floor() / STEPS;
+    let up_to_step = |place: f64| (place * STEPS).ceil() / STEPS;
+    let near = down_to_step(within(first)).clamp(0.0, len - LEAST);
+    let far = up_to_step(within(last)).clamp(near + LEAST, len);
     Some(([first, last], [near, far - near]))
 }

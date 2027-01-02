@@ -10,11 +10,15 @@ use crate::dragging::Picture;
 use crate::geometry::Point;
 use crate::messages::post;
 use crate::session::Session;
+use crate::windows::ShellRole;
 
 const LIMIT: Duration = Duration::from_secs(5);
 
 /// The message that tells the taskbar that a window it watches is gone.
 pub const WM_WATCHED_GONE: u32 = 0x0400 + 0x100;
+
+/// The message that asks the taskbar's thread to show apps as well.
+pub const WM_HOST_APPS: u32 = 0x0400 + 0x101;
 
 static ROUTINE: OnceLock<fn() -> u32> = OnceLock::new();
 
@@ -29,6 +33,7 @@ struct State {
     is_asked: bool,
     window: u32,
     watched: HashSet<u32>,
+    hidden_desktop: u32,
 }
 
 #[derive(Default)]
@@ -47,27 +52,44 @@ impl std::fmt::Debug for Taskbar {
 }
 
 impl Taskbar {
-    pub(crate) fn wait(&self, session: &Session) {
-        let Some(routine) = ROUTINE.get().filter(|_| !session.display.is_headless()) else {
-            return;
+    pub(crate) fn ensure(&self) -> u32 {
+        let Some(routine) = ROUTINE.get() else {
+            return 0;
         };
         let mut state = self.state.lock();
         if state.window != 0 {
-            return;
+            return state.window;
         }
         if !state.is_asked {
             state.is_asked = true;
             drop(state);
             if let Err(status) = run_as_shell(*routine) {
                 tracing::error!(%status, "failed to start shell");
-                return;
+                return 0;
             }
             state = self.state.lock();
         }
         let is_closed = |state: &mut State| state.window == 0;
-        let (_, waited) = self.opened.wait_timeout_while(state, LIMIT, is_closed);
+        let (state, waited) = self.opened.wait_timeout_while(state, LIMIT, is_closed);
         if waited.timed_out() {
             tracing::error!("shell takes too long");
+        }
+        state.window
+    }
+
+    pub(crate) fn hide_shell(&self, session: &Session) {
+        self.ensure();
+        let desktop = session.windows.lock().shell_window();
+        if desktop != 0 && assign_shell(session, 0) {
+            self.state.lock().hidden_desktop = desktop;
+        }
+    }
+
+    pub(crate) fn reveal_shell(&self, session: &Session) {
+        let desktop = std::mem::take(&mut self.state.lock().hidden_desktop);
+        let is_there = session.windows.lock().get(desktop).is_some();
+        if is_there {
+            assign_shell(session, desktop);
         }
     }
 
@@ -85,6 +107,12 @@ impl Taskbar {
         };
         post(session, taskbar, WM_WATCHED_GONE, window.into(), 0);
     }
+}
+
+fn assign_shell(session: &Session, desktop: u32) -> bool {
+    let (shared, windows) = (&session.shared, &session.desktop);
+    let mut all = session.windows.lock();
+    all.assign_shell_role(shared, windows, ShellRole::Shell, desktop)
 }
 
 /// Lets programs find the taskbar, whose window this is.

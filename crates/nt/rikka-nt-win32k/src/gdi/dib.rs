@@ -6,7 +6,7 @@ use super::surface::{Format, Surface, from_color_ref, stride_for};
 
 const RUNS_OF_BYTES: u32 = 1;
 const RUNS_OF_HALVES: u32 = 2;
-const BITFIELDS: u32 = 3;
+pub(super) const BITFIELDS: u32 = 3;
 const PALETTE_COLORS: u32 = 1;
 const SIZE_LIMIT: i32 = 0x8000;
 

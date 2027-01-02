@@ -1,12 +1,18 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use rikka_nt_abi::NtStatus;
+use rikka_nt_protection::Trust;
 use rikka_nt_shared::Mutex;
 
+use crate::claims::Claims;
+use crate::objects::Object;
 use crate::session::Session;
 
 const NT_AUTHORITY: u8 = 5;
+const PACKAGE_AUTHORITY: u8 = 15;
 const MANDATORY_LABEL: u8 = 16;
+const TRUST_AUTHORITY: u8 = 19;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Sid {
@@ -43,6 +49,28 @@ impl Sid {
 
     pub(crate) fn itself() -> Self {
         Self::new(NT_AUTHORITY, &[10])
+    }
+
+    fn all_packages() -> Self {
+        Self::new(PACKAGE_AUTHORITY, &[2, 1])
+    }
+
+    fn all_restricted_packages() -> Self {
+        Self::new(PACKAGE_AUTHORITY, &[2, 2])
+    }
+
+    fn is_package(&self) -> bool {
+        const PACKAGE: u32 = 2;
+        self.authority == [0, 0, 0, 0, 0, PACKAGE_AUTHORITY] && self.parts.first() == Some(&PACKAGE)
+    }
+
+    pub(crate) fn of_trust(trust: Trust) -> Self {
+        Self::new(TRUST_AUTHORITY, &trust.to_parts())
+    }
+
+    pub(crate) fn trust(&self) -> Option<Trust> {
+        let parts = self.parts.as_slice().try_into().ok()?;
+        (self.authority == [0, 0, 0, 0, 0, TRUST_AUTHORITY]).then(|| Trust::from_parts(parts))
     }
 
     pub(crate) fn last_part(&self) -> Option<u32> {
@@ -133,7 +161,7 @@ const SYSTEM_PRIVILEGES: std::ops::RangeInclusive<u32> = 2..=36;
 
 const PERSON_LOGON: u64 = 0x3e7f1;
 const SYSTEM_LOGON: u64 = 0x3e7;
-const PERSON_SESSION: u32 = 1;
+pub(crate) const PERSON_SESSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TokenKind {
@@ -142,6 +170,23 @@ pub(crate) enum TokenKind {
 }
 
 pub(crate) const IMPERSONATES: u32 = 2;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Container {
+    pub(crate) package: Sid,
+    pub(crate) capabilities: Vec<(Sid, u32)>,
+    pub(crate) _held: Vec<Arc<Object>>,
+}
+
+impl Container {
+    pub(crate) fn number(&self) -> u32 {
+        const SPREAD: u32 = 0x0100_0193;
+        let parts = self.package.parts.iter();
+        parts
+            .fold(0, |number: u32, part| (number ^ part).wrapping_mul(SPREAD))
+            .max(1)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Identity {
@@ -153,6 +198,9 @@ pub(crate) struct Identity {
     pub(crate) owner: Sid,
     pub(crate) privileges: Vec<(u32, u32)>,
     pub(crate) default_access: Vec<u8>,
+    pub(crate) container: Option<Container>,
+    pub(crate) claims: Claims,
+    pub(crate) trust: Trust,
 }
 
 #[derive(Debug)]
@@ -209,16 +257,11 @@ fn access_for(everyone: &[Sid]) -> Vec<u8> {
 
 pub(crate) fn port_folder_access() -> Vec<u8> {
     const WORLD: u8 = 1;
-    const PACKAGES: u8 = 15;
     const FOR_WHAT_IS_BELOW: u8 = 0xb;
     const READ_AND_RUN: u32 = 0xa000_0000;
     const LOOK_AND_PASS: u32 = 0x2_0003;
     const ALL_OF_FOLDER: u32 = 0xf_000f;
-    let callers = [
-        Sid::new(WORLD, &[0]),
-        nt(&[12]),
-        Sid::new(PACKAGES, &[2, 1]),
-    ];
+    let callers = [Sid::new(WORLD, &[0]), nt(&[12]), Sid::all_packages()];
     let owners = [Sid::system(), Sid::administrators()];
     let entry = |rights, inheritance| {
         move |sid: &Sid| {
@@ -282,6 +325,57 @@ impl Identity {
         privileges.any(|(number, state)| *number == privilege && state & ENABLED != 0)
     }
 
+    pub(crate) fn is_equivalent(&self, other: &Self) -> bool {
+        let denies = |attributes: u32| attributes & group::DENY_ONLY != 0;
+        let lists = |list: &[(Sid, u32)], (sid, attributes): &(Sid, u32)| {
+            list.iter()
+                .any(|(known, own)| known == sid && denies(*own) == denies(*attributes))
+        };
+        let holds = |list: &[(u32, u32)], (number, _): &(u32, u32)| {
+            list.iter().any(|(known, _)| known == number)
+        };
+        let covers = |one: &Self, other: &Self| {
+            other.groups.iter().all(|entry| lists(&one.groups, entry))
+                && other
+                    .restricted
+                    .iter()
+                    .all(|entry| lists(&one.restricted, entry))
+                && other
+                    .privileges
+                    .iter()
+                    .all(|entry| holds(&one.privileges, entry))
+        };
+        self.user == other.user
+            && self.package() == other.package()
+            && covers(self, other)
+            && covers(other, self)
+    }
+
+    pub(crate) fn is_elevated(&self) -> bool {
+        let administrators = Sid::administrators();
+        self.groups
+            .iter()
+            .any(|(sid, attributes)| *sid == administrators && attributes & group::DENY_ONLY == 0)
+    }
+
+    pub(crate) fn package(&self) -> Option<&Sid> {
+        self.container.as_ref().map(|container| &container.package)
+    }
+
+    pub(crate) fn is_less_privileged(&self) -> bool {
+        const SHUNS_ALL_PACKAGES: &str = "WIN://NOALLAPPPKG";
+        self.container.is_some() && self.claims.has(SHUNS_ALL_PACKAGES)
+    }
+
+    pub(crate) fn is_contained_as(&self, container: &Container, sid: &Sid) -> bool {
+        let has =
+            |(known, attributes): &(Sid, u32)| known == sid && attributes & group::ENABLED != 0;
+        *sid == container.package
+            || *sid == Sid::all_restricted_packages()
+            || *sid == Sid::all_packages() && !self.is_less_privileged()
+            || container.capabilities.iter().any(has)
+    }
+
     fn person() -> Self {
         let mut domain_users = Sid::user();
         domain_users.parts.pop();
@@ -309,6 +403,9 @@ impl Identity {
             owner: Sid::user(),
             privileges: PERSON_PRIVILEGES.to_vec(),
             default_access: default_access(),
+            container: None,
+            claims: Claims::default(),
+            trust: Trust::default(),
         }
     }
 
@@ -327,6 +424,9 @@ impl Identity {
             owner: nobody.clone(),
             privileges: Vec::new(),
             default_access: access_for(&[nobody]),
+            container: None,
+            claims: Claims::default(),
+            trust: Trust::default(),
         }
     }
 
@@ -348,6 +448,9 @@ impl Identity {
             owner: Sid::administrators(),
             privileges: SYSTEM_PRIVILEGES.map(|number| (number, IS_ON)).collect(),
             default_access: access_for(&[system, Sid::administrators()]),
+            container: None,
+            claims: Claims::default(),
+            trust: Trust::default(),
         }
     }
 }
@@ -391,6 +494,46 @@ impl Token {
 
     pub(crate) fn duplicate(&self, kind: TokenKind) -> Self {
         Self::new(self.identity(), self.logon, self.session(), kind)
+    }
+
+    pub(crate) fn trusted(self, trust: Trust) -> Self {
+        self.identity.lock().trust = trust;
+        self
+    }
+
+    pub(crate) fn inherited(&self) -> Self {
+        let mut identity = self.identity();
+        identity.claims = identity.claims.inherited();
+        Self::new(identity, self.logon, self.session(), TokenKind::Primary)
+    }
+
+    pub(crate) fn contained(&self, container: Container) -> Result<Self, NtStatus> {
+        const LOW: u32 = 0x1000;
+        const KEPT_PRIVILEGES: [u32; 5] = [19, 23, 25, 33, 34];
+        let mut identity = self.identity();
+        if !container.package.is_package() {
+            return Err(NtStatus::INVALID_PARAMETER);
+        }
+        if identity.container.is_some() {
+            return Err(NtStatus::ACCESS_DENIED);
+        }
+        for (sid, attributes) in &mut identity.groups {
+            if *attributes & group::INTEGRITY != 0 {
+                *sid = Sid::new(MANDATORY_LABEL, &[LOW]);
+            } else if *sid == Sid::administrators() {
+                *attributes = group::DENY_ONLY;
+            }
+        }
+        identity
+            .privileges
+            .retain(|(number, _)| KEPT_PRIVILEGES.contains(number));
+        identity.default_access = access_for(&[
+            identity.user.clone(),
+            Sid::system(),
+            container.package.clone(),
+        ]);
+        identity.container = Some(container);
+        Ok(Self::new(identity, self.logon, self.session(), self.kind))
     }
 
     pub(crate) fn filtered(

@@ -1,6 +1,6 @@
 use rikka_nt_abi::Guid;
 
-use crate::registry::Key;
+use crate::registry::{Key, stored};
 use crate::text::{from_utf16_bytes, to_utf16_bytes};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,23 +194,22 @@ impl Value {
     }
 
     pub(crate) fn in_registry(&self) -> (u32, Vec<u8>) {
-        const TEXT: u32 = 1;
-        const BINARY: u32 = 3;
-        const NUMBER: u32 = 4;
-        const TEXTS: u32 = 7;
-        match self {
-            Self::Text(_) => (TEXT, self.bytes()),
-            Self::Texts(_) => (TEXTS, self.bytes()),
-            Self::Id(id) => (TEXT, Self::Text(id.braced().to_string()).bytes()),
-            Self::Number(_) => (NUMBER, self.bytes()),
-            Self::Flag(is_set) => (NUMBER, u32::from(*is_set).to_le_bytes().to_vec()),
-            Self::Raw(kind::TEXT, bytes) => (TEXT, bytes.clone()),
-            Self::Raw(kind::TEXTS, bytes) => (TEXTS, bytes.clone()),
-            Self::Raw(kind::NUMBER, bytes) => (NUMBER, bytes.clone()),
-            Self::Time(_) | Self::Raw(..) => (BINARY, self.bytes()),
-        }
+        let kind = match self {
+            Self::Text(_) | Self::Raw(kind::TEXT, _) => stored::TEXT,
+            Self::Texts(_) | Self::Raw(kind::TEXTS, _) => stored::TEXTS,
+            Self::Id(id) => return (stored::TEXT, Self::text(id.braced().to_string()).bytes()),
+            Self::Number(_) | Self::Raw(kind::NUMBER, _) => stored::NUMBER,
+            Self::Flag(is_set) => {
+                let number = u32::from(*is_set).to_le_bytes();
+                return (stored::NUMBER, number.to_vec());
+            }
+            Self::Time(_) | Self::Raw(..) => stored::BYTES,
+        };
+        (kind, self.bytes())
     }
 }
+
+pub(crate) type PropertyChange = (PropertyKey, Option<Value>);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Properties(Vec<(PropertyKey, Value)>);
@@ -270,6 +269,15 @@ impl Properties {
 
     pub(crate) fn remove(&mut self, key: PropertyKey) {
         self.0.retain(|(known, _)| *known != key);
+    }
+
+    pub(crate) fn apply(&mut self, changes: Vec<PropertyChange>) {
+        for (key, value) in changes {
+            match value {
+                Some(value) => self.set(key, value),
+                None => self.remove(key),
+            }
+        }
     }
 
     pub(crate) fn get(&self, key: PropertyKey) -> Option<&Value> {

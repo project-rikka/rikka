@@ -47,6 +47,19 @@ impl Rect {
         )
     }
 
+    /// Where a window comes to be when asked for this place, as windows
+    /// never leave the range of 16-bit coordinates nor have a negative size.
+    #[must_use]
+    pub fn of_window(left: i32, top: i32, width: i32, height: i32) -> Self {
+        const REACH: i32 = i16::MAX as i32;
+        Self::from_size(
+            left.clamp(-REACH - 1, REACH),
+            top.clamp(-REACH - 1, REACH),
+            width.clamp(0, REACH),
+            height.clamp(0, REACH),
+        )
+    }
+
     #[must_use]
     pub fn width(&self) -> i32 {
         self.right.saturating_sub(self.left)

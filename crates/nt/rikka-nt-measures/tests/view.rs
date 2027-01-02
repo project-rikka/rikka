@@ -30,6 +30,16 @@ fn pictures_show_the_part_that_is_in_sight() {
             None,
             Some((Rect::new(200, 50, 300, 150), Some([50.0, 0.0, 50.0, 50.0]))),
         ),
+        (
+            "edges between the steps",
+            clip(101, 0, 299, 900),
+            [200, 100],
+            Some([0.0, 0.0, 3.0, 100.0]),
+            Some((
+                Rect::new(101, 50, 299, 150),
+                Some([3.0 / 256.0, 0.0, 762.0 / 256.0, 100.0]),
+            )),
+        ),
         ("out of sight", clip(0, 0, 90, 40), [200, 100], None, None),
         (
             "out of sight with a part",

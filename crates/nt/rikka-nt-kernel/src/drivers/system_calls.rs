@@ -36,6 +36,7 @@ enum Kind {
     Held,
     Handles(usize),
     Made,
+    Question,
     In(Len),
     Out(Len),
     Both(usize),
@@ -51,8 +52,8 @@ enum Kind {
 }
 
 use Kind::{
-    Attributes, Both, Descriptor, Extras, Handles, Held, In, Made, Message, MessageRoom, Out, Room,
-    Sid, Text, TextRoom, Value,
+    Attributes, Both, Descriptor, Extras, Handles, Held, In, Made, Message, MessageRoom, Out,
+    Question, Room, Sid, Text, TextRoom, Value,
 };
 use Len::{Counted, Given, Of, Pointed, Times};
 
@@ -121,7 +122,7 @@ const SIGNATURES: &[(&str, bool, &[Kind])] = &[
     ("ZwDeleteValueKey", false, &[Held, Text]),
     ("ZwDeleteWnfStateData", false, &[In(Of(8)), Value]),
     ("ZwDeleteWnfStateName", false, &[In(Of(8))]),
-    ("ZwDeviceIoControlFile", true, &[Held, Held, Value, Value, BLOCK, Value, In(Given(7)), Value, Out(Given(9)), Value]),
+    ("ZwDeviceIoControlFile", true, &[Held, Held, Value, Value, BLOCK, Value, Question, Value, Out(Given(9)), Value]),
     ("ZwDisplayString", false, &[Text]),
     ("ZwDuplicateObject", false, &[Held, Held, Held, HANDLE, Value, Value, Value]),
     ("ZwDuplicateToken", false, &[Held, Value, Attributes, Value, Value, HANDLE]),
@@ -374,6 +375,20 @@ impl Copied<'_> {
         let to = self.room(len)?;
         let bytes = self.read(from, len)?;
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), to as *mut u8, len) };
+        Ok(to)
+    }
+
+    fn question(&mut self, from: u64, code: u32, len: usize) -> Result<u64, NtStatus> {
+        const SOCKET_OPTION: u32 = 0x1_20bf;
+        const VALUE_AT: usize = 2;
+        const WORDS: usize = 4;
+        let to = self.bring(from, len)?;
+        if code == SOCKET_OPTION && to != 0 && len >= WORDS * WORD {
+            let words = to as *mut [u64; WORDS];
+            let [.., value, value_len] = unsafe { words.read() };
+            let value = self.bring(value, value_len as usize)?;
+            unsafe { (*words)[VALUE_AT] = value };
+        }
         Ok(to)
     }
 
@@ -691,6 +706,7 @@ fn perform(
                 copied.made.push((value, copied.blocks.len() - 1));
                 place
             }
+            Question => copied.question(value, given[5] as u32, given[7] as u32 as usize)?,
             In(len) => copied.bring(value, len_of(&copied, value, len)?)?,
             Text => copied.text(value)?,
             TextRoom => copied.text_room(value)?,

@@ -7,6 +7,7 @@ use crate::frame;
 use crate::geometry::{Point, Rect};
 use crate::position;
 use crate::session::Session;
+use crate::shell_hooks::shell_news;
 use crate::windows::{
     STYLE_CAPTION, STYLE_CHILD, STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX,
     STYLE_POPUP, STYLE_THICK_FRAME, Window,
@@ -22,6 +23,7 @@ pub(crate) mod attribute {
     pub(crate) const CLOAK: u32 = 17;
     pub(crate) const CLOAKED: u32 = 18;
     pub(super) const ACCENT: u32 = 19;
+    pub(super) const FREEZES: u32 = 20;
     pub(super) const HAS_DARK_COLORS: u32 = 26;
     pub(super) const CORNERS: u32 = 27;
     pub(super) const BACKDROP: u32 = 30;
@@ -306,9 +308,25 @@ pub(crate) fn set(handle: u64, attribute: u32, data: u64, len: u64) -> bool {
     let Some(value) = at(0) else {
         return false;
     };
-    change(handle, |known| {
-        known.values.insert(attribute, value);
-    })
+    let mut before = None;
+    let is_set = change(handle, |known| {
+        before = known.values.insert(attribute, value);
+    });
+    let is_thawed = attribute == attribute::FREEZES && value == 0;
+    if is_set && is_thawed && before.is_some_and(|before| before != 0) {
+        tell_shell(shell_news::THAWED, handle);
+    }
+    is_set
+}
+
+fn tell_shell(news: u64, handle: u64) {
+    let Ok(session) = Session::current() else {
+        return;
+    };
+    let window = session.windows.lock().resolve(handle as u32);
+    if let Some(window) = window {
+        session.shell_hooks.tell_shell(session, news, window);
+    }
 }
 
 pub(crate) fn value(handle: u64, attribute: u32) -> Option<u32> {
@@ -380,11 +398,18 @@ fn obey(request: &[u8], answer: &mut [u8]) -> Option<bool> {
             for (index, margin) in margins.iter_mut().enumerate() {
                 *margin = word(12 + index * size_of::<u32>())? as i32;
             }
+            tracing::debug!(window = window()?, ?margins, "frame reaches into window");
             Some(change(window()?, |known| known.margins = margins))
         }
         BLUR_BEHIND => {
             const SETS_ENABLED: u32 = 1;
             let (parts, is_enabled) = (word(12)?, word(16)? != 0);
+            tracing::debug!(
+                window = window()?,
+                parts,
+                is_enabled,
+                "window shows through"
+            );
             Some(change(window()?, |known| {
                 if parts & SETS_ENABLED != 0 {
                     known.is_clear = is_enabled;

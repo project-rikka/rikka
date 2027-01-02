@@ -8,7 +8,7 @@ use super::picture::{Contents, Course, Fill, Gradient, Picture, Piece, Source, S
 use super::resources::{Node, Resource, kind};
 use super::surroundings::{Patch, Surroundings, painted, texels};
 use super::transforms::flat_components;
-use super::walk::{content_of_surface, natural_size, surface_of};
+use super::walk::{bitmap_of, content_of_surface, natural_size};
 
 pub(super) fn patches(
     brush: &Resource,
@@ -147,8 +147,11 @@ fn surface(brush: &Resource, area: [f32; 4], around: &Surroundings, moment: &Mom
         .then(Way::offset(area[0], area[1]));
     let is_nearest = brush.integer(INTERPOLATION).map(|mode| mode == 0);
     let patches = match part {
-        Some(part) => cut_out(&surface, part).into_iter().collect(),
-        None => content_of_surface(&surface, natural, around, moment),
+        Some(part) => cut_out(&surface, part, around, moment),
+        None => {
+            let whole = [0.0, 0.0, natural[0], natural[1]];
+            content_of_surface(&surface, whole, around, moment)
+        }
     };
     patches
         .into_iter()
@@ -168,10 +171,22 @@ fn part_of(brush: &Resource) -> Option<[f32; 4]> {
     (!is_empty(part)).then_some(part)
 }
 
-fn cut_out(surface: &Resource, part: [f32; 4]) -> Option<Patch> {
+fn cut_out(
+    surface: &Resource,
+    part: [f32; 4],
+    around: &Surroundings,
+    moment: &Moment,
+) -> Vec<Patch> {
     let [left, top, right, bottom] = part;
+    let area = [0.0, 0.0, right - left, bottom - top];
+    let Some(bitmap) = bitmap_of(surface) else {
+        return content_of_surface(surface, part, around, moment)
+            .into_iter()
+            .filter_map(|patch| placed(patch, Way::offset(-left, -top), area))
+            .collect();
+    };
     let fill = Fill {
-        source: Source::Surface(surface_of(surface)?),
+        source: Source::Surface(bitmap),
         piece: Some(Piece {
             way: [1.0, 0.0, 0.0, 1.0, left, top],
             bounds: part,
@@ -179,7 +194,7 @@ fn cut_out(surface: &Resource, part: [f32; 4]) -> Option<Patch> {
             is_in_texels: true,
         }),
     };
-    Some(Patch::of_fill([0.0, 0.0, right - left, bottom - top], fill))
+    vec![Patch::of_fill(area, fill)]
 }
 
 pub(super) fn placed(patch: Patch, way: Way, area: [f32; 4]) -> Option<Patch> {

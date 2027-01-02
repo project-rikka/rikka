@@ -5,6 +5,7 @@ mod mailslot;
 mod transfer;
 mod volume;
 
+use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -139,6 +140,8 @@ fn open_named(
     let opening = Opening {
         access: Mapping::FILE.granted(access),
         sharing,
+        disposition,
+        options,
         attributes: attributes_given,
     };
     let give = |file: File, information: u64| {
@@ -189,7 +192,7 @@ fn open_named(
         Location::Null => open_null(access, options),
         Location::Device(device) => devices::open(&device, &opening)
             .map(|device| (File::on_device(device, access, options), OPENED))
-            .inspect_err(|_| tracing::debug!(device, "no such device")),
+            .inspect_err(|status| tracing::debug!(device, %status, "device does not open")),
     };
     let (file, information) =
         opened.inspect_err(|status| tracing::trace!(path = name.path, %status, "not opened"))?;
@@ -372,7 +375,14 @@ pub(in crate::services) fn create_pipe(
     const SHARES_WRITE: u32 = 2;
     let name = Name::read(attributes)?;
     let path = match name.root.as_deref() {
-        Some(_) => name.path.clone(),
+        Some(_) if name.path.is_empty() => String::new(),
+        Some(Object::File(folder)) => {
+            let folder = folder.device().ok_or(NtStatus::OBJECT_TYPE_MISMATCH)?;
+            let folder = (&**folder as &dyn Any).downcast_ref::<pipe::PipeFolder>();
+            let folder = folder.ok_or(NtStatus::OBJECT_TYPE_MISMATCH)?;
+            folder.path_of(&name.path)
+        }
+        Some(_) => return Err(NtStatus::OBJECT_TYPE_MISMATCH),
         None => match locate(&name)? {
             Location::Device(device) => {
                 let below = |prefix: &str| {

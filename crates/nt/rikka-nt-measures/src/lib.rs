@@ -10,5 +10,6 @@ pub mod font;
 pub mod geometry;
 pub mod halftone;
 pub mod key;
+pub mod levels;
 pub mod scroll;
 pub mod view;

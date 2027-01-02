@@ -1,8 +1,9 @@
-//! Tells who signed a driver of Windows and that nobody changed it since.
+//! Tells who signed a driver or program of Windows and that nobody changed it
+//! since.
 //!
-//! A driver carries its signature itself or is listed in a catalog, a signed
-//! list of the digests of files. Either way the certificates have to lead to a
-//! root of Microsoft and the signer has to be one that may sign drivers.
+//! A file carries its signature itself or is listed in a catalog, a signed list
+//! of the digests of files. Either way the certificates have to lead to a root
+//! of Microsoft and the signer has to be one that may sign files of its kind.
 
 mod certificate;
 mod digests;
@@ -10,20 +11,22 @@ mod element;
 mod error;
 mod message;
 mod roots;
+mod signer;
 
 pub use digests::Digests;
 pub use error::{Error, Result};
 pub use roots::Roots;
+pub use signer::{Signer, SigningLevel};
 
 use message::{Message, kind};
 
-/// Checks the signatures a driver carries and returns who signed it.
+/// Checks the signatures a file carries and returns who signed it.
 ///
 /// # Errors
 ///
-/// Fails when the driver carries no signature, or none that is good for
-/// drivers and for this file.
-pub fn check_carried(digests: &Digests<'_>, roots: &Roots) -> Result<String> {
+/// Fails when the file carries no signature, or none that `roots` vouch for and
+/// that is for this file.
+pub fn check_carried(digests: &Digests<'_>, roots: &Roots) -> Result<Signer> {
     let mut failure = Error::NotSigned;
     let mut waiting = digests.signatures();
     while let Some(bytes) = waiting.pop() {
@@ -44,13 +47,13 @@ pub fn check_carried(digests: &Digests<'_>, roots: &Roots) -> Result<String> {
     Err(failure)
 }
 
-/// Checks a driver against a catalog and returns who signed the catalog.
+/// Checks a file against a catalog and returns who signed the catalog.
 ///
 /// # Errors
 ///
-/// Fails when the catalog does not list the driver or its own signature is not
-/// good for drivers.
-pub fn check_listed(digests: &Digests<'_>, catalog: &[u8], roots: &Roots) -> Result<String> {
+/// Fails when the catalog does not list the file or `roots` do not vouch for
+/// its own signature.
+pub fn check_listed(digests: &Digests<'_>, catalog: &[u8], roots: &Roots) -> Result<Signer> {
     if !digests.are_in(catalog) {
         return Err(Error::NotSigned);
     }

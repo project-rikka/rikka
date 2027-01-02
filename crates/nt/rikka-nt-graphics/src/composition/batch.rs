@@ -2,7 +2,7 @@ use rikka_nt_abi::{Handle, NtStatus};
 use rikka_nt_kernel::subsystem::{ObjectRef, User};
 
 use super::resources::kind::{self, ResourceKind};
-use super::resources::visual;
+use super::resources::{Node, Resource, visual};
 
 #[derive(Clone, Debug)]
 pub(super) enum Value {
@@ -19,7 +19,7 @@ pub(super) enum Value {
 pub(super) enum Command {
     Create {
         resource: u32,
-        kind: ResourceKind,
+        node: Node,
     },
     Open {
         resource: u32,
@@ -153,7 +153,10 @@ fn read_one(code: u32, resource: u32, reader: &mut Reader<'_>) -> Result<Command
         code::CREATE => {
             let kind = kind::numbered(reader.half()?);
             reader.half()?;
-            Command::Create { resource, kind }
+            Command::Create {
+                resource,
+                node: Resource::node(kind),
+            }
         }
         code::OPEN => {
             let handle = reader.word()?;

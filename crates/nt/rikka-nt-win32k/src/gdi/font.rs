@@ -8,11 +8,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
 use rikka_nt_abi::Plain;
-use rikka_nt_kernel::subsystem::{host_path, registry_values, windows_file};
+use rikka_nt_kernel::subsystem::{host_path, registry_values, system_language, windows_file};
 use rikka_nt_shared::{Mutex, Private};
 use rikka_text_font::{
     Font as Face, FontFile, FontMetrics, GlyphId, Location, NameId, OutlineScratch, OutlineSink,
-    ScriptPlacement, Synthesis, Tag,
+    ScriptPlacement, Synthesis, Tag, windows_language,
 };
 use rikka_text_raster::{GlyphImage, GlyphRequest, PreparedOutline, Rasterizer};
 use rikka_types::Point as Spot;
@@ -85,6 +85,7 @@ impl LogFont {
 
 #[derive(Debug)]
 pub(super) struct LoadedFace {
+    family: String,
     families: Vec<String>,
     pub(super) names: [String; 2],
     pub(super) weight: u16,
@@ -111,7 +112,7 @@ impl LoadedFace {
     }
 
     pub(super) fn family(&self) -> &str {
-        self.families.last().map_or("", String::as_str)
+        &self.family
     }
 
     pub(super) fn charsets(&self) -> Vec<u8> {
@@ -370,6 +371,8 @@ fn map_for_good(path: &Path) -> io::Result<&'static [u8]> {
     Ok(mapped.as_ref())
 }
 
+const COLLECTION: &[u8; 4] = b"ttcf";
+
 fn path_of(file: &str) -> PathBuf {
     if file.contains('\\') {
         host_path(file)
@@ -384,7 +387,8 @@ fn read_file(path: &Path) -> Vec<Arc<LoadedFace>> {
 
 fn read_faces(data: &'static [u8], path: &Path) -> Vec<Arc<LoadedFace>> {
     const REGULAR: u16 = 400;
-    const LANGUAGES: [&str; 2] = ["en", "ja"];
+    const ENGLISH: &str = "en-US";
+    let language = windows_language(system_language()).unwrap_or(ENGLISH);
     let Ok(file) = FontFile::new(data) else {
         return Vec::new();
     };
@@ -393,21 +397,24 @@ fn read_faces(data: &'static [u8], path: &Path) -> Vec<Arc<LoadedFace>> {
         .filter_map(|(index, face)| Some((index as u16, face.ok()?)))
         .map(|(index, face)| {
             let names = face.name();
-            let mut families: Vec<String> = Vec::new();
-            for language in LANGUAGES {
-                let name = names.and_then(|names| names.localized(NameId::FAMILY, language));
-                families.extend(name.filter(|name| !families.contains(name)));
-            }
+            let mut families: Vec<String> = names
+                .into_iter()
+                .flat_map(|names| names.records())
+                .filter(|record| record.name_id == NameId::FAMILY && record.is_decodable())
+                .map(|record| record.to_string())
+                .collect();
+            families.sort();
+            families.dedup();
             let name = |identifier: NameId| {
-                let [_, own] = LANGUAGES;
                 names
-                    .and_then(|names| names.localized(identifier, own))
+                    .and_then(|names| names.localized(identifier, language))
                     .unwrap_or_default()
             };
             let os2 = face.os2();
             let selection = os2.map(|os2| os2.selection());
             let has = |bit: u16| selection.is_some_and(|selection| selection.contains(bit));
             Arc::new(LoadedFace {
+                family: name(NameId::FAMILY),
                 families,
                 names: [name(NameId::FULL_NAME), name(NameId::SUBFAMILY)],
                 weight: os2.map_or(REGULAR, |os2| os2.weight_class()),
@@ -582,6 +589,7 @@ impl Fonts {
         let mut wanted = wanted;
         wanted.height = -i32::from(face.face.units_per_em());
         let own = LoadedFace {
+            family: face.family.clone(),
             families: face.families.clone(),
             names: face.names.clone(),
             file: face.file.clone(),
@@ -840,7 +848,20 @@ impl Font {
     }
 
     pub(crate) fn table(&self, tag: [u8; 4]) -> Option<&'static [u8]> {
-        self.faces.first()?.face.table(Tag::new(&tag))
+        const WHOLE_FONT: [u8; 4] = [0; 4];
+        const OFFSETS_AT: usize = 12;
+        let face = self.faces.first()?;
+        let is_collection = face.data.starts_with(COLLECTION);
+        match &tag {
+            COLLECTION => is_collection.then_some(face.data),
+            &WHOLE_FONT if is_collection => {
+                let offsets = face.data.get(OFFSETS_AT..)?.as_chunks().0;
+                let offset = u32::from_be_bytes(*offsets.get(usize::from(face.index))?);
+                face.data.get(offset as usize..)
+            }
+            &WHOLE_FONT => Some(face.data),
+            tag => face.face.table(Tag::new(tag)),
+        }
     }
 
     pub(crate) fn ranges(&self) -> Vec<u32> {

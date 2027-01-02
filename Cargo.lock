@@ -12044,6 +12044,7 @@ dependencies = [
  "rikka-nt-http-server",
  "rikka-nt-ime",
  "rikka-nt-kernel",
+ "rikka-nt-licensing",
  "rikka-nt-links",
  "rikka-nt-media",
  "rikka-nt-nvapi",
@@ -12109,6 +12110,13 @@ dependencies = [
 [[package]]
 name = "rikka-nt-counters"
 version = "0.1.0"
+
+[[package]]
+name = "rikka-nt-domains"
+version = "0.1.0"
+dependencies = [
+ "idna",
+]
 
 [[package]]
 name = "rikka-nt-drag"
@@ -12277,6 +12285,7 @@ dependencies = [
  "rikka-nt-abi",
  "rikka-nt-assembly",
  "rikka-nt-counters",
+ "rikka-nt-domains",
  "rikka-nt-etl",
  "rikka-nt-executive",
  "rikka-nt-files",
@@ -12289,6 +12298,8 @@ dependencies = [
  "rikka-nt-machine",
  "rikka-nt-names",
  "rikka-nt-processor",
+ "rikka-nt-protection",
+ "rikka-nt-quirks",
  "rikka-nt-ring0-abi",
  "rikka-nt-shared",
  "rikka-nt-signature",
@@ -12332,6 +12343,22 @@ dependencies = [
  "rikka-nt-files",
  "rikka-nt-shared",
  "rustix 1.1.6",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "rikka-nt-licensing"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "rikka-fs",
+ "rikka-nt-abi",
+ "rikka-nt-com",
+ "rikka-nt-kernel",
+ "rikka-nt-shared",
+ "rikka-xml",
+ "sha2 0.11.3",
  "tempfile",
  "tracing",
 ]
@@ -12432,6 +12459,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-nt-protection"
+version = "0.1.0"
+dependencies = [
+ "rikka-nt-signature",
+]
+
+[[package]]
 name = "rikka-nt-provision"
 version = "0.1.0"
 dependencies = [
@@ -12444,6 +12478,10 @@ dependencies = [
  "tracing",
  "zbus",
 ]
+
+[[package]]
+name = "rikka-nt-quirks"
+version = "0.1.0"
 
 [[package]]
 name = "rikka-nt-restart"
@@ -15753,6 +15791,7 @@ dependencies = [
  "rikka-open",
  "rikka-ui",
  "rikka-widgets",
+ "tracing",
 ]
 
 [[package]]

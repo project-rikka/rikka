@@ -73,6 +73,7 @@ pub use layout::subtable_location::SubtableLocation;
 pub use metrics::font_metrics::FontMetrics;
 pub use metrics::glyph_metrics::GlyphMetrics;
 pub use metrics::phantom_advances::PhantomAdvances;
+pub use name::language::windows_language;
 pub use name::name_id::NameId;
 pub use name::table::{Name, NameLanguage, NameRecord};
 pub use outline::bounds::Bounds;

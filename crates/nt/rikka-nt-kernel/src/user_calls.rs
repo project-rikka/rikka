@@ -1,12 +1,14 @@
 use std::cell::Cell;
 
-use rikka_nt_abi::NtStatus;
+use rikka_nt_abi::{Guid, NtStatus};
 
 use crate::cpu::{User, call_function, current_frame};
+use crate::foreign::Foreign;
 use crate::memory::{Placement, Protect};
 use crate::narrow::Width;
 use crate::process::Process;
 use crate::session::Session;
+use crate::subsystem::last_error;
 
 const ROOM: usize = 0x1_0000;
 
@@ -130,6 +132,48 @@ impl UserCalls {
             tracing::debug!(function, %status, "call into Windows failed");
         })
     }
+
+    pub(crate) fn request(
+        &self,
+        library: Library,
+        function: &str,
+        arguments: &[u64],
+    ) -> Result<(), NtStatus> {
+        succeeded(self.call(library, function, arguments)? as u32)
+            .inspect_err(|_| tracing::error!(function, "request to Windows failed"))
+    }
+
+    pub(crate) fn expect(
+        &self,
+        library: Library,
+        function: &str,
+        arguments: &[u64],
+    ) -> Result<u64, NtStatus> {
+        let answer = self.call(library, function, arguments)?;
+        if answer as u32 == 0 {
+            tracing::error!(function, error = last_error(), "request to Windows failed");
+            return Err(NtStatus::UNSUCCESSFUL);
+        }
+        Ok(answer)
+    }
+
+    pub(crate) fn instance(&self, class: &Guid, interface: &Guid) -> Result<Foreign, NtStatus> {
+        const ANYWHERE: u64 = 0x1 | 0x4;
+        let library = self.load("combase.dll")?;
+        let (class, interface) = (self.bytes(&class.0)?, self.bytes(&interface.0)?);
+        let object = self.space(8)?;
+        let arguments = [class, 0, ANYWHERE, interface, object];
+        self.request(library, "CoCreateInstance", &arguments)?;
+        self.width.read(object).map(Foreign::adopt)
+    }
+}
+
+pub(crate) fn succeeded(result: u32) -> Result<(), NtStatus> {
+    if result as i32 >= 0 {
+        return Ok(());
+    }
+    tracing::error!("Windows answers {result:#010x}");
+    Err(NtStatus::UNSUCCESSFUL)
 }
 
 fn checked(answer: u64) -> Result<(), NtStatus> {

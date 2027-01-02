@@ -9,7 +9,7 @@ use rikka_nt_kernel::subsystem::{
     new_event, performance_counter, release, wait_with_event,
 };
 use rikka_nt_motion::area::NOWHERE;
-use rikka_sync::{Mutex, RwLock};
+use rikka_sync::Mutex;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use super::animation::Moment;
@@ -19,7 +19,7 @@ use super::messenger;
 use super::resources::{Node, Resource, SharedNode, kind};
 use super::scene::{Scene, add_child};
 use super::stage;
-use crate::swapchain::refresh_rate;
+use crate::swapchain::{refresh_rate, screen};
 
 #[derive(Debug)]
 struct Channel {
@@ -34,6 +34,10 @@ struct Channel {
 }
 
 impl Channel {
+    fn node(&self, resource: u32) -> Option<Node> {
+        self.scene.node_after(resource, &self.waiting)
+    }
+
     fn show(&mut self, moment: &Moment) {
         let news = self.scene.show(moment);
         self.is_moving = moment.is_moving();
@@ -132,12 +136,10 @@ pub(crate) fn destroy_channel(number: u32) -> Reply {
 }
 
 pub(crate) fn create_section(number: u32, resource: u32, len: u64, section: User<Handle>) -> Reply {
+    let node = CHANNELS.lock().get(number)?.node(resource);
+    let node = node.ok_or(NtStatus::INVALID_PARAMETER)?;
     let (part, handle) = SectionPart::create(len as usize)?;
-    CHANNELS
-        .lock()
-        .get(number)?
-        .scene
-        .bind_section(resource, part);
+    node.write().section = Some(part);
     section.write(handle)?;
     DONE
 }
@@ -159,12 +161,12 @@ pub(crate) fn process_batch(
     let mut shared = Vec::new();
     {
         let mut channels = CHANNELS.lock();
-        let Channel { waiting, scene, .. } = channels.get(number)?;
+        let channel = channels.get(number)?;
         for command in commands {
             if let Command::Share { resource, answer } = command {
-                shared.push((scene.share(resource, waiting), answer));
+                shared.push((channel.node(resource), answer));
             } else {
-                waiting.push(command);
+                channel.waiting.push(command);
             }
         }
         channels.is_mixed |= !shared.is_empty();
@@ -182,10 +184,7 @@ fn open_shared(node: Node) -> Handle {
 }
 
 pub(crate) fn create_shared(number: u32, handle: User<Handle>) -> Reply {
-    let node = Node::new(RwLock::new(Resource {
-        kind: kind::numbered(number),
-        ..Resource::default()
-    }));
+    let node = Resource::node(kind::numbered(number));
     CHANNELS.lock().is_mixed = true;
     handle.write(open_shared(node))?;
     DONE
@@ -201,12 +200,12 @@ pub(crate) fn add_foreign_child(
     neighbor: u32,
 ) -> Reply {
     let mut channels = CHANNELS.lock();
-    let child = channels.get(child_channel)?.scene.node(child);
+    let child = channels.get(child_channel)?.node(child);
     let neighbor = channels
         .get(neighbor_channel)
         .ok()
-        .and_then(|channel| channel.scene.node(neighbor));
-    let parent = channels.get(number)?.scene.node(parent);
+        .and_then(|channel| channel.node(neighbor));
+    let parent = channels.get(number)?.node(parent);
     let (Some(parent), Some(child)) = (parent, child) else {
         return Err(NtStatus::INVALID_PARAMETER);
     };
@@ -223,8 +222,8 @@ pub(crate) fn remove_foreign_child(
     child: u32,
 ) -> Reply {
     let mut channels = CHANNELS.lock();
-    let child = channels.get(child_channel)?.scene.node(child);
-    let parent = channels.get(number)?.scene.node(parent);
+    let child = channels.get(child_channel)?.node(child);
+    let parent = channels.get(number)?.node(parent);
     let (Some(parent), Some(child)) = (parent, child) else {
         return Err(NtStatus::INVALID_PARAMETER);
     };
@@ -392,6 +391,21 @@ pub(crate) fn create_target(window: u64, kind: u32, handle: User<Handle>) -> boo
     handle.write(object.open(ALL_ACCESS)).is_ok()
 }
 
+#[derive(Debug)]
+pub(super) struct WindowPicture {
+    pub(super) window: u64,
+}
+
+pub(crate) fn open_window_picture(window: u64, handle: User<Handle>) -> bool {
+    const KIND: &str = "Composition";
+    const ALL_ACCESS: u32 = 0x000f_0003;
+    if screen().and_then(|screen| screen.size(window)).is_none() {
+        return false;
+    }
+    let object = ObjectRef::new(KIND, Arc::new(WindowPicture { window }));
+    handle.write(object.open(ALL_ACCESS)).is_ok()
+}
+
 /// Used by the window manager when the client area of a window changed or
 /// became visible.
 pub fn window_changed(window: u64) {
@@ -434,7 +448,7 @@ pub(crate) fn destroy_target(window: u64, kind: u32) -> bool {
         .collect();
     for target in &gone {
         target.is_gone.store(true, Ordering::Release);
-        stage::set(window, height, Vec::new(), NOWHERE);
+        stage::set(window, height, Vec::new(), NOWHERE, Vec::new());
     }
     !gone.is_empty()
 }

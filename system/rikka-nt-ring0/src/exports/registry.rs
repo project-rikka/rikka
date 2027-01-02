@@ -9,10 +9,12 @@ use crate::attributes::Attributes;
 use crate::attributes::attribute;
 use crate::driver::{Driver, UnicodeString};
 use crate::exports::zw;
+use crate::keys::{self, OpenKey, Value};
 use crate::memory;
 use crate::status::{
     BUFFER_OVERFLOW, BUFFER_TOO_SMALL, INVALID_PARAMETER, NO_MEMORY, OBJECT_NAME_NOT_FOUND, SUCCESS,
 };
+use crate::text::Text;
 
 const TAG: Tag = Tag(u32::from_le_bytes(*b"RegQ"));
 const NO_MORE_ENTRIES: u32 = 0x8000_001a;
@@ -86,6 +88,21 @@ fn read_value(ask: impl Fn(&Block, *mut u32) -> u32) -> Result<Block, u32> {
             status => return Err(status),
         }
     }
+}
+
+pub(super) extern "win64" fn is_functionality_available(wanted: u32) -> u8 {
+    const LIST: &str = r"\Registry\Machine\System\CurrentControlSet\Control\RtlFunctionality";
+    let Some(mut path) = Text::new(LIST.len()) else {
+        return 0;
+    };
+    path.add_plain(LIST);
+    let Ok(list) = OpenKey::open(&path, READS) else {
+        return 0;
+    };
+    let is_wanted = |value: Value| {
+        value.kind == keys::kind::NUMBER && value.bytes() == wanted.to_le_bytes().as_slice()
+    };
+    list.values().any(is_wanted).into()
 }
 
 type Routine = unsafe extern "win64" fn(*const u16, u32, *const u8, u32, *mut u8, *mut u8) -> u32;

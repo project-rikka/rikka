@@ -148,6 +148,13 @@ pub(crate) fn caption_buttons(window: &Window) -> Rect {
     )
 }
 
+pub(crate) fn is_composed(window: &Window) -> bool {
+    has(window.style, STYLE_THICK_FRAME)
+        && window.style & STYLE_CHILD == 0
+        && window.rect != window.client
+        && !is_framed(window)
+}
+
 pub(crate) fn shown_part(window: &Window) -> Rect {
     let whole = Rect::from_size(0, 0, window.rect.width(), window.rect.height());
     let style = window.style;

@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -6,10 +7,12 @@ use std::time::Duration;
 
 use rikka_nt_abi::layout::{narrow_peb, peb};
 use rikka_nt_abi::{Guid, NtStatus};
-use rikka_nt_shared::{Condvar, Mutex, Private, leave_files};
+use rikka_nt_quirks::{quirks, table};
+use rikka_nt_shared::{Condvar, Mutex, OnceLock, Private, leave_files};
 
 use crate::cpu::User;
 use crate::memory::{Placement, Protect};
+use crate::objects::Section;
 use crate::process::Process;
 use crate::session::{Session, run_for_person};
 use crate::user_calls::{Library, UserCalls};
@@ -81,9 +84,46 @@ impl Question {
 #[derive(Debug, Default)]
 pub(crate) struct Compatibility {
     questions: Mutex<VecDeque<Arc<Question>>>,
+    quirks: OnceLock<Result<Quirks, NtStatus>>,
+}
+
+#[derive(Debug)]
+struct Quirks {
+    table: Section,
+    len: usize,
+}
+
+impl Quirks {
+    fn read(session: &Session) -> Result<Self, NtStatus> {
+        let _private = Private::enter();
+        let database = fs::read(session.volume.place(DATABASE)).map_err(|error| {
+            tracing::error!(%error, "failed to read {DATABASE}");
+            NtStatus::NOT_FOUND
+        })?;
+        let quirks = quirks(&database).ok_or(NtStatus::INVALID_IMAGE_FORMAT)?;
+        let table = table(quirks);
+        let _shared = Private::leave();
+        Ok(Self {
+            table: Section::holding(&table)?,
+            len: table.len(),
+        })
+    }
 }
 
 impl Compatibility {
+    pub(crate) fn map_quirks(&self) -> Result<u64, NtStatus> {
+        let quirks = self.quirks.get_or_init(|| {
+            Quirks::read(Session::current()).inspect_err(|status| {
+                tracing::error!(%status, "failed to lay out quirks");
+            })
+        });
+        let quirks = quirks.as_ref().map_err(|status| *status)?;
+        let memory = &Process::current().memory;
+        let (anywhere, own) = (Placement::ANYWHERE, Protect::WRITE_COPY);
+        let mapped = quirks.table.map(memory, anywhere, 0, quirks.len, own)?;
+        Ok(mapped.start as u64)
+    }
+
     pub(crate) fn fixes_for(&self, process: &Process, environment: &str) -> Option<Fixes> {
         let session = Session::current();
         let program = process.program.path();

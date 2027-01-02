@@ -71,6 +71,7 @@ pub(super) struct Wall {
     clip: Option<Rect>,
     is_visible: bool,
     opacity: f32,
+    window_opacity: f32,
     stretch: Stretch,
     source: Option<[f32; 4]>,
     covered: Option<[f32; 4]>,
@@ -138,6 +139,7 @@ impl Wall {
             clip: None,
             is_visible: true,
             opacity: 1.0,
+            window_opacity: 1.0,
             stretch: Stretch::NONE,
             source: None,
             covered: None,
@@ -164,7 +166,11 @@ impl Wall {
         let view = self.view();
         if let Some(dimmer) = &self.dimmer {
             let is_visible = self.is_visible && view.is_some();
-            let opacity = if is_visible { self.opacity } else { 0.0 };
+            let opacity = if is_visible {
+                self.opacity * self.window_opacity
+            } else {
+                0.0
+            };
             dimmer.set_multiplier((f64::from(opacity) * f64::from(u32::MAX)) as u32);
         }
         if let Some(View { area, .. }) = view {
@@ -214,6 +220,14 @@ impl Wall {
         }
     }
 
+    pub(super) fn fade(&mut self, window_opacity: f32) {
+        if self.window_opacity != window_opacity {
+            self.window_opacity = window_opacity;
+            self.lay_out();
+            self.commit();
+        }
+    }
+
     fn commit(&self) {
         if self.size.is_some() {
             self.surface.commit();
@@ -233,8 +247,8 @@ impl Wall {
         self.commit();
     }
 
-    pub(super) fn raise_over(&self, other: &Self) {
-        self.placed.place_above(&other.surface);
+    pub(super) fn surfaces(&self) -> (&WlSubsurface, &WlSurface) {
+        (&self.placed, &self.surface)
     }
 
     pub(super) fn offer(&mut self, tools: &mut Tools<'_>, frame: Frame) {

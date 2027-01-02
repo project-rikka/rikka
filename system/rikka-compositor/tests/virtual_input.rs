@@ -1,7 +1,8 @@
 use rikka_compositor::Extent;
+use rikka_input::Chord;
 use rikka_input::evdev::{KEY_LEFTCTRL, KEY_LEFTSHIFT};
 use rikka_input::xkb::Keyboard;
-use rikka_types::Key;
+use rikka_types::{Key, Modifiers};
 use rikka_virtual_input::{AbsolutePosition, Error, KeyCode, Seat};
 use rikka_wayland_client::wl_pointer::{Axis, AxisSource};
 use rikka_wayland_client::zwlr_layer_shell_v1::Layer;
@@ -110,6 +111,35 @@ fn physical_keyboard_types_with_session_keymap() {
         keyboard.press(KeyCode::UNKNOWN),
         Err(Error::UnknownKeyCode)
     ));
+}
+
+#[test]
+fn text_keyboard_presses_characters_typed_with_shift_or_on_no_key() {
+    const SPARE: u32 = 247;
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    focused_window(&mut client);
+
+    let seat = Seat::connect_to(harness.socket()).unwrap();
+    let keyboard = seat.text_keyboard().unwrap();
+    for (character, modifiers, code) in [
+        ('a', Modifiers::NONE, A),
+        ('A', Modifiers::SHIFT, A),
+        ('@', Modifiers::SHIFT, 3),
+        ('@', Modifiers::NONE, 3),
+        ('!', Modifiers::SHIFT, 2),
+        ('\u{e9}', Modifiers::NONE, SPARE),
+    ] {
+        client.received.shell.strokes.clear();
+        client.received.shell.lifted.clear();
+        let key = Key::Char(character);
+        keyboard.press(Chord::new(modifiers, key)).unwrap();
+        client.until("pressed character", |recorded| {
+            recorded.shell.lifted.contains(&code) && recorded.shell.mods.depressed == 0
+        });
+        assert_eq!(typed(&client, &[code]), [key]);
+    }
 }
 
 #[test]

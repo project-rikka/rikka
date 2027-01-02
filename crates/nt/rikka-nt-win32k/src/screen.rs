@@ -1,4 +1,4 @@
-use rikka_nt_graphics::{ColorSpace, Covered, Frame, Layer, Light, Mode, Screen};
+use rikka_nt_graphics::{ColorSpace, Covered, Frame, Layer, Light, Mode, Screen, ShownWindow};
 use rikka_nt_kernel::subsystem::preferences;
 
 use crate::display::{HEADLESS, PlacedLayer};
@@ -126,6 +126,7 @@ impl Screen for WindowScreen {
                     area: Rect::new(left, top, right, bottom).offset(corner),
                     source: layer.source,
                     opacity: layer.opacity,
+                    is_above_children: layer.is_above_children,
                 }
             })
             .collect();
@@ -164,6 +165,29 @@ impl Screen for WindowScreen {
         if let Some(top) = changed {
             position::refresh_look(session, top);
         }
+    }
+
+    fn show_windows(&self, window: u64, shown: Vec<ShownWindow>) {
+        let Ok(session) = Session::current() else {
+            return;
+        };
+        let (host, changed) = {
+            let mut windows = session.windows.lock();
+            let Some(host) = windows.resolve(window as u32) else {
+                return;
+            };
+            (host, windows.show_windows(host, &shown))
+        };
+        for guest in changed {
+            let family = session.windows.lock().family(guest);
+            for (window, thread) in family {
+                if let Some(thread) = session.threads.get(thread) {
+                    thread.queue.post_task(Task::PlaceVisuals(window));
+                }
+            }
+            position::update_parts(session, guest);
+        }
+        position::update_parts(session, host);
     }
 
     fn place_visuals(&self, window: u64) {
@@ -207,13 +231,13 @@ fn place_of(session: &Session, window: u64) -> Option<WindowPlace> {
     if !windows.is_visible(target) {
         return None;
     }
-    let top = windows.top_level(target);
+    let (top, shift) = windows.shown_top(target);
     let (shown, top_window) = (windows.get(target)?, windows.get(top)?);
     let part = shown_part(top_window);
     let corner = top_window.rect.origin().negated();
     Some(WindowPlace {
         top,
         target,
-        area: shown.client.offset(corner).offset(part.origin().negated()),
+        area: { shown.client.offset(shift).offset(corner) }.offset(part.origin().negated()),
     })
 }

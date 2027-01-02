@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rikka_nt_graphics::ShownWindow;
 use rikka_nt_kernel::subsystem::current_thread_id;
 use rikka_nt_measures::scroll::Bar;
 use rustc_hash::FxHashMap;
 
+use crate::app_frame::AppFrame;
 use crate::atoms::Atoms;
 use crate::attention::{Attention, Attentions};
 use crate::classes::{ClassId, Classes};
@@ -21,6 +23,7 @@ use crate::menus::Menus;
 use crate::metrics::Dots;
 use crate::procedures::{Procedure, Procedures};
 use crate::session::{DESKTOP_IDENTITY, DESKTOP_INFO_AT};
+use crate::standing::Standing;
 use crate::worlds::{self, Fineness, World, Worlds};
 
 pub(crate) const STYLE_CHILD: u32 = 0x4000_0000;
@@ -47,6 +50,7 @@ pub(crate) const EXTENDED_CLIENT_EDGE: u32 = 0x0000_0200;
 pub(crate) const EXTENDED_STATIC_EDGE: u32 = 0x0002_0000;
 pub(crate) const EXTENDED_TOOL_WINDOW: u32 = 0x0000_0080;
 pub(crate) const EXTENDED_NO_ACTIVATE: u32 = 0x0800_0000;
+pub(crate) const EXTENDED_APP_WINDOW: u32 = 0x0004_0000;
 pub(crate) const EXTENDED_TOPMOST: u32 = 0x0000_0008;
 pub(crate) const EXTENDED_LEFT_SCROLL_BAR: u32 = 0x0000_4000;
 pub(crate) const EXTENDED_TRANSPARENT: u32 = 0x0000_0020;
@@ -62,9 +66,19 @@ pub(crate) enum Reshaping {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ShownIn {
+    pub(crate) window: u32,
+    pub(crate) corner: Point,
+    pub(crate) clip: Rect,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Window {
     pub(crate) handle: u32,
+    pub(crate) shown_in: Option<ShownIn>,
+    pub(crate) standing: Standing,
+    pub(crate) app_frame: Option<AppFrame>,
     pub(crate) thread: u32,
     pub(crate) process: u32,
     pub(crate) class: ClassId,
@@ -95,6 +109,8 @@ pub(crate) struct Window {
     pub(crate) extra: u64,
     pub(crate) extra_len: u32,
     pub(crate) update: Region,
+    pub(crate) is_painted: bool,
+    pub(crate) is_apart: bool,
     pub(crate) needs_erase: bool,
     pub(crate) needs_frame: bool,
     pub(crate) needs_paint_message: bool,
@@ -251,6 +267,8 @@ impl Look {
 
 #[derive(Clone, Debug)]
 pub(crate) struct NewWindow {
+    pub(crate) standing: Standing,
+    pub(crate) app_frame: Option<AppFrame>,
     pub(crate) thread: u32,
     pub(crate) process: u32,
     pub(crate) class: ClassId,
@@ -432,14 +450,6 @@ impl Windows {
             .unwrap_or_default()
     }
 
-    pub(crate) fn has_active(&self, process: u32) -> bool {
-        self.attentions.iter().any(|attention| {
-            self.all
-                .get(&attention.active)
-                .is_some_and(|window| window.process == process)
-        })
-    }
-
     pub(crate) fn told_procedure(
         &mut self,
         shared: &Worlds,
@@ -497,6 +507,9 @@ impl Windows {
         )?;
         let window = Window {
             handle,
+            shown_in: None,
+            standing: new.standing,
+            app_frame: new.app_frame,
             thread: new.thread,
             process: new.process,
             class: new.class,
@@ -527,6 +540,8 @@ impl Windows {
             extra: 0,
             extra_len: class.window_extra,
             update: Region::default(),
+            is_painted: false,
+            is_apart: false,
             needs_erase: false,
             needs_frame: false,
             needs_paint_message: false,
@@ -693,7 +708,13 @@ impl Windows {
         half(field::DPI_CONTEXT, window.scaling);
         word(field::EXTRA, window.extra);
         word(field::IDENTIFIER, window.identifier);
-        half(field::BAND, field::BAND_DESKTOP);
+        half(field::BAND, window.standing.band);
+        let traits = [
+            (window.standing.is_shell_managed, field::TRAIT_SHELL_MANAGED),
+            (window.app_frame.is_some(), field::TRAIT_APP_FRAME),
+        ];
+        let traits = traits.iter().filter(|(has, _)| *has);
+        half(field::TRAITS, traits.fold(0, |all, (_, one)| all | one));
         half(field::PROCESS_ID, window.process);
         half(field::THREAD_ID, window.thread);
         let shape = window.shown_shape.as_ref().map_or(0, |(handle, shape)| {
@@ -758,6 +779,58 @@ impl Windows {
         owners
     }
 
+    pub(crate) fn show_windows(&mut self, host: u32, shown: &[ShownWindow]) -> Vec<u32> {
+        let place_of = |guest: u32| {
+            let shown = shown.iter().find(|shown| shown.window as u32 == guest)?;
+            let [x, y] = shown.corner;
+            let [left, top, right, bottom] = shown.clip;
+            Some(ShownIn {
+                window: host,
+                corner: Point { x, y },
+                clip: Rect::new(left, top, right, bottom),
+            })
+        };
+        let mut changed = Vec::new();
+        for guest in self.all.values_mut() {
+            let place = place_of(guest.handle);
+            let was_here = guest.shown_in.is_some_and(|known| known.window == host);
+            if guest.handle != host && (place.is_some() || was_here) && guest.shown_in != place {
+                guest.shown_in = place;
+                changed.push(guest.handle);
+            }
+        }
+        changed
+    }
+
+    fn shift_of_guest(&self, guest: &Window, shown_in: &ShownIn) -> Option<Point> {
+        let host = self.all.get(&shown_in.window)?.client;
+        Some(Point {
+            x: host.left + shown_in.corner.x - guest.rect.left,
+            y: host.top + shown_in.corner.y - guest.rect.top,
+        })
+    }
+
+    pub(crate) fn shown_top(&self, handle: u32) -> (u32, Point) {
+        const MOST_DEPTH: usize = 8;
+        let mut top = self.top_level(handle);
+        let mut shift = Point::default();
+        for _ in 0..MOST_DEPTH {
+            let place = self.all.get(&top).and_then(|guest| {
+                let shown_in = guest.shown_in?;
+                Some((shown_in.window, self.shift_of_guest(guest, &shown_in)?))
+            });
+            let Some((host, by)) = place else {
+                break;
+            };
+            top = self.top_level(host);
+            shift = Point {
+                x: shift.x + by.x,
+                y: shift.y + by.y,
+            };
+        }
+        (top, shift)
+    }
+
     pub(crate) fn is_visible(&self, handle: u32) -> bool {
         let mut at = handle;
         while at != self.root {
@@ -798,22 +871,45 @@ impl Windows {
             return parts;
         };
         let everywhere = Rect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX);
-        let mut waiting = vec![(top, everywhere, true)];
-        while let Some((handle, around, is_shown)) = waiting.pop() {
+        let guests: Vec<_> = { self.all.values() }
+            .filter_map(|guest| Some((guest, guest.shown_in?)))
+            .collect();
+        let mut waiting = vec![(top, top, everywhere, true, corner)];
+        while let Some((handle, within, around, is_shown, corner)) = waiting.pop() {
             let Some(window) = self.all.get(&handle) else {
                 continue;
             };
+            if parts.iter().any(|part: &Part| part.window == handle) {
+                continue;
+            }
             let client = window.client.offset(corner);
             let clip = client.intersection(&around);
             let is_visible = is_shown && window.style & STYLE_VISIBLE != 0;
             parts.push(Part {
                 window: handle,
+                within,
                 client,
                 clip,
                 is_visible,
+                is_painted: window.is_painted,
+                overlay: None,
             });
             let children = window.children.iter();
-            waiting.extend(children.map(|child| (*child, clip, is_visible)));
+            waiting.extend(children.map(|child| (*child, handle, clip, is_visible, corner)));
+            for (guest, shown_in) in &guests {
+                if shown_in.window == handle
+                    && let Some(by) = self.shift_of_guest(guest, shown_in)
+                {
+                    let inside = Rect::from_size(0, 0, client.width(), client.height());
+                    let seen = shown_in.clip.intersection(&inside);
+                    let clip = seen.offset(client.origin()).intersection(&clip);
+                    let corner = Point {
+                        x: corner.x + by.x,
+                        y: corner.y + by.y,
+                    };
+                    waiting.push((guest.handle, handle, clip, is_visible, corner));
+                }
+            }
         }
         parts
     }
@@ -841,8 +937,14 @@ impl Windows {
         if let Some(before) = self.all.get_mut(&before) {
             before.children.retain(|&child| child != handle);
         }
+        let mut standing = None;
         if let Some(parent) = self.all.get_mut(&parent) {
             parent.children.insert(0, handle);
+            standing = Some(parent.standing);
+        }
+        let standing = standing.filter(|_| parent != self.root);
+        if let (Some(standing), Some(window)) = (standing, self.all.get_mut(&handle)) {
+            window.standing = standing;
         }
         self.publish_family(desktop, before);
         self.publish_family(desktop, parent);
@@ -872,7 +974,7 @@ impl Windows {
         if !self.is_visible(handle) {
             return Region::default();
         }
-        let Some(window) = self.all.get(&handle) else {
+        let Some(window) = self.all.get(&handle).filter(|window| !window.is_apart) else {
             return Region::default();
         };
         let mut region = Region::from(match area {
@@ -886,6 +988,7 @@ impl Windows {
             for &child in &window.children {
                 if let Some(child) = self.all.get(&child)
                     && child.style & STYLE_VISIBLE != 0
+                    && !child.is_apart
                 {
                     region.subtract_region(&child.shape());
                 }
@@ -907,6 +1010,7 @@ impl Windows {
                     }
                     if let Some(sibling) = self.all.get(&sibling)
                         && sibling.style & STYLE_VISIBLE != 0
+                        && !sibling.is_apart
                     {
                         region.subtract_region(&sibling.shape());
                     }
