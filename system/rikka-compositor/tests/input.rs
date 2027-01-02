@@ -15,9 +15,7 @@ use rikka_wayland_client::zwlr_layer_surface_v1::{
 use rikka_wayland_client::zwp_text_input_manager_v3;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{
-    ButtonPressEvent, ConnectionExt as _, CreateWindowAux, EventMask, Window, WindowClass,
-};
+use x11rb::protocol::xproto::{ButtonPressEvent, ConnectionExt as _, CreateWindowAux, EventMask};
 use x11rb::rust_connection::RustConnection;
 
 use rikka_test_property::{Property, Source, StateMachine};
@@ -26,6 +24,7 @@ use crate::common::client::Client;
 use crate::common::input::{A, PRESSED, Q, RELEASED, SUPER};
 use crate::common::shell::{Devices, Toplevel};
 use crate::common::shortcuts::Announced;
+use crate::common::x11::{X11_RED, x11_window};
 use crate::common::{BTN_LEFT, Harness, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
@@ -37,7 +36,6 @@ const GREEN: [u8; 4] = [0, 255, 0, 255];
 const BLUE: [u8; 4] = [255, 0, 0, 255];
 const SHOWN_BLUE: [u8; 4] = [0, 0, 255, 255];
 const SHOWN_RED: [u8; 4] = [255, 0, 0, 255];
-const X11_RED: u32 = 0x00ff_0000;
 const X11_BLUE: u32 = 0x0000_00ff;
 const TILING: [(&str, &str); 1] = [("rikka.windows", "layout = \"tiling\"\n")];
 
@@ -279,7 +277,7 @@ fn shown_workspace_focuses_its_window_under_an_x11_popup() {
     let _devices = client.devices();
     let first = mapped(&mut client, 1, (60, 60), GREEN).surface.id();
     let (x11, screen) = harness.x11();
-    let _popup = x11_window(&x11, screen, (200, 20), (80, 60), X11_BLUE, true);
+    let _popup = x11_window(&x11, screen, (200, 20), (80, 60), &blue_popup());
     harness.frame_where(|snapshot| shows(snapshot, 240, 50, SHOWN_BLUE));
     show_workspace(&harness, 2);
     let second = mapped(&mut client, 2, (60, 60), GREEN).surface.id();
@@ -511,36 +509,11 @@ fn shared_output_keeps_press_serials() {
     );
 }
 
-fn x11_window(
-    x11: &RustConnection,
-    screen: usize,
-    at: (i16, i16),
-    size: (u16, u16),
-    pixel: u32,
-    override_redirect: bool,
-) -> Window {
-    let root = &x11.setup().roots[screen];
-    let window = x11.generate_id().unwrap();
-    x11.create_window(
-        root.root_depth,
-        window,
-        root.root,
-        at.0,
-        at.1,
-        size.0,
-        size.1,
-        0,
-        WindowClass::INPUT_OUTPUT,
-        root.root_visual,
-        &CreateWindowAux::new()
-            .background_pixel(pixel)
-            .override_redirect(u32::from(override_redirect))
-            .event_mask(EventMask::BUTTON_PRESS),
-    )
-    .unwrap();
-    x11.map_window(window).unwrap();
-    x11.flush().unwrap();
-    window
+fn blue_popup() -> CreateWindowAux {
+    CreateWindowAux::new()
+        .background_pixel(X11_BLUE)
+        .override_redirect(1)
+        .event_mask(EventMask::BUTTON_PRESS)
 }
 
 fn next_x11_press(x11: &RustConnection) -> ButtonPressEvent {
@@ -556,7 +529,10 @@ fn next_x11_press(x11: &RustConnection) -> ButtonPressEvent {
 fn click_reaches_x11_menu_opened_during_press() {
     let harness = Harness::headless(EXTENT);
     let (x11, screen) = harness.x11();
-    let page = x11_window(&x11, screen, (0, 0), (200, 150), X11_RED, false);
+    let red = CreateWindowAux::new()
+        .background_pixel(X11_RED)
+        .event_mask(EventMask::BUTTON_PRESS);
+    let page = x11_window(&x11, screen, (0, 0), (200, 150), &red);
     harness.frame_where(move |snapshot| shows(snapshot, 100, 100, SHOWN_RED));
     let placed = x11
         .translate_coordinates(page, x11.setup().roots[screen].root, 0, 0)
@@ -577,7 +553,7 @@ fn click_reaches_x11_menu_opened_during_press() {
     assert_eq!(next_x11_press(&x11).event, page);
 
     let menu_at = (placed.dst_x + 40, placed.dst_y + 40);
-    let menu = x11_window(&x11, screen, menu_at, (80, 60), X11_BLUE, true);
+    let menu = x11_window(&x11, screen, menu_at, (80, 60), &blue_popup());
     let inside = (menu_at.0 + 40, menu_at.1 + 30);
     let shown = (
         u32::from(inside.0.unsigned_abs()),

@@ -13,7 +13,7 @@ use rustix::pipe::{PipeFlags, pipe_with};
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
-    ConnectionExt as _, EventMask, PropMode,
+    ConnectionExt as _, EventMask, MapState, PropMode, UNMAP_NOTIFY_EVENT, UnmapNotifyEvent,
 };
 use x11rb::wrapper::ConnectionExt as _;
 
@@ -320,6 +320,94 @@ fn windows_that_drop_override_redirect_before_mapping_are_managed() {
         |event| matches!(event, XwmEvent::Mapped { window } if *window == id),
     );
     assert_eq!(words(&app, app_window, "WM_STATE").first(), Some(&1));
+}
+
+#[test]
+fn requests_made_before_the_window_maps_reach_the_compositor() {
+    let mut session = Session::start();
+    let app = session.client();
+    let app_window = window(&app, false, EventMask::NO_EVENT);
+    let net_state = atom(&app, "_NET_WM_STATE");
+    let fullscreen = atom(&app, "_NET_WM_STATE_FULLSCREEN");
+    app.map_window(app_window).unwrap();
+    app.configure_window(app_window, &ConfigureWindowAux::new().x(400).width(420))
+        .unwrap();
+    app.send_event(
+        false,
+        root(&app),
+        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+        ClientMessageEvent::new(32, app_window, net_state, [1, fullscreen, 0, 1, 0]),
+    )
+    .unwrap();
+    drain(&app);
+
+    let id = map_requested(&mut session, app_window);
+    session.wait_for("a configure request", |event| {
+        matches!(event, XwmEvent::ConfigureRequest { window, x: Some(400), y: None, width: Some(420), height: None, .. }
+            if *window == id)
+    });
+    session.wait_for("a fullscreen request", |event| {
+        matches!(event, XwmEvent::FullscreenRequest { window, fullscreen: true } if *window == id)
+    });
+}
+
+#[test]
+fn size_chosen_before_mapping_is_known_when_the_window_asks_to_map() {
+    let mut session = Session::start();
+    let app = session.client();
+    let app_window = window(&app, false, EventMask::NO_EVENT);
+    app.configure_window(app_window, &ConfigureWindowAux::new().width(420))
+        .unwrap();
+    app.map_window(app_window).unwrap();
+    drain(&app);
+
+    let id = map_requested(&mut session, app_window);
+    assert_eq!(
+        session.xwm.window(id).unwrap().geometry,
+        Geometry::new(10, 10, 420, 80)
+    );
+}
+
+#[test]
+fn window_withdrawn_before_it_maps_stays_hidden() {
+    let mut session = Session::start();
+    let app = session.client();
+    let app_window = window(&app, false, EventMask::NO_EVENT);
+    let withdraw = UnmapNotifyEvent {
+        response_type: UNMAP_NOTIFY_EVENT,
+        sequence: 0,
+        event: root(&app),
+        window: app_window,
+        from_configure: false,
+    };
+    app.map_window(app_window).unwrap();
+    drain(&app);
+    let id = map_requested(&mut session, app_window);
+
+    session.xwm.map(id).unwrap();
+    app.send_event(
+        false,
+        root(&app),
+        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+        withdraw,
+    )
+    .unwrap();
+    app.get_input_focus().unwrap().reply().unwrap();
+    session.wait_for(
+        "the window to be withdrawn",
+        |event| matches!(event, XwmEvent::Unmapped { window } if *window == id),
+    );
+    session.wait_for(
+        "the earlier mapping to take effect",
+        |event| matches!(event, XwmEvent::Mapped { window } if *window == id),
+    );
+    session.wait_for(
+        "the window to be hidden",
+        |event| matches!(event, XwmEvent::Unmapped { window } if *window == id),
+    );
+    let attributes = app.get_window_attributes(app_window).unwrap();
+    assert_eq!(attributes.reply().unwrap().map_state, MapState::UNMAPPED);
+    assert!(matches!(session.xwm.map(id), Err(Error::Withdrawn(_))));
 }
 
 #[test]

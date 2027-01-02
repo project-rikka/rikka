@@ -89,7 +89,7 @@ impl Xwm {
             };
             target_states.set(state, on);
         }
-        if !tracked.mapped {
+        if tracked.is_withdrawn() {
             self.change_states(window, target_states - current, true)?;
             self.change_states(window, current - target_states, false)?;
             return Ok(());

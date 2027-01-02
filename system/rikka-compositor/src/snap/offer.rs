@@ -15,9 +15,7 @@ fn covers(geometry: Rect<i32, Logical>, zone: Rect<i32, Logical>) -> bool {
     let Some(shared) = geometry.intersection(zone) else {
         return false;
     };
-    let whole = i64::from(zone.size.w) * i64::from(zone.size.h);
-    let shared_area = i64::from(shared.size.w) * i64::from(shared.size.h);
-    whole > 0 && shared_area * 100 >= whole * TAKEN
+    zone.area() > 0 && shared.area() * 100 >= zone.area() * TAKEN
 }
 
 impl Windows {

@@ -381,10 +381,7 @@ impl SurfaceTree {
                 }
                 None => insert(scene, placed.surface, shape, place),
             };
-            let core = opaque
-                .iter()
-                .copied()
-                .max_by_key(|rect| i64::from(rect.size.w) * i64::from(rect.size.h));
+            let core = opaque.iter().copied().max_by_key(|rect| rect.area());
             if drawn.core != core {
                 scene
                     .edit(drawn.node)

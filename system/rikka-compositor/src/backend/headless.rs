@@ -18,6 +18,11 @@ use crate::state::{Compositor, Parts};
 pub(crate) struct Headless {
     reactor: Reactor<Compositor>,
     renderer: Renderer,
+    screens: Vec<Screen>,
+}
+
+#[derive(Debug)]
+struct Screen {
     output: OutputId,
     mode: Mode,
     target: Option<OffscreenTarget>,
@@ -30,10 +35,9 @@ impl Headless {
     pub(crate) fn start(
         reactor: &Reactor<Compositor>,
         outputs: &mut Outputs,
-        extent: Extent,
+        extents: &[Extent],
         millihertz: u32,
     ) -> Result<Self> {
-        let extent = extent.clamped();
         let renderer = Renderer::new(
             &rikka_gpu::Gpu::builder()
                 .app_name(COMPOSITOR)
@@ -42,13 +46,41 @@ impl Headless {
                 .map_err(Error::Renderer)?,
         )
         .map_err(Error::Renderer)?;
+        let screens = extents
+            .iter()
+            .enumerate()
+            .map(|(index, extent)| Screen::connect(outputs, index, extent.clamped(), millihertz))
+            .collect();
+        Ok(Self {
+            reactor: reactor.clone(),
+            renderer,
+            screens,
+        })
+    }
+
+    fn frame(compositor: &mut Compositor, output: OutputId) {
+        if let Some((headless, mut parts)) = compositor.backend::<Headless>()
+            && let Some(screen) = screen_mut(&mut headless.screens, output)
+        {
+            screen.due = None;
+            screen.draw(&mut headless.renderer, &mut parts);
+        }
+    }
+}
+
+fn screen_mut(screens: &mut [Screen], output: OutputId) -> Option<&mut Screen> {
+    screens.iter_mut().find(|screen| screen.output == output)
+}
+
+impl Screen {
+    fn connect(outputs: &mut Outputs, index: usize, extent: Extent, millihertz: u32) -> Self {
         let mode = Mode {
             width: extent.width,
             height: extent.height,
             refresh: millihertz,
         };
         let output = outputs.connect(Head {
-            name: "headless-0".to_owned(),
+            name: format!("headless-{index}"),
             make: "Rikka".to_owned(),
             model: "Headless".to_owned(),
             serial: None,
@@ -58,43 +90,34 @@ impl Headless {
             hdr: None,
             built_in: false,
         });
-        Ok(Self {
-            reactor: reactor.clone(),
-            renderer,
+        Self {
             output,
             mode,
             target: None,
             drawn: None,
             due: None,
             sequence: 0,
-        })
-    }
-
-    fn frame(compositor: &mut Compositor) {
-        if let Some((headless, mut parts)) = compositor.backend::<Headless>() {
-            headless.due = None;
-            headless.draw(&mut parts);
         }
     }
 
-    fn draw(&mut self, parts: &mut Parts<'_>) {
+    fn draw(&mut self, renderer: &mut Renderer, parts: &mut Parts<'_>) {
         let Some(target) = &mut self.target else {
             return;
         };
         let started = Instant::now();
         self.drawn = Some(started);
-        let Some(scene) = parts.compose(self.output, &mut self.renderer) else {
+        let Some(scene) = parts.compose(self.output, renderer) else {
             return;
         };
         let composed = started.elapsed();
-        let rendered = match self.renderer.draw(scene, &mut *target) {
+        let rendered = match renderer.draw(scene, &mut *target) {
             Ok(drawn) => drawn.rendered(),
             Err(error) => {
                 tracing::warn!("cannot render headless output: {error}");
                 false
             }
         };
-        let frame = self.renderer.submitted_frame();
+        let frame = renderer.submitted_frame();
         if rendered && tracing::enabled!(Level::TRACE) {
             parts.scenes.watch_frame(frame);
         }
@@ -124,32 +147,37 @@ impl Headless {
 
 impl Backend for Headless {
     fn configure(&mut self, parts: &mut Parts<'_>, configs: &[(OutputId, OutputConfig)]) -> bool {
-        if configs
-            .iter()
-            .any(|(output, config)| *output != self.output || config.mode != self.mode)
-        {
+        let shows = |(output, config): &(OutputId, OutputConfig)| {
+            self.screens
+                .iter()
+                .any(|screen| screen.output == *output && screen.mode == config.mode)
+        };
+        if !configs.iter().all(shows) {
             return false;
         }
         for (output, config) in configs {
+            let Some(screen) = screen_mut(&mut self.screens, *output) else {
+                continue;
+            };
             if !config.enabled {
-                self.target = None;
+                screen.target = None;
                 parts.scenes.forget(*output, &mut self.renderer);
                 parts.outputs.apply(*output, *config);
                 continue;
             }
-            if self.target.is_none() {
+            if screen.target.is_none() {
                 match self
                     .renderer
-                    .create_target(self.mode.width, self.mode.height)
+                    .create_target(screen.mode.width, screen.mode.height)
                 {
-                    Ok(target) => self.target = Some(target),
+                    Ok(target) => screen.target = Some(target),
                     Err(error) => {
                         tracing::warn!("cannot create headless output: {error}");
                         return false;
                     }
                 }
             }
-            if let Some(target) = &mut self.target {
+            if let Some(target) = &mut screen.target {
                 target.set_transform(config.transform);
             }
             parts.outputs.apply(
@@ -165,14 +193,19 @@ impl Backend for Headless {
     }
 
     fn schedule(&mut self, output: OutputId) {
-        if output != self.output || self.due.is_some() || self.target.is_none() {
+        let Some(screen) = screen_mut(&mut self.screens, output)
+            .filter(|screen| screen.due.is_none() && screen.target.is_some())
+        else {
             return;
-        }
+        };
         let now = Instant::now();
-        let at = self
+        let at = screen
             .drawn
-            .map_or(now, |drawn| (drawn + self.interval()).max(now));
-        self.due = Some(self.reactor.timer(at, Headless::frame));
+            .map_or(now, |drawn| (drawn + screen.interval()).max(now));
+        let due = self.reactor.timer(at, move |compositor: &mut Compositor| {
+            Headless::frame(compositor, output);
+        });
+        screen.due = Some(due);
     }
 
     fn configure_devices(&mut self, _: DeviceSettings) {}
@@ -182,7 +215,9 @@ impl Backend for Headless {
     }
 
     fn cursor_changed(&mut self, parts: &mut Parts<'_>) {
-        parts.frames.request(self.output);
+        for screen in &self.screens {
+            parts.frames.request(screen.output);
+        }
     }
 
     fn switches_vt(&self) -> bool {
@@ -194,7 +229,7 @@ impl Backend for Headless {
     }
 
     fn snapshot(&mut self, output: OutputId) -> Option<Snapshot> {
-        let target = self.target.as_mut().filter(|_| output == self.output)?;
+        let target = screen_mut(&mut self.screens, output)?.target.as_mut()?;
         let (width, height) = (target.width(), target.height());
         match self.renderer.read_pixels(target) {
             Ok(pixels) => Some(Snapshot::new(width, height, pixels)),
@@ -210,9 +245,7 @@ impl fmt::Debug for Headless {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Headless")
-            .field("output", &self.output)
-            .field("mode", &self.mode)
-            .field("due", &self.due)
+            .field("screens", &self.screens)
             .finish_non_exhaustive()
     }
 }

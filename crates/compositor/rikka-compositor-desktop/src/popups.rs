@@ -82,9 +82,7 @@ impl<P> Desktop<P> {
         match self.root_of(target) {
             Target::Window(window) => {
                 let window = self.windows.get(window)?;
-                window
-                    .output()
-                    .or_else(|| self.home_for(window.geometry.loc))
+                window.output().or_else(|| self.home_for(window.geometry))
             }
             Target::Layer(layer) => self.layers.get(layer).map(|layer| layer.output),
             Target::Lock(lock) => self.lock.surfaces.get(lock).map(|guard| guard.output),

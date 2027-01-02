@@ -1,4 +1,4 @@
-use rikka_compositor_geometry::{Logical, Point};
+use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_shell::{LayerId, LockSurfaceId};
 use rikka_compositor_types::OutputId;
 
@@ -16,6 +16,19 @@ pub struct OutputRemoved {
     pub windows: Vec<WindowId>,
     pub layers: Vec<LayerId>,
     pub lock_surfaces: Vec<LockSurfaceId>,
+}
+
+/// The display that shows most of `area`, with its geometry, or `None` when none
+/// shows any of it. The first of equals wins.
+pub fn showing_most(
+    area: Rect<i32, Logical>,
+    displays: impl IntoIterator<Item = (OutputId, Rect<i32, Logical>)>,
+) -> Option<(OutputId, Rect<i32, Logical>)> {
+    displays
+        .into_iter()
+        .filter_map(|display| Some((display, display.1.intersection(area)?.area())))
+        .reduce(|most, next| if next.1 > most.1 { next } else { most })
+        .map(|(display, _)| display)
 }
 
 impl<P> Desktop<P> {
@@ -157,6 +170,25 @@ impl<P> Desktop<P> {
             record.work_area = arranged.work_area;
         }
         Ok(arrangement)
+    }
+
+    /// The output that shows most of `area`, or `None` when none shows any of it.
+    /// `favoured` wins over outputs that show no more than it does.
+    pub fn output_showing_most(
+        &self,
+        area: Rect<i32, Logical>,
+        favoured: Option<OutputId>,
+    ) -> Option<OutputId> {
+        let displays = favoured
+            .into_iter()
+            .chain(self.outputs.iter().map(|(id, _)| *id))
+            .filter_map(|id| Some((id, self.output_record(id)?.geometry())));
+        showing_most(area, displays).map(|(id, _)| id)
+    }
+
+    pub(crate) fn home_for(&self, area: Rect<i32, Logical>) -> Option<OutputId> {
+        self.output_showing_most(area, None)
+            .or_else(|| self.outputs.first().map(|(id, _)| *id))
     }
 
     pub(crate) fn output_record(&self, id: OutputId) -> Option<Output> {

@@ -159,7 +159,7 @@ impl Xwm {
             return;
         };
         let owned = match field {
-            Field::States => record.window.mapped,
+            Field::States => !record.window.is_withdrawn(),
             Field::Pid => record.window.pid.is_some(),
             _ => false,
         };

@@ -13,6 +13,7 @@ impl WindowsCtx<'_> {
         };
         record.set_placement(policy.mode.placement(tiled));
         self.refresh_frame(window);
+        self.rehome(window, rect);
         let Some((record, policy)) = self.windows.desktop.window_and_policy_mut(window) else {
             return false;
         };
@@ -38,7 +39,9 @@ impl WindowsCtx<'_> {
             return;
         };
         let rect = Rect::new(to, record.geometry().size);
-        match record.kind() {
+        let kind = record.kind();
+        self.rehome_free(window, rect);
+        match kind {
             WindowKind::Xdg(_) => {
                 if let Some(record) = self.windows.desktop.window_mut(window) {
                     record.set_geometry(rect);

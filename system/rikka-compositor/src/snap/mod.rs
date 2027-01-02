@@ -306,7 +306,7 @@ impl WindowsCtx<'_> {
         };
         if maximize {
             self.windows.forget_snap(window);
-            self.enlarge(window, crate::windows::Enlargement::Maximized, None);
+            self.enlarge(window, crate::windows::Enlargement::Maximized, Some(output));
             return true;
         }
         if !self.snap_window_to(window, rect, area) {

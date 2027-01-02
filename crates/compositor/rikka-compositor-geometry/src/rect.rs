@@ -202,6 +202,12 @@ impl<N: Coordinate, S> Rect<N, S> {
     }
 }
 
+impl<S> Rect<i32, S> {
+    pub fn area(self) -> i64 {
+        i64::from(self.size.w) * i64::from(self.size.h)
+    }
+}
+
 impl<S> Rect<f64, S> {
     pub fn to_i32_round<N: Coordinate>(self) -> Rect<N, S> {
         Rect::new(self.loc.to_i32_round(), self.size.to_i32_round())
