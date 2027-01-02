@@ -17,6 +17,7 @@ mod focus;
 mod focus_loans;
 mod follow;
 mod hidden_pace;
+mod home;
 mod limits;
 mod minimize;
 mod mode;
@@ -221,10 +222,7 @@ impl Windows {
     }
 
     pub(crate) fn output_of(&self, window: WindowId) -> Option<OutputId> {
-        let window = self.desktop.window(window)?;
-        window
-            .output()
-            .or_else(|| self.output_at(window.geometry().centre()))
+        self.desktop.output_of(Target::Window(window))
     }
 
     pub(crate) fn showing(&self, output: OutputId) -> Option<Workspace> {

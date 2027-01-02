@@ -53,7 +53,7 @@ enum Screens {
     Kms,
     Nested,
     Headless {
-        extent: Extent,
+        extents: Vec<Extent>,
         millihertz: u32,
         bus: Bus,
     },
@@ -88,12 +88,20 @@ impl Launch {
     }
 
     pub fn headless(extent: Extent) -> Self {
-        Self::headless_at(extent, FALLBACK_REFRESH)
+        Self::headless_displays(vec![extent])
+    }
+
+    pub fn headless_displays(extents: Vec<Extent>) -> Self {
+        Self::headless_with(extents, FALLBACK_REFRESH)
     }
 
     pub fn headless_at(extent: Extent, millihertz: u32) -> Self {
+        Self::headless_with(vec![extent], millihertz)
+    }
+
+    fn headless_with(extents: Vec<Extent>, millihertz: u32) -> Self {
         Self::new(Screens::Headless {
-            extent,
+            extents,
             millihertz,
             bus: Bus::Host,
         })
@@ -218,10 +226,17 @@ impl Launch {
                 Box::new(Nested::start(&reactor, &mut outputs, nice, socket.name())?)
             }
             Screens::Headless {
-                extent, millihertz, ..
+                extents,
+                millihertz,
+                ..
             } => {
                 nice.leave_state_thread();
-                Box::new(Headless::start(&reactor, &mut outputs, extent, millihertz)?)
+                Box::new(Headless::start(
+                    &reactor,
+                    &mut outputs,
+                    &extents,
+                    millihertz,
+                )?)
             }
         };
         let bindings = Bindings::read(settings.as_ref(), backend.switches_vt());

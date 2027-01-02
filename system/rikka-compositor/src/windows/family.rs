@@ -31,7 +31,7 @@ impl Windows {
         ))
     }
 
-    fn is_shown(&self, window: WindowId) -> bool {
+    pub(super) fn is_shown(&self, window: WindowId) -> bool {
         self.desktop
             .window(window)
             .is_some_and(|record| record.visibility().shown())

@@ -25,9 +25,8 @@ pub fn damaged_rects(
     else {
         return;
     };
-    let area = |rect: &Rect<i32, Buffer>| i64::from(rect.size.w) * i64::from(rect.size.h);
-    let covered: i64 = into.iter().map(area).sum();
-    if into.len() > MAX_RECTS || covered * 4 >= area(&bounds) * 3 {
+    let covered: i64 = into.iter().map(|rect| rect.area()).sum();
+    if into.len() > MAX_RECTS || covered * 4 >= bounds.area() * 3 {
         into.clear();
         into.push(bounds);
     }

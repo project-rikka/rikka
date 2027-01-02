@@ -82,11 +82,18 @@ impl InputModel {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Withdrawn,
+    Requested,
+    Mapped,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct XWindow {
     pub id: XWindowId,
     pub override_redirect: bool,
-    pub mapped: bool,
+    pub(crate) stage: Stage,
     pub geometry: Geometry,
     pub title: String,
     pub class: String,
@@ -109,7 +116,7 @@ impl XWindow {
         Self {
             id,
             override_redirect,
-            mapped: false,
+            stage: Stage::Withdrawn,
             geometry,
             title: String::new(),
             class: String::new(),
@@ -155,6 +162,10 @@ impl XWindow {
     #[must_use]
     pub fn is_minimized(&self) -> bool {
         self.states.contains(WindowStates::HIDDEN)
+    }
+
+    pub(crate) fn is_withdrawn(&self) -> bool {
+        self.stage == Stage::Withdrawn
     }
 
     pub(crate) fn same_client(&self, other: XWindowId, client_mask: u32) -> bool {

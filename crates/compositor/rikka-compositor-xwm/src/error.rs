@@ -31,6 +31,8 @@ pub enum Error {
     UnknownWindow(XWindowId),
     #[error("{0} is override-redirect")]
     OverrideRedirect(XWindowId),
+    #[error("{0} is withdrawn")]
+    Withdrawn(XWindowId),
     #[error("X11 {kind} selection does not offer {mime_type}")]
     NotOffered {
         kind: SelectionKind,

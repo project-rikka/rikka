@@ -6,7 +6,7 @@ use x11rb_protocol::protocol::xproto::{
     EventMask, InputFocus, KillClientRequest, MapWindowRequest, SetInputFocusRequest, StackMode,
 };
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::event::{ConfigureSerial, XwmEvent};
 use crate::fault::Outcome;
 use crate::frame_extents::FrameExtents;
@@ -21,8 +21,11 @@ use crate::xwm::Xwm;
 
 impl Xwm {
     pub fn map(&mut self, window: XWindowId) -> Result<()> {
-        let hidden = self.managed(window)?.is_minimized();
-        let state = if hidden {
+        let managed = self.managed(window)?;
+        if managed.is_withdrawn() {
+            return Err(Error::Withdrawn(window));
+        }
+        let state = if managed.is_minimized() {
             IcccmState::Iconic
         } else {
             IcccmState::Normal
@@ -129,9 +132,9 @@ impl Xwm {
     }
 
     pub fn set_minimized(&mut self, window: XWindowId, minimized: bool) -> Result<()> {
-        let mapped = self.managed(window)?.mapped;
+        let withdrawn = self.managed(window)?.is_withdrawn();
         self.change_states(window, WindowStates::HIDDEN, minimized)?;
-        if mapped {
+        if !withdrawn {
             let state = if minimized {
                 IcccmState::Iconic
             } else {

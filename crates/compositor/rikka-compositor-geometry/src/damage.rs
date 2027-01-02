@@ -74,13 +74,9 @@ fn worth_joining<S>(a: Rect<i32, S>, b: Rect<i32, S>) -> bool {
     if !a.overlaps_or_touches(b) {
         return false;
     }
-    let shared = a.intersection(b).map_or(0, area);
-    let covered = area(a) + area(b) - shared;
-    area(a.merge(b)).saturating_mul(2) <= covered.saturating_mul(3)
-}
-
-fn area<S>(rect: Rect<i32, S>) -> i64 {
-    i64::from(rect.size.w) * i64::from(rect.size.h)
+    let shared = a.intersection(b).map_or(0, Rect::area);
+    let covered = a.area() + b.area() - shared;
+    a.merge(b).area().saturating_mul(2) <= covered.saturating_mul(3)
 }
 
 impl<S> Extend<Rect<i32, S>> for Damage<S> {

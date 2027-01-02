@@ -77,11 +77,7 @@ impl Presence {
                         continue;
                     };
                     presence.visible.push((placed.surface, output.id()));
-                    presence.covered.push((
-                        root,
-                        output.id(),
-                        i64::from(overlap.size.w) * i64::from(overlap.size.h),
-                    ));
+                    presence.covered.push((root, output.id(), overlap.area()));
                 }
             }
         }

@@ -4,6 +4,7 @@ pub(crate) mod input;
 pub(crate) mod protocols;
 pub(crate) mod shell;
 pub(crate) mod shortcuts;
+pub(crate) mod x11;
 
 use rikka_sync::{Mutex, MutexGuard};
 use std::cell::Cell;
@@ -91,27 +92,31 @@ pub(crate) fn run_program(extent: Extent, program: &[&str]) -> rikka_compositor:
 
 impl Harness {
     pub(crate) fn headless(extent: Extent) -> Self {
-        Self::start(extent, Profile::Simple, &[], false, None)
+        Self::start(&[extent], Profile::Simple, &[], false, None)
     }
 
     pub(crate) fn full(extent: Extent, settings: &[(&str, &str)]) -> Self {
-        Self::start(extent, Profile::Full, settings, false, None)
+        Self::start(&[extent], Profile::Full, settings, false, None)
+    }
+
+    pub(crate) fn displays(extents: &[Extent]) -> Self {
+        Self::start(extents, Profile::Full, &[], false, None)
     }
 
     pub(crate) fn starting_locked(extent: Extent, settings: &[(&str, &str)]) -> Self {
-        Self::start(extent, Profile::Simple, settings, true, None)
+        Self::start(&[extent], Profile::Simple, settings, true, None)
     }
 
     pub(crate) fn full_starting_locked(extent: Extent) -> Self {
-        Self::start(extent, Profile::Full, &[], true, None)
+        Self::start(&[extent], Profile::Full, &[], true, None)
     }
 
     pub(crate) fn supervising(extent: Extent, shell: &str) -> Self {
-        Self::start(extent, Profile::Simple, &[], false, Some(shell))
+        Self::start(&[extent], Profile::Simple, &[], false, Some(shell))
     }
 
     fn start(
-        extent: Extent,
+        extents: &[Extent],
         profile: Profile,
         settings: &[(&str, &str)],
         locked: bool,
@@ -126,11 +131,12 @@ impl Harness {
         }
 
         let desktop = shell.is_some();
+        let launch = Launch::headless_displays(extents.to_vec());
         let (ready, started) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("rikka-test-compositor".into())
             .spawn(move || {
-                let mut compositor = Launch::headless(extent)
+                let mut compositor = launch
                     .profile(profile)
                     .desktop(desktop)
                     .locked(locked)

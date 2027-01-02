@@ -1,6 +1,5 @@
 use std::num::NonZeroUsize;
 
-use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_shell::{LayerId, PopupId, ShellRole, ToplevelId};
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_types::{LayoutView, OutputId, XWindowId};
@@ -77,7 +76,7 @@ impl<P> Desktop<P> {
         let workspace = match (new.unmanaged, new.workspace) {
             (true, _) => None,
             (false, Some(workspace)) => Some(self.checked(workspace)?),
-            (false, None) => self.home_for(centre(new.geometry)).map(|output| {
+            (false, None) => self.home_for(new.geometry).map(|output| {
                 let showing = self
                     .output_record(output)
                     .map_or(1, |record| record.showing);
@@ -249,13 +248,6 @@ impl<P> Desktop<P> {
         })
     }
 
-    pub(crate) fn home_for(&self, point: Point<i32, Logical>) -> Option<OutputId> {
-        self.outputs()
-            .find(|(_, output)| output.geometry().contains(point))
-            .map(|(id, _)| id)
-            .or_else(|| self.outputs.first().map(|(id, _)| *id))
-    }
-
     pub(crate) fn is_showing(&self, workspace: Workspace) -> bool {
         self.output_record(workspace.output())
             .is_some_and(|output| output.showing == workspace.number())
@@ -286,8 +278,4 @@ impl<P> Desktop<P> {
                 .workspace
                 .is_none_or(|workspace| self.is_showing(workspace))
     }
-}
-
-fn centre(rect: Rect<i32, Logical>) -> Point<i32, Logical> {
-    rect.loc + Point::new(rect.size.w / 2, rect.size.h / 2)
 }

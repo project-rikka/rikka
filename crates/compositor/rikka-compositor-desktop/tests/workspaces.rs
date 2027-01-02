@@ -80,6 +80,62 @@ fn removed_output_moves_windows_to_same_workspace() {
 }
 
 #[test]
+fn window_moves_to_the_output_that_shows_most_of_it() {
+    let cases = [
+        ("wholly on its own", rect(100, 100, 200, 200), None),
+        ("wholly on the other", rect(1100, 100, 200, 200), Some(3)),
+        ("mostly on its own", rect(880, 100, 200, 200), None),
+        ("mostly on the other", rect(920, 100, 200, 200), Some(3)),
+        ("evenly on both", rect(900, 100, 200, 200), None),
+        ("mostly below the other", rect(1100, 750, 200, 200), Some(3)),
+        ("on neither", rect(1100, 900, 200, 200), None),
+    ];
+    for (place, area, moved) in cases {
+        let mut world = World::new(10);
+        let own = world.output(rect(0, 0, 1000, 800));
+        let other = world.output(rect(1000, 0, 1000, 800));
+        world
+            .desktop
+            .show_workspace(Workspace::new(other, 3))
+            .expect("a known workspace");
+        let window = world.window(rect(100, 100, 200, 200));
+        let above = world.window(rect(100, 100, 200, 200));
+
+        assert_eq!(
+            world.desktop.rehome(window, area),
+            Ok(moved.is_some()),
+            "{place}"
+        );
+        let record = world.desktop.window(window).expect("a window");
+        let expected = moved.map_or(Workspace::new(own, 1), |number| {
+            Workspace::new(other, number)
+        });
+        assert_eq!(record.workspace(), Some(expected), "{place}");
+        assert_eq!(record.visibility(), Visibility::Shown, "{place}");
+        assert!(world.desktop.stacking().eq([window, above]), "{place}");
+    }
+}
+
+#[test]
+fn windows_out_of_sight_keep_their_workspace() {
+    let mut world = World::new(10);
+    let own = world.output(rect(0, 0, 1000, 800));
+    world.output(rect(1000, 0, 1000, 800));
+    let parked = world.window_on(rect(100, 100, 200, 200), Workspace::new(own, 2));
+    let minimized = world.window(rect(100, 100, 200, 200));
+    world.desktop.minimize(minimized).expect("a shown window");
+    let unmanaged = world.unmanaged_window(rect(100, 100, 200, 200));
+
+    for window in [parked, minimized, unmanaged] {
+        let before = world.desktop.window(window).and_then(|it| it.workspace());
+        let there = rect(1100, 100, 200, 200);
+        assert_eq!(world.desktop.rehome(window, there), Ok(false));
+        let after = world.desktop.window(window).and_then(|it| it.workspace());
+        assert_eq!(after, before);
+    }
+}
+
+#[test]
 fn orphan_windows_move_to_next_output() {
     let mut world = World::new(10);
     let only = world.output(rect(0, 0, 1000, 800));

@@ -4,6 +4,7 @@ mod color;
 mod common;
 mod decorations;
 mod desktop;
+mod displays;
 mod frames;
 mod hardware_keys;
 mod input;

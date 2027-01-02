@@ -8,12 +8,11 @@ use rikka_wayland_client::wl_compositor;
 use rikka_wayland_client::zwlr_layer_surface_v1::Anchor;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{
-    AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, WindowClass,
-};
+use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt as _, EventMask};
 
 use crate::common::input::{J, LEFT, RIGHT, UP};
 use crate::common::shortcuts::Announced;
+use crate::common::x11::red_window;
 use crate::common::{BTN_LEFT, Client, Harness, Toplevel, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
@@ -29,7 +28,6 @@ const RED: [u8; 4] = [0, 0, 255, 255];
 const SHOWN_GREEN: [u8; 4] = [0, 255, 0, 255];
 const SHOWN_BLUE: [u8; 4] = [0, 0, 255, 255];
 const SHOWN_RED: [u8; 4] = [255, 0, 0, 255];
-const X11_RED: u32 = 0x00ff_0000;
 
 const MAXIMIZED: u32 = 1;
 const ACTIVATED: u32 = 4;
@@ -592,26 +590,7 @@ fn held_resize_keeps_widening_the_focused_tile() {
 fn x11_window_is_mapped_and_drawn() {
     let harness = Harness::headless(EXTENT);
     let (x11, screen) = harness.x11();
-    let root = x11.setup().roots[screen].root;
-    let depth = x11.setup().roots[screen].root_depth;
-    let visual = x11.setup().roots[screen].root_visual;
-    let window = x11.generate_id().unwrap();
-    x11.create_window(
-        depth,
-        window,
-        root,
-        0,
-        0,
-        60,
-        40,
-        0,
-        WindowClass::INPUT_OUTPUT,
-        visual,
-        &CreateWindowAux::new().background_pixel(X11_RED),
-    )
-    .unwrap();
-    x11.map_window(window).unwrap();
-    x11.flush().unwrap();
+    let window = red_window(&x11, screen, EventMask::NO_EVENT);
 
     let fill = Theme::default().palette().background.to_rgba8();
     harness.frame_where(move |snapshot| {
@@ -642,26 +621,7 @@ fn x11_window_is_mapped_and_drawn() {
 fn floating_x11_window_moves_itself() {
     let harness = Harness::headless(EXTENT);
     let (x11, screen) = harness.x11();
-    let root = x11.setup().roots[screen].root;
-    let depth = x11.setup().roots[screen].root_depth;
-    let visual = x11.setup().roots[screen].root_visual;
-    let window = x11.generate_id().unwrap();
-    x11.create_window(
-        depth,
-        window,
-        root,
-        0,
-        0,
-        60,
-        40,
-        0,
-        WindowClass::INPUT_OUTPUT,
-        visual,
-        &CreateWindowAux::new().background_pixel(X11_RED),
-    )
-    .unwrap();
-    x11.map_window(window).unwrap();
-    x11.flush().unwrap();
+    let window = red_window(&x11, screen, EventMask::NO_EVENT);
     harness.frame_where(move |snapshot| shows(snapshot, 70, 100, SHOWN_RED));
 
     x11.configure_window(window, &ConfigureWindowAux::new().x(200).y(150))
@@ -677,28 +637,11 @@ fn floating_x11_window_moves_itself() {
 fn held_pointer_follows_an_x11_window_that_moves_itself() {
     let harness = Harness::headless(EXTENT);
     let (x11, screen) = harness.x11();
-    let root = x11.setup().roots[screen].root;
-    let depth = x11.setup().roots[screen].root_depth;
-    let visual = x11.setup().roots[screen].root_visual;
-    let window = x11.generate_id().unwrap();
-    x11.create_window(
-        depth,
-        window,
-        root,
-        0,
-        0,
-        60,
-        40,
-        0,
-        WindowClass::INPUT_OUTPUT,
-        visual,
-        &CreateWindowAux::new()
-            .background_pixel(X11_RED)
-            .event_mask(EventMask::BUTTON_PRESS | EventMask::BUTTON_MOTION),
-    )
-    .unwrap();
-    x11.map_window(window).unwrap();
-    x11.flush().unwrap();
+    let window = red_window(
+        &x11,
+        screen,
+        EventMask::BUTTON_PRESS | EventMask::BUTTON_MOTION,
+    );
     harness.frame_where(move |snapshot| shows(snapshot, 70, 100, SHOWN_RED));
 
     harness.inject(&[

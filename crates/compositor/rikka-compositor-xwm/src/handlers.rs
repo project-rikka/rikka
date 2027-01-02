@@ -6,7 +6,7 @@ use x11rb_protocol::protocol::xproto::{
     ConfigureRequestEvent, ConfigureWindowAux, ConfigureWindowRequest, CreateNotifyEvent,
     EventMask, FocusInEvent, GetGeometryReply, GetGeometryRequest, MapNotifyEvent,
     MapWindowRequest, NotifyDetail, NotifyMode, PropertyNotifyEvent, ReparentNotifyEvent,
-    StackMode,
+    StackMode, UnmapWindowRequest,
 };
 
 use crate::event::{StackRequest, XwmEvent};
@@ -15,7 +15,7 @@ use crate::geometry::Geometry;
 use crate::pending::ExpectedReply;
 use crate::record::{Record, current};
 use crate::selection::Access;
-use crate::window::{XWindow, XWindowId};
+use crate::window::{Stage, XWindow, XWindowId};
 use crate::wire::{Reply, parse};
 use crate::wm_state::IcccmState;
 use crate::xwm::{Xwm, client_events};
@@ -182,6 +182,7 @@ impl Xwm {
         match self.windows.get_mut(&window) {
             Some(record) => {
                 record.window.override_redirect = false;
+                record.window.stage = Stage::Requested;
                 self.events.push(XwmEvent::MapRequest { window });
             }
             None => {
@@ -199,10 +200,10 @@ impl Xwm {
             return Ok(());
         };
         let tracked = &mut record.window;
-        if tracked.mapped {
+        if tracked.stage == Stage::Mapped {
             return Ok(());
         }
-        tracked.mapped = true;
+        tracked.stage = Stage::Mapped;
         tracked.override_redirect = mapped.override_redirect;
         if !mapped.override_redirect && self.stacking.mapped(window) {
             self.publish_clients()?;
@@ -216,7 +217,7 @@ impl Xwm {
             return Ok(());
         };
         let tracked = &mut record.window;
-        let was_mapped = std::mem::replace(&mut tracked.mapped, false);
+        let left = std::mem::replace(&mut tracked.stage, Stage::Withdrawn);
         tracked.surface_serial = None;
         let managed = !tracked.override_redirect;
         if self.stacking.unmapped(window) {
@@ -226,7 +227,12 @@ impl Xwm {
             self.write_icccm_state(window, IcccmState::Withdrawn)?;
         }
         self.withdraw_focus(window)?;
-        if was_mapped {
+        if left == Stage::Requested {
+            self.link.wire.send(UnmapWindowRequest {
+                window: window.raw(),
+            })?;
+        }
+        if left != Stage::Withdrawn {
             self.events.push(XwmEvent::Unmapped { window });
         }
         Ok(())
@@ -244,7 +250,7 @@ impl Xwm {
             self.focused = None;
             self.publish_active(None)?;
         }
-        if record.window.mapped {
+        if !record.window.is_withdrawn() {
             self.events.push(XwmEvent::Unmapped { window });
         }
         self.events.push(XwmEvent::Destroyed { window });
@@ -254,10 +260,27 @@ impl Xwm {
     fn configure_requested(&mut self, request: &ConfigureRequestEvent) -> Outcome {
         let window = XWindowId::new(request.window);
         let asks = |field: ConfigWindow| request.value_mask.contains(field);
-        let deciding = self
-            .window(window)
-            .is_some_and(|tracked| tracked.mapped && !tracked.override_redirect);
+        let x = asks(ConfigWindow::X).then_some(i32::from(request.x));
+        let y = asks(ConfigWindow::Y).then_some(i32::from(request.y));
+        let width = asks(ConfigWindow::WIDTH).then_some(u32::from(request.width));
+        let height = asks(ConfigWindow::HEIGHT).then_some(u32::from(request.height));
+        let tracked = self
+            .windows
+            .get_mut(&window)
+            .map(|record| &mut record.window);
+        let deciding = tracked
+            .as_ref()
+            .is_some_and(|tracked| !tracked.is_withdrawn() && !tracked.override_redirect);
         if !deciding {
+            if let Some(tracked) = tracked {
+                let before = tracked.geometry;
+                tracked.geometry = Geometry::new(
+                    x.unwrap_or(before.x),
+                    y.unwrap_or(before.y),
+                    width.unwrap_or(before.width),
+                    height.unwrap_or(before.height),
+                );
+            }
             let granted = ConfigureWindowAux::from_configure_request(request);
             self.link.wire.send(ConfigureWindowRequest {
                 window: request.window,
@@ -276,10 +299,10 @@ impl Xwm {
         };
         self.events.push(XwmEvent::ConfigureRequest {
             window,
-            x: asks(ConfigWindow::X).then_some(i32::from(request.x)),
-            y: asks(ConfigWindow::Y).then_some(i32::from(request.y)),
-            width: asks(ConfigWindow::WIDTH).then_some(u32::from(request.width)),
-            height: asks(ConfigWindow::HEIGHT).then_some(u32::from(request.height)),
+            x,
+            y,
+            width,
+            height,
             stack,
         });
         Ok(())

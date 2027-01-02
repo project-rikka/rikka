@@ -128,7 +128,8 @@ impl WindowsCtx<'_> {
         match tiled {
             Some(workspace) => self.retile(workspace.output()),
             None => {
-                self.travel(window, enlarged.restore);
+                let back = self.windows.within_reach(window, enlarged.restore);
+                self.travel(window, back);
             }
         }
         self.windows.session_changed();

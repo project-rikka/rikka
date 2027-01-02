@@ -95,6 +95,22 @@ impl Mode {
         }
     }
 
+    pub(crate) fn restores_mut(&mut self) -> impl Iterator<Item = &mut Rect<i32, Logical>> {
+        match self {
+            Self::Free { restore } => [restore.as_mut(), None],
+            Self::Snapped(snapped) => [Some(&mut snapped.restore), None],
+            Self::Enlarged(enlarged) => [
+                Some(&mut enlarged.restore),
+                enlarged
+                    .snapped
+                    .as_mut()
+                    .map(|snapped| &mut snapped.restore),
+            ],
+        }
+        .into_iter()
+        .flatten()
+    }
+
     pub(crate) fn is_free(self) -> bool {
         matches!(self, Self::Free { .. })
     }

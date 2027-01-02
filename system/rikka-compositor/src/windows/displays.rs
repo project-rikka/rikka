@@ -1,5 +1,3 @@
-use rikka_compositor_desktop::WindowId;
-use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_types::{OutputId, OutputLayout};
 
 use super::tiling::Landing;
@@ -7,10 +5,6 @@ use crate::context::WindowsCtx;
 
 impl WindowsCtx<'_> {
     fn display_changed(&mut self, output: OutputId, previous: OutputLayout, layout: OutputLayout) {
-        let delta = layout.geometry.loc - previous.geometry.loc;
-        if delta != Point::zero() {
-            self.shift_windows(output, delta);
-        }
         self.arrange_layers(output);
         self.work_area_changed(output);
         if previous.geometry.size != layout.geometry.size
@@ -18,35 +12,6 @@ impl WindowsCtx<'_> {
         {
             self.shell
                 .configure_lock_surface(lock, layout.geometry.size);
-        }
-    }
-
-    fn shift_windows(&mut self, output: OutputId, delta: Point<i32, Logical>) {
-        let carried: Vec<WindowId> = self
-            .windows
-            .desktop
-            .windows()
-            .filter(|(id, record)| {
-                record.output() == Some(output)
-                    && !self.windows.is_tiled(*id)
-                    && self
-                        .windows
-                        .desktop
-                        .policy(*id)
-                        .is_some_and(|policy| policy.mode.enlarged().is_none())
-            })
-            .map(|(id, _)| id)
-            .collect();
-        for window in carried {
-            let Some(at) = self
-                .windows
-                .desktop
-                .window(window)
-                .map(|record| record.geometry().loc)
-            else {
-                continue;
-            };
-            self.move_window(window, at + delta);
         }
     }
 
@@ -74,7 +39,7 @@ impl WindowsCtx<'_> {
         if !moved {
             return;
         }
-        let anchors = self.windows.output_anchors();
+        let anchors = self.windows.output_anchors(followed);
         for output in gone {
             self.display_gone(output);
         }
@@ -88,6 +53,7 @@ impl WindowsCtx<'_> {
                 (_, None) => {}
             }
         }
+        self.windows.carry_restores(followed);
         self.restore_anchors(anchors);
     }
 
@@ -103,7 +69,7 @@ impl WindowsCtx<'_> {
             Err(error) => return tracing::warn!("cannot add output to desktop: {error}"),
         }
         self.arrange_layers(output);
-        self.retile(output);
+        self.work_area_changed(output);
         self.refocus(None);
     }
 
@@ -131,7 +97,8 @@ impl WindowsCtx<'_> {
         }
         let refuge = self.windows.desktop.outputs().next().map(|(id, _)| id);
         if let Some(refuge) = refuge {
-            self.retile(refuge);
+            self.arrange_layers(refuge);
+            self.work_area_changed(refuge);
         }
         self.refocus(None);
     }

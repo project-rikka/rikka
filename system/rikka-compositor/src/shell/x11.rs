@@ -69,6 +69,7 @@ impl WindowsCtx<'_> {
         }
         let outer = record.frame().outer(rect_of(geometry));
         record.set_geometry(outer);
+        self.rehome_free(id, outer);
         self.desktop_changed();
     }
 

@@ -24,18 +24,40 @@ impl WindowsCtx<'_> {
                     return;
                 };
                 let filled = self.display_filled_by(window, toplevel);
-                if let Some(record) = self.windows.desktop.window_mut(window) {
-                    let at = filled.map_or(record.geometry().loc, |area| {
-                        centred(area, committed.size).loc
-                    });
-                    let size = record.frame().outer_size(committed.size);
-                    record.set_geometry(Rect::new(at, size));
-                    record.set_inset(committed.loc);
-                }
-                self.stretched_committed(window);
+                let Some(record) = self.windows.desktop.window(window) else {
+                    return;
+                };
+                let at = filled.map_or(record.geometry().loc, |area| {
+                    centred(area, committed.size).loc
+                });
+                let size = record.frame().outer_size(committed.size);
+                self.geometry_committed(window, Rect::new(at, size), committed.loc);
             }
             (Target::Popup(popup), _) => self.popup_committed(popup),
             _ => {}
+        }
+    }
+
+    fn geometry_committed(
+        &mut self,
+        window: WindowId,
+        geometry: Rect<i32, Logical>,
+        inset: Point<i32, Logical>,
+    ) {
+        let Some(record) = self.windows.desktop.window_mut(window) else {
+            return;
+        };
+        let previous = record.geometry();
+        record.set_geometry(geometry);
+        record.set_inset(inset);
+        self.stretched_committed(window);
+        let Some(record) = self.windows.desktop.window(window) else {
+            return;
+        };
+        let standing = record.geometry();
+        if standing != previous {
+            self.rehome_free(window, standing);
+            self.windows.session_changed();
         }
     }
 
@@ -70,14 +92,11 @@ impl WindowsCtx<'_> {
         let Some(size) = size.filter(|size| size.w > 0 && size.h > 0) else {
             return;
         };
-        if let Some(record) = self.windows.desktop.window_mut(window) {
-            let at = record.geometry().loc;
-            let size = record.frame().outer_size(Size::new(size.w, size.h));
-            if record.geometry().size != size {
-                record.set_geometry(Rect::new(at, size));
-                record.set_inset(Point::zero());
-            }
-        }
-        self.stretched_committed(window);
+        let Some(record) = self.windows.desktop.window(window) else {
+            return;
+        };
+        let at = record.geometry().loc;
+        let size = record.frame().outer_size(Size::new(size.w, size.h));
+        self.geometry_committed(window, Rect::new(at, size), Point::zero());
     }
 }

@@ -1,3 +1,4 @@
+use rikka_compositor_geometry::{Logical, Rect};
 use rikka_compositor_types::OutputId;
 
 use crate::desktop::Desktop;
@@ -63,6 +64,25 @@ impl<P> Desktop<P> {
         self.settle(id);
         self.raise(id)?;
         Ok(())
+    }
+
+    /// Moves a shown window to the workspace on display at the output that shows
+    /// most of `area`, keeping its place in the stack. Returns whether it moved:
+    /// it stays when no other output shows more of `area` than its own.
+    pub fn rehome(&mut self, id: WindowId, area: Rect<i32, Logical>) -> Result<bool> {
+        let window = self.known(id)?;
+        let Some(home) = window.output().filter(|_| window.visibility.shown()) else {
+            return Ok(false);
+        };
+        let workspace = self
+            .output_showing_most(area, Some(home))
+            .filter(|output| *output != home)
+            .and_then(|output| self.showing(output));
+        if workspace.is_none() {
+            return Ok(false);
+        }
+        self.known_mut(id)?.workspace = workspace;
+        Ok(true)
     }
 
     fn shown_on(&self, workspace: Workspace) -> Vec<WindowId> {

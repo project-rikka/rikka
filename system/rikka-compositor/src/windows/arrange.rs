@@ -357,6 +357,7 @@ impl WindowsCtx<'_> {
             return;
         }
         let back = policy.mode.untiled().unwrap_or(record.geometry());
+        let back = self.windows.within_reach(window, back);
         self.stand(window, back);
     }
 
