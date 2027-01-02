@@ -1,23 +1,20 @@
 use core::mem::{offset_of, size_of};
-use core::ptr;
+use core::{ptr, slice};
+
+use rikka_nt_executive::security::authority::{
+    BUILT_IN, CREATOR, LOCAL, MANDATORY, NT, PACKAGES, PROCESS_TRUST, WORLD,
+};
+use rikka_nt_executive::security::{
+    FILE_RIGHTS, LIST_REVISION, Mistake, REVISION, control, write_descriptor, write_sid,
+};
 
 use crate::status::{BUFFER_TOO_SMALL, INSUFFICIENT_RESOURCES, SUCCESS};
+use crate::text::letters_until_end;
 
 const UNKNOWN_REVISION: u32 = 0xc000_0058;
 const ALLOTTED_SPACE_EXCEEDED: u32 = 0xc000_0099;
 const BAD_DESCRIPTOR_FORMAT: u32 = 0xc000_00e7;
-const REVISION: u8 = 1;
-
-mod control {
-    pub(super) const OWNER_BY_DEFAULT: u16 = 1;
-    pub(super) const GROUP_BY_DEFAULT: u16 = 2;
-    pub(super) const HAS_ACCESS_LIST: u16 = 4;
-    pub(super) const ACCESS_LIST_BY_DEFAULT: u16 = 8;
-    pub(super) const HAS_AUDIT_LIST: u16 = 0x10;
-    pub(super) const AUDIT_LIST_BY_DEFAULT: u16 = 0x20;
-    pub(super) const IS_PROTECTED: u16 = 0x1000;
-    pub(super) const IS_RELATIVE: u16 = 0x8000;
-}
+const TAG: u32 = u32::from_le_bytes(*b"SeSd");
 
 const OWNER: usize = 0;
 const GROUP: usize = 1;
@@ -315,8 +312,7 @@ pub(super) struct DefaultDescriptor {
     restricted: Allowed<1>,
 }
 
-const ACCESS_LIST_REVISION: u8 = 2;
-const ALL: u32 = 0x001f_01ff;
+const ALL: u32 = FILE_RIGHTS[3];
 const READ_WRITE_EXECUTE: u32 = 0x0012_01bf;
 const READ_EXECUTE: u32 = 0x0012_00a9;
 
@@ -326,7 +322,9 @@ pub(super) static BY_DEFAULT: DefaultDescriptor = {
         head: Relative {
             revision: REVISION,
             reserved: 0,
-            control: control::IS_RELATIVE | control::HAS_ACCESS_LIST | control::IS_PROTECTED,
+            control: control::IS_RELATIVE
+                | control::HAS_ACCESS_LIST
+                | control::ACCESS_LIST_PROTECTED,
             parts: [
                 offset_of!(DefaultDescriptor, owner) as u32,
                 offset_of!(DefaultDescriptor, group) as u32,
@@ -337,7 +335,7 @@ pub(super) static BY_DEFAULT: DefaultDescriptor = {
         owner: sid(NT, [BUILT_IN, 544]),
         group: sid(NT, [18]),
         list: AccessList {
-            revision: ACCESS_LIST_REVISION,
+            revision: LIST_REVISION,
             reserved: 0,
             len: (size_of::<DefaultDescriptor>() - list) as u16,
             count: 4,
@@ -367,17 +365,9 @@ const fn sid<const PARTS: usize>(authority: u8, parts: [u32; PARTS]) -> Sid<PART
     }
 }
 
-const WORLD: u8 = 1;
-const CREATOR: u8 = 3;
-const NT: u8 = 5;
-const PACKAGES: u8 = 15;
-const MANDATORY: u8 = 16;
-const PROCESS_TRUST: u8 = 19;
-const BUILT_IN: u32 = 32;
-
 static NULL_SID: Sid<1> = sid(0, [0]);
 static WORLD_SID: Sid<1> = sid(WORLD, [0]);
-static LOCAL_SID: Sid<1> = sid(2, [0]);
+static LOCAL_SID: Sid<1> = sid(LOCAL, [0]);
 static CREATOR_OWNER: Sid<1> = sid(CREATOR, [0]);
 static CREATOR_GROUP: Sid<1> = sid(CREATOR, [1]);
 static NT_AUTHORITY: Sid<0> = sid(NT, []);
@@ -501,7 +491,6 @@ pub(super) unsafe extern "win64" fn capture(
     _always: u8,
     to: *mut *mut u8,
 ) -> u32 {
-    const TAG: u32 = u32::from_le_bytes(*b"SeSd");
     unsafe {
         if from.is_null() {
             to.write(ptr::null_mut());
@@ -526,6 +515,63 @@ pub(super) unsafe extern "win64" fn capture(
         }
         make_relative(from, made, &raw mut room)
     }
+}
+
+fn status_of(mistake: Mistake) -> u32 {
+    const INVALID_PARAMETER: u32 = 0xc007_0057;
+    const INVALID_ACL: u32 = 0xc007_0538;
+    const INVALID_SID: u32 = 0xc007_0539;
+    match mistake {
+        Mistake::Part => INVALID_PARAMETER,
+        Mistake::Identifier => INVALID_SID,
+        Mistake::List => INVALID_ACL,
+    }
+}
+
+unsafe fn hand_out_told(
+    text: *const u16,
+    write: fn(&[u16], &mut [u8]) -> Result<usize, Mistake>,
+    to: *mut *mut u8,
+    told_len: *mut u32,
+) -> u32 {
+    unsafe {
+        let text = letters_until_end(text);
+        let len = match write(text, &mut []) {
+            Ok(len) => len,
+            Err(mistake) => return status_of(mistake),
+        };
+        let made = super::pool::allocate_tagged(0, len, TAG);
+        if made.is_null() {
+            return INSUFFICIENT_RESOURCES;
+        }
+        made.write_bytes(0, len);
+        if let Err(mistake) = write(text, slice::from_raw_parts_mut(made, len)) {
+            super::pool::free(made);
+            return status_of(mistake);
+        }
+        to.write(made);
+        if let Some(told_len) = told_len.as_mut() {
+            *told_len = len as u32;
+        }
+    }
+    SUCCESS
+}
+
+pub(super) unsafe extern "win64" fn descriptor_of_text(
+    text: *const u16,
+    revision: u32,
+    to: *mut *mut u8,
+    len: *mut u32,
+) -> u32 {
+    const UNKNOWN_TEXT_REVISION: u32 = 0xc007_0519;
+    if revision != REVISION.into() {
+        return UNKNOWN_TEXT_REVISION;
+    }
+    unsafe { hand_out_told(text, write_descriptor, to, len) }
+}
+
+pub(super) unsafe extern "win64" fn sid_of_text(text: *const u16, to: *mut *mut u8) -> u32 {
+    unsafe { hand_out_told(text, write_sid, to, ptr::null_mut()) }
 }
 
 pub(super) unsafe extern "win64" fn assign(

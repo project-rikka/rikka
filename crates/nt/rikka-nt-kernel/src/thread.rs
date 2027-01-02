@@ -752,7 +752,9 @@ impl Threads {
         if let Some(subsystem) = &Session::current().subsystem {
             subsystem.thread_exited(thread.id());
         }
-        Process::current().handles.abandon_mutants(thread.id());
+        let handles = &Process::current().handles;
+        handles.cancel_io(|request| request.ends_with_thread(thread.id()));
+        handles.abandon_mutants(thread.id());
         debugging::tell_thread_end(thread);
         drivers::thread_ends(Process::current().id(), thread.id(), thread.exit_status());
         self.by_id.lock().remove(&thread.id());

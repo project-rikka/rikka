@@ -147,6 +147,8 @@ pub(crate) fn open(name: &str, opening: &Opening) -> Result<Arc<dyn Device>, NtS
     }
 }
 
+pub(crate) const BUILT_IN_DEVICES: [&str; 3] = ["Mailslot", "NamedPipe", "Null"];
+
 pub(crate) const BUILT_IN_DRIVERS: [(&str, &[&str]); 2] = [
     (
         "\\Driver",

@@ -65,6 +65,12 @@ impl WindowsCtx<'_> {
                 }
             }
             ToplevelEvent::Parent | ToplevelEvent::Modal => self.retag(toplevel),
+            ToplevelEvent::Buttons => {
+                if let Some(window) = window {
+                    self.reframe(window);
+                }
+            }
+            ToplevelEvent::Position => self.position_asked(toplevel),
             ToplevelEvent::Decoration => match window {
                 Some(window) => {
                     self.reframe(window);

@@ -1,6 +1,6 @@
 use rikka_nt_abi::{Handle, NtStatus, Plain, UnicodeString};
 use rikka_nt_kernel::subsystem::{
-    DONE, Reply, User, add_global_atom, call_user, current_thread_id, find_global_atom,
+    DONE, Reply, User, add_global_atom, call_user, current_thread_id, find_global_atom, process_id,
     set_last_error,
 };
 
@@ -15,12 +15,11 @@ use crate::messages::{WM_CANCELMODE, WM_ENABLE, send, send_structure};
 use crate::position::{self, WindowPosition};
 use crate::procedures::Procedure;
 use crate::session::{DESKTOP_PROCESS, Session};
-use crate::taskbar;
 use crate::tasks::Task;
 use crate::text::{LargeString, NameOrAtom, read_name, write_terminated};
 use crate::windows::{
-    EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED, STYLE_MINIMIZED,
-    STYLE_VISIBLE,
+    EXTENDED_LAYERED, EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED,
+    STYLE_MINIMIZED, STYLE_VISIBLE,
 };
 
 const ERROR_CANNOT_FIND_CLASS: u32 = 1407;
@@ -343,11 +342,6 @@ pub(super) fn find(
         .given()
         .and_then(|class| read_name(class).ok())
         .filter(|name| *name != NameOrAtom::Atom(0));
-    if let Some(NameOrAtom::Name(name)) = &wanted
-        && name.eq_ignore_ascii_case(taskbar::CLASS)
-    {
-        session.taskbar.wait(session);
-    }
     let wanted = wanted.map(|name| class_atom(session, &name, false));
     if wanted == Some(None) {
         return 0;
@@ -414,12 +408,18 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
         let mut windows = session.windows.lock();
         if let Some(window) = windows.get_mut(handle) {
             if is_extended {
+                if window.extended_style & !after & EXTENDED_LAYERED != 0 {
+                    window.look.forget_layering();
+                }
                 window.extended_style = after;
             } else {
                 window.style = after;
             }
         }
         windows.publish(&session.desktop, handle);
+    }
+    if is_extended && (before ^ after) & EXTENDED_LAYERED != 0 {
+        position::refresh_look(session, handle);
     }
     send_structure(session, handle, WM_STYLECHANGED, wide, [before, after]);
     before
@@ -488,7 +488,11 @@ fn exchange_long(
         USER_DATA => std::mem::replace(&mut window.user_data, value),
         THEME => std::mem::replace(&mut window.theme, value),
         PARENT if window.style & STYLE_CHILD == 0 => {
-            std::mem::replace(&mut window.owner, value as u32).into()
+            let before = std::mem::replace(&mut window.owner, value as u32);
+            windows.publish(&session.desktop, handle);
+            drop(windows);
+            position::stand(session, handle);
+            return Some(before.into());
         }
         PARENT => {
             drop(windows);
@@ -777,11 +781,16 @@ pub(super) fn set_foreground(handle: u64) -> bool {
     };
     match window(session, handle) {
         Some(handle) => {
-            let (top, thread) = {
+            let (top, thread, is_free) = {
                 let windows = session.windows.lock();
                 let top = windows.top_level(handle);
-                (top, windows.get(top).map(|window| window.thread))
+                let holder = windows.get(windows.foreground);
+                let is_free = holder.is_none_or(|window| window.process == process_id());
+                (top, windows.get(top).map(|window| window.thread), is_free)
             };
+            if is_free {
+                session.set_foreground(top);
+            }
             if thread == Some(current_thread_id()) {
                 activation::activate(session, top, false);
             } else if let Some(owner) = thread.and_then(|thread| session.threads.get(thread)) {
@@ -799,7 +808,7 @@ pub(super) fn foreground() -> u64 {
         if windows.foreground == 0 && session.display.is_headless() {
             return windows.attention().active.into();
         }
-        windows.foreground.into()
+        windows.shown_foreground().into()
     })
 }
 
@@ -1196,10 +1205,14 @@ pub(super) fn composition_attribute(handle: u64, asked: User<CompositionAttribut
     let Ok(asked) = asked.read() else {
         return false;
     };
-    if asked.attribute == attribute::FRAME_BOUNDS {
+    let area = match asked.attribute {
+        attribute::FRAME_BOUNDS => Some(shown_bounds(handle)),
+        attribute::CAPTION_BUTTON_BOUNDS => Some(caption_bounds(handle)),
+        _ => None,
+    };
+    if let Some(area) = area {
         return asked.len as usize >= size_of::<Rect>()
-            && shown_bounds(handle)
-                .is_some_and(|bounds| User::new(asked.data).write(bounds).is_ok());
+            && area.is_some_and(|area| User::new(asked.data).write(area).is_ok());
     }
     let answer = match asked.attribute {
         attribute::FRAME_IS_COMPOSED => Some(u32::from(is_top_level(handle))),
@@ -1220,6 +1233,13 @@ pub(super) fn set_composition_attribute(handle: u64, wanted: User<CompositionAtt
         set_last_error(ERROR_INVALID_WINDOW_HANDLE);
     }
     is_set
+}
+
+fn caption_bounds(handle: u64) -> Option<Rect> {
+    let session = session()?;
+    let windows = session.windows.lock();
+    let window = windows.get(windows.resolve(handle as u32)?)?;
+    Some(crate::frame::caption_buttons(window))
 }
 
 fn shown_bounds(handle: u64) -> Option<Rect> {

@@ -8,7 +8,7 @@ use rikka_nt_kernel::subsystem::{DONE, Reply, User};
 use rikka_sync::RwLock;
 
 use crate::fences::{self, Fence};
-use crate::gpu::{Device, halves};
+use crate::gpu::{Device, halves, is_lost};
 use crate::kmt::structures;
 
 pub(crate) trait Engine: Send + Sync {
@@ -114,6 +114,9 @@ structures! {
 }
 
 pub(crate) fn create_device(request: User<CreateDevice>) -> Reply {
+    if is_lost() {
+        return Err(NtStatus::DEVICE_REMOVED);
+    }
     let mut asked = request.read()?;
     asked.device = new_name();
     request.write(asked)?;
@@ -131,11 +134,12 @@ pub(crate) fn create_context(request: User<CreateContext>) -> Reply {
 pub(crate) fn device_state(request: User<DeviceState>) -> Reply {
     const EXECUTION: u32 = 1;
     const IS_ACTIVE: u32 = 1;
+    const IS_HUNG: u32 = 3;
     let mut asked = request.read()?;
-    asked.state = if asked.kind == EXECUTION {
-        IS_ACTIVE
-    } else {
-        0
+    asked.state = match asked.kind {
+        EXECUTION if is_lost() => IS_HUNG,
+        EXECUTION => IS_ACTIVE,
+        _ => 0,
     };
     request.write(asked)?;
     DONE

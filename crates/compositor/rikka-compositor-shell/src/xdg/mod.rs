@@ -1,5 +1,6 @@
 mod activation;
 mod bell;
+mod caption;
 mod decoration;
 mod dialog;
 mod drag;
@@ -7,6 +8,7 @@ mod foreign;
 mod icon;
 mod module;
 pub(crate) mod ping;
+mod placement;
 mod popup;
 mod popup_commands;
 mod popup_lifecycle;

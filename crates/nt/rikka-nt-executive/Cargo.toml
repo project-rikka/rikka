@@ -8,6 +8,7 @@ autotests = false
 visibility = [
     "crates/**",
     "system/rikka-nt-ring0/**",
+    "tools/nt-lab",
 ]
 platforms = ["linux"]
 

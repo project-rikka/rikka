@@ -6,11 +6,10 @@ use std::time::Duration;
 use rikka_nt_abi::NtStatus;
 use rikka_nt_shared::Mutex;
 
-use crate::logon;
 use crate::parts::Parts;
 use crate::process::Process;
 use crate::registry::{Key, Registry};
-use crate::session::{Session, run_beside_person, run_part};
+use crate::session::{Session, run_part};
 use crate::states::StateName;
 use crate::stations;
 use crate::subsystem::last_error;
@@ -27,7 +26,7 @@ struct Demand {
 const KEEPER_OF_SESSIONS: &str = "LSM";
 const KEEPER_OF_USERS: &str = "UserManager";
 
-const DEMANDS: [Demand; 10] = [
+const DEMANDS: [Demand; 11] = [
     Demand {
         service: "AudioEndpointBuilder",
         interfaces: &["0b09de02-03fb-4767-8205-66ce2cd06767"],
@@ -108,6 +107,11 @@ const DEMANDS: [Demand; 10] = [
             "\\RPC Control\\LSMApi",
             "\\PIPE\\LSM_API_service",
         ],
+    },
+    Demand {
+        service: "netprofm",
+        interfaces: &["3f787932-3452-4363-8651-6ea97bb373bb"],
+        names: &[],
     },
     Demand {
         service: "nsi",
@@ -351,6 +355,10 @@ impl Demands {
         service.is_some()
     }
 
+    pub(crate) fn want_sessions(&self) {
+        self.ask(KEEPER_OF_SESSIONS);
+    }
+
     pub(crate) fn note_change(&self, name: StateName) {
         self.raise(&state(name));
     }
@@ -415,11 +423,7 @@ pub(crate) fn note_program(line: &str) {
     };
     match service {
         KEEPER_OF_SESSIONS => stations::expect_service(),
-        KEEPER_OF_USERS => {
-            if let Err(status) = run_beside_person(logon::announce) {
-                tracing::error!(%status, "failed to announce logon");
-            }
-        }
+        KEEPER_OF_USERS => Session::current().logon.announce_again(),
         _ => {}
     }
 }

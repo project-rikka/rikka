@@ -27,6 +27,7 @@ rikka-nt-links.workspace = true
 rikka-nt-media.workspace = true
 rikka-nt-nvapi.workspace = true
 rikka-nt-opengl.workspace = true
+rikka-nt-http-server.workspace = true
 rikka-nt-restart.workspace = true
 rikka-nt-shared.workspace = true
 rikka-nt-taskbar.workspace = true

@@ -3,6 +3,7 @@ mod files;
 mod locals;
 mod options;
 mod reactor;
+mod unix;
 
 use crate::bytes::array;
 use std::collections::{HashMap, VecDeque};
@@ -24,6 +25,8 @@ use address::{Address, LEN_LIMIT, family_from};
 
 const FILE_DEVICE_NAMED_PIPE: u32 = 0x11;
 const LONGEST_CONNECTING: Duration = Duration::from_secs(21);
+const BETWEEN_TRIES: Duration = Duration::from_millis(500);
+const TRIES_AGAIN: u32 = 4;
 
 mod code {
     pub(super) const BIND: u32 = 0x1_2003;
@@ -396,13 +399,22 @@ enum Phase {
     Open,
     Listening,
     Connecting,
+    Refused,
     Connected,
     Failed(NtStatus),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Goal {
+    address: Address,
+    tries_left: u32,
+    next_try: Instant,
 }
 
 #[derive(Debug, Default)]
 struct State {
     phase: Phase,
+    goal: Option<Goal>,
     refusal: Option<NtStatus>,
     selection: Selection,
     polls: Vec<Weak<Poll>>,
@@ -410,6 +422,8 @@ struct State {
     context: Vec<u8>,
     accepted: HashMap<u32, OwnedFd>,
     next_accepted: u32,
+    local_name: Option<Address>,
+    remote_name: Option<Address>,
 }
 
 impl State {
@@ -522,17 +536,21 @@ impl Socket {
     }
 
     fn local_address(&self) -> Result<Address, NtStatus> {
+        if let Some(name) = self.state.lock().local_name {
+            return Ok(name);
+        }
         let file = self.raw()?;
         Address::filled(|at, len| unsafe { libc::getsockname(file, at, len) })
-            .map(|(address, _)| address)
+            .map(|(address, _)| address.without_host_name())
             .map_err(|_| failed())
     }
 
     fn remote_address(&self) -> Result<Address, NtStatus> {
         let file = self.raw()?;
-        Address::filled(|at, len| unsafe { libc::getpeername(file, at, len) })
-            .map(|(address, _)| address)
-            .map_err(|_| failed())
+        let (address, _) = Address::filled(|at, len| unsafe { libc::getpeername(file, at, len) })
+            .map_err(|_| failed())?;
+        let name = self.state.lock().remote_name;
+        Ok(name.unwrap_or_else(|| address.without_host_name()))
     }
 
     fn attempt(&self, work: &mut Work) -> Attempt {
@@ -652,10 +670,17 @@ impl Socket {
         let (address, file) =
             Address::filled(|at, len| unsafe { libc::accept4(listener, at, len, flags) })
                 .map_err(|_| failed())?;
-        Ok((unsafe { OwnedFd::from_raw_fd(file) }, address))
+        Ok((
+            unsafe { OwnedFd::from_raw_fd(file) },
+            address.without_host_name(),
+        ))
     }
 
-    fn become_connection(&self, file: &OwnedFd) -> Result<(), NtStatus> {
+    fn become_connection(
+        &self,
+        file: &OwnedFd,
+        local_name: Option<Address>,
+    ) -> Result<(), NtStatus> {
         let flags = libc::O_CLOEXEC;
         if let Ok(reactor) = reactor::current() {
             reactor.forget(self);
@@ -663,14 +688,17 @@ impl Socket {
         if unsafe { libc::dup3(file.as_raw_fd(), self.raw()?, flags) } < 0 {
             return Err(failed());
         }
-        self.state.lock().phase = Phase::Connected;
+        let mut state = self.state.lock();
+        state.phase = Phase::Connected;
+        state.local_name = local_name;
         Ok(())
     }
 
     fn accept_into(&self, accept: &Accept) -> Attempt {
         let taken = self.take_connection().and_then(|(file, _)| {
             let socket = socket_behind(&accept.into)?;
-            socket.become_connection(&file)?;
+            let local_name = self.state.lock().local_name;
+            socket.become_connection(&file, local_name)?;
             Ok(socket)
         });
         let socket = match taken {
@@ -738,15 +766,26 @@ impl Socket {
     }
 
     fn start_connecting(&self, address: &Address) -> Result<(), NtStatus> {
-        let file = self.raw()?;
         if address.is_unspecified() {
             return Err(NtStatus(0xc000_0141));
         }
+        let host = unix::host(address)?;
         self.limit_connecting(Some(LONGEST_CONNECTING));
-        let connected = unsafe { libc::connect(file, address.pointer(), address.len()) };
-        let error = std::io::Error::last_os_error().raw_os_error();
+        let is_local = address.unix_path().is_some();
         let mut state = self.state.lock();
         state.refusal = None;
+        state.remote_name = is_local.then_some(*address);
+        state.goal = (!self.is_datagram && !is_local).then(|| Goal {
+            address: *address,
+            tries_left: TRIES_AGAIN,
+            next_try: Instant::now(),
+        });
+        self.try_connecting(&mut state, &host.address)
+    }
+
+    fn try_connecting(&self, state: &mut State, address: &Address) -> Result<(), NtStatus> {
+        let connected = unsafe { libc::connect(self.raw()?, address.pointer(), address.len()) };
+        let error = std::io::Error::last_os_error().raw_os_error();
         if connected == 0 {
             state.phase = Phase::Connected;
             self.limit_connecting(None);
@@ -757,8 +796,23 @@ impl Socket {
                 state.phase = Phase::Connecting;
                 Err(WOULD_BLOCK)
             }
-            error => Err(status_of(error.unwrap_or_default())),
+            error => Err(self.try_again_later(state, error.unwrap_or_default())),
         }
+    }
+
+    fn try_again_later(&self, state: &mut State, error: i32) -> NtStatus {
+        let goal = state
+            .goal
+            .as_mut()
+            .filter(|goal| error == libc::ECONNREFUSED && goal.tries_left > 0);
+        let (Some(goal), Ok(reactor)) = (goal, reactor::current()) else {
+            return status_of(error);
+        };
+        goal.tries_left -= 1;
+        goal.next_try = Instant::now() + BETWEEN_TRIES;
+        reactor.advance_at(goal.next_try, self.number);
+        state.phase = Phase::Refused;
+        WOULD_BLOCK
     }
 
     fn note_refused(&self, status: NtStatus) {
@@ -790,9 +844,21 @@ impl Socket {
     fn settle_connecting(&self) -> Result<(), NtStatus> {
         let file = self.raw()?;
         let mut state = self.state.lock();
-        match state.phase {
-            Phase::Connecting => {}
-            Phase::Failed(status) => return Err(status),
+        match (state.phase, state.goal) {
+            (Phase::Connecting, _) => {}
+            (Phase::Refused, Some(goal)) => {
+                if Instant::now() < goal.next_try {
+                    return Err(WOULD_BLOCK);
+                }
+                let tried = self.try_connecting(&mut state, &goal.address);
+                if let Err(status) = tried
+                    && status != WOULD_BLOCK
+                {
+                    state.phase = Phase::Failed(status);
+                }
+                return tried;
+            }
+            (Phase::Failed(status), _) => return Err(status),
             _ => return Ok(()),
         }
         let mut poll = libc::pollfd {
@@ -814,8 +880,10 @@ impl Socket {
             self.limit_connecting(None);
             return Ok(());
         }
-        let status = status_of(error);
-        state.phase = Phase::Failed(status);
+        let status = self.try_again_later(&mut state, error);
+        if status != WOULD_BLOCK {
+            state.phase = Phase::Failed(status);
+        }
         Err(status)
     }
 
@@ -927,7 +995,7 @@ impl Socket {
         let has = |bit: i16| poll.revents & bit != 0;
         let mut events = 0;
         let mut status = NtStatus::SUCCESS;
-        if phase == Phase::Connecting {
+        if matches!(phase, Phase::Connecting | Phase::Refused) {
             match self.settle_connecting() {
                 Ok(()) => events |= event::CONNECT | event::SEND,
                 Err(WOULD_BLOCK) => return (0, status),
@@ -1068,8 +1136,12 @@ impl Socket {
                 );
             }
         }
-        if unsafe { libc::bind(file, address.pointer(), address.len()) } != 0 {
+        let host = unix::host(&address)?;
+        if unsafe { libc::bind(file, host.address.pointer(), host.address.len()) } != 0 {
             return Err(failed());
+        }
+        if address.unix_path().is_some() {
+            self.state.lock().local_name = Some(address);
         }
         Ok(Progress::done(self.local_address()?.to_windows()))
     }
@@ -1216,11 +1288,14 @@ impl Socket {
     fn give_connection(&self, input: &Reader) -> Result<Progress, NtStatus> {
         let mut fields = input.fields_from(4);
         let (number, into) = (fields.half()?, fields.handle()?);
-        let file = self.state.lock().accepted.remove(&number);
+        let (file, local_name) = {
+            let mut state = self.state.lock();
+            (state.accepted.remove(&number), state.local_name)
+        };
         let file = file.ok_or(NtStatus::INVALID_PARAMETER)?;
         let object = Process::current().handles.get(into)?;
         let socket = socket_behind(&object)?;
-        socket.become_connection(&file)?;
+        socket.become_connection(&file, local_name)?;
         socket.select_if_wanted();
         Ok(Progress::done(Vec::new()))
     }

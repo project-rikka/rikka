@@ -55,7 +55,13 @@ impl<P> Desktop<P> {
                 if !around.windows {
                     return None;
                 }
-                self.stacking().rev().find_map(|id| {
+                let floor = self.floor(output, around);
+                let mut is_below = false;
+                let mut above = self
+                    .stacking()
+                    .rev()
+                    .take_while(|id| !std::mem::replace(&mut is_below, Some(*id) == floor));
+                above.find_map(|id| {
                     let window = self.windows.get(id)?;
                     if !self.drawn_on(trees, window, output, area) {
                         return None;

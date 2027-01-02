@@ -13,6 +13,7 @@ use crate::keyboard::{
     VK_PACKET, VK_SHIFT, identifier_in, layout_for,
 };
 use crate::layout::server_info;
+use crate::low_level::{self, Action};
 use crate::messages::{
     Input, Message, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, WM_SYSKEYDOWN, WM_SYSKEYUP, milliseconds,
 };
@@ -333,6 +334,13 @@ pub(super) fn configured(window: u32, configured: Configured) {
     }
 }
 
+pub(super) fn window_moved(window: u32, from: Point, by: Point) {
+    let _shared = Private::leave();
+    if let Some(session) = session() {
+        hand_over(session, window, Task::Moved { window, from, by });
+    }
+}
+
 pub(super) fn close_requested(window: u32) {
     let _shared = Private::leave();
     if let Some(session) = session() {
@@ -474,6 +482,7 @@ fn follow_pointer(surface: u32, at: Point, is_entering: bool) {
         }
         devices.note_pointer(at);
     }
+    low_level::enter(session, Action::Motion { at }, false);
     point_at(session, WM_MOUSEMOVE, 0);
 }
 
@@ -501,6 +510,8 @@ pub(super) fn pointer_shifted(measured: (f64, f64), way: (f64, f64)) {
         raw::report(session, Report::Mouse(MouseReport::moved(told.0, told.1)));
     }
     if has_moved {
+        let at = session.input.pointer();
+        low_level::enter(session, Action::Motion { at }, false);
         point_at(session, WM_MOUSEMOVE, 0);
     }
 }
@@ -538,7 +549,7 @@ pub(super) fn button(code: u32, is_pressed: bool) {
         if is_pressed {
             session.input.end_call();
         }
-        press_button(session, button, is_pressed);
+        low_level::enter(session, Action::Button { button, is_pressed }, false);
     }
 }
 
@@ -551,35 +562,64 @@ pub(crate) enum Button {
     Extra,
 }
 
+impl Button {
+    pub(crate) fn message(self, is_pressed: bool) -> u32 {
+        let down = match self {
+            Self::Left => WM_LBUTTONDOWN,
+            Self::Right => WM_RBUTTONDOWN,
+            Self::Middle => WM_MBUTTONDOWN,
+            Self::Side | Self::Extra => WM_XBUTTONDOWN,
+        };
+        if is_pressed { down } else { down + 1 }
+    }
+
+    pub(crate) fn data(self) -> u16 {
+        match self {
+            Self::Side => 1,
+            Self::Extra => 2,
+            Self::Left | Self::Right | Self::Middle => 0,
+        }
+    }
+}
+
 pub(crate) fn press_button(session: &Session, button: Button, is_pressed: bool) {
-    let (number, key, data, reported) = match button {
-        Button::Left => (WM_LBUTTONDOWN, 0x01, 0, 0x0001),
-        Button::Right => (WM_RBUTTONDOWN, 0x02, 0, 0x0004),
-        Button::Middle => (WM_MBUTTONDOWN, 0x04, 0, 0x0010),
-        Button::Side => (WM_XBUTTONDOWN, 0x05, 1, 0x0040),
-        Button::Extra => (WM_XBUTTONDOWN, 0x06, 2, 0x0040),
+    let (key, reported) = match button {
+        Button::Left => (0x01, 0x0001),
+        Button::Right => (0x02, 0x0004),
+        Button::Middle => (0x04, 0x0010),
+        Button::Side => (0x05, 0x0040),
+        Button::Extra => (0x06, 0x0040),
     };
+    let data = button.data();
     let reported = if is_pressed { reported } else { reported << 1 };
     raw::report(session, Report::Mouse(MouseReport::pressed(reported, data)));
     press(&mut session.input.devices.lock().keys, key, is_pressed);
-    point_at(session, if is_pressed { number } else { number + 1 }, data);
+    point_at(session, button.message(is_pressed), data);
 }
 
 pub(super) fn wheel(delta: i32, is_horizontal: bool) {
     let _shared = Private::leave();
     if let Some(session) = session() {
-        const TURNED: u16 = 0x0400;
-        const TURNED_SIDEWAYS: u16 = 0x0800;
-        let (number, reported) = if is_horizontal {
-            (WM_MOUSEHWHEEL, TURNED_SIDEWAYS)
-        } else {
-            (WM_MOUSEWHEEL, TURNED)
-        };
         session.input.end_call();
-        let report = MouseReport::pressed(reported, delta as i16 as u16);
-        raw::report(session, Report::Mouse(report));
-        point_at(session, number, delta as i16 as u16);
+        let action = Action::Wheel {
+            delta,
+            is_horizontal,
+        };
+        low_level::enter(session, action, false);
     }
+}
+
+pub(crate) fn turn_wheel(session: &Session, delta: i32, is_horizontal: bool) {
+    const TURNED: u16 = 0x0400;
+    const TURNED_SIDEWAYS: u16 = 0x0800;
+    let (number, reported) = if is_horizontal {
+        (WM_MOUSEHWHEEL, TURNED_SIDEWAYS)
+    } else {
+        (WM_MOUSEWHEEL, TURNED)
+    };
+    let report = MouseReport::pressed(reported, delta as i16 as u16);
+    raw::report(session, Report::Mouse(report));
+    point_at(session, number, delta as i16 as u16);
 }
 
 fn press(keys: &mut KeyStates, key: u8, is_pressed: bool) {
@@ -603,11 +643,7 @@ fn unsided(key: u8) -> u8 {
     }
 }
 
-pub(crate) fn press_key(session: &Session, key: u8, scan: ScanCode, is_pressed: bool) {
-    press_as(session, key, scan, is_pressed, 0);
-}
-
-fn press_as(session: &Session, key: u8, scan: ScanCode, is_pressed: bool, unit: u16) {
+pub(crate) fn press_as(session: &Session, key: u8, scan: ScanCode, is_pressed: bool, unit: u16) {
     let (keys, was_down, has_alt) = {
         let mut devices = session.input.devices.lock();
         let was_down = devices.keys[usize::from(key)] & HELD != 0;
@@ -723,8 +759,13 @@ fn press_hotkey(session: &Session, key: u8, keys: &KeyStates, is_repeated: bool)
     true
 }
 
-pub(crate) fn press_text(session: &Session, unit: u16, is_pressed: bool) {
-    press_as(session, VK_PACKET, ScanCode(0), is_pressed, unit);
+pub(crate) fn text_action(unit: u16, is_pressed: bool) -> Action {
+    Action::Key {
+        key: VK_PACKET,
+        scan: ScanCode(0),
+        is_pressed,
+        unit,
+    }
 }
 
 fn key_typing(session: &Session, letter: char) -> Option<(u8, ScanCode)> {
@@ -758,11 +799,11 @@ pub(super) fn key(code: u32, is_pressed: bool) {
     let scan = match foreign {
         Some(Some(Stroke::Text(letter))) => {
             if let Some((key, scan)) = key_typing(session, letter) {
-                press_key(session, key, scan, is_pressed);
+                low_level::enter(session, Action::key(key, scan, is_pressed), false);
                 return;
             }
             for unit in letter.encode_utf16(&mut [0; 2]) {
-                press_text(session, *unit, is_pressed);
+                low_level::enter(session, text_action(*unit, is_pressed), false);
             }
             return;
         }
@@ -777,7 +818,7 @@ pub(super) fn key(code: u32, is_pressed: bool) {
     let states = session.input.keys();
     let key = layout.virtual_key(scan, &states);
     if key != 0 {
-        press_key(session, key, scan, is_pressed);
+        low_level::enter(session, Action::key(key, scan, is_pressed), false);
     }
 }
 
@@ -797,10 +838,10 @@ pub(super) fn held_changed(held: u32) {
         let is_ours = PRESSED.load(Ordering::Relaxed) & bit != 0;
         if held & bit != 0 && !is_down {
             PRESSED.fetch_or(bit, Ordering::Relaxed);
-            press_key(session, key, ScanCode(scan), true);
+            low_level::enter(session, Action::key(key, ScanCode(scan), true), false);
         } else if held & bit == 0 && is_ours {
             PRESSED.fetch_and(!bit, Ordering::Relaxed);
-            press_key(session, key, ScanCode(scan), false);
+            low_level::enter(session, Action::key(key, ScanCode(scan), false), false);
         }
     }
 }

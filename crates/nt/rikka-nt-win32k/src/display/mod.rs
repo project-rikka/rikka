@@ -31,11 +31,16 @@ use crate::windows::Look;
 use crate::worlds::{Fineness, World};
 use crate::writing::Field;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Standing {
+    pub(crate) owners: Vec<u32>,
+    pub(crate) corner: Point,
+    pub(crate) is_chosen: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    Toplevel {
-        owner: u32,
-    },
+    Toplevel(Standing),
     Popup {
         parent: u32,
         at: Point,
@@ -64,6 +69,8 @@ pub(crate) struct Contents {
     pub(crate) part: Rect,
     pub(crate) casts_shadow: bool,
     pub(crate) has_frame: bool,
+    pub(crate) can_minimize: bool,
+    pub(crate) can_maximize: bool,
     pub(crate) is_resizable: bool,
     pub(crate) is_sized_by_program: bool,
     pub(crate) look: Look,
@@ -113,6 +120,7 @@ enum Command {
         serial: Option<u32>,
     },
     Hide(u32),
+    Stand(u32, Standing),
     Title(u32, String),
     Arrange(u32, Arrangement),
     StartMove(u32),
@@ -208,9 +216,13 @@ pub(crate) struct Display {
 
 #[derive(Clone, Copy, Debug)]
 struct Chosen {
-    screen: Screen,
+    screen: Option<Screen>,
+    depth: u32,
     process: u32,
 }
+
+pub(crate) const FULL_DEPTH: u32 = 32;
+pub(crate) const DEPTHS: [u32; 3] = [8, 16, FULL_DEPTH];
 
 pub(crate) const HEADLESS: Screen = Screen {
     width: 1920,
@@ -271,18 +283,23 @@ impl Display {
     }
 
     pub(crate) fn chosen(&self) -> Option<Screen> {
-        self.chosen.lock().map(|chosen| chosen.screen)
+        self.chosen.lock().and_then(|chosen| chosen.screen)
     }
 
-    pub(crate) fn choose(&self, screen: Option<Screen>) -> bool {
+    pub(crate) fn depth(&self) -> u32 {
+        self.chosen.lock().map_or(FULL_DEPTH, |chosen| chosen.depth)
+    }
+
+    pub(crate) fn choose(&self, screen: Option<Screen>, depth: u32) -> bool {
         let screen = screen.filter(|screen| *screen != self.own_screen());
         let mut chosen = self.chosen.lock();
-        let has_changed = chosen.map(|chosen| chosen.screen) != screen;
-        *chosen = screen.map(|screen| Chosen {
+        let before = chosen.map_or((None, FULL_DEPTH), |chosen| (chosen.screen, chosen.depth));
+        *chosen = (screen.is_some() || depth != FULL_DEPTH).then(|| Chosen {
             screen,
+            depth,
             process: process_id(),
         });
-        has_changed
+        before != (screen, depth)
     }
 
     pub(crate) fn is_chosen_by(&self, process: u32) -> bool {
@@ -402,6 +419,10 @@ impl Display {
         for within in covers.values_mut() {
             within.remove(&window);
         }
+    }
+
+    pub(crate) fn stand(&self, window: u32, standing: Standing) {
+        self.send(window, Command::Stand(window, standing));
     }
 
     pub(crate) fn set_title(&self, window: u32, title: String) {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rikka_nt_abi::Plain;
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, encoded, status_of, this};
+use rikka_nt_com::{Guid, HResult, Interface, Outcome, encoded, status_of, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{User, Width, copy_out};
 
@@ -110,9 +110,7 @@ const PROPERTY_STORE: Interface = Interface {
 #[derive(Debug)]
 pub(crate) struct Properties(Vec<(Key, Value)>);
 
-impl Class for Properties {
-    const INTERFACES: &'static [&'static Interface] = &[&PROPERTY_STORE];
-}
+sound_class!(Properties: PROPERTY_STORE);
 
 impl Properties {
     pub(crate) fn of(endpoint: &Endpoint) -> Arc<Self> {

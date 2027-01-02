@@ -14,6 +14,11 @@ use crate::geometry::{Point, Rect};
 const MEMORY_NAME: &str = "rikka-nt-window";
 const BUFFER_LIMIT: usize = 3;
 const PIXEL_LEN: usize = 4;
+const SIDE_LIMIT: i32 = 16384;
+
+fn bounded(side: i32) -> i32 {
+    side.clamp(1, SIDE_LIMIT)
+}
 
 #[derive(Debug)]
 pub(super) struct Buffer {
@@ -93,20 +98,28 @@ pub(super) struct Buffers {
     width: i32,
     height: i32,
     has_alpha: bool,
+    is_blank: bool,
 }
 
 impl Buffers {
-    pub(super) fn new(width: i32, height: i32, has_alpha: bool) -> Self {
+    pub(super) fn new(width: i32, height: i32, has_alpha: bool, is_blank: bool) -> Self {
         Self {
             all: Vec::new(),
-            width: width.max(1),
-            height: height.max(1),
-            has_alpha,
+            width: bounded(width),
+            height: bounded(height),
+            has_alpha: has_alpha || is_blank,
+            is_blank,
         }
     }
 
-    pub(super) fn is_for(&self, width: i32, height: i32, has_alpha: bool) -> bool {
-        (self.width, self.height, self.has_alpha) == (width.max(1), height.max(1), has_alpha)
+    pub(super) fn is_for(&self, width: i32, height: i32, has_alpha: bool, is_blank: bool) -> bool {
+        (self.width, self.height, self.has_alpha, self.is_blank)
+            == (
+                bounded(width),
+                bounded(height),
+                has_alpha || is_blank,
+                is_blank,
+            )
     }
 
     pub(super) fn release(&mut self, released: &WlBuffer) -> bool {
@@ -158,6 +171,10 @@ impl Buffers {
             let to = unsafe {
                 std::slice::from_raw_parts_mut(buffer.pixels.as_ptr().add(at), end - start)
             };
+            if self.is_blank {
+                to.fill(0);
+                continue;
+            }
             if look.is_copied() {
                 to.copy_from_slice(&row[start..end]);
                 continue;

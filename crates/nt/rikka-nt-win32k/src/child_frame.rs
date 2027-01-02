@@ -11,9 +11,9 @@ use crate::windows::{STYLE_MAXIMIZED, STYLE_MINIMIZED, STYLE_VISIBLE, Window};
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_LBUTTONUP: u32 = 0x0202;
 const WM_SIZING: u32 = 0x0214;
-const WM_MOVING: u32 = 0x0216;
-const WM_ENTERSIZEMOVE: u32 = 0x0231;
-const WM_EXITSIZEMOVE: u32 = 0x0232;
+pub(crate) const WM_MOVING: u32 = 0x0216;
+pub(crate) const WM_ENTERSIZEMOVE: u32 = 0x0231;
+pub(crate) const WM_EXITSIZEMOVE: u32 = 0x0232;
 const KEY_ESCAPE: u8 = 0x1b;
 
 const MINIMIZED_WIDTH: i32 = 160;

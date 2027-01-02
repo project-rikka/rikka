@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -12,10 +12,17 @@ use super::{Poll, Socket};
 
 const WAKE: u64 = 0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Waiter {
+    Poll(u64),
+    Socket(u64),
+}
+
 #[derive(Default)]
 struct Watched {
     sockets: HashMap<u64, Weak<Socket>>,
-    due: BTreeMap<(Instant, u64), Weak<Poll>>,
+    polls: HashMap<u64, Weak<Poll>>,
+    due: BTreeSet<(Instant, Waiter)>,
 }
 
 pub(super) struct Reactor {
@@ -76,10 +83,20 @@ impl Reactor {
     }
 
     pub(super) fn end_at(&self, end: Instant, poll: &Arc<Poll>) {
-        let place = (end, poll.number);
+        let known = Arc::downgrade(poll);
+        self.watched.lock().polls.insert(poll.number, known);
+        self.wake_at(end, Waiter::Poll(poll.number));
+    }
+
+    pub(super) fn advance_at(&self, time: Instant, socket: u64) {
+        self.wake_at(time, Waiter::Socket(socket));
+    }
+
+    fn wake_at(&self, time: Instant, waiter: Waiter) {
+        let place = (time, waiter);
         let mut watched = self.watched.lock();
-        let is_first = { watched.due.first_key_value() }.is_none_or(|(first, _)| place < *first);
-        watched.due.insert(place, Arc::downgrade(poll));
+        let is_first = watched.due.first().is_none_or(|first| place < *first);
+        watched.due.insert(place);
         drop(watched);
         if is_first {
             let _ = rustix::io::write(&self.wake, &1u64.to_ne_bytes());
@@ -87,21 +104,35 @@ impl Reactor {
     }
 
     pub(super) fn forget_poll(&self, end: Instant, number: u64) {
-        self.watched.lock().due.remove(&(end, number));
+        let mut watched = self.watched.lock();
+        watched.due.remove(&(end, Waiter::Poll(number)));
+        watched.polls.remove(&number);
     }
 
-    fn end_polls(&self) -> Option<Duration> {
+    fn call_waiters(&self) -> Option<Duration> {
         loop {
             let mut watched = self.watched.lock();
-            let first = watched.due.first_entry()?;
-            let left = first.key().0.saturating_duration_since(Instant::now());
+            let (time, waiter) = *watched.due.first()?;
+            let left = time.saturating_duration_since(Instant::now());
             if !left.is_zero() {
                 return Some(left);
             }
-            let poll = first.remove();
-            drop(watched);
-            if let Some(poll) = poll.upgrade() {
-                poll.end();
+            watched.due.pop_first();
+            match waiter {
+                Waiter::Poll(number) => {
+                    let poll = watched.polls.remove(&number);
+                    drop(watched);
+                    if let Some(poll) = poll.and_then(|poll| poll.upgrade()) {
+                        poll.end();
+                    }
+                }
+                Waiter::Socket(number) => {
+                    let socket = watched.sockets.get(&number).and_then(Weak::upgrade);
+                    drop(watched);
+                    if let Some(socket) = socket {
+                        socket.advance();
+                    }
+                }
             }
         }
     }
@@ -110,7 +141,7 @@ impl Reactor {
         const AT_ONCE: usize = 64;
         let mut events = Vec::with_capacity(AT_ONCE);
         loop {
-            let limit = self.end_polls().map(|left| rustix::time::Timespec {
+            let limit = self.call_waiters().map(|left| rustix::time::Timespec {
                 tv_sec: left.as_secs() as i64,
                 tv_nsec: left.subsec_nanos().into(),
             });

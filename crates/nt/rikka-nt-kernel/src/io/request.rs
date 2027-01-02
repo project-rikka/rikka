@@ -309,6 +309,14 @@ impl Request {
         self.thread.as_ref().is_some_and(|thread| thread.id() == id)
     }
 
+    pub(crate) fn ends_with_thread(&self, id: u32) -> bool {
+        self.is_of_thread(id) && self.port.is_none() && self.ring.is_none()
+    }
+
+    pub(crate) fn is_of_process(&self, id: u32) -> bool {
+        self.process.id() == id
+    }
+
     pub(crate) fn capacity(&self) -> usize {
         self.target.len
     }
@@ -415,7 +423,7 @@ impl Request {
             return;
         };
         let skips = self.completion.modes() & SKIPS_PORT_ON_SUCCESS != 0
-            && status == NtStatus::SUCCESS
+            && !status.is_error()
             && !self.is_deferred.load(Ordering::Acquire);
         if self.target.context == 0 || skips {
             return;

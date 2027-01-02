@@ -20,9 +20,9 @@ use crate::colors::SYSTEM_COLORS;
 use crate::contacts::Contacts;
 use crate::cursors::Cursors;
 use crate::default::FORWARDED;
-use crate::display::Display;
+use crate::display::{Display, FULL_DEPTH};
 use crate::events::EventHooks;
-use crate::gdi::{Brush, Gdi, GdiObject, LogFont, SYSTEM_FONT, fonts, typography};
+use crate::gdi::{Brush, Gdi, GdiObject, LogFont, SYSTEM_FONT, Target, fonts, typography};
 use crate::geometry::Rect;
 use crate::handles::HandleKind;
 use crate::heap::Heap;
@@ -46,7 +46,7 @@ pub(crate) const HANDLE_LIMIT: usize = 0x1_0000;
 const HANDLES_AT: usize = server_info::LEN;
 const MESSAGE_SET_AT: usize = HANDLES_AT + HANDLE_LIMIT * handle_entry::LEN;
 const MESSAGE_LIMIT: usize = 0x1_0000;
-const DESKTOP_INFO_AT: usize = MESSAGE_SET_AT + MESSAGE_LIMIT / 8;
+pub(crate) const DESKTOP_INFO_AT: usize = MESSAGE_SET_AT + MESSAGE_LIMIT / 8;
 const FORWARDED_AT: usize = DESKTOP_INFO_AT + desktop_info::LEN;
 const DISPLAY_INFO_AT: usize = FORWARDED_AT + MESSAGE_LIMIT / 8;
 const MONITOR_AT: usize = DISPLAY_INFO_AT + display_info::LEN;
@@ -185,6 +185,7 @@ impl Session {
     }
 
     pub(crate) fn forget_process(&self, process: u32) {
+        self.display.forget_process(process);
         let threads = self.threads.forget_process(process);
         for thread in threads {
             self.forget_thread(thread);
@@ -197,10 +198,21 @@ impl Session {
         self.cursors.forget_process(process);
         self.clipboard.forget_process(process);
         self.gdi.forget_process(process);
-        self.display.forget_process(process);
         if self.display.is_chosen_by(process) {
-            self.choose_screen(None);
+            self.choose_screen(None, FULL_DEPTH);
         }
+    }
+
+    pub(crate) fn is_own_dc(&self, dc: u32) -> bool {
+        let target = self.gdi.dc(dc).map(|dc| dc.lock().target);
+        let Some(Target::Window { handle, .. }) = target else {
+            return false;
+        };
+        let windows = self.windows.lock();
+        windows.classes.keeps(dc)
+            || windows
+                .get(handle)
+                .is_some_and(|window| window.own_dc == dc)
     }
 
     pub(crate) fn remove_window(&self, window: u32) {
@@ -454,8 +466,8 @@ impl Session {
         }
     }
 
-    pub(crate) fn choose_screen(&self, screen: Option<Screen>) {
-        if !self.display.choose(screen) {
+    pub(crate) fn choose_screen(&self, screen: Option<Screen>, depth: u32) {
+        if !self.display.choose(screen, depth) {
             return;
         }
         self.describe_screen();
@@ -472,13 +484,13 @@ impl Session {
 
     fn tell_of_screen(&self) {
         const WM_DISPLAYCHANGE: u32 = 0x007e;
-        const BITS_PER_PIXEL: u64 = 32;
         self.gdi.note_screen_change();
+        let depth = u64::from(self.display.depth());
         let screen = self.display.screen();
         let size = (screen.height as u64) << 16 | screen.width as u64;
         let tops = self.windows.lock().top_levels();
         for top in tops {
-            crate::messages::post(self, top, WM_DISPLAYCHANGE, BITS_PER_PIXEL, size);
+            crate::messages::post(self, top, WM_DISPLAYCHANGE, depth, size);
         }
     }
 
@@ -599,8 +611,7 @@ impl Session {
     }
 
     pub(crate) fn set_foreground(&self, window: u32) {
-        self.windows.lock().foreground = window;
-        self.shared.put(server_info::FOREGROUND, u64::from(window));
+        self.windows.lock().set_foreground(&self.shared, window);
     }
 
     pub(crate) fn connect(&self, data: User<u8>, len: u32) -> Result<(), NtStatus> {

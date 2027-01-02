@@ -8,7 +8,7 @@ use super::codec::Codec;
 use super::copy::{Decoded, Reading, Release};
 use super::engine::{Engine, Limits};
 use super::session::{Session, with_picture};
-use crate::gpu::{Buffer, Device, Error, volume_of};
+use crate::gpu::{Buffer, Device, Error, noting_loss, volume_of};
 
 const OUTPUTS: u32 = 6;
 
@@ -271,7 +271,7 @@ impl Decoder {
     fn flight(&mut self, engine: &Engine) -> Result<Flight, Error> {
         const MOST_FLIGHTS: usize = 8;
         let raw = &self.device.raw;
-        let done = unsafe { raw.get_semaphore_counter_value(engine.timeline)? };
+        let done = noting_loss(unsafe { raw.get_semaphore_counter_value(engine.timeline) })?;
         let is_free = self
             .flights
             .front()

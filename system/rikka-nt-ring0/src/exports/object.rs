@@ -340,50 +340,32 @@ impl Drop for Captured {
     }
 }
 
-pub(super) unsafe extern "win64" fn reference_by_name(
-    name: *const UnicodeString,
-    _attributes: u32,
-    _state: *const u8,
+unsafe fn reference_named(
+    given: &Attributes,
     access: u32,
     kind: *const Type,
-    _mode: u8,
-    _context: *const u8,
-    to: *mut *mut u8,
-) -> u32 {
+) -> Result<NonNull<u8>, u32> {
     unsafe {
-        let captured = match Captured::of(name) {
-            Ok(captured) => captured,
-            Err(status) => return status,
-        };
+        let captured = Captured::of(given.name)?;
         let wanted = &captured.0;
-        let name = &raw const *wanted;
         let is_it = |known: &UnicodeString| super::text::equals_unicode(known, wanted, 1) != 0;
-        if ptr::eq(kind, &object::DRIVER) {
-            let found = crate::driver::find(is_it);
-            to.write(found.map_or(ptr::null_mut(), |found| found.cast().as_ptr()));
-            return if found.is_some() {
-                0
-            } else {
-                OBJECT_NAME_NOT_FOUND
-            };
-        }
-        if ptr::eq(kind, &object::DEVICE) {
-            return match io::find_named(name) {
-                Ok(device) => {
-                    object::reference(NonNull::new_unchecked(device.cast()));
-                    to.write(device.cast());
-                    0
-                }
-                Err(status) => status,
-            };
-        }
-        if let Some(found) = object::find_name(is_it) {
-            if !kind.is_null() && !object::is(found, &*kind) {
-                object::dereference(found);
-                return TYPE_MISMATCH;
+        if given.root == 0 {
+            if ptr::eq(kind, &object::DRIVER) {
+                let found = crate::driver::find(is_it);
+                return found.map(NonNull::cast).ok_or(OBJECT_NAME_NOT_FOUND);
             }
-            to.write(found.as_ptr());
-            return 0;
+            if ptr::eq(kind, &object::DEVICE) {
+                let device = NonNull::new_unchecked(io::find_named(wanted)?).cast();
+                object::reference(device);
+                return Ok(device);
+            }
+            if let Some(found) = object::find_name(is_it) {
+                if !kind.is_null() && !object::is(found, &*kind) {
+                    object::dereference(found);
+                    return Err(TYPE_MISMATCH);
+                }
+                return Ok(found);
+            }
         }
         let service = if ptr::eq(kind, &object::EVENT) {
             zw!("ZwOpenEvent")
@@ -392,21 +374,62 @@ pub(super) unsafe extern "win64" fn reference_by_name(
         } else if ptr::eq(kind, &object::KEY) {
             zw!("ZwOpenKey")
         } else {
-            return OBJECT_NAME_NOT_FOUND;
+            return Err(OBJECT_NAME_NOT_FOUND);
         };
-        let named = Attributes::named(name, attribute::IGNORES_CASE);
+        let named = Attributes::named(wanted, attribute::IGNORES_CASE).below(given.root);
         let mut handle = 0_u64;
-        let given = [(&raw mut handle) as u64, access.into(), named.address()];
-        let status = system::invoke(service, &given);
+        let asked = [(&raw mut handle) as u64, access.into(), named.address()];
+        let status = system::invoke(service, &asked);
         if status != 0 {
-            return status;
+            return Err(status);
         }
         let found = bring_of(handle, kind);
         system::invoke(zw!("ZwClose"), &[handle]);
-        match found {
+        found
+    }
+}
+
+pub(super) unsafe extern "win64" fn reference_by_name(
+    name: *const UnicodeString,
+    attributes: u32,
+    _state: *const u8,
+    access: u32,
+    kind: *const Type,
+    _mode: u8,
+    _context: *const u8,
+    to: *mut *mut u8,
+) -> u32 {
+    unsafe {
+        match reference_named(&Attributes::named(name, attributes), access, kind) {
             Ok(found) => {
                 to.write(found.as_ptr());
                 0
+            }
+            Err(status) => status,
+        }
+    }
+}
+
+pub(super) unsafe extern "win64" fn open_by_name(
+    attributes: *const Attributes,
+    kind: *const Type,
+    mode: u8,
+    state: *const u8,
+    access: u32,
+    _context: *const u8,
+    to: *mut u64,
+) -> u32 {
+    let mut given = Attributes::NONE;
+    unsafe {
+        let place = (&raw mut given).cast();
+        if !exception::copy_safely(place, attributes.cast(), size_of::<Attributes>()) {
+            return ACCESS_VIOLATION;
+        }
+        match reference_named(&given, access, kind) {
+            Ok(found) => {
+                let status = open_by_pointer(found, given.flags, state, access, kind, mode, to);
+                object::dereference(found);
+                status
             }
             Err(status) => status,
         }

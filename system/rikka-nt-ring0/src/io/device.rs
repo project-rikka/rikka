@@ -107,6 +107,10 @@ impl Device {
         }
     }
 
+    pub(super) unsafe fn is_initializing(this: *mut Self) -> bool {
+        unsafe { (*this).flags & IS_INITIALIZING != 0 }
+    }
+
     pub(crate) unsafe fn any_is_used(driver: *mut Driver) -> bool {
         let _stacks = STACKS.lock();
         unsafe {
@@ -210,11 +214,23 @@ pub(crate) unsafe fn delete(device: *mut Device) {
         if (*device).flags & HAS_NAME != 0 {
             let _ = machine::serve(Service::ForgetDevice, [device as u64, 0, 0, 0]);
         }
-        {
+        let was_attached = {
             let _stacks = STACKS.lock();
+            let above = (*device).attached;
+            let below = (*(*device).extension).attached_to;
+            if !above.is_null() {
+                (*(*above).extension).attached_to = ptr::null_mut();
+            }
+            if !below.is_null() {
+                (*below).attached = ptr::null_mut();
+            }
             list::unlink(Driver::devices((*device).driver), device, |device| {
                 &raw mut (*device).next
             });
+            !above.is_null() || !below.is_null()
+        };
+        if was_attached {
+            exports::tell_wanted();
         }
         object::dereference(NonNull::new_unchecked(device.cast()));
     }

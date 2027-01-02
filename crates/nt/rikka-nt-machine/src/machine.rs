@@ -499,6 +499,8 @@ impl Machine {
     }
 }
 
+const NO_DEVICE: u8 = 0xff;
+
 impl Processor {
     /// Runs the processor until the kernel has something to tell.
     ///
@@ -521,6 +523,8 @@ impl Processor {
                         return Ok(ending);
                     }
                 }
+                Ok(VcpuExit::IoIn(_, read) | VcpuExit::MmioRead(_, read)) => read.fill(NO_DEVICE),
+                Ok(VcpuExit::IoOut(..) | VcpuExit::MmioWrite(..)) => {}
                 Ok(exit) => {
                     let exit = format!("{exit:?}");
                     let registers = self.processor.get_regs();

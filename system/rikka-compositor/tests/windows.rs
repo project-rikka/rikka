@@ -4,8 +4,10 @@ use rikka_seam::Request;
 use rikka_session::lock::{self, LockState};
 use rikka_session::toplevels::{self, ToplevelRef};
 use rikka_theme::Theme;
+use rikka_wayland_client::rikka_placement_manager_v1;
 use rikka_wayland_client::wl_compositor;
 use rikka_wayland_client::zwlr_layer_surface_v1::Anchor;
+use rikka_wayland_client::zxdg_toplevel_decoration_v1::Mode;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt as _, EventMask};
@@ -37,31 +39,37 @@ const TILED_LEFT: u32 = 5;
 fn small_fullscreen_window_is_centred_on_black() {
     const FULLSCREEN: u32 = 2;
     const BLACK: [u8; 4] = [0, 0, 0, 255];
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let window = mapped(&mut client, 1, (40, 30), GREEN);
-    window.toplevel.set_fullscreen(None);
-    client.until("window configured as fullscreen", |recorded| {
-        recorded
-            .shell
-            .last_configure(1)
-            .is_some_and(|configure| configure.states.contains(&FULLSCREEN))
-    });
-    client.ack(&window.xdg, 1);
-    let pixels = client.pixels(200, 240, 2);
-    pixels.fill(0..240, GREEN);
-    let compositor: wl_compositor::WlCompositor = client.global(4);
-    let opaque = compositor.create_region();
-    opaque.add(0, 0, 200, 240);
-    window.surface.set_opaque_region(Some(&opaque));
-    client.show(&window.surface, &pixels);
+    for says_it_is_opaque in [true, false] {
+        let harness = Harness::headless(EXTENT);
+        let mut client = harness.client();
+        let _beneath = mapped(&mut client, 9, (320, 240), RED);
+        harness.frame_where(move |snapshot| shows(snapshot, 60, 60, SHOWN_RED));
+        let window = mapped(&mut client, 1, (40, 30), GREEN);
+        window.toplevel.set_fullscreen(None);
+        client.until("window configured as fullscreen", |recorded| {
+            recorded
+                .shell
+                .last_configure(1)
+                .is_some_and(|configure| configure.states.contains(&FULLSCREEN))
+        });
+        client.ack(&window.xdg, 1);
+        let pixels = client.pixels(200, 240, 2);
+        pixels.fill(0..240, GREEN);
+        if says_it_is_opaque {
+            let compositor: wl_compositor::WlCompositor = client.global(4);
+            let opaque = compositor.create_region();
+            opaque.add(0, 0, 200, 240);
+            window.surface.set_opaque_region(Some(&opaque));
+        }
+        client.show(&window.surface, &pixels);
 
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, 10, 120, BLACK)
-            && shows(snapshot, 70, 120, SHOWN_GREEN)
-            && shows(snapshot, 250, 120, SHOWN_GREEN)
-            && shows(snapshot, 310, 120, BLACK)
-    });
+        harness.frame_where(move |snapshot| {
+            shows(snapshot, 10, 120, BLACK)
+                && shows(snapshot, 70, 120, SHOWN_GREEN)
+                && shows(snapshot, 250, 120, SHOWN_GREEN)
+                && shows(snapshot, 310, 120, BLACK)
+        });
+    }
 }
 
 #[test]
@@ -235,6 +243,96 @@ fn modal_dialog_holds_focus_over_its_parent() {
     assert_eq!(client.received.shell.pressed.len(), before + 1);
     assert_eq!(client.received.shell.keyboard_on, Some(dialog));
     harness.frame_where(move |snapshot| shows(snapshot, 148, 128, SHOWN_BLUE));
+}
+
+#[test]
+fn windows_arrive_within_the_screen_when_they_fit() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let _large = mapped(&mut client, 1, (300, 230), GREEN);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 160, 12, SHOWN_GREEN)
+            && shows(snapshot, 317, 120, SHOWN_GREEN)
+            && !shows(snapshot, 18, 100, SHOWN_GREEN)
+    });
+}
+
+#[test]
+fn palettes_stand_where_their_program_puts_them() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let parent = client.decorated_toplevel(1, Mode::ServerSide);
+    let _followed = placements.get_placement(&parent.toplevel).with_key(1u32);
+    client.ack(&parent.xdg, 1);
+    let pixels = client.pixels(200, 120, 1);
+    pixels.fill(0..120, GREEN);
+    client.show(&parent.surface, &pixels);
+
+    let palette = client.dialog(2, &parent, false);
+    let placement = placements.get_placement(&palette.toplevel).with_key(2u32);
+    placement.set_position(1, 150, 60);
+    client.ack(&palette.xdg, 2);
+    let pixels = client.pixels(40, 30, 2);
+    pixels.fill(0..30, BLUE);
+    client.show(&palette.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 48 + 155, 48 + 65, SHOWN_BLUE)
+            && shows(snapshot, 48 + 145, 48 + 75, SHOWN_GREEN)
+    });
+    client.roundtrip();
+    assert_eq!(client.received.shell.moves, []);
+
+    placement.set_position(2, 20, 80);
+    client.roundtrip();
+    harness.frame_where(|snapshot| shows(snapshot, 48 + 25, 48 + 85, SHOWN_BLUE));
+
+    placement.set_position(3, 1000, 80);
+    client.until("palette kept on the screen", |recorded| {
+        recorded.shell.moves == [(2, 3, 320 - 40 - 48 - 1000, 0)]
+    });
+
+    let button = |pressed| Injected::Button {
+        code: BTN_LEFT,
+        pressed,
+    };
+    harness.inject(&[
+        Injected::PointerTo { x: 90.0, y: 60.0 },
+        button(true),
+        Injected::PointerTo { x: 80.0, y: 60.0 },
+        Injected::PointerTo { x: 70.0, y: 80.0 },
+        button(false),
+    ]);
+    client.until(
+        "program told that the person moved its window",
+        |recorded| recorded.shell.moves.last() == Some(&(1, 0, -20, 20)),
+    );
+    assert_eq!(client.received.shell.moves.len(), 2);
+}
+
+#[test]
+fn palettes_shown_before_their_window_go_to_it_when_it_comes() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let palette = mapped(&mut client, 1, (40, 30), BLUE);
+    let window = client.toplevel(2);
+    palette.toplevel.set_parent(Some(&window.toplevel));
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let placement = placements.get_placement(&palette.toplevel).with_key(1u32);
+    placement.set_position(1, 100, 50);
+    client.ack(&window.xdg, 2);
+    let pixels = client.pixels(180, 120, 2);
+    pixels.fill(0..120, GREEN);
+    client.show(&window.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        let (x, y) = (80, 80);
+        shows(snapshot, x + 105, y + 55, SHOWN_BLUE) && shows(snapshot, x + 50, y + 55, SHOWN_GREEN)
+    });
+    client.roundtrip();
+    assert_eq!(client.received.shell.moves, []);
 }
 
 #[test]

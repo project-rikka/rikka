@@ -1956,15 +1956,11 @@ pub(super) fn copy_texels(
                     .image_subresource(layers_of(from, part))
                     .image_offset(corner)
                     .image_extent(extent)];
-                let turns_depth = from.turns_depth(part);
-                if turns_depth && recording.can_dispatch() {
+                if from.turns_depth(part) {
                     let device = recording.device;
                     device.copy_depth_out(commands, from.image, memory, &copies);
                     recording.restore_compute();
                 } else {
-                    if turns_depth {
-                        tracing::warn!("depth of 24 bits copied as real numbers by this queue");
-                    }
                     recording
                         .device
                         .copy_from_image(commands, from.image, memory, &copies);

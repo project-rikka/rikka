@@ -1,6 +1,7 @@
 //! What the window manager and graphics interface of Windows work out, apart
 //! from the windows and pictures it is about.
 
+pub mod caption;
 pub mod color;
 pub mod contact;
 pub mod cover;
@@ -10,3 +11,4 @@ pub mod geometry;
 pub mod halftone;
 pub mod key;
 pub mod scroll;
+pub mod view;

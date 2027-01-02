@@ -1,6 +1,6 @@
 use std::sync::{Arc, Weak};
 
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this};
+use rikka_nt_com::{Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{User, process_id};
 use rikka_nt_shared::Mutex;
@@ -224,9 +224,7 @@ impl Voice {
 #[derive(Debug)]
 pub(crate) struct SessionControl(Arc<Session>);
 
-impl Class for SessionControl {
-    const INTERFACES: &'static [&'static Interface] = &[&SESSION_CONTROL, &SIMPLE_VOLUME];
-}
+sound_class!(SessionControl: SESSION_CONTROL, SIMPLE_VOLUME);
 
 impl SessionControl {
     pub(crate) fn new(session: Arc<Session>) -> Arc<Self> {
@@ -243,9 +241,7 @@ impl SessionControl {
 #[derive(Debug)]
 pub(crate) struct VoiceVolume(Arc<Voice>);
 
-impl Class for VoiceVolume {
-    const INTERFACES: &'static [&'static Interface] = &[&STREAM_VOLUME, &CHANNEL_VOLUME];
-}
+sound_class!(VoiceVolume: STREAM_VOLUME, CHANNEL_VOLUME);
 
 impl VoiceVolume {
     pub(crate) const IDS: [Guid; 2] = [STREAM_VOLUME.id, CHANNEL_VOLUME.id];
@@ -260,9 +256,7 @@ pub(crate) struct SessionManager {
     _device: Device,
 }
 
-impl Class for SessionManager {
-    const INTERFACES: &'static [&'static Interface] = &[&SESSION_MANAGER];
-}
+sound_class!(SessionManager: SESSION_MANAGER);
 
 impl SessionManager {
     pub(crate) fn new(device: Device) -> Self {
@@ -273,9 +267,7 @@ impl SessionManager {
 #[derive(Debug)]
 struct SessionList(Vec<Arc<Session>>);
 
-impl Class for SessionList {
-    const INTERFACES: &'static [&'static Interface] = &[&SESSION_LIST];
-}
+sound_class!(SessionList: SESSION_LIST);
 
 fn ignore_one(_object: u64, _argument: u64) -> u32 {
     HResult::OK.0

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_nt_com::{Class, Foreign, Guid, HResult, Interface, Outcome, make, query};
+use rikka_nt_com::{Foreign, Guid, HResult, Interface, Outcome, make, query};
 use rikka_nt_com::{status_of, text_at, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{User, Width};
@@ -22,9 +22,7 @@ struct Operation {
     object: Mutex<Option<u64>>,
 }
 
-impl Class for Operation {
-    const INTERFACES: &'static [&'static Interface] = &[&OPERATION];
-}
+sound_class!(Operation: OPERATION);
 
 fn device_named(name: &str) -> Outcome<Device> {
     let lowercase = name.to_ascii_lowercase();

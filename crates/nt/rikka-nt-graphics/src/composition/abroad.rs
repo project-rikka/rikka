@@ -39,11 +39,7 @@ pub(super) fn show(surface: u32, frame: Frame, may_wait: bool) -> bool {
             is_shown
         });
     }
-    let before = known.waiting.replace(frame);
-    drop(all);
-    if let Some(before) = before {
-        before.pass_over();
-    }
+    known.waiting = Some(frame);
     true
 }
 
@@ -68,8 +64,7 @@ pub(super) fn move_out(surface: u32) {
 }
 
 pub(super) fn forget(surface: u32) {
-    let gone = KNOWN.get().and_then(|all| all.lock().remove(&surface));
-    if let Some(waiting) = gone.and_then(|known| known.waiting) {
-        waiting.pass_over();
+    if let Some(all) = KNOWN.get() {
+        all.lock().remove(&surface);
     }
 }

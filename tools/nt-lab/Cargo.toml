@@ -1,0 +1,24 @@
+[package]
+name = "nt-lab"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "nt-lab"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+libc.workspace = true
+rikka-nt-abi.workspace = true
+rikka-nt-executive.workspace = true
+rikka-nt-image.workspace = true
+rikka-open.workspace = true

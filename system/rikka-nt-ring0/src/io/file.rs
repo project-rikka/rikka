@@ -5,9 +5,9 @@ use rikka_nt_executive::Tag;
 use rikka_nt_ring0_abi::Opening;
 
 use super::device::{Device, copy_letters, highest};
-use super::is_error;
 use super::request::{self, Irp, Location, operation};
 use super::volume::Volume;
+use super::{NO_SUCH_DEVICE, is_error};
 use crate::dispatcher::{Header, kind};
 use crate::driver::UnicodeString;
 use crate::exports::zw;
@@ -254,30 +254,32 @@ pub(crate) unsafe fn open(opening: &Opening) -> Result<u64, u32> {
     unsafe {
         let device = opening.device as *mut Device;
         let named = NonNull::new(device.cast()).ok_or(INSUFFICIENT_RESOURCES)?;
-        exports::may_open(named, opening.access as u32)?;
-        let file = new(device, opening).ok_or(INSUFFICIENT_RESOURCES)?;
-        let mut security = [0_u64, 0, opening.access, 0];
-        let context = security.as_mut_ptr() as u64;
-        let [attributes, attributes_len] = opening.attributes;
-        let sent = send(file.as_ptr(), operation::CREATE, |irp, location| {
-            if attributes_len != 0 {
-                (*irp).buffer = attributes;
-                (*location).parameters[ATTRIBUTES_LEN_AT] = attributes_len;
-            }
-            (*location).parameters[0] = context;
-            (*location).parameters[CREATE_OPTIONS_AT] = EXISTING;
-            (*location).parameters[SHARING_AT] = opening.sharing << 16;
-        });
-        match sent {
-            Err(status) if is_error(status) => {
-                object::dereference(file.cast());
-                Err(status)
-            }
-            _ => {
-                (*file.as_ptr()).flags |= IS_OPENED;
-                Ok(file.as_ptr() as u64)
-            }
+        if Device::is_initializing(device) {
+            return Err(NO_SUCH_DEVICE);
         }
+        let [attributes, attributes_len] = opening.attributes;
+        exports::with_context(Some(named), opening.access as u32, 0, |context| {
+            let file = new(device, opening).ok_or(INSUFFICIENT_RESOURCES)?;
+            let sent = send(file.as_ptr(), operation::CREATE, |irp, location| {
+                if attributes_len != 0 {
+                    (*irp).buffer = attributes;
+                    (*location).parameters[ATTRIBUTES_LEN_AT] = attributes_len;
+                }
+                (*location).parameters[0] = context;
+                (*location).parameters[CREATE_OPTIONS_AT] = EXISTING;
+                (*location).parameters[SHARING_AT] = opening.sharing << 16;
+            });
+            match sent {
+                Err(status) if is_error(status) => {
+                    object::dereference(file.cast());
+                    Err(status)
+                }
+                _ => {
+                    (*file.as_ptr()).flags |= IS_OPENED;
+                    Ok(file.as_ptr() as u64)
+                }
+            }
+        })
     }
 }
 

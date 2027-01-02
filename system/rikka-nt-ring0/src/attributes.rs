@@ -12,9 +12,9 @@ pub(crate) mod attribute {
 #[repr(C)]
 pub(crate) struct Attributes {
     len: u32,
-    root: u64,
+    pub(crate) root: u64,
     pub(crate) name: *const UnicodeString,
-    flags: u32,
+    pub(crate) flags: u32,
     pub(crate) security: *const Descriptor,
     quality: *const u32,
 }

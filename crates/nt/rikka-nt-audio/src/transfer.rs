@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_nt_com::{Class, Guid, HResult, Interface, status_of, this};
+use rikka_nt_com::{Guid, HResult, Interface, status_of, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{User, Width};
 use rikka_nt_shared::Mutex;
@@ -48,13 +48,8 @@ pub(crate) struct Capture {
     asked: Mutex<Option<u32>>,
 }
 
-impl Class for Render {
-    const INTERFACES: &'static [&'static Interface] = &[&RENDER_CLIENT];
-}
-
-impl Class for Capture {
-    const INTERFACES: &'static [&'static Interface] = &[&CAPTURE_CLIENT];
-}
+sound_class!(Render: RENDER_CLIENT);
+sound_class!(Capture: CAPTURE_CLIENT);
 
 impl Render {
     pub(crate) const ID: Guid = RENDER_CLIENT.id;

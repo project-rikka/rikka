@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this};
+use rikka_nt_com::{
+    Class as _, Guid, HResult, Interface, Outcome, hand_out, status_of, text_at, this,
+};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::User;
 
@@ -26,6 +28,23 @@ const DEVICE_ENUMERATOR: Interface = Interface {
             GetDevice => endpoint,
             RegisterEndpointNotificationCallback => events::register,
             UnregisterEndpointNotificationCallback => events::unregister,
+        }
+        .to_vec()
+    },
+};
+
+const PNP_DEVICE_ENUMERATOR: Interface = Interface {
+    id: Guid::new("3e52272f-3c89-45f8-be26-cb3b91ab42a0"),
+    extends: &[],
+    methods: || {
+        function_table! {
+            EnumDevnodes => devices_of_category,
+            EnumDeviceInterfaces => devices_of_category,
+            GetDeviceInterfaceFromPnpId => device_by_path,
+            RegisterPnpHandleNotificationCallback => watch_device,
+            UnregisterPnpHandleNotificationCallback => watch_device,
+            GetDevnodeFromDeviceInstanceId => device_by_path,
+            EnumDeviceInterfaces2 => devices_of_category_in_state,
         }
         .to_vec()
     },
@@ -66,16 +85,12 @@ const ENDPOINT: Interface = Interface {
 #[derive(Debug)]
 struct Enumerator;
 
-impl Class for Enumerator {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE_ENUMERATOR];
-}
+sound_class!(Enumerator: DEVICE_ENUMERATOR, PNP_DEVICE_ENUMERATOR);
 
 #[derive(Debug)]
 struct Collection(Vec<Endpoint>);
 
-impl Class for Collection {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE_COLLECTION];
-}
+sound_class!(Collection: DEVICE_COLLECTION);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Device {
@@ -83,9 +98,7 @@ pub(crate) struct Device {
     pub(crate) is_default: bool,
 }
 
-impl Class for Device {
-    const INTERFACES: &'static [&'static Interface] = &[&DEVICE, &ENDPOINT];
-}
+sound_class!(Device: DEVICE, ENDPOINT);
 
 impl Device {
     pub(crate) fn default(direction: Direction) -> Outcome<Self> {
@@ -142,6 +155,32 @@ fn default_endpoint(_enumerator: u64, flow: u32, _role: u32, to: User<u64>) -> u
         hand_out(Arc::new(Device::default(direction)?), &DEVICE.id, to)
     };
     status_of(done())
+}
+
+fn devices_of_category(_enumerator: u64, _category: User<Guid>, to: User<u64>) -> u32 {
+    let none = Arc::new(Collection(Vec::new()));
+    status_of(hand_out(none, &DEVICE_COLLECTION.id, to))
+}
+
+fn devices_of_category_in_state(
+    enumerator: u64,
+    _state: u32,
+    category: User<Guid>,
+    to: User<u64>,
+) -> u32 {
+    devices_of_category(enumerator, category, to)
+}
+
+fn device_by_path(_enumerator: u64, _path: u64, to: User<u64>) -> u32 {
+    let done = || {
+        rikka_nt_kernel::subsystem::Width::of_process().write(to.address(), 0)?;
+        Err(HResult::NOT_FOUND)
+    };
+    status_of(done())
+}
+
+fn watch_device(_enumerator: u64, _id: u64, _client: u64) -> u32 {
+    status_of(Err(HResult::NOT_FOUND))
 }
 
 pub(crate) fn give_device(id: &str, to: User<u64>) -> Outcome {

@@ -194,6 +194,7 @@ pub(crate) mod desktop_info {
     pub(crate) const LEN: usize = 0x200;
     pub(crate) const IDENTITY: usize = 0x00;
     pub(crate) const WINDOW: usize = 0x08;
+    pub(crate) const SHELL_WINDOWS: usize = 0x18;
     pub(crate) const FLAGS: usize = 0x40;
     pub(crate) const IS_COMPOSITED: u32 = 1;
 }

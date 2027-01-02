@@ -40,6 +40,7 @@ const IS_TERMINATED: u32 = 20;
 const STORAGE_ADDRESS: u32 = 15;
 const NARROW_REGISTERS: u32 = 29;
 const TEB_CONTENTS: u32 = 26;
+const TEB_CONTENTS_AT_ONCE: u32 = 58;
 
 pub(super) fn thread_of(handle: Handle) -> Result<Arc<Thread>, NtStatus> {
     let process = Process::current();
@@ -422,7 +423,7 @@ pub(super) fn query(
     room::check(to, len.into(), alignment_of_answer(class, len))?;
     room::touch_len(returned)?;
     let thread = thread_of(handle)?;
-    if class == TEB_CONTENTS {
+    if matches!(class, TEB_CONTENTS | TEB_CONTENTS_AT_ONCE) {
         return read_teb(&thread, to.cast());
     }
     if class == NARROW_REGISTERS {

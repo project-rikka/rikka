@@ -4,9 +4,8 @@ use crate::preferences::Preferences;
 use crate::registry::Key;
 use crate::session::Session;
 use crate::text::from_utf16_bytes;
-use crate::topology::Topology;
 
-const MACHINE: &str =
+pub(crate) const VARIABLES_OF_MACHINE: &str =
     "\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Control\\Session Manager\\Environment";
 
 const FOLDERS: [(&str, &str); 11] = [
@@ -51,7 +50,7 @@ impl Variables {
             variables.set(name, value.to_owned());
         }
         let computer = computer_name();
-        let machine = session.registry.open(None, MACHINE).ok();
+        let machine = session.registry.open(None, VARIABLES_OF_MACHINE).ok();
         if let Some(chosen) = chosen {
             let profile = session.profile.environment();
             for (name, value) in &profile {
@@ -79,7 +78,9 @@ impl Variables {
             variables.take(machine.as_deref());
         }
         variables.set("COMPUTERNAME", computer);
-        variables.describe_processors();
+        for (name, value) in Processor::current().variables() {
+            variables.set(name, value);
+        }
         variables
     }
 
@@ -110,24 +111,6 @@ impl Variables {
         }
         block.push(0);
         block
-    }
-
-    fn describe_processors(&mut self) {
-        let processor = Processor::current();
-        let count = Topology::current().processor_count();
-        let identifier = format!("{}, {}", processor.identifier(), processor.maker);
-        for (name, value) in [
-            ("NUMBER_OF_PROCESSORS", count.to_string()),
-            ("PROCESSOR_ARCHITECTURE", "AMD64".to_owned()),
-            ("PROCESSOR_IDENTIFIER", identifier),
-            ("PROCESSOR_LEVEL", processor.family.to_string()),
-            (
-                "PROCESSOR_REVISION",
-                format!("{:04x}", processor.revision()),
-            ),
-        ] {
-            self.set(name, value);
-        }
     }
 
     fn get(&self, name: &str) -> Option<&str> {

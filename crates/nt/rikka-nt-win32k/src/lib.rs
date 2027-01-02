@@ -29,6 +29,7 @@ mod input;
 mod keyboard;
 mod layout;
 mod looks;
+mod low_level;
 mod menus;
 mod messages;
 mod metrics;
@@ -58,7 +59,7 @@ use std::collections::HashMap;
 
 use rikka_nt_abi::NtStatus;
 use rikka_nt_kernel::Subsystem;
-use rikka_nt_kernel::subsystem::{Entry, Keeper, ObjectRef, Presence, User};
+use rikka_nt_kernel::subsystem::{Entry, Keeper, ObjectRef, Presence, User, is_of_person};
 use rikka_nt_measures::geometry;
 
 pub use crate::dragging::{
@@ -105,6 +106,9 @@ impl Subsystem for WindowManager {
     fn attach_thread(&self) -> Result<(), NtStatus> {
         let session = Session::current()?;
         session.enter()?;
+        if is_of_person() {
+            session.taskbar.wait(session);
+        }
         threads::attach(session)
     }
 

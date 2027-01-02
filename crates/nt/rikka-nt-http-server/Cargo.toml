@@ -1,0 +1,27 @@
+[package]
+name = "rikka-nt-http-server"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata.rikka]
+visibility = [
+    "crates/**",
+    "system/rikka-nt/**",
+]
+platforms = ["linux"]
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+jiff.workspace = true
+rikka-nt-abi.workspace = true
+rikka-nt-http.workspace = true
+rikka-nt-kernel.workspace = true
+rikka-nt-shared.workspace = true
+rustix.workspace = true
+tracing.workspace = true

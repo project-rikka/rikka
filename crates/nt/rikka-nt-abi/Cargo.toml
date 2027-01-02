@@ -8,6 +8,7 @@ visibility = [
     "crates/**",
     "system/rikka-nt/**",
     "system/rikka-nt-ring0/**",
+    "tools/nt-lab",
 ]
 platforms = ["linux"]
 

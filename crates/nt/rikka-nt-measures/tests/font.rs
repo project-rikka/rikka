@@ -1,4 +1,19 @@
-use rikka_nt_measures::font::{Slopes, extended_metrics, file_sum};
+use rikka_nt_measures::font::{GlyphFormat, Slopes, extended_metrics, file_sum, glyph_picture};
+
+#[test]
+fn letters_are_given_in_whole_words_without_what_follows_them() {
+    let padded = [255, 0, 128, 0, 127, 255, 9, 9, 9, 9];
+    let cases: [(usize, usize, GlyphFormat, &[u8]); 4] = [
+        (3, 2, GlyphFormat::Bitmap, &[0xa0, 0, 0, 0, 0x20, 0, 0, 0]),
+        (3, 2, GlyphFormat::Levels(64), &[64, 0, 32, 0, 0, 32, 64, 0]),
+        (0, 0, GlyphFormat::Levels(16), &[]),
+        (0, 3, GlyphFormat::Bitmap, &[]),
+    ];
+    for (width, height, format, expected) in cases {
+        let picture = glyph_picture(&padded, width, height, format);
+        assert_eq!(picture, expected, "{width}x{height} as {format:?}");
+    }
+}
 
 #[test]
 fn files_differ_by_their_order_too() {

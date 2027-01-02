@@ -16,14 +16,12 @@ use super::kernels::Kernels;
 use super::requirements::{EXTENSIONS, Needed};
 use super::resolving::Resolving;
 use super::samplers::Samplers;
-use super::{Abilities, Error, Format, Gpu, budget, cuda, reachable};
+use super::{Abilities, Error, Format, Gpu, budget, cuda, is_lost, noting_loss, reachable};
 use crate::shared::SharedSignal;
 use crate::video::{self, Engine};
 
 const MOST_QUEUES: u32 = 4;
-const OF_VIDEO: vk::QueueFlags = vk::QueueFlags::VIDEO_DECODE_KHR
-    .union(vk::QueueFlags::VIDEO_ENCODE_KHR)
-    .union(vk::QueueFlags::OPTICAL_FLOW_NV);
+const DETECTION_NANOSECONDS: u64 = 2_000_000_000;
 
 pub(crate) struct Queue {
     pub(crate) raw: Mutex<vk::Queue>,
@@ -34,7 +32,6 @@ pub(crate) struct Queue {
 pub(crate) enum Work {
     Graphics,
     Compute,
-    Copy,
 }
 
 pub(crate) struct Device {
@@ -44,7 +41,6 @@ pub(crate) struct Device {
     pub(crate) takes_program_memory: bool,
     pub(crate) family: u32,
     pub(crate) families: Vec<u32>,
-    pub(crate) copy_family: Option<u32>,
     queues: Vec<Queue>,
     pub(super) samplers: Samplers,
     pub(super) replaced: rikka_vulkan::Replaced,
@@ -85,11 +81,7 @@ impl Device {
             family.queue_flags.contains(vk::QueueFlags::COMPUTE)
                 && !family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
         });
-        let copy = families.iter().position(|family| {
-            family.queue_flags.contains(vk::QueueFlags::TRANSFER)
-                && !family.queue_flags.intersects(wanted | OF_VIDEO)
-        });
-        let all_bind_tiles = [Some(family as usize), compute, copy]
+        let all_bind_tiles = [Some(family as usize), compute]
             .into_iter()
             .flatten()
             .all(|index| {
@@ -97,7 +89,7 @@ impl Device {
                     .queue_flags
                     .contains(vk::QueueFlags::SPARSE_BINDING)
             });
-        let used: Vec<(u32, u32)> = [Some(family as usize), compute, copy]
+        let used: Vec<(u32, u32)> = [Some(family as usize), compute]
             .into_iter()
             .flatten()
             .map(|index| {
@@ -123,7 +115,7 @@ impl Device {
         let mut optional = Optional::default();
         let (mut abilities, extras) = Abilities::query(gpu, &mut optional);
         abilities.has_sparse_images &= all_bind_tiles;
-        let copies_on = copy.or(compute).unwrap_or(family as usize);
+        let copies_on = compute.unwrap_or(family as usize);
         abilities.has_copy_timestamps = families[copies_on].timestamp_valid_bits != 0;
         let mut names: vk::ExtensionSet = EXTENSIONS.into_iter().chain(extras).collect();
         let takes_any_vertices = gpu.has_extension(vk::Extension::ExtLegacyVertexAttributes);
@@ -272,7 +264,6 @@ impl Device {
                 })
                 .collect(),
             families,
-            copy_family: copy.map(|index| index as u32),
             samplers: Samplers::default(),
             replaced: unsafe { instance.replaced(raw.handle()) },
             kernels: Kernels::default(),
@@ -359,7 +350,6 @@ impl Device {
         let family = match work {
             Work::Graphics => self.families[0],
             Work::Compute => self.families.get(1).copied().unwrap_or(self.families[0]),
-            Work::Copy => self.families.last().copied().unwrap_or(self.families[0]),
         };
         let fitting: Vec<&Queue> = self
             .queues
@@ -416,10 +406,12 @@ impl Device {
     }
 
     pub(crate) fn wait_until_idle(&self) {
-        let _queues: Vec<_> = self.queues.iter().map(|queue| queue.raw.lock()).collect();
-        if let Err(error) = unsafe { self.raw.device_wait_idle() } {
-            tracing::error!("failed to wait for graphics processor: {error}");
+        self.probe_queues();
+        if is_lost() {
+            return;
         }
+        let _queues: Vec<_> = self.queues.iter().map(|queue| queue.raw.lock()).collect();
+        report_wait(unsafe { self.raw.device_wait_idle() });
     }
 
     pub(crate) fn wait_for(&self, timeline: vk::Semaphore, count: u64) {
@@ -427,9 +419,37 @@ impl Device {
         let information = vk::SemaphoreWaitInfo::default()
             .semaphores(&semaphores)
             .values(&values);
-        if let Err(error) = unsafe { self.raw.wait_semaphores(&information, u64::MAX) } {
-            tracing::error!("failed to wait for graphics processor: {error}");
+        let done = loop {
+            let waited = unsafe {
+                self.raw
+                    .wait_semaphores(&information, DETECTION_NANOSECONDS)
+            };
+            match waited {
+                Err(vk::Result::TIMEOUT) if !is_lost() => self.probe_queues(),
+                done => break done,
+            }
+        };
+        report_wait(done);
+    }
+
+    fn probe_queues(&self) {
+        for queue in &self.queues {
+            let handed = {
+                let raw = queue.raw.lock();
+                unsafe { self.raw.queue_submit2(*raw, &[], vk::Fence::null()) }
+            };
+            if noting_loss(handed).is_err() {
+                return;
+            }
         }
+    }
+}
+
+fn report_wait(done: Result<(), vk::Result>) {
+    match noting_loss(done) {
+        Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+        Err(_) if is_lost() => {}
+        Err(error) => tracing::error!("failed to wait for graphics processor: {error}"),
     }
 }
 

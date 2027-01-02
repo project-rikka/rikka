@@ -10,6 +10,9 @@ use rikka_nt_kernel::subsystem::program_name;
 use rikka_nt_shared::{Mutex, Private};
 use rikka_wayland::{Display, EventLoop, Host};
 use rikka_wayland_client::Route;
+use rikka_wayland_client::rikka_caption_manager_v1::RikkaCaptionManagerV1;
+use rikka_wayland_client::rikka_placement_manager_v1::RikkaPlacementManagerV1;
+use rikka_wayland_client::rikka_placement_v1::{self, RikkaPlacementV1};
 use rikka_wayland_client::wl_buffer::{self, WlBuffer};
 use rikka_wayland_client::wl_callback::{self, WlCallback};
 use rikka_wayland_client::wl_compositor::WlCompositor;
@@ -44,10 +47,10 @@ use super::moments::Moments;
 use super::pictures::{Gallery, Tools, Wall, of_wall_key, wall_key};
 use super::seat::Seat;
 use super::stretch::{Stretch, size_asked};
-use super::toplevel::{Asked, Opening, Shell, Shown};
+use super::toplevel::{Asked, Opening, Place, Shell, Shown};
 use super::writing::Writing;
-use super::{Command, Features, Keyboard, Link, PlacedLayer, Role};
-use crate::geometry::Rect;
+use super::{Command, Features, Keyboard, Link, PlacedLayer, Role, Standing};
+use crate::geometry::{Point, Rect};
 use crate::input::{self, Hold};
 use crate::metrics::Screen;
 use crate::session::Session;
@@ -67,6 +70,8 @@ pub(super) struct Globals {
     pub(super) app_id: String,
     pub(super) glass: Option<Glass>,
     pub(super) shadows: Option<ShadowCasting>,
+    pub(super) captions: Option<RikkaCaptionManagerV1>,
+    pub(super) placements: Option<RikkaPlacementManagerV1>,
     activation: Option<XdgActivationV1>,
     pub(super) viewporter: Option<WpViewporter>,
     pub(super) layers: Option<ZwlrLayerShellV1>,
@@ -78,6 +83,7 @@ pub(super) struct Globals {
 pub(super) struct State {
     pub(super) globals: Globals,
     pub(super) windows: HashMap<u32, Shown>,
+    standings: FxHashMap<u32, Standing>,
     pub(super) outside: Option<Scrim>,
     pub(super) seat: Seat,
     pub(super) writing: Writing,
@@ -106,6 +112,8 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         app_id: app_id(),
         glass: Glass::bind(&host),
         shadows: ShadowCasting::bind(&host),
+        captions: display.bind_optional_on(&route, 1..=1),
+        placements: display.bind_optional_on(&route, 1..=1),
         activation: display.bind_optional_on(&route, 1..=1),
         viewporter: display.bind_optional_on(&route, 1..=1),
         layers: display.bind_optional_on(&route, 4..=4),
@@ -127,6 +135,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         moments: Moments::new(&display, &route),
         globals,
         windows: HashMap::new(),
+        standings: FxHashMap::default(),
         outside: None,
         screen: super::HEADLESS,
         logical_size: None,
@@ -167,6 +176,7 @@ pub(super) fn start() -> Result<(Arc<Link>, Features), Error> {
         };
         (link, features)
     };
+    link.notifier.leave_copy()?;
     let shared = link.clone();
     rikka_nt_shared::spawn(
         std::thread::Builder::new().name(THREAD_NAME.to_owned()),
@@ -314,6 +324,13 @@ fn listen(events: &mut EventLoop<State>) {
             _ => {}
         }
     });
+    events.on::<RikkaPlacementV1>(|state, placement, event| {
+        if let (Some(window), rikka_placement_v1::Event::Moved { serial, x, y }) =
+            (placement.key::<u32>(), event)
+        {
+            state.moved(window, serial, Point { x, y });
+        }
+    });
     events.on::<XdgActivationTokenV1>(|state, token, event| {
         if let xdg_activation_token_v1::Event::Done { token: name } = event {
             let shown = token
@@ -456,6 +473,70 @@ impl State {
         }
     }
 
+    fn relation(&self, window: u32) -> Option<(XdgToplevel, u32)> {
+        let is_below = |owner: &&u32| {
+            let above = self.standings.get(*owner);
+            above.is_none_or(|above| !above.owners.contains(&window))
+        };
+        let owners = self.standings.get(&window)?.owners.iter();
+        owners
+            .filter(is_below)
+            .find_map(|owner| Some((self.parent_toplevel(*owner)?, *owner)))
+    }
+
+    fn place(&self, window: u32) -> Place {
+        let Some((parent, owner)) = self.relation(window) else {
+            return Place::default();
+        };
+        let corner = |window: u32| Some(self.standings.get(&window)?.corner);
+        let standing = self.standings.get(&window);
+        let chosen = standing.filter(|standing| standing.is_chosen);
+        let position = chosen.and_then(|standing| {
+            let from = corner(owner)?;
+            Some(Point {
+                x: standing.corner.x.saturating_sub(from.x),
+                y: standing.corner.y.saturating_sub(from.y),
+            })
+        });
+        Place {
+            parent: Some(parent),
+            position,
+        }
+    }
+
+    fn for_each_place(&mut self, tell: impl Fn(&mut Shown, &Place)) {
+        for window in self.standings.keys().copied().collect::<Vec<_>>() {
+            let place = self.place(window);
+            if let Some(shown) = self.windows.get_mut(&window) {
+                tell(shown, &place);
+            }
+        }
+    }
+
+    fn relate(&mut self) {
+        self.for_each_place(Shown::stand);
+    }
+
+    fn moved(&mut self, window: u32, serial: u32, by: Point) {
+        let (Some(shown), Some(standing)) =
+            (self.windows.get(&window), self.standings.get_mut(&window))
+        else {
+            return;
+        };
+        if shown.awaits_place(serial) {
+            return;
+        }
+        let by = Point {
+            x: shown.stretch.pixels(by.x),
+            y: shown.stretch.pixels(by.y),
+        };
+        let from = standing.corner;
+        standing.corner.x += by.x;
+        standing.corner.y += by.y;
+        self.for_each_place(Shown::stands_at);
+        input::window_moved(window, from, by);
+    }
+
     pub(super) fn pressed_outside(&self) {
         if let Some(outside) = &self.outside {
             outside.let_presses_through(&self.globals);
@@ -489,9 +570,9 @@ impl State {
                     contents,
                 };
                 let shown = match role {
-                    Role::Toplevel { owner } => {
-                        let parent = self.parent_toplevel(owner);
-                        Shown::toplevel(&self.globals, opening, parent.as_ref())
+                    Role::Toplevel(standing) => {
+                        self.standings.insert(window, standing);
+                        Shown::toplevel(&self.globals, opening, &self.place(window))
                     }
                     Role::Popup {
                         parent,
@@ -508,6 +589,7 @@ impl State {
                 };
                 self.awake.watch(window, &shown.surface);
                 self.windows.insert(window, shown);
+                self.relate();
             }
             Command::Fit {
                 window,
@@ -522,9 +604,15 @@ impl State {
                 self.seat.forget(window);
                 self.awake.forget(window);
                 self.windows.remove(&window);
+                self.standings.remove(&window);
+                self.relate();
                 if !self.windows.values().any(Shown::ends_outside) {
                     self.outside = None;
                 }
+            }
+            Command::Stand(window, standing) => {
+                self.standings.insert(window, standing);
+                self.relate();
             }
             Command::Title(window, title) => {
                 if let Some(Shell::Toplevel { toplevel, .. }) =
@@ -611,7 +699,6 @@ impl State {
     fn show_picture(&mut self, window: u32, target: u32, client: Option<Rect>, frame: Frame) {
         let globals = &self.globals;
         let (Some(gallery), Some(shown)) = (&globals.gallery, self.windows.get_mut(&window)) else {
-            frame.pace.never_shown(frame.number);
             return;
         };
         let mut has_moved = false;
@@ -632,7 +719,6 @@ impl State {
             }
         }
         let Some(wall) = shown.walls.get_mut(&target) else {
-            frame.pace.never_shown(frame.number);
             return;
         };
         let mut tools = Tools {
@@ -691,6 +777,7 @@ impl State {
                 wall.show_part(layer.source, layer.opacity);
             }
         }
+        shown.renew_buffers();
         shown.confine_walls();
         shown.stack_walls();
         shown.commit_placement();
@@ -754,7 +841,9 @@ impl State {
             if area.is_empty() {
                 continue;
             }
+            shown.is_drawn = true;
             shown.damage = shown.damage.union(&area);
+            shown.renew_buffers();
             shown.buffers.damage(&area);
         }
     }

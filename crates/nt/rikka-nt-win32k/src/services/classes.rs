@@ -119,6 +119,7 @@ pub(super) fn register(
         menu,
         at: 0,
         windows: 0,
+        context: 0,
     };
     match windows
         .classes
@@ -147,7 +148,9 @@ pub(super) fn unregister(name: User<UnicodeString>, instance: u64, menu: User<Me
         return false;
     }
     let _ = menu.write(class.menu);
+    let context = class.context;
     windows.classes.remove(&mut windows.heap, id);
+    session.gdi.remove(context);
     true
 }
 

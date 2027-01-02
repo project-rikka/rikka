@@ -13,6 +13,7 @@ use crate::kmt::{
 use crate::shared::SharedMemory;
 use crate::{
     adapter, allocation, beat, composition, fences, ownership, primary, protection, schedule,
+    statistics,
 };
 
 /// The system calls of the graphics kernel.
@@ -139,9 +140,11 @@ pub fn services() -> HashMap<&'static str, Entry> {
         NtGdiGetSuggestedOPMProtectedOutputArraySize => protection::room,
         NtGdiCreateOPMProtectedOutputs => protection::outputs,
         NtGdiDdDDIQueryVideoMemoryInfo => query_memory,
+        NtGdiDdDDIQueryStatistics => statistics::query,
         NtGdiDdDDIGetMemoryBudgetTarget => is_not_supported,
         NtGdiDdDDIGetYieldPercentage => is_not_supported,
         NtGdiDdDDICacheHybridQueryValue => is_not_supported,
+        NtGdiDdDDICreateOutputDupl => is_not_supported,
         NtGdiDdDDIGetCachedHybridQueryValue => is_not_supported,
         NtGdiDdDDISetContextInProcessSchedulingPriority => schedule::accept,
         NtGdiDdDDISetContextSchedulingPriority => schedule::accept,

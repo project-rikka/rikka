@@ -14,7 +14,7 @@ mod memory;
 mod message;
 mod nls;
 mod notification;
-mod object;
+pub(crate) mod object;
 mod partition;
 mod port;
 mod power;

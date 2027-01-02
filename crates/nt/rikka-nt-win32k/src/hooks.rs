@@ -20,6 +20,8 @@ pub(crate) const COMPUTER_TRAINING: i32 = 5;
 pub(crate) const SYSTEM_MESSAGE_FILTER: i32 = 6;
 pub(crate) const MOUSE: i32 = 7;
 pub(crate) const CALL_WINDOW_RETURN: i32 = 12;
+pub(crate) const KEYBOARD_LOW_LEVEL: i32 = 13;
+pub(crate) const MOUSE_LOW_LEVEL: i32 = 14;
 
 const TRAINING_CREATE: u32 = 3;
 pub(crate) const TRAINING_DESTROY: u32 = 4;
@@ -34,12 +36,16 @@ mod callback {
     pub(super) const ACTIVATE: u32 = 41;
     pub(super) const CREATE: u32 = 42;
     pub(super) const MOUSE: u32 = 44;
+    pub(super) const KEYBOARD_LOW_LEVEL: u32 = 45;
+    pub(super) const MOUSE_LOW_LEVEL: u32 = 46;
     pub(super) const MESSAGE: u32 = 47;
 }
 
 const MOUSE_LEN: usize = 0x28;
 const ACTIVATE_LEN: usize = 0x10;
 const CREATE_LEN: usize = 0x50;
+pub(crate) const KEY_LEN: usize = 0x18;
+pub(crate) const POINTING_LEN: usize = 0x20;
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Hook {
@@ -72,6 +78,8 @@ pub(crate) enum Data {
     Mouse([u8; MOUSE_LEN]),
     Activate([u8; ACTIVATE_LEN]),
     Create(Creation),
+    LowKey([u8; KEY_LEN]),
+    LowPointing([u8; POINTING_LEN]),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -96,6 +104,8 @@ impl Data {
                 Self::Message(User::new(long).read()?)
             }
             (MOUSE, _) => Self::Mouse(bytes(long)?),
+            (KEYBOARD_LOW_LEVEL, _) => Self::LowKey(bytes(long)?),
+            (MOUSE_LOW_LEVEL, _) => Self::LowPointing(bytes(long)?),
             (COMPUTER_TRAINING, TRAINING_ACTIVATE) => Self::Activate(bytes(long)?),
             (COMPUTER_TRAINING, TRAINING_CREATE) => {
                 let [create, behind]: [u64; 2] = User::new(long).read()?;
@@ -205,6 +215,14 @@ impl Hooks {
         }
     }
 
+    pub(crate) fn owner_of(&self, kind: i32) -> Option<u32> {
+        let hooks = self.0.lock();
+        hooks
+            .iter()
+            .find(|hook| hook.kind == kind && hook.process == process_id())
+            .map(|hook| hook.owner)
+    }
+
     pub(crate) fn kinds_for(&self, thread: u32) -> u32 {
         self.0
             .lock()
@@ -253,6 +271,14 @@ pub(crate) fn run(
     }
     let hook = session.hooks.next(kind, None)?;
     Some(run_one(session, hook, code, wide, data))
+}
+
+pub(crate) fn run_low_level(session: &Session, kind: i32, wide: u64, data: &mut Data) -> u64 {
+    const ACTION: u32 = 0;
+    session
+        .hooks
+        .next(kind, None)
+        .map_or(0, |hook| run_one(session, hook, ACTION, wide, data))
 }
 
 pub(crate) fn run_next(session: &Session, code: u32, wide: u64, long: u64) -> u64 {
@@ -329,8 +355,7 @@ pub(crate) fn run_framework(routine: u64, kind: i32, wide: u64, data: &mut Data)
         kind,
         ..Hook::default()
     };
-    let code = (kind as u32) << 16;
-    call(hook, routine, code, wide, data).unwrap_or_else(|status| {
+    call(hook, routine, 0, wide, data).unwrap_or_else(|status| {
         tracing::debug!(%status, kind, "text services failed");
         0
     })
@@ -380,6 +405,7 @@ pub(crate) fn around_window(session: &Session, kind: i32, run: impl FnOnce((u64,
 
 fn call(hook: Hook, dispatch: u64, code: u32, wide: u64, data: &mut Data) -> Result<u64, NtStatus> {
     const CREATE_AT: u64 = 0x40;
+    let code = (hook.kind as u32) << 16 | code;
     let mut names_at = Vec::new();
     let mut block = Vec::new();
     let push = |block: &mut Vec<u8>, words: &[u64]| {
@@ -405,6 +431,16 @@ fn call(hook: Hook, dispatch: u64, code: u32, wide: u64, data: &mut Data) -> Res
             push(&mut block, &[0]);
             block.extend(mouse);
             (callback::MOUSE, 0, 0)
+        }
+        Data::LowKey(key) => {
+            push(&mut block, &head);
+            block.extend(key);
+            (callback::KEYBOARD_LOW_LEVEL, 0, 0)
+        }
+        Data::LowPointing(pointing) => {
+            push(&mut block, &head);
+            block.extend(pointing);
+            (callback::MOUSE_LOW_LEVEL, 0, 0)
         }
         Data::Activate(activate) => {
             push(&mut block, &[code.into(), wide]);

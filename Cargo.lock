@@ -7049,6 +7049,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nt-lab"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "libc",
+ "rikka-nt-abi",
+ "rikka-nt-executive",
+ "rikka-nt-image",
+ "rikka-open",
+]
+
+[[package]]
 name = "nt-time"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12027,6 +12040,7 @@ dependencies = [
  "rikka-nt-drag",
  "rikka-nt-graphics",
  "rikka-nt-home",
+ "rikka-nt-http-server",
  "rikka-nt-ime",
  "rikka-nt-kernel",
  "rikka-nt-links",
@@ -12190,6 +12204,28 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-nt-http"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
+ "percent-encoding",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rikka-nt-http-server"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
+ "rikka-nt-abi",
+ "rikka-nt-http",
+ "rikka-nt-kernel",
+ "rikka-nt-shared",
+ "rustix 1.1.6",
+ "tracing",
 ]
 
 [[package]]

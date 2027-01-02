@@ -17,8 +17,8 @@ use rikka_nt_shared::Private;
 
 pub use crate::cpu::{
     Answer, CONTROL_LEN, Calls, Captured, Conversion, DriverFunction, Entry, Frame, HostFunction,
-    IS_ARRAY_OF_OBJECTS, LONGEST_CONTENTS, Order, Postponed, User, call_function, call_user,
-    copy_in, copy_out, driver_functions, postponing_functions,
+    IS_ARRAY_OF_OBJECTS, LONGEST_CONTENTS, Manner, Order, Postponed, User, call_function,
+    call_user, copy_in, copy_out, driver_functions, postponing_functions,
 };
 use crate::files::{Location, locate};
 pub use crate::hardware::{Card, InputDevice, gamepads, interfaces as device_interfaces};
@@ -28,9 +28,11 @@ pub use crate::memory::Protect;
 pub use crate::narrow::Width;
 pub use crate::objects::{Deadline, Event, read_text};
 use crate::objects::{Foreign, IoCompletion, Name, Object, Section, SectionContents};
+pub use crate::operations::{Operation, channel_number, file_behind, open_channel};
 use crate::process::Process;
 use crate::registry::KeyValue;
 pub use crate::services::arguments::{Argument, DONE, Flag, Long, Outcome, Reply, Service};
+use crate::services::object::process_of;
 use crate::session::Session;
 pub use crate::session::{HostFile, RegistryRoot, RegistryValue, ValueData};
 pub use crate::shared_data::{interrupt_time, monotonic_nanoseconds};
@@ -195,6 +197,15 @@ pub fn windows_functions<const LEN: usize>(
 /// which may use libraries of Windows and ends with the last of them.
 pub fn run_beside_person(routine: fn() -> u32) -> Result<(), NtStatus> {
     crate::session::run_beside_person(routine)
+}
+
+/// Tells Windows that the person is logged on, then runs `routine` as Windows
+/// Explorer, which is the shell of the person and ends with the last of their
+/// programs.
+pub fn run_as_shell(routine: fn() -> u32) -> Result<(), NtStatus> {
+    let _shared = Private::leave();
+    Session::current().logon.ensure_announced();
+    crate::session::run_as_shell(routine)
 }
 
 /// Takes addresses of the program, where something else can be mapped.
@@ -614,6 +625,17 @@ pub fn process_environment() -> u64 {
 /// The identifier Windows programs know this process by.
 pub fn process_id() -> u32 {
     crate::thread::process_identifier() as u32
+}
+
+/// Whether this process runs a program the person started, not a part of the
+/// system or something working for one.
+pub fn is_of_person() -> bool {
+    Process::current().is_of_person()
+}
+
+/// Whether a handle stands for the calling process.
+pub fn is_own_process(handle: Handle) -> Result<bool, NtStatus> {
+    Ok(process_of(handle)?.id() == Process::current().id())
 }
 
 /// The folder of Linux for what can be made again.

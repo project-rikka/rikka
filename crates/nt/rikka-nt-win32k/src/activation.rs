@@ -4,7 +4,8 @@ use crate::events::{self, event, object};
 use crate::hooks;
 use crate::layout::server_info;
 use crate::messages::{
-    WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_NCACTIVATE, WM_SETFOCUS, call_window, send,
+    Manner, Message, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_NCACTIVATE, WM_SETFOCUS,
+    call_window, send, send_from_program,
 };
 use crate::session::Session;
 use crate::text_services;
@@ -105,7 +106,8 @@ fn broadcast_program(session: &Session, is_active: bool) {
             .collect()
     };
     for top in tops {
-        send(session, top, WM_ACTIVATEAPP, is_active.into(), 0);
+        let told = Message::new(top, WM_ACTIVATEAPP, is_active.into(), 0);
+        send_from_program(session, top, &told, false, Manner::Notify);
     }
 }
 

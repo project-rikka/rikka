@@ -1,4 +1,4 @@
-use rikka_nt_com::{Class, Guid, HResult, Interface, Outcome, status_of, this};
+use rikka_nt_com::{Guid, HResult, Interface, Outcome, status_of, this};
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::User;
 use rikka_sound::{Sound, Volume};
@@ -63,9 +63,7 @@ pub(crate) struct Loudness {
     device: Device,
 }
 
-impl Class for Loudness {
-    const INTERFACES: &'static [&'static Interface] = &[&ENDPOINT_VOLUME, &METER];
-}
+sound_class!(Loudness: ENDPOINT_VOLUME, METER);
 
 impl Loudness {
     pub(crate) fn new(device: Device) -> Self {

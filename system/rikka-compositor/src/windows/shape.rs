@@ -46,6 +46,9 @@ impl WindowsCtx<'_> {
                 if let Some(record) = self.windows.desktop.window_mut(window) {
                     record.set_geometry(rect);
                 }
+                if !self.input.grabs.requests.is_active() {
+                    self.tell_place(window);
+                }
             }
             WindowKind::X11(_) => {
                 self.configure_x11(window, rect);

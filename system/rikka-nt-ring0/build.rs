@@ -1,7 +1,7 @@
 fn main() {
     for argument in [
-        "-nostdlib",
         "-nostartfiles",
+        "-nostdlib",
         "-static-pie",
         "-Wl,-z,max-page-size=4096",
         "-Wl,-z,separate-code",

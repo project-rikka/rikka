@@ -10,6 +10,11 @@ impl NtStatus {
     pub fn is_success(self) -> bool {
         self.0 < 0x8000_0000
     }
+
+    /// Whether the call failed, which is more than a warning.
+    pub fn is_error(self) -> bool {
+        self.0 >= 0xc000_0000
+    }
 }
 
 macro_rules! statuses {
@@ -92,6 +97,7 @@ statuses! {
     PIPE_BROKEN = 0xc000_014b,
     IO_TIMEOUT = 0xc000_00b5,
     CONNECTION_REFUSED = 0xc000_0236,
+    CONNECTION_INVALID = 0xc000_023a,
     PROCESS_IS_TERMINATING = 0xc000_010a,
     PARTIAL_COPY = 0x8000_000d,
     INVALID_PARAMETER = 0xc000_000d,
@@ -161,6 +167,7 @@ statuses! {
     INVALID_MESSAGE = 0xc000_0702,
     REQUEST_CANCELED = 0xc000_0703,
     GRAPHICS_PRESENT_OCCLUDED = 0xc01e_0006,
+    DEVICE_REMOVED = 0xc000_02b6,
     IORING_REQUIRED_FLAG_NOT_SUPPORTED = 0xc046_0001,
     IORING_VERSION_NOT_SUPPORTED = 0xc046_0003,
     IORING_SUBMISSION_QUEUE_TOO_BIG = 0xc046_0004,

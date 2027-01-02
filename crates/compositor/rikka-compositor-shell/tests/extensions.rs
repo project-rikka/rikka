@@ -1,9 +1,9 @@
-use crate::common::Server;
-use crate::common::map_toplevel;
+use crate::common::{Server, State, map_toplevel};
+use rikka_compositor_geometry::Point;
 use rikka_compositor_shell::{DecorationMode, DecorationPreference, ToplevelConfigure};
 use rikka_wayland_client::{
-    wl_seat, xdg_activation_v1, xdg_wm_dialog_v1, zxdg_decoration_manager_v1, zxdg_exporter_v2,
-    zxdg_importer_v2, zxdg_toplevel_decoration_v1,
+    rikka_placement_manager_v1, wl_seat, xdg_activation_v1, xdg_wm_dialog_v1,
+    zxdg_decoration_manager_v1, zxdg_exporter_v2, zxdg_importer_v2, zxdg_toplevel_decoration_v1,
 };
 
 #[test]
@@ -28,6 +28,44 @@ fn dialog_modal_until_destroyed() {
     dialogs.get_xdg_dialog(&window.toplevel);
     assert!(client.fails());
     server.expect("protocol error 0 on xdg_wm_dialog_v1");
+}
+
+#[test]
+fn moves_are_told_unless_the_client_asked_for_them() {
+    let server = Server::start();
+    let mut client = server.connect();
+    let wm_base = client.wm_base();
+    let placements: rikka_placement_manager_v1::RikkaPlacementManagerV1 = client.global(1);
+    let window = client.toplevel(&wm_base, 1);
+    let placement = placements.get_placement(&window.toplevel).with_key(9u32);
+    placement.set_position(7, -20, 30);
+    client.roundtrip();
+    server.expect("event: Position");
+    let id = server.call(|state| state.last_toplevel());
+    let asked = move |state: &mut State| state.shell.toplevel(id).unwrap().asked_position();
+    assert_eq!(server.call(asked), Some(Point::new(-20, 30)));
+
+    server.call(move |state| {
+        let wanted = Point::new(80, 130);
+        state.shell.placed_toplevel(id, wanted, wanted);
+        state.shell.moved_toplevel(id, wanted);
+        state.shell.moved_toplevel(id, Point::new(85, 120));
+        state
+            .shell
+            .placed_toplevel(id, Point::new(900, 120), Point::new(800, 120));
+    });
+    assert_eq!(server.call(asked), None);
+    client.roundtrip();
+    assert_eq!(client.received.moves, vec![(9, 7, 5, -10), (9, 7, -100, 0)]);
+
+    placement.destroy();
+    client.roundtrip();
+    server.call(move |state| state.shell.moved_toplevel(id, Point::new(1, 1)));
+    let _again = placements.get_placement(&window.toplevel);
+    client.roundtrip();
+    placements.get_placement(&window.toplevel);
+    assert!(client.fails());
+    server.expect("protocol error 0 on rikka_placement_manager_v1");
 }
 
 #[test]

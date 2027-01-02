@@ -419,6 +419,8 @@ impl Process {
         for thread in &threads {
             thread.end(NtStatus(self.exit_status()));
         }
+        self.handles
+            .cancel_io(|request| request.is_of_process(self.id));
         for object in self.handles.take_all() {
             if let Object::Mutant(mutant) = &*object {
                 threads
@@ -516,6 +518,9 @@ fn prepare(birth: Birth) -> Result<(&'static Process, Arc<Thread>)> {
     let is_narrow = narrow::is_narrow(&program);
     if is_narrow {
         memory.confine(narrow::highest_address(program.headers()));
+    }
+    if !program.headers().prevents_data_execution() {
+        memory.let_data_run();
     }
     let mapped = program.map(&memory)?;
     let image_base = mapped.start as u64;

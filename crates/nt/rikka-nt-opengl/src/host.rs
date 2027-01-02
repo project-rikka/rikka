@@ -4,14 +4,14 @@ use std::sync::OnceLock;
 
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{
-    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Width, allocate_static,
+    Answer, DriverFunction, HostFunction, Library, LibraryFunction, Manner, Width, allocate_static,
     call_function, driver_functions, library_import,
 };
 
 use crate::commands::COMMANDS;
 use crate::egl::display;
 use crate::order::ORDER;
-use crate::{context, drawable, narrow, pbuffer, wgl};
+use crate::{buffers, context, drawable, narrow, pbuffer, wgl};
 
 const LIBRARY: &str = "rikkaogl.dll";
 pub(crate) const CREATE_CONTEXT: &str = "wglCreateContext";
@@ -66,6 +66,7 @@ pub(crate) const fn command(
             floats,
             longs,
             ignored,
+            manner: Manner::Direct,
             conversion: None,
         },
     }
@@ -85,7 +86,8 @@ fn own_commands() -> Vec<DriverFunction> {
     };
     let mut commands = commands.to_vec();
     if Width::of_process() == Width::Narrow {
-        let narrow = narrow::commands();
+        let mut narrow = narrow::commands();
+        narrow.extend(buffers::commands());
         commands.retain(|own| !narrow.iter().any(|other| other.name == own.name));
         commands.extend(narrow);
     }

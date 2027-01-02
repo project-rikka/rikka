@@ -7,6 +7,7 @@ mod format;
 mod letters;
 mod page_map;
 mod pool;
+pub mod security;
 pub mod unwind;
 
 pub use format::{Letter, Unit, format};

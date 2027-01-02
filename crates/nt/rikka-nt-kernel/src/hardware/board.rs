@@ -6,6 +6,7 @@ use rikka_nt_abi::NtStatus;
 use rikka_nt_shared::Private;
 
 use super::property::{Value, kind};
+use crate::environment::VARIABLES_OF_MACHINE;
 use crate::power::Speed;
 use crate::processor::abilities;
 use crate::registry::Registry;
@@ -85,6 +86,18 @@ impl Processor {
         } = self;
         format!("{kind} Family {family} Model {model} Stepping {stepping}")
     }
+
+    pub(crate) fn variables(&self) -> [(&'static str, String); 5] {
+        let count = Topology::current().processor_count();
+        let identifier = format!("{}, {}", self.identifier(), self.maker);
+        [
+            ("NUMBER_OF_PROCESSORS", count.to_string()),
+            ("PROCESSOR_ARCHITECTURE", "AMD64".to_owned()),
+            ("PROCESSOR_IDENTIFIER", identifier),
+            ("PROCESSOR_LEVEL", self.family.to_string()),
+            ("PROCESSOR_REVISION", format!("{:04x}", self.revision())),
+        ]
+    }
 }
 
 pub(super) fn describe(registry: &Registry) -> Result<(), NtStatus> {
@@ -124,6 +137,9 @@ pub(super) fn describe(registry: &Registry) -> Result<(), NtStatus> {
         0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
     let processor = Processor::current();
+    let variables = processor.variables();
+    let variables = variables.map(|(name, value)| (name, Value::text(value)));
+    put(VARIABLES_OF_MACHINE, variables.to_vec())?;
     for (number, host) in Topology::current().hosts().iter().enumerate() {
         put(
             &format!("{DESCRIPTION}\\CentralProcessor\\{number}"),

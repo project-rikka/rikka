@@ -15,11 +15,12 @@ use crate::gdi::region::RegionObject;
 use crate::geometry::{Point, Rect, Region};
 use crate::handles::{HandleKind, Handles};
 use crate::heap::Heap;
-use crate::layout::{server_info, window as field};
+use crate::input::Configured;
+use crate::layout::{desktop_info, server_info, window as field};
 use crate::menus::Menus;
 use crate::metrics::Dots;
 use crate::procedures::{Procedure, Procedures};
-use crate::session::DESKTOP_IDENTITY;
+use crate::session::{DESKTOP_IDENTITY, DESKTOP_INFO_AT};
 use crate::worlds::{self, Fineness, World, Worlds};
 
 pub(crate) const STYLE_CHILD: u32 = 0x4000_0000;
@@ -36,6 +37,9 @@ pub(crate) const STYLE_DIALOG_FRAME: u32 = 0x0040_0000;
 pub(crate) const STYLE_VERTICAL_SCROLL: u32 = 0x0020_0000;
 pub(crate) const STYLE_HORIZONTAL_SCROLL: u32 = 0x0010_0000;
 pub(crate) const STYLE_THICK_FRAME: u32 = 0x0004_0000;
+pub(crate) const STYLE_SYSTEM_MENU: u32 = 0x0008_0000;
+pub(crate) const STYLE_MINIMIZE_BOX: u32 = 0x0002_0000;
+pub(crate) const STYLE_MAXIMIZE_BOX: u32 = 0x0001_0000;
 
 pub(crate) const EXTENDED_DIALOG_FRAME: u32 = 0x0000_0001;
 pub(crate) const EXTENDED_WINDOW_EDGE: u32 = 0x0000_0100;
@@ -48,6 +52,15 @@ pub(crate) const EXTENDED_LEFT_SCROLL_BAR: u32 = 0x0000_4000;
 pub(crate) const EXTENDED_TRANSPARENT: u32 = 0x0000_0020;
 pub(crate) const EXTENDED_LAYERED: u32 = 0x0008_0000;
 pub(crate) const EXTENDED_MDI_CHILD: u32 = 0x0000_0040;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum Reshaping {
+    #[default]
+    None,
+    Ongoing {
+        asked: Option<Configured>,
+    },
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Window {
@@ -73,6 +86,7 @@ pub(crate) struct Window {
     pub(crate) client: Rect,
     pub(crate) normal: Rect,
     pub(crate) returns_to_maximized: bool,
+    pub(crate) reshaping: Reshaping,
     pub(crate) identifier: u64,
     pub(crate) user_data: u64,
     pub(crate) theme: u64,
@@ -110,6 +124,10 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    pub(crate) fn needs_paint(&self) -> bool {
+        !self.update.is_empty() || self.needs_paint_message
+    }
+
     pub(crate) fn shape(&self) -> Region {
         match &self.look.region {
             Some(region) => {
@@ -193,6 +211,10 @@ impl Default for Look {
 }
 
 impl Look {
+    pub(crate) fn forget_layering(&mut self) {
+        (self.key, self.opacity, self.has_alpha) = (None, u8::MAX, false);
+    }
+
     pub(crate) fn is_translucent(&self) -> bool {
         self.has_alpha || !self.is_copied()
     }
@@ -255,6 +277,22 @@ pub(crate) struct Windows {
     pub(crate) procedures: Procedures,
     pub(crate) foreground: u32,
     pub(crate) fineness: Fineness,
+    shell: [u32; ShellRole::ALL.len()],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellRole {
+    Shell,
+    TaskManager,
+    ProgramManager,
+}
+
+impl ShellRole {
+    const ALL: [Self; 3] = [Self::Shell, Self::TaskManager, Self::ProgramManager];
+
+    fn published_at(self) -> usize {
+        DESKTOP_INFO_AT + desktop_info::SHELL_WINDOWS + self as usize * size_of::<u64>()
+    }
 }
 
 impl Windows {
@@ -271,7 +309,71 @@ impl Windows {
             procedures: Procedures::default(),
             foreground: 0,
             fineness: Fineness::default(),
+            shell: Default::default(),
         }
+    }
+
+    pub(crate) fn shell_window(&self) -> u32 {
+        self.shell[ShellRole::Shell as usize]
+    }
+
+    pub(crate) fn assign_shell_role(
+        &mut self,
+        shared: &Worlds,
+        desktop: &Worlds,
+        role: ShellRole,
+        handle: u32,
+    ) -> bool {
+        let current = self.shell[role as usize];
+        if role == ShellRole::Shell && handle != 0 && current != 0 && current != handle {
+            return false;
+        }
+        self.shell[role as usize] = handle;
+        let at = self.all.get(&handle).map_or(0, |window| window.at as u64);
+        shared.put(role.published_at(), at);
+        if role == ShellRole::Shell {
+            self.restack(desktop, handle, Place::Bottom);
+            self.publish_foreground(shared);
+        }
+        true
+    }
+
+    pub(crate) fn shown_foreground(&self) -> u32 {
+        match self.foreground {
+            0 => self.shell_window(),
+            foreground => foreground,
+        }
+    }
+
+    pub(crate) fn set_foreground(&mut self, shared: &Worlds, window: u32) {
+        self.foreground = window;
+        self.publish_foreground(shared);
+    }
+
+    fn publish_foreground(&self, shared: &Worlds) {
+        shared.put(server_info::FOREGROUND, u64::from(self.shown_foreground()));
+    }
+
+    pub(crate) fn successor(&self, handle: u32) -> Option<u32> {
+        let window = self.all.get(&handle)?;
+        let is_shown = |candidate: &u32| {
+            self.all
+                .get(candidate)
+                .is_some_and(|other| other.style & STYLE_VISIBLE != 0)
+        };
+        let takes_over = |candidate: &u32| {
+            let excluded = STYLE_DISABLED | STYLE_MINIMIZED;
+            *candidate != handle
+                && *candidate != self.shell_window()
+                && self.all.get(candidate).is_some_and(|other| {
+                    other.thread == window.thread
+                        && other.style & (STYLE_VISIBLE | excluded) == STYLE_VISIBLE
+                        && other.extended_style & EXTENDED_NO_ACTIVATE == 0
+                })
+        };
+        Some(window.owner)
+            .filter(is_shown)
+            .or_else(|| self.top_levels().into_iter().find(takes_over))
     }
 
     pub(crate) fn resolve(&self, handle: u32) -> Option<u32> {
@@ -416,6 +518,7 @@ impl Windows {
             client: new.rect,
             normal: new.rect,
             returns_to_maximized: false,
+            reshaping: Reshaping::None,
             identifier: new.identifier,
             user_data: 0,
             theme: 0,
@@ -455,16 +558,26 @@ impl Windows {
         if let Some(class) = self.classes.get_mut(new.class) {
             class.windows += 1;
         }
-        if let Some(parent) = self.all.get_mut(&new.parent) {
-            if new.style & STYLE_CHILD != 0 {
-                parent.children.push(handle);
-            } else {
-                parent.children.insert(0, handle);
-            }
-        }
-        self.publish_family(desktop, new.parent);
+        self.publish(desktop, handle);
         self.publish_title(desktop, handle);
         Some(handle)
+    }
+
+    pub(crate) fn link(&mut self, desktop: &Worlds, handle: u32) {
+        let Some(window) = self.all.get(&handle) else {
+            return;
+        };
+        let (parent, is_child) = (window.parent, window.style & STYLE_CHILD != 0);
+        if let Some(found) = self.all.get_mut(&parent)
+            && !found.children.contains(&handle)
+        {
+            if is_child {
+                found.children.push(handle);
+            } else {
+                found.children.insert(0, handle);
+            }
+        }
+        self.publish_family(desktop, parent);
     }
 
     pub(crate) fn remove(
@@ -486,10 +599,16 @@ impl Windows {
         }
         self.handles.remove(shared, handle);
         self.heap.free(window.at);
+        for role in ShellRole::ALL {
+            if self.shell[role as usize] == handle {
+                self.shell[role as usize] = 0;
+                shared.put(role.published_at(), 0u64);
+            }
+        }
         if self.foreground == handle {
             self.foreground = 0;
-            shared.put(server_info::FOREGROUND, 0u64);
         }
+        self.publish_foreground(shared);
         self.attentions.forget_window(handle);
         Some(window)
     }
@@ -624,6 +743,21 @@ impl Windows {
         at
     }
 
+    pub(crate) fn owners(&self, handle: u32) -> Vec<u32> {
+        let mut owners = Vec::new();
+        let mut at = handle;
+        while let Some(window) = self.all.get(&at)
+            && window.owner != 0
+        {
+            at = self.top_level(window.owner);
+            if at == handle || owners.contains(&at) {
+                break;
+            }
+            owners.push(at);
+        }
+        owners
+    }
+
     pub(crate) fn is_visible(&self, handle: u32) -> bool {
         let mut at = handle;
         while at != self.root {
@@ -715,6 +849,7 @@ impl Windows {
     }
 
     pub(crate) fn restack(&mut self, desktop: &Worlds, handle: u32, place: Place) {
+        let shell = self.shell_window();
         let Some(parent) = self.all.get(&handle).map(|window| window.parent) else {
             return;
         };
@@ -722,13 +857,12 @@ impl Windows {
             return;
         };
         siblings.retain(|&sibling| sibling != handle);
+        let position = |wanted: u32| siblings.iter().position(|&sibling| sibling == wanted);
         let index = match place {
+            _ if handle == shell => siblings.len(),
             Place::Top => 0,
-            Place::Bottom => siblings.len(),
-            Place::Behind(after) => siblings
-                .iter()
-                .position(|&sibling| sibling == after)
-                .map_or(0, |index| index + 1),
+            Place::Behind(after) if after != shell => position(after).map_or(0, |index| index + 1),
+            Place::Bottom | Place::Behind(_) => position(shell).unwrap_or(siblings.len()),
         };
         siblings.insert(index, handle);
         self.publish_family(desktop, parent);

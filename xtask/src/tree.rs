@@ -5,12 +5,10 @@ use anyhow::{Context, Result, bail};
 
 use crate::builder::{self, Built};
 use crate::shipped::{
-    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
-    Supplied,
+    BIN, Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY,
+    Shared, Supplied,
 };
 use crate::{host, nix};
-
-pub(crate) const BIN: &str = "bin";
 
 const BINDIR: &str = "@BINDIR@";
 
@@ -132,9 +130,9 @@ impl Symbols {
 fn programs_of(part: &Contents, built: &Built, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for program in part.programs {
-        let install = root.join(BIN).join(program.installed);
+        let install = root.join(program.into).join(program.installed);
         host::copy(built.program(program.name)?, &install)?;
-        host::set_mode(&install, 0o755)?;
+        host::set_mode(&install, if program.is_command() { 0o755 } else { 0o644 })?;
         laid.push(install);
     }
     Ok(laid)

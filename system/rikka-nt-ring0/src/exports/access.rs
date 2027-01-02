@@ -1,11 +1,13 @@
-use core::mem::size_of;
+use core::mem::{MaybeUninit, size_of};
 use core::ptr::{self, NonNull};
-use core::sync::atomic::{AtomicI64, Ordering};
+use core::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use rikka_nt_executive::Tag;
 
 use super::security::{Descriptor, assign, len, sid_len};
-use super::tokens::{Subject, capture_subject, check_access, effective, release_subject};
+use super::tokens::{
+    FILE_MAPPING, Subject, capture_subject, check_access, effective, may_open, release_subject,
+};
 use super::{pool, process as processes, system};
 use crate::driver::UnicodeString;
 use crate::exports::zw;
@@ -87,16 +89,14 @@ pub(super) unsafe extern "win64" fn create_state(
     mapping: *const [u32; 4],
 ) -> u32 {
     const MAY_TRAVERSE: u32 = 1;
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     unsafe {
         state.write_bytes(0, 1);
         more.write_bytes(0, 1);
         let mapping = mapping.as_ref().copied();
         let wanted = mapping.map_or(wanted, |mapping| without_generic(wanted, mapping));
         capture_subject(&raw mut (*state).subject);
-        system::invoke(
-            zw!("ZwAllocateLocallyUniqueId"),
-            &[(&raw mut (*state).id) as u64],
-        );
+        (*state).id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         (*state).flags = MAY_TRAVERSE;
         (*state).remaining = wanted;
         (*state).original = wanted;
@@ -105,6 +105,43 @@ pub(super) unsafe extern "win64" fn create_state(
         (*more).privileges = &raw mut (*state).privileges;
     }
     SUCCESS
+}
+
+#[repr(C)]
+struct Context {
+    quality: u64,
+    state: *mut AccessState,
+    wanted: u32,
+    options: u32,
+}
+
+pub(crate) unsafe fn with_context<T>(
+    checked: Option<NonNull<u8>>,
+    wanted: u32,
+    options: u32,
+    act: impl FnOnce(u64) -> Result<T, u32>,
+) -> Result<T, u32> {
+    let mut state = MaybeUninit::<AccessState>::uninit();
+    let mut more = MaybeUninit::<MoreState>::uninit();
+    let state = state.as_mut_ptr();
+    unsafe {
+        create_state(state, more.as_mut_ptr(), wanted, &raw const FILE_MAPPING);
+        let may = checked.map_or(Ok(()), |object| {
+            may_open(object, &raw const (*state).subject, wanted)?;
+            (*state).granted = (*state).remaining;
+            (*state).remaining = 0;
+            Ok(())
+        });
+        let context = Context {
+            quality: 0,
+            state,
+            wanted,
+            options,
+        };
+        let done = may.and_then(|()| act((&raw const context) as u64));
+        delete_state(state);
+        done
+    }
 }
 
 pub(super) unsafe extern "win64" fn delete_state(state: *mut AccessState) {

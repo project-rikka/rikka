@@ -12,7 +12,7 @@ use rikka_vulkan::vk;
 use rikka_vulkan_memory::Placement;
 
 use crate::allocation;
-use crate::gpu::{Buffer, Device, Error};
+use crate::gpu::{Buffer, Device, Error, is_lost, noting_loss};
 use crate::kmt::structures;
 use crate::shared::Shared;
 
@@ -98,6 +98,7 @@ static PAGES: Mutex<Vec<Page>> = Mutex::new(Vec::new());
 static BY_ADDRESS: RwLock<Option<HashMap<u64, Arc<Fence>>>> = RwLock::new(None);
 static BY_NAME: RwLock<Option<HashMap<u32, Arc<Fence>>>> = RwLock::new(None);
 static COMMON: Mutex<Option<HashMap<usize, Weak<Fence>>>> = Mutex::new(None);
+static LIVE: Mutex<Option<HashMap<u64, Weak<Fence>>>> = Mutex::new(None);
 
 fn take_word(device: &Device) -> Result<(usize, u32, u64, u64), Error> {
     let mut pages = PAGES.lock();
@@ -135,8 +136,21 @@ impl Fence {
             watcher: Mutex::default(),
             waits: Mutex::default(),
         });
+        fence.register();
         fence.write(initial);
         Ok(fence)
+    }
+
+    fn register(self: &Arc<Self>) {
+        let mut live = LIVE.lock();
+        let live = live.get_or_insert_default();
+        live.insert(self.read_at, Arc::downgrade(self));
+    }
+
+    fn lose(&self) {
+        self.write(u64::MAX);
+        self.reach.with(|progress| progress.raise(u64::MAX));
+        self.settle();
     }
 
     fn exported(device: &'static Device, initial: u64) -> Result<Arc<Self>, Error> {
@@ -182,6 +196,10 @@ impl Fence {
             watcher: Mutex::default(),
             waits: Mutex::default(),
         });
+        fence.register();
+        if is_lost() {
+            fence.write(u64::MAX);
+        }
         let mut common = COMMON.lock();
         let common = common.get_or_insert_default();
         common.retain(|_, fence| fence.strong_count() != 0);
@@ -215,6 +233,7 @@ impl Fence {
     }
 
     fn write(&self, value: u64) {
+        let value = if is_lost() { u64::MAX } else { value };
         self.word().store(value, Ordering::Release);
     }
 
@@ -239,8 +258,8 @@ impl Fence {
     pub(crate) fn prepare(&self, value: u64) -> Result<bool, Error> {
         if matches!(self.reach, Reach::Shared(_)) {
             let semaphore = self.semaphore();
-            let reached = unsafe { self.device.raw.get_semaphore_counter_value(semaphore)? };
-            return Ok(value > reached);
+            let reached = unsafe { self.device.raw.get_semaphore_counter_value(semaphore) };
+            return Ok(value > noting_loss(reached)?);
         }
         let handed_over = self.reach.with(Progress::value);
         if value > handed_over {
@@ -271,13 +290,16 @@ impl Fence {
     }
 
     fn signal(&self, value: u64) -> Result<(), Error> {
+        if is_lost() {
+            return Ok(());
+        }
         let grows = self.prepare(value)?;
         self.write(value);
         if grows {
             let information = vk::SemaphoreSignalInfo::default()
                 .semaphore(self.semaphore())
                 .value(value);
-            unsafe { self.device.raw.signal_semaphore(&information)? };
+            noting_loss(unsafe { self.device.raw.signal_semaphore(&information) })?;
         }
         self.handed_over(value);
         self.settle();
@@ -313,6 +335,9 @@ impl Fence {
 
 impl Drop for Fence {
     fn drop(&mut self) {
+        if let Some(live) = LIVE.lock().as_mut() {
+            live.remove(&self.read_at);
+        }
         let mut left = std::mem::take(self.retired.get_mut());
         if self.watcher.get_mut().take().is_none() {
             left.push(*self.semaphore.get_mut());
@@ -332,6 +357,18 @@ impl Drop for Fence {
                 }
             }
         }
+    }
+}
+
+pub(crate) fn lose_all() {
+    let live: Vec<_> = LIVE
+        .lock()
+        .iter()
+        .flat_map(|live| live.values())
+        .filter_map(Weak::upgrade)
+        .collect();
+    for fence in live {
+        fence.lose();
     }
 }
 

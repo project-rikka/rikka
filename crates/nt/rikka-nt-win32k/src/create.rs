@@ -5,7 +5,7 @@ use rikka_nt_kernel::subsystem::{call_user, current_thread_id, process_id};
 use crate::classes::ClassId;
 use crate::events::{self, event, object};
 use crate::frame;
-use crate::geometry::Rect;
+use crate::geometry::{Point, Rect};
 use crate::hooks::{self, Creation};
 use crate::messages::{
     Parcel, WM_CREATE, WM_DESTROY, WM_GETMINMAXINFO, WM_NCCREATE, WM_NCDESTROY, WM_PARENTNOTIFY,
@@ -238,12 +238,14 @@ pub(crate) fn create(session: &Session, mut request: Request) -> Result<u32, u32
     if !is_child && request.menu == 0 {
         request.menu = class_menu(session, &request);
     }
-    let rect = if is_child {
-        let origin = session
-            .windows
-            .lock()
+    let parent_origin = || {
+        let windows = session.windows.lock();
+        windows
             .get(parent)
-            .map_or(Default::default(), |parent| parent.client.origin());
+            .map_or(Point::default(), |parent| parent.client.origin())
+    };
+    let origin = parent_origin();
+    let rect = if is_child {
         let or_zero = |value: i32| if value == USE_DEFAULT { 0 } else { value };
         Rect::from_size(
             or_zero(request.x),
@@ -330,12 +332,21 @@ pub(crate) fn create(session: &Session, mut request: Request) -> Result<u32, u32
     let mut parcel = Parcel::frame(vec![rect], None);
     send_parcel(session, handle, &mut parcel);
     let client = parcel.into_client().unwrap_or(rect);
+    let moved = parent_origin();
     {
         let mut windows = session.windows.lock();
-        if let Some(window) = windows.get_mut(handle) {
+        let is_below_same_parent = windows.get_mut(handle).is_some_and(|window| {
             window.client = client;
+            is_child && window.parent == parent
+        });
+        if is_below_same_parent {
+            let by = Point {
+                x: moved.x - origin.x,
+                y: moved.y - origin.y,
+            };
+            windows.translate(&session.desktop, handle, by);
         }
-        windows.publish(&session.desktop, handle);
+        windows.link(&session.desktop, handle);
     }
     tracing::debug!(handle, class = request.class_name, ?rect, ?client, "window");
     if send_creation(session, handle, WM_CREATE, &request, arguments) == CREATE_FAILED {

@@ -3,18 +3,20 @@ use crate::kind::{Access, Choice, Command, Count, Kind, Target};
 use crate::layout::{Placed, Tables, Width};
 use crate::tables::CHOICES;
 
-const NARROW: usize = Width::Narrow.word();
 const WIDE: usize = Width::Wide.word();
 const MOST_PARAMETERS: usize = 32;
 
+const LOADER_STRUCTURES: [i32; 2] = [47, 48];
+
 /// The handles calls are dispatched by, which are addresses of the driver for
-/// it and something shorter for programs of 32 bits.
+/// it and something else for programs.
 pub trait Objects {
     /// The handle of the driver behind one of the program.
-    fn wide(&self, narrow: u32) -> u64;
+    fn of_driver(&self, program: u64) -> u64;
 
-    /// The handle a program has for one of the driver.
-    fn narrow(&self, wide: u64) -> u32;
+    /// The handle a program has for one of the driver, no longer than its
+    /// addresses are.
+    fn of_program(&self, driver: u64) -> u64;
 }
 
 unsafe fn read<T: Copy>(at: usize) -> T {
@@ -29,8 +31,24 @@ unsafe fn copy(from: usize, to: usize, len: usize) {
     unsafe { std::ptr::copy_nonoverlapping(from as *const u8, to as *mut u8, len) };
 }
 
-unsafe fn read_address(at: usize) -> usize {
+unsafe fn read_count(at: usize) -> usize {
     unsafe { read::<u32>(at) as usize }
+}
+
+impl Width {
+    unsafe fn read(self, at: usize) -> usize {
+        match self {
+            Self::Narrow => unsafe { read::<u32>(at) as usize },
+            Self::Wide => unsafe { read(at) },
+        }
+    }
+
+    unsafe fn write(self, at: usize, value: u64) {
+        match self {
+            Self::Narrow => unsafe { write(at, value as u32) },
+            Self::Wide => unsafe { write(at, value) },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -42,8 +60,8 @@ enum Given {
 #[derive(Clone, Copy, Debug)]
 struct Answer {
     target: Target,
-    narrow: usize,
-    wide: usize,
+    program: usize,
+    driver: usize,
     room: usize,
     given: Given,
 }
@@ -51,18 +69,18 @@ struct Answer {
 #[derive(Clone, Copy)]
 struct Around {
     placed: &'static Placed,
-    narrow: usize,
-    wide: usize,
+    width: Width,
+    program: usize,
+    driver: usize,
 }
 
 impl Around {
     unsafe fn count(self, count: Count) -> (usize, Given) {
         match count {
             Count::Member(member) => {
-                let room =
-                    unsafe { read_address(self.narrow + self.placed.narrow.offsets[member]) };
-                let given = self.wide + self.placed.wide.offsets[member];
-                (room, Given::At(given))
+                let room = self.program + self.placed.of(self.width).offsets[member];
+                let given = self.driver + self.placed.wide.offsets[member];
+                (unsafe { read_count(room) }, Given::At(given))
             }
             Count::One | Count::Behind(_) | Count::Through(..) => (1, Given::All),
         }
@@ -70,6 +88,7 @@ impl Around {
 }
 
 struct Conversion<'a, O> {
+    width: Width,
     tables: &'static Tables,
     objects: &'a O,
     arena: Arena,
@@ -79,15 +98,15 @@ struct Conversion<'a, O> {
 impl<O: Objects> Conversion<'_, O> {
     fn lens(&self, target: Target) -> (usize, usize) {
         match target {
-            Target::Words | Target::Objects | Target::Addresses(_) => (NARROW, WIDE),
+            Target::Words | Target::Objects | Target::Addresses(_) => (self.width.word(), WIDE),
             Target::Structures(index) => {
                 let placed = &self.tables.structures[index];
-                (placed.narrow.len, placed.wide.len)
+                (placed.of(self.width).len, placed.wide.len)
             }
         }
     }
 
-    unsafe fn widen_all(
+    unsafe fn give_all(
         &mut self,
         target: Target,
         from: usize,
@@ -97,20 +116,21 @@ impl<O: Objects> Conversion<'_, O> {
         if from == 0 {
             return 0;
         }
-        let (narrow, wide) = self.lens(target);
-        let to = self.arena.allocate(room.max(1) * wide);
+        let (program, driver) = self.lens(target);
+        let to = self.arena.allocate(room.max(1) * driver);
         for index in 0..room {
-            let (from, to) = (from + index * narrow, to + index * wide);
+            let (from, to) = (from + index * program, to + index * driver);
             unsafe {
                 match target {
-                    Target::Words => write(to, read_address(from)),
+                    Target::Words => write(to, self.width.read(from)),
                     Target::Objects if access == Access::Write => {}
-                    Target::Objects => write(to, self.objects.wide(read(from))),
-                    Target::Structures(index) => self.widen(index, from, to, access),
+                    Target::Objects => write(to, self.object(from)),
+                    Target::Structures(index) => self.give(index, from, to, access),
                     Target::Addresses(index) => {
                         let target = Target::Structures(index);
                         let one = (1, Given::All);
-                        write(to, self.widen_all(target, read_address(from), one, access));
+                        let from = self.width.read(from);
+                        write(to, self.give_all(target, from, one, access));
                     }
                 }
             }
@@ -118,8 +138,8 @@ impl<O: Objects> Conversion<'_, O> {
         if access == Access::Write {
             self.answers.push(Answer {
                 target,
-                narrow: from,
-                wide: to,
+                program: from,
+                driver: to,
                 room,
                 given,
             });
@@ -127,35 +147,43 @@ impl<O: Objects> Conversion<'_, O> {
         to
     }
 
-    unsafe fn widen_chain(&mut self, from: usize, access: Access) -> usize {
+    unsafe fn object(&self, at: usize) -> u64 {
+        let handle = unsafe { self.width.read(at) };
+        self.objects.of_driver(handle as u64)
+    }
+
+    unsafe fn give_chain(&mut self, from: usize, access: Access) -> usize {
         let mut from = from;
         while from != 0 {
             let sort = unsafe { read(from) };
             if let Some(index) = self.tables.of_sort(sort) {
                 let target = Target::Structures(index);
-                return unsafe { self.widen_all(target, from, (1, Given::All), access) };
+                return unsafe { self.give_all(target, from, (1, Given::All), access) };
             }
-            tracing::warn!(sort, "unknown structure in a chain of Vulkan");
-            from = unsafe { read_address(from + NARROW) };
+            if !LOADER_STRUCTURES.contains(&sort) {
+                tracing::warn!(sort, "unknown structure in a chain of Vulkan");
+            }
+            from = unsafe { self.width.read(from + self.width.word()) };
         }
         0
     }
 
-    unsafe fn widen(&mut self, index: usize, narrow: usize, wide: usize, access: Access) {
+    unsafe fn give(&mut self, index: usize, program: usize, driver: usize, access: Access) {
         let placed = &self.tables.structures[index];
         let around = Around {
             placed,
-            narrow,
-            wide,
+            width: self.width,
+            program,
+            driver,
         };
         for (member, kind) in placed.structure.members.iter().enumerate() {
-            let from = narrow + placed.narrow.offsets[member];
-            let to = wide + placed.wide.offsets[member];
-            unsafe { self.widen_member(*kind, around, from, to, access) };
+            let from = program + placed.of(self.width).offsets[member];
+            let to = driver + placed.wide.offsets[member];
+            unsafe { self.give_member(*kind, around, from, to, access) };
         }
     }
 
-    unsafe fn widen_member(
+    unsafe fn give_member(
         &mut self,
         kind: Kind,
         around: Around,
@@ -166,30 +194,28 @@ impl<O: Objects> Conversion<'_, O> {
         unsafe {
             match kind {
                 Kind::Plain(len, _) => copy(from, to, len as usize),
-                Kind::Word => write(to, read_address(from)),
+                Kind::Word => write(to, self.width.read(from)),
                 Kind::Objects(_) if access == Access::Write => {}
                 Kind::Objects(count) => {
                     for index in 0..count as usize {
-                        let object = self.objects.wide(read(from + index * NARROW));
+                        let object = self.object(from + index * self.width.word());
                         write(to + index * WIDE, object);
                     }
                 }
-                Kind::Inline(index) => self.widen(index, from, to, access),
+                Kind::Inline(index) => self.give(index, from, to, access),
                 Kind::Choice(index, selector) => {
-                    let selected = read(around.narrow + around.placed.narrow.offsets[selector]);
-                    match chosen(index, selected) {
-                        Some(kind) => self.widen_member(kind, around, from, to, access),
+                    let selector = around.placed.of(self.width).offsets[selector];
+                    match chosen(index, read(around.program + selector)) {
+                        Some(kind) => self.give_member(kind, around, from, to, access),
                         None => copy(from, to, self.shared_len(index)),
                     }
                 }
-                Kind::Next => write(to, self.widen_chain(read_address(from), access)),
+                Kind::Next => write(to, self.give_chain(self.width.read(from), access)),
                 Kind::Ignored => {}
                 Kind::To(target, count, access) => {
                     let count = around.count(count);
-                    write(
-                        to,
-                        self.widen_all(target, read_address(from), count, access),
-                    );
+                    let from = self.width.read(from);
+                    write(to, self.give_all(target, from, count, access));
                 }
             }
         }
@@ -197,57 +223,61 @@ impl<O: Objects> Conversion<'_, O> {
 
     fn shared_len(&self, index: usize) -> usize {
         let [narrow, wide] = self.tables.choices[index];
-        narrow.min(wide)
+        match self.width {
+            Width::Narrow => narrow.min(wide),
+            Width::Wide => wide,
+        }
     }
 
     unsafe fn answer(&self, answer: Answer) {
         let count = match answer.given {
             Given::All => answer.room,
-            Given::At(at) => unsafe { read_address(at) },
+            Given::At(at) => unsafe { read_count(at) },
         };
-        let (narrow, wide) = self.lens(answer.target);
+        let (program, driver) = self.lens(answer.target);
         for index in 0..count.min(answer.room) {
-            let (from, to) = (answer.wide + index * wide, answer.narrow + index * narrow);
+            let from = answer.driver + index * driver;
+            let to = answer.program + index * program;
             unsafe {
                 match answer.target {
-                    Target::Words => write(to, read::<u64>(from) as u32),
-                    Target::Objects => write(to, self.objects.narrow(read(from))),
-                    Target::Structures(index) => self.narrow(index, from, to),
+                    Target::Words => self.width.write(to, read(from)),
+                    Target::Objects => self.width.write(to, self.objects.of_program(read(from))),
+                    Target::Structures(index) => self.take(index, from, to),
                     Target::Addresses(_) => {}
                 }
             }
         }
     }
 
-    unsafe fn narrow(&self, index: usize, wide: usize, narrow: usize) {
+    unsafe fn take(&self, index: usize, driver: usize, program: usize) {
         let placed = &self.tables.structures[index];
         for (member, kind) in placed.structure.members.iter().enumerate() {
-            let from = wide + placed.wide.offsets[member];
-            let to = narrow + placed.narrow.offsets[member];
+            let from = driver + placed.wide.offsets[member];
+            let to = program + placed.of(self.width).offsets[member];
             let kind = match *kind {
                 Kind::Choice(index, selector) => {
-                    let selected = unsafe { read(wide + placed.wide.offsets[selector]) };
+                    let selected = unsafe { read(driver + placed.wide.offsets[selector]) };
                     let unknown = Kind::Plain(self.shared_len(index) as u32, 1);
                     chosen(index, selected).unwrap_or(unknown)
                 }
                 kind => kind,
             };
-            unsafe { self.narrow_member(kind, from, to) };
+            unsafe { self.take_member(kind, from, to) };
         }
     }
 
-    unsafe fn narrow_member(&self, kind: Kind, from: usize, to: usize) {
+    unsafe fn take_member(&self, kind: Kind, from: usize, to: usize) {
         unsafe {
             match kind {
                 Kind::Plain(len, _) => copy(from, to, len as usize),
-                Kind::Word => write(to, read::<u64>(from) as u32),
+                Kind::Word => self.width.write(to, read(from)),
                 Kind::Objects(count) => {
                     for index in 0..count as usize {
-                        let object = self.objects.narrow(read(from + index * WIDE));
-                        write(to + index * NARROW, object);
+                        let object = self.objects.of_program(read(from + index * WIDE));
+                        self.width.write(to + index * self.width.word(), object);
                     }
                 }
-                Kind::Inline(index) => self.narrow(index, from, to),
+                Kind::Inline(index) => self.take(index, from, to),
                 Kind::Choice(..) | Kind::Next | Kind::Ignored | Kind::To(..) => {}
             }
         }
@@ -259,15 +289,15 @@ impl<O: Objects> Conversion<'_, O> {
             Count::Member(index) => (arguments[index] as usize, Given::All),
             Count::Behind(index) => match arguments[index] as usize {
                 0 => (0, Given::All),
-                at => (unsafe { read_address(at) }, Given::At(at)),
+                at => (unsafe { read_count(at) }, Given::At(at)),
             },
             Count::Through(index, member) => {
                 let Kind::To(Target::Structures(structure), ..) = command.parameters[index] else {
                     return (0, Given::All);
                 };
-                let offset = self.tables.structures[structure].narrow.offsets[member];
-                let at = arguments[index] as usize + offset;
-                (unsafe { read_address(at) }, Given::At(at))
+                let placed = &self.tables.structures[structure];
+                let at = arguments[index] as usize + placed.of(self.width).offsets[member];
+                (unsafe { read_count(at) }, Given::At(at))
             }
         }
     }
@@ -282,9 +312,47 @@ fn chosen(index: usize, selected: i32) -> Option<Kind> {
     found.map(|(_, kind)| *kind)
 }
 
+/// Where a command has handles calls are dispatched by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handles {
+    /// Nowhere.
+    None,
+    /// Its first parameter is one, and there are no others.
+    First,
+    /// Behind the addresses it takes, or in several parameters.
+    Within,
+}
+
+fn has_objects(kind: &Kind) -> bool {
+    let of_structure = |index: usize| {
+        let members = Tables::get().structures[index].structure.members;
+        members.iter().any(has_objects)
+    };
+    match *kind {
+        Kind::Objects(_) | Kind::To(Target::Objects, ..) => true,
+        Kind::Inline(index)
+        | Kind::To(Target::Structures(index) | Target::Addresses(index), ..) => of_structure(index),
+        Kind::Choice(index, _) => {
+            let kinds = CHOICES[index].kinds;
+            kinds.iter().any(|(_, kind)| has_objects(kind))
+        }
+        Kind::Plain(..) | Kind::Word | Kind::Next | Kind::Ignored | Kind::To(..) => false,
+    }
+}
+
 impl Command {
-    /// Calls `function`, which takes what a driver of 64 bits does, for a
-    /// program of 32 bits with its arguments.
+    /// Where it has handles calls are dispatched by.
+    #[must_use]
+    pub fn handles(&self) -> Handles {
+        match self.parameters {
+            [Kind::Objects(_), rest @ ..] if !rest.iter().any(has_objects) => Handles::First,
+            all if all.iter().any(has_objects) => Handles::Within,
+            _ => Handles::None,
+        }
+    }
+
+    /// Calls `function`, which takes what the driver does, for a program of a
+    /// width with its arguments.
     ///
     /// # Safety
     ///
@@ -292,32 +360,34 @@ impl Command {
     /// that command.
     pub unsafe fn call(
         &self,
+        width: Width,
         arguments: &[u64],
         objects: &impl Objects,
         function: impl FnOnce(&[u64]) -> u64,
     ) -> u64 {
         let mut conversion = Conversion {
+            width,
             tables: Tables::get(),
             objects,
             arena: Arena::take(),
             answers: Vec::new(),
         };
-        let mut wide = [0; MOST_PARAMETERS];
+        let mut given = [0; MOST_PARAMETERS];
         for (index, kind) in self.parameters.iter().enumerate() {
             let argument = arguments[index];
-            wide[index] = match *kind {
+            given[index] = match *kind {
                 Kind::Ignored => 0,
-                Kind::Objects(_) => objects.wide(argument as u32),
+                Kind::Objects(_) => objects.of_driver(argument),
                 Kind::To(target, count, access) => unsafe {
                     let count = conversion.count(count, self, arguments);
-                    conversion.widen_all(target, argument as usize, count, access) as u64
+                    conversion.give_all(target, argument as usize, count, access) as u64
                 },
                 Kind::Plain(..) | Kind::Word | Kind::Next | Kind::Inline(_) | Kind::Choice(..) => {
                     argument
                 }
             };
         }
-        let answer = function(&wide[..self.parameters.len()]);
+        let answer = function(&given[..self.parameters.len()]);
         for index in (0..conversion.answers.len()).rev() {
             unsafe { conversion.answer(conversion.answers[index]) };
         }

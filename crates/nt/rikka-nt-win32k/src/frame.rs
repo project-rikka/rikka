@@ -2,11 +2,13 @@ use crate::geometry::{Point, Rect};
 use crate::metrics::Dots;
 use crate::windows::{
     EXTENDED_CLIENT_EDGE, EXTENDED_DIALOG_FRAME, EXTENDED_LEFT_SCROLL_BAR, EXTENDED_STATIC_EDGE,
-    STYLE_BORDER, STYLE_CAPTION, STYLE_CHILD, STYLE_DIALOG_FRAME, STYLE_HORIZONTAL_SCROLL,
-    STYLE_MAXIMIZED, STYLE_THICK_FRAME, STYLE_VERTICAL_SCROLL, Window,
+    EXTENDED_TOOL_WINDOW, STYLE_BORDER, STYLE_CAPTION, STYLE_CHILD, STYLE_DIALOG_FRAME,
+    STYLE_HORIZONTAL_SCROLL, STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX,
+    STYLE_SYSTEM_MENU, STYLE_THICK_FRAME, STYLE_VERTICAL_SCROLL, Window,
 };
 
 const CAPTION_HEIGHT: i32 = 22;
+const CAPTION_BUTTON_WIDTH: i32 = 36;
 const LINE: i32 = 1;
 const SCROLL_BAR_SIZE: i32 = 17;
 const SIZING_PADDING: i32 = 4;
@@ -119,6 +121,33 @@ pub(crate) fn is_framed(window: &Window) -> bool {
         && window.client.top - window.rect.top >= frame
 }
 
+pub(crate) fn sizing_buttons(window: &Window) -> u32 {
+    if has(window.style, STYLE_SYSTEM_MENU) && window.extended_style & EXTENDED_TOOL_WINDOW == 0 {
+        window.style & (STYLE_MINIMIZE_BOX | STYLE_MAXIMIZE_BOX)
+    } else {
+        0
+    }
+}
+
+pub(crate) fn caption_buttons(window: &Window) -> Rect {
+    if !has(window.style, STYLE_CAPTION | STYLE_SYSTEM_MENU) {
+        return Rect::default();
+    }
+    let count = if sizing_buttons(window) == 0 { 1 } else { 3 };
+    let border = border_of(window);
+    let right = window.rect.width() - border;
+    let mut top = (window.client.top - window.rect.top).clamp(0, border);
+    if has(window.style, STYLE_MAXIMIZED) {
+        top = top.max((-window.rect.top).clamp(0, border));
+    }
+    Rect::new(
+        right - count * window.dots.scale(CAPTION_BUTTON_WIDTH),
+        top,
+        right,
+        border + caption_height(window.dots),
+    )
+}
+
 pub(crate) fn shown_part(window: &Window) -> Rect {
     let whole = Rect::from_size(0, 0, window.rect.width(), window.rect.height());
     let style = window.style;
@@ -130,7 +159,7 @@ pub(crate) fn shown_part(window: &Window) -> Rect {
         let top = border + caption_height(window.dots);
         return whole.inset(Rect::new(border, top, border, border));
     }
-    if !has(style, STYLE_THICK_FRAME) {
+    if !has(style, STYLE_THICK_FRAME) && !has(style, STYLE_CAPTION) {
         return whole;
     }
     let (rect, client) = (window.rect, window.client);

@@ -1,3 +1,4 @@
+mod caption;
 mod color;
 mod contact;
 mod cover;
@@ -7,3 +8,4 @@ mod geometry;
 mod halftone;
 mod key;
 mod scroll;
+mod view;

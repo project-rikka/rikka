@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Program {
     pub(crate) name: &'static str,
     pub(crate) installed: &'static str,
+    pub(crate) into: &'static str,
+}
+
+impl Program {
+    pub(crate) fn is_command(&self) -> bool {
+        self.into == BIN
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -173,6 +180,8 @@ pub(crate) const MATERIAL_FONT: Supplied = Supplied {
     file: "MaterialSymbolsRounded.ttf",
 };
 
+pub(crate) const BIN: &str = "bin";
+
 pub(crate) const SYMBOLIC_ICON_DIRECTORY: &str = "share/icons/hicolor/symbolic/apps";
 
 pub(crate) const APPLICATIONS_DIRECTORY: &str = "share/applications";
@@ -180,7 +189,19 @@ pub(crate) const APPLICATIONS_DIRECTORY: &str = "share/applications";
 pub(crate) const PORTALS: &str = "share/xdg-desktop-portal/portals";
 
 pub(crate) const fn named(name: &'static str, installed: &'static str) -> Program {
-    Program { name, installed }
+    Program {
+        name,
+        installed,
+        into: BIN,
+    }
+}
+
+pub(crate) const fn apart(name: &'static str, into: &'static str) -> Program {
+    Program {
+        name,
+        installed: name,
+        into,
+    }
 }
 
 pub(crate) const fn data_file(source: &'static str, into: &'static str) -> DataFile {

@@ -6,14 +6,15 @@ use std::sync::Arc;
 use rikka_nt_abi::NtStatus;
 use rikka_nt_kernel::function_table;
 use rikka_nt_kernel::subsystem::{
-    DriverFunction, Protect, User, Width, allocate, driver_functions,
+    DriverFunction, Protect, User, Width, allocate, call_function, driver_functions,
 };
 use rikka_nt_shared::Mutex;
 
-use crate::{Guid, HResult, Outcome, status_of};
+use crate::{Foreign, Guid, HResult, Outcome, Scratch, status_of};
 
 const UNKNOWN: Guid = Guid::new("00000000-0000-0000-c000-000000000046");
 const AGILE: Guid = Guid::new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90");
+const MARSHAL: Guid = Guid::new("00000003-0000-0000-c000-000000000046");
 
 const CELL_LEN: usize = 64;
 const CHUNK_LEN: usize = 0x1_0000;
@@ -32,6 +33,12 @@ pub trait Class: Debug + Send + Sync + 'static {
     /// The interfaces it has. A program that asks for none in particular gets
     /// the first.
     const INTERFACES: &'static [&'static Interface];
+
+    /// Where the program has `CoCreateFreeThreadedMarshaler`, for objects that
+    /// COM passes between apartments as they are.
+    fn marshaler_factory() -> Option<u64> {
+        None
+    }
 }
 
 #[derive(Debug)]
@@ -39,6 +46,8 @@ struct Known {
     object: Arc<dyn Any + Send + Sync>,
     interfaces: &'static [&'static Interface],
     references: u32,
+    marshaler_factory: Option<u64>,
+    marshaler: Option<Foreign>,
 }
 
 static OBJECTS: Mutex<BTreeMap<u64, Known>> = Mutex::new(BTreeMap::new());
@@ -112,6 +121,8 @@ pub fn make<T: Class>(object: Arc<T>) -> Result<u64, NtStatus> {
         object,
         interfaces: T::INTERFACES,
         references: 1,
+        marshaler_factory: T::marshaler_factory(),
+        marshaler: None,
     };
     OBJECTS.lock().insert(cell, known);
     Ok(cell)
@@ -186,6 +197,11 @@ pub fn sibling(this: u64, place: usize) -> u64 {
 pub fn query(this: u64, id: &Guid, to: User<u64>) -> Outcome {
     let width = Width::of_process();
     let identity = identity(this);
+    if *id == MARSHAL
+        && let Some(inner) = marshaler_of(identity)?
+    {
+        return ask(inner, &MARSHAL, to);
+    }
     let mut objects = OBJECTS.lock();
     let known = objects.get_mut(&identity).ok_or(HResult::POINTER)?;
     let place = if *id == UNKNOWN || *id == AGILE {
@@ -205,6 +221,49 @@ pub fn query(this: u64, id: &Guid, to: User<u64>) -> Outcome {
     width.write(to.address(), width.slot(identity, place))?;
     known.references += 1;
     Ok(HResult::OK)
+}
+
+fn marshaler_of(identity: u64) -> Outcome<Option<u64>> {
+    let factory = {
+        let objects = OBJECTS.lock();
+        let known = objects.get(&identity).ok_or(HResult::POINTER)?;
+        if let Some(marshaler) = &known.marshaler {
+            return Ok(Some(marshaler.address()));
+        }
+        known.marshaler_factory
+    };
+    let Some(factory) = factory else {
+        return Ok(None);
+    };
+    let scratch = Scratch::new()?;
+    let made = scratch.slot::<u64>(0);
+    made.write(0)?;
+    let answer = HResult(call_function(factory, &[identity, made.address()])? as u32);
+    if answer != HResult::OK {
+        return Err(answer);
+    }
+    let marshaler = Foreign::adopt(Width::of_process().read(made.address())?);
+    let mut objects = OBJECTS.lock();
+    let known = objects.get_mut(&identity).ok_or(HResult::POINTER)?;
+    if let Some(first) = &known.marshaler {
+        let first = first.address();
+        drop(objects);
+        marshaler.release();
+        return Ok(Some(first));
+    }
+    let address = marshaler.address();
+    known.marshaler = Some(marshaler);
+    Ok(Some(address))
+}
+
+fn ask(object: u64, id: &Guid, to: User<u64>) -> Outcome {
+    let scratch = Scratch::new()?;
+    let wanted = scratch.slot::<Guid>(0);
+    wanted.write(*id)?;
+    match HResult(Foreign::adopt(object).call(0, &[wanted.address(), to.address()])?) {
+        HResult::OK => Ok(HResult::OK),
+        refused => Err(refused),
+    }
 }
 
 fn query_interface(this: u64, id: User<Guid>, to: User<u64>) -> u32 {
@@ -237,7 +296,9 @@ fn release(this: u64) -> u32 {
     }
     let gone = objects.remove(&identity);
     drop(objects);
-    drop(gone);
+    if let Some(marshaler) = gone.and_then(|gone| gone.marshaler) {
+        marshaler.release();
+    }
     FREE_CELLS.lock().push(identity);
     0
 }

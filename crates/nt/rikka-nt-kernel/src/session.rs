@@ -507,6 +507,7 @@ fn quiet_request(program: &str) -> io::Result<Request> {
 }
 
 const KERNEL_HELPER: &str = "Windows\\System32\\svchost.exe";
+const SHELL: &str = "Windows\\explorer.exe";
 
 pub(crate) fn run_part(
     program: Option<&'static str>,
@@ -525,6 +526,10 @@ pub(crate) fn run_program_for_person(program: &'static str) -> Result<(), NtStat
 
 pub(crate) fn run_beside_person(routine: KernelRoutine) -> Result<(), NtStatus> {
     run_quietly(KERNEL_HELPER, Standing::SystemBesidePerson, Some(routine))
+}
+
+pub(crate) fn run_as_shell(routine: KernelRoutine) -> Result<(), NtStatus> {
+    run_quietly(SHELL, Standing::Servant, Some(routine))
 }
 
 fn run_quietly(

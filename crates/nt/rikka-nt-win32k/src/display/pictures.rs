@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use rikka_nt_graphics::{Coloring, Frame};
 use rikka_nt_kernel::subsystem::preferences;
+use rikka_nt_measures::view::View;
 use rikka_wayland::Display;
 use rikka_wayland_client::Route;
 use rikka_wayland_client::wl_buffer::WlBuffer;
@@ -158,26 +159,36 @@ impl Wall {
         has_moved
     }
 
-    fn shown_area(&self) -> Rect {
-        self.clip
-            .map_or(self.area, |clip| self.area.intersection(&clip))
-    }
-
     fn lay_out(&self) {
-        let shown = self.shown_area();
+        const WHOLE: [f64; 4] = [-1.0; 4];
+        let view = self.view();
         if let Some(dimmer) = &self.dimmer {
-            let is_visible = self.is_visible && !shown.is_empty();
+            let is_visible = self.is_visible && view.is_some();
             let opacity = if is_visible { self.opacity } else { 0.0 };
             dimmer.set_multiplier((f64::from(opacity) * f64::from(u32::MAX)) as u32);
         }
-        if shown.is_empty() {
-            return;
+        if let Some(View { area, .. }) = view {
+            let area = self.stretch.rect(area);
+            self.placed.set_position(area.left, area.top);
+            self.viewport
+                .set_destination(area.width().max(1), area.height().max(1));
         }
-        let shown = self.stretch.rect(shown);
-        self.placed.set_position(shown.left, shown.top);
-        self.viewport
-            .set_destination(shown.width().max(1), shown.height().max(1));
-        self.crop();
+        let source = view.and_then(|view| view.source);
+        let [x, y, width, height] = source.unwrap_or(WHOLE);
+        self.viewport.set_source(x, y, width, height);
+    }
+
+    fn view(&self) -> Option<View> {
+        let part = self.covered.or(self.source);
+        let part = part.map(|part| part.map(f64::from));
+        let [width, height] = [self.area.width(), self.area.height()].map(|side| side as u32);
+        let size = self.size.unwrap_or([width, height]);
+        View::of(
+            self.area,
+            self.clip,
+            size,
+            part.filter(|_| self.size.is_some()),
+        )
     }
 
     pub(super) fn set_client(&mut self, corner: Point) {
@@ -222,43 +233,6 @@ impl Wall {
         self.commit();
     }
 
-    fn crop(&self) {
-        const WHOLE: f64 = -1.0;
-        let [x, y, width, height] = match self.shown_source() {
-            Some([left, top, right, bottom]) => [left, top, right - left, bottom - top],
-            None => [WHOLE; 4],
-        };
-        self.viewport.set_source(x, y, width, height);
-    }
-
-    fn shown_source(&self) -> Option<[f64; 4]> {
-        const LEAST: f64 = 1.0 / 256.0;
-        let [width, height] = self.size?.map(f64::from);
-        let (area, shown) = (self.area, self.shown_area());
-        let part = self.covered.or(self.source);
-        if part.is_none() && shown == area {
-            return None;
-        }
-        let part = part.map_or([0.0, 0.0, width, height], |part| part.map(f64::from));
-        let [left, top, right, bottom] = part;
-        if right > width || bottom > height {
-            return None;
-        }
-        let along = |from: f64, to: f64, inside: i32, len: i32| {
-            from + (to - from) * f64::from(inside) / f64::from(len.max(1))
-        };
-        let across = |x: i32| along(left, right, x - area.left, area.width());
-        let down = |y: i32| along(top, bottom, y - area.top, area.height());
-        let left = across(shown.left).min(width - LEAST);
-        let top = down(shown.top).min(height - LEAST);
-        Some([
-            left,
-            top,
-            across(shown.right).max(left + LEAST),
-            down(shown.bottom).max(top + LEAST),
-        ])
-    }
-
     pub(super) fn raise_over(&self, other: &Self) {
         self.placed.place_above(&other.surface);
     }
@@ -268,9 +242,7 @@ impl Wall {
         if let Some(meter) = &mut self.meter {
             meter.count(&self.stretch.rect(self.area));
         }
-        if let Some(old) = self.held.pop_back_if(|held| held.is_replaceable) {
-            old.pass_over();
-        }
+        self.held.pop_back_if(|held| held.is_replaceable);
         let is_early = !self.awaited.is_empty() || frame.is_replaceable && self.due.is_some();
         self.held.push_back(frame);
         if !is_early {
@@ -301,7 +273,7 @@ impl Wall {
         }
     }
 
-    fn hang(&mut self, tools: &mut Tools<'_>, frame: Frame) {
+    fn hang(&mut self, tools: &mut Tools<'_>, mut frame: Frame) {
         const PICTURES: usize = 8;
         let gallery = tools.gallery;
         let picture = &frame.picture;
@@ -347,7 +319,7 @@ impl Wall {
         self.surface.attach(Some(&hung.buffer), 0, 0);
         self.size = Some([picture.width, picture.height]);
         self.covered = { frame.covered }.map(|covered| covered.map(|edge| edge as f32));
-        self.crop();
+        self.lay_out();
         self.surface
             .damage_buffer(0, 0, picture.width as i32, picture.height as i32);
         self.surface.frame().set_key(self.key);
@@ -358,10 +330,11 @@ impl Wall {
             self.is_untold = true;
         }
         self.awaited.push_back(Awaited {
-            pace: frame.pace,
+            pace: frame.pace.clone(),
             number: frame.number,
         });
         self.surface.commit();
+        frame.take();
     }
 }
 
@@ -389,9 +362,6 @@ impl Wall {
 impl Drop for Wall {
     fn drop(&mut self) {
         self.meter = None;
-        for frame in self.held.drain(..) {
-            frame.pass_over();
-        }
         for (_, hung) in self.hung.drain() {
             hung.buffer.destroy();
             hung.timeline.destroy();

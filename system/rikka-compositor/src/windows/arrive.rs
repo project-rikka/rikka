@@ -6,6 +6,7 @@ use rikka_compositor_xwm::{WindowType, XWindowId, Xwm};
 
 use super::Windows;
 use super::arrange::is_tileable;
+use super::beside::kept_within;
 use super::decoration::{Decoration, client_configure, frame_extents};
 use super::mode::{Enlarged, Mode, placement, states};
 use super::tiling::Layout;
@@ -30,9 +31,14 @@ struct Plan {
     configure: ToplevelConfigure,
 }
 
-pub(crate) fn cascade(area: Rect<i32, Logical>, windows: usize) -> Point<i32, Logical> {
+fn cascade(
+    area: Rect<i32, Logical>,
+    windows: usize,
+    size: Size<i32, Logical>,
+) -> Point<i32, Logical> {
     let step = CASCADE_STEP * (windows % CASCADE_STEPS) as i32;
-    area.loc + Point::new(CASCADE_START + step, CASCADE_START + step)
+    let at = area.loc + Point::new(CASCADE_START + step, CASCADE_START + step);
+    kept_within(at, size, area)
 }
 
 fn foreign_toplevel(kind: WindowKind, xwm: Option<&Xwm>) -> Option<ForeignToplevel<'_>> {
@@ -134,7 +140,10 @@ impl WindowsCtx<'_> {
         let at = match dragged {
             Some(at) => at.to_i32_round(),
             None => shaped.or(tile).map_or_else(
-                || cascade(area, self.windows.desktop.windows().count()),
+                || {
+                    let count = self.windows.desktop.windows().count();
+                    cascade(area, count, Size::zero())
+                },
                 |rect| rect.loc,
             ),
         };
@@ -231,12 +240,26 @@ impl WindowsCtx<'_> {
             .decoration_of(WindowKind::Xdg(toplevel))
             .frame(Placement::Floating, true)
             .outer_size(size);
-        let at = match windows_ref!(self).dragged_along(toplevel) {
-            Some(at) => at.to_i32_round(),
-            None => parent
-                .and_then(|parent| self.windows.dialog_spot(parent, outer))
-                .unwrap_or(plan.at),
+        let dragged = windows_ref!(self).dragged_along(toplevel);
+        let asked = windows_ref!(self)
+            .asked_spot(toplevel, outer)
+            .filter(|_| dragged.is_none());
+        let area = self.windows.usable_area(plan.output);
+        let planned = match plan.configure.size {
+            Some(_) => plan.at,
+            None => kept_within(plan.at, outer, area),
         };
+        let at = match (dragged, asked) {
+            (Some(at), _) => at.to_i32_round(),
+            (None, Some(spot)) => spot.at,
+            (None, None) => parent
+                .and_then(|parent| self.windows.dialog_spot(parent, outer))
+                .unwrap_or(planned),
+        };
+        match asked {
+            Some(spot) => self.shell.placed_toplevel(toplevel, spot.wanted, spot.at),
+            None => self.shell.moved_toplevel(toplevel, at),
+        }
         let mut new = NewWindow::xdg(toplevel, surface, Rect::new(at, size));
         if let Some(workspace) = workspace {
             new = new.with_workspace(workspace);
@@ -245,10 +268,7 @@ impl WindowsCtx<'_> {
             return;
         };
         let restore = Rect::new(
-            cascade(
-                self.windows.usable_area(plan.output),
-                self.windows.desktop.windows().count(),
-            ),
+            cascade(area, self.windows.desktop.windows().count(), outer),
             outer,
         );
         if let Some((record, policy)) = self.windows.desktop.window_and_policy_mut(window) {
@@ -264,6 +284,7 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
+        self.place_dialogs_of(window);
         self.welcome(window);
     }
 
@@ -317,7 +338,7 @@ impl WindowsCtx<'_> {
         let area = self.windows.usable_area(output);
         let at = parent
             .and_then(|parent| self.windows.dialog_spot(parent, outer))
-            .unwrap_or_else(|| cascade(area, self.windows.desktop.windows().count()));
+            .unwrap_or_else(|| cascade(area, self.windows.desktop.windows().count(), outer));
         let workspace = parent
             .and_then(|parent| self.windows.desktop.window(parent)?.workspace())
             .or_else(|| self.windows.showing(output));

@@ -462,25 +462,15 @@ impl Swapchain {
             None => showing.node.signal(timeline, ready),
         }
         .map_err(|error| failed(&error))?;
-        let frame = Frame {
-            picture: slot.picture.clone(),
-            ready,
-            free,
-            number,
-            pace: self.pace.clone(),
-            coloring,
-            is_replaceable: !is_in_turn(mode),
-            covered: None,
-        };
+        let picture = slot.picture.clone();
+        let mut frame = Frame::new(picture, [ready, free], number, self.pace.clone());
+        frame.coloring = coloring;
+        frame.is_replaceable = !is_in_turn(mode);
         drop(state);
         self.returned.notify_all();
         let is_shown = screen().is_some_and(|screen| screen.show(self.window, frame));
         if !is_shown {
-            self.pace.never_shown(number);
-            return showing
-                .node
-                .signal(timeline, free)
-                .map_err(|error| failed(&error));
+            return Ok(());
         }
         if is_in_turn(mode) {
             self.pace.wait_for(number.saturating_sub(1));

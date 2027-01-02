@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use rikka_blur::{BlurredSurface, CastingSurface};
 use rikka_types::RoundedRect;
+use rikka_wayland_client::rikka_caption_v1::{Buttons, RikkaCaptionV1};
+use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_viewport::WpViewport;
 use rikka_wayland_client::xdg_popup::XdgPopup;
@@ -34,18 +36,67 @@ impl Asked {
     }
 }
 
+#[derive(Debug, Default)]
+pub(super) struct Place {
+    pub(super) parent: Option<XdgToplevel>,
+    pub(super) position: Option<Point>,
+}
+
+#[derive(Debug)]
+pub(super) struct Placement {
+    placed: RikkaPlacementV1,
+    serial: u32,
+    told: Option<Point>,
+}
+
+impl Placement {
+    fn new(globals: &Globals, toplevel: &XdgToplevel, window: u32) -> Option<Self> {
+        let placements = globals.placements.as_ref()?;
+        Some(Self {
+            placed: placements.get_placement(toplevel).with_key(window),
+            serial: 0,
+            told: None,
+        })
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum Shell {
     Toplevel {
         xdg: XdgSurface,
         toplevel: XdgToplevel,
         decoration: Option<ZxdgToplevelDecorationV1>,
+        caption: Option<RikkaCaptionV1>,
+        placement: Option<Placement>,
     },
     Popup {
         xdg: XdgSurface,
         popup: XdgPopup,
     },
     Floating(Float),
+}
+
+impl Shell {
+    fn stand(&mut self, place: &Place, stretch: Stretch) {
+        let Self::Toplevel {
+            toplevel,
+            placement,
+            ..
+        } = self
+        else {
+            return;
+        };
+        toplevel.set_parent(place.parent.as_ref());
+        if let (Some(placement), Some(position)) = (placement, place.position) {
+            let position = stretch.point(position);
+            if placement.told.replace(position) != Some(position) {
+                placement.serial = placement.serial.wrapping_add(1);
+                placement
+                    .placed
+                    .set_position(placement.serial, position.x, position.y);
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -68,6 +119,7 @@ pub(super) struct Shown {
     pub(super) is_resized: bool,
     pub(super) leaves_full_screen: bool,
     pub(super) awaits_frame: bool,
+    pub(super) is_drawn: bool,
 }
 
 #[derive(Debug)]
@@ -144,6 +196,13 @@ fn limit_size(toplevel: &XdgToplevel, contents: &Contents, stretch: Stretch) {
     toplevel.set_max_size(width, height);
 }
 
+fn buttons_of(contents: &Contents) -> Buttons {
+    let mut buttons = Buttons::empty();
+    buttons.set(Buttons::MINIMIZE, contents.can_minimize);
+    buttons.set(Buttons::MAXIMIZE, contents.can_maximize);
+    buttons
+}
+
 fn mode_of(contents: &Contents) -> Mode {
     if contents.has_frame {
         Mode::ServerSide
@@ -184,6 +243,7 @@ impl Shown {
                 part.width(),
                 part.height(),
                 opening.contents.look.is_translucent(),
+                false,
             ),
             contents: opening.contents,
             walls: HashMap::new(),
@@ -197,14 +257,25 @@ impl Shown {
             is_resized: false,
             leaves_full_screen: false,
             awaits_frame: false,
+            is_drawn: false,
         }
     }
 
-    pub(super) fn toplevel(
-        globals: &Globals,
-        opening: Opening<'_>,
-        parent: Option<&XdgToplevel>,
-    ) -> Self {
+    fn is_blank(&self) -> bool {
+        !self.is_drawn && self.layers.values().any(|layers| !layers.is_empty())
+    }
+
+    pub(super) fn renew_buffers(&mut self) {
+        let part = self.contents.part;
+        let (width, height) = (part.width(), part.height());
+        let (is_translucent, is_blank) = (self.contents.look.is_translucent(), self.is_blank());
+        if !self.buffers.is_for(width, height, is_translucent, is_blank) {
+            self.buffers = Buffers::new(width, height, is_translucent, is_blank);
+            self.damage = Rect::from_size(0, 0, width, height);
+        }
+    }
+
+    pub(super) fn toplevel(globals: &Globals, opening: Opening<'_>, place: &Place) -> Self {
         let (key, title) = (opening.key, opening.title);
         let contents = opening.contents.clone();
         Self::new(globals, opening, |surface| {
@@ -212,7 +283,6 @@ impl Shown {
             let toplevel = xdg.get_toplevel().with_key(key);
             toplevel.set_app_id(&globals.app_id);
             toplevel.set_title(title);
-            toplevel.set_parent(parent);
             if !contents.is_resizable {
                 limit_size(&toplevel, &contents, Stretch::usual());
             }
@@ -223,12 +293,48 @@ impl Shown {
             if let Some(decoration) = &decoration {
                 decoration.set_mode(mode_of(&contents));
             }
-            Shell::Toplevel {
+            let caption = globals
+                .captions
+                .as_ref()
+                .map(|captions| captions.get_caption(&toplevel));
+            if let Some(caption) = &caption {
+                caption.set_buttons(buttons_of(&contents));
+            }
+            let mut shell = Shell::Toplevel {
+                caption,
+                placement: Placement::new(globals, &toplevel, key),
                 xdg,
                 toplevel,
                 decoration,
-            }
+            };
+            shell.stand(place, Stretch::usual());
+            shell
         })
+    }
+
+    pub(super) fn stand(&mut self, place: &Place) {
+        self.shell.stand(place, self.stretch);
+    }
+
+    pub(super) fn awaits_place(&self, serial: u32) -> bool {
+        match &self.shell {
+            Shell::Toplevel {
+                placement: Some(placement),
+                ..
+            } => placement.serial != serial,
+            _ => false,
+        }
+    }
+
+    pub(super) fn stands_at(&mut self, place: &Place) {
+        let stretch = self.stretch;
+        if let Shell::Toplevel {
+            placement: Some(placement),
+            ..
+        } = &mut self.shell
+        {
+            placement.told = place.position.map(|position| stretch.point(position));
+        }
     }
 
     pub(super) fn popup(
@@ -267,7 +373,7 @@ impl Shown {
 
     pub(super) fn floating(globals: &Globals, opening: Opening<'_>, floating: Floating) -> Self {
         let Some(layers) = &globals.layers else {
-            return Self::toplevel(globals, opening, None);
+            return Self::toplevel(globals, opening, &Place::default());
         };
         let (key, part) = (opening.key, opening.contents.part);
         Self::new(globals, opening, |surface| {
@@ -322,19 +428,13 @@ impl Shown {
         for wall in self.walls.values_mut() {
             wall.follow(stretch);
         }
-        if !self
-            .buffers
-            .is_for(part.width(), part.height(), contents.look.is_translucent())
-        {
-            self.buffers =
-                Buffers::new(part.width(), part.height(), contents.look.is_translucent());
-        }
         if let Some(float) = self.float() {
             float.size(part);
         }
         if let Shell::Toplevel {
             toplevel,
             decoration,
+            caption,
             ..
         } = &self.shell
         {
@@ -346,6 +446,11 @@ impl Shown {
             {
                 decoration.set_mode(mode_of(&contents));
             }
+            if buttons_of(&contents) != buttons_of(&self.contents)
+                && let Some(caption) = caption
+            {
+                caption.set_buttons(buttons_of(&contents));
+            }
         }
         let size = |part: Rect| (part.width(), part.height());
         let has_new_size = stretch != self.stretch || size(part) != size(self.contents.part);
@@ -353,6 +458,7 @@ impl Shown {
         self.stretch = stretch;
         self.contents = contents;
         self.damage = Rect::from_size(0, 0, part.width(), part.height());
+        self.renew_buffers();
         self.buffers.damage(&self.damage);
         if serial.is_some() {
             self.serial = serial;
@@ -465,9 +571,17 @@ impl Drop for Shown {
                 xdg,
                 toplevel,
                 decoration,
+                caption,
+                placement,
             } => {
+                if let Some(caption) = caption {
+                    caption.destroy();
+                }
                 if let Some(decoration) = decoration {
                     decoration.destroy();
+                }
+                if let Some(placement) = placement {
+                    placement.placed.destroy();
                 }
                 toplevel.destroy();
                 xdg.destroy();

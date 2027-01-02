@@ -10,9 +10,8 @@ use crate::default;
 use crate::hooks::{self, Data};
 use crate::keyboard::VK_PACKET;
 use crate::messages::{
-    self, Filter, Input, Manner, Message, Refusal, Routine, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
-    WM_PAINT, WM_QUIT, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, call_window, kinds,
-    send_from_program,
+    self, Filter, Input, Manner, Message, Refusal, Routine, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
+    WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, call_window, kinds, send_from_program,
 };
 use crate::session::Session;
 use crate::text_services;
@@ -349,11 +348,7 @@ pub(super) fn dispatch(message: User<Message>) -> u64 {
     let Some(handle) = window(session, message.window) else {
         return 0;
     };
-    let answer = call_window(session, handle, message.number, message.wide, message.long);
-    if message.number == WM_PAINT {
-        crate::paint::validate_unpainted(session, handle);
-    }
-    answer
+    call_window(session, handle, message.number, message.wide, message.long)
 }
 
 pub(super) fn translate(message: User<Message>, _flags: u32) -> bool {

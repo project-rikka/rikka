@@ -14,8 +14,9 @@ use rikka_wayland_client::wl_touch::{self, WlTouch};
 
 use crate::activation;
 use crate::geometry::{Point, Rect};
-use crate::input::{Button, WM_LBUTTONDOWN, deliver, press_button};
+use crate::input::{Button, WM_LBUTTONDOWN, deliver};
 use crate::layout::server_info;
+use crate::low_level::{self, Action};
 use crate::messages::{Input, Message, WM_MOUSEMOVE, call_window, milliseconds};
 use crate::mouse::packed;
 use crate::raw::MOUSE_HANDLE;
@@ -655,10 +656,12 @@ pub(crate) fn promote(session: &Session, thread: &ThreadState, pointer: u32, kin
         .input
         .place_over(session, window, info.pointer.point);
     if kind >> 16 == TAP {
-        press_button(session, button, true);
-        press_button(session, button, false);
+        for is_pressed in [true, false] {
+            low_level::enter(session, Action::Button { button, is_pressed }, false);
+        }
     } else if flags & (flag::DOWN | flag::UP) != 0 {
-        press_button(session, button, flags & flag::DOWN != 0);
+        let is_pressed = flags & flag::DOWN != 0;
+        low_level::enter(session, Action::Button { button, is_pressed }, false);
     }
     true
 }
