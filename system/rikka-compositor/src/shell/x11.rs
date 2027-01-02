@@ -1,21 +1,10 @@
 use rikka_compositor_desktop::{Frame, Placement, WindowId, WindowKind};
-use rikka_compositor_geometry::{Logical, Point, Rect, Size};
+use rikka_compositor_geometry::Rect;
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_xwm::{Geometry, WindowProperty, XWindowId, XwmEvent};
 
 use crate::context::{WindowsCtx, windows_ref};
 use crate::windows::{Decoration, Enlargement, XStacking, frame_extents};
-
-fn clamp(extent: u32) -> i32 {
-    i32::try_from(extent).unwrap_or(i32::MAX).max(1)
-}
-
-fn rect_of(geometry: Geometry) -> Rect<i32, Logical> {
-    Rect::new(
-        Point::new(geometry.x, geometry.y),
-        Size::new(clamp(geometry.width), clamp(geometry.height)),
-    )
-}
 
 struct ConfigureAsk {
     x: Option<i32>,
@@ -29,48 +18,85 @@ impl WindowsCtx<'_> {
         let Some(id) = self.windows.desktop.window_for_x11(window) else {
             return;
         };
-        let Some((standing, frame)) = self
-            .windows
-            .desktop
-            .window(id)
-            .map(|record| (record.geometry(), record.frame()))
-        else {
+        let units = self.x11.units();
+        let Some(known) = self.x11.get().and_then(|xwm| xwm.window(window)) else {
             return;
         };
+        let asked = Geometry::new(
+            ask.x.unwrap_or(known.geometry.x),
+            ask.y.unwrap_or(known.geometry.y),
+            ask.width.unwrap_or(known.geometry.width),
+            ask.height.unwrap_or(known.geometry.height),
+        );
         let managed = self.windows.is_tiled(id) || self.windows.enlargements(id).any();
-        let rect = match managed {
-            true => standing,
-            false => {
-                let content = frame.content(standing);
-                frame.outer(Rect::new(
-                    Point::new(
-                        ask.x.unwrap_or(content.loc.x),
-                        ask.y.unwrap_or(content.loc.y),
-                    ),
-                    Size::new(
-                        ask.width.map_or(content.size.w, clamp),
-                        ask.height.map_or(content.size.h, clamp),
-                    ),
-                ))
-            }
+        let Some(record) = self.windows.desktop.window_mut(id) else {
+            return;
         };
-        self.stand(id, rect);
+        let (standing, frame) = (record.geometry(), record.frame());
+        if managed {
+            self.stand(id, standing);
+            return;
+        }
+        let content = frame.content(standing);
+        let wanted = units.rect(asked);
+        let moves = ask.x.is_some() || ask.y.is_some();
+        let resizes = ask.width.is_some() || ask.height.is_some();
+        if moves {
+            let at = units.location((asked.x, asked.y));
+            record.seek(at - frame.offset().to_f64());
+        }
+        let rect = frame.outer(Rect::new(
+            if moves { wanted.loc } else { content.loc },
+            if resizes { wanted.size } else { content.size },
+        ));
+        if self.take_placement(id, rect) {
+            let pixels = resizes.then_some((asked.width, asked.height));
+            self.configure_x11_as_asked(id, rect, pixels);
+        }
     }
 
     fn x11_stands(&mut self, window: XWindowId, geometry: Geometry, loose_only: bool) {
         let Some(id) = self.windows.desktop.window_for_x11(window) else {
             return;
         };
+        let units = self.x11.units();
         let Some(record) = self.windows.desktop.window_mut(id) else {
             return;
         };
         if loose_only && !record.unmanaged() {
             return;
         }
-        let outer = record.frame().outer(rect_of(geometry));
+        let frame = record.frame();
+        let at = units.location((geometry.x, geometry.y));
+        let outer = frame.outer(units.rect(geometry));
         record.set_geometry(outer);
+        if record.placement() == Placement::Floating {
+            record.seek(at - frame.offset().to_f64());
+        }
         self.rehome_free(id, outer);
         self.desktop_changed();
+    }
+
+    pub(crate) fn x11_rescaled(&mut self, window: WindowId) {
+        let Some(record) = self.windows.desktop.window(window) else {
+            return;
+        };
+        let WindowKind::X11(x11) = record.kind() else {
+            return;
+        };
+        let (rect, frame) = (record.geometry(), record.frame());
+        match record.unmanaged() {
+            true => {
+                let known = self.x11.get().and_then(|xwm| xwm.window(x11));
+                if let Some(geometry) = known.map(|known| known.geometry) {
+                    self.x11_stands(x11, geometry, true);
+                }
+            }
+            false => {
+                self.x11.set_frame_extents(x11, frame_extents(frame));
+                self.configure_x11(window, rect);
+            }
+        }
     }
 
     fn x11_frame_extents_requested(&mut self, window: XWindowId) {
@@ -241,14 +267,7 @@ impl WindowsCtx<'_> {
     }
 
     pub(crate) fn forget_x11_windows(&mut self) {
-        let x11: Vec<WindowId> = self
-            .windows
-            .desktop
-            .windows()
-            .filter(|(_, record)| matches!(record.kind(), WindowKind::X11(_)))
-            .map(|(id, _)| id)
-            .collect();
-        for window in x11 {
+        for window in self.windows.x11_windows() {
             self.depart(window);
         }
         self.windows.stacking = XStacking::default();

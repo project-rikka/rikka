@@ -167,14 +167,12 @@ impl WindowsCtx<'_> {
                 self.abandon_landing();
                 let action = preferred(actions);
                 self.selection.xdrag.toward = Some(DropTarget { offer, action });
-                let at = (at.x.round() as i32, at.y.round() as i32);
                 self.x11.drag_enter(window, mime_types, at, action);
             }
             ForeignDragEvent::Moved { at } => {
                 let Some(toward) = toward else {
                     return;
                 };
-                let at = (at.x.round() as i32, at.y.round() as i32);
                 self.x11.drag_motion(at, toward.action);
             }
             ForeignDragEvent::Left => {

@@ -19,14 +19,14 @@ pub(crate) fn bar(drag: &Drag, screen: View, colours: Colours) -> Option<Panel> 
     if alpha <= 0.0 {
         return None;
     }
-    let room = screen.exact(bar.shown(drag.spread()));
+    let room = screen.pixels(bar.shown(drag.spread()));
     let mut pieces = vec![Piece::outlined(
         RoundedRect::new(
             room,
             screen.radii(CornerRadii::new(0.0, 0.0, PANEL_RADIUS, PANEL_RADIUS)),
         ),
         colours.panel,
-        screen.measure(1.0),
+        screen.line(1.0),
         colours.outline,
     )];
     for (index, tile) in bar.tiles().iter().enumerate() {
@@ -64,11 +64,11 @@ pub(crate) fn preview(drag: &Drag, screen: View, colours: Colours) -> Option<Pan
     Panel::new(
         vec![Piece::outlined(
             RoundedRect::new(
-                screen.exact(rect),
+                screen.pixels(rect),
                 screen.radii(CornerRadii::uniform(PREVIEW_RADIUS)),
             ),
             colours.veil(false),
-            screen.measure(1.0),
+            screen.line(1.0),
             colours.outline,
         )],
         alpha,
@@ -89,7 +89,7 @@ pub(crate) fn offer(assist: &Assist, screen: View, colours: Colours) -> Option<P
             } else {
                 colours.card
             },
-            screen.measure(1.0),
+            screen.line(1.0),
             colours.outline,
         ));
         pieces.push(Piece::label(

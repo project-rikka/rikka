@@ -14,7 +14,7 @@ mod shared;
 mod upkeep;
 
 pub use by_client::ByClient;
-pub use client::Client;
+pub use client::{Client, units_of};
 pub use dispatch::Served;
 pub use display::DisplayHandle;
 pub use error::{Error, Result};

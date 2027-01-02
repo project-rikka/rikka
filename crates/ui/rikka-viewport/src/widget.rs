@@ -1,4 +1,4 @@
-use rikka_types::{CornerRadii, RoundedRect, Size};
+use rikka_types::{CornerRadii, PixelSize, RoundedRect, Size};
 use rikka_ui::{Behavior, Layout, Length, PaintCtx, Style, Widget};
 
 use crate::handle::Viewport3d;
@@ -47,9 +47,7 @@ impl Widget for ViewportWidget {
         if bounds.is_empty() {
             return;
         }
-        let scale = ctx.scale();
-        let width = (bounds.width() * scale).round().max(1.0) as u32;
-        let height = (bounds.height() * scale).round().max(1.0) as u32;
+        let PixelSize { width, height } = ctx.pixels(bounds);
         let Some(texture) = self.handle.drawn_at(bounds, width, height) else {
             return;
         };

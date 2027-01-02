@@ -1,5 +1,5 @@
 use rikka_compositor_geometry::{Logical, Rect, Transform};
-use rikka_compositor_types::OutputLayout;
+use rikka_compositor_types::{OutputLayout, OutputScale};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Output {
@@ -23,7 +23,7 @@ impl Output {
         self.layout.geometry
     }
 
-    pub fn scale(&self) -> f64 {
+    pub fn scale(&self) -> OutputScale {
         self.layout.scale
     }
 

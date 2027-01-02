@@ -15,10 +15,10 @@ use rikka_drag::{DragHost, Origin};
 use rikka_present::Presenter;
 use rikka_renderer::Renderer;
 use rikka_seat::Seats;
-use rikka_types::Size;
+use rikka_types::{OutputScale, Size};
 use rikka_ui::{DragStart, Handler, RuntimeMessage, Ui};
 use rikka_ui_host::{Embedder, FrameOutcome, Hosted};
-use rikka_wayland::Host;
+use rikka_wayland::{FractionalScaleManager, Host, Scaling};
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_output::WlOutput;
 use rikka_wayland_client::wl_surface::WlSurface;
@@ -68,6 +68,7 @@ pub(super) struct Surfaces {
     glass: Option<Glass>,
     shadow_casting: Option<ShadowCasting>,
     alpha_modifier: Option<WpAlphaModifierV1>,
+    fractional_scale: Option<FractionalScaleManager>,
     window_views: Option<WindowViews>,
     embedder: Hosts,
     locker: Locker,
@@ -82,6 +83,7 @@ pub(crate) struct Wayland {
     pub(crate) glass: Option<Glass>,
     pub(crate) shadow_casting: Option<ShadowCasting>,
     pub(crate) alpha_modifier: Option<WpAlphaModifierV1>,
+    pub(crate) fractional_scale: Option<FractionalScaleManager>,
     pub(super) window_views: Option<WindowViews>,
     pub(super) locker: Locker,
 }
@@ -104,6 +106,7 @@ impl Surfaces {
             glass,
             shadow_casting,
             alpha_modifier,
+            fractional_scale,
             window_views,
             locker,
         } = wayland;
@@ -120,6 +123,7 @@ impl Surfaces {
             glass,
             shadow_casting,
             alpha_modifier,
+            fractional_scale,
             window_views,
             embedder,
             locker,
@@ -269,6 +273,9 @@ impl Surfaces {
             .unwrap_or_default();
         let room = measuring_room(&place);
         let output_name = place.name.clone();
+        let id = wl_surface.object_id();
+        let mut scaling = Scaling::new(self.fractional_scale.as_ref(), &wl_surface, id);
+        scaling.set_initial(OutputScale::nearest(f64::from(place.scale)));
         let mut ui = (self.descs[desc].source)(theme, place);
 
         let settings = &self.descs[desc].settings;
@@ -282,7 +289,7 @@ impl Surfaces {
             .then(|| Measured::new(settings.extent.requested()));
 
         let hosted = self.embedder.insert(
-            wl_surface.object_id(),
+            id,
             ui,
             SurfaceState::new(
                 desc,
@@ -290,6 +297,7 @@ impl Surfaces {
                 role,
                 fit,
                 room,
+                scaling,
                 SurfaceEffects {
                     glass: self.glass.as_ref(),
                     blurs,
@@ -462,8 +470,8 @@ impl Surfaces {
                 tracing::debug!("layer surface ignores window request {request:?}");
             }
             lifted.extend(hosted.ui.take_drag_start().map(|start| (*id, start)));
-            let scale = u32::try_from(hosted.state.scale).unwrap_or(1);
-            seats.show_cursor(hosted.state.role.surface(), hosted.ui.cursor(), scale);
+            let surface = hosted.state.role.surface();
+            seats.show_cursor(surface, hosted.ui.cursor(), hosted.state.scale);
         }
         lifted
     }
@@ -519,7 +527,7 @@ impl DragHost for Surfaces {
     fn origin(&self, id: ObjectId) -> Option<Origin> {
         self.embedder.get(&id).map(|hosted| Origin {
             surface: hosted.state.role.surface().clone(),
-            scale: f64::from(hosted.state.scale),
+            scale: hosted.state.scale,
         })
     }
 

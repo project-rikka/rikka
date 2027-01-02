@@ -4,7 +4,8 @@ use std::sync::Arc;
 use rikka_picture::RefreshRate;
 use rikka_remote_wire::{Button, InputEvent, POSITION_EXTENT, PointerMode, Position, Viewport};
 use rikka_types::{
-    Color, CursorShape, Modifiers, Point, PointerButton, Rect, SCROLL_LINE, ScrollDelta, Size,
+    Color, CursorShape, Modifiers, PixelSize, Point, PointerButton, Rect, SCROLL_LINE, ScrollDelta,
+    Size,
 };
 use rikka_ui::{
     Accept, Action, Behavior, Event, EventCtx, Feed, ImageSource, PaintCtx, Quad, ScrollSource,
@@ -368,11 +369,11 @@ impl Widget for Screen {
         if self.draws_sprite(state) {
             self.paint_sprite(ctx, bounds);
         }
-        let scale = ctx.scale();
+        let PixelSize { width, height } = ctx.pixels(bounds);
         let refresh = RefreshRate::published().unwrap_or(RefreshRate::SIXTY_HERTZ);
         let viewport = Viewport {
-            width: (bounds.width() * scale).round().max(1.0) as u32,
-            height: (bounds.height() * scale).round().max(1.0) as u32,
+            width,
+            height,
             refresh_mhz: refresh.millihertz(),
         };
         if state.viewport != Some(viewport) {

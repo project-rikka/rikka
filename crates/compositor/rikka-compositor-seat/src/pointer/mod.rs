@@ -32,7 +32,9 @@ pub(crate) use constraint::{
 };
 pub use constraint::{ConstraintKind, ConstraintState};
 pub use cursor::CursorImage;
-pub(crate) use cursor::{CursorOwner, cursor_surface_gone, may_set_cursor, set_cursor, show};
+pub(crate) use cursor::{
+    CursorOwner, cursor_surface_gone, in_logical, may_set_cursor, set_cursor, show,
+};
 pub(crate) use deliver::{
     deliver_axis, deliver_button, deliver_frame, deliver_gesture, deliver_motion, deliver_relative,
     deliver_warp, introduce, pointer_surface_gone,

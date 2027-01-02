@@ -130,6 +130,21 @@ impl Outputs {
         }
     }
 
+    /// Describes the layout to `client` again after the units it counts in changed.
+    pub fn retell(&self, client: ClientId) {
+        for published in self
+            .heads
+            .values()
+            .filter_map(|head| head.published.as_ref())
+        {
+            for (xdg, resource) in &published.xdg {
+                if xdg.alive() && xdg.client() == client {
+                    announce::xdg_layout(xdg, resource, &published.info);
+                }
+            }
+        }
+    }
+
     pub fn info(&self, output: OutputId) -> Option<&OutputInfo> {
         self.published_entry(output)
             .map(|published| &published.info)

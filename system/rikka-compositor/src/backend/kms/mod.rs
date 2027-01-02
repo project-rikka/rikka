@@ -811,7 +811,11 @@ impl Kms {
                 parts.outputs.set_cursor_plane(*output, false);
                 continue;
             }
-            let Some(scale) = parts.outputs.get(*output).map(|output| output.scale()) else {
+            let Some(scale) = parts
+                .outputs
+                .get(*output)
+                .map(|output| output.scale().factor())
+            else {
                 continue;
             };
             if parts.cursor.hidden() || parts.cursor.surface().is_some() {

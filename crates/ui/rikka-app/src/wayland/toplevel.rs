@@ -1,5 +1,5 @@
 use rikka_seat::Grab;
-use rikka_types::{Point, ResizeEdge, Size};
+use rikka_types::{OutputScale, Point, ResizeEdge, Size};
 use rikka_wayland::Scaling;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::xdg_dialog_v1::XdgDialogV1;
@@ -31,7 +31,7 @@ pub(crate) struct Attributes<'a> {
 
 pub(crate) struct ToplevelConfig<'a> {
     pub(crate) attributes: Attributes<'a>,
-    pub(crate) expected_scale: Option<f64>,
+    pub(crate) expected_scale: Option<OutputScale>,
     pub(crate) parent: Option<ParentToplevel<'a>>,
     pub(crate) modal: bool,
 }
@@ -92,7 +92,7 @@ impl Toplevel {
             .map(|kit| Border::open(kit, &surface));
         let mut scaling = Scaling::new(globals.fractional_scale.as_ref(), &surface, id);
         if let Some(expected) = config.expected_scale {
-            scaling.set_initial_factor(expected);
+            scaling.set_initial(expected);
         }
         surface.commit();
         Toplevel {

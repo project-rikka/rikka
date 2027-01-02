@@ -7,6 +7,7 @@ pub(crate) struct Geometry {
     pub(crate) transform: Transform,
     pub(crate) source: Option<Rect<f64, Logical>>,
     pub(crate) destination: Option<Size<i32, Logical>>,
+    pub(crate) units: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -36,13 +37,18 @@ impl Geometry {
     }
 
     fn sized(&self, unscaled: Size<i32, Logical>) -> Size<i32, Logical> {
-        match (self.destination, self.source) {
+        let size = match (self.destination, self.source) {
             (Some(destination), _) => destination,
             (None, Some(source)) => {
                 Size::new((source.size.w as i32).max(1), (source.size.h as i32).max(1))
             }
             (None, None) => unscaled,
+        };
+        if self.units == 1.0 {
+            return size;
         }
+        let logical = size.to_f64().downscale(self.units).nearest();
+        Size::new(logical.w.max(size.w.min(1)), logical.h.max(size.h.min(1)))
     }
 
     pub(crate) fn source(&self) -> Option<Rect<f64, Logical>> {
@@ -177,7 +183,7 @@ impl Mapping {
     }
 }
 
-fn outward<S>(rect: Rect<f64, S>) -> Rect<i32, S> {
+pub(crate) fn outward<S>(rect: Rect<f64, S>) -> Rect<i32, S> {
     Rect::from_extremities(
         (rect.loc.x.floor() as i32, rect.loc.y.floor() as i32),
         (

@@ -27,7 +27,7 @@ impl Preselected {
         Edge {
             shape: half(window, self.direction, view.measure(INSET)),
             fill: colour.scale_alpha(FILL_ALPHA),
-            stroke: Stroke::new(view.measure(WIDTH).round(), colour),
+            stroke: Stroke::new(view.line(WIDTH), colour),
             clip: None,
         }
     }

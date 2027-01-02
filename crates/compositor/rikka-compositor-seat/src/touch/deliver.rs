@@ -1,3 +1,4 @@
+use rikka_compositor_server::units_of;
 use rikka_compositor_surface::SurfaceId;
 use rikka_wayland_wire::ClientId;
 use smallvec::SmallVec;
@@ -30,7 +31,7 @@ pub(crate) fn touch_down<A: Access>(state: &mut A, seat: SeatId, down: &TouchDow
         serial,
         location: down.location,
     });
-    let local = focus.local(down.location);
+    let local = focus.local(down.location).upscale(units_of(&wl));
     for resource in touch.touches.for_client(client) {
         resource.down(
             serial,
@@ -60,6 +61,7 @@ pub(crate) fn touch_motion<A: Access>(state: &mut A, seat: SeatId, motion: &Touc
     let point = *point;
     let local = point.focus.local(motion.location);
     for resource in touch.touches.for_client(point.client) {
+        let local = local.upscale(units_of(resource));
         resource.motion(millis(motion.time), motion.slot as i32, local.x, local.y);
     }
     touch.mark(point.client);

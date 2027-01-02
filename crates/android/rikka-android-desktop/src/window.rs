@@ -3,7 +3,7 @@ use std::os::fd::AsFd as _;
 use std::sync::Arc;
 
 use rikka_syncobj::{Handle, RenderNode};
-use rikka_types::{CursorShape, TextTarget};
+use rikka_types::{CursorShape, OutputScale, TextTarget};
 use rikka_wayland::Scaling;
 use rikka_wayland_client::wl_buffer::WlBuffer;
 use rikka_wayland_client::wl_output;
@@ -137,7 +137,7 @@ impl Window {
         });
         let viewport = globals.viewporter.get_viewport(&surface);
         let mut scaling = Scaling::new(globals.scales.as_ref(), &surface, number as u32);
-        scaling.set_initial_factor(scale);
+        scaling.set_initial(OutputScale::nearest(scale));
         let exported = globals
             .exporter
             .as_ref()

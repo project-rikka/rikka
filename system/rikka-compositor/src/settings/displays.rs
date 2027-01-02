@@ -1,6 +1,6 @@
 use rikka_compositor_geometry::{Logical, Point, Transform};
 use rikka_compositor_planes::VrrPolicy;
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 use rikka_settings::seam::Settings;
 use rikka_settings::session::displays::{
     self as keys, ADAPTIVE_SYNC, AdaptiveSync, CONNECTED, ENABLED, HDR, MODE, MODES, NAME,
@@ -119,10 +119,9 @@ impl Display {
         modes.dedup();
         let best = *modes.first()?;
 
-        let scale = if head.size_mm.0 > 0 {
-            automatic_scale(head.size_mm.0, best.width)
-        } else {
-            head.scale.clamp(*SCALES.start(), *SCALES.end())
+        let scale = match head.size_mm.0 > 0 {
+            true => automatic_scale(head.size_mm.0, best.width),
+            false => head.scale.factor(),
         };
 
         Some(Self {
@@ -131,7 +130,7 @@ impl Display {
             auto: OutputConfig {
                 enabled: true,
                 mode: best,
-                scale,
+                scale: offered_scale(scale),
                 transform: Transform::Normal,
                 position: Point::zero(),
                 adaptive_sync: VrrPolicy::Automatic,
@@ -154,7 +153,7 @@ impl Display {
     }
 
     fn automatic_width(&self) -> i32 {
-        (f64::from(self.auto.mode.width) / self.auto.scale).round() as i32
+        self.auto.scale.covering(self.auto.mode.width as i32)
     }
 
     pub(crate) fn identity(&self) -> &Identity {
@@ -197,7 +196,7 @@ impl Display {
                 .choices(modes),
             Key::string(identity.key(POSITION), placed(auto.position).to_string())
                 .summary("Top-left position in the layout (`x,y`)"),
-            Key::float(identity.key(SCALE), auto.scale)
+            Key::float(identity.key(SCALE), auto.scale.factor())
                 .summary("Scale factor")
                 .range(SCALES),
             Key::string(
@@ -223,7 +222,9 @@ impl Display {
                 .read::<String>(&identity.key(MODE))
                 .and_then(|text| self.mode_named(&text))
                 .unwrap_or(auto.mode),
-            scale: settings.read_or(&identity.key(SCALE), auto.scale),
+            scale: settings
+                .read(&identity.key(SCALE))
+                .map_or(auto.scale, offered_scale),
             transform: settings
                 .read::<String>(&identity.key(TRANSFORM))
                 .and_then(|text| keys::transform_named(&text))
@@ -259,6 +260,10 @@ fn vrr_policy(adaptive_sync: AdaptiveSync) -> VrrPolicy {
         AdaptiveSync::Automatic => VrrPolicy::Automatic,
         AdaptiveSync::Always => VrrPolicy::Always,
     }
+}
+
+fn offered_scale(factor: f64) -> OutputScale {
+    OutputScale::nearest(factor.clamp(*SCALES.start(), *SCALES.end()))
 }
 
 fn automatic_scale(width_mm: u32, width_px: u32) -> f64 {

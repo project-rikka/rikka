@@ -14,7 +14,7 @@ use rikka_compositor_shell::{
     LayerId, LayerState, LockSurfaceId, Margins, PopupId, PopupParent, ToplevelId,
 };
 use rikka_compositor_surface::SurfaceId;
-use rikka_compositor_types::{Layouts, OutputId, OutputLayout};
+use rikka_compositor_types::{Layouts, OutputId, OutputLayout, OutputScale};
 use slotmap::SlotMap;
 
 pub(crate) fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Logical> {
@@ -270,7 +270,7 @@ impl World {
 pub(crate) fn layout(geometry: Rect<i32, Logical>) -> OutputLayout {
     OutputLayout {
         geometry,
-        scale: 1.0,
+        scale: OutputScale::ONE,
         transform: Transform::Normal,
     }
 }

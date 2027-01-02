@@ -192,7 +192,7 @@ impl Pointer {
             &self.routes,
             output.id(),
             position - area.loc.to_f64(),
-            output.scale(),
+            output.scale().factor(),
         );
     }
 }
@@ -203,18 +203,10 @@ fn place(routes: &ArcSwap<CursorRoutes>, target: OutputId, local: Point<f64, Log
     else {
         return;
     };
-    let (x, y) = physical(local, scale);
-    if let Err(error) = control.cursor_at(*crtc, x, y) {
+    let at = local.to_physical_edge(scale);
+    if let Err(error) = control.cursor_at(*crtc, at.x, at.y) {
         tracing::debug!("cannot move cursor plane: {error}");
     }
-}
-
-fn physical(local: Point<f64, Logical>, scale: f64) -> (i32, i32) {
-    (nearest(local.x * scale), nearest(local.y * scale))
-}
-
-fn nearest(value: f64) -> i32 {
-    (value + 0.5f64.copysign(value)) as i32
 }
 
 impl fmt::Debug for Pointer {

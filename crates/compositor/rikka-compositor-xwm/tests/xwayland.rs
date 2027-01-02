@@ -183,7 +183,7 @@ fn x11_windows_are_managed() {
     watch(&app, xsettings_manager, EventMask::PROPERTY_CHANGE);
     session
         .xwm
-        .set_xsetting("Gtk/IMModule", XSetting::String("xim".into()))
+        .set_xsettings([("Gtk/IMModule", XSetting::String("xim".into()))])
         .unwrap();
     session.flush();
     wait_until(&app, "the X settings to carry the input method", |_| {
@@ -210,7 +210,9 @@ fn x11_windows_are_managed() {
             && settings.windows(3).any(|value| value == b"xim")
     });
     assert!(matches!(
-        session.xwm.set_xsetting("Gtk/3D", XSetting::Integer(1)),
+        session
+            .xwm
+            .set_xsettings([("Gtk/3D", XSetting::Integer(1))]),
         Err(Error::SettingName(_))
     ));
 

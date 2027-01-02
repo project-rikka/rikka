@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rikka_ime::{Caret, Composing, Panel};
+use rikka_ime::{Caret, Composing, Panel, Typing};
 use rikka_seam::{Payload, Request, SeamClient, SeamError};
 use rikka_session::following;
 use rikka_types::{Point, Rect, Size};
@@ -20,7 +20,7 @@ pub(crate) struct Window {
     panel: Panel,
     shown: Arc<Composing>,
     closing: bool,
-    caret: Option<Option<Caret>>,
+    typing: Option<Typing>,
     outputs: Outputs,
     positioner: Positioner,
 }
@@ -38,7 +38,7 @@ impl Window {
             panel,
             shown,
             closing: false,
-            caret: None,
+            typing: None,
             outputs,
             positioner,
         }
@@ -47,30 +47,30 @@ impl Window {
     pub(crate) fn start(&mut self) {
         let announced = following::changes(&self.seam, CAPABILITY, CHANGED);
         let moved =
-            following::states::<Option<Caret>>(&self.seam, Caret::CAPABILITY, Caret::MOVED, || {
+            following::states::<Typing>(&self.seam, Caret::CAPABILITY, Caret::MOVED, || {
                 Request::new(Caret::CAPABILITY, Caret::WHERE).require(Caret::VERSION)
             });
         stream(announced, |window: &mut Window, ()| window.compose());
-        stream(moved, |window: &mut Window, at: Option<Caret>| {
-            window.caret = Some(at);
+        stream(moved, |window: &mut Window, typing: Typing| {
+            window.typing = Some(typing);
             window.aim();
         });
         spawn(
             self.seam
                 .call(Request::new(Caret::CAPABILITY, Caret::WHERE).require(Caret::VERSION)),
             |window: &mut Window, reply: Result<Payload, SeamError>| {
-                let at = match reply.and_then(|payload| payload.decode()) {
-                    Ok(at) => at,
+                let typing = match reply.and_then(|payload| payload.decode()) {
+                    Ok(typing) => typing,
                     Err(error) => {
                         tracing::warn!(
                             "seam call {}/{} failed: {error}",
                             Caret::CAPABILITY,
                             Caret::WHERE
                         );
-                        None
+                        Typing::default()
                     }
                 };
-                window.caret = Some(at);
+                window.typing = Some(typing);
                 window.aim();
             },
         );
@@ -131,8 +131,7 @@ impl Window {
         if self.shown.is_empty() {
             return None;
         }
-        let caret = (*self.caret.as_ref()?).map(|caret| caret.rect());
-        caret.or(self.shown.spot).or_else(|| {
+        self.typing?.rect(self.shown.spot).or_else(|| {
             let first = self.outputs.all().into_iter().next()?;
             let adrift = Point::new(first.size.width * ADRIFT.0, first.size.height * ADRIFT.1);
             Some(Rect::from_origin_size(first.to_desktop(adrift), Size::ZERO))
@@ -144,7 +143,7 @@ impl std::fmt::Debug for Window {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Window")
             .field("candidates", &self.shown.candidates.entries.len())
-            .field("caret", &self.caret)
+            .field("typing", &self.typing)
             .finish_non_exhaustive()
     }
 }

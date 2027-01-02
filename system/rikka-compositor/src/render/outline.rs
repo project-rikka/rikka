@@ -15,7 +15,7 @@ pub(crate) struct Outline {
 
 impl Outline {
     pub(super) fn edge(self, around: RoundedRect, alpha: f32, view: View) -> Edge {
-        let width = view.measure(WIDTH).round();
+        let width = view.line(WIDTH);
         Edge {
             shape: surrounding(around, width),
             fill: Color::TRANSPARENT,

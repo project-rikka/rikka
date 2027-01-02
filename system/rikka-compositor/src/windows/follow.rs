@@ -14,7 +14,7 @@ impl WindowsCtx<'_> {
         };
         self.input.grabs.requests.push(GrabRequest::Moved {
             window,
-            location: at.to_i32_round(),
+            location: at,
         });
         self.frames.input_arrived();
     }

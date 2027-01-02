@@ -4,8 +4,8 @@ use rikka_present::Presenter;
 use rikka_renderer::{
     Acquired, FrameStart, NodeId, Present, Recorded, Renderer, Scene, SurfaceConfig,
 };
-use rikka_types::{Color, Rect};
-use rikka_wayland::Host;
+use rikka_types::{Color, PixelSize, Rect};
+use rikka_wayland::{Host, Scale};
 use rikka_wayland_client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 use rikka_wayland_client::wl_surface;
 
@@ -66,7 +66,11 @@ impl GpuWindow {
         let mut presenter =
             Presenter::new(&host, &surface, &mut renderer, config).expect("window presenter");
         client.roundtrip();
-        presenter.resize((size.0 as u32, size.1 as u32), 1.0, false);
+        presenter.resize(
+            PixelSize::new(size.0 as u32, size.1 as u32),
+            Scale::default(),
+            false,
+        );
         let mut scene = Scene::new();
         scene.set_background(Color::TRANSPARENT);
         let ground = scene.insert(
@@ -198,7 +202,8 @@ impl GpuWindow {
 
     fn fit(&mut self, interactive: bool) {
         let (width, height) = (self.size.0 as u32, self.size.1 as u32);
-        self.presenter.resize((width, height), 1.0, interactive);
+        self.presenter
+            .resize(PixelSize::new(width, height), Scale::default(), interactive);
     }
 
     fn present(&mut self, client: &mut Client, resized: bool) {

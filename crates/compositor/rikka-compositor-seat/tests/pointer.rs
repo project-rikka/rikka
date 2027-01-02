@@ -1,15 +1,22 @@
 use std::time::Duration;
 
-use rikka_compositor_types::Press;
+use rikka_compositor_types::{Gesture, Press};
 
 use crate::common::{Server, State};
 use rikka_compositor_geometry::Point;
 use rikka_compositor_seat::{
     Button, CursorImage, CursorShape, Focus, GrabFocus, Motion, PointerGrab, PointerHandle,
-    SeatEvent,
+    RelativeMotion, SeatEvent,
 };
+use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_pointer;
-use rikka_wayland_client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
+use rikka_wayland_client::wp_pointer_warp_v1::WpPointerWarpV1;
+use rikka_wayland_client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1;
+use rikka_wayland_client::zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1;
+use rikka_wayland_client::{
+    wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1, zwp_pointer_gesture_pinch_v1,
+    zwp_pointer_gesture_swipe_v1, zwp_relative_pointer_v1,
+};
 
 const LEFT: u32 = 0x110;
 
@@ -150,6 +157,118 @@ fn focus_changes_outside_input_end_their_frame() {
             client.received.pointer
         );
     }
+}
+
+#[test]
+fn client_hears_every_pointer_movement_in_its_own_units() {
+    let server = Server::start();
+    let mut client = server.connect();
+    let pointer = client.seat(0).get_pointer();
+    let gestures: ZwpPointerGesturesV1 = client.global(1);
+    let _swipe = gestures.get_swipe_gesture(&pointer);
+    let _pinch = gestures.get_pinch_gesture(&pointer);
+    let relatives: ZwpRelativePointerManagerV1 = client.global(1);
+    let _relative = relatives.get_relative_pointer(&pointer);
+    let id = client.mapped(50, 50).id;
+
+    server.call(move |state| {
+        for client in state.display.clients().iter() {
+            client.set_units(1.5);
+        }
+        let time = Duration::from_millis(5);
+        let delta = Point::new(4.0, -2.0);
+        motion_to(state, Some((id, (0.0, 0.0))), (2.0, 2.0));
+        motion_to(state, Some((id, (0.0, 0.0))), (4.0, 8.0));
+        let mut seat = state.seat_mut();
+        seat.relative_motion(RelativeMotion {
+            delta,
+            unaccelerated: delta,
+            time,
+        });
+        seat.gesture(Gesture::SwipeBegin { fingers: 3, time });
+        seat.gesture(Gesture::SwipeUpdate { delta, time });
+        seat.gesture(Gesture::SwipeEnd {
+            cancelled: false,
+            time,
+        });
+        seat.gesture(Gesture::PinchBegin { fingers: 2, time });
+        seat.gesture(Gesture::PinchUpdate {
+            delta,
+            scale: 2.0,
+            rotation: 0.0,
+            time,
+        });
+    });
+    client.roundtrip();
+
+    let received = &client.received;
+    assert!(received.pointer.iter().any(|event| matches!(
+        event,
+        wl_pointer::Event::Motion { surface_x, surface_y, .. }
+            if (*surface_x, *surface_y) == (6.0, 12.0)
+    )));
+    assert!(received.relative.iter().any(|event| matches!(
+        event,
+        zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, .. }
+            if (*dx, *dy) == (6.0, -3.0)
+    )));
+    assert!(received.swipe.iter().any(|event| matches!(
+        event,
+        zwp_pointer_gesture_swipe_v1::Event::Update { dx, dy, .. }
+            if (*dx, *dy) == (6.0, -3.0)
+    )));
+    assert!(received.pinch.iter().any(|event| matches!(
+        event,
+        zwp_pointer_gesture_pinch_v1::Event::Update { dx, dy, scale, .. }
+            if (*dx, *dy, *scale) == (6.0, -3.0, 2.0)
+    )));
+}
+
+#[test]
+fn client_names_points_in_its_own_units() {
+    let server = Server::start();
+    let mut client = server.connect();
+    let pointer = client.seat(0).get_pointer();
+    let warps: WpPointerWarpV1 = client.global(1);
+    let target = client.mapped(50, 50);
+    let id = target.id;
+    server.call(move |state| {
+        for client in state.display.clients().iter() {
+            client.set_units(1.5);
+        }
+        motion_to(state, Some((id, (10.0, 0.0))), (12.0, 2.0));
+    });
+    client.roundtrip();
+    let (serial, _) = entered(&client.received)[0];
+
+    let image = client.global::<WlCompositor>(6).create_surface();
+    pointer.set_cursor(serial, Some(&image), 8, 11);
+    warps.warp_pointer(&target.surface, &pointer, 6.0, 3.0, serial);
+    client.roundtrip();
+    let (hotspots, warped) = server.call(|state| {
+        let hotspots: Vec<(f64, f64)> = state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                SeatEvent::Cursor {
+                    image: CursorImage::Surface { hotspot, .. },
+                    ..
+                } => Some((hotspot.x * 1.5, hotspot.y * 1.5)),
+                _ => None,
+            })
+            .collect();
+        let warped: Vec<(f64, f64)> = state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                SeatEvent::Warp { location, .. } => Some((*location).into()),
+                _ => None,
+            })
+            .collect();
+        (hotspots, warped)
+    });
+    assert_eq!(hotspots, [(8.0, 11.0)]);
+    assert_eq!(warped, [(14.0, 2.0)]);
 }
 
 #[test]

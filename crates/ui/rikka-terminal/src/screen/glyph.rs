@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rikka_terminal_sprites::Sprite;
-use rikka_types::{Color, Rect};
+use rikka_types::{Color, PixelSize, Rect};
 use rikka_ui::text::TextRun;
 use rikka_ui::{IconFont, IconSpec, ImageSource, PaintCtx};
 
@@ -53,11 +53,10 @@ impl Glyph {
             Glyph::Icon(spec) => ctx.draw_icon(rect, *spec, color),
             Glyph::Sprite(sprite) => {
                 let snapped = ctx.snap_rect(rect);
-                let width = (snapped.width() * ctx.scale()).round() as u32;
-                let height = (snapped.height() * ctx.scale()).round() as u32;
-                if width == 0 || height == 0 {
+                if snapped.is_empty() {
                     return;
                 }
+                let PixelSize { width, height } = ctx.pixels(rect);
                 if let Some(mask) = mask(*sprite, width, height) {
                     ctx.draw_mask(snapped, mask, color);
                 }

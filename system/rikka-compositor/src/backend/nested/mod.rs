@@ -15,14 +15,14 @@ use rikka_compositor_geometry::{Point, Size, Transform};
 use rikka_compositor_input::DeviceSettings;
 use rikka_compositor_reactor::{Interest, Reactor, Timestamp, Token};
 use rikka_compositor_surface::{Presentation, PresentationKind, Refresh};
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 use rikka_present::Presenter;
 use rikka_renderer::{
     Acquired, Buffering, FrameStart, Present, Recorded, Renderer, Scene, SurfaceConfig,
 };
 use rikka_seat::Seats;
 use rikka_types::CursorShape;
-use rikka_wayland::{Display, PresentationFeedback};
+use rikka_wayland::{Display, PresentationFeedback, Scale};
 use rikka_wayland_client::{Connection, Queue};
 
 use self::host::{Heard, Host};
@@ -39,8 +39,6 @@ use crate::session::NiceCapability;
 use crate::state::{Compositor, Parts};
 
 const HEAD: &str = "nested-0";
-
-const CURSOR_SCALE: u32 = 1;
 
 pub(crate) struct Nested {
     reactor: Reactor<Compositor>,
@@ -176,7 +174,7 @@ impl Nested {
         tracing::info!(
             width = shape.pixels.width,
             height = shape.pixels.height,
-            scale = shape.scale,
+            scale = shape.scale.factor(),
             "host window configured"
         );
         Ok(nested)
@@ -232,7 +230,7 @@ impl Nested {
         self.host.seats.show_cursor(
             self.host.window.surface(),
             CursorShape::Hidden,
-            CURSOR_SCALE,
+            Scale::Integer(1),
         );
         let reshaped = self.reshape(parts);
         let shown = std::mem::take(&mut *self.shown.lock());
@@ -261,13 +259,13 @@ impl Nested {
             origin: output
                 .and_then(|output| output.area())
                 .map_or(Point::zero(), |area| area.loc.to_f64()),
-            scale: output.map_or(self.shape.scale, |output| output.scale()),
+            scale: output.map_or(self.shape.scale.factor(), |output| output.scale().factor()),
             transform: self.transform,
             window: Size::new(
                 f64::from(self.shape.pixels.width),
                 f64::from(self.shape.pixels.height),
             ),
-            host_scale: self.shape.scale,
+            host_scale: self.shape.scale.factor(),
         };
         let time = monotonic();
         let pending = &mut parts.input.pending;
@@ -323,12 +321,11 @@ impl Nested {
     fn fit(&mut self) {
         let Shape {
             logical,
-            pixels,
             scale,
             resizing,
+            ..
         } = self.shape;
-        self.presenter
-            .resize((pixels.width, pixels.height), scale, resizing);
+        self.presenter.resize(logical.into(), scale, resizing);
         self.drawn = logical;
     }
 
@@ -481,7 +478,7 @@ fn head(shape: Shape, refresh: u32) -> Head {
             height: shape.pixels.height,
             refresh,
         }],
-        scale: shape.scale,
+        scale: OutputScale::nearest(shape.scale.factor()),
         hdr: None,
         built_in: false,
     }

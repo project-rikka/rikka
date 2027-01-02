@@ -1,11 +1,10 @@
 use rikka_compositor_geometry::Transform;
 use rikka_compositor_protocols::wl_output::{self, WlOutput};
+use rikka_compositor_types::OutputScale;
 
 use crate::ids::SurfaceId;
 use crate::surface::Surface;
 use crate::surfaces::Surfaces;
-
-const FRACTIONAL_DENOMINATOR: f64 = 120.0;
 
 impl Surfaces {
     pub fn enter(&mut self, surface: SurfaceId, output: &WlOutput) {
@@ -32,7 +31,7 @@ impl Surfaces {
         surface.resource.leave(output);
     }
 
-    pub fn set_preferred_scale(&mut self, surface: SurfaceId, scale: f64) {
+    pub fn set_preferred_scale(&mut self, surface: SurfaceId, scale: OutputScale) {
         let Some(surface) = self.surfaces.get_mut(surface) else {
             return;
         };
@@ -40,9 +39,8 @@ impl Surfaces {
         if previous == Some(scale) {
             return;
         }
-        let integer = buffer_scale(scale);
-        if previous.map(buffer_scale) != Some(integer) {
-            surface.resource.preferred_buffer_scale(integer);
+        if previous.map(OutputScale::integer) != Some(scale.integer()) {
+            surface.resource.preferred_buffer_scale(scale.integer());
         }
         send_fractional(surface);
     }
@@ -64,10 +62,6 @@ pub(crate) fn send_fractional(surface: &Surface) {
     if let (Some(fractional), Some(scale)) =
         (&surface.extensions.fractional, surface.preferred.scale)
     {
-        fractional.preferred_scale((scale * FRACTIONAL_DENOMINATOR).round() as u32);
+        fractional.preferred_scale(scale.numerator());
     }
-}
-
-fn buffer_scale(scale: f64) -> i32 {
-    scale.ceil().max(1.0) as i32
 }

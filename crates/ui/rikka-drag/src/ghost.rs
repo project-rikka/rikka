@@ -4,9 +4,10 @@ use rikka_present::Presenter;
 use rikka_renderer::{
     Acquired, FrameStart, Present as _, Recorded, Renderer, Scene, SurfaceConfig,
 };
+use rikka_types::PixelSize;
 use rikka_ui::DragIcon;
 use rikka_ui_host::carried::{self, Carried};
-use rikka_wayland::Host;
+use rikka_wayland::{Host, Scale};
 use rikka_wayland_client::wl_surface::WlSurface;
 
 pub(crate) struct Ghost {
@@ -20,22 +21,18 @@ impl Ghost {
         host: &Host,
         surface: &WlSurface,
         icon: DragIcon,
-        scale: f32,
+        scale: Scale,
     ) -> rikka_renderer::Result<Self> {
-        let size = icon.size;
+        let size = PixelSize::new(whole(icon.size.width), whole(icon.size.height));
         let config = SurfaceConfig {
             transparent: true,
             ..SurfaceConfig::default()
         };
         let mut presenter =
             Presenter::new(host, surface, renderer, config).map_err(rikka_renderer::Error::from)?;
-        presenter.resize(
-            (pixels(size.width, scale), pixels(size.height, scale)),
-            f64::from(scale),
-            false,
-        );
+        presenter.resize(size, scale, false);
         Ok(Self {
-            carried: Carried::new(renderer, icon, scale),
+            carried: Carried::new(renderer, icon, scale.factor() as f32),
             presenter,
         })
     }
@@ -85,6 +82,6 @@ fn record(
     }
 }
 
-fn pixels(logical: f32, scale: f32) -> u32 {
-    (logical * scale).round().max(1.0) as u32
+fn whole(logical: f32) -> u32 {
+    logical.ceil().max(1.0) as u32
 }

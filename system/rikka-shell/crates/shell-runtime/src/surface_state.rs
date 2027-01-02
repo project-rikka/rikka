@@ -1,5 +1,6 @@
 use rikka_blur::{Glass, ShadowCasting, SurfaceRegions};
 use rikka_types::Size;
+use rikka_wayland::{Scale, Scaling};
 use rikka_wayland_client::ObjectId;
 use rikka_wayland_client::wl_output::WlOutput;
 use rikka_window_view::WindowViews;
@@ -15,7 +16,8 @@ pub(super) struct SurfaceState {
     pub(crate) output: Option<ObjectId>,
     pub(super) entered: Vec<WlOutput>,
     pub(crate) logical: Size,
-    pub(crate) scale: i32,
+    pub(crate) scaling: Scaling,
+    pub(crate) scale: Scale,
     pub(crate) configured: bool,
     pub(crate) fit: Option<Measured>,
     pub(crate) room: Size,
@@ -42,6 +44,7 @@ impl SurfaceState {
         role: Role,
         fit: Option<Measured>,
         room: Size,
+        scaling: Scaling,
         behind: SurfaceEffects<'_>,
     ) -> Self {
         let blurred = behind.glass.map(|glass| glass.for_surface(role.surface()));
@@ -56,7 +59,8 @@ impl SurfaceState {
             output,
             entered: Vec::new(),
             logical: Size::new(0.0, 0.0),
-            scale: 1,
+            scale: scaling.scale(|| 1),
+            scaling,
             configured: false,
             fit,
             room,

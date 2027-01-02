@@ -1,4 +1,4 @@
-use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Scale};
+use rikka_compositor_geometry::{Logical, Physical, Point, Rect};
 use rikka_compositor_output::blur_region;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_renderer::{BackdropCache, Node, NodeId, Scene};
@@ -13,7 +13,7 @@ use super::placed::{Material, Pane, Piece};
 use super::repaint::{Occupant, Repaint};
 use super::ring::Ring;
 use crate::policy::Glass;
-use crate::render::{Depth, View, placed_shape};
+use crate::render::{Depth, Footing, View};
 use crate::wayland::ViewId;
 
 #[derive(Debug, Clone, Copy)]
@@ -24,8 +24,7 @@ pub(crate) enum Frosting {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Behind {
-    pub(crate) origin: Point<f64, Logical>,
-    pub(crate) scale: Scale<f64>,
+    pub(crate) footing: Footing,
     pub(crate) density: f64,
     pub(crate) alpha: f32,
     pub(crate) stack: usize,
@@ -35,7 +34,7 @@ pub(crate) struct Behind {
 
 impl Behind {
     fn place(&self, shape: RoundedRect) -> RoundedRect {
-        placed_shape(self.origin, self.scale, shape)
+        self.footing.shape(shape)
     }
 }
 
@@ -86,11 +85,12 @@ impl Panes {
             ) else {
                 continue;
             };
+            let footing = Footing::new(origin, view.scale);
             let shapes = self.pane_shapes.entry((root, None)).or_default();
             self.docked.extend(
                 shapes
                     .panes(region, size)
-                    .map(|(_, shape)| placed_shape(origin, view.scale.into(), shape)),
+                    .map(|(_, shape)| footing.shape(shape)),
             );
         }
         let shifted = rikka_types::Point::new((shift * view.scale) as f32, 0.0);

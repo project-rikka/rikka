@@ -1,5 +1,5 @@
 use rikka_compositor_desktop::{Drawn, WindowId};
-use rikka_compositor_geometry::{Buffer, Logical, Rect, Size};
+use rikka_compositor_geometry::{Buffer, Size};
 use rikka_compositor_output::CaptureSource;
 use rikka_compositor_protocols::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1;
 use rikka_compositor_surface::SurfaceId;
@@ -10,15 +10,8 @@ use crate::render::View;
 use crate::windows::Windows;
 
 pub(super) fn buffer_size(view: View) -> Option<Size<i32, Buffer>> {
-    let size = pixels(view.area, view.scale);
-    (size.w > 0 && size.h > 0).then_some(size)
-}
-
-fn pixels(area: Rect<i32, Logical>, scale: f64) -> Size<i32, Buffer> {
-    Size::new(
-        (f64::from(area.size.w) * scale).round() as i32,
-        (f64::from(area.size.h) * scale).round() as i32,
-    )
+    let Size { w, h, .. } = view.screen().size;
+    (w > 0 && h > 0).then(|| Size::new(w, h))
 }
 
 impl Windows {
@@ -59,7 +52,7 @@ impl CaptureRef<'_> {
         let scale = self
             .window_output(window)
             .and_then(|output| self.outputs.get(output))
-            .map_or(1.0, |output| output.scale());
+            .map_or(1.0, |output| output.scale().factor());
         Some(View { area, scale })
     }
 }

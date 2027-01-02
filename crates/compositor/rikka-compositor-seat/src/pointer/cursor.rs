@@ -1,7 +1,8 @@
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_protocols::wl_surface::WlSurface;
+use rikka_compositor_server::units_of;
 use rikka_compositor_surface::{Committed, Role, RoleError, SurfaceId, assign_role};
-use rikka_wayland_wire::{ClientId, serial_not_before};
+use rikka_wayland_wire::{ClientId, Resource, serial_not_before};
 
 use crate::access::Access;
 use crate::event::SeatEvent;
@@ -10,13 +11,13 @@ use crate::ids::{SeatId, ToolId};
 use crate::pointer::shape::CursorShape;
 use crate::surface;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CursorImage {
     Hidden,
     Shape(CursorShape),
     Surface {
         surface: SurfaceId,
-        hotspot: Point<i32, Logical>,
+        hotspot: Point<f64, Logical>,
     },
 }
 
@@ -36,7 +37,7 @@ pub(crate) enum CursorOwner {
 pub(crate) struct CursorRole {
     seat: SeatId,
     owner: CursorOwner,
-    hotspot: Point<i32, Logical>,
+    hotspot: Point<f64, Logical>,
 }
 
 impl<S: SeatHost> Role<S> for CursorRole {
@@ -49,7 +50,7 @@ impl<S: SeatHost> Role<S> for CursorRole {
         let Some(role) = state.surfaces().role_mut::<CursorRole>(commit.surface) else {
             return;
         };
-        role.hotspot -= commit.offset;
+        role.hotspot -= commit.offset.to_f64();
         let (seat, owner, hotspot) = (role.seat, role.owner, role.hotspot);
         show(
             state,
@@ -69,7 +70,7 @@ pub(crate) fn set_cursor<S: SeatHost>(
     seat: SeatId,
     owner: CursorOwner,
     surface: Option<WlSurface>,
-    hotspot: Point<i32, Logical>,
+    hotspot: Point<f64, Logical>,
 ) -> Result<(), RoleError> {
     let Some(surface) = surface else {
         show(state, seat, owner, CursorImage::Hidden, None);
@@ -161,6 +162,10 @@ pub(crate) fn cursor_surface_gone<A: Access>(state: &mut A, seat: SeatId, surfac
             Some(surface),
         );
     }
+}
+
+pub(crate) fn in_logical((x, y): (i32, i32), owner: &impl Resource) -> Point<f64, Logical> {
+    Point::new(f64::from(x), f64::from(y)).downscale(units_of(owner))
 }
 
 pub(crate) fn may_set_cursor<A: Access>(

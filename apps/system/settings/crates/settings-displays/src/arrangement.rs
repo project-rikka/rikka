@@ -22,6 +22,19 @@ pub fn snap(dropped: Bounds, others: &[Bounds]) -> (i32, i32) {
     (snapped.x, snapped.y)
 }
 
+pub fn beside(resized: (Bounds, Bounds), other: Bounds) -> (i32, i32) {
+    let (before, after) = resized;
+    let x = match other.x >= before.right() {
+        true => other.x + after.right() - before.right(),
+        false => other.x,
+    };
+    let y = match other.y >= before.bottom() {
+        true => other.y + after.bottom() - before.bottom(),
+        false => other.y,
+    };
+    (x, y)
+}
+
 pub fn union(bounds: impl IntoIterator<Item = Bounds>) -> Bounds {
     let mut bounds = bounds.into_iter();
     let Some(first) = bounds.next() else {

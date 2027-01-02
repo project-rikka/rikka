@@ -1,5 +1,5 @@
 use rikka_picture::RefreshRate;
-use rikka_wayland::output_scale;
+use rikka_types::OutputScale;
 use rikka_wayland_client::wl_output::{self, Mode, WlOutput};
 use rikka_wayland_client::wl_registry::WlRegistry;
 use rikka_wayland_client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
@@ -21,8 +21,8 @@ struct Output {
 }
 
 impl Output {
-    fn fine_scale(&self) -> Option<f64> {
-        output_scale(self.mode?, self.logical?)
+    fn fine_scale(&self) -> Option<OutputScale> {
+        OutputScale::between(self.mode?, self.logical?)
     }
 }
 
@@ -111,7 +111,7 @@ impl Outputs {
             .unwrap_or(1)
     }
 
-    pub(crate) fn expected_scale(&self) -> Option<f64> {
+    pub(crate) fn expected_scale(&self) -> Option<OutputScale> {
         let mut scales = self.outputs.iter().map(Output::fine_scale);
         let first = scales.next()??;
         scales.all(|scale| scale == Some(first)).then_some(first)

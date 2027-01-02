@@ -5,7 +5,7 @@ use rikka_compositor_shell::ToplevelStates;
 use crate::context::WindowsCtx;
 
 impl WindowsCtx<'_> {
-    pub(crate) fn stand(&mut self, window: WindowId, rect: Rect<i32, Logical>) -> bool {
+    pub(crate) fn take_placement(&mut self, window: WindowId, rect: Rect<i32, Logical>) -> bool {
         self.frames.request_all();
         let tiled = self.windows.is_tiled(window);
         let Some((record, policy)) = self.windows.desktop.window_and_policy_mut(window) else {
@@ -14,6 +14,14 @@ impl WindowsCtx<'_> {
         record.set_placement(policy.mode.placement(tiled));
         self.refresh_frame(window);
         self.rehome(window, rect);
+        true
+    }
+
+    pub(crate) fn stand(&mut self, window: WindowId, rect: Rect<i32, Logical>) -> bool {
+        if !self.take_placement(window, rect) {
+            return false;
+        }
+        let tiled = self.windows.is_tiled(window);
         let Some((record, policy)) = self.windows.desktop.window_and_policy_mut(window) else {
             return false;
         };
@@ -30,6 +38,13 @@ impl WindowsCtx<'_> {
                 true
             }
             WindowKind::X11(_) => self.configure_x11(window, rect),
+        }
+    }
+
+    pub(crate) fn carry_window(&mut self, window: WindowId, at: Point<f64, Logical>) {
+        if let Some(record) = self.windows.desktop.window_mut(window) {
+            let to = record.seek(at);
+            self.move_window(window, to);
         }
     }
 

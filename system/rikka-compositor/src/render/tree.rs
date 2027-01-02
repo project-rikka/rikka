@@ -6,16 +6,17 @@ use rikka_types::{Rect as SceneRect, RoundedRect};
 use super::caption::{CaptionNodes, PlacedCaption};
 use super::depth::Depth;
 use super::edge::{Edge, EdgeNode};
+use super::footing::Footing;
 use super::shadow::{Cast, ShadowNodes};
 use super::textures::{ClientTextures, Look};
+use super::unstretched::unstretched_source;
 use super::window_shape::WindowShape;
 use crate::glass::RegionShapes;
 use crate::wayland::ViewId;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Placement {
-    pub(crate) origin: Point<f64, Logical>,
-    pub(crate) scale: Scale<f64>,
+    pub(crate) footing: Footing,
     pub(crate) alpha: f32,
     pub(crate) clip: Option<RoundedRect>,
 }
@@ -143,6 +144,7 @@ pub(crate) struct SurfaceTree {
     shadows: ShadowNodes,
     casters: RegionShapes,
     focus: f32,
+    drift: Point<f64, Logical>,
     scratch: Scratch,
 }
 
@@ -165,12 +167,21 @@ impl SurfaceTree {
             shadows: ShadowNodes::default(),
             casters: RegionShapes::default(),
             focus: 0.0,
+            drift: Point::zero(),
             scratch: Scratch::default(),
         }
     }
 
     pub(crate) fn set_audience(&mut self, audience: Audience) {
         self.audience = audience;
+    }
+
+    pub(crate) fn set_drift(&mut self, drift: Point<f64, Logical>) {
+        self.drift = drift;
+    }
+
+    pub(crate) fn drift(&self) -> Point<f64, Logical> {
+        self.drift
     }
 
     pub(crate) fn root(&self) -> SurfaceId {
@@ -290,13 +301,13 @@ impl SurfaceTree {
             else {
                 continue;
             };
-            let origin = placement.origin + placed.location.to_f64();
-            let rect = physical(origin, size.to_f64(), placement.scale);
+            let within = placed.location.to_f64();
+            let footing = placement.footing;
+            let rect = footing.pixels(Rect::new(within, size.to_f64()));
             let shape = Shape {
                 look,
                 source: match look {
-                    Look::Texture(..) => surface
-                        .source_in_buffer()
+                    Look::Texture(..) => unstretched_source(surface, rect.size, footing.scale)
                         .map(|source| (SceneRect::from(source), surface.transform())),
                     Look::Solid(_) => None,
                 },
@@ -319,8 +330,8 @@ impl SurfaceTree {
                     ..
                 } = &mut self.scratch;
                 let area = Area {
-                    origin,
-                    scale: placement.scale,
+                    size,
+                    scale: footing.scale,
                     rect,
                 };
                 match clipped {
@@ -355,16 +366,14 @@ impl SurfaceTree {
                                 damage,
                             ) =>
                         {
-                            let bleed = shape.bleed(rect, placement.scale);
+                            let bleed = shape.bleed(rect, footing.scale);
                             previous.changed.clear();
                             previous.changed.extend(damage.iter().filter_map(|damaged| {
-                                physical(
-                                    origin + damaged.loc.to_f64(),
-                                    damaged.size.to_f64(),
-                                    placement.scale,
-                                )
-                                .grown(bleed)
-                                .intersection(rect)
+                                let damaged = damaged.to_f64();
+                                footing
+                                    .pixels(Rect::new(within + damaged.loc, damaged.size))
+                                    .grown(bleed)
+                                    .intersection(rect)
                             }));
                             ContentChange::Damaged
                         }
@@ -528,18 +537,14 @@ fn restyle(
 
 #[derive(Debug, Clone, Copy)]
 struct Area {
-    origin: Point<f64, Logical>,
+    size: Size<i32, Logical>,
     scale: Scale<f64>,
     rect: Rect<i32, Physical>,
 }
 
 fn opaque_rects_into(
     opaque: &Region<Logical>,
-    Area {
-        origin,
-        scale,
-        rect,
-    }: Area,
+    Area { size, scale, rect }: Area,
     look: Look,
     into: &mut Vec<Rect<i32, Physical>>,
 ) {
@@ -549,9 +554,25 @@ fn opaque_rects_into(
         }
         return;
     }
+    let covered = |start: i32, length: i32, whole: i32, pixels: i32, scale: f64| {
+        let end = start + length;
+        let first = match start <= 0 {
+            true => 0,
+            false => (f64::from(start) * scale).ceil() as i32,
+        };
+        let last = match end >= whole {
+            true => pixels,
+            false => ((f64::from(end) * scale).floor() as i32).min(pixels),
+        };
+        (last > first).then_some((first, last - first))
+    };
     into.extend(opaque.iter().filter_map(|area| {
-        let inner = inside(origin + area.loc.to_f64(), area.size.to_f64(), scale)?;
-        inner.intersection(rect)
+        let (left, width) = covered(area.loc.x, area.size.w, size.w, rect.size.w, scale.x)?;
+        let (top, height) = covered(area.loc.y, area.size.h, size.h, rect.size.h, scale.y)?;
+        Some(Rect::new(
+            rect.loc + Point::new(left, top),
+            Size::new(width, height),
+        ))
     }));
 }
 
@@ -580,43 +601,4 @@ fn within_into(
             .iter()
             .filter_map(|inner| area.intersection(*inner))
     }));
-}
-
-pub(crate) fn placed_shape(
-    origin: Point<f64, Logical>,
-    scale: Scale<f64>,
-    shape: RoundedRect,
-) -> RoundedRect {
-    let (x, y) = (scale.x as f32, scale.y as f32);
-    let left = ((origin.x as f32 + shape.rect.x()) * x).round();
-    let top = ((origin.y as f32 + shape.rect.y()) * y).round();
-    RoundedRect::new(
-        SceneRect::new(left, top, shape.rect.width() * x, shape.rect.height() * y),
-        shape.radii * x.min(y),
-    )
-}
-
-pub(crate) fn physical(
-    origin: Point<f64, Logical>,
-    size: Size<f64, Logical>,
-    scale: Scale<f64>,
-) -> Rect<i32, Physical> {
-    let left = (origin.x * scale.x).round() as i32;
-    let top = (origin.y * scale.y).round() as i32;
-    let right = ((origin.x + size.w) * scale.x).round() as i32;
-    let bottom = ((origin.y + size.h) * scale.y).round() as i32;
-    Rect::new(Point::new(left, top), Size::new(right - left, bottom - top))
-}
-
-fn inside(
-    origin: Point<f64, Logical>,
-    size: Size<f64, Logical>,
-    scale: Scale<f64>,
-) -> Option<Rect<i32, Physical>> {
-    let left = (origin.x * scale.x).ceil() as i32;
-    let top = (origin.y * scale.y).ceil() as i32;
-    let right = ((origin.x + size.w) * scale.x).floor() as i32;
-    let bottom = ((origin.y + size.h) * scale.y).floor() as i32;
-    (right > left && bottom > top)
-        .then(|| Rect::new(Point::new(left, top), Size::new(right - left, bottom - top)))
 }

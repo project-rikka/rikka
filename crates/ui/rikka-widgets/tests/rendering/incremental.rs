@@ -130,17 +130,18 @@ fn opening() -> Page {
     }
 }
 
-fn open_ui(page: &Page, theme: &Theme) -> TypedUi<Page> {
+fn open_ui(page: &Page, theme: &Theme, scale: f32) -> TypedUi<Page> {
     let mut ui = TypedUi::new(page.clone(), page_view, theme.clone());
     ui.set_background(Some(UNCOVERED));
-    ui.set_viewport(Size::new(VIEW as f32, VIEW as f32), 1.0);
+    let logical = VIEW as f32 / scale;
+    ui.set_viewport(Size::new(logical, logical), scale);
     ui
 }
 
-fn fresh(renderer: &mut Renderer, page: &Page, theme: &Theme) -> Vec<u8> {
+fn fresh(renderer: &mut Renderer, page: &Page, theme: &Theme, scale: f32) -> Vec<u8> {
     let mut target = renderer.create_target(VIEW, VIEW).unwrap();
     let mut scene = Scene::new();
-    let mut ui = open_ui(page, theme);
+    let mut ui = open_ui(page, theme, scale);
     let start = Instant::now();
     ui.render(Rendering::new(&mut scene).with_time(start));
     ui.render(Rendering::new(&mut scene).with_time(start + Duration::from_secs(2)));
@@ -178,7 +179,7 @@ struct Replay {
 }
 
 impl Replay {
-    fn open(theme: &Theme) -> Replay {
+    fn open(theme: &Theme, scale: f32) -> Replay {
         let mut renderer = renderer();
         let target = renderer.create_target(VIEW, VIEW).unwrap();
         let preparer = renderer.preparer();
@@ -189,7 +190,7 @@ impl Replay {
             mirror: Scene::new(),
             frame: SceneFrame::default(),
             preparer,
-            ui: open_ui(&opening(), theme),
+            ui: open_ui(&opening(), theme, scale),
             now: Instant::now(),
         }
     }
@@ -215,13 +216,13 @@ impl Replay {
     }
 }
 
-fn assert_replay_matches_fresh(theme: &Theme, pages: &[Page]) {
-    let mut replay = Replay::open(theme);
+fn assert_replay_matches_fresh(theme: &Theme, scale: f32, pages: &[Page]) {
+    let mut replay = Replay::open(theme, scale);
     for (at, page) in pages.iter().enumerate() {
         let changed = page.clone();
         replay.ui.update(|state| *state = changed);
         let drawn = replay.settle();
-        let expected = fresh(&mut replay.renderer, page, theme);
+        let expected = fresh(&mut replay.renderer, page, theme, scale);
         if let Some((count, bounds)) = differing(&drawn, &expected) {
             panic!("change {at}: {count} pixels in {bounds:?} differ from fresh draw");
         }
@@ -231,12 +232,14 @@ fn assert_replay_matches_fresh(theme: &Theme, pages: &[Page]) {
 #[derive(Debug)]
 struct Wandering {
     liquid: bool,
+    scale: f32,
     changes: Vec<Change>,
 }
 
 fn wandering(source: &mut Source) -> Wandering {
     Wandering {
         liquid: source.bool(),
+        scale: source.pick(&[1.0, 1.25, 1.5, 1.75]),
         changes: source.vec(1..=24, change),
     }
 }
@@ -264,6 +267,6 @@ fn incremental_frames_match_fresh_draw() {
                 page.clone()
             })
             .collect();
-        assert_replay_matches_fresh(&theme, &pages);
+        assert_replay_matches_fresh(&theme, wandering.scale, &pages);
     });
 }

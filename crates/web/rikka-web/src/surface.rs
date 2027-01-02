@@ -604,7 +604,7 @@ fn draw_content(shared: &ViewShared, ctx: &mut PaintCtx<'_>) {
         ),
         Content::Feed { width, height } => (ImageSource::Feed(shared.feed.clone()), width, height),
     };
-    let origin = ctx.bounds().origin;
+    let origin = ctx.snap_rect(ctx.bounds()).origin;
     let scale = ctx.scale();
     ctx.draw_sprite(Sprite::new(
         Rect::new(
@@ -629,15 +629,13 @@ fn draw_cursor(cursor: &Cursor, pointer: Option<Point>, ctx: &mut PaintCtx<'_>) 
         height,
         hotspot,
     } = picture;
-    ctx.draw_sprite(Sprite::new(
-        Rect::new(
-            origin.x + pointer.x - hotspot.x / scale,
-            origin.y + pointer.y - hotspot.y / scale,
-            *width as f32 / scale,
-            *height as f32 / scale,
-        ),
-        ImageSource::Feed(feed.clone()),
+    let shown = ctx.snap_rect(Rect::new(
+        origin.x + pointer.x - hotspot.x / scale,
+        origin.y + pointer.y - hotspot.y / scale,
+        *width as f32 / scale,
+        *height as f32 / scale,
     ));
+    ctx.draw_sprite(Sprite::new(shown, ImageSource::Feed(feed.clone())));
 }
 
 fn cursor_shape(view: &View) -> CursorShape {
@@ -696,8 +694,9 @@ impl Widget for WebSurface {
             state.watching = true;
             ctx.request_build();
         }
+        let reduction = self.reduction(bounds.size);
         self.view
-            .place(bounds, ctx.scale(), self.reduction(bounds.size));
+            .place(ctx.snap_rect(bounds), ctx.scale(), reduction);
         ctx.pulse(shared.pulse());
         let cursor = shared.state().cursor.clone();
         let pointer = state.pointer.position;
@@ -792,7 +791,10 @@ fn popup_element(root: &View, popup: &Popup, origin: Point) -> Element {
         view: popup.view.clone(),
         style: Style::default(),
     }
-    .size(desired.width as f32 / scale, desired.height as f32 / scale)
+    .size(
+        (desired.width as f32 / scale).ceil(),
+        (desired.height as f32 / scale).ceil(),
+    )
     .position(
         (desired.x as f32 - origin.x) / scale,
         (desired.y as f32 - origin.y) / scale,

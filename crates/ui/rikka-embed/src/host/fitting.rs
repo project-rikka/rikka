@@ -1,4 +1,5 @@
 use rikka_compositor_geometry::{Logical, Point, Size};
+use rikka_compositor_types::OutputScale;
 use rikka_types::Rect;
 
 use crate::order::Pane;
@@ -64,14 +65,19 @@ impl Fit {
 
     fn solve(&mut self) -> bool {
         let share = |given: i32, needed: i32| f64::from(given) / f64::from(needed.max(1));
-        self.reduction = share(self.pane.width, self.least.w)
+        let reduction = share(self.pane.width, self.least.w)
             .min(share(self.pane.height, self.least.h))
             .clamp(SMALLEST, 1.0);
+        let scale = match reduction < 1.0 {
+            true => OutputScale::at_most(self.pane.scale.factor() * reduction),
+            false => self.pane.scale,
+        };
+        self.reduction = scale.factor() / self.pane.scale.factor();
         let grown = |given: i32| (f64::from(given) / self.reduction).round() as i32;
         let room = Pane {
             width: grown(self.pane.width),
             height: grown(self.pane.height),
-            scale: self.pane.scale * self.reduction,
+            scale,
         };
         std::mem::replace(&mut self.room, room) != room
     }

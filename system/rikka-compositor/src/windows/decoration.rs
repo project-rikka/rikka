@@ -252,6 +252,15 @@ impl WindowsCtx<'_> {
     }
 
     pub(crate) fn configure_x11(&mut self, window: WindowId, rect: Rect<i32, Logical>) -> bool {
+        self.configure_x11_as_asked(window, rect, None)
+    }
+
+    pub(crate) fn configure_x11_as_asked(
+        &mut self,
+        window: WindowId,
+        rect: Rect<i32, Logical>,
+        pixels: Option<(u32, u32)>,
+    ) -> bool {
         let Some(record) = self.windows.desktop.window(window) else {
             return false;
         };
@@ -259,6 +268,7 @@ impl WindowsCtx<'_> {
             return false;
         };
         let content = record.frame().content(rect);
-        self.x11.configure(x11, content)
+        let at = content.loc.to_f64() + record.drift_at(rect.loc);
+        self.x11.configure(x11, at, content.size, pixels)
     }
 }

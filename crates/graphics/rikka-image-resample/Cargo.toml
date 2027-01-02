@@ -8,6 +8,7 @@ autotests = false
 visibility = [
     "benchmarks/**",
     "crates/**",
+    "system/rikka-compositor",
     "xtask/**",
 ]
 

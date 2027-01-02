@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rikka_compositor_caption::{Button, Caption};
-use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Scale, Size};
+use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Size};
 use rikka_renderer::{Audience, Node, NodeId, Scene};
 use rikka_symbols::MaterialSymbol;
 use rikka_text::{IconSpec, TextLayout, TextPaint, TextSpec, Weight, Wrap};
@@ -9,7 +9,8 @@ use rikka_theme::caption;
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 
 use super::depth::Depth;
-use super::tree::{Placement, physical};
+use super::footing::Footing;
+use super::tree::Placement;
 use crate::glass::pane_key;
 
 const SLOTS: usize = 9;
@@ -55,8 +56,7 @@ impl CaptionPaint {
     ) -> PlacedCaption {
         PlacedCaption {
             offset: (self.geometry.loc - drawn_at).to_f64(),
-            origin: placement.origin,
-            scale: placement.scale,
+            footing: placement.footing,
             clip: placement.clip,
             alpha: placement.alpha,
             paint: self,
@@ -68,8 +68,7 @@ impl CaptionPaint {
 pub(crate) struct PlacedCaption {
     paint: CaptionPaint,
     offset: Point<f64, Logical>,
-    origin: Point<f64, Logical>,
-    scale: Scale<f64>,
+    footing: Footing,
     clip: Option<RoundedRect>,
     alpha: f32,
 }
@@ -93,15 +92,12 @@ impl PlacedCaption {
     }
 
     fn rect(&self, local: Rect<f64, Logical>) -> Rect<i32, Physical> {
-        physical(
-            self.origin + self.offset + local.loc,
-            local.size,
-            self.scale,
-        )
+        let within = Rect::new(self.offset + local.loc, local.size);
+        self.footing.pixels(within)
     }
 
     fn zoom(&self) -> f32 {
-        self.scale.x.min(self.scale.y) as f32
+        self.footing.zoom()
     }
 
     pub(crate) fn area(&self) -> Rect<i32, Physical> {

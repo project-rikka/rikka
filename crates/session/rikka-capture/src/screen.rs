@@ -17,6 +17,8 @@ use rikka_wayland_client::ext_image_copy_capture_manager_v1::{
 use rikka_wayland_client::ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1;
 use rikka_wayland_client::zwp_linux_buffer_params_v1::Flags;
 use rikka_wayland_client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+use rikka_wayland_client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
+use rikka_wayland_client::zxdg_output_v1::ZxdgOutputV1;
 use rikka_wayland_client::{wl_output, wl_pointer, wl_seat, wl_shm};
 use rikka_worker::wait_readable;
 use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, ftruncate, memfd_create};
@@ -29,6 +31,7 @@ use crate::frames::{CursorFrames, CursorSlot, Frames, Slot, cursor_sessions, ses
 use crate::source::{ScreenOutput, ScreenWindow, Source};
 use crate::state::{
     State, on_ext_foreign_toplevel_handle_v1, on_ext_foreign_toplevel_list_v1, on_wl_output,
+    on_zxdg_output_v1,
 };
 
 const MEMFD_NAME: &str = "rikka-capture";
@@ -58,6 +61,7 @@ impl Screen {
     fn new(display: Display) -> Result<Self> {
         let mut event_loop = display.event_loop::<State>();
         event_loop.on::<wl_output::WlOutput>(on_wl_output);
+        event_loop.on::<ZxdgOutputV1>(on_zxdg_output_v1);
         event_loop.on::<ExtForeignToplevelListV1>(on_ext_foreign_toplevel_list_v1);
         event_loop.on::<ExtForeignToplevelHandleV1>(on_ext_foreign_toplevel_handle_v1);
         let route = event_loop.route();
@@ -70,9 +74,11 @@ impl Screen {
         let dmabuf: Option<ZwpLinuxDmabufV1> = display.bind(2..=5).ok();
         let _: Result<ExtForeignToplevelListV1, _> = display.bind_on(&route, 1..=1);
 
+        let described: Option<ZxdgOutputManagerV1> = display.bind_optional_on(&route, 1..=3);
+
         let mut state = State::new(shm, dmabuf);
         for output in display.bind_all::<wl_output::WlOutput>(&route, 4) {
-            state.add_output(output);
+            state.add_output(output, described.as_ref());
         }
         event_loop.roundtrip(&mut state)?;
 

@@ -10,8 +10,8 @@ use rikka_input::DeviceEvent;
 use rikka_seat::{SeatEvent, SeatHost, Seats};
 use rikka_sync::{Condvar, Mutex};
 use rikka_syncobj::RenderNode;
-use rikka_types::{CursorShape, TextTarget};
-use rikka_wayland::{Display, EventLoop, FractionalScaleManager, output_scale};
+use rikka_types::{CursorShape, OutputScale, TextTarget};
+use rikka_wayland::{Display, EventLoop, FractionalScaleManager};
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_keyboard::WlKeyboard;
 use rikka_wayland_client::wl_output::{self, WlOutput};
@@ -366,8 +366,8 @@ fn listen(events: &mut EventLoop<State>) {
     events.on::<ZxdgOutputV1>(|state, _, event| {
         if let zxdg_output_v1::Event::LogicalSize { width, height } = event {
             let mode = (state.screen.width, state.screen.height);
-            if let Some(scale) = output_scale(mode, (width, height)) {
-                state.screen.scale = scale;
+            if let Some(scale) = OutputScale::between(mode, (width, height)) {
+                state.screen.scale = scale.factor();
             }
         }
     });
@@ -558,7 +558,8 @@ impl State {
                 true => CursorShape::Hidden,
                 false => window.cursor,
             };
-            self.seats.show_cursor(&window.surface, cursor, 1);
+            self.seats
+                .show_cursor(&window.surface, cursor, window.scaling.scale(|| 1));
         }
         let windows = &self.windows;
         self.seats

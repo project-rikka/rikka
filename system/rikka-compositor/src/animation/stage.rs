@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use rikka_compositor_caption::Button;
 use rikka_compositor_desktop::{Desktop, Drawn, Target, WindowId};
-use rikka_compositor_geometry::{Logical, Rect};
+use rikka_compositor_geometry::{Logical, Point, Rect, nearest_edge};
 use rikka_compositor_protocols::zwlr_layer_shell_v1::Layer as Level;
 use rikka_compositor_types::OutputId;
 use rikka_theme::{Palette, Shadows};
@@ -51,7 +51,7 @@ impl StageContext<'_> {
             output,
             View {
                 area,
-                scale: display.scale(),
+                scale: display.scale().factor(),
             },
             self.palette,
             now,
@@ -70,6 +70,10 @@ impl StageContext<'_> {
             let Some(record) = desktop.window(window) else {
                 continue;
             };
+            let drift = record.drift();
+            if drift != Point::zero() {
+                staging.drifts.insert(target, drift);
+            }
             if staging.moved.contains_key(&target) {
                 continue;
             }
@@ -94,7 +98,7 @@ impl StageContext<'_> {
                 staging.moved.insert(target, Moved { geometry, shown });
             }
         }
-        self.stage_bars(display.scale(), drawn, &mut staging);
+        self.stage_bars(display.scale().factor(), drawn, &mut staging);
         for (leaving, window) in self.animations.exiting(now) {
             running |= leaving.geometry.overlaps(area);
             match window {
@@ -138,6 +142,9 @@ impl StageContext<'_> {
             if let Some(moved) = staging.moved.get(&root).copied() {
                 staging.moved.insert(target, moved);
             }
+            if let Some(drift) = staging.drifts.get(&root).copied() {
+                staging.drifts.insert(target, drift);
+            }
             if staging.lifted.contains(&root) {
                 staging.lifted.push(target);
             }
@@ -152,7 +159,7 @@ impl StageContext<'_> {
         let Bars::Riding { shift, .. } = self.bars else {
             return;
         };
-        let whole_pixels = (shift * scale).round() / scale;
+        let whole_pixels = f64::from(nearest_edge(shift * scale)) / scale;
         staging.bars_shift = whole_pixels;
         for item in drawn {
             let Drawn::Surface {

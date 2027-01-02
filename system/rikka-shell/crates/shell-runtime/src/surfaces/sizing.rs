@@ -1,16 +1,15 @@
 use rikka_present::Presenter;
 use rikka_renderer::{Error as RendererError, SurfaceConfig};
-use rikka_types::Size;
+use rikka_types::{PixelSize, Size};
 use rikka_wayland_client::wl_output::WlOutput;
 use rikka_wayland_client::wl_surface::WlSurface;
+use rikka_wayland_client::wp_fractional_scale_v1;
 use rikka_wayland_client::{ObjectId, Proxy};
 
 use super::{PositionerState, Surfaces, taking};
 use crate::error::Result;
 use crate::screens::Screens;
 use shell_kit::hosting::Measured;
-
-const PREFERS_SCALE: u32 = 6;
 
 impl Surfaces {
     pub(crate) fn configure(
@@ -63,7 +62,7 @@ impl Surfaces {
             return Ok(());
         };
         hosted.state.entered.push(output);
-        self.rescale_unaware(surface, screens)
+        self.rescale(&id, screens)
     }
 
     pub(crate) fn left(
@@ -77,53 +76,54 @@ impl Surfaces {
             return Ok(());
         };
         hosted.state.entered.retain(|entered| entered != output);
-        self.rescale_unaware(surface, screens)
+        self.rescale(&id, screens)
     }
 
-    fn rescale_unaware(&mut self, surface: &WlSurface, screens: &Screens) -> Result<()> {
-        if surface.version() >= PREFERS_SCALE {
-            return Ok(());
+    pub(crate) fn prefer_whole_scale(
+        &mut self,
+        id: &ObjectId,
+        factor: i32,
+        screens: &Screens,
+    ) -> Result<()> {
+        if let Some(hosted) = self.embedder.get_mut(id) {
+            hosted.state.scaling.set_preferred_buffer_scale(factor);
         }
-        self.rescale(&surface.object_id(), screens)
+        self.rescale(id, screens)
+    }
+
+    pub(crate) fn prefer_scale(
+        &mut self,
+        id: &ObjectId,
+        event: wp_fractional_scale_v1::Event,
+        screens: &Screens,
+    ) -> Result<()> {
+        if let Some(hosted) = self.embedder.get_mut(id) {
+            hosted.state.scaling.handle_event(event);
+        }
+        self.rescale(id, screens)
     }
 
     pub(crate) fn rescale_all(&mut self, screens: &Screens) -> Result<()> {
-        let unaware: Vec<ObjectId> = self
-            .embedder
-            .iter()
-            .filter(|(_, hosted)| hosted.state.role.surface().version() < PREFERS_SCALE)
-            .map(|(id, _)| *id)
-            .collect();
-        for id in unaware {
+        let ids: Vec<ObjectId> = self.embedder.iter().map(|(id, _)| *id).collect();
+        for id in ids {
             self.rescale(&id, screens)?;
         }
         Ok(())
     }
 
     fn rescale(&mut self, id: &ObjectId, screens: &Screens) -> Result<()> {
-        let Some(hosted) = self.embedder.get(id) else {
-            return Ok(());
-        };
-        let Some(factor) = hosted
-            .state
-            .entered
-            .iter()
-            .map(|output| screens.scale(output))
-            .max()
-        else {
-            return Ok(());
-        };
-        self.set_scale(id, factor)
-    }
-
-    pub(crate) fn set_scale(&mut self, id: &ObjectId, factor: i32) -> Result<()> {
         let Some(hosted) = self.embedder.get_mut(id) else {
             return Ok(());
         };
-        if hosted.state.scale == factor {
+        let state = &mut hosted.state;
+        let (entered, standing) = (&state.entered, state.scale);
+        let scale = state.scaling.scale(|| {
+            let scales = entered.iter().map(|output| screens.scale(output));
+            scales.max().unwrap_or(standing.cursor_scale())
+        });
+        if std::mem::replace(&mut state.scale, scale) == scale {
             return Ok(());
         }
-        hosted.state.scale = factor;
         match hosted.state.configured {
             true => self.sync_size(id),
             false => Ok(()),
@@ -142,17 +142,15 @@ impl Surfaces {
 
         let scale = hosted.state.scale;
         let logical = hosted.state.logical;
-        let width = (logical.width * scale as f32).round().max(1.0) as u32;
-        let height = (logical.height * scale as f32).round().max(1.0) as u32;
+        let size = PixelSize::new(logical.width.round() as u32, logical.height.round() as u32);
         let viewport = match hosted.state.fit.is_none() {
             true => logical,
             false => hosted.state.room,
         };
-        hosted.ui.set_viewport(viewport, scale as f32);
+        hosted.ui.set_viewport(viewport, scale.factor() as f32);
 
-        let scale = f64::from(scale);
         if hosted.has_surface() {
-            hosted.adjust(move |presenter| presenter.resize((width, height), scale, false));
+            hosted.adjust(move |presenter| presenter.resize(size, scale, false));
             return Ok(());
         }
 
@@ -162,7 +160,7 @@ impl Surfaces {
             let mut renderer = self.renderer()?;
             Presenter::new(&host, &surface, &mut renderer, config).map_err(RendererError::from)?
         };
-        presenter.resize((width, height), scale, false);
+        presenter.resize(size, scale, false);
         if let Some(hosted) = self.embedder.get_mut(id) {
             hosted.attach(presenter);
         }

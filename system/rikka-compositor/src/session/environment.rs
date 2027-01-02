@@ -6,6 +6,7 @@ use rikka_session::environment::BUS_ADDRESS_ENV;
 use rikka_session::profile::PROFILE_ENV;
 
 use crate::context::SessionRef;
+use crate::cursor::USUAL_SIZE;
 use crate::programs;
 use crate::settings::SessionSettings;
 
@@ -30,7 +31,10 @@ impl SessionRef<'_> {
         let mut environment = vec![
             ("WAYLAND_DISPLAY", Some(self.core.socket_name().into())),
             ("XCURSOR_THEME", Some(cursor_theme.into())),
-            ("XCURSOR_SIZE", Some(cursor_size.to_string().into())),
+            (
+                "XCURSOR_SIZE",
+                (cursor_size != USUAL_SIZE).then(|| cursor_size.to_string().into()),
+            ),
             ("XDG_CURRENT_DESKTOP", Some(DESKTOP_NAME.into())),
             ("XDG_SESSION_DESKTOP", Some(DESKTOP_NAME.into())),
             ("XDG_SESSION_TYPE", Some("wayland".into())),

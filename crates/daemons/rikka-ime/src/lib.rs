@@ -25,7 +25,7 @@ mod status_area;
 mod sync;
 
 pub use candidate::{Candidate, CandidateLayout, Candidates};
-pub use caret::Caret;
+pub use caret::{Caret, Typing};
 pub use composer::{Composer, Startup};
 pub use composing::Composing;
 pub use composition::{Preedit, Segment, SegmentStyle};

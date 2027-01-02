@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use rikka_compositor_input::DeviceSettings;
 use rikka_compositor_reactor::{Reactor, Token};
 use rikka_compositor_surface::{Presentation, PresentationKind, Refresh};
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 use rikka_renderer::{OffscreenTarget, Renderer};
 use tracing::Level;
 
@@ -86,7 +86,7 @@ impl Screen {
             serial: None,
             size_mm: (0, 0),
             modes: vec![mode],
-            scale: 1.0,
+            scale: OutputScale::ONE,
             hdr: None,
             built_in: false,
         });

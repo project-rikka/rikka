@@ -41,10 +41,10 @@ impl WindowsCtx<'_> {
                 input_ref!(self).focus_at(location)
             }
             (Some(held), false) => {
-                let Some(origin) = input_ref!(self).surface_origin(held.surface) else {
+                let Some(origin) = input_ref!(self).shown_origin(held.surface, location) else {
                     return;
                 };
-                Some(Focus::new(held.surface, origin.to_f64()))
+                Some(Focus::new(held.surface, origin))
             }
             (None, false) => return,
         };

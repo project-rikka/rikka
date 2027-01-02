@@ -1,6 +1,7 @@
 use rikka_compositor_protocols::wl_pointer::{
     Axis as WireAxis, AxisRelativeDirection, AxisSource as WireSource, ButtonState, WlPointer,
 };
+use rikka_compositor_server::units_of;
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_types::{AxisSource, Gesture, Press};
 use rikka_wayland_wire::ClientId;
@@ -56,6 +57,7 @@ fn move_within<A: Access>(state: &mut A, seat: SeatId, focus: Focus, motion: &Mo
     }
     let local = focus.local(motion.location);
     for resource in pointers(seats, seat, client) {
+        let local = local.upscale(units_of(resource));
         resource.motion(millis(motion.time), local.x, local.y);
     }
     mark(seats, seat, client);
@@ -105,6 +107,7 @@ fn enter<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     let local = focused.focus.local(pointer.location);
     let surface = focused.surface.clone();
     for resource in pointers(seats, seat, client) {
+        let local = local.upscale(units_of(resource));
         resource.enter(serial, &surface, local.x, local.y);
     }
     if let Some(entry) = seats.seat_mut(seat) {
@@ -194,6 +197,7 @@ pub(crate) fn deliver_warp<A: Access>(state: &mut A, seat: SeatId, motion: &Moti
     }
     let local = focus.local(motion.location);
     for resource in pointers(seats, seat, client) {
+        let local = local.upscale(units_of(resource));
         if resource.version() >= WARP_SINCE {
             resource.warp(local.x, local.y);
         } else if locked {
@@ -317,13 +321,18 @@ pub(crate) fn deliver_relative<A: Access>(state: &mut A, seat: SeatId, motion: &
     let (high, low) = ((micros >> 32) as u32, micros as u32);
     if let Some(entry) = seats.get(seat) {
         for relative in entry.pointer.relative.for_client(client) {
+            let units = units_of(relative);
+            let (delta, unaccelerated) = (
+                motion.delta.upscale(units),
+                motion.unaccelerated.upscale(units),
+            );
             relative.relative_motion(
                 high,
                 low,
-                motion.delta.x,
-                motion.delta.y,
-                motion.unaccelerated.x,
-                motion.unaccelerated.y,
+                delta.x,
+                delta.y,
+                unaccelerated.x,
+                unaccelerated.y,
             );
         }
     }
@@ -358,6 +367,7 @@ pub(crate) fn deliver_gesture<A: Access>(
     let ended = match (*gesture, gesturing.kind) {
         (Gesture::SwipeUpdate { delta, time }, GestureKind::Swipe) => {
             for swipe in pointer.swipes.for_client(client) {
+                let delta = delta.upscale(units_of(swipe));
                 swipe.update(millis(time), delta.x, delta.y);
             }
             false
@@ -378,6 +388,7 @@ pub(crate) fn deliver_gesture<A: Access>(
             GestureKind::Pinch,
         ) => {
             for pinch in pointer.pinches.for_client(client) {
+                let delta = delta.upscale(units_of(pinch));
                 pinch.update(millis(time), delta.x, delta.y, scale, rotation);
             }
             false
@@ -506,6 +517,7 @@ pub(crate) fn introduce<A: Access>(state: &mut A, seat: SeatId, resource: WlPoin
         return;
     };
     let local = focused.focus.local(pointer.location);
+    let local = local.upscale(units_of(&resource));
     resource.enter(pointer.enter_serial, &focused.surface, local.x, local.y);
     resource.frame();
 }

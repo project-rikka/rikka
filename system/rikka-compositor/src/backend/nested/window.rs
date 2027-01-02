@@ -26,7 +26,7 @@ struct Asked {
 pub(super) struct Shape {
     pub(super) logical: (u32, u32),
     pub(super) pixels: PixelSize,
-    pub(super) scale: f64,
+    pub(super) scale: Scale,
     pub(super) resizing: bool,
 }
 
@@ -130,11 +130,11 @@ impl Window {
 
     pub(super) fn shape(&self, screens: &Screens) -> Shape {
         let logical = self.size.unwrap_or(OPENING);
-        let scale: Scale = self.scaling.scale(|| screens.scale_of(&self.entered));
+        let scale = self.scaling.scale(|| screens.scale_of(&self.entered));
         Shape {
             logical,
             pixels: scale.physical(PixelSize::new(logical.0, logical.1)),
-            scale: scale.factor(),
+            scale,
             resizing: self.resizing,
         }
     }

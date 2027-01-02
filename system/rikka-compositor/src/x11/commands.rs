@@ -1,16 +1,27 @@
 use std::os::fd::OwnedFd;
 
-use rikka_compositor_geometry::{Logical, Rect};
+use rikka_compositor_geometry::{Logical, Point, Size};
 use rikka_compositor_selection::{MimeList, SelectionKind};
-use rikka_compositor_xwm::{FrameExtents, Geometry, SelectionKind as XKind, XWindowId};
+use rikka_compositor_xwm::{FrameExtents, SelectionKind as XKind, XWindowId};
 use rikka_types::DragAction;
 
 use super::X11;
 use crate::windows::Enlargements;
 
 impl X11 {
-    pub(crate) fn configure(&mut self, window: XWindowId, rect: Rect<i32, Logical>) -> bool {
-        match self.command(|xwm| xwm.configure(window, geometry_of(rect))) {
+    pub(crate) fn configure(
+        &mut self,
+        window: XWindowId,
+        at: Point<f64, Logical>,
+        size: Size<i32, Logical>,
+        asked: Option<(u32, u32)>,
+    ) -> bool {
+        let standing = asked.or_else(|| {
+            let geometry = self.get()?.window(window)?.geometry;
+            Some((geometry.width, geometry.height))
+        });
+        let geometry = self.units.geometry(at, size, standing);
+        match self.command(|xwm| xwm.configure(window, geometry)) {
             Some(Ok(_)) => true,
             Some(Err(error)) => {
                 tracing::warn!("cannot configure X11 window: {error}");
@@ -60,6 +71,7 @@ impl X11 {
     }
 
     pub(crate) fn set_frame_extents(&mut self, window: XWindowId, extents: FrameExtents) {
+        let extents = self.units.extents(extents);
         if let Some(Err(error)) = self.command(|xwm| xwm.set_frame_extents(window, extents)) {
             tracing::debug!("cannot publish X11 frame extents: {error}");
         }
@@ -106,16 +118,18 @@ impl X11 {
         &mut self,
         window: XWindowId,
         mime_types: MimeList,
-        at: (i32, i32),
+        at: Point<f64, Logical>,
         action: DragAction,
     ) {
+        let at = self.units.pixel(at);
         if let Some(Err(error)) = self.command(|xwm| xwm.drag_enter(window, mime_types, at, action))
         {
             tracing::debug!("cannot offer drag to X11 window: {error}");
         }
     }
 
-    pub(crate) fn drag_motion(&mut self, at: (i32, i32), action: DragAction) {
+    pub(crate) fn drag_motion(&mut self, at: Point<f64, Logical>, action: DragAction) {
+        let at = self.units.pixel(at);
         if let Some(Err(error)) = self.command(|xwm| xwm.drag_motion(at, action)) {
             tracing::debug!("cannot update X11 drag position: {error}");
         }
@@ -162,13 +176,4 @@ fn x11_kind(kind: SelectionKind) -> XKind {
         SelectionKind::Clipboard => XKind::Clipboard,
         SelectionKind::Primary => XKind::Primary,
     }
-}
-
-fn geometry_of(rect: Rect<i32, Logical>) -> Geometry {
-    Geometry::new(
-        rect.loc.x,
-        rect.loc.y,
-        rect.size.w.max(1).unsigned_abs(),
-        rect.size.h.max(1).unsigned_abs(),
-    )
 }

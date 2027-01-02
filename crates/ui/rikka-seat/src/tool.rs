@@ -5,7 +5,7 @@ use rikka_types::{
     CursorShape, Modifiers, Point, PointerButton, SCROLL_LINE, ScrollDelta, Stylus, StylusSample,
     Tilt, Tool, ToolKind,
 };
-use rikka_wayland::SerialKind;
+use rikka_wayland::{Scale, SerialKind};
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwp_tablet_tool_v2::{
     self, ButtonState, Capability, Type, ZwpTabletToolV2,
@@ -63,7 +63,7 @@ pub(crate) struct ToolDevice {
     tool: Tool,
     focus: Option<WlSurface>,
     entered: u32,
-    shown: Option<(CursorShape, u32)>,
+    shown: Option<(CursorShape, Scale)>,
     axes: Axes,
     contact: bool,
     held: Vec<PointerButton>,
@@ -101,7 +101,7 @@ impl ToolDevice {
         &mut self,
         surface: &WlSurface,
         shape: CursorShape,
-        scale: u32,
+        scale: Scale,
         cursors: &mut Cursors,
     ) {
         if self.focus.as_ref() != Some(surface) || self.shown == Some((shape, scale)) {

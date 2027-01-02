@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 
 use crate::ambient::ThemeHandle;
 use crate::motion::Clock;
-use crate::paint::{Fade, PaintedPrimitive, Revealing, Section, narrowed, on_grid};
+use crate::paint::{Fade, Grid, PaintedPrimitive, Revealing, Section, narrowed, on_grid};
 use crate::runtime::descents::Descents;
 use crate::runtime::handle::Marks;
 use crate::runtime::layout::{Layouts, Node};
@@ -69,6 +69,7 @@ pub(crate) struct Context {
     pub(crate) layer: Option<LayerId>,
     pub(crate) scale: f32,
     pub(crate) offset: Point,
+    pub(crate) grid: Grid,
     pub(crate) frame: Frame,
     pub(crate) focus_within: bool,
     pub(crate) departing: bool,
@@ -85,6 +86,7 @@ impl Context {
             layer: None,
             scale,
             offset: Point::ZERO,
+            grid: Grid::new(scale),
             frame: Frame::default(),
             focus_within: false,
             departing: false,
@@ -101,6 +103,7 @@ impl Context {
             && self.departing == last.departing
             && self.stack == last.stack
             && self.at() == last.at()
+            && self.grid.phase(self.origin) == last.grid.phase(last.origin)
             && matches!((self.framed_loose(), last.framed_loose()), (Some(now), Some(was)) if now == was)
     }
 
@@ -141,6 +144,7 @@ pub(crate) struct NodeGeometry {
     pub(crate) viewport: Size,
     pub(crate) scale: f32,
     pub(crate) offset: Point,
+    pub(crate) grid: Grid,
     pub(crate) base: Option<Clip>,
     pub(crate) loose: Option<Clip>,
     pub(crate) bounded: bool,

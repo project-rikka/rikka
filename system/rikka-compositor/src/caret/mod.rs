@@ -2,7 +2,7 @@ mod service;
 
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_seat::Caret as Composing;
-use rikka_ime::{Caret, PanelAnchor};
+use rikka_ime::{Caret, PanelAnchor, Typing};
 use rikka_seam::Publisher;
 
 use crate::context::{InputCtx, InputRef, input_ref};
@@ -37,8 +37,11 @@ impl Carets {
 
 impl InputCtx<'_> {
     pub(crate) fn announce_caret(&mut self) {
-        let at = input_ref!(self).caret();
-        self.input.caret.aims.publish(at);
+        let typing = Typing {
+            caret: input_ref!(self).caret(),
+            x11_units: self.x11.units().factor(),
+        };
+        self.input.caret.aims.publish(typing);
     }
 }
 

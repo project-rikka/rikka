@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use rikka_bus::Picture;
+use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_reactor::Reactor;
 use rikka_compositor_xwm::{TrayButton, TrayPicture, XWindowId};
 use rikka_tray::{Press, Pressed, PublishedItem, Publisher, Scroll};
@@ -80,7 +81,8 @@ impl X11 {
         self.tray.publisher = None;
     }
 
-    fn press_tray_icon(&mut self, icon: XWindowId, button: TrayButton, at: (i32, i32)) {
+    fn press_tray_icon(&mut self, icon: XWindowId, button: TrayButton, at: Point<f64, Logical>) {
+        let at = self.units.pixel(at);
         if let Some(Err(error)) = self.command(|xwm| xwm.press_tray_icon(icon, button, at)) {
             tracing::debug!("cannot press X11 tray icon {icon}: {error}");
         }
@@ -92,14 +94,13 @@ impl Compositor {
         let Ok(raw) = u32::try_from(pressed.key) else {
             return;
         };
-        let Some(pointer) = self
+        let Some(at) = self
             .seats
             .get(self.input.seat)
             .map(|seat| seat.pointer().location())
         else {
             return;
         };
-        let at = (pointer.x.round() as i32, pointer.y.round() as i32);
         self.x11
             .press_tray_icon(XWindowId::new(raw), button(pressed.press), at);
     }

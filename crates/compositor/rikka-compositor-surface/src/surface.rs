@@ -10,8 +10,8 @@ use rikka_compositor_protocols::wp_fractional_scale_v1::WpFractionalScaleV1;
 use rikka_compositor_protocols::wp_linux_drm_syncobj_surface_v1::WpLinuxDrmSyncobjSurfaceV1;
 use rikka_compositor_protocols::wp_viewport::WpViewport;
 use rikka_compositor_protocols::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1;
-use rikka_compositor_types::OutputId;
-use rikka_compositor_types::{ContentType, TearingHint};
+use rikka_compositor_server::units_of;
+use rikka_compositor_types::{ContentType, OutputId, OutputScale, TearingHint};
 use rikka_wayland_wire::ClientId;
 
 use crate::color::{ColorRepresentation, ImageDescription};
@@ -55,7 +55,7 @@ pub(crate) struct SurfaceHints {
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(crate) struct Preferred {
-    pub(crate) scale: Option<f64>,
+    pub(crate) scale: Option<OutputScale>,
     pub(crate) transform: Option<Transform>,
 }
 
@@ -82,7 +82,7 @@ pub struct Surface {
 
 impl Surface {
     pub(crate) fn new(id: SurfaceId, resource: WlSurface) -> Self {
-        Self {
+        let mut surface = Self {
             resource,
             pending: Pending::default(),
             cached: None,
@@ -100,7 +100,15 @@ impl Surface {
             main_output: None,
             hints: SurfaceHints::default(),
             extent: Cell::new(Extent::Stale),
-        }
+        };
+        surface.count_in(units_of(&surface.resource));
+        surface
+    }
+
+    pub(crate) fn count_in(&mut self, units: f64) {
+        self.latest.geometry.units = units;
+        self.current.units = units;
+        self.current.size = self.current.geometry().size();
     }
 
     pub fn resource(&self) -> &WlSurface {
@@ -154,6 +162,12 @@ impl Surface {
 
     pub fn transform(&self) -> Transform {
         self.current.transform
+    }
+
+    /// Whether the client sizes its buffers by the pixels of the output instead of by a whole
+    /// buffer scale.
+    pub fn sized_in_pixels(&self) -> bool {
+        self.current.scale == 1 && (self.current.destination.is_some() || self.current.units != 1.0)
     }
 
     pub fn source_in_buffer(&self) -> Option<Rect<f64, Buffer>> {

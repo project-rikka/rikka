@@ -106,7 +106,6 @@ impl State {
 
         let icon = start.icon.map(|icon| {
             let surface = self.compositor.create_surface();
-            surface.set_buffer_scale(icon.scale.max(1));
             if surface.version() >= 5 {
                 surface.offset(-icon.hotspot_x, -icon.hotspot_y);
             }

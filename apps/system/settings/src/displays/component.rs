@@ -6,7 +6,7 @@ use rikka_settings::seam::Announcement;
 use rikka_settings::session::displays::{AdaptiveSync, SDR_BRIGHTNESS_RANGE};
 use rikka_settings::{Error, Result};
 use rikka_types::Choice;
-use settings_displays::{Hdr, Monitor, Orientation, Rotation, Store};
+use settings_displays::{Hdr, Monitor, Orientation, Rotation, Store, arrangement};
 
 use crate::amount::dimmed_amount;
 
@@ -84,7 +84,17 @@ impl Displays {
         let Some(index) = self.selected_index() else {
             return;
         };
+        let before = self.draft[index].bounds();
         change(&mut self.draft[index]);
+        let resized = (before, self.draft[index].bounds());
+        for (_, other) in self
+            .draft
+            .iter_mut()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+        {
+            other.position = arrangement::beside(resized, other.bounds());
+        }
     }
 
     fn apply(&mut self) {

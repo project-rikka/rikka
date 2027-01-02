@@ -6,6 +6,7 @@ use rikka_compositor_protocols::zwp_locked_pointer_v1::{self as locked, ZwpLocke
 use rikka_compositor_protocols::zwp_pointer_constraints_v1::{
     self as manager, Lifetime, ZwpPointerConstraintsV1,
 };
+use rikka_compositor_server::units_of;
 use rikka_compositor_surface::{Committed, SurfaceId};
 
 use crate::access::Access;
@@ -151,6 +152,7 @@ pub(crate) fn locked_request<A: Access>(
     lock: ZwpLockedPointerV1,
     request: locked::Request,
 ) {
+    let units = units_of(&lock);
     let handle = Handle::Lock(lock);
     match request {
         locked::Request::Destroy => {}
@@ -158,7 +160,7 @@ pub(crate) fn locked_request<A: Access>(
             surface_x,
             surface_y,
         } => with_constraint(state, &handle, |constraint| {
-            constraint.pending_hint = Some(Point::new(surface_x, surface_y));
+            constraint.pending_hint = Some(Point::new(surface_x / units, surface_y / units));
         }),
         locked::Request::SetRegion { region } => {
             let region = region

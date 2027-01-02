@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use rikka_compositor_types::OutputScale;
 use rikka_input::evdev::button_code;
 use rikka_types::{CursorShape, Point, PointerButton, Rect, SCROLL_LINE, TextTarget};
 use rikka_ui::{
@@ -156,13 +157,15 @@ fn typed(event: &Event) -> Option<Order> {
 }
 
 fn draw(layer: &Layer, by: Point, ctx: &mut PaintCtx<'_>) {
-    let moved = |rect: Rect| Rect {
-        origin: rect.origin + by,
-        ..rect
+    let moved = |rect: Rect| {
+        let (left, top) = (ctx.snap(rect.min_x()), ctx.snap(rect.min_y()));
+        let (right, bottom) = (ctx.snap(rect.max_x()), ctx.snap(rect.max_y()));
+        Rect::new(by.x + left, by.y + top, right - left, bottom - top)
     };
-    ctx.clipped(moved(layer.shown), |ctx| {
+    let (shown, whole) = (moved(layer.shown), moved(layer.whole));
+    ctx.clipped(shown, |ctx| {
         ctx.with_opacity(layer.alpha, |ctx| {
-            ctx.draw_sprite(Sprite::new(moved(layer.whole), layer.pixels.clone()));
+            ctx.draw_sprite(Sprite::new(whole, layer.pixels.clone()));
         });
     });
 }
@@ -198,19 +201,25 @@ impl Widget for EmbedSurface {
         shared.place(Pane {
             width: (bounds.width().round() as i32).max(1),
             height: (bounds.height().round() as i32).max(1),
-            scale: f64::from(ctx.scale()),
+            scale: OutputScale::nearest(f64::from(ctx.scale())),
         });
         ctx.pulse(shared.pulse());
         let (layers, cursor) = {
             let looks = shared.looks();
             (looks.layers.clone(), looks.cursor.clone())
         };
+        let origin = ctx.snap_rect(bounds).origin;
         ctx.clipped(bounds, |ctx| {
             for layer in &layers {
-                draw(layer, bounds.origin, ctx);
+                draw(layer, origin, ctx);
             }
             if let (Cursor::Drawn { layer, hotspot }, Some(at)) = (&cursor, state.pointer) {
-                draw(layer, bounds.origin + at - *hotspot, ctx);
+                let at = at - *hotspot;
+                draw(
+                    layer,
+                    origin + Point::new(ctx.snap(at.x), ctx.snap(at.y)),
+                    ctx,
+                );
             }
         });
     }

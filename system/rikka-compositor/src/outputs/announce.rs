@@ -76,6 +76,7 @@ impl Compositor {
                 self.outputs.wayland.disconnect(output);
             }
         }
+        let x11_rescaled = self.measure_x11();
         let lit: Vec<(OutputId, OutputInfo)> = self
             .outputs
             .all
@@ -100,6 +101,9 @@ impl Compositor {
                 Publication::Unchanged if recolored => self.outputs.wayland.done(output),
                 Publication::Published | Publication::Unchanged => {}
             }
+        }
+        if x11_rescaled {
+            self.rescale_x11();
         }
         windows_ctx!(self).windows_follow_displays(&followed, &shown);
         self.windows.session_changed();

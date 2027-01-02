@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use rikka_compositor_types::OutputScale;
+
 use crate::color::HdrDisplay;
 
 pub(crate) const FALLBACK_REFRESH: u32 = 60_000;
@@ -33,7 +35,7 @@ pub(crate) struct Head {
     pub(crate) serial: Option<String>,
     pub(crate) size_mm: (u32, u32),
     pub(crate) modes: Vec<Mode>,
-    pub(crate) scale: f64,
+    pub(crate) scale: OutputScale,
     pub(crate) hdr: Option<HdrDisplay>,
     pub(crate) built_in: bool,
 }

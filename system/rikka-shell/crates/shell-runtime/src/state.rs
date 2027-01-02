@@ -7,11 +7,12 @@ use rikka_drag::{DragEvent, Dragging};
 use rikka_seat::{SeatEvent, SeatHost, Seats};
 use rikka_ui_host::{Embedder, WakeHint};
 use rikka_ui_video::VideoStore;
-use rikka_wayland::Display;
+use rikka_wayland::{Display, FractionalScaleManager};
 use rikka_wayland_client::wl_output::WlOutput;
 use rikka_wayland_client::wl_registry::WlRegistry;
 use rikka_wayland_client::wl_seat::WlSeat;
 use rikka_wayland_client::wl_surface::WlSurface;
+use rikka_wayland_client::wp_fractional_scale_v1;
 use rikka_wayland_client::{ObjectId, Proxy, Route};
 use rikka_window_view::WindowViews;
 
@@ -85,6 +86,7 @@ impl ShellState {
         let locker = Locker::new(display.bind_on(&route, 1..=SESSION_LOCK).ok());
         let idling = Idling::new(shell.idles, display.bind_on(&route, 1..=IDLE_NOTIFIER).ok());
         let alpha_modifier = display.bind_optional(1..=ALPHA_MODIFIER);
+        let fractional_scale = FractionalScaleManager::bind(&display, &route);
 
         let host = rikka_wayland::Host::read_by_owner(display);
         host.set_serials(seats.serials());
@@ -106,6 +108,7 @@ impl ShellState {
                 glass,
                 shadow_casting,
                 alpha_modifier,
+                fractional_scale,
                 window_views,
                 locker,
             },
@@ -225,7 +228,17 @@ impl ShellState {
     }
 
     pub(super) fn handle_scale_factor(&mut self, surface: &WlSurface, factor: i32) {
-        let done = self.surfaces.set_scale(&surface.object_id(), factor);
+        let id = surface.object_id();
+        let done = self.surfaces.prefer_whole_scale(&id, factor, &self.screens);
+        self.settle(done);
+    }
+
+    pub(super) fn handle_preferred_scale(
+        &mut self,
+        id: &ObjectId,
+        event: wp_fractional_scale_v1::Event,
+    ) {
+        let done = self.surfaces.prefer_scale(id, event, &self.screens);
         self.settle(done);
     }
 
