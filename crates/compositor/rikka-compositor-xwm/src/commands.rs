@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::os::fd::OwnedFd;
 
 use x11rb_protocol::protocol::xproto::{
-    CONFIGURE_NOTIFY_EVENT, ConfigureNotifyEvent, ConfigureWindowAux, ConfigureWindowRequest,
-    EventMask, InputFocus, KillClientRequest, MapWindowRequest, SetInputFocusRequest, StackMode,
+    AtomEnum, CONFIGURE_NOTIFY_EVENT, ConfigureNotifyEvent, ConfigureWindowAux,
+    ConfigureWindowRequest, EventMask, InputFocus, KillClientRequest, MapWindowRequest,
+    SetInputFocusRequest, StackMode,
 };
 
 use crate::error::Result;
@@ -163,10 +164,27 @@ impl Xwm {
         selections.fetch(&mut io, kind, mime_type, fd)
     }
 
-    pub fn set_xsetting(&mut self, name: &str, value: XSetting) -> Result<()> {
-        if self.xsettings.set(name, value)? {
-            self.publish_settings()?;
+    /// Changes all of `settings` in one announcement, so that programs never see some of them alone.
+    pub fn set_xsettings<'a>(
+        &mut self,
+        settings: impl IntoIterator<Item = (&'a str, XSetting)>,
+    ) -> Result<()> {
+        let mut changed = false;
+        for (name, value) in settings {
+            changed |= self.xsettings.set(name, value)?;
         }
+        match changed {
+            true => self.publish_settings(),
+            false => Ok(()),
+        }
+    }
+
+    /// Replaces the X resources that programs read their defaults from.
+    pub fn set_resources(&mut self, resources: &str) -> Result<()> {
+        let property = AtomEnum::RESOURCE_MANAGER.into();
+        let type_ = AtomEnum::STRING.into();
+        self.link
+            .set_bytes(self.link.root, property, type_, resources.as_bytes())?;
         Ok(())
     }
 

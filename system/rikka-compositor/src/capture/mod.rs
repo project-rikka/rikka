@@ -144,7 +144,7 @@ impl CaptureCtx<'_> {
         output: OutputId,
         info: SessionInfo<WindowId>,
     ) -> Option<Size<i32, Buffer>> {
-        let scale = self.outputs.get(output)?.scale();
+        let scale = self.outputs.get(output)?.scale().factor();
         match (info.cursor, info.source) {
             (Some(_), _) => {
                 let image = self.cursor.image(scale);

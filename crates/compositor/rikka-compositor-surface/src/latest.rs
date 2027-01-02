@@ -23,6 +23,7 @@ impl Default for Latest {
                 transform: Transform::Normal,
                 source: None,
                 destination: None,
+                units: 1.0,
             },
             representation: ColorRepresentation::default(),
         }
@@ -44,6 +45,7 @@ impl Latest {
                 transform: update.transform.unwrap_or(self.geometry.transform),
                 source: update.source.unwrap_or(self.geometry.source),
                 destination: update.destination.unwrap_or(self.geometry.destination),
+                units: self.geometry.units,
             },
             representation: update.color.representation_over(&self.representation),
         }

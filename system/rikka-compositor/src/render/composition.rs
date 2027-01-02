@@ -1,5 +1,5 @@
 use rikka_compositor_desktop::{Drawn, Target, WindowId};
-use rikka_compositor_geometry::{Direction, Logical, Physical, Point, Rect, Region, Scale};
+use rikka_compositor_geometry::{Direction, Logical, Physical, Point, Rect, Region, Size};
 use rikka_compositor_output::shadow_region;
 use rikka_compositor_planes::Surface as Candidate;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
@@ -12,6 +12,7 @@ use super::caption::PlacedCaption;
 use super::corners::Corners;
 use super::depth::Depth;
 use super::edge::Edge;
+use super::footing::Footing;
 use super::marks::EdgeMarks;
 use super::pointer::{CURSOR_Z, Pointer};
 use super::scenes::Composed;
@@ -19,7 +20,7 @@ use super::shadow::Shading;
 use super::staged::Staged;
 use super::staging::{Frosted, Leaving, Portrayed, Staging};
 use super::textures::ClientTextures;
-use super::tree::{Drawn as DrawnSurface, Placement, SurfaceTree, placed_shape};
+use super::tree::{Drawn as DrawnSurface, Placement, SurfaceTree};
 use super::view::View;
 use super::window_shape::Shaped;
 use crate::glass::{Behind, Frosting, Occupant, Painted, Pane, Panes, hide};
@@ -28,6 +29,8 @@ use crate::policy::{Decor, Glass};
 use crate::wayland::ViewId;
 
 const ICON_Z: i32 = CURSOR_Z - 512;
+
+const ROUNDED_OVER: i32 = 2;
 
 #[derive(Debug, Clone, Copy)]
 struct BackdropExtra {
@@ -185,7 +188,7 @@ impl Composition {
                     None => Some((root, (location - view.area.loc).to_f64())),
                     Some(moved) if moved.is_only_shifted() => {
                         let placement = moved.placement(location, view.area.loc, view.scale);
-                        Some((root, placement.origin))
+                        Some((root, placement.footing.origin))
                     }
                     Some(_) => None,
                 }
@@ -352,27 +355,29 @@ impl Composition {
         if moved.is_some() {
             self.moving.push(self.trees.len());
         }
-        let placement = match moved {
-            Some(moved) => moved.placement(location, view.area.loc, view.scale),
-            None => Placement {
-                origin: (location - view.area.loc).to_f64(),
-                scale: view.scale.into(),
-                alpha: 1.0,
-                clip: None,
-            },
-        };
-        let shaped = match target {
-            Target::Window(window) => brush
-                .staging
-                .shapes
-                .get(&window)
-                .map(|shape| shape.place(&placement, location)),
+        let shape = match target {
+            Target::Window(window) => brush.staging.shapes.get(&window),
             Target::Layer(_) | Target::Popup(_) | Target::Lock(_) => None,
         };
-        let placement = Placement {
-            clip: shaped.and_then(|shaped| shaped.clip()),
-            ..placement
+        let drift = brush.staging.drift_of(target);
+        tree.set_drift(drift);
+        let mut placement = match moved {
+            Some(moved) => {
+                let moved = moved.drifted(drift);
+                moved.placement(location, view.area.loc, view.scale)
+            }
+            None => {
+                let origin = (location - view.area.loc).to_f64() + drift;
+                let corner = shape.map_or(location, |shape| shape.geometry.loc) - location;
+                Placement {
+                    footing: Footing::new(origin, view.scale).cornered(corner.to_f64()),
+                    alpha: 1.0,
+                    clip: None,
+                }
+            }
         };
+        let shaped = shape.map(|shape| shape.place(&placement, location));
+        placement.clip = shaped.and_then(|shaped| shaped.clip());
         let frosting = match brush.staging.scrims.get(&target) {
             Some(&opacity) => Frosting::Scrim { opacity },
             None => Frosting::Glass(brush.decor.glass),
@@ -440,7 +445,7 @@ impl Composition {
             let shaped = seen
                 .shape
                 .map(|shape| shape.place(&placement, seen.drawn_at));
-            let Some(clip) = portrayed_clip(seen, shaped, view) else {
+            let Some(clip) = portrayed_clip(seen, placement.footing, shaped, view) else {
                 continue;
             };
             let placement = Placement {
@@ -496,8 +501,7 @@ impl Composition {
             depth,
         );
         let behind = Behind {
-            origin: placement.origin,
-            scale: placement.scale,
+            footing: placement.footing,
             density: brush.view.scale,
             alpha: placement.alpha,
             stack: self.trees.len(),
@@ -540,7 +544,7 @@ impl Composition {
         );
         let alpha = surface_alpha * placement.alpha;
         let edge = shaped
-            .and_then(|shaped| shaped.edge(brush.decor.edge, alpha))
+            .and_then(|shaped| shaped.edge(brush.decor.edge, alpha, brush.view))
             .map(|edge| Edge {
                 clip: view.and(placement.clip),
                 ..edge
@@ -592,24 +596,13 @@ impl Composition {
     }
 
     fn frost_frozen(&mut self, glass: Glass, leaving: &Leaving, view: View, depth: &mut Depth) {
-        let Leaving {
-            snapshot,
-            geometry,
-            shown,
-        } = *leaving;
-        let Some(panes) = self.staged.panes(snapshot) else {
+        let Some((panes, footing)) = self.staged.panes(leaving, view) else {
             return;
         };
-        let stretch = shown.stretch(geometry);
-        let placed = shown.rect.loc - view.area.loc.to_f64();
         let behind = Behind {
-            origin: Point::new(placed.x / stretch.x, placed.y / stretch.y),
-            scale: Scale {
-                x: view.scale * stretch.x,
-                y: view.scale * stretch.y,
-            },
+            footing,
             density: view.scale,
-            alpha: shown.alpha,
+            alpha: leaving.shown.alpha,
             stack: self.trees.len(),
             view: None,
             clip: None,
@@ -620,11 +613,7 @@ impl Composition {
 
     fn frost_over(&mut self, frosted: &Frosted, view: View, depth: &mut Depth) {
         let behind = Behind {
-            origin: Point::new(-f64::from(view.area.loc.x), -f64::from(view.area.loc.y)),
-            scale: Scale {
-                x: view.scale,
-                y: view.scale,
-            },
+            footing: view.footing(),
             density: view.scale,
             alpha: frosted.alpha,
             stack: self.trees.len(),
@@ -751,11 +740,12 @@ impl Composition {
             .filter(|(stack, tree)| tree.view().is_none() && !self.moving.contains(stack))
             .flat_map(|(stack, tree)| tree.drawn().iter().rev().map(move |drawn| (stack, drawn)))
             .filter(|(_, drawn)| drawn.shown() && drawn.rect.contains_rect(whole))
-            .find_map(|(stack, drawn)| self.candidate(stack, drawn, surfaces, textures))
+            .find_map(|(stack, drawn)| self.candidate(whole, stack, drawn, surfaces, textures))
     }
 
     fn candidate(
         &self,
+        whole: Rect<i32, Physical>,
         stack: usize,
         drawn: &DrawnSurface,
         surfaces: &Surfaces,
@@ -772,6 +762,12 @@ impl Composition {
         let format = textures.scanout_format(drawn.surface)?;
         let surface = surfaces.get(drawn.surface)?;
         let buffer = surface.buffer_size()?;
+        let transform = surface.transform();
+        let unstretched = surface.sized_in_pixels()
+            && drawn.rect.loc == whole.loc
+            && Size::<i32, Physical>::new(buffer.w, buffer.h).transformed(transform) == whole.size
+            && drawn.rect.size.w - whole.size.w <= ROUNDED_OVER
+            && drawn.rect.size.h - whole.size.h <= ROUNDED_OVER;
         Some(Candidate {
             id: drawn.surface,
             format,
@@ -779,8 +775,8 @@ impl Composition {
             source: surface
                 .source_in_buffer()
                 .unwrap_or_else(|| Rect::from_size(buffer).to_f64()),
-            transform: surface.transform(),
-            placement: drawn.rect,
+            transform,
+            placement: if unstretched { whole } else { drawn.rect },
             opaque,
             covered: self.covered(stack, drawn),
             tearing: surface.tearing(),
@@ -826,8 +822,7 @@ impl Composition {
             surfaces,
             textures,
             Placement {
-                origin: icon.at - view.area.loc.to_f64(),
-                scale: view.scale.into(),
+                footing: Footing::new(icon.at - view.area.loc.to_f64(), view.scale),
                 alpha: 1.0,
                 clip: None,
             },
@@ -843,7 +838,7 @@ impl Composition {
                 previous_corners,
                 &mut self.scene,
                 (size.w, size.h),
-                Corner::Window.radius() * output.scale() as f32 * presence,
+                Corner::Window.radius() * output.scale().factor() as f32 * presence,
                 CURSOR_Z - 1,
             ),
             None => {
@@ -892,10 +887,10 @@ fn cast_shadows(
                 let Some(size) = surfaces.get(root).and_then(|surface| surface.size()) else {
                     return;
                 };
-                let zoom = placement.scale.x.min(placement.scale.y) as f32;
+                let zoom = placement.footing.zoom();
                 let shapes = declared.read(shadow_region(surfaces, root), size);
                 casts.extend(shapes.iter().filter_map(|shape| {
-                    let body = placed_shape(placement.origin, placement.scale, *shape);
+                    let body = placement.footing.shape(*shape);
                     shading.cast(body, zoom, focus, alpha)
                 }));
             }
@@ -917,14 +912,21 @@ fn take_tree(trees: &mut Vec<SurfaceTree>, root: SurfaceId, view: Option<ViewId>
     }
 }
 
-fn portrayed_clip(seen: &Portrayed, shaped: Option<Shaped>, view: View) -> Option<RoundedRect> {
-    let crop = RoundedRect::rect(view.exact(seen.moved.shown.rect));
+fn portrayed_clip(
+    seen: &Portrayed,
+    footing: Footing,
+    shaped: Option<Shaped>,
+    view: View,
+) -> Option<RoundedRect> {
+    let Rect { loc, size } = seen.moved.geometry;
+    let whole = Rect::new(loc - seen.drawn_at, size).to_f64();
+    let crop = RoundedRect::rect(footing.pixels(whole).into());
     let crop = match shaped.and_then(|shaped| shaped.clip()) {
         Some(area) => crop.intersect(area)?,
         None => crop,
     };
     match seen.clip {
-        Some(clip) => crop.intersect(view.shape(clip)),
+        Some(clip) => crop.intersect(view.footing().shape(clip)),
         None => Some(crop),
     }
 }

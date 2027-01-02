@@ -5,11 +5,12 @@ use rikka_compositor_geometry::{Logical, Rect, Transform};
 use slotmap::SecondaryMap;
 
 use crate::output_id::OutputId;
+use rikka_types::OutputScale;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OutputLayout {
     pub geometry: Rect<i32, Logical>,
-    pub scale: f64,
+    pub scale: OutputScale,
     pub transform: Transform,
 }
 

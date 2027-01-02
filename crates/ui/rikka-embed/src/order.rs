@@ -3,6 +3,7 @@ use std::os::fd::OwnedFd;
 
 use rikka_compositor_selection::SelectionKind;
 use rikka_compositor_surface::BufferHold;
+use rikka_compositor_types::OutputScale;
 use rikka_picture::Tick;
 use rikka_types::{Gesture, Point};
 
@@ -10,7 +11,7 @@ use rikka_types::{Gesture, Point};
 pub(crate) struct Pane {
     pub(crate) width: i32,
     pub(crate) height: i32,
-    pub(crate) scale: f64,
+    pub(crate) scale: OutputScale,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -6,6 +6,7 @@ mod geometry;
 mod gradient;
 mod lens;
 mod locale;
+mod output_scale;
 mod scroll_delta;
 mod seconds;
 mod transform;

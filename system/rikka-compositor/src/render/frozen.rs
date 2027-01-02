@@ -8,10 +8,11 @@ use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 use super::caption::{CaptionNodes, CaptionPaint};
 use super::depth::Depth;
 use super::edge::EdgeNode;
+use super::footing::Footing;
 use super::shadow::{Shading, ShadowNodes};
 use super::staging::Leaving;
 use super::textures::Look;
-use super::tree::{Placement, SurfaceTree, physical};
+use super::tree::{Placement, SurfaceTree};
 use super::view::View;
 use super::window_shape::{Shaped, WindowShape};
 use crate::glass::{KeyedShapes, pane_key};
@@ -31,6 +32,7 @@ pub(crate) struct Frozen {
     caption: Option<CaptionPaint>,
     panes: KeyedShapes,
     focus: f32,
+    drift: Point<f64, Logical>,
 }
 
 impl Frozen {
@@ -44,7 +46,8 @@ impl Frozen {
         if scale <= 0.0 {
             return None;
         }
-        let corner = (area.loc - geometry.loc).to_f64();
+        let drift = tree.drift();
+        let corner = ((geometry.loc - area.loc).to_f64() + drift).aligned(scale);
         let pieces: Vec<Piece> = tree
             .drawn()
             .iter()
@@ -56,7 +59,7 @@ impl Frozen {
                     source,
                     rect: Rect::new(
                         Point::new(f64::from(rect.loc.x) / scale, f64::from(rect.loc.y) / scale)
-                            + corner,
+                            - corner,
                         Size::new(
                             f64::from(rect.size.w) / scale,
                             f64::from(rect.size.h) / scale,
@@ -99,20 +102,27 @@ impl Frozen {
             caption,
             panes,
             focus: tree.focus(),
+            drift,
         })
     }
 
+    pub(crate) fn footing(&self, leaving: &Leaving, view: View) -> Footing {
+        let stretch = leaving.shown.stretch(leaving.geometry);
+        let origin = leaving.shown.rect.loc - view.area.loc.to_f64() + self.drift;
+        Footing::new(
+            Point::new(origin.x / stretch.x, origin.y / stretch.y),
+            Scale {
+                x: view.scale * stretch.x,
+                y: view.scale * stretch.y,
+            },
+        )
+    }
+
     fn shaped(&self, leaving: &Leaving, view: View) -> Option<Shaped> {
-        let shown = leaving.shown;
-        let stretch = shown.stretch(leaving.geometry);
-        let origin = shown.rect.loc - view.area.loc.to_f64();
-        self.shape.map(|shape| {
-            Shaped::new(
-                shape,
-                physical(origin, shown.rect.size, view.scale.into()),
-                (view.scale * stretch.x.min(stretch.y)) as f32,
-            )
-        })
+        let footing = self.footing(leaving, view);
+        let whole = Rect::from_size(leaving.geometry.size.to_f64());
+        self.shape
+            .map(|shape| Shaped::new(shape, footing.pixels(whole), footing.zoom()))
     }
 
     pub(crate) fn panes(&self) -> &KeyedShapes {
@@ -182,12 +192,9 @@ impl FrozenNodes {
         depth: &mut Depth,
     ) {
         let Leaving {
-            snapshot,
-            geometry,
-            shown,
+            snapshot, shown, ..
         } = *leaving;
-        let stretch = shown.stretch(geometry);
-        let origin = shown.rect.loc - view.area.loc.to_f64();
+        let footing = frozen.footing(leaving, view);
         let shaped = frozen.shaped(leaving, view);
         let clip = shaped.and_then(|shaped| shaped.clip());
         let mut previous = self.drawn.remove(&snapshot).unwrap_or_default();
@@ -196,11 +203,7 @@ impl FrozenNodes {
             caption.place(
                 at,
                 &Placement {
-                    origin: Point::new(origin.x / stretch.x, origin.y / stretch.y),
-                    scale: Scale {
-                        x: view.scale * stretch.x,
-                        y: view.scale * stretch.y,
-                    },
+                    footing,
                     alpha: shown.alpha,
                     clip,
                 },
@@ -212,12 +215,7 @@ impl FrozenNodes {
         let mut placed = Vec::with_capacity(frozen.pieces.len());
         for (index, piece) in frozen.pieces.iter().enumerate() {
             let z = depth.next();
-            let at = Point::new(
-                origin.x + piece.rect.loc.x * stretch.x,
-                origin.y + piece.rect.loc.y * stretch.y,
-            );
-            let size = Size::new(piece.rect.size.w * stretch.x, piece.rect.size.h * stretch.y);
-            let rect = physical(at, size, view.scale.into()).into();
+            let rect = footing.pixels(piece.rect).into();
             let opacity = piece.opacity * shown.alpha;
             let next = match previous.pieces.get(index) {
                 Some(node) => {
@@ -259,7 +257,7 @@ impl FrozenNodes {
         }
         previous.edge.draw(
             scene,
-            shaped.and_then(|shaped| shaped.edge(edge, shown.alpha)),
+            shaped.and_then(|shaped| shaped.edge(edge, shown.alpha, view)),
             Audience::Everyone,
             depth,
         );

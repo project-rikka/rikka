@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use rikka_compositor_protocols::zwp_tablet_tool_v2::{ButtonState, ZwpTabletToolV2};
+use rikka_compositor_server::units_of;
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_types::{Press, ToolAxes};
 use smallvec::SmallVec;
@@ -50,6 +51,7 @@ pub(crate) fn tool_motion<A: Access>(
     }
     let local = focused.focus.local(motion.location);
     for resource in record.resources.for_client(focused.client()) {
+        let local = local.upscale(units_of(resource));
         resource.motion(local.x, local.y);
         send_axes(resource, &motion.axes);
         resource.frame(millis(motion.time));

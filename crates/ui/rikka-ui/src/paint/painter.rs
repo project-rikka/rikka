@@ -8,11 +8,13 @@ use rikka_renderer::{Blur, Transform};
 use rikka_text::{ColorScheme, IconSpec, TextLayout, TextPaint};
 use rikka_theme::{Palette, Theme, Translucency};
 use rikka_types::{
-    Color, CornerRadii, Frost, Gradient, Lens, Point, Rect, RoundedRect, Size, WindowView,
+    Color, CornerRadii, Frost, Gradient, Lens, PixelSize, Point, Rect, RoundedRect, Size,
+    WindowView,
 };
 
 use crate::icon_source::IconSource;
 use crate::motion::{Animatable, Clock, EMERGED, Motions, POPPED, Pose};
+use crate::paint::grid::{Grid, nearest_pixel};
 use crate::paint::ink::Ink;
 use crate::paint::revealing::Revealing;
 use crate::paint::shadow::Shadow;
@@ -460,6 +462,7 @@ pub struct PaintCtx<'a> {
     pub(crate) env: &'a Env,
     pub(crate) scale: f32,
     pub(crate) offset: Point,
+    pub(crate) grid: Grid,
     pub(crate) clip: Option<RoundedRect>,
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
@@ -767,13 +770,20 @@ impl PaintCtx<'_> {
     }
 
     pub fn snap(&self, value: f32) -> f32 {
-        (value * self.scale).round() / self.scale
+        nearest_pixel(value * self.scale) / self.scale
+    }
+
+    /// The pixels that `rect` is drawn on, for what has to be made at exactly their number.
+    pub fn pixels(&self, rect: Rect) -> PixelSize {
+        let snapped = self.snap_rect(rect);
+        let side = |length: f32| (length * self.scale).round().max(1.0) as u32;
+        PixelSize::new(side(snapped.width()), side(snapped.height()))
     }
 
     pub fn snap_rect(&self, rect: Rect) -> Rect {
         let placed = self.place(rect);
-        let (left, top) = (placed.min_x().round(), placed.min_y().round());
-        let (right, bottom) = (placed.max_x().round(), placed.max_y().round());
+        let (left, top) = (nearest_pixel(placed.min_x()), nearest_pixel(placed.min_y()));
+        let (right, bottom) = (nearest_pixel(placed.max_x()), nearest_pixel(placed.max_y()));
         Rect::new(
             (left - self.offset.x) / self.scale,
             (top - self.offset.y) / self.scale,
@@ -972,7 +982,7 @@ impl PaintCtx<'_> {
 
     pub fn draw_window(&mut self, view: WindowView) {
         let rect = self.place(view.rect);
-        let own = view.clip.map(|clip| self.place_shape(clip));
+        let own = view.clip.map(|clip| self.place_clip(clip));
         let outer = self.physical_clip();
         if outer.is_some() {
             self.read(READS_CLIP);
@@ -1070,11 +1080,16 @@ impl PaintCtx<'_> {
         let scale = self.scale;
         let softening = lens.map_or(1.0, Lens::frost);
         let (stroke, stroke_gradient) = match quad.stroke {
-            Some((width, ink)) => (Some((width * scale, ink.color())), ink.gradient()),
+            Some((width, ink)) => {
+                let width = self.grid.line(width) * scale;
+                (Some((width, ink.color())), ink.gradient())
+            }
             None => (None, None),
         };
         self.push(Primitive::Quad {
-            rect: self.place(quad.rect),
+            rect: self
+                .place_shape(RoundedRect::new(quad.rect, quad.radii))
+                .rect,
             fill: quad.fill.color(),
             fill_gradient: quad.fill.gradient(),
             radii: quad.radii * scale,
@@ -1090,7 +1105,7 @@ impl PaintCtx<'_> {
     }
 
     pub fn draw_shadow(&mut self, shape: RoundedRect, shadow: Shadow) {
-        let cast = self.place_shape(shadow.cast(shape));
+        let cast = self.place_loose(shadow.cast(shape));
         self.push(Primitive::Shadow {
             rect: cast.rect,
             radii: cast.radii,
@@ -1121,7 +1136,7 @@ impl PaintCtx<'_> {
             width,
         );
         self.push(Primitive::Segment {
-            rect: self.place(rect),
+            rect: rect.scale(self.scale).translate(self.offset),
             rotation: (to.y - from.y).atan2(to.x - from.x),
             color,
             clip: self.physical_clip(),
@@ -1130,9 +1145,12 @@ impl PaintCtx<'_> {
 
     pub fn draw_ring(&mut self, ring: Ring) {
         let scale = self.scale;
+        let around = self
+            .grid
+            .square(Rect::from_circle(ring.center, ring.diameter / 2.0));
         self.push(Primitive::Arc {
-            center: self.place_point(ring.center),
-            radius: ring.diameter / 2.0 * scale,
+            center: self.place_point(around.center()),
+            radius: around.width() / 2.0 * scale,
             start_angle: ring.start_angle,
             sweep_angle: ring.sweep_angle,
             width: ring.width * scale,
@@ -1198,8 +1216,9 @@ impl PaintCtx<'_> {
             .scaled(self.scale)
             .with_color_scheme(scheme);
         let run = crate::text::elide::shown(run, &paint.layout);
+        let rect = Rect::from_origin_size(self.grid.point(rect.origin), rect.size);
         self.push(Primitive::Text {
-            rect: self.place(rect),
+            rect: rect.scale(self.scale).translate(self.offset),
             run,
             paint,
             color: ink.color(),
@@ -1269,7 +1288,10 @@ impl PaintCtx<'_> {
     }
 
     fn place(&self, rect: Rect) -> Rect {
-        rect.scale(self.scale).translate(self.offset)
+        self.grid
+            .square(rect)
+            .scale(self.scale)
+            .translate(self.offset)
     }
 
     fn place_point(&self, point: Point) -> Point {
@@ -1277,16 +1299,27 @@ impl PaintCtx<'_> {
     }
 
     fn physical_clip(&self) -> Option<RoundedRect> {
-        self.clip.map(|clip| self.place_shape(clip))
+        self.clip.map(|clip| self.place_clip(clip))
     }
 
     fn place_shape(&self, shape: RoundedRect) -> RoundedRect {
-        RoundedRect::new(self.place(shape.rect), shape.radii * self.scale)
+        self.place_loose(self.grid.shape(shape))
+    }
+
+    fn place_clip(&self, shape: RoundedRect) -> RoundedRect {
+        self.place_loose(self.grid.clip(shape))
+    }
+
+    fn place_loose(&self, shape: RoundedRect) -> RoundedRect {
+        RoundedRect::new(
+            shape.rect.scale(self.scale).translate(self.offset),
+            shape.radii * self.scale,
+        )
     }
 
     fn push(&mut self, prim: Primitive) {
         let scene = SceneClip {
-            shape: self.scene_clip.shape.map(|shape| self.place_shape(shape)),
+            shape: self.scene_clip.shape.map(|shape| self.place_clip(shape)),
             ..self.scene_clip
         };
         self.out.push(PaintedPrimitive {

@@ -22,7 +22,6 @@ pub(crate) struct Start {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Icon {
-    pub(crate) scale: i32,
     pub(crate) hotspot_x: i32,
     pub(crate) hotspot_y: i32,
 }

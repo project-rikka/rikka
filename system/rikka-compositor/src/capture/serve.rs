@@ -557,14 +557,10 @@ impl Cursor {
         if self.hidden() || !view.area.to_f64().contains(position) {
             return None;
         }
-        let scale = view.scale;
-        let image = self.image(scale);
-        let local = position - view.area.loc.to_f64();
+        let image = self.image(view.scale);
+        let tip = (position - view.area.loc.to_f64()).to_physical_edge(view.scale);
         Some(CursorPlacement {
-            position: Point::new(
-                (local.x * scale).round() as i32,
-                (local.y * scale).round() as i32,
-            ),
+            position: Point::new(tip.x, tip.y),
             hotspot: Point::new(image.hotspot.0, image.hotspot.1),
         })
     }

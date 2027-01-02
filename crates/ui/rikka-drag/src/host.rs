@@ -1,14 +1,14 @@
 use rikka_renderer::Renderer;
 use rikka_sync::MutexGuard;
 use rikka_ui::{Event, Ui};
-use rikka_wayland::Host;
+use rikka_wayland::{Host, Scale};
 use rikka_wayland_client::wl_surface::WlSurface;
 
 /// The surface a drag starts from and the scale it is drawn at.
 #[derive(Clone, Debug)]
 pub struct Origin {
     pub surface: WlSurface,
-    pub scale: f64,
+    pub scale: Scale,
 }
 
 /// The surfaces of a program that drags may start from and land on.

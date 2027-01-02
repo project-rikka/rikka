@@ -1,11 +1,11 @@
-use rikka_ime::Caret;
+use rikka_ime::{Caret, Typing};
 use rikka_seam::{Call, EventInfo, Manifest, Method, MethodInfo, Service};
 
 use crate::context::input_ref;
 use crate::session::Announced;
 use crate::state::Compositor;
 
-pub(super) type Aims = Announced<Option<Caret>>;
+pub(super) type Aims = Announced<Typing>;
 
 #[derive(Debug)]
 pub(crate) struct CaretService;
@@ -16,7 +16,7 @@ impl Service<Compositor> for CaretService {
             .summary("Text-input caret of the focused client")
             .method(
                 MethodInfo::new(Caret::WHERE)
-                    .summary("Caret rectangle, or none when no text field is focused"),
+                    .summary("Caret rectangle, if a text field is focused, and the units of X11"),
             )
             .method(
                 MethodInfo::new(Caret::AIM)
@@ -24,7 +24,7 @@ impl Service<Compositor> for CaretService {
             )
             .event(
                 EventInfo::new(Caret::MOVED)
-                    .summary("Caret moved, disappeared or changed window")
+                    .summary("Caret moved, disappeared or changed window, or X11 was rescaled")
                     .latest(),
             )
     }

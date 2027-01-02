@@ -12,17 +12,16 @@ use crate::state::Compositor;
 pub(crate) struct Drag {
     window: WindowId,
     from: Point<f64, Logical>,
-    standing: Point<i32, Logical>,
+    standing: Point<f64, Logical>,
     last: Point<f64, Logical>,
 }
 
 impl Drag {
     pub(crate) fn follow(&mut self, state: &mut Compositor, at: Point<f64, Logical>) {
         self.last = at;
-        let location = (self.standing.to_f64() + (at - self.from)).to_i32_round();
         state.input.grabs.requests.push(GrabRequest::Moved {
             window: self.window,
-            location,
+            location: self.standing + (at - self.from),
         });
         windows_ctx!(state).snap_dragged(at);
     }
@@ -30,10 +29,12 @@ impl Drag {
     pub(crate) fn finish(&self, state: &mut Compositor) {
         input_ctx!(state).apply_grab_requests();
         state.input.grabs.requests.end();
-        if windows_ctx!(state).snap_dropped() {
-            return;
-        }
-        if windows_ctx!(state).drop_tile(self.window, self.last) {
+        if windows_ctx!(state).snap_dropped()
+            || windows_ctx!(state).drop_tile(self.window, self.last)
+        {
+            if let Some(record) = state.windows.desktop.window_mut(self.window) {
+                record.settle();
+            }
             return;
         }
         state.windows.session_changed();
@@ -86,12 +87,13 @@ impl WindowsCtx<'_> {
                 .snapped(window)
                 .and_then(|_| self.unsnap_under_pointer(window, from))
         });
-        let standing = restored.or_else(|| {
-            self.windows
-                .desktop
-                .window(window)
-                .map(|record| record.geometry().loc)
-        })?;
+        let standing = match restored {
+            Some(restored) => restored.to_f64(),
+            None => {
+                let record = self.windows.desktop.window(window)?;
+                record.geometry().loc.to_f64() + record.drift()
+            }
+        };
         self.snap_drag_started(window, from);
         Some(Drag {
             window,

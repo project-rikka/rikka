@@ -1,3 +1,4 @@
+mod grid;
 mod ink;
 mod measure;
 mod painter;
@@ -11,6 +12,7 @@ pub use painter::{PaintCtx, Quad, Ring};
 pub use shadow::Shadow;
 pub use sprite::Sprite;
 
+pub(crate) use grid::Grid;
 pub(crate) use measure::{limit, measure_key};
 pub(crate) use painter::{
     ClipKind, Fade, PaintedPrimitive, Primitive, READS_CHILDREN, READS_CLIP, READS_VIEWPORT,

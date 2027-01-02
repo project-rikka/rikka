@@ -1,4 +1,4 @@
-use rikka_types::{Point, Size};
+use rikka_types::{OutputScale, Point, Size};
 use rikka_wayland_client::wl_output::{self, WlOutput};
 use rikka_wayland_client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
 use rikka_wayland_client::zxdg_output_v1::{self, ZxdgOutputV1};
@@ -14,7 +14,8 @@ const XDG_DONE_RETIRED: u32 = 3;
 #[derive(Clone, Debug, Default)]
 struct Description {
     location: (i32, i32),
-    scale: i32,
+    scale: u32,
+    mode: Option<(i32, i32)>,
     logical_position: Option<(i32, i32)>,
     logical_size: Option<(i32, i32)>,
     name: Option<String>,
@@ -30,13 +31,17 @@ impl Description {
 
     fn placement(&self) -> Placement {
         let (x, y) = self.logical_position.unwrap_or(self.location);
+        let exact = self
+            .mode
+            .zip(self.logical_size)
+            .and_then(|(mode, logical)| OutputScale::between(mode, logical));
         Placement {
             name: self.name.clone().unwrap_or_default(),
             position: Point::new(x as f32, y as f32),
             size: self.logical_size.map_or(Size::ZERO, |(width, height)| {
                 Size::new(width as f32, height as f32)
             }),
-            scale: self.scale.max(1) as f32,
+            scale: exact.map_or(self.scale.max(1) as f32, |exact| exact.factor() as f32),
         }
     }
 }
@@ -142,7 +147,7 @@ impl Screens {
             .map(|screen| &screen.output)
     }
 
-    pub(crate) fn scale(&self, output: &WlOutput) -> i32 {
+    pub(crate) fn scale(&self, output: &WlOutput) -> u32 {
         self.find(output)
             .and_then(|screen| screen.current.as_ref())
             .map_or(1, |current| current.scale)
@@ -155,7 +160,17 @@ impl Screens {
         };
         match event {
             wl_output::Event::Geometry { x, y, .. } => screen.pending.location = (x, y),
-            wl_output::Event::Scale { factor } => screen.pending.scale = factor,
+            wl_output::Event::Scale { factor } => {
+                screen.pending.scale = u32::try_from(factor).unwrap_or(1);
+            }
+            wl_output::Event::Mode {
+                flags,
+                width,
+                height,
+                ..
+            } if flags.contains(wl_output::Mode::CURRENT) => {
+                screen.pending.mode = Some((width, height));
+            }
             wl_output::Event::Name { name } => screen.pending.name = Some(name),
             wl_output::Event::Done => return screen.done(),
             _ => {}

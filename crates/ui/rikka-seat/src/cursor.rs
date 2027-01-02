@@ -1,12 +1,15 @@
 use std::collections::HashMap;
 
 use rikka_types::{CursorImage, CursorShape, ResizeEdge};
+use rikka_wayland::Scale;
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_pointer::WlPointer;
 use rikka_wayland_client::wl_shm::WlShm;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1};
 use rikka_wayland_client::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1;
+use rikka_wayland_client::wp_viewport::WpViewport;
+use rikka_wayland_client::wp_viewporter::WpViewporter;
 use rikka_wayland_client::zwp_tablet_tool_v2::ZwpTabletToolV2;
 use rikka_xcursor::Theme;
 
@@ -46,25 +49,75 @@ pub(crate) enum Source {
 pub(crate) struct Pictures {
     shm: WlShm,
     compositor: WlCompositor,
+    viewporter: Option<WpViewporter>,
     uploaded: HashMap<u64, Uploaded>,
 }
 
+#[derive(Debug)]
+struct PictureSurface {
+    surface: WlSurface,
+    viewport: Option<WpViewport>,
+}
+
+impl PictureSurface {
+    fn fit(&self, picture: &Prepared, scale: Scale) -> (i32, i32) {
+        let size = (picture.width, picture.height);
+        match &self.viewport {
+            Some(viewport) => {
+                let logical = |pixels: i32| (f64::from(pixels) / scale.factor()).round() as i32;
+                viewport.set_destination(logical(size.0).max(1), logical(size.1).max(1));
+                (logical(picture.hotspot.0), logical(picture.hotspot.1))
+            }
+            None => {
+                let whole = i32::try_from(scale.cursor_scale()).unwrap_or(1);
+                let whole = match size.0 % whole == 0 && size.1 % whole == 0 {
+                    true => whole,
+                    false => 1,
+                };
+                self.surface.set_buffer_scale(whole);
+                (picture.hotspot.0 / whole, picture.hotspot.1 / whole)
+            }
+        }
+    }
+
+    fn destroy(self) {
+        if let Some(viewport) = self.viewport {
+            viewport.destroy();
+        }
+        self.surface.destroy();
+    }
+}
+
 impl Pictures {
-    pub(crate) fn new(shm: WlShm, compositor: WlCompositor) -> Pictures {
+    pub(crate) fn new(
+        shm: WlShm,
+        compositor: WlCompositor,
+        viewporter: Option<WpViewporter>,
+    ) -> Pictures {
         Pictures {
             shm,
             compositor,
+            viewporter,
             uploaded: HashMap::new(),
         }
+    }
+
+    fn surface(&self) -> PictureSurface {
+        let surface = self.compositor.create_surface();
+        let viewport = self
+            .viewporter
+            .as_ref()
+            .map(|viewporter| viewporter.get_viewport(&surface));
+        PictureSurface { surface, viewport }
     }
 
     fn show(
         &mut self,
         image: CursorImage,
         owner: Owner<'_>,
-        surface: &WlSurface,
+        shown: &PictureSurface,
         serial: u32,
-        scale: u32,
+        scale: Scale,
     ) -> bool {
         self.uploaded
             .retain(|id, _| cursor_pixels(CursorImage::new(*id)).is_some());
@@ -80,21 +133,12 @@ impl Pictures {
         let Some(uploaded) = self.uploaded.get(&image.id()) else {
             return false;
         };
-        let scale = i32::try_from(scale.max(1)).unwrap_or(1);
-        let scale = match prepared.width % scale == 0 && prepared.height % scale == 0 {
-            true => scale,
-            false => 1,
-        };
-        surface.set_buffer_scale(scale);
+        let (x, y) = shown.fit(&prepared, scale);
+        let surface = &shown.surface;
         surface.attach(Some(&uploaded.buffer), 0, 0);
         surface.damage_buffer(0, 0, prepared.width, prepared.height);
         surface.commit();
-        owner.set_cursor(
-            serial,
-            Some(surface),
-            prepared.hotspot.0 / scale,
-            prepared.hotspot.1 / scale,
-        );
+        owner.set_cursor(serial, Some(surface), x, y);
         true
     }
 }
@@ -124,7 +168,7 @@ struct Themed {
 #[derive(Debug)]
 pub(crate) struct Cursor {
     device: Device,
-    picture: Option<WlSurface>,
+    picture: Option<PictureSurface>,
 }
 
 #[derive(Debug)]
@@ -211,10 +255,7 @@ impl Cursors {
             Source::Themed(themes) => Device::Themed(themes.compositor.create_surface()),
             Source::Absent => Device::Bare,
         };
-        let picture = self
-            .pictures
-            .as_ref()
-            .map(|pictures| pictures.compositor.create_surface());
+        let picture = self.pictures.as_ref().map(Pictures::surface);
         Cursor { device, picture }
     }
 }
@@ -236,7 +277,7 @@ impl Cursor {
         owner: Owner<'_>,
         serial: u32,
         shape: CursorShape,
-        scale: u32,
+        scale: Scale,
         cursors: &mut Cursors,
     ) {
         if shape == CursorShape::Hidden {
@@ -245,8 +286,8 @@ impl Cursor {
         }
         let shape = match shape {
             CursorShape::Image(image) => {
-                if let (Some(surface), Some(pictures)) = (&self.picture, &mut cursors.pictures)
-                    && pictures.show(image, owner, surface, serial, scale)
+                if let (Some(shown), Some(pictures)) = (&self.picture, &mut cursors.pictures)
+                    && pictures.show(image, owner, shown, serial, scale)
                 {
                     return;
                 }
@@ -257,7 +298,7 @@ impl Cursor {
         match (&self.device, &mut cursors.source) {
             (Device::Shaped(device), _) => device.set_shape(serial, wire_shape(shape)),
             (Device::Themed(surface), Source::Themed(themes)) => {
-                themed(owner, surface, serial, shape, scale.max(1), themes);
+                themed(owner, surface, serial, shape, scale.cursor_scale(), themes);
             }
             _ => {}
         }

@@ -1,6 +1,7 @@
 use rikka_input::DeviceEvent;
 use rikka_input::evdev;
 use rikka_types::{CursorShape, Gesture, Modifiers, Point};
+use rikka_wayland::Scale;
 use rikka_wayland_client::wl_pointer::{self, ButtonState, WlPointer};
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1;
@@ -43,7 +44,7 @@ pub(crate) struct Pointer {
     position: Point,
     pending: Vec<PendingEvent>,
     scrolling: bool,
-    shown: Option<(CursorShape, u32)>,
+    shown: Option<(CursorShape, Scale)>,
 }
 
 impl Pointer {
@@ -134,7 +135,7 @@ impl Pointer {
         &mut self,
         surface: &WlSurface,
         shape: CursorShape,
-        scale: u32,
+        scale: Scale,
         cursors: &mut Cursors,
     ) {
         if self.focus.as_ref() != Some(surface) || self.shown == Some((shape, scale)) {

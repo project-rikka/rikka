@@ -20,6 +20,7 @@ pub(crate) struct ClientInner {
     credentials: Credentials,
     privileged: bool,
     xwayland: bool,
+    units: Cell<f64>,
     security_context: Option<SecurityContext>,
     core: Weak<Core>,
     watch: Cell<Option<Token>>,
@@ -33,6 +34,11 @@ pub(crate) struct Admission {
     pub(crate) xwayland: bool,
     pub(crate) security_context: Option<SecurityContext>,
     pub(crate) core: Weak<Core>,
+}
+
+/// [`Client::units`] of the client that owns `resource`.
+pub fn units_of(resource: &impl Resource) -> f64 {
+    Client::from_resource(resource).map_or(1.0, |client| client.units())
 }
 
 impl Client {
@@ -49,6 +55,7 @@ impl Client {
             credentials: admission.credentials,
             privileged: admission.privileged,
             xwayland: admission.xwayland,
+            units: Cell::new(1.0),
             security_context: admission.security_context,
             core: admission.core,
             watch: Cell::new(None),
@@ -78,6 +85,16 @@ impl Client {
 
     pub fn is_xwayland(&self) -> bool {
         self.0.xwayland
+    }
+
+    /// How many of its own units the client counts for one logical unit. More than one lets a
+    /// client that knows no scale draw at the pixels of a scaled output.
+    pub fn units(&self) -> f64 {
+        self.0.units.get()
+    }
+
+    pub fn set_units(&self, units: f64) {
+        self.0.units.set(units);
     }
 
     pub fn security_context(&self) -> Option<&SecurityContext> {

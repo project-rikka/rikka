@@ -32,6 +32,7 @@ impl Compositor {
             let cursor = &self.input.rules().cursor;
             if self.cursor.set_theme(cursor.theme.as_deref(), cursor.size) {
                 self.backend.cursor_changed(&mut parts!(self));
+                self.x11.announce_scale(self.cursor.theme_and_size());
             }
         }
         if rebuild.displays {

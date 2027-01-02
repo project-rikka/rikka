@@ -7,7 +7,6 @@ pub struct ScreenOutput {
     pub refresh: u32,
     pub x: i32,
     pub y: i32,
-    pub scale: i32,
     pub logical_width: u32,
     pub logical_height: u32,
 }
@@ -22,7 +21,6 @@ impl ScreenOutput {
             refresh: 0,
             x: 0,
             y: 0,
-            scale: 1,
             logical_width: 0,
             logical_height: 0,
         }

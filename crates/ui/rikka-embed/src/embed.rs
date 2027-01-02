@@ -5,6 +5,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use rikka_clipboard::Clipboard;
+use rikka_compositor_types::OutputScale;
 use rikka_picture::SharedGpu;
 
 use crate::error::{Error, Result};
@@ -16,7 +17,7 @@ const GPU_PATIENCE: Duration = Duration::from_secs(5);
 const UNPLACED: Pane = Pane {
     width: 1280,
     height: 800,
-    scale: 1.0,
+    scale: OutputScale::ONE,
 };
 const THREAD_NAME: &str = "rikka-embed";
 const FOREIGN_VARIABLES: [&str; 4] = [

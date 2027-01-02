@@ -5,7 +5,8 @@ use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 
 use super::edge::Edge;
 use super::shadow::{Cast, Shading};
-use super::tree::{Placement, physical};
+use super::tree::Placement;
+use super::view::View;
 
 const RADIUS: f32 = Corner::Window.radius();
 
@@ -51,13 +52,9 @@ impl WindowShape {
 
     pub(crate) fn place(self, placement: &Placement, drawn_at: Point<i32, Logical>) -> Shaped {
         let inset = (self.geometry.loc - drawn_at).to_f64();
-        let rect = physical(
-            placement.origin + inset,
-            self.geometry.size.to_f64(),
-            placement.scale,
-        );
-        let zoom = placement.scale.x.min(placement.scale.y) as f32;
-        Shaped::new(self, rect, zoom)
+        let footing = placement.footing;
+        let rect = footing.pixels(Rect::new(inset, self.geometry.size.to_f64()));
+        Shaped::new(self, rect, footing.zoom())
     }
 }
 
@@ -85,12 +82,13 @@ impl Shaped {
         shading.cast(self.area, self.zoom, focus, alpha * self.shape.relief())
     }
 
-    pub(crate) fn edge(&self, colour: Color, alpha: f32) -> Option<Edge> {
+    pub(crate) fn edge(&self, colour: Color, alpha: f32, view: View) -> Option<Edge> {
         let shown = colour.scale_alpha(self.shape.relief() * alpha);
+        let stretch = self.zoom / view.scale as f32;
         (shown.a > 0.0).then(|| Edge {
             shape: self.area,
             fill: Color::TRANSPARENT,
-            stroke: Stroke::new((EDGE_WIDTH * self.zoom).round().max(1.0), shown),
+            stroke: Stroke::new((view.line(EDGE_WIDTH) * stretch).round().max(1.0), shown),
             clip: None,
         })
     }

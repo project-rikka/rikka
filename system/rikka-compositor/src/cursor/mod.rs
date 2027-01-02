@@ -11,7 +11,7 @@ use rikka_xcursor::Theme;
 
 pub(crate) use image::CursorImage;
 
-const DEFAULT_SIZE: u32 = 24;
+pub(crate) const USUAL_SIZE: u32 = 24;
 
 pub(crate) struct Cursor {
     position: Point<f64, Logical>,
@@ -36,7 +36,7 @@ impl Cursor {
             size: std::env::var("XCURSOR_SIZE")
                 .ok()
                 .and_then(|size| size.parse().ok())
-                .unwrap_or(DEFAULT_SIZE),
+                .unwrap_or(USUAL_SIZE),
             images: HashMap::new(),
             fallback: image::fallback(),
         }
@@ -72,7 +72,7 @@ impl Cursor {
         self.decor.is_none() && self.shown == Shown::Hidden
     }
 
-    pub(crate) fn surface(&self) -> Option<(SurfaceId, Point<i32, Logical>)> {
+    pub(crate) fn surface(&self) -> Option<(SurfaceId, Point<f64, Logical>)> {
         match (self.decor, self.shown) {
             (None, Shown::Surface { surface, hotspot }) => Some((surface, hotspot)),
             _ => None,
@@ -92,12 +92,11 @@ impl Cursor {
             (Some(shape), _) | (None, Shown::Shape(shape)) => shape,
             (None, Shown::Hidden | Shown::Surface { .. }) => CursorShape::Default,
         };
-        let scale = (scale.ceil() as u32).max(1);
-        let size = self.size * scale;
+        let size = ((f64::from(self.size) * scale).round() as u32).max(1);
         let theme = &self.theme;
         let fallback = &self.fallback;
         self.images
-            .entry((shape, scale))
+            .entry((shape, size))
             .or_insert_with(|| image::load(theme, shape, size).unwrap_or_else(|| fallback.clone()))
             .clone()
     }

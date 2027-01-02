@@ -126,6 +126,7 @@ impl Walk<'_> {
             self.out.active.push(instance.id);
         }
         let bounds = bounds.translate(nudge);
+        let grid = context.grid.shifted(nudge);
         self.table.set_placed(node, local.translate(nudge));
         self.table.set_reach(
             node,
@@ -135,7 +136,7 @@ impl Walk<'_> {
             },
         );
         let revealed = reveal.map(|reveal| Clip {
-            shape: RoundedRect::rect(reveal.translate(nudge)),
+            shape: grid.clip(RoundedRect::rect(reveal.translate(nudge))),
             space: Space::Volatile,
         });
         let inherited = Clip::narrowed(context.clip, revealed);
@@ -159,7 +160,7 @@ impl Walk<'_> {
         };
         let own_clip = revealed.map(|clip| clip.shape.rect.translate(Point::ZERO - context.origin));
         let own = instance.clip_rect(bounds).map(|shape| Clip {
-            shape,
+            shape: grid.clip(shape),
             space: Space::Group(context.frame),
         });
         let base = Clip::narrowed(inherited, own);
@@ -172,6 +173,7 @@ impl Walk<'_> {
             viewport: self.viewport,
             scale,
             offset,
+            grid,
             base,
             loose: Clip::narrowed(loose, own),
             bounded,
@@ -271,7 +273,7 @@ impl Walk<'_> {
             _ => context.frame,
         };
         let children_clip = children_own.map(|shape| Clip {
-            shape,
+            shape: grid.clip(shape),
             space: Space::Group(framed_by),
         });
         self.table.set_clipping(
@@ -314,6 +316,7 @@ impl Walk<'_> {
                 layer: child_layer,
                 scale,
                 offset,
+                grid: grid.shifted(shift),
                 frame,
                 focus_within,
                 departing: context.departing || instance.widget.freezes_children(),
@@ -659,6 +662,7 @@ fn stale(was: &NodeGeometry, now: &NodeGeometry, instance: &Instance, behavior: 
     };
     was.bounds.size != now.bounds.size
         || was.scale != now.scale
+        || was.grid.phase(was.bounds.origin) != now.grid.phase(now.bounds.origin)
         || was.content != now.content
         || room(was) != room(now)
         || was.hovered != now.hovered

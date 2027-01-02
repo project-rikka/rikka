@@ -27,6 +27,7 @@ pub(crate) struct Current {
     pub(crate) transform: Transform,
     pub(crate) source: Option<Rect<f64, Logical>>,
     pub(crate) destination: Option<Size<i32, Logical>>,
+    pub(crate) units: f64,
     pub(crate) opaque: Option<Rc<Region<Logical>>>,
     pub(crate) filled: Option<Rc<Region<Logical>>>,
     pub(crate) input: Option<Rc<Region<Logical>>>,
@@ -51,6 +52,7 @@ impl Default for Current {
             transform: Transform::Normal,
             source: None,
             destination: None,
+            units: 1.0,
             opaque: None,
             filled: None,
             input: None,
@@ -77,6 +79,7 @@ impl Current {
             transform: self.transform,
             source: self.source,
             destination: self.destination,
+            units: self.units,
         }
     }
 

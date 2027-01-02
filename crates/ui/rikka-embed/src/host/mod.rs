@@ -200,12 +200,15 @@ impl Host {
 }
 
 fn logical((width, height): (u32, u32)) -> Size<i32, Logical> {
-    let length = |length: u32| i32::try_from(length).unwrap_or(i32::MAX);
     Size::new(length(width), length(height))
 }
 
+fn length(length: u32) -> i32 {
+    i32::try_from(length).unwrap_or(i32::MAX)
+}
+
 fn described(pane: Pane) -> OutputInfo {
-    let device = |length: i32| (f64::from(length) * pane.scale).round() as i32;
+    let device = |logical: i32| length(pane.scale.pixels(logical.unsigned_abs()));
     OutputInfo {
         description: OUTPUT_NAME.to_owned(),
         make: "Rikka".to_owned(),

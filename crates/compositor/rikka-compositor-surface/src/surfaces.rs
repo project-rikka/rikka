@@ -5,6 +5,7 @@ use std::time::Duration;
 use rikka_compositor_geometry::{Logical, Region};
 use rikka_compositor_protocols::wl_region::WlRegion;
 use rikka_compositor_protocols::wl_surface::WlSurface;
+use rikka_compositor_server::Client;
 use rikka_compositor_types::{Fourcc, OutputId};
 use slotmap::SlotMap;
 
@@ -94,6 +95,21 @@ impl Surfaces {
 
     pub fn region(&self, region: &WlRegion) -> Rc<Region<Logical>> {
         crate::protocol::region::snapshot(&self.objects.regions, region)
+    }
+
+    /// Lets `client` count `units` of its own for each logical unit from now on.
+    pub fn set_units(&mut self, client: &Client, units: f64) {
+        client.set_units(units);
+        let mut resized = Vec::new();
+        for (id, surface) in &mut self.surfaces {
+            if surface.client() == client.id() {
+                surface.count_in(units);
+                resized.push(id);
+            }
+        }
+        for id in resized {
+            self.invalidate_extents(id);
+        }
     }
 
     pub fn lookup(&self, surface: &WlSurface) -> Option<SurfaceId> {

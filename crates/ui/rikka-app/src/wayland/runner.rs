@@ -9,6 +9,7 @@ use rikka_theme::Theme;
 use rikka_types::{CursorShape, Key, PixelSize, Size, Stylus, WindowIdentifier};
 use rikka_ui::{Event, PadInput};
 use rikka_ui_host::VideoPlayback;
+use rikka_wayland::Scale;
 use rikka_wayland_client::Queue;
 
 use crate::device::RendererStart;
@@ -501,17 +502,16 @@ impl Runner {
         let Some(drawn) = hosted.state.drawn() else {
             return;
         };
-        let PixelSize { width, height } = drawn.scale.physical(drawn.logical.into());
-        let scale = drawn.scale.factor();
+        let (logical, scale) = (PixelSize::from(drawn.logical), drawn.scale);
         let interactive = hosted.state.is_resizing();
         hosted.ui.set_viewport(
             Size::new(drawn.logical.0 as f32, drawn.logical.1 as f32),
-            scale as f32,
+            scale.factor() as f32,
         );
         if hosted.has_surface() {
-            hosted.adjust(move |presenter| presenter.resize((width, height), scale, interactive));
+            hosted.adjust(move |presenter| presenter.resize(logical, scale, interactive));
             hosted.ui.request_redraw();
-        } else if let Err(error) = self.attach_presenter(id, (width, height), scale) {
+        } else if let Err(error) = self.attach_presenter(id, logical, scale) {
             self.fail(error);
             return;
         }
@@ -526,7 +526,7 @@ impl Runner {
         hosted.drawable(drawable);
     }
 
-    fn attach_presenter(&mut self, id: WindowId, size: (u32, u32), scale: f64) -> Result<()> {
+    fn attach_presenter(&mut self, id: WindowId, logical: PixelSize, scale: Scale) -> Result<()> {
         let Some(hosted) = self.hosting.get(&id) else {
             return Ok(());
         };
@@ -541,7 +541,7 @@ impl Runner {
             Presenter::new(&self.client.host, &surface, &mut renderer, config)
                 .map_err(rikka_renderer::Error::from)?
         };
-        presenter.resize(size, scale, interactive);
+        presenter.resize(logical, scale, interactive);
         let Some(hosted) = self.hosting.get_mut(&id) else {
             return Ok(());
         };
@@ -556,7 +556,7 @@ impl Runner {
         let mut locked = false;
         for (_, hosted) in hosting.iter() {
             let toplevel = &hosted.state.toplevel;
-            let scale = hosted.state.scale().cursor_scale();
+            let scale = hosted.state.scale();
             client
                 .seats
                 .show_cursor(toplevel.surface(), hosted.ui.cursor(), scale);

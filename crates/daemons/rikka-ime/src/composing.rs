@@ -9,6 +9,7 @@ pub struct Composing {
     pub preedit: Preedit,
     pub aux: String,
     pub candidates: Candidates,
+    /// Where an X11 client takes text, in pixels of the X11 root window.
     pub spot: Option<Rect>,
     pub status: Option<Property>,
 }

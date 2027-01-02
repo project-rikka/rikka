@@ -43,6 +43,7 @@ impl Walk<'_> {
             env: &instance.env,
             scale: drawn.scale,
             offset: drawn.offset,
+            grid: drawn.grid,
             clip: drawn.base.map(|clip| clip.shape),
             hovered: drawn.hovered,
             focused: drawn.focused,

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rikka_capture::{Region, Screen, Shot, ShotOptions, Source};
 use rikka_image::{ColorType, Filter, Image};
-use rikka_types::{Color, Rect, Size};
+use rikka_types::{Color, OutputScale, Rect, Size};
 use shell_kit::Placement;
 
 use crate::error::{Error, Result};
@@ -26,10 +26,10 @@ pub struct Panel {
 impl Panel {
     #[must_use]
     pub(crate) fn scale(&self) -> f32 {
-        match self.bounds.width() >= 1.0 {
-            true => self.width as f32 / self.bounds.width(),
-            false => 1.0,
-        }
+        let pixels = (self.width.cast_signed(), self.height.cast_signed());
+        let logical = (self.bounds.width() as i32, self.bounds.height() as i32);
+        let scale = OutputScale::between(pixels, logical).unwrap_or_default();
+        scale.factor() as f32
     }
 
     fn pixels_of(&self, part: Rect) -> Option<Region> {

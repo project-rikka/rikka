@@ -6,7 +6,9 @@ use rikka_wayland_client::ext_image_copy_capture_cursor_session_v1;
 use rikka_wayland_client::ext_image_copy_capture_frame_v1::{self, FailureReason};
 use rikka_wayland_client::ext_image_copy_capture_session_v1;
 use rikka_wayland_client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
-use rikka_wayland_client::{wl_output, wl_shm};
+use rikka_wayland_client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
+use rikka_wayland_client::zxdg_output_v1::{self, ZxdgOutputV1};
+use rikka_wayland_client::{ObjectId, Proxy as _, wl_output, wl_shm};
 
 use crate::format::PixelFormat;
 use crate::frames::{CursorSlot, FrameFailure, Slot};
@@ -17,10 +19,17 @@ pub(crate) struct Output {
     pub(crate) proxy: wl_output::WlOutput,
     pub(crate) info: ScreenOutput,
     transform: wl_output::Transform,
+    scale: u32,
+    stated: Option<(u32, u32)>,
 }
 
 impl Output {
     fn resize(&mut self) {
+        if let Some((width, height)) = self.stated {
+            self.info.logical_width = width;
+            self.info.logical_height = height;
+            return;
+        }
         let turned = matches!(
             self.transform,
             wl_output::Transform::_90
@@ -32,9 +41,8 @@ impl Output {
             true => (self.info.height, self.info.width),
             false => (self.info.width, self.info.height),
         };
-        let scale = self.info.scale.max(1) as u32;
-        self.info.logical_width = width / scale;
-        self.info.logical_height = height / scale;
+        self.info.logical_width = width / self.scale;
+        self.info.logical_height = height / self.scale;
     }
 }
 
@@ -63,11 +71,20 @@ impl State {
         }
     }
 
-    pub(crate) fn add_output(&mut self, proxy: wl_output::WlOutput) {
+    pub(crate) fn add_output(
+        &mut self,
+        proxy: wl_output::WlOutput,
+        manager: Option<&ZxdgOutputManagerV1>,
+    ) {
+        if let Some(manager) = manager {
+            manager.get_xdg_output(&proxy).set_key(proxy.object_id());
+        }
         self.outputs.push(Output {
             proxy,
             info: ScreenOutput::new(),
             transform: wl_output::Transform::Normal,
+            scale: 1,
+            stated: None,
         });
     }
 
@@ -121,10 +138,29 @@ pub(crate) fn on_wl_output(state: &mut State, proxy: wl_output::WlOutput, event:
             }
         }
         wl_output::Event::Scale { factor } => {
-            output.info.scale = factor.max(1);
+            output.scale = u32::try_from(factor).unwrap_or(1).max(1);
             output.resize();
         }
         _ => {}
+    }
+}
+
+pub(crate) fn on_zxdg_output_v1(
+    state: &mut State,
+    proxy: ZxdgOutputV1,
+    event: zxdg_output_v1::Event,
+) {
+    let zxdg_output_v1::Event::LogicalSize { width, height } = event else {
+        return;
+    };
+    state.changes += 1;
+    let described = proxy.key::<ObjectId>().and_then(|id| {
+        let mut outputs = state.outputs.iter_mut();
+        outputs.find(|output| output.proxy.object_id() == id)
+    });
+    if let Some(output) = described {
+        output.stated = Some((width.max(0) as u32, height.max(0) as u32));
+        output.resize();
     }
 }
 

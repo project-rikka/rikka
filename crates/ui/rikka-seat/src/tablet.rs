@@ -1,4 +1,5 @@
 use rikka_types::{CursorShape, Modifiers};
+use rikka_wayland::Scale;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwp_tablet_seat_v2::{self, ZwpTabletSeatV2};
 use rikka_wayland_client::zwp_tablet_v2::{self, Bustype, ZwpTabletV2};
@@ -136,7 +137,7 @@ impl TabletSeat {
         &mut self,
         surface: &WlSurface,
         shape: CursorShape,
-        scale: u32,
+        scale: Scale,
         cursors: &mut Cursors,
     ) {
         for tool in &mut self.tools {

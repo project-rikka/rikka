@@ -73,6 +73,7 @@ rikka-fs.workspace = true
 rikka-gpu-drivers.workspace = true
 rikka-gpu.workspace = true
 rikka-heap.workspace = true
+rikka-image-resample.workspace = true
 rikka-ime.workspace = true
 rikka-input.workspace = true
 rikka-open-files.workspace = true

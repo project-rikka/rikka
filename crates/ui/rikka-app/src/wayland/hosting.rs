@@ -200,7 +200,7 @@ impl DragHost for Windows<'_> {
     fn origin(&self, id: WindowId) -> Option<Origin> {
         self.hosting.get(&id).map(|hosted| Origin {
             surface: hosted.state.toplevel.surface().clone(),
-            scale: hosted.state.scale().factor(),
+            scale: hosted.state.scale(),
         })
     }
 

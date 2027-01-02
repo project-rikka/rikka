@@ -1,5 +1,6 @@
 use rikka_compositor_geometry::Point;
 use rikka_compositor_protocols::wp_pointer_warp_v1::{Request, WpPointerWarpV1};
+use rikka_compositor_server::units_of;
 
 use crate::access::Access;
 use crate::event::SeatEvent;
@@ -39,6 +40,6 @@ pub(crate) fn warp_request<A: Access>(state: &mut A, warp: WpPointerWarpV1, requ
     };
     state.report(SeatEvent::Warp {
         seat,
-        location: focus.origin + Point::new(x, y),
+        location: focus.origin + Point::new(x, y).downscale(units_of(&warp)),
     });
 }

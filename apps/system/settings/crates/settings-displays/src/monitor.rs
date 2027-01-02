@@ -1,4 +1,5 @@
 use rikka_settings::session::displays::{AdaptiveSync, Mode};
+use rikka_types::OutputScale;
 
 use crate::bounds::Bounds;
 use crate::orientation::Orientation;
@@ -25,8 +26,9 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn logical_size(&self) -> (i32, i32) {
-        let width = (f64::from(self.mode.width) / self.scale).round() as i32;
-        let height = (f64::from(self.mode.height) / self.scale).round() as i32;
+        let scale = OutputScale::nearest(self.scale);
+        let width = scale.covering(self.mode.width as i32);
+        let height = scale.covering(self.mode.height as i32);
         if self.orientation.is_upright() {
             (height.max(1), width.max(1))
         } else {

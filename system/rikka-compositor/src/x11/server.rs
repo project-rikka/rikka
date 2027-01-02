@@ -3,7 +3,7 @@ use std::os::fd::AsFd;
 
 use rikka_activation::XDisplay;
 use rikka_compositor_reactor::{Interest, Token};
-use rikka_compositor_server::ClientOptions;
+use rikka_compositor_server::{Client, ClientOptions};
 use rikka_compositor_xwm::{Xwayland, Xwm, XwmEvent};
 
 use crate::context::{InputCtx, WindowsCtx, windows_ctx};
@@ -11,6 +11,7 @@ use crate::context::{SessionCtx, input_ctx};
 
 pub(super) struct XServer {
     xwayland: Xwayland,
+    client: Client,
     starting: Option<Token>,
     exit: Token,
     manager: Option<(Xwm, Token)>,
@@ -18,6 +19,10 @@ pub(super) struct XServer {
 }
 
 impl XServer {
+    pub(super) fn client(&self) -> &Client {
+        &self.client
+    }
+
     pub(super) fn display_number(&self) -> u32 {
         self.xwayland.display_number()
     }
@@ -53,13 +58,14 @@ impl SessionCtx<'_> {
                 return tracing::warn!("cannot start Xwayland: {error}");
             }
         };
-        if let Err(error) = self
-            .core
-            .display
-            .insert_client(wayland, ClientOptions::new().xwayland())
-        {
-            return tracing::warn!("Xwayland cannot connect to the display: {error}");
-        }
+        let options = ClientOptions::new().xwayland();
+        let client = match self.core.display.insert_client(wayland, options) {
+            Ok(client) => client,
+            Err(error) => {
+                return tracing::warn!("Xwayland cannot connect to the display: {error}");
+            }
+        };
+        client.set_units(self.x11.units.factor());
         let reactor = &self.core.reactor;
         let starting = reactor.watch(xwayland.ready_fd(), Interest::READABLE, |compositor, _| {
             input_ctx!(compositor).xwayland_announced();
@@ -71,6 +77,7 @@ impl SessionCtx<'_> {
             (Ok(starting), Ok(exit)) => {
                 self.x11.server = Some(XServer {
                     xwayland,
+                    client,
                     starting: Some(starting),
                     exit,
                     manager: None,
@@ -120,6 +127,7 @@ impl InputCtx<'_> {
             Ok(token) => {
                 tracing::info!("Xwayland ready on {}", server.xwayland.display());
                 server.manager = Some((manager, token));
+                self.x11.announce_scale(self.cursor.theme_and_size());
                 self.bridge_selections_to_x11();
             }
             Err(error) => {

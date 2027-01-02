@@ -9,6 +9,7 @@ use rikka_types::{Color, Rect as SceneRect, RoundedRect};
 use rustc_hash::FxHashMap;
 
 use super::caption::CaptionPaint;
+use super::footing::Footing;
 use super::outline::Outline;
 use super::preselection::Preselected;
 use super::shadow::Shading;
@@ -172,6 +173,11 @@ impl Moved {
         self.shown.alpha == 1.0 && self.shown.rect.size == self.geometry.to_f64().size
     }
 
+    pub(crate) fn drifted(mut self, drift: Point<f64, Logical>) -> Self {
+        self.shown.rect.loc += drift;
+        self
+    }
+
     pub(crate) fn placement(
         self,
         drawn_at: Point<i32, Logical>,
@@ -179,12 +185,13 @@ impl Moved {
         scale: f64,
     ) -> Placement {
         let stretch = self.shown.stretch(self.geometry);
+        let origin = self.shown.origin(self.geometry, drawn_at, area);
+        let scale = Scale {
+            x: scale * stretch.x,
+            y: scale * stretch.y,
+        };
         Placement {
-            origin: self.shown.origin(self.geometry, drawn_at, area),
-            scale: Scale {
-                x: scale * stretch.x,
-                y: scale * stretch.y,
-            },
+            footing: Footing::new(origin, scale).cornered((self.geometry.loc - drawn_at).to_f64()),
             alpha: self.shown.alpha,
             clip: None,
         }
@@ -212,6 +219,7 @@ pub(crate) struct Portrayed {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Staging {
     pub(crate) moved: FxHashMap<Target, Moved>,
+    pub(crate) drifts: FxHashMap<Target, Point<f64, Logical>>,
     pub(crate) bars_shift: f64,
     pub(crate) hidden: Vec<Target>,
     pub(crate) exiting: FxHashMap<SnapshotId, Visual>,
@@ -232,9 +240,14 @@ pub(crate) struct Staging {
 }
 
 impl Staging {
+    pub(crate) fn drift_of(&self, target: Target) -> Point<f64, Logical> {
+        self.drifts.get(&target).copied().unwrap_or_default()
+    }
+
     pub(crate) fn clear(&mut self) {
         let Staging {
             moved,
+            drifts,
             bars_shift,
             hidden,
             exiting,
@@ -254,6 +267,7 @@ impl Staging {
             focus,
         } = self;
         moved.clear();
+        drifts.clear();
         *bars_shift = 0.0;
         hidden.clear();
         exiting.clear();

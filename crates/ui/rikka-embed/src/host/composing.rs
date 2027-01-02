@@ -107,10 +107,7 @@ impl Host {
                 match layer {
                     Some(layer) => Cursor::Drawn {
                         layer,
-                        hotspot: self
-                            .fit
-                            .shown(rect(f64::from(hotspot.x), f64::from(hotspot.y), 0.0, 0.0))
-                            .origin,
+                        hotspot: self.fit.shown(rect(hotspot.x, hotspot.y, 0.0, 0.0)).origin,
                     },
                     None => Cursor::Shape(CursorShape::Hidden),
                 }

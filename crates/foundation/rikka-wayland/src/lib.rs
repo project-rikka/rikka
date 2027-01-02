@@ -18,5 +18,5 @@ pub use error::{Error, Result};
 pub use event_loop::EventLoop;
 pub use host::Host;
 pub use presentation::{Presentation, PresentationFeedback, PresentationTime};
-pub use scale::{FractionalScaleManager, Scale, Scaling, output_scale};
+pub use scale::{FractionalScaleManager, Scale, Scaling};
 pub use serials::{Recorder, Serial, SerialKind, Serials};

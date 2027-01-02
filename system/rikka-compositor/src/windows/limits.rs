@@ -5,10 +5,6 @@ use rikka_compositor_geometry::{Logical, Size};
 
 use crate::context::WindowsCtx;
 
-fn extent(value: u32) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
-}
-
 impl WindowsCtx<'_> {
     pub(super) fn client_limits(
         &mut self,
@@ -32,13 +28,14 @@ impl WindowsCtx<'_> {
             WindowKind::X11(x11) => self.x11.get().and_then(|xwm| xwm.window(x11)).map_or(
                 (Size::zero(), Size::zero()),
                 |state| {
-                    let hints = state.size_hints;
-                    let size = |size: Option<rikka_compositor_xwm::Size>| {
-                        size.map_or(Size::zero(), |size| {
-                            Size::new(extent(size.width), extent(size.height))
-                        })
+                    let (hints, units) = (state.size_hints, self.x11.units());
+                    let sides = |size: Option<rikka_compositor_xwm::Size>| {
+                        size.map_or((0, 0), |size| (size.width, size.height))
                     };
-                    (size(hints.min_size()), size(hints.max))
+                    let (least, most) = (sides(hints.min_size()), sides(hints.max));
+                    let (narrowest, widest) = units.limits(least.0, most.0);
+                    let (lowest, tallest) = units.limits(least.1, most.1);
+                    (Size::new(narrowest, lowest), Size::new(widest, tallest))
                 },
             ),
         }

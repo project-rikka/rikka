@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use rikka_types::{CursorShape, KeyboardState, TextTarget};
-use rikka_wayland::{Display, Recorder, SerialKind, Serials};
+use rikka_wayland::{Display, Recorder, Scale, SerialKind, Serials};
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_pointer::WlPointer;
 use rikka_wayland_client::wl_registry::WlRegistry;
@@ -85,9 +85,9 @@ impl SeatsBuilder {
                 }
             }
         };
-        let pictures = shm
-            .zip(compositor)
-            .map(|(shm, compositor)| Pictures::new(shm, compositor));
+        let pictures = shm.zip(compositor).map(|(shm, compositor)| {
+            Pictures::new(shm, compositor, display.bind_optional_on(route, 1..=1))
+        });
         let cursors = Cursors { source, pictures };
         let optional = |enabled: bool| enabled.then_some(display);
         let (serials, recorder) = Serials::recorded();
@@ -237,7 +237,7 @@ impl Seats {
             .flat_map(|tablet| tablet.pads.iter().map(|pad| &pad.info))
     }
 
-    pub fn show_cursor(&mut self, surface: &WlSurface, shape: CursorShape, scale: u32) {
+    pub fn show_cursor(&mut self, surface: &WlSurface, shape: CursorShape, scale: Scale) {
         let Seats {
             seats, managers, ..
         } = self;

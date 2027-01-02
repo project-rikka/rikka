@@ -46,6 +46,14 @@ fn foreign_toplevel(kind: WindowKind, xwm: Option<&Xwm>) -> Option<ForeignToplev
 }
 
 impl Windows {
+    pub(crate) fn x11_windows(&self) -> Vec<WindowId> {
+        self.desktop
+            .windows()
+            .filter(|(_, record)| matches!(record.kind(), WindowKind::X11(_)))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     fn admit(&mut self, new: NewWindow, dialog: bool) -> Option<WindowId> {
         let window = match self.desktop.add_window(new) {
             Ok(window) => window,
@@ -279,24 +287,21 @@ impl WindowsCtx<'_> {
             maximized: state.is_maximized(),
             fullscreen: state.is_fullscreen(),
         };
-        let size = Size::new(
-            i32::try_from(state.geometry.width)
-                .unwrap_or(i32::MAX)
-                .max(1),
-            i32::try_from(state.geometry.height)
-                .unwrap_or(i32::MAX)
-                .max(1),
-        );
-        let requested = Rect::new(Point::new(state.geometry.x, state.geometry.y), size);
+        let geometry = state.geometry;
+        let units = self.x11.units();
+        let size = units.size(geometry);
         if unmanaged {
+            let requested = units.rect(geometry);
             let new = NewWindow::x11(x11, requested).unmanaged();
             match self.windows.desktop.add_window(new) {
-                Ok(window) if passive => {
+                Ok(window) => {
                     if let Some(record) = self.windows.desktop.window_mut(window) {
-                        record.set_tags(Tags::PASSIVE);
+                        record.seek(units.location((geometry.x, geometry.y)));
+                        if passive {
+                            record.set_tags(Tags::PASSIVE);
+                        }
                     }
                 }
-                Ok(_) => {}
                 Err(error) => {
                     tracing::warn!("cannot map override-redirect X11 window: {error}");
                 }

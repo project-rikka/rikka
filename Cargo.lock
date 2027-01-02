@@ -10057,6 +10057,7 @@ dependencies = [
  "rikka-gpu",
  "rikka-gpu-drivers",
  "rikka-heap",
+ "rikka-image-resample",
  "rikka-ime",
  "rikka-input",
  "rikka-open",

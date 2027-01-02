@@ -6,11 +6,22 @@ use rikka_compositor_surface::{SurfaceId, Surfaces};
 use crate::context::InputRef;
 use crate::windows::Windows;
 
+struct Standing {
+    target: Target,
+    corner: Point<i32, Logical>,
+    within: Point<i32, Logical>,
+}
+
 pub(crate) fn surface_origin(
     windows: &Windows,
     surfaces: &Surfaces,
     surface: SurfaceId,
 ) -> Option<Point<i32, Logical>> {
+    let Standing { corner, within, .. } = standing(windows, surfaces, surface)?;
+    Some(corner + within)
+}
+
+fn standing(windows: &Windows, surfaces: &Surfaces, surface: SurfaceId) -> Option<Standing> {
     let root = surfaces.root(surface);
     let desktop = &windows.desktop;
     let target = shell_role(surfaces, root)
@@ -37,10 +48,32 @@ pub(crate) fn surface_origin(
         .tree(root)
         .find(|placed| placed.surface == surface)?
         .location;
-    Some(corner + within)
+    Some(Standing {
+        target,
+        corner,
+        within,
+    })
 }
 
 impl InputRef<'_> {
+    pub(crate) fn shown_origin(
+        &self,
+        surface: SurfaceId,
+        pointer: Point<f64, Logical>,
+    ) -> Option<Point<f64, Logical>> {
+        let Standing {
+            target,
+            corner,
+            within,
+        } = standing(self.windows, self.surfaces, surface)?;
+        let desktop = &self.windows.desktop;
+        let shown = match desktop.output_at(pointer) {
+            Some(output) => desktop.shown_at(output, target, corner),
+            None => corner.to_f64(),
+        };
+        Some(shown + within.to_f64())
+    }
+
     pub(crate) fn surface_origin(&self, surface: SurfaceId) -> Option<Point<i32, Logical>> {
         surface_origin(self.windows, self.surfaces, surface)
     }

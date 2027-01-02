@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Size};
 use rikka_compositor_input::{PointerRestrictions, PointerRoute, RouteOutput};
 use rikka_compositor_output::Outputs as WaylandOutputs;
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 
 use crate::color::AnnouncedColors;
 
@@ -50,10 +50,7 @@ impl Output {
     pub(crate) fn area(&self) -> Option<Rect<i32, Logical>> {
         let config = self.enabled_config()?;
         let size = self.physical_size()?;
-        let logical = Size::new(
-            (f64::from(size.w) / config.scale).round() as i32,
-            (f64::from(size.h) / config.scale).round() as i32,
-        );
+        let logical = Size::new(config.scale.covering(size.w), config.scale.covering(size.h));
         Some(Rect::new(config.position, logical))
     }
 
@@ -63,8 +60,9 @@ impl Output {
         Some(mode.transformed(config.transform))
     }
 
-    pub(crate) fn scale(&self) -> f64 {
-        self.enabled_config().map_or(1.0, |config| config.scale)
+    pub(crate) fn scale(&self) -> OutputScale {
+        self.enabled_config()
+            .map_or(OutputScale::ONE, |config| config.scale)
     }
 
     pub(crate) fn has_cursor_plane(&self) -> bool {
@@ -154,7 +152,7 @@ impl Outputs {
                     let cursor = (hardware_cursor && output.cursor_plane).then_some(output.id);
                     Some(RouteOutput {
                         area,
-                        scale: config.scale,
+                        scale: config.scale.factor(),
                         cursor,
                     })
                 })

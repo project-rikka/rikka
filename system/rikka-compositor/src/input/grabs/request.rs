@@ -11,7 +11,7 @@ use crate::windows::Anchor;
 pub(crate) enum GrabRequest {
     Moved {
         window: WindowId,
-        location: Point<i32, Logical>,
+        location: Point<f64, Logical>,
     },
     Resized {
         window: WindowId,
@@ -92,7 +92,7 @@ impl InputCtx<'_> {
         };
         match request {
             GrabRequest::Moved { window, location } => {
-                windows_ctx!(self).move_window(window, location);
+                windows_ctx!(self).carry_window(window, location);
                 self.windows.session_changed();
             }
             GrabRequest::Resized {

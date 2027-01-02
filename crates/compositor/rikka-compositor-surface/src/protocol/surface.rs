@@ -2,10 +2,12 @@ use std::rc::Rc;
 
 use rikka_compositor_geometry::{Logical, Point, Region, Transform};
 use rikka_compositor_protocols::wl_surface::{Error, Request, WlSurface};
+use rikka_compositor_server::units_of;
 use slotmap::SlotMap;
 
 use super::region::{self, client_rect};
 use crate::commit;
+use crate::geometry::outward;
 use crate::host::SurfaceHost;
 use crate::ids::{BufferId, RegionId, SurfaceId};
 use crate::state::Pending;
@@ -65,7 +67,14 @@ fn record(
             y,
             width,
             height,
-        } => update.damage.extend(client_rect(x, y, width, height)),
+        } => {
+            let units = units_of(surface);
+            let damaged = client_rect(x, y, width, height).map(|rect| match units == 1.0 {
+                true => rect,
+                false => outward(rect.to_f64().downscale(units)),
+            });
+            update.damage.extend(damaged);
+        }
         Request::DamageBuffer {
             x,
             y,

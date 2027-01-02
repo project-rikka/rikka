@@ -7,6 +7,7 @@ use rikka_types::Rect as SceneRect;
 
 use super::composition::Composition;
 use super::depth::Depth;
+use super::footing::Footing;
 use super::textures::ClientTextures;
 use super::tree::{Placement, SurfaceTree};
 use super::view::View;
@@ -90,8 +91,10 @@ impl Composition {
             surfaces,
             textures,
             Placement {
-                origin: cursor.position() - view.area.loc.to_f64() - hotspot.to_f64(),
-                scale: view.scale.into(),
+                footing: Footing::new(
+                    cursor.position() - view.area.loc.to_f64() - hotspot,
+                    view.scale,
+                ),
                 alpha: 1.0,
                 clip: None,
             },
@@ -118,12 +121,11 @@ impl Composition {
         renderer: &mut Renderer,
         audience: Audience,
     ) {
-        let scale = view.scale;
-        let image = cursor.image(scale);
-        let local = cursor.position() - view.area.loc.to_f64();
+        let image = cursor.image(view.scale);
+        let tip = (cursor.position() - view.area.loc.to_f64()).to_physical_edge(view.scale);
         let at = SceneRect::new(
-            ((local.x * scale).round() as i32 - image.hotspot.0) as f32,
-            ((local.y * scale).round() as i32 - image.hotspot.1) as f32,
+            (tip.x - image.hotspot.0) as f32,
+            (tip.y - image.hotspot.1) as f32,
             image.width as f32,
             image.height as f32,
         );

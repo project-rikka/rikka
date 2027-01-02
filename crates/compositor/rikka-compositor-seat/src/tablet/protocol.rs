@@ -1,4 +1,3 @@
-use rikka_compositor_geometry::Point;
 use rikka_compositor_protocols::zwp_tablet_manager_v2::{self as manager, ZwpTabletManagerV2};
 use rikka_compositor_protocols::zwp_tablet_pad_v2::ZwpTabletPadV2;
 use rikka_compositor_protocols::zwp_tablet_seat_v2::{self as tablet_seat, ZwpTabletSeatV2};
@@ -9,7 +8,7 @@ use rikka_wayland_wire::Resource;
 use crate::access::Access;
 use crate::host::SeatHost;
 use crate::ids::{SeatId, TabletId, ToolId};
-use crate::pointer::{CursorOwner, may_set_cursor, set_cursor};
+use crate::pointer::{CursorOwner, in_logical, may_set_cursor, set_cursor};
 use crate::tablet::announce::announce_all;
 
 pub(crate) fn tablet_manager<A: Access>(
@@ -91,13 +90,8 @@ pub(crate) fn tool_request<S: SeatHost>(
     if !may_set_cursor(state, seat, owner, tool.client(), serial) {
         return;
     }
-    if let Err(error) = set_cursor(
-        state,
-        seat,
-        owner,
-        surface,
-        Point::new(hotspot_x, hotspot_y),
-    ) {
+    let hotspot = in_logical((hotspot_x, hotspot_y), &tool);
+    if let Err(error) = set_cursor(state, seat, owner, surface, hotspot) {
         error.post(&tool, tool_protocol::Error::Role.code());
     }
 }

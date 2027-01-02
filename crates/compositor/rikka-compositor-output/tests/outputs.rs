@@ -1,4 +1,4 @@
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 
 use crate::common::{Server, State};
 use rikka_compositor_geometry::{Point, Size, Transform};
@@ -21,7 +21,7 @@ fn panel() -> OutputInfo {
             size: Size::new(2560, 1440),
             refresh_millihertz: 60_000,
         },
-        scale: 1.5,
+        scale: OutputScale::nearest(1.5),
         position: Point::new(100, 0),
     }
 }
@@ -92,7 +92,7 @@ fn output_change_sends_delta_then_done() {
         let mut info = panel();
         info.position = Point::new(0, 0);
         info.mode.refresh_millihertz = 144_000;
-        info.scale = 1.0;
+        info.scale = OutputScale::ONE;
         let display = state.display.clone();
         state.outputs.publish(&display, id, info);
     });
@@ -104,7 +104,7 @@ fn output_change_sends_delta_then_done() {
         let mut info = panel();
         info.position = Point::new(0, 0);
         info.mode.refresh_millihertz = 144_000;
-        info.scale = 1.0;
+        info.scale = OutputScale::ONE;
         let display = state.display.clone();
         state.outputs.publish(&display, id, info);
     });
@@ -136,7 +136,7 @@ fn xdg_output_reports_logical_geometry() {
 
     server.call(move |state| {
         let mut info = panel();
-        info.scale = 1.75;
+        info.scale = OutputScale::nearest(1.75);
         let display = state.display.clone();
         state.outputs.publish(&display, id, info);
     });

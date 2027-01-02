@@ -6,6 +6,7 @@ use rikka_renderer::{Scene, TextureId};
 use rikka_types::{Color, RoundedRect};
 
 use super::depth::Depth;
+use super::footing::Footing;
 use super::frozen::{Frozen, FrozenNodes};
 use super::panels::PanelNodes;
 use super::shadow::Shading;
@@ -111,8 +112,9 @@ impl Staged {
         self.frozen.textures()
     }
 
-    pub(crate) fn panes(&self, snapshot: SnapshotId) -> Option<&KeyedShapes> {
-        self.snapshots.get(&snapshot).map(Frozen::panes)
+    pub(crate) fn panes(&self, leaving: &Leaving, view: View) -> Option<(&KeyedShapes, Footing)> {
+        let frozen = self.snapshots.get(&leaving.snapshot)?;
+        Some((frozen.panes(), frozen.footing(leaving, view)))
     }
 
     pub(crate) fn finish(&mut self, scene: &mut Scene, staging: &Staging) {

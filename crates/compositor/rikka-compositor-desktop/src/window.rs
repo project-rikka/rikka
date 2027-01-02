@@ -30,6 +30,7 @@ pub struct Window {
     pub(crate) kind: WindowKind,
     pub(crate) surface: Option<SurfaceId>,
     pub(crate) geometry: Rect<i32, Logical>,
+    pub(crate) sought: Option<Point<f64, Logical>>,
     pub(crate) inset: Point<i32, Logical>,
     pub(crate) frame: Frame,
     pub(crate) placement: Placement,
@@ -51,6 +52,7 @@ impl Window {
             kind,
             surface,
             geometry,
+            sought: None,
             inset: Point::zero(),
             frame: Frame::NONE,
             placement: Placement::default(),
@@ -72,6 +74,19 @@ impl Window {
 
     pub fn geometry(&self) -> Rect<i32, Logical> {
         self.geometry
+    }
+
+    /// How far from the whole units of its geometry the window stands, where a finer pointer left
+    /// it on an output that shows more than one pixel per unit.
+    pub fn drift(&self) -> Point<f64, Logical> {
+        self.drift_at(self.geometry.loc)
+    }
+
+    /// What [`Window::drift`] is once the geometry of the window is at `at`.
+    pub fn drift_at(&self, at: Point<i32, Logical>) -> Point<f64, Logical> {
+        self.sought
+            .filter(|sought| sought.nearest() == at)
+            .map_or(Point::zero(), |sought| sought - at.to_f64())
     }
 
     pub fn inset(&self) -> Point<i32, Logical> {
@@ -118,6 +133,18 @@ impl Window {
         self.geometry = geometry;
     }
 
+    /// Lets the window drift to exactly `at` as soon as its geometry is there, and returns the
+    /// location that geometry has to take.
+    pub fn seek(&mut self, at: Point<f64, Logical>) -> Point<i32, Logical> {
+        self.sought = Some(at);
+        at.nearest()
+    }
+
+    /// Puts the window back on the whole units of its geometry.
+    pub fn settle(&mut self) {
+        self.sought = None;
+    }
+
     pub fn set_inset(&mut self, inset: Point<i32, Logical>) {
         self.inset = inset;
     }
@@ -130,6 +157,9 @@ impl Window {
 
     pub fn set_placement(&mut self, placement: Placement) {
         self.placement = placement;
+        if placement != Placement::Floating {
+            self.settle();
+        }
     }
 
     pub fn set_tags(&mut self, tags: Tags) {

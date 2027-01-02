@@ -1,5 +1,6 @@
 use rikka_compositor_protocols::wl_output::{self, WlOutput};
 use rikka_compositor_protocols::zxdg_output_v1::ZxdgOutputV1;
+use rikka_compositor_server::units_of;
 
 use super::info::OutputInfo;
 
@@ -19,6 +20,13 @@ pub(super) fn xdg_burst(xdg: &ZxdgOutputV1, output: &WlOutput, name: &str, info:
     logical_size(xdg, info);
     xdg.name(name);
     xdg.description(&info.description);
+    xdg_done(xdg);
+    output.done();
+}
+
+pub(super) fn xdg_layout(xdg: &ZxdgOutputV1, output: &WlOutput, info: &OutputInfo) {
+    logical_position(xdg, info);
+    logical_size(xdg, info);
     xdg_done(xdg);
     output.done();
 }
@@ -92,11 +100,13 @@ fn mode(output: &WlOutput, info: &OutputInfo) {
 }
 
 fn logical_position(xdg: &ZxdgOutputV1, info: &OutputInfo) {
-    xdg.logical_position(info.position.x, info.position.y);
+    let at = info.position.to_f64().upscale(units_of(xdg)).nearest();
+    xdg.logical_position(at.x, at.y);
 }
 
 fn logical_size(xdg: &ZxdgOutputV1, info: &OutputInfo) {
-    let size = info.logical_size();
+    let size = info.logical_size().to_f64().upscale(units_of(xdg));
+    let size = size.nearest();
     xdg.logical_size(size.w, size.h);
 }
 

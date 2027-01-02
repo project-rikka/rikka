@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use rikka_compositor_kms::{Connector, Device};
-use rikka_compositor_types::OutputId;
+use rikka_compositor_types::{OutputId, OutputScale};
 
 use crate::color::HdrDisplay;
 use crate::outputs::{Head, Mode, OutputConfig, Outputs};
@@ -133,7 +133,7 @@ fn head(connector: &Connector, name: String) -> Head {
                 refresh: mode.refresh_millihertz(),
             })
             .collect(),
-        scale: 1.0,
+        scale: OutputScale::ONE,
         hdr: edid
             .filter(|_| connector.signals_pq())
             .and_then(HdrDisplay::from_edid),

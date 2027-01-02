@@ -18,6 +18,7 @@ pub use layout::{LayoutView, Layouts, OutputLayout};
 pub use mime::MimeList;
 pub use output_id::OutputId;
 pub use presentation::{Flip, Pacing};
+pub use rikka_types::OutputScale;
 pub use tablet::{PadInput, PadSource, ToolAxes, ToolCapabilities, ToolInfo, ToolKind};
 pub use token::unguessable;
 pub use x_window_id::XWindowId;

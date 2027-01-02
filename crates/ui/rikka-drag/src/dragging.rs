@@ -3,7 +3,7 @@ use std::time::Instant;
 use rikka_types::{DragAction, Point};
 use rikka_ui::{Accept, DragEnd, DragIcon, DragOffer, DragStart, Event, Offer, clear_drag_payload};
 use rikka_ui_host::carried;
-use rikka_wayland::Host;
+use rikka_wayland::{Host, Scale};
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::xdg_toplevel::XdgToplevel;
 
@@ -184,12 +184,11 @@ impl<K: Copy + Eq> Dragging<K> {
             moves_windows,
             ..
         } = start;
-        let scale = buffer_scale(scale);
         let request = data_device::Start {
             entries: offer.entries().to_vec(),
             actions,
             origin: surface,
-            icon: Some(asked_for(&icon, scale)),
+            icon: Some(asked_for(&icon)),
             moves_windows,
         };
         let started = match drags.start(request) {
@@ -332,7 +331,7 @@ fn ghost_of(
     host: &mut impl DragHost,
     surface: Option<WlSurface>,
     icon: DragIcon,
-    scale: f32,
+    scale: Scale,
 ) -> Option<Ghost> {
     let surface = surface?;
     let wayland = host.wayland().clone();
@@ -342,16 +341,11 @@ fn ghost_of(
         .ok()
 }
 
-fn asked_for(icon: &DragIcon, scale: f32) -> Icon {
+fn asked_for(icon: &DragIcon) -> Icon {
     Icon {
-        scale: scale as i32,
         hotspot_x: icon.hotspot.x.round() as i32,
         hotspot_y: icon.hotspot.y.round() as i32,
     }
-}
-
-fn buffer_scale(scale: f64) -> f32 {
-    (scale.ceil() as f32).max(1.0)
 }
 
 fn logical_point(x: f64, y: f64) -> Point {

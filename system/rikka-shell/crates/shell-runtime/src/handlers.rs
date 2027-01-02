@@ -8,6 +8,7 @@ use rikka_wayland_client::wl_callback::{self, WlCallback};
 use rikka_wayland_client::wl_output::{self, WlOutput};
 use rikka_wayland_client::wl_registry::{self, WlRegistry};
 use rikka_wayland_client::wl_surface::{self, WlSurface};
+use rikka_wayland_client::wp_fractional_scale_v1::{self, WpFractionalScaleV1};
 use rikka_wayland_client::zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1};
 use rikka_wayland_client::zxdg_output_v1::{self, ZxdgOutputV1};
 
@@ -20,6 +21,7 @@ pub(super) fn listen(queue: &mut EventLoop<ShellState>) {
     queue.on::<WlOutput>(on_wl_output);
     queue.on::<ZxdgOutputV1>(on_zxdg_output_v1);
     queue.on::<WlSurface>(on_wl_surface);
+    queue.on::<WpFractionalScaleV1>(on_wp_fractional_scale_v1);
     queue.on::<WlCallback>(on_wl_callback);
     queue.on::<ZwlrLayerSurfaceV1>(on_zwlr_layer_surface_v1);
     queue.on::<ExtSessionLockV1>(on_ext_session_lock_v1);
@@ -57,6 +59,16 @@ fn on_wl_surface(state: &mut ShellState, surface: WlSurface, event: wl_surface::
             state.handle_scale_factor(&surface, factor);
         }
         _ => {}
+    }
+}
+
+fn on_wp_fractional_scale_v1(
+    state: &mut ShellState,
+    proxy: WpFractionalScaleV1,
+    event: wp_fractional_scale_v1::Event,
+) {
+    if let Some(surface) = proxy.key::<ObjectId>() {
+        state.handle_preferred_scale(&surface, event);
     }
 }
 
