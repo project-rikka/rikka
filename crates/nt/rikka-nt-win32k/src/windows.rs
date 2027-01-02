@@ -4,6 +4,7 @@ use std::sync::Arc;
 use rikka_nt_graphics::ShownWindow;
 use rikka_nt_kernel::subsystem::current_thread_id;
 use rikka_nt_measures::scroll::Bar;
+use rikka_nt_measures::stacking::{Kin, place_in_background};
 use rustc_hash::FxHashMap;
 
 use crate::app_frame::AppFrame;
@@ -71,6 +72,12 @@ pub(crate) struct ShownIn {
     pub(crate) window: u32,
     pub(crate) corner: Point,
     pub(crate) clip: Rect,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Overtaking {
+    pub(crate) front: u32,
+    pub(crate) behind: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,8 +154,16 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    fn is_root(&self) -> bool {
+        self.parent == 0
+    }
+
     pub(crate) fn is_apart(&self) -> bool {
         self.sheet != Sheet::Shared
+    }
+
+    pub(crate) fn is_shown(&self) -> bool {
+        self.style & STYLE_VISIBLE != 0 && !self.composition.is_cloaked()
     }
 
     pub(crate) fn needs_paint(&self) -> bool {
@@ -474,10 +489,9 @@ impl Windows {
     }
 
     pub(crate) fn share_input(&mut self, one: u32, other: u32) {
-        if other == self.root {
-            return;
-        }
-        if let (Some(one), Some(other)) = (self.all.get(&one), self.all.get(&other)) {
+        if let (Some(one), Some(other)) = (self.all.get(&one), self.all.get(&other))
+            && !other.is_root()
+        {
             self.attentions.attach(one.thread, other.thread);
         }
     }
@@ -594,16 +608,52 @@ impl Windows {
             return;
         };
         let (parent, is_child) = (window.parent, window.style & STYLE_CHILD != 0);
+        let place = (!is_child).then(|| self.place_in_front(window));
         if let Some(found) = self.all.get_mut(&parent)
             && !found.children.contains(&handle)
         {
-            if is_child {
-                found.children.push(handle);
-            } else {
-                found.children.insert(0, handle);
-            }
+            let place = place.unwrap_or(found.children.len());
+            found.children.insert(place, handle);
         }
         self.publish_family(desktop, parent);
+    }
+
+    fn place_in_front(&self, window: &Window) -> usize {
+        if window.parent != self.root || window.extended_style & EXTENDED_TOPMOST != 0 {
+            return 0;
+        }
+        let shell = self.shell_window();
+        let mut tops = self.top_levels();
+        tops.retain(|&top| top != window.handle);
+        let end = { tops.iter().position(|&top| top == shell) }.unwrap_or(tops.len());
+        let others: Vec<(usize, &Window)> = { tops[..end].iter().enumerate() }
+            .filter_map(|(at, top)| Some((at, self.all.get(top)?)))
+            .filter(|(_, other)| other.extended_style & EXTENDED_TOPMOST == 0)
+            .collect();
+        let in_front = || {
+            let mut others = others.iter().map(|(_, other)| *other);
+            others.find(|other| other.is_shown())
+        };
+        let Some(foreground) = self.all.get(&self.foreground).or_else(in_front) else {
+            return 0;
+        };
+        let lead = self.attentions.lead(foreground.thread);
+        let is_of_foreground = |thread: u32| self.attentions.lead(thread) == lead;
+        let owners = self.owners(window.handle);
+        let threads = { owners.iter() }.filter_map(|owner| Some(self.all.get(owner)?.thread));
+        if { threads.chain([window.thread, current_thread_id()]) }.any(is_of_foreground) {
+            return 0;
+        }
+        let place = place_in_background(others.iter().map(|(_, other)| {
+            if other.thread == window.thread || owners.contains(&other.handle) {
+                Kin::Own
+            } else if is_of_foreground(other.thread) {
+                Kin::Foreground
+            } else {
+                Kin::Other
+            }
+        }));
+        others.get(place).map_or(end, |(at, _)| *at)
     }
 
     pub(crate) fn remove(
@@ -765,9 +815,8 @@ impl Windows {
     }
 
     pub(crate) fn around(&self, window: &Window) -> Option<&Window> {
-        let is_root = |window: &Window| window.parent == 0;
         let around = self.all.get(&window.parent)?;
-        (window.style & STYLE_CHILD != 0 || !is_root(around)).then_some(around)
+        (window.style & STYLE_CHILD != 0 || !around.is_root()).then_some(around)
     }
 
     pub(crate) fn origin_around(&self, window: &Window) -> Point {
@@ -991,24 +1040,50 @@ impl Windows {
         self.publish_family(desktop, parent);
     }
 
-    pub(crate) fn restack(&mut self, desktop: &Worlds, handle: u32, place: Place) {
+    pub(crate) fn restack(
+        &mut self,
+        desktop: &Worlds,
+        handle: u32,
+        place: Place,
+    ) -> Vec<Overtaking> {
         let shell = self.shell_window();
-        let Some(parent) = self.all.get(&handle).map(|window| window.parent) else {
-            return;
+        let Some(window) = self.all.get(&handle) else {
+            return Vec::new();
         };
-        let Some(siblings) = self.all.get_mut(&parent).map(|parent| &mut parent.children) else {
-            return;
+        let parent = window.parent;
+        let Some(mut siblings) = self.all.get(&parent).map(|parent| parent.children.clone()) else {
+            return Vec::new();
         };
+        let before = siblings.iter().position(|&sibling| sibling == handle);
         siblings.retain(|&sibling| sibling != handle);
         let position = |wanted: u32| siblings.iter().position(|&sibling| sibling == wanted);
         let index = match place {
             _ if handle == shell => siblings.len(),
-            Place::Top => 0,
+            Place::Top => self.place_in_front(window),
             Place::Behind(after) if after != shell => position(after).map_or(0, |index| index + 1),
             Place::Bottom | Place::Behind(_) => position(shell).unwrap_or(siblings.len()),
         };
+        if before == Some(index) {
+            return Vec::new();
+        }
+        let before = before.filter(|_| parent == self.root).unwrap_or(index);
+        let passed = siblings[index.min(before)..index.max(before)].iter().rev();
+        let overtaken = passed
+            .map(|&other| {
+                let (front, behind) = if index < before {
+                    (handle, other)
+                } else {
+                    (other, handle)
+                };
+                Overtaking { front, behind }
+            })
+            .collect();
         siblings.insert(index, handle);
+        if let Some(around) = self.all.get_mut(&parent) {
+            around.children = siblings;
+        }
         self.publish_family(desktop, parent);
+        overtaken
     }
 
     pub(crate) fn visible_region(&self, handle: u32, area: Area) -> Region {
@@ -1085,13 +1160,13 @@ impl Windows {
     pub(crate) fn stands_on_desktop(&self, handle: u32) -> bool {
         self.all
             .get(&handle)
-            .is_some_and(|window| window.stands_on_desktop && window.style & STYLE_VISIBLE != 0)
+            .is_some_and(|window| window.stands_on_desktop && window.is_shown())
     }
 
     pub(crate) fn under(&self, point: Point) -> Option<u32> {
         let is_hit = |top: &u32| {
             let window = self.all.get(top);
-            window.is_some_and(|window| window.style & STYLE_VISIBLE != 0 && window.contains(point))
+            window.is_some_and(|window| window.is_shown() && window.contains(point))
         };
         let top = self.top_levels().into_iter().find(is_hit)?;
         self.window_at(top, point, &[]).or(Some(top))

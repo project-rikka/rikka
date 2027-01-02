@@ -9,4 +9,5 @@ mod halftone;
 mod key;
 mod levels;
 mod scroll;
+mod stacking;
 mod view;

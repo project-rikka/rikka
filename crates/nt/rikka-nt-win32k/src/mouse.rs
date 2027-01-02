@@ -280,11 +280,7 @@ pub(crate) fn message(
         return None;
     };
     if owner != thread.id {
-        if offer.take()
-            && let Some(owner) = session.threads.get(owner)
-        {
-            owner.queue.post_input(Input::Mouse(input.clone()));
-        }
+        offer.pass_on(session, owner, Input::Mouse(input.clone()));
         return None;
     }
     let click = is_press(input.number).then(|| Click {

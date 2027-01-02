@@ -475,9 +475,9 @@ impl Tracker<'_> {
                 Ok(Tracked::Input(Input::Contact(told))) => told
                     .as_mouse()
                     .and_then(|(number, point)| self.pointed(number, point)),
-                Ok(Tracked::Input(Input::Key { number, key, .. })) => {
-                    if matches!(number, WM_KEYDOWN | WM_SYSKEYDOWN) {
-                        self.pressed(key)
+                Ok(Tracked::Input(Input::Key(input))) => {
+                    if matches!(input.number, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                        self.pressed(input.key)
                     } else {
                         None
                     }

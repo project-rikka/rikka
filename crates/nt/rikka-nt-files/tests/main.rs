@@ -1,3 +1,5 @@
+mod range_locks;
+
 use rikka_nt_files::{Descriptors, DescriptorsBuilder, Marks};
 
 #[test]

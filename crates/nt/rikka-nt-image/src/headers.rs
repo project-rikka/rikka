@@ -124,6 +124,7 @@ pub struct Headers {
     pub machine: Machine,
     pub timestamp: u32,
     pub characteristics: u16,
+    pub code_size: u32,
     pub entry_point: u32,
     pub preferred_base: u64,
     pub section_alignment: u32,
@@ -190,6 +191,7 @@ impl Headers {
             machine,
             timestamp: u32_at(bytes, file + 4)?,
             characteristics: u16_at(bytes, file + 18)?,
+            code_size: u32_at(bytes, optional + 4)?,
             entry_point: u32_at(bytes, optional + 16)?,
             preferred_base: word(if wide { 24 } else { 28 })?,
             section_alignment: u32_at(bytes, optional + 32)?,
@@ -252,6 +254,12 @@ impl Headers {
     /// Windows does unless a 32-bit program does not say it can live with it.
     pub fn prevents_data_execution(&self) -> bool {
         self.machine != Machine::X86 || self.dll_characteristics & NX_COMPATIBLE != 0
+    }
+
+    /// Whether the image has anything to run. Programs of any machine may load
+    /// one that has not, such as a library of resources.
+    pub fn contains_code(&self) -> bool {
+        self.code_size != 0 || self.entry_point != 0
     }
 
     /// The length of the mapped image, in whole pages.

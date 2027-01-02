@@ -1,5 +1,6 @@
 use crate::create::{self, Limits};
 use crate::geometry::{Point, Rect};
+use crate::keystrokes::KeyInput;
 use crate::messages::{Input, Tracked, WM_MOUSEMOVE, WM_NCHITTEST, send, send_structure};
 use crate::metrics::Dots;
 use crate::mouse::packed;
@@ -85,11 +86,11 @@ fn follow(session: &Session, mut followed: impl FnMut(Point)) -> Option<Point> {
                 Some(told) => told,
                 None => continue,
             },
-            Ok(Tracked::Input(Input::Key {
+            Ok(Tracked::Input(Input::Key(KeyInput {
                 number: WM_KEYDOWN,
                 key: KEY_ESCAPE,
                 ..
-            }))
+            })))
             | Ok(Tracked::Quit)
             | Err(_) => return None,
             Ok(_) => continue,

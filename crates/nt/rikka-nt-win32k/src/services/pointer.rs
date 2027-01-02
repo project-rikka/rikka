@@ -105,7 +105,7 @@ pub(super) fn is_drag(_handle: u64, at: u64) -> bool {
                     return true;
                 }
             }
-            Ok(Tracked::Input(Input::Key { .. }) | Tracked::Quit) | Err(_) => return false,
+            Ok(Tracked::Input(Input::Key(_)) | Tracked::Quit) | Err(_) => return false,
             Ok(_) => {}
         }
     }
@@ -221,7 +221,7 @@ pub(super) fn drag_object(_parent: u64, from: u64, format: u32, data: u64, curso
                 };
                 session.cursors.select(session, shown);
             }
-            Ok(Tracked::Input(Input::Key { .. }) | Tracked::Quit) | Err(_) => break 0,
+            Ok(Tracked::Input(Input::Key(_)) | Tracked::Quit) | Err(_) => break 0,
             Ok(_) => {}
         }
     };

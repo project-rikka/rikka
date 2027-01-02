@@ -228,6 +228,10 @@ impl Session {
         let registry = Registry::load(&volume, &profile, person.as_ref())?;
         let build = installation::build(&registry)?;
         shared_data::set_build(build);
+        match installation::count_boot(&registry) {
+            Ok(id) => shared_data::set_boot_id(id),
+            Err(status) => tracing::error!(%status, "failed to count boot"),
+        }
         registry.set_up(installation::chosen(&place.values, person.as_ref()));
         let hardware = Hardware::new(&registry);
         let demands = Demands::new(&registry)?;

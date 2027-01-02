@@ -226,6 +226,7 @@ pub mod shared {
     pub const MAJOR_VERSION: usize = 0x26c;
     pub const MINOR_VERSION: usize = 0x270;
     pub const PROCESSOR_FEATURES: usize = 0x274;
+    pub const BOOT_ID: usize = 0x2c4;
     pub const SUITE_MASK: usize = 0x2d0;
     pub const MITIGATION_POLICIES: usize = 0x2d5;
     pub const CYCLES_PER_YIELD: usize = 0x2d6;

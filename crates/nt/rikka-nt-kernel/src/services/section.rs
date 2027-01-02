@@ -33,7 +33,6 @@ const SEC_IMAGE: u32 = 0x0100_0000;
 const SEC_RESERVE: u32 = 0x0400_0000;
 const SEC_COMMIT: u32 = 0x0800_0000;
 const MAPPED_FILE_SIZE_ZERO: NtStatus = NtStatus(0xc000_011e);
-const IMAGE_CONTAINS_CODE: u8 = 1;
 const KNOWS_WIDE: u8 = 1 << 0;
 const IS_PURE: u8 = 1 << 1;
 const PREFERS_NARROW: u8 = 1 << 5;
@@ -284,7 +283,9 @@ fn map_within(
     }
     let is_foreign = image.as_ref().is_some_and(|image| {
         let is_pure = image.managed().is_some_and(|managed| managed.is_pure);
-        image.headers().machine == Machine::X86 && !is_pure && target.narrow.is_none()
+        let headers = image.headers();
+        let needs_narrow = headers.machine == Machine::X86 && headers.contains_code() && !is_pure;
+        needs_narrow && target.narrow.is_none()
     });
     let range = target.within(move |process| {
         let section = object.expect::<Section>()?;
@@ -355,7 +356,7 @@ pub(super) fn image_information(image: &LoadedImage) -> Fields {
         .short(headers.characteristics)
         .short(headers.dll_characteristics)
         .short(headers.machine.code())
-        .byte(IMAGE_CONTAINS_CODE)
+        .byte(headers.contains_code().into())
         .byte(flags)
         .half(headers.loader_flags)
         .half(headers.image_size)

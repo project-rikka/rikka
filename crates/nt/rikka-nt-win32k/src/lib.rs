@@ -29,6 +29,7 @@ mod hooks;
 mod immersive;
 mod input;
 mod keyboard;
+mod keystrokes;
 mod layout;
 mod looks;
 mod low_level;

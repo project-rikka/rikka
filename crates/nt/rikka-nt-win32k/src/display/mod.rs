@@ -52,6 +52,18 @@ pub(crate) enum Role {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Form {
+    Toplevel,
+    Popup,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Home {
+    process: u32,
+    form: Option<Form>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Floating {
     pub(crate) at: Point,
     pub(crate) keyboard: Keyboard,
@@ -226,7 +238,7 @@ pub(crate) struct Display {
     features: OnceLock<Features>,
     light: Mutex<Option<Light>>,
     links: Mutex<FxHashMap<u32, Arc<Link>>>,
-    homes: Mutex<FxHashMap<u32, u32>>,
+    homes: Mutex<FxHashMap<u32, Home>>,
     surfaces: Mutex<FxHashMap<u32, Arc<Mutex<Surface>>>>,
     pictured: Mutex<FxHashSet<u32>>,
     covers: Mutex<FxHashMap<u32, FxHashMap<u32, Cover>>>,
@@ -355,7 +367,7 @@ impl Display {
 
     pub(crate) fn forget_process(&self, process: u32) {
         self.links.lock().remove(&process);
-        self.homes.lock().retain(|_, home| *home != process);
+        self.homes.lock().retain(|_, home| home.process != process);
     }
 
     fn link_of(&self, process: u32) -> Option<Arc<Link>> {
@@ -364,7 +376,16 @@ impl Display {
 
     fn link_to(&self, window: u32) -> Option<Arc<Link>> {
         let home = self.homes.lock().get(&window).copied()?;
-        self.link_of(home)
+        self.link_of(home.process)
+    }
+
+    pub(crate) fn form(&self, window: u32) -> Option<Form> {
+        self.homes.lock().get(&window)?.form
+    }
+
+    pub(crate) fn is_shown_here(&self, window: u32) -> bool {
+        let home = self.homes.lock().get(&window).copied();
+        home.is_some_and(|home| home.process == process_id() && home.form.is_some())
     }
 
     fn send(&self, window: u32, command: Command) {
@@ -405,7 +426,14 @@ impl Display {
     }
 
     pub(crate) fn show(&self, window: u32, role: Role, title: String, contents: Contents) {
-        self.homes.lock().insert(window, process_id());
+        let home = Home {
+            process: process_id(),
+            form: Some(match role {
+                Role::Toplevel(_) => Form::Toplevel,
+                Role::Popup { .. } | Role::Floating(_) => Form::Popup,
+            }),
+        };
+        self.homes.lock().insert(window, home);
         self.send(
             window,
             Command::Show {
@@ -429,7 +457,13 @@ impl Display {
     }
 
     pub(crate) fn hide(&self, window: u32) {
-        self.send(window, Command::Hide(window));
+        let form = {
+            let mut homes = self.homes.lock();
+            homes.get_mut(&window).and_then(|home| home.form.take())
+        };
+        if form.is_some() {
+            self.send(window, Command::Hide(window));
+        }
     }
 
     pub(crate) fn forget(&self, window: u32) {

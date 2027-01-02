@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use rikka_nt_assembly::{Error, Manifest, Program, Store, activation_context};
+use rikka_nt_assembly::{Error, Manifest, Program, Store, activation_context, probed_folders};
 
 const PROGRAM: &str = r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="Vendor.Program" version="1.0.0.0"/>
@@ -38,12 +38,17 @@ fn build(root: &Path) -> Result<Vec<u8>, Error> {
 }
 
 fn build_of(text: &str, root: &Path) -> Result<Vec<u8>, Error> {
+    build_configured(text, "", root)
+}
+
+fn build_configured(text: &str, configuration: &str, root: &Path) -> Result<Vec<u8>, Error> {
     let manifest = Manifest::parse(text).unwrap();
     let program = Program {
         manifest: &manifest,
         manifest_path: "C:\\app\\program.exe",
         directory: root,
         shown_directory: "C:\\app\\",
+        probed_folders: &probed_folders(configuration),
         architecture: "amd64",
     };
     activation_context(program, &Store::new([root.join("WinSxS")]))
@@ -211,6 +216,25 @@ fn finds_an_assembly_that_names_its_folder() {
     let segment = libraries + context.word(library + 0x10);
     let path = context.text(libraries + context.word(segment + 4), context.word(segment));
     assert_eq!(path, "C:\\app\\runtime\\controls.dll");
+}
+
+#[test]
+fn finds_an_assembly_in_the_folders_of_the_configuration() {
+    let configuration = r#"<configuration><windows>
+      <assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
+        <probing privatePath="missing; Shared\x64"/>
+      </assemblyBinding></windows></configuration>"#;
+    let root = tempfile::tempdir().unwrap();
+    install(&root.path().join("WinSxS"), &["6.0.200.1"]);
+    let folder = root.path().join("shared/x64/Example.Controls");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("Example.Controls.manifest"), CONTROLS).unwrap();
+    let context = Reader(build_configured(PROGRAM, configuration, root.path()).unwrap());
+    let libraries = context.section(2);
+    let library = context.data(libraries, "controls.dll");
+    let segment = libraries + context.word(library + 0x10);
+    let path = context.text(libraries + context.word(segment + 4), context.word(segment));
+    assert_eq!(path, "C:\\app\\Shared\\x64\\Example.Controls\\controls.dll");
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! the public symbols of builds 26100 to 26300 describe it.
 #![no_std]
 
+pub mod architecture;
 mod context;
 pub mod csr;
 pub mod entry;

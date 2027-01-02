@@ -17,6 +17,7 @@ use super::{
 use crate::caret::BLINK_ROUTINE;
 use crate::contacts::Told;
 use crate::keyboard::KeyStates;
+use crate::keystrokes::{self, KeyInput};
 use crate::layout::client_info;
 use crate::mouse::{self, HOVER_ROUTINE, MouseInput};
 use crate::paint;
@@ -33,21 +34,9 @@ pub(crate) enum Input {
     Mouse(MouseInput),
     PointerLeft,
     Contact(Box<Told>),
-    Raw {
-        window: u32,
-        report: Report,
-    },
-    Key {
-        window: u32,
-        number: u32,
-        key: u8,
-        bits: u32,
-        unit: u16,
-        keys: Box<KeyStates>,
-    },
-    Turn {
-        window: u32,
-    },
+    Raw { window: u32, report: Report },
+    Key(KeyInput),
+    Turn { window: u32 },
 }
 
 impl Input {
@@ -58,7 +47,7 @@ impl Input {
             Self::Contact(told) if !told.is_update() => kinds::BUTTON,
             Self::Contact(_) => kinds::MOTION,
             Self::Raw { .. } => kinds::RAW,
-            Self::Key { .. } | Self::Turn { .. } => kinds::KEY,
+            Self::Key(_) | Self::Turn { .. } => kinds::KEY,
         }
     }
 
@@ -67,7 +56,6 @@ impl Input {
     }
 
     fn message(&self, session: &Session, thread: &ThreadState, offer: &Offer) -> Option<Message> {
-        let plain = |message: Message| (offer.weigh(&message) != Verdict::Left).then_some(message);
         match self {
             Self::Mouse(mouse) => mouse::message(session, thread, mouse, offer),
             Self::PointerLeft => {
@@ -89,24 +77,17 @@ impl Input {
                     }),
                 }
             }
-            Self::Key {
-                window,
-                number,
-                key,
-                bits,
-                unit,
-                ..
-            } => plain(Message {
-                private: (*unit).into(),
-                ..Message::new(*window, *number, (*key).into(), (*bits).into())
-            }),
-            Self::Turn { window } => plain(Message::new(*window, WM_DISPATCH_NOTIFY, 0, 0)),
+            Self::Key(key) => keystrokes::message(session, thread, key, offer),
+            Self::Turn { window } => {
+                let message = Message::new(*window, WM_DISPATCH_NOTIFY, 0, 0);
+                (offer.weigh(&message) != Verdict::Left).then_some(message)
+            }
         }
     }
 
     fn keys(&self) -> Option<&KeyStates> {
         match self {
-            Self::Mouse(MouseInput { keys, .. }) | Self::Key { keys, .. } => Some(keys),
+            Self::Mouse(MouseInput { keys, .. }) | Self::Key(KeyInput { keys, .. }) => Some(keys),
             Self::PointerLeft | Self::Contact(_) | Self::Raw { .. } | Self::Turn { .. } => None,
         }
     }

@@ -21,6 +21,7 @@ pub(crate) enum Task {
     Focused(u32),
     Unfocused(u32),
     Show(u32, u32),
+    FollowCloak(u32),
     Destroy(u32),
     PlaceVisuals(u32),
     Compose,
@@ -50,7 +51,7 @@ impl Task {
             }
             Self::Focused(window) => {
                 events::raise(session, event::FOREGROUND, window, object::WINDOW);
-                activation::activate(session, window, false);
+                activation::take_foreground(session, window);
             }
             Self::Unfocused(window) => {
                 activation::deactivate(session, window);
@@ -60,6 +61,7 @@ impl Task {
             Self::Show(window, how) => {
                 position::show(session, window, how);
             }
+            Self::FollowCloak(window) => position::follow_cloak(session, window),
             Self::Destroy(window) => {
                 create::destroy(session, window);
             }

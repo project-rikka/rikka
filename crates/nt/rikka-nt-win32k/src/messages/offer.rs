@@ -1,7 +1,8 @@
 use std::cell::Cell;
 
 use super::queue::{Queue, Queued};
-use super::{Filter, Message};
+use super::{Filter, Input, Message};
+use crate::session::Session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
@@ -51,6 +52,14 @@ impl<'a> Offer<'a> {
             Verdict::Taken
         } else {
             Verdict::Left
+        }
+    }
+
+    pub(crate) fn pass_on(&self, session: &Session, thread: u32, input: Input) {
+        if self.take()
+            && let Some(thread) = session.threads.get(thread)
+        {
+            thread.queue.post_input(input);
         }
     }
 

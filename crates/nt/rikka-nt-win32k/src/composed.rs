@@ -5,9 +5,11 @@ use rikka_nt_measures::caption::{Bar, Button, Buttons, Sizing};
 
 use crate::frame;
 use crate::geometry::{Point, Rect};
+use crate::input::hand_over;
 use crate::position;
 use crate::session::Session;
 use crate::shell_hooks::shell_news;
+use crate::tasks::Task;
 use crate::windows::{
     STYLE_CAPTION, STYLE_CHILD, STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX,
     STYLE_POPUP, STYLE_THICK_FRAME, Window,
@@ -113,6 +115,10 @@ impl Glass {
 impl Composition {
     fn value(&self, attribute: u32) -> u32 {
         self.values.get(&attribute).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn is_cloaked(&self) -> bool {
+        self.value(attribute::CLOAK) != 0
     }
 
     pub(crate) fn show_below(&mut self, area: Option<Rect>) -> bool {
@@ -281,10 +287,16 @@ fn change(handle: u64, change: impl FnOnce(&mut Composition)) -> bool {
         };
         let before = window.composition.clone();
         change(&mut window.composition);
-        (window.composition != before).then_some(handle)
+        let now = &window.composition;
+        let is_cloak = before.is_cloaked() != now.is_cloaked();
+        (*now != before).then_some((handle, is_cloak))
     };
-    if let Some(handle) = changed {
-        position::refresh_look(session, handle);
+    if let Some((handle, is_cloak)) = changed {
+        if is_cloak {
+            hand_over(session, handle, Task::FollowCloak(handle));
+        } else {
+            position::refresh_look(session, handle);
+        }
         rikka_nt_graphics::window_changed(handle.into());
     }
     true

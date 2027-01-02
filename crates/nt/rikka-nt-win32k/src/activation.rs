@@ -5,6 +5,7 @@ use crate::messages::{
     Manner, Message, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_NCACTIVATE, WM_SETFOCUS,
     call_window, send, send_from_program,
 };
+use crate::position;
 use crate::session::Session;
 use crate::text_services;
 use crate::windows::{Place, STYLE_CHILD, STYLE_DISABLED, STYLE_MINIMIZED};
@@ -18,6 +19,23 @@ fn send_if(session: &Session, window: u32, number: u32, wide: u64, long: u64) ->
         return 0;
     }
     send(session, window, number, wide, long)
+}
+
+fn raise(session: &Session, window: u32) {
+    let overtaken = {
+        let mut windows = session.windows.lock();
+        windows.restack(&session.desktop, window, Place::Top)
+    };
+    position::show_overtaking(session, &overtaken);
+}
+
+pub(crate) fn take_foreground(session: &Session, window: u32) {
+    let active = session.windows.lock().attention().active;
+    if active == window {
+        raise(session, window);
+    } else {
+        activate(session, window, false);
+    }
 }
 
 pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
@@ -47,8 +65,8 @@ pub(crate) fn activate(session: &Session, window: u32, is_click: bool) {
             return;
         }
         windows.change_attention(|attention| attention.active = window);
-        windows.restack(&session.desktop, window, Place::Top);
     }
+    raise(session, window);
     if from != to {
         tell_windows_of(session, from, false, to);
         tell_windows_of(session, to, true, from);

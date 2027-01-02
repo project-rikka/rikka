@@ -1,6 +1,6 @@
 use rikka_nt_image::{
-    Directory, FlatImage, Image, LibraryBuilder, LibraryExport, Machine, Protection, Resources,
-    Subsystem, WrappedSection, WrapperBuilder,
+    Directory, FlatImage, Headers, Image, LibraryBuilder, LibraryExport, Machine, Protection,
+    Resources, Subsystem, WrappedSection, WrapperBuilder,
 };
 
 #[test]
@@ -46,6 +46,30 @@ fn written_library_reads_back() {
         for (bytes, name) in name_at.zip(["Sleep", "ExitProcess"]) {
             assert!(bytes.starts_with(name.as_bytes()), "{name}");
         }
+    }
+}
+
+#[test]
+fn only_code_or_an_entry_point_makes_an_image_runnable() {
+    const OPTIONAL_HEADER: usize = 24;
+    const CODE_SIZE: usize = 4;
+    const ENTRY_POINT: usize = 16;
+    let library = LibraryBuilder::new(Machine::X86, "sample.dll", vec![0xc3]).build();
+    let pe = u32::from_le_bytes(library.bytes[0x3c..0x40].try_into().unwrap()) as usize;
+    for (code_size, entry_point, contains_code) in
+        [(0u32, 0u32, false), (0x200, 0, true), (0, 0x1000, true)]
+    {
+        let mut bytes = library.bytes.clone();
+        for (at, value) in [(CODE_SIZE, code_size), (ENTRY_POINT, entry_point)] {
+            let at = pe + OPTIONAL_HEADER + at;
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let headers = Headers::parse(&bytes).unwrap();
+        assert_eq!(
+            headers.contains_code(),
+            contains_code,
+            "{code_size:#x} bytes of code, entry at {entry_point:#x}"
+        );
     }
 }
 

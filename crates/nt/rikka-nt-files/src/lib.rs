@@ -1,16 +1,18 @@
 //! How files of Windows are kept on Linux: what the setup of Windows writes and
-//! the kernel reads.
+//! the kernel reads, and how programs lock parts of them.
 
 mod descriptors;
 mod mapped;
 mod marks;
 mod person;
+mod range_locks;
 mod traits;
 
 pub use descriptors::{Descriptors, DescriptorsBuilder};
 pub use mapped::MappedFile;
 pub use marks::{MARKS, Marks, REPARSE, SECURITY, STREAM, has_any, marked};
 pub use person::person_name;
+pub use range_locks::{Holder, RangeLock, RangeLocks};
 pub use traits::copy_traits;
 
 /// A name without its case, by which Windows compares it.

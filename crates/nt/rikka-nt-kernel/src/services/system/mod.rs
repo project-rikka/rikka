@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use rikka_nt_abi::memory::{
     ALLOCATION_GRANULARITY, HIGHEST_USER_ADDRESS, LOWEST_USER_ADDRESS, PAGE_SIZE,
 };
-use rikka_nt_abi::{Handle, NtStatus, UnicodeString};
+use rikka_nt_abi::{Handle, NtStatus, UnicodeString, architecture};
 use rikka_nt_image::Machine;
 
 use super::arguments::{DONE, Reply};
@@ -41,7 +41,6 @@ const KERNEL_ADDRESS: u64 = 0xffff_8000_0000_0000;
 const NUMA_NODE_LIMIT: usize = 64;
 const CACHE_LINE_LEN: u32 = 64;
 const TIMER_RESOLUTION: u32 = 156_250;
-const PROCESSOR_AMD64: u16 = 9;
 
 mod class {
     pub(super) const BASIC: u32 = 0;
@@ -148,10 +147,10 @@ fn basic() -> Fields {
         .word(processor_count() as u64)
 }
 
-fn processor() -> Fields {
+fn processor(architecture: u16) -> Fields {
     let processor = Processor::current();
     Fields::default()
-        .short(PROCESSOR_AMD64)
+        .short(architecture)
         .short(processor.family as u16)
         .short(processor.revision() as u16)
         .short(processor_count() as u16)
@@ -347,7 +346,8 @@ pub(super) fn query(class: u32, to: User<u8>, len: u32, returned: User<u32>) -> 
     let at = to.address();
     let fields = match class {
         class::BASIC | class::EMULATION_BASIC | class::NATIVE_BASIC => basic(),
-        class::PROCESSOR | class::EMULATION_PROCESSOR => processor(),
+        class::PROCESSOR => processor(architecture::X64),
+        class::EMULATION_PROCESSOR => processor(architecture::X86),
         class::PERFORMANCE => {
             const LEAST: u32 = 0x138;
             let mut bytes = memory::performance().into_bytes();

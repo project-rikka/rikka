@@ -12,4 +12,5 @@ pub mod halftone;
 pub mod key;
 pub mod levels;
 pub mod scroll;
+pub mod stacking;
 pub mod view;

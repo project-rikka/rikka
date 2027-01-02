@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rikka_nt_abi::NtStatus;
+use rikka_nt_files::{Holder, RangeLock, RangeLocks};
 use rikka_nt_shared::Mutex;
 
 use super::caching::{Cache, Wish};
@@ -27,52 +28,35 @@ struct Use {
     allows: u32,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Lock {
-    owner: u64,
-    key: u32,
-    start: u64,
-    end: u64,
-    is_exclusive: bool,
-}
-
-impl Lock {
-    fn excludes(&self, other: &Self) -> bool {
-        self.start < other.end
-            && other.start < self.end
-            && (self.is_exclusive || other.is_exclusive)
-    }
-}
-
 #[derive(Debug)]
 struct Wanted {
-    lock: Lock,
+    lock: RangeLock,
     request: Arc<Request>,
 }
 
 #[derive(Debug, Default)]
 struct Shared {
     uses: Vec<Use>,
-    locks: Vec<Lock>,
+    locks: RangeLocks,
     wanted: VecDeque<Wanted>,
     caches: Vec<Cache>,
     is_leaving: bool,
 }
 
 impl Shared {
-    fn is_free_for(&self, lock: &Lock) -> bool {
-        !self.locks.iter().any(|known| known.excludes(lock))
+    fn add_lock(&mut self, lock: RangeLock) {
+        self.locks.add(lock);
+        let lock_count = &Session::current().open_files.lock_count;
+        lock_count.fetch_add(1, Ordering::Release);
     }
 
     fn grant(&mut self) -> Vec<Arc<Request>> {
         let mut granted = Vec::new();
         for wanted in std::mem::take(&mut self.wanted) {
-            if !self.is_free_for(&wanted.lock) {
+            if !self.locks.admits(&wanted.lock) {
                 self.wanted.push_back(wanted);
             } else if wanted.request.claim() {
-                self.locks.push(wanted.lock);
-                let lock_count = &Session::current().open_files.lock_count;
-                lock_count.fetch_add(1, Ordering::Release);
+                self.add_lock(wanted.lock);
                 granted.push(wanted.request);
             }
         }
@@ -188,6 +172,13 @@ impl Opened {
         files.1.get_mut(&self.identity).map(with)
     }
 
+    fn holder(&self, key: u32) -> Holder {
+        Holder {
+            file: self.number,
+            key,
+        }
+    }
+
     pub(crate) fn remember(&self, wish: Wish, request: &Arc<Request>) -> Result<(), NtStatus> {
         self.with(|shared| {
             let is_changing = shared
@@ -213,18 +204,15 @@ impl Opened {
         waits: bool,
         request: &Arc<Request>,
     ) -> Result<Progress, NtStatus> {
-        let lock = Lock {
-            owner: self.number,
-            key,
+        let lock = RangeLock {
+            holder: self.holder(key),
             start,
             end: start.saturating_add(len),
             is_exclusive,
         };
         self.with(|shared| {
-            if shared.is_free_for(&lock) {
-                shared.locks.push(lock);
-                let lock_count = &Session::current().open_files.lock_count;
-                lock_count.fetch_add(1, Ordering::Release);
+            if shared.locks.admits(&lock) {
+                shared.add_lock(lock);
                 return Ok(Progress::Moved(0));
             }
             if !waits {
@@ -241,11 +229,9 @@ impl Opened {
     pub(crate) fn unlock(&self, start: u64, len: u64, key: u32) -> Result<(), NtStatus> {
         let end = start.saturating_add(len);
         let granted = self.with(|shared| {
-            let at = shared.locks.iter().position(|lock| {
-                (lock.owner, lock.key, lock.start, lock.end) == (self.number, key, start, end)
-            });
-            let at = at.ok_or(NtStatus::RANGE_NOT_LOCKED)?;
-            shared.locks.remove(at);
+            if !shared.locks.release(self.holder(key), start, end) {
+                return Err(NtStatus::RANGE_NOT_LOCKED);
+            }
             Session::current().open_files.note_freed(1);
             Ok(shared.grant())
         });
@@ -262,18 +248,8 @@ impl Opened {
             return false;
         }
         let end = start.saturating_add(len);
-        self.with(|shared| {
-            shared.locks.iter().any(|lock| {
-                lock.start < end
-                    && start < lock.end
-                    && if lock.is_exclusive {
-                        lock.owner != self.number
-                    } else {
-                        writes
-                    }
-            })
-        })
-        .unwrap_or(false)
+        self.with(|shared| shared.locks.bars(self.number, start, end, writes))
+            .unwrap_or(false)
     }
 }
 
@@ -285,14 +261,12 @@ impl Drop for Opened {
             return;
         };
         shared.uses.retain(|known| known.number != self.number);
-        let before = shared.locks.len();
-        shared.locks.retain(|lock| lock.owner != self.number);
-        open_files.note_freed(before - shared.locks.len());
+        open_files.note_freed(shared.locks.release_all(self.number));
         let is_own = |cache: &mut Cache| cache.owner == self.number;
         let forgotten: Vec<_> = shared.caches.extract_if(.., is_own).collect();
         let (own, others) = std::mem::take(&mut shared.wanted)
             .into_iter()
-            .partition::<VecDeque<_>, _>(|wanted| wanted.lock.owner == self.number);
+            .partition::<VecDeque<_>, _>(|wanted| wanted.lock.holder.file == self.number);
         shared.wanted = others;
         let granted = shared.grant();
         if shared.uses.is_empty() {

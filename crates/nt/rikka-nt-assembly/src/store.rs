@@ -5,7 +5,7 @@ use std::{fs, io};
 use rikka_nt_image::{Image, Resources};
 
 use crate::index::Index;
-use crate::{Error, Identity, Manifest, Result, Version};
+use crate::{Error, Identity, Manifest, Program, Result, Version};
 
 /// An installed assembly.
 #[derive(Clone, Debug)]
@@ -179,30 +179,55 @@ impl Store {
     }
 }
 
-pub(crate) fn find_private(directory: &Path, shown: &str, wanted: &Identity) -> Option<Assembly> {
-    type Read = fn(&Path) -> Result<Manifest>;
-    let mut directory = directory.to_owned();
-    let mut shown = shown.to_owned();
-    let mut name = wanted.name.as_str();
-    while let Some((within, rest)) = name.split_once('\\') {
-        directory = named(&directory, within)?;
-        shown = format!("{shown}{within}\\");
-        name = rest;
+struct Place {
+    folder: PathBuf,
+    shown: String,
+}
+
+impl Place {
+    fn within(&self, path: &str) -> Option<Self> {
+        let mut place = Self {
+            folder: self.folder.clone(),
+            shown: self.shown.clone(),
+        };
+        for part in path.split(['\\', '/']).filter(|part| !part.is_empty()) {
+            place.folder = named(&place.folder, part)?;
+            place.shown = format!("{}{part}\\", place.shown);
+        }
+        Some(place)
     }
-    let inner = named(&directory, name).map(|inner| (inner, format!("{shown}{name}\\")));
-    let folders = [Some((directory, shown)), inner];
+}
+
+pub(crate) fn find_private(program: Program<'_>, wanted: &Identity) -> Option<Assembly> {
+    let own = Place {
+        folder: program.directory.to_owned(),
+        shown: program.shown_directory.to_owned(),
+    };
+    find_in(&own, wanted).or_else(|| {
+        let probed = program.probed_folders.iter();
+        let mut places = probed.filter_map(|folder| own.within(folder));
+        places.find_map(|place| find_in(&place, wanted))
+    })
+}
+
+fn find_in(place: &Place, wanted: &Identity) -> Option<Assembly> {
+    type Read = fn(&Path) -> Result<Manifest>;
+    let (within, name) = wanted.name.rsplit_once('\\').unwrap_or(("", &wanted.name));
+    let outer = place.within(within)?;
+    let inner = outer.within(name);
+    let places = [Some(outer), inner];
     let files: [(&str, Read); 2] = [("dll", read_embedded_manifest), ("manifest", read_manifest)];
-    folders.into_iter().flatten().find_map(|(folder, shown)| {
+    places.into_iter().flatten().find_map(|place| {
         files.iter().find_map(|(extension, read)| {
             let file = format!("{name}.{extension}");
-            let manifest = read(&named(&folder, &file)?).ok()?;
+            let manifest = read(&named(&place.folder, &file)?).ok()?;
             let is_wanted = manifest.identity.name.eq_ignore_ascii_case(&wanted.name)
                 && manifest.identity.version.satisfies(wanted.version);
             is_wanted.then(|| Assembly {
                 manifest,
-                manifest_path: format!("{shown}{file}"),
+                manifest_path: format!("{}{file}", place.shown),
                 folder: None,
-                directory: shown.clone(),
+                directory: place.shown.clone(),
             })
         })
     })

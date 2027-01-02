@@ -691,20 +691,28 @@ fn describe_assemblies(
     };
     let shown = session.dos_path(program.path());
     let place = session.volume.layers().actual(program.path());
-    let mut beside = place.as_os_str().to_owned();
-    beside.push(".manifest");
+    let beside = |extension: &str| {
+        let mut path = place.as_os_str().to_owned();
+        path.push(extension);
+        std::fs::read(path)
+    };
     let inside = resources.and_then(|resources| resources.find(assemblies::MANIFEST_KIND, None));
-    let (text, path) = match (inside, std::fs::read(&beside)) {
+    let (text, path) = match (inside, beside(".manifest")) {
         (Some(text), _) => (text.to_vec(), shown.clone()),
         (None, Ok(text)) => (text, format!("{shown}.manifest")),
         (None, Err(_)) => return Ok(Tested::default()),
     };
     let shown_directory = shown.rfind('\\').map_or("", |at| &shown[..=at]);
     let directory = place.parent().unwrap_or(Path::new("/"));
+    let probed_folders = beside(".config").map_or_else(
+        |_| Vec::new(),
+        |text| assemblies::probed_folders(&String::from_utf8_lossy(&text)),
+    );
     let origin = Origin {
         manifest_path: &path,
         directory,
         shown_directory,
+        probed_folders: &probed_folders,
     };
     let manifest = assemblies::read_manifest(&text).map_err(failed)?;
     let context =

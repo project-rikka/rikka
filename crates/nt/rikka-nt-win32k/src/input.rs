@@ -12,6 +12,7 @@ use crate::keyboard::{
     AMERICAN, KeyStates, Layout, ScanCode, VK_CAPITAL, VK_CONTROL, VK_F10, VK_MENU, VK_NUMLOCK,
     VK_PACKET, VK_SHIFT, identifier_in, layout_for,
 };
+use crate::keystrokes::KeyInput;
 use crate::layout::server_info;
 use crate::low_level::{self, Action};
 use crate::messages::{
@@ -663,14 +664,8 @@ pub(crate) fn press_as(session: &Session, key: u8, scan: ScanCode, is_pressed: b
         let has_alt = held(VK_MENU) && !held(VK_CONTROL);
         (devices.keys, was_down, has_alt)
     };
-    let (focus, active) = {
-        let windows = session.windows.lock();
-        let attention = windows.attention_around(windows.foreground);
-        (attention.focus, attention.active)
-    };
     let common = unsided(key);
     let is_system = has_alt || common == VK_MENU && !is_pressed && was_down || common == VK_F10;
-    let is_system = is_system || focus == 0;
     let mut bits = 1 | scan.message_bits();
     if has_alt {
         bits |= ALT_IS_DOWN;
@@ -700,16 +695,21 @@ pub(crate) fn press_as(session: &Session, key: u8, scan: ScanCode, is_pressed: b
     {
         return;
     }
-    let window = if focus != 0 { focus } else { active };
-    let input = Input::Key {
-        window,
+    let target = {
+        let windows = session.windows.lock();
+        match windows.attention_around(windows.foreground).key_window() {
+            0 => windows.foreground,
+            window => window,
+        }
+    };
+    let input = KeyInput {
         number,
         key: common,
         bits,
         unit,
         keys: Box::new(keys),
     };
-    deliver(session, window, input);
+    deliver(session, target, Input::Key(input));
 }
 
 fn report_key(session: &Session, key: u8, scan: ScanCode, is_pressed: bool, number: u32) {

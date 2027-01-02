@@ -11,7 +11,9 @@ use crate::child_frame;
 use crate::child_frame::{WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING};
 use crate::composed::EXTENDED_NO_BITMAP;
 use crate::create;
-use crate::display::{Arrangement, Contents, Floating, Keyboard, Overlay, Part, Role, Standing};
+use crate::display::{
+    Arrangement, Contents, Floating, Form, Keyboard, Overlay, Part, Role, Standing,
+};
 use crate::events::{self, event, object};
 use crate::frame;
 use crate::gdi::Surface;
@@ -29,9 +31,9 @@ use crate::shell_hooks::shell_news;
 use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
-    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, Reshaping, STYLE_CAPTION, STYLE_CHILD,
-    STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_POPUP,
-    STYLE_THICK_FRAME, STYLE_VISIBLE, Sheet, Window, Windows,
+    EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Overtaking, Place, Reshaping, STYLE_CAPTION,
+    STYLE_CHILD, STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED,
+    STYLE_POPUP, STYLE_THICK_FRAME, STYLE_VISIBLE, Sheet, Window, Windows,
 };
 
 pub(crate) const NO_SIZE: u32 = 0x0001;
@@ -157,20 +159,36 @@ fn role_of(session: &Session, window: &Window) -> Role {
     if window.stands_on_desktop {
         return Role::Floating(floating_of(session, window));
     }
-    if !is_popup(window) {
+    let is_lasting =
+        window.owner == 0 && window.extended_style & (EXTENDED_NO_ACTIVATE | EXTENDED_TOPMOST) == 0;
+    let stays = is_lasting && session.display.form(window.handle) == Some(Form::Toplevel);
+    if !is_popup(window) || stays {
         return Role::Toplevel(standing_of(session, window));
     }
     let floating = floating_of(session, window);
     let windows = session.windows.lock();
-    let is_shown = |handle: &u32| {
+    let carries = |handle: &u32| {
         let shown = windows.get(*handle);
         *handle != window.handle
             && *handle != windows.shell_window()
-            && shown.is_some_and(|shown| shown.style & STYLE_VISIBLE != 0)
+            && shown.is_some_and(Window::is_shown)
+            && (!is_lasting || session.display.is_shown_here(*handle))
     };
     let owner = windows.top_level(window.owner);
-    let candidates = [owner, windows.attention().active, windows.foreground];
-    if let Some(parent) = candidates.into_iter().find(is_shown) {
+    let active = windows.attention().active;
+    let is_main = |handle: &u32| {
+        windows.get(*handle).is_some_and(|main| {
+            main.thread == window.thread && main.style & STYLE_MINIMIZED == 0 && !is_popup(main)
+        })
+    };
+    let main = || {
+        let mut tops = windows.top_levels().into_iter();
+        tops.find(|top| carries(top) && is_main(top))
+    };
+    let parent = { [owner, active, windows.foreground].into_iter() }
+        .find(carries)
+        .or_else(|| (active == window.handle).then(main).flatten());
+    if let Some(parent) = parent {
         let from = windows.shown_origin(parent).unwrap_or_default();
         let (rect, screen) = (window.rect, session.screen());
         return Role::Popup {
@@ -187,10 +205,10 @@ fn role_of(session: &Session, window: &Window) -> Role {
         };
     }
     drop(windows);
-    if window.extended_style & (EXTENDED_TOOL_WINDOW | EXTENDED_NO_ACTIVATE) != 0 {
-        Role::Floating(floating)
-    } else {
+    if is_lasting || window.extended_style & (EXTENDED_TOOL_WINDOW | EXTENDED_NO_ACTIVATE) == 0 {
         Role::Toplevel(standing_of(session, window))
+    } else {
+        Role::Floating(floating)
     }
 }
 
@@ -215,7 +233,7 @@ fn uncovered(session: &Session, window: &Window) -> Option<Region> {
         }
         let Some(above) = windows.get(above).filter(|above| {
             let is_solid = above.look.region.is_some() || !above.look.is_translucent();
-            let is_shown = above.style & (STYLE_VISIBLE | STYLE_MINIMIZED) == STYLE_VISIBLE;
+            let is_shown = above.is_shown() && above.style & STYLE_MINIMIZED == 0;
             is_shown && is_solid && above.extended_style & EXTENDED_NO_BITMAP == 0
         }) else {
             continue;
@@ -295,7 +313,7 @@ pub(crate) fn refresh_look(session: &Session, handle: u32) {
     if window.is_apart() {
         show_sheet(session, handle);
     } else if window.parent == session.root()
-        && window.style & STYLE_VISIBLE != 0
+        && window.is_shown()
         && let Some(surface) = session.display.surface(handle)
     {
         session
@@ -334,7 +352,7 @@ fn standing_of(session: &Session, window: &Window) -> Standing {
 pub(crate) fn stand(session: &Session, handle: u32) {
     let window = session.windows.lock().get(handle).cloned();
     if let Some(window) = window
-        && window.style & STYLE_VISIBLE != 0
+        && window.is_shown()
     {
         let standing = standing_of(session, &window);
         session.display.stand(handle, standing);
@@ -364,37 +382,44 @@ pub(crate) fn shift(session: &Session, handle: u32, from: Point, by: Point) {
     stand(session, handle);
 }
 
+pub(crate) fn follow_cloak(session: &Session, handle: u32) {
+    let window = session.windows.lock().get(handle).cloned();
+    if let Some(window) = window
+        && update_display(session, handle, &window, false, None)
+    {
+        place_visuals(session, handle);
+        update_parts(session, handle);
+    }
+}
+
 fn update_display(
     session: &Session,
     handle: u32,
     before: &Window,
     has_new_frame: bool,
     serial: Option<u32>,
-) {
-    let was_visible = before.style & STYLE_VISIBLE != 0;
+) -> bool {
     let corner = corner_of(before);
     let before = before.rect;
     let Some(mut window) = session.windows.lock().get(handle).cloned() else {
-        return;
+        return false;
     };
     if window.parent != session.root() || session.windows.lock().shell_window() == handle {
-        return;
+        return false;
     }
-    let is_visible = window.style & STYLE_VISIBLE != 0;
-    if is_visible && !was_visible {
+    let is_shown = window.is_shown();
+    if !is_shown {
+        session.display.hide(handle);
+    }
+    if window.style & (STYLE_VISIBLE | STYLE_MINIMIZED) != STYLE_VISIBLE {
+        return false;
+    }
+    let form = session.display.form(handle);
+    if is_shown && form.is_none() {
         window.stands_on_desktop = answers_taskbar(session, &window);
         if let Some(shown) = session.windows.lock().get_mut(handle) {
             shown.stands_on_desktop = window.stands_on_desktop;
         }
-    }
-    if !is_visible {
-        if was_visible {
-            session.display.hide(handle);
-        }
-        return;
-    }
-    if window.style & STYLE_MINIMIZED != 0 {
-        return;
     }
     let (width, height) = (window.rect.width(), window.rect.height());
     let keep = Rect::from_size(0, 0, before.width(), before.height());
@@ -406,21 +431,25 @@ fn update_display(
         Ok(surface) => surface,
         Err(status) => {
             tracing::error!(%status, width, height, "failed to size window");
-            return;
+            return false;
         }
     };
+    if !is_shown {
+        return false;
+    }
     let contents = contents_of(session, &window, surface);
     let role = role_of(session, &window);
     let has_moved = before.origin() != window.rect.origin();
     let role = match role {
-        Role::Toplevel(standing) if was_visible => {
+        Role::Toplevel(standing) if form == Some(Form::Toplevel) => {
             if standing.corner != corner {
                 session.display.stand(handle, standing);
             }
             None
         }
-        role => (!was_visible || has_moved).then_some(role),
+        role => (form.is_none() || has_moved).then_some(role),
     };
+    let is_shown_anew = role.is_some();
     if let Some(role) = role {
         session
             .display
@@ -449,6 +478,40 @@ fn update_display(
     if window.extended_style & EXTENDED_NO_BITMAP != 0 {
         let nothing_drawn = Rect::from_size(0, 0, width, height);
         session.display.damage(handle, nothing_drawn);
+    }
+    is_shown_anew
+}
+
+pub(crate) fn show_overtaking(session: &Session, overtaken: &[Overtaking]) {
+    let mut fronts: Vec<Window> = Vec::new();
+    {
+        let windows = session.windows.lock();
+        let is_shown = |window: &&Window| {
+            window.is_shown() && window.process == process_id() && is_popup(window)
+        };
+        let shown = |handle: u32| windows.get(handle).filter(is_shown);
+        for &Overtaking { front, behind } in overtaken {
+            if let (Some(front), Some(behind)) = (shown(front), shown(behind))
+                && !front.rect.intersection(&behind.rect).is_empty()
+                && !windows.owners(behind.handle).contains(&front.handle)
+                && !fronts.iter().any(|known| known.handle == front.handle)
+            {
+                fronts.push(front.clone());
+            }
+        }
+    }
+    for window in fronts {
+        let role = role_of(session, &window);
+        if let Role::Popup { .. } = role
+            && let Some(surface) = session.display.surface(window.handle)
+        {
+            let contents = contents_of(session, &window, surface);
+            session
+                .display
+                .show(window.handle, role, window.title.clone(), contents);
+            place_visuals(session, window.handle);
+            update_parts(session, window.handle);
+        }
     }
 }
 
@@ -589,55 +652,69 @@ fn place(
         flags = format_args!("{flags:#x}"),
         "window placed"
     );
-    let before = {
+    let (before, rect, client, origin, mut overtaken) = {
         let mut windows = session.windows.lock();
-        let before = match windows.get_mut(handle) {
-            Some(window) => {
-                let before = window.clone();
-                window.rect = rect;
-                window.client = client;
-                if flags & SHOW != 0 {
-                    window.style |= STYLE_VISIBLE;
-                }
-                if flags & HIDE != 0 {
-                    window.style &= !STYLE_VISIBLE;
-                    window.update = Region::default();
-                }
-                match position.after {
-                    AFTER_TOPMOST if flags & NO_ORDER == 0 => {
-                        window.extended_style |= EXTENDED_TOPMOST;
-                    }
-                    AFTER_NOT_TOPMOST if flags & NO_ORDER == 0 => {
-                        window.extended_style &= !EXTENDED_TOPMOST;
-                    }
-                    _ => {}
-                }
-                if window.style & (STYLE_MAXIMIZED | STYLE_MINIMIZED) == 0 {
-                    window.normal = rect;
-                }
-                before
-            }
-            None => return false,
+        let Some(origin_now) = { windows.get(handle) }.map(|window| windows.origin_around(window))
+        else {
+            return false;
         };
+        let drift = Point {
+            x: origin_now.x - origin.x,
+            y: origin_now.y - origin.y,
+        };
+        let (rect, client) = (rect.offset(drift), client.offset(drift));
+        let Some(window) = windows.get_mut(handle) else {
+            return false;
+        };
+        let before = window.clone();
         let moved = Point {
             x: client.left - before.client.left,
             y: client.top - before.client.top,
         };
+        window.rect = rect;
+        window.client = client;
+        window.update.offset(moved);
+        if flags & SHOW != 0 {
+            window.style |= STYLE_VISIBLE;
+        }
+        if flags & HIDE != 0 {
+            window.style &= !STYLE_VISIBLE;
+            window.update = Region::default();
+        }
+        match position.after {
+            AFTER_TOPMOST if flags & NO_ORDER == 0 => {
+                window.extended_style |= EXTENDED_TOPMOST;
+            }
+            AFTER_NOT_TOPMOST if flags & NO_ORDER == 0 => {
+                window.extended_style &= !EXTENDED_TOPMOST;
+            }
+            _ => {}
+        }
+        if window.style & (STYLE_MAXIMIZED | STYLE_MINIMIZED) == 0 {
+            window.normal = rect;
+        }
         if moved != Point::default() {
             for child in &before.children {
                 windows.translate(&session.desktop, *child, moved);
             }
         }
         windows.publish(&session.desktop, handle);
-        if flags & NO_ORDER == 0 {
-            windows.restack(&session.desktop, handle, place_of(position.after));
-        }
-        before
+        let overtaken = if flags & NO_ORDER == 0 {
+            windows.restack(&session.desktop, handle, place_of(position.after))
+        } else {
+            Vec::new()
+        };
+        (before, rect, client, origin_now, overtaken)
     };
     if before.sheet == Sheet::Painted && flags & NO_SIZE == 0 {
         size_sheet(session, handle, rect);
     }
-    update_display(session, handle, &before, flags & FRAME_CHANGED != 0, serial);
+    if update_display(session, handle, &before, flags & FRAME_CHANGED != 0, serial) {
+        overtaken.retain(|passed| passed.front != handle);
+    }
+    if is_visible {
+        show_overtaking(session, &overtaken);
+    }
     if flags & (NO_SIZE | NO_MOVE) != NO_SIZE | NO_MOVE || flags & SHOW != 0 {
         place_visuals(session, handle);
     }

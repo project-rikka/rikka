@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use rikka_nt_abi::NtStatus;
 use rikka_nt_ring0_abi::Release;
 
 use crate::error::{Error, Result};
@@ -52,6 +53,17 @@ pub(crate) fn release(registry: &Registry) -> Result<Release> {
         &text_of_windows(registry, "BuildLab")?,
         &text_of_windows(registry, "BuildLabEx")?,
     ))
+}
+
+pub(crate) fn count_boot(registry: &Registry) -> Result<u32, NtStatus> {
+    const PATH: &str = "SYSTEM\\ControlSet001\\Control\\Session Manager\\Memory Management\\\
+                        PrefetchParameters";
+    const NAME: &str = "BootId";
+    let (key, _) = registry.create(None, &key(PATH), false, "")?;
+    let last = key.value(NAME).and_then(|value| value.number());
+    let id = last.unwrap_or_default().wrapping_add(1);
+    registry.set_value(&key, NAME.to_owned(), NUMBER, id.to_le_bytes().to_vec())?;
+    Ok(id)
 }
 
 pub(crate) fn computer_name() -> String {

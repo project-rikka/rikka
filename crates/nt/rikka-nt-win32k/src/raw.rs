@@ -280,11 +280,7 @@ pub(crate) fn report_gamepad(session: &Session, number: u32, report: &[u8]) {
     }
     let (focus, foreground) = {
         let windows = session.windows.lock();
-        let attention = windows.attention_around(windows.foreground);
-        let focus = match attention.focus {
-            0 => attention.active,
-            focus => focus,
-        };
+        let focus = windows.attention_around(windows.foreground).key_window();
         (focus, windows.get(focus).map(|window| window.process))
     };
     for (process, subscription) in listeners {
@@ -338,11 +334,7 @@ pub(crate) fn report(session: &Session, report: Report) {
     let window = match subscription.window as u32 {
         0 => {
             let windows = session.windows.lock();
-            let attention = windows.attention_around(windows.foreground);
-            match attention.focus {
-                0 => attention.active,
-                focus => focus,
-            }
+            windows.attention_around(windows.foreground).key_window()
         }
         window => window,
     };

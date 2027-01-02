@@ -37,6 +37,9 @@ pub struct Program<'a> {
     /// The same folder as Windows programs name it, with the separator at the
     /// end.
     pub shown_directory: &'a str,
+    /// More folders with the program's own assemblies, relative to
+    /// `directory`, as [`probed_folders`](crate::probed_folders) tells them.
+    pub probed_folders: &'a [String],
     /// `amd64` or `x86`.
     pub architecture: &'a str,
 }
@@ -107,7 +110,7 @@ fn resolve(program: Program<'_>, store: &Store) -> Result<Vec<Assembly>> {
             if is_known {
                 continue;
             }
-            let private = find_private(program.directory, program.shown_directory, wanted);
+            let private = find_private(program, wanted);
             let assembly = match private {
                 Some(assembly) => assembly,
                 None => match store.find(wanted, program.architecture) {

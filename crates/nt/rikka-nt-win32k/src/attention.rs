@@ -10,6 +10,13 @@ pub(crate) struct Attention {
 }
 
 impl Attention {
+    pub(crate) fn key_window(&self) -> u32 {
+        match self.focus {
+            0 => self.active,
+            focus => focus,
+        }
+    }
+
     fn forget(&mut self, window: u32) {
         for slot in [&mut self.active, &mut self.focus, &mut self.capture] {
             if *slot == window {
@@ -27,7 +34,7 @@ pub(crate) struct Attentions {
 }
 
 impl Attentions {
-    fn lead(&self, thread: u32) -> u32 {
+    pub(crate) fn lead(&self, thread: u32) -> u32 {
         if self.bonds.is_empty() {
             return thread;
         }

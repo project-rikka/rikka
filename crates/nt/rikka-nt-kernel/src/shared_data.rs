@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
+use rikka_nt_abi::architecture;
 use rikka_nt_abi::layout::shared;
 use rustix::fs::MemfdFlags;
 use rustix::mm::{MapFlags, ProtFlags};
@@ -29,7 +30,6 @@ const TICK_COUNT_MULTIPLIER: u32 = 0x0fa0_0000;
 const LEN: usize = 0x1000;
 
 const PRODUCT_WORKSTATION: u32 = 1;
-const PROCESSOR_AMD64: u16 = 9;
 const TAKES_SEVERAL_SESSIONS: u32 = 0x100;
 const TERMINAL: u32 = 0x10;
 const SINGLE_USER_TERMINAL: u32 = 0x100;
@@ -141,7 +141,7 @@ impl Page {
         self.put(shared::LARGE_PAGE_MINIMUM, 0x20_0000u32);
         self.put(shared::PRODUCT_TYPE, PRODUCT_WORKSTATION);
         self.put(shared::PRODUCT_TYPE_IS_VALID, 1u8);
-        self.put(shared::NATIVE_ARCHITECTURE, PROCESSOR_AMD64);
+        self.put(shared::NATIVE_ARCHITECTURE, architecture::X64);
         self.put(shared::MAJOR_VERSION, 10u32);
         self.put(shared::MINOR_VERSION, 0u32);
         self.put(shared::SUITE_MASK, TERMINAL | SINGLE_USER_TERMINAL);
@@ -179,6 +179,12 @@ pub(crate) fn set_build(build: u16) {
     const RELEASED: u32 = 0xf000_0000;
     if let Some(page) = WRITTEN.get() {
         page.put(shared::BUILD_NUMBER, RELEASED | u32::from(build));
+    }
+}
+
+pub(crate) fn set_boot_id(id: u32) {
+    if let Some(page) = WRITTEN.get() {
+        page.put(shared::BOOT_ID, id);
     }
 }
 

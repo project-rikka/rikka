@@ -812,7 +812,7 @@ pub(super) fn set_foreground(handle: u64) -> bool {
                 session.set_foreground(top);
             }
             if thread == Some(current_thread_id()) {
-                activation::activate(session, top, false);
+                activation::take_foreground(session, top);
             } else if let Some(owner) = thread.and_then(|thread| session.threads.get(thread)) {
                 owner.queue.post_task(Task::Focused(top));
             }

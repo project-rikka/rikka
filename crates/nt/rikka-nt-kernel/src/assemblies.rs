@@ -12,7 +12,7 @@ use crate::memory::{AddressSpace, Placement, Protect};
 use crate::session::Session;
 use crate::volume::Volume;
 
-pub(crate) use rikka_nt_assembly::Tested;
+pub(crate) use rikka_nt_assembly::{Tested, probed_folders};
 
 pub(crate) const MANIFEST_KIND: u16 = 24;
 const CANNOT_GENERATE: NtStatus = NtStatus(0xc015_0002);
@@ -37,6 +37,7 @@ pub(crate) struct Origin<'a> {
     pub(crate) manifest_path: &'a str,
     pub(crate) directory: &'a Path,
     pub(crate) shown_directory: &'a str,
+    pub(crate) probed_folders: &'a [String],
 }
 
 pub(crate) fn read_manifest(text: &[u8]) -> Result<Manifest, Error> {
@@ -54,6 +55,7 @@ pub(crate) fn context_for(
         manifest_path: origin.manifest_path,
         directory: origin.directory,
         shown_directory: origin.shown_directory,
+        probed_folders: origin.probed_folders,
         architecture: architecture_name(machine),
     };
     activation_context(program, &store(volume))
@@ -87,6 +89,7 @@ impl DefaultContexts {
             manifest_path: &compatible.manifest_path,
             directory: &volume.place("Windows"),
             shown_directory: "C:\\Windows\\",
+            probed_folders: &[],
             architecture,
         };
         activation_context(program, &store)

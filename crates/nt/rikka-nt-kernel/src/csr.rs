@@ -5,7 +5,7 @@ use rikka_nt_abi::csr::{
     ConnectionInformation, MessageHeader, PortView, RemotePortView, base_data,
 };
 use rikka_nt_abi::layout::peb;
-use rikka_nt_abi::{Handle, NtStatus};
+use rikka_nt_abi::{Handle, NtStatus, architecture};
 
 use rikka_nt_image::Machine;
 use rikka_nt_protection::Strength;
@@ -283,9 +283,6 @@ fn read_manifest(stream: User<u8>) -> Result<Vec<u8>, NtStatus> {
 
 fn create_context(message: User<MessageHeader>) -> Result<(), NtStatus> {
     const ARCHITECTURE_AT: usize = 4;
-    const X86: u16 = 0;
-    const X64: u16 = 9;
-    const X86_ON_X64: u16 = 10;
     const MANIFEST_AT: usize = 0x18;
     const MANIFEST_PATH_AT: usize = 0x20;
     const DIRECTORY_AT: usize = 0x88;
@@ -300,10 +297,10 @@ fn create_context(message: User<MessageHeader>) -> Result<(), NtStatus> {
     }
     let process = Process::current();
     let directory = host_path(&shown);
-    let architecture = arguments.byte_offset(ARCHITECTURE_AT).cast::<u16>();
-    let machine = match architecture.read()? {
-        X86 | X86_ON_X64 => Machine::X86,
-        X64 => Machine::X64,
+    let wanted = arguments.byte_offset(ARCHITECTURE_AT).cast::<u16>();
+    let machine = match wanted.read()? {
+        architecture::X86 | architecture::X86_ON_X64 => Machine::X86,
+        architecture::X64 => Machine::X64,
         _ if process.narrow.is_some() => Machine::X86,
         _ => Machine::X64,
     };
@@ -312,6 +309,7 @@ fn create_context(message: User<MessageHeader>) -> Result<(), NtStatus> {
         manifest_path: &path,
         directory: &directory,
         shown_directory: &shown,
+        probed_folders: &[],
     };
     let context = assemblies::read_manifest(&text)
         .and_then(|manifest| {
