@@ -6,6 +6,7 @@ use rikka_session::workspaces::{self, Show};
 use rikka_settings::Value;
 use rikka_settings::seam::protocol;
 use rikka_settings::session::displays::{DOMAIN, ENABLED, POSITION, key};
+use rikka_wayland_client::rikka_placement_manager_v1::RikkaPlacementManagerV1;
 use rikka_wayland_client::wl_output::WlOutput;
 use serde::de::IgnoredAny;
 use x11rb::connection::Connection as _;
@@ -13,7 +14,7 @@ use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, EventMask}
 
 use crate::common::shortcuts::Announced;
 use crate::common::x11::red_window;
-use crate::common::{BTN_LEFT, Client, Harness, Toplevel, mapped};
+use crate::common::{BTN_LEFT, Client, Harness, Toplevel, mapped, tile};
 
 const LEFT: Extent = Extent {
     width: 320,
@@ -33,6 +34,9 @@ const GREEN: [u8; 4] = [0, 255, 0, 255];
 
 const MAXIMIZED: u32 = 1;
 const FULLSCREEN: u32 = 2;
+const TILED_LEFT: u32 = 5;
+
+const TILING: [(&str, &str); 1] = [("rikka.windows", "layout = \"tiling\"\n")];
 
 struct Desk {
     harness: Harness,
@@ -41,11 +45,11 @@ struct Desk {
 
 impl Desk {
     fn new() -> Self {
-        Self::with(&[LEFT, RIGHT])
+        Self::with(&[LEFT, RIGHT], &[])
     }
 
-    fn with(displays: &[Extent]) -> Self {
-        let harness = Harness::displays(displays);
+    fn with(displays: &[Extent], settings: &[(&str, &str)]) -> Self {
+        let harness = Harness::displays(displays, settings);
         let (announced, _): (Announced, State) =
             Announced::subscribe(Request::new(toplevels::CAPABILITY, toplevels::STATE));
         Self { harness, announced }
@@ -61,10 +65,12 @@ impl Desk {
                 toplevels::CAPABILITY,
                 toplevels::CHANGED,
                 what,
-                |state: &State| state.toplevels.first().is_some_and(&accept),
+                |state: &State| state.toplevels.iter().any(&accept),
             )
             .toplevels
-            .remove(0)
+            .into_iter()
+            .find(|listed| accept(listed))
+            .expect("an accepted window")
     }
 
     fn open(&mut self, client: &mut Client, size: (i32, i32)) -> Toplevel {
@@ -117,7 +123,7 @@ fn bounds((x, y): (i32, i32), (width, height): (i32, i32)) -> Bounds {
 
 fn fill(client: &mut Client, window: &Toplevel, state: u32, extent: Extent) {
     let size = (extent.width as i32, extent.height as i32);
-    client.until("window configured to fill the display", |recorded| {
+    client.until("window configured to fill its area", |recorded| {
         recorded
             .shell
             .last_configure(window.tag)
@@ -252,6 +258,72 @@ fn x11_window_that_moves_itself_changes_display() {
 }
 
 #[test]
+fn palette_opened_on_another_display_belongs_there() {
+    let mut desk = Desk::new();
+    let mut client = desk.harness.client();
+    let window = desk.open(&mut client, (100, 80));
+
+    let placements: RikkaPlacementManagerV1 = client.global(1);
+    let palette = client.dialog(2, &window, false);
+    let placement = placements.get_placement(&palette.toplevel).with_key(2u32);
+    placement.set_position(1, 400, 60);
+    client.ack(&palette.xdg, palette.tag);
+    let pixels = client.pixels(40, 30, palette.tag);
+    pixels.fill(0..30, GREEN);
+    client.show(&palette.surface, &pixels);
+
+    let placed = desk.until("palette placed", |listed| {
+        listed.bounds == bounds((448, 108), (40, 30))
+    });
+    assert_eq!(placed.output, ON_RIGHT);
+}
+
+#[test]
+fn window_wider_than_its_tile_opens_on_the_active_display() {
+    let mut desk = Desk::with(&[LEFT, RIGHT], &TILING);
+    let mut client = desk.harness.client();
+    desk.harness
+        .inject(&[Injected::PointerTo { x: 100.0, y: 100.0 }]);
+    let _beside = tile(&mut client, 1, GREEN);
+    let beside = desk.until("first window tiled", |listed| listed.tiled);
+    assert_eq!(beside.output, ON_LEFT);
+
+    let _wide = mapped(&mut client, 2, (500, 200), GREEN);
+    let wide = desk.until("wide window tiled", |listed| {
+        listed.tiled && listed.id != beside.id
+    });
+    assert_eq!(wide.output, ON_LEFT);
+}
+
+#[test]
+fn snapped_window_resized_mostly_onto_another_display_stays_on_its_own() {
+    let mut desk = Desk::new();
+    let mut client = desk.harness.client();
+    let window = desk.open(&mut client, (100, 80));
+    let half = Extent {
+        width: 200,
+        height: 300,
+    };
+    let stretched = Extent {
+        width: 500,
+        height: 300,
+    };
+
+    desk.carry((100.0, 90.0), (322.0, 150.0));
+    fill(&mut client, &window, TILED_LEFT, half);
+    desk.until("window snapped to the left half of the right", |listed| {
+        listed.output == ON_RIGHT && listed.bounds == bounds((320, 0), (200, 300))
+    });
+
+    desk.drag(BTN_RIGHT, (340.0, 150.0), (40.0, 150.0));
+    fill(&mut client, &window, TILED_LEFT, stretched);
+    let resized = desk.until("window stretched over the left", |listed| {
+        listed.bounds == bounds((20, 0), (500, 300))
+    });
+    assert_eq!(resized.output, ON_RIGHT);
+}
+
+#[test]
 fn floating_window_follows_its_display() {
     let mut desk = Desk::new();
     let mut client = desk.harness.client();
@@ -322,7 +394,7 @@ fn maximized_window_restores_on_its_moved_display() {
 
 #[test]
 fn maximized_window_stays_while_another_display_is_lost() {
-    let mut desk = Desk::with(&[LEFT, RIGHT, RIGHT]);
+    let mut desk = Desk::with(&[LEFT, RIGHT, RIGHT], &[]);
     let mut client = desk.harness.client();
     let window = desk.open(&mut client, (100, 80));
     window.toplevel.set_maximized();

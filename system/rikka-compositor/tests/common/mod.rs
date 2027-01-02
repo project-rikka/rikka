@@ -99,8 +99,8 @@ impl Harness {
         Self::start(&[extent], Profile::Full, settings, false, None)
     }
 
-    pub(crate) fn displays(extents: &[Extent]) -> Self {
-        Self::start(extents, Profile::Full, &[], false, None)
+    pub(crate) fn displays(extents: &[Extent], settings: &[(&str, &str)]) -> Self {
+        Self::start(extents, Profile::Full, settings, false, None)
     }
 
     pub(crate) fn starting_locked(extent: Extent, settings: &[(&str, &str)]) -> Self {
