@@ -14,10 +14,10 @@ use rikka_wayland_client::wl_touch::{self, WlTouch};
 
 use crate::activation;
 use crate::geometry::{Point, Rect};
-use crate::input::{Button, WM_LBUTTONDOWN, deliver};
+use crate::input::{Button, WM_LBUTTONDOWN, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, deliver};
 use crate::layout::server_info;
 use crate::low_level::{self, Action};
-use crate::messages::{Input, Message, WM_MOUSEMOVE, call_window, milliseconds};
+use crate::messages::{Input, Message, Offer, Verdict, WM_MOUSEMOVE, call_window, milliseconds};
 use crate::mouse::packed;
 use crate::raw::MOUSE_HANDLE;
 use crate::session::Session;
@@ -546,75 +546,102 @@ pub(crate) fn is_pointer_for(window: u32) -> bool {
 
 pub(crate) const MOUSE_POINTER: u32 = 1;
 
-pub(crate) fn from_mouse(session: &Session, thread: &ThreadState, message: Message) -> Message {
-    const MOUSE: u32 = 4;
-    const WM_MOUSEWHEEL: u32 = 0x020a;
-    const WM_MOUSEHWHEEL: u32 = 0x020e;
-    const WM_POINTERWHEEL: u32 = 0x024e;
-    const WM_POINTERHWHEEL: u32 = 0x024f;
-    const FIFTH_BUTTON: u64 = 2;
-    let extra = message.wide >> 16 & 0xffff;
-    let keys = message.wide as u32 & 0xffff;
-    let is_wheel = matches!(message.number, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
-    let told = if is_wheel {
-        mouse_step(WM_MOUSEMOVE, keys, false)
-    } else {
-        mouse_step(message.number, keys, extra == FIFTH_BUTTON)
-    };
-    let Some(told) = told else {
-        return message;
-    };
-    let number = match (message.number, told.step) {
-        (WM_MOUSEWHEEL, _) => WM_POINTERWHEEL,
-        (WM_MOUSEHWHEEL, _) => WM_POINTERHWHEEL,
-        (_, Step::Down) => WM_POINTERDOWN,
-        (_, Step::Up) => WM_POINTERUP,
-        _ => WM_POINTERUPDATE,
-    };
-    let dots = dots(session);
-    let measured = Point {
-        x: himetric(message.point.x, dots),
-        y: himetric(message.point.y, dots),
-    };
-    let mut heard = thread.heard.lock();
-    let before = heard.frames(MOUSE_POINTER).and_then(VecDeque::front);
-    let before = before.and_then(|frame| frame.pointers.first());
-    let pointer = PointerInfo {
-        kind: MOUSE,
-        identifier: MOUSE_POINTER,
-        frame: before.map_or(1, |info| info.pointer.frame.wrapping_add(1)),
-        flags: told.flags,
-        device: MOUSE_HANDLE,
-        window: message.window,
-        point: message.point,
-        himetric: measured,
-        raw_point: message.point,
-        raw_himetric: measured,
-        time: message.time,
-        history: 1,
-        data: if is_wheel { (extra as i16).into() } else { 0 },
-        keys: keys & 0x0c,
-        counter: performance_counter() as u64,
-        change: told.change,
-        ..PointerInfo::default()
-    };
-    let details = Details::default();
-    let frame = Frame {
-        pointers: vec![ToolInfo { pointer, details }],
-    };
-    let frames = VecDeque::from([Arc::new(frame)]);
-    heard.pointers.insert(MOUSE_POINTER, frames);
-    heard.mouse = Some(message);
-    let upper = if is_wheel {
-        extra
-    } else {
-        u64::from(told.flags & 0xffff)
-    };
-    Message {
-        number,
-        wide: u64::from(MOUSE_POINTER) | upper << 16,
-        long: packed(message.point),
-        ..message
+pub(crate) struct MouseSaid {
+    message: Message,
+    number: u32,
+    flags: u32,
+    change: u32,
+    is_wheel: bool,
+    extra: u64,
+    keys: u32,
+}
+
+impl MouseSaid {
+    pub(crate) fn of(message: Message) -> Option<Self> {
+        const WM_POINTERWHEEL: u32 = 0x024e;
+        const WM_POINTERHWHEEL: u32 = 0x024f;
+        const FIFTH_BUTTON: u64 = 2;
+        let extra = message.wide >> 16 & 0xffff;
+        let keys = message.wide as u32 & 0xffff;
+        let is_wheel = matches!(message.number, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
+        let told = if is_wheel {
+            mouse_step(WM_MOUSEMOVE, keys, false)?
+        } else {
+            mouse_step(message.number, keys, extra == FIFTH_BUTTON)?
+        };
+        let number = match (message.number, told.step) {
+            (WM_MOUSEWHEEL, _) => WM_POINTERWHEEL,
+            (WM_MOUSEHWHEEL, _) => WM_POINTERHWHEEL,
+            (_, Step::Down) => WM_POINTERDOWN,
+            (_, Step::Up) => WM_POINTERUP,
+            _ => WM_POINTERUPDATE,
+        };
+        Some(Self {
+            message,
+            number,
+            flags: told.flags,
+            change: told.change,
+            is_wheel,
+            extra,
+            keys,
+        })
+    }
+
+    pub(crate) fn as_pointer(&self) -> Message {
+        let upper = if self.is_wheel {
+            self.extra
+        } else {
+            u64::from(self.flags & 0xffff)
+        };
+        Message {
+            number: self.number,
+            wide: u64::from(MOUSE_POINTER) | upper << 16,
+            long: packed(self.message.point),
+            ..self.message
+        }
+    }
+
+    pub(crate) fn note(&self, session: &Session, thread: &ThreadState) {
+        const MOUSE: u32 = 4;
+        let message = self.message;
+        let dots = dots(session);
+        let measured = Point {
+            x: himetric(message.point.x, dots),
+            y: himetric(message.point.y, dots),
+        };
+        let mut heard = thread.heard.lock();
+        let before = heard.frames(MOUSE_POINTER).and_then(VecDeque::front);
+        let before = before.and_then(|frame| frame.pointers.first());
+        let pointer = PointerInfo {
+            kind: MOUSE,
+            identifier: MOUSE_POINTER,
+            frame: before.map_or(1, |info| info.pointer.frame.wrapping_add(1)),
+            flags: self.flags,
+            device: MOUSE_HANDLE,
+            window: message.window,
+            point: message.point,
+            himetric: measured,
+            raw_point: message.point,
+            raw_himetric: measured,
+            time: message.time,
+            history: 1,
+            data: if self.is_wheel {
+                (self.extra as i16).into()
+            } else {
+                0
+            },
+            keys: self.keys & 0x0c,
+            counter: performance_counter() as u64,
+            change: self.change,
+            ..PointerInfo::default()
+        };
+        let details = Details::default();
+        let frame = Frame {
+            pointers: vec![ToolInfo { pointer, details }],
+        };
+        let frames = VecDeque::from([Arc::new(frame)]);
+        heard.pointers.insert(MOUSE_POINTER, frames);
+        heard.mouse = Some(message);
     }
 }
 
@@ -705,8 +732,13 @@ impl Told {
         &self,
         session: &Session,
         thread: &ThreadState,
-        removes: bool,
+        offer: &Offer,
     ) -> Option<Message> {
+        let verdict = offer.weigh(&Message::new(self.window, self.number, 0, 0));
+        if verdict == Verdict::Left {
+            return None;
+        }
+        let removes = verdict == Verdict::Taken;
         let frame = self.frames.front()?;
         let mut pointers = frame.pointers.iter();
         let info = pointers.find(|info| info.pointer.identifier == self.identifier)?;

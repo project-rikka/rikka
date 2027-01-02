@@ -416,7 +416,9 @@ impl Session {
             }
         }
         shared.put(server_info::GRAY_BRUSH, u64::from(self.checkered_brush));
-        shared.put(server_info::KEY_CHANGES, 1u32);
+        for changes in [server_info::KEY_CHANGES, server_info::KEY_CHANGES_NOW] {
+            shared.put(changes, 1u32);
+        }
         shared.put(server_info::DRAG_SCROLL_DELAY, 50u32);
         shared.put(server_info::LIST_SEARCH_DELAY, 1000u32);
         shared.put(server_info::CARET_BLINK, 530u32);

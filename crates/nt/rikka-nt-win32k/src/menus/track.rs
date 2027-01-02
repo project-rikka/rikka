@@ -471,9 +471,7 @@ impl Tracker<'_> {
         thread.is_menu_ended(false);
         loop {
             let outcome = match thread.queue.wait_while_tracking(self.session) {
-                Ok(Tracked::Input(Input::Mouse { number, point, .. })) => {
-                    self.pointed(number, point)
-                }
+                Ok(Tracked::Input(Input::Mouse(mouse))) => self.pointed(mouse.number, mouse.point),
                 Ok(Tracked::Input(Input::Contact(told))) => told
                     .as_mouse()
                     .and_then(|(number, point)| self.pointed(number, point)),

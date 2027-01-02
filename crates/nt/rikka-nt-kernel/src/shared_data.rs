@@ -50,6 +50,15 @@ pub fn interrupt_time() -> u64 {
     ticks(ClockId::Boottime) as u64
 }
 
+/// The milliseconds `GetTickCount` answers with, which move on with each tick.
+pub fn tick_milliseconds() -> u64 {
+    let count = match WRITTEN.get() {
+        Some(page) => page.number(shared::TICK_COUNT).load(Ordering::Acquire),
+        None => interrupt_time() / TICK_IN_INTERRUPT_TIME,
+    };
+    (count * u64::from(TICK_COUNT_MULTIPLIER)) >> 24
+}
+
 /// The clock relative timeouts are measured on.
 pub fn monotonic_nanoseconds() -> u64 {
     let time = clock_gettime(ClockId::Monotonic);

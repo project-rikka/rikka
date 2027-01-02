@@ -17,6 +17,7 @@ use crate::low_level::{self, Action};
 use crate::messages::{
     Input, Message, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, WM_SYSKEYDOWN, WM_SYSKEYUP, milliseconds,
 };
+use crate::mouse::MouseInput;
 use crate::raw::{self, DeviceKind, KeyReport, KnownGamepads, MouseReport, Report, Subscriptions};
 use crate::session::Session;
 use crate::tasks::Task;
@@ -428,14 +429,14 @@ pub(crate) fn point_at(session: &Session, number: u32, data: u16) {
             capture => capture,
         }
     };
-    let input = Input::Mouse {
+    let input = MouseInput {
         surface,
         number,
         wide: u64::from(data) << 16 | u64::from(button_state(&keys)),
         point,
         keys: Box::new(keys),
     };
-    deliver(session, target, input);
+    deliver(session, target, Input::Mouse(input));
 }
 
 pub(super) const WHOLE_SCREEN: u32 = u32::MAX;

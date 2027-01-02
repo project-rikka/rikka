@@ -1,10 +1,11 @@
 use crate::activation;
-use crate::contacts;
+use crate::contacts::{self, MouseSaid};
 use crate::geometry::Point;
 use crate::input::{WM_LBUTTONDOWN, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, held_buttons};
+use crate::keyboard::KeyStates;
 use crate::messages::{
-    Input, Message, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST, WM_PARENTNOTIFY, WM_SETCURSOR,
-    call_window, milliseconds, post, send,
+    Input, Message, Offer, Verdict, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST, WM_PARENTNOTIFY,
+    WM_SETCURSOR, call_window, post, send,
 };
 use crate::session::Session;
 use crate::threads::{self, ThreadState};
@@ -61,12 +62,13 @@ impl Tracking {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct MouseInput {
     pub(crate) surface: u32,
     pub(crate) number: u32,
     pub(crate) wide: u64,
     pub(crate) point: Point,
+    pub(crate) keys: Box<KeyStates>,
 }
 
 pub(crate) fn packed(point: Point) -> u64 {
@@ -146,19 +148,14 @@ fn activate(session: &Session, window: u32, hit: i32, number: u32) -> bool {
     !matches!(answer, ACTIVATE_AND_EAT | NO_ACTIVATE_AND_EAT)
 }
 
-fn is_double(thread: &ThreadState, click: Click, removes: bool) -> bool {
-    let mut last = thread.last_click.lock();
-    let is_double = last.is_some_and(|last| {
+fn is_double(thread: &ThreadState, click: Click) -> bool {
+    thread.last_click.lock().is_some_and(|last| {
         last.window == click.window
             && last.number == click.number
             && click.time.wrapping_sub(last.time) <= DOUBLE_CLICK_TIME
             && (last.point.x - click.point.x).abs() <= DOUBLE_CLICK_REACH
             && (last.point.y - click.point.y).abs() <= DOUBLE_CLICK_REACH
-    });
-    if removes {
-        *last = (!is_double).then_some(click);
-    }
-    is_double
+    })
 }
 
 pub(crate) fn leave_others(session: &Session, thread: &ThreadState, window: u32, hit: i32) {
@@ -256,103 +253,105 @@ pub(crate) fn rests(session: &Session, window: u32) {
 pub(crate) fn message(
     session: &Session,
     thread: &ThreadState,
-    input: MouseInput,
-    removes: bool,
+    input: &MouseInput,
+    offer: &Offer,
 ) -> Option<Message> {
-    let MouseInput {
-        surface,
-        number,
-        wide,
-        point,
-    } = input;
+    let (surface, point) = (input.surface, input.point);
     let capture = session.windows.lock().attention().capture;
     let (window, hit) = if capture != 0 {
         (capture, HIT_CLIENT)
     } else if let Some(hit) = hit_test(session, surface, point) {
         hit
     } else {
-        if removes {
+        if offer.take() {
             leave_others(session, thread, 0, HIT_NOWHERE);
         }
         return None;
     };
-    let (client, class_style) = {
+    let found = {
         let windows = session.windows.lock();
-        let target = windows.get(window)?;
-        if target.thread != thread.id {
-            let owner = session.threads.get(target.thread);
-            drop(windows);
-            if let Some(owner) = owner.filter(|_| removes) {
-                owner.queue.post_input(Input::Mouse {
-                    surface,
-                    number,
-                    wide,
-                    point,
-                    keys: Box::new(*thread.keys.lock()),
-                });
-            }
-            return None;
-        }
-        let class = windows.classes.get(target.class)?;
-        (target.client, class.style)
+        windows.get(window).and_then(|target| {
+            let class = windows.classes.get(target.class)?;
+            Some((target.thread, target.client, class.style))
+        })
     };
-    let mut number = number;
-    if is_press(number) {
-        let click = Click {
-            window,
-            number,
-            time: milliseconds(),
-            point,
-        };
-        if removes && capture == 0 {
-            notify_parents(session, window, number, point);
-            let shown = if session.windows.lock().top_level(window) == session.message_root() {
-                surface
-            } else {
-                window
-            };
-            if !activate(session, shown, hit, number) {
-                return None;
-            }
-        }
-        if is_double(thread, click, removes)
-            && (class_style & WANTS_DOUBLE_CLICKS != 0 || hit != HIT_CLIENT)
+    let Some((owner, client, class_style)) = found else {
+        offer.take();
+        return None;
+    };
+    if owner != thread.id {
+        if offer.take()
+            && let Some(owner) = session.threads.get(owner)
         {
-            number += TO_DOUBLE_CLICK;
+            owner.queue.post_input(Input::Mouse(input.clone()));
         }
+        return None;
     }
-    if removes && capture == 0 {
-        if let Some(left) = session.threads.point(thread.id) {
-            left.queue.post_input(Input::PointerLeft);
-        }
-        let long = u64::from(hit as u16) | u64::from(number) << 16;
-        session.cursors.come_to(session, window);
-        send(session, window, WM_SETCURSOR, window.into(), long);
-        leave_others(session, thread, window, hit);
-        note_motion(thread, window, point);
-    }
+    let click = is_press(input.number).then(|| Click {
+        window,
+        number: input.number,
+        time: offer.time(),
+        point,
+    });
+    let is_double = click.is_some_and(|click| is_double(thread, click));
+    let number = if is_double && (class_style & WANTS_DOUBLE_CLICKS != 0 || hit != HIT_CLIENT) {
+        input.number + TO_DOUBLE_CLICK
+    } else {
+        input.number
+    };
     let is_wheel = matches!(number, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
     let mut message = if is_wheel {
-        Message::new(window, number, wide, packed(point))
+        Message::new(window, number, input.wide, packed(point))
     } else if hit == HIT_CLIENT {
         let inside = Point {
             x: point.x - client.left,
             y: point.y - client.top,
         };
-        Message::new(window, number, wide, packed(inside))
+        Message::new(window, number, input.wide, packed(inside))
     } else {
-        let extra = wide & 0xffff_0000;
-        let number = number - WM_MOUSEMOVE + WM_NCMOUSEMOVE;
+        let extra = input.wide & 0xffff_0000;
         Message::new(
             window,
-            number,
+            number - WM_MOUSEMOVE + WM_NCMOUSEMOVE,
             extra | hit as u32 as u64 & 0xffff,
             packed(point),
         )
     };
     message.point = point;
-    if removes && hit == HIT_CLIENT && contacts::is_pointer_for(window) {
-        message = contacts::from_mouse(session, thread, message);
+    message.time = offer.time();
+    let is_pointer = hit == HIT_CLIENT && contacts::is_pointer_for(window);
+    let said = is_pointer.then(|| MouseSaid::of(message)).flatten();
+    let message = said.as_ref().map_or(message, MouseSaid::as_pointer);
+    let verdict = offer.weigh(&message);
+    if verdict == Verdict::Left {
+        return None;
+    }
+    if verdict == Verdict::Taken {
+        if let Some(click) = click {
+            if capture == 0 {
+                notify_parents(session, window, input.number, point);
+                let is_message_only =
+                    { session.windows.lock().top_level(window) } == session.message_root();
+                let shown = if is_message_only { surface } else { window };
+                if !activate(session, shown, hit, input.number) {
+                    return None;
+                }
+            }
+            *thread.last_click.lock() = (!is_double).then_some(click);
+        }
+        if capture == 0 {
+            if let Some(left) = session.threads.point(thread.id) {
+                left.queue.post_input(Input::PointerLeft);
+            }
+            let long = u64::from(hit as u16) | u64::from(number) << 16;
+            session.cursors.come_to(session, window);
+            send(session, window, WM_SETCURSOR, window.into(), long);
+            leave_others(session, thread, window, hit);
+            note_motion(thread, window, point);
+        }
+        if let Some(said) = said {
+            said.note(session, thread);
+        }
     }
     Some(message)
 }

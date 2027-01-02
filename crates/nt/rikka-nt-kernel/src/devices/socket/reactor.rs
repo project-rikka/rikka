@@ -76,7 +76,8 @@ impl Reactor {
     }
 
     pub(super) fn forget(&self, socket: &Socket) {
-        let was_watched = { self.watched.lock().sockets.remove(&socket.number) }.is_some();
+        let mut watched = self.watched.lock();
+        let was_watched = watched.sockets.remove(&socket.number).is_some();
         if was_watched && let Ok(file) = socket.file.get() {
             let _ = epoll::delete(&self.events, file);
         }

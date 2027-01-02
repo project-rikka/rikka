@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use rikka_nt_abi::{Handle, NtStatus};
 use rikka_nt_shared::{Descriptor, Mutex};
 
-use super::{Control, Device, Opening};
+use super::{Control, Device, Opening, network};
 use crate::cpu::User;
 use crate::io::{Progress, Request};
 use crate::narrow::Width;
@@ -29,6 +29,7 @@ const FILE_DEVICE_NAMED_PIPE: u32 = 0x11;
 const LONGEST_CONNECTING: Duration = Duration::from_secs(21);
 const BETWEEN_TRIES: Duration = Duration::from_millis(500);
 const TRIES_AGAIN: u32 = 4;
+const OVERLAPPED: u32 = 2;
 
 mod code {
     pub(super) const BIND: u32 = 0x1_2003;
@@ -57,9 +58,9 @@ mod code {
     pub(super) const WAIT_FOR_LISTEN_LIFO: u32 = 0x1_2090;
     pub(super) const NO_OPERATION: u32 = 0x1_209f;
     pub(super) const QUERY_ROUTE: u32 = 0x1_20ab;
-    pub(super) const AWAIT_ROUTE_CHANGE: u32 = 0x1_20af;
+    pub(super) const AWAIT_ROUTE_CHANGE: u32 = 0x1_20ac;
     pub(super) const LIST_ADDRESSES: u32 = 0x1_20b3;
-    pub(super) const AWAIT_ADDRESS_CHANGE: u32 = 0x1_20b7;
+    pub(super) const AWAIT_ADDRESS_CHANGE: u32 = 0x1_20b4;
     pub(super) const OPTION: u32 = 0x1_20bf;
     pub(super) const SUPER_CONNECT: u32 = 0x1_20c7;
     pub(super) const SUPER_DISCONNECT: u32 = 0x1_20cb;
@@ -222,7 +223,6 @@ impl Transfer {
     }
 
     fn read(fields: &mut FieldReader) -> Result<Self, NtStatus> {
-        const OVERLAPPED: u32 = 2;
         const PART_LIMIT: u32 = 1024;
         let width = fields.reader.width;
         let (parts, count) = (fields.pointer()?, fields.half()?);
@@ -419,6 +419,8 @@ struct State {
     goal: Option<Goal>,
     refusal: Option<NtStatus>,
     selection: Selection,
+    awaited_news: u32,
+    news: u32,
     polls: Vec<Weak<Poll>>,
     does_not_wait: bool,
     context: Vec<u8>,
@@ -986,7 +988,11 @@ impl Socket {
 
     fn ready(&self, wanted: u32) -> (u32, NtStatus) {
         let (events, status) = self.ready_by_phase(wanted);
-        let refusal = self.state.lock().refusal;
+        let (news, refusal) = {
+            let state = self.state.lock();
+            (state.news & wanted, state.refusal)
+        };
+        let events = events | news;
         match refusal.filter(|_| wanted & event::CONNECT_FAIL != 0) {
             Some(refusal) => (events | event::CONNECT_FAIL, refusal),
             None => (events, status),
@@ -1130,6 +1136,30 @@ impl Socket {
             poll.check();
         }
         self.select_if_wanted();
+    }
+
+    fn await_news(
+        self: &Arc<Self>,
+        input: &Reader,
+        request: &Arc<Request>,
+    ) -> Result<Progress, NtStatus> {
+        let mut fields = input.fields();
+        let _handle = fields.handle()?;
+        let (_input, _input_len) = (fields.pointer()?, fields.half()?);
+        let _call = fields.half()?;
+        let (flags, event) = (fields.half()?, fields.half()?);
+        if flags & OVERLAPPED != 0 || !self.does_not_wait() {
+            return network::await_change(request);
+        }
+        {
+            let mut state = self.state.lock();
+            state.awaited_news |= event;
+            state.news &= !event;
+            state.selection.spent &= !event;
+        }
+        let listener: Weak<Self> = Arc::downgrade(self);
+        network::tell_change(listener)?;
+        Err(WOULD_BLOCK)
     }
 
     fn bind(&self, input: &Reader) -> Result<Progress, NtStatus> {
@@ -1361,6 +1391,16 @@ fn socket_behind(object: &Arc<Object>) -> Result<Arc<Socket>, NtStatus> {
         .map_err(|_| NtStatus::INVALID_HANDLE)
 }
 
+impl network::Listener for Socket {
+    fn hear_change(self: Arc<Self>) {
+        {
+            let mut state = self.state.lock();
+            state.news |= std::mem::take(&mut state.awaited_news);
+        }
+        self.advance();
+    }
+}
+
 #[derive(Debug)]
 struct Shared(Arc<Socket>);
 
@@ -1490,7 +1530,7 @@ impl Device for Shared {
             code::LIST_ADDRESSES => locals::list(&input),
             code::QUERY_ROUTE => locals::route(&input),
             code::AWAIT_ADDRESS_CHANGE | code::AWAIT_ROUTE_CHANGE => {
-                super::network::await_change(request)
+                socket.await_news(&input, request)
             }
             code::NO_OPERATION => Ok(Progress::done(Vec::new())),
             code => {

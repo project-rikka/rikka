@@ -80,7 +80,7 @@ fn follow(session: &Session, mut followed: impl FnMut(Point)) -> Option<Point> {
     let thread = threads::current(session).ok()?;
     loop {
         let (number, point) = match thread.queue.wait_while_tracking(session) {
-            Ok(Tracked::Input(Input::Mouse { number, point, .. })) => (number, point),
+            Ok(Tracked::Input(Input::Mouse(mouse))) => (mouse.number, mouse.point),
             Ok(Tracked::Input(Input::Contact(told))) => match told.as_mouse() {
                 Some(told) => told,
                 None => continue,

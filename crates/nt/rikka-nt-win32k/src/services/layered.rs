@@ -9,7 +9,7 @@ use crate::position::{
     self, FRAME_CHANGED, NO_ACTIVATE, NO_MOVE, NO_ORDER, NO_REDRAW, NO_SIZE, WindowPosition,
 };
 use crate::session::Session;
-use crate::windows::EXTENDED_LAYERED;
+use crate::windows::{EXTENDED_LAYERED, Sheet};
 
 const USES_KEY: u32 = 1;
 const USES_OPACITY: u32 = 2;
@@ -55,7 +55,7 @@ pub(super) fn update(
     };
     position::set_untold(session, handle, wanted);
     let blend = blend.given().and_then(|blend| blend.read().ok());
-    let (rect, newly_apart_in, needs_fit) = {
+    let (rect, newly_apart_in, needs_fit, is_top) = {
         let mut windows = session.windows.lock();
         let root = session.root();
         let Some(window) = windows.get_mut(handle) else {
@@ -72,15 +72,17 @@ pub(super) fn update(
         }
         let needs_fit = look != window.look || position::is_clicked_through(window);
         window.look = look;
-        let is_newly_apart = window.parent != root && !window.is_apart;
-        window.is_apart |= is_newly_apart;
-        let newly_apart_in = is_newly_apart.then_some(window.parent);
-        (window.rect, newly_apart_in, needs_fit)
+        let is_top = window.parent == root;
+        let newly_apart_in = (!is_top && !window.is_apart()).then_some(window.parent);
+        if !is_top {
+            window.sheet = Sheet::Given;
+        }
+        (window.rect, newly_apart_in, needs_fit, is_top)
     };
     if let Some(parent) = newly_apart_in {
         paint::invalidate(session, parent, rect.into(), true, true);
     }
-    if needs_fit {
+    if needs_fit && is_top {
         position::refresh_look(session, handle);
     }
     paint::validate(session, handle, None);
@@ -98,23 +100,8 @@ pub(super) fn update(
     let whole = Rect::from_size(from.x, from.y, rect.width(), rect.height());
     surface.take_from(&source, whole, Point::default());
     drop((surface, source));
-    show_new_contents(session, handle, rect);
+    position::show_sheet(session, handle);
     true
-}
-
-fn show_new_contents(session: &Session, handle: u32, rect: Rect) {
-    let (top, corner) = {
-        let windows = session.windows.lock();
-        let (top, _) = windows.shown_top(handle);
-        (top, windows.get(top).map(|top| top.rect.origin()))
-    };
-    if top != handle {
-        session.display.note_pictures(top);
-        position::update_parts(session, handle);
-    }
-    if let Some(corner) = corner {
-        session.display.damage(top, rect.offset(corner.negated()));
-    }
 }
 
 pub(super) fn set_attributes(handle: u64, key: u32, opacity: u8, flags: u32) -> bool {
@@ -124,7 +111,7 @@ pub(super) fn set_attributes(handle: u64, key: u32, opacity: u8, flags: u32) -> 
     let Some(handle) = window(session, handle) else {
         return false;
     };
-    {
+    let newly_apart = {
         let mut windows = session.windows.lock();
         let Some(window) = windows
             .get_mut(handle)
@@ -140,6 +127,18 @@ pub(super) fn set_attributes(handle: u64, key: u32, opacity: u8, flags: u32) -> 
             u8::MAX
         };
         look.has_alpha = false;
+        let is_newly_apart = window.parent != session.root() && !window.is_apart();
+        if is_newly_apart {
+            window.sheet = Sheet::Painted;
+        }
+        is_newly_apart.then_some((window.parent, window.rect))
+    };
+    if let Some((parent, rect)) = newly_apart {
+        if !position::size_sheet(session, handle, rect) {
+            return false;
+        }
+        paint::invalidate(session, parent, rect.into(), true, true);
+        paint::invalidate(session, handle, rect.into(), true, true);
     }
     position::refresh_look(session, handle);
     true

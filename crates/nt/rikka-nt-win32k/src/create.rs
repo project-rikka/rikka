@@ -118,10 +118,8 @@ pub(crate) fn size_limits(session: &Session, handle: u32) -> Limits {
     let (style, extended, room) = {
         let windows = session.windows.lock();
         let window = windows.get(handle);
-        let parent = window
-            .filter(|window| window.style & STYLE_CHILD != 0)
-            .and_then(|window| windows.get(window.parent));
-        let room = parent.map_or(screen, |parent| parent.client);
+        let around = window.and_then(|window| windows.around(window));
+        let room = around.map_or(screen, |around| around.client);
         window.map_or((0, 0, room), |window| {
             (window.style, window.extended_style, room)
         })

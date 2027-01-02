@@ -11,19 +11,62 @@ pub(crate) enum Format {
     Rgb16 { has_wide_green: bool },
     Rgb24,
     Rgb32,
+    Masked32([u32; 3]),
+}
+
+const FULL_LEVEL: u32 = u8::MAX as u32;
+
+fn rescaled(level: u32, most: u32, new_most: u32) -> u32 {
+    let (level, most, new_most) = (u64::from(level), u64::from(most), u64::from(new_most));
+    ((level * new_most + most / 2) / most) as u32
+}
+
+fn channel(value: u32, mask: u32) -> u32 {
+    if mask == 0 {
+        return 0;
+    }
+    let shift = mask.trailing_zeros();
+    rescaled((value & mask) >> shift, mask >> shift, FULL_LEVEL)
+}
+
+fn channel_into(level: u8, mask: u32) -> u32 {
+    if mask == 0 {
+        return 0;
+    }
+    let shift = mask.trailing_zeros();
+    rescaled(level.into(), FULL_LEVEL, mask >> shift) << shift & mask
+}
+
+fn unused_by([red, green, blue]: [u32; 3]) -> u32 {
+    const ALPHA: u32 = 0xff00_0000;
+    if (red | green | blue) & ALPHA == 0 {
+        ALPHA
+    } else {
+        0
+    }
 }
 
 impl Format {
+    pub(super) const USUAL_MASKS: [u32; 3] = [0xff_0000, 0xff00, 0xff];
+
+    pub(super) fn with_masks(masks: [u32; 3]) -> Self {
+        if masks == Self::USUAL_MASKS || masks == [0; 3] {
+            Self::Rgb32
+        } else {
+            Self::Masked32(masks)
+        }
+    }
+
     pub(crate) fn bits(&self) -> u32 {
         match self {
             Self::Indexed { bits, .. } => (*bits).into(),
             Self::Rgb16 { .. } => 16,
             Self::Rgb24 => 24,
-            Self::Rgb32 => 32,
+            Self::Rgb32 | Self::Masked32(_) => 32,
         }
     }
 
-    pub(super) fn short_masks(&self) -> Option<[u32; 3]> {
+    pub(super) fn masks(&self) -> Option<[u32; 3]> {
         match self {
             Self::Rgb16 {
                 has_wide_green: true,
@@ -31,6 +74,7 @@ impl Format {
             Self::Rgb16 {
                 has_wide_green: false,
             } => Some([0x7c00, 0x03e0, 0x001f]),
+            Self::Masked32(masks) => Some(*masks),
             _ => None,
         }
     }
@@ -253,7 +297,10 @@ impl Surface {
         let width = from.width().min(self.width - to.x).max(0) as usize;
         for y in 0..from.height().min(self.height - to.y) {
             let Some(row) = other.row32(from.top + y) else {
-                return;
+                for x in 0..width as i32 {
+                    self.write(to.x + x, to.y + y, other.read(from.left + x, from.top + y));
+                }
+                continue;
             };
             let start = from.left as usize;
             unsafe {
@@ -289,6 +336,11 @@ impl Surface {
         unsafe {
             match &self.format {
                 Format::Rgb32 => row.cast::<u32>().add(x).read_unaligned(),
+                Format::Masked32(masks) => {
+                    let value = row.cast::<u32>().add(x).read_unaligned();
+                    let [red, green, blue] = masks.map(|mask| channel(value, mask));
+                    value & unused_by(*masks) | red << 16 | green << 8 | blue
+                }
                 Format::Rgb24 => {
                     let at = row.add(x * 3);
                     u32::from_le_bytes([at.read(), at.add(1).read(), at.add(2).read(), 0])
@@ -323,6 +375,14 @@ impl Surface {
         unsafe {
             match &self.format {
                 Format::Rgb32 => row.cast::<u32>().add(x).write_unaligned(pixel),
+                Format::Masked32(masks) => {
+                    let [blue, green, red, _] = pixel.to_le_bytes();
+                    let levels = [red, green, blue].into_iter().zip(masks);
+                    let value = levels.fold(pixel & unused_by(*masks), |value, (level, mask)| {
+                        value | channel_into(level, *mask)
+                    });
+                    row.cast::<u32>().add(x).write_unaligned(value);
+                }
                 Format::Rgb24 => {
                     let [blue, green, red, _] = pixel.to_le_bytes();
                     for (offset, value) in [blue, green, red].into_iter().enumerate() {

@@ -11,7 +11,7 @@ use crate::child_frame;
 use crate::child_frame::{WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING};
 use crate::composed::EXTENDED_NO_BITMAP;
 use crate::create;
-use crate::display::{Arrangement, Contents, Floating, Keyboard, Overlay, Role, Standing};
+use crate::display::{Arrangement, Contents, Floating, Keyboard, Overlay, Part, Role, Standing};
 use crate::events::{self, event, object};
 use crate::frame;
 use crate::gdi::Surface;
@@ -31,7 +31,7 @@ use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
     EXTENDED_TOPMOST, EXTENDED_TRANSPARENT, Look, Place, Reshaping, STYLE_CAPTION, STYLE_CHILD,
     STYLE_MAXIMIZE_BOX, STYLE_MAXIMIZED, STYLE_MINIMIZE_BOX, STYLE_MINIMIZED, STYLE_POPUP,
-    STYLE_THICK_FRAME, STYLE_VISIBLE, Window, Windows,
+    STYLE_THICK_FRAME, STYLE_VISIBLE, Sheet, Window, Windows,
 };
 
 pub(crate) const NO_SIZE: u32 = 0x0001;
@@ -81,14 +81,7 @@ fn place_of(after: u64) -> Place {
 }
 
 fn origin_of(session: &Session, window: &Window) -> Point {
-    if window.style & STYLE_CHILD == 0 {
-        return Point::default();
-    }
-    session
-        .windows
-        .lock()
-        .get(window.parent)
-        .map_or(Point::default(), |parent| parent.client.origin())
+    session.windows.lock().origin_around(window)
 }
 
 fn client_for(session: &Session, window: &Window, rect: Rect, position: WindowPosition) -> Rect {
@@ -269,10 +262,39 @@ fn contents_of(session: &Session, window: &Window, surface: Arc<Mutex<Surface>>)
     }
 }
 
+pub(crate) fn size_sheet(session: &Session, handle: u32, rect: Rect) -> bool {
+    let (width, height) = (rect.width(), rect.height());
+    let keep = Some((Rect::from_size(0, 0, width, height), Point::default()));
+    let sized = session.display.resize_surface(handle, width, height, keep);
+    if let Err(status) = &sized {
+        tracing::error!(%status, width, height, "failed to size layered window");
+    }
+    sized.is_ok()
+}
+
+pub(crate) fn show_sheet(session: &Session, handle: u32) {
+    let (top, area) = {
+        let windows = session.windows.lock();
+        let (top, _) = windows.shown_top(handle);
+        let (Some(window), Some(above)) = (windows.get(handle), windows.get(top)) else {
+            return;
+        };
+        (top, window.rect.offset(above.rect.origin().negated()))
+    };
+    if top != handle {
+        session.display.note_pictures(top);
+        update_parts(session, handle);
+    }
+    session.display.damage(top, area);
+}
+
 pub(crate) fn refresh_look(session: &Session, handle: u32) {
-    let window = session.windows.lock().get(handle).cloned();
-    if let Some(window) = window
-        && window.parent == session.root()
+    let Some(window) = session.windows.lock().get(handle).cloned() else {
+        return;
+    };
+    if window.is_apart() {
+        show_sheet(session, handle);
+    } else if window.parent == session.root()
         && window.style & STYLE_VISIBLE != 0
         && let Some(surface) = session.display.surface(handle)
     {
@@ -431,13 +453,17 @@ fn update_display(
 }
 
 fn repaint(session: &Session, handle: u32, before: &Window, flags: u32) {
-    let Some(window) = session.windows.lock().get(handle).cloned() else {
-        return;
+    let (window, is_drawn_into) = {
+        let windows = session.windows.lock();
+        let Some(window) = windows.get(handle) else {
+            return;
+        };
+        let is_drawn_into = windows.around(window).is_some() && !window.is_apart();
+        (window.clone(), is_drawn_into)
     };
-    let is_child = window.style & STYLE_CHILD != 0;
     let was_visible = before.style & STYLE_VISIBLE != 0;
     let is_visible = window.style & STYLE_VISIBLE != 0;
-    if is_child && was_visible && (window.rect != before.rect || !is_visible) {
+    if is_drawn_into && was_visible && (window.rect != before.rect || !is_visible) {
         let mut uncovered = Region::from(before.rect);
         if is_visible {
             uncovered.subtract(&window.rect);
@@ -459,7 +485,7 @@ fn repaint(session: &Session, handle: u32, before: &Window, flags: u32) {
     let has_new_client = (window.client.width(), window.client.height())
         != (before.client.width(), before.client.height());
     let is_all_new = !was_visible
-        || is_child && window.rect != before.rect
+        || is_drawn_into && window.rect != before.rect
         || flags & (FRAME_CHANGED | NO_COPY) != 0
         || has_new_client && class_style & REDRAWS_ON_RESIZE != 0;
     let mut region = Region::from(window.rect);
@@ -608,6 +634,9 @@ fn place(
         }
         before
     };
+    if before.sheet == Sheet::Painted && flags & NO_SIZE == 0 {
+        size_sheet(session, handle, rect);
+    }
     update_display(session, handle, &before, flags & FRAME_CHANGED != 0, serial);
     if flags & (NO_SIZE | NO_MOVE) != NO_SIZE | NO_MOVE || flags & SHOW != 0 {
         place_visuals(session, handle);
@@ -677,6 +706,21 @@ pub(crate) fn note_painted(session: &Session, handle: u32) {
     update_parts(session, handle);
 }
 
+pub(crate) fn parts_of(session: &Session, windows: &Windows, top: u32) -> Vec<Part> {
+    let mut parts = windows.parts(top);
+    for part in &mut parts {
+        part.overlay = { windows.get(part.window) }
+            .filter(|window| window.is_apart())
+            .and_then(|window| {
+                Some(Overlay {
+                    surface: session.display.surface(part.window)?,
+                    look: window.look.clone(),
+                })
+            });
+    }
+    parts
+}
+
 pub(crate) fn update_parts(session: &Session, handle: u32) {
     let (top, parts) = {
         let windows = session.windows.lock();
@@ -684,18 +728,7 @@ pub(crate) fn update_parts(session: &Session, handle: u32) {
         if !session.display.has_pictures(top) {
             return;
         }
-        let mut parts = windows.parts(top);
-        for part in &mut parts {
-            part.overlay = { windows.get(part.window) }
-                .filter(|window| window.is_apart)
-                .and_then(|window| {
-                    Some(Overlay {
-                        surface: session.display.surface(part.window)?,
-                        look: window.look.clone(),
-                    })
-                });
-        }
-        (top, parts)
+        (top, parts_of(session, &windows, top))
     };
     session.display.set_parts(top, parts);
 }
@@ -877,14 +910,10 @@ pub(crate) fn arrange_as_created(session: &Session, handle: u32) {
 
 pub(crate) fn tell_size(session: &Session, handle: u32) {
     const MAXIMIZED: u64 = 2;
-    let (window, parent) = {
-        let windows = session.windows.lock();
-        let Some(window) = windows.get(handle).cloned() else {
-            return;
-        };
-        let parent = windows.get(window.parent).map(|parent| parent.client);
-        (window, parent)
+    let Some(window) = session.windows.lock().get(handle).cloned() else {
+        return;
     };
+    let origin = origin_of(session, &window);
     let how = match arrangement_of(&window) {
         Arrangement::Maximized => MAXIMIZED,
         _ => 0,
@@ -892,13 +921,10 @@ pub(crate) fn tell_size(session: &Session, handle: u32) {
     let client = window.client;
     let size = u64::from(client.width() as u16) | u64::from(client.height() as u16) << 16;
     send(session, handle, WM_SIZE, how, size);
-    let mut corner = client.origin();
-    if window.style & STYLE_CHILD != 0
-        && let Some(parent) = parent
-    {
-        corner.x -= parent.left;
-        corner.y -= parent.top;
-    }
+    let corner = Point {
+        x: client.left - origin.x,
+        y: client.top - origin.y,
+    };
     send(session, handle, WM_MOVE, 0, packed(corner));
 }
 

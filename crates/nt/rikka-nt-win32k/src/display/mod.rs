@@ -169,6 +169,7 @@ impl PartialEq for Overlay {
 pub(crate) struct Part {
     pub(crate) window: u32,
     pub(crate) within: u32,
+    pub(crate) rect: Rect,
     pub(crate) client: Rect,
     pub(crate) clip: Rect,
     pub(crate) is_visible: bool,
@@ -399,6 +400,10 @@ impl Display {
         Ok(fresh)
     }
 
+    pub(crate) fn drop_surface(&self, window: u32) {
+        self.surfaces.lock().remove(&window);
+    }
+
     pub(crate) fn show(&self, window: u32, role: Role, title: String, contents: Contents) {
         self.homes.lock().insert(window, process_id());
         self.send(
@@ -430,7 +435,7 @@ impl Display {
     pub(crate) fn forget(&self, window: u32) {
         self.hide(window);
         self.homes.lock().remove(&window);
-        self.surfaces.lock().remove(&window);
+        self.drop_surface(window);
         self.pictured.lock().remove(&window);
         let mut covers = self.covers.lock();
         covers.remove(&window);

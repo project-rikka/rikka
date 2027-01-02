@@ -545,6 +545,13 @@ pub(crate) fn signal_from_program(request: User<SignalFromProgram>) -> Reply {
     DONE
 }
 
+pub(crate) fn let_go_on(lead: &ObjectRef) -> Result<(), NtStatus> {
+    match lead.release_semaphore() {
+        Err(NtStatus::SEMAPHORE_LIMIT_EXCEEDED) => Ok(()),
+        released => released,
+    }
+}
+
 #[derive(Debug)]
 enum Action {
     Set(ObjectRef),
@@ -556,7 +563,7 @@ impl Action {
     fn run(self) -> Result<(), NtStatus> {
         match self {
             Self::Set(event) => event.set_event(),
-            Self::Release(semaphore) => semaphore.release_semaphore(),
+            Self::Release(semaphore) => let_go_on(&semaphore),
             Self::Wake(done) => {
                 *done.0.lock() = true;
                 done.1.notify_one();

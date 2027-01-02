@@ -273,7 +273,7 @@ impl Shown {
         };
         let done = match self.freed {
             Some((fence, value)) => fences::release_at(fence, value, lead),
-            None => lead.release_semaphore(),
+            None => fences::let_go_on(&lead),
         };
         if let Err(status) = done {
             tracing::warn!(%status, "failed to let swap chain go on");

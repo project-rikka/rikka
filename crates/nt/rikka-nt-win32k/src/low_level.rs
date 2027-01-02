@@ -2,16 +2,13 @@ use rikka_nt_kernel::subsystem::current_thread_id;
 
 use crate::geometry::Point;
 use crate::hooks::{self, Data};
-use crate::input::{self, Button};
+use crate::input::{self, Button, WM_MOUSEHWHEEL, WM_MOUSEWHEEL};
 use crate::keyboard::{ScanCode, VK_CONTROL, VK_F10, VK_MENU};
 use crate::messages::{
     WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, WM_SYSKEYDOWN, WM_SYSKEYUP, milliseconds,
 };
 use crate::session::Session;
 use crate::tasks::Task;
-
-const WM_MOUSEWHEEL: u32 = 0x020a;
-const WM_MOUSEHWHEEL: u32 = 0x020e;
 
 /// A change of keys or the mouse, which low-level hooks see before it happens
 /// and may keep from happening.

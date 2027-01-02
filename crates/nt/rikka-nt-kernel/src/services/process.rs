@@ -410,9 +410,10 @@ pub(super) fn query(
             return Err(NtStatus::INVALID_INFO_CLASS);
         }
     };
-    match fields.reply(to, len, returned) {
-        Err(NtStatus::INFO_LENGTH_MISMATCH) if class == GROUPS => Err(NtStatus::BUFFER_TOO_SMALL),
-        reply => reply,
+    if class == GROUPS {
+        fields.reply_to_buffer(to, len, returned)
+    } else {
+        fields.reply(to, len, returned)
     }
 }
 

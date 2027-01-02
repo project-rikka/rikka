@@ -378,6 +378,12 @@ impl Attributes {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct OnScreen {
+    top: u32,
+    apart_at: Option<Point>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Canvas {
     pub(crate) surface: Arc<Mutex<Surface>>,
@@ -385,7 +391,7 @@ pub(crate) struct Canvas {
     pub(crate) clip: Region,
     pub(crate) attributes: Attributes,
     pub(crate) miter_limit: f32,
-    window: Option<u32>,
+    on_screen: Option<OnScreen>,
     newly_painted: Option<u32>,
     follower: Option<Arc<Mutex<Dc>>>,
 }
@@ -409,9 +415,11 @@ impl Canvas {
             let mut dc = follower.lock();
             dc.drawn.bounds = dc.drawn.bounds.union(&area.offset(self.origin.negated()));
         }
-        if let Some(window) = self.window {
+        if let Some(OnScreen { top, apart_at }) = self.on_screen {
             let area = area.intersection(&self.clip.bounds());
-            session.display.damage(window, area);
+            session
+                .display
+                .damage(top, area.offset(apart_at.unwrap_or_default()));
             if let Some(window) = self.newly_painted
                 && !area.is_empty()
             {
@@ -424,10 +432,13 @@ impl Canvas {
     }
 
     pub(super) fn replaced(&self, session: &Session, area: Rect, operation: RasterOperation) {
-        if let Some(window) = self.window
+        if let Some(OnScreen {
+            top,
+            apart_at: None,
+        }) = self.on_screen
             && !operation.uses_destination()
         {
-            session.display.paint_over(window, &area, &self.clip);
+            session.display.paint_over(top, &area, &self.clip);
         }
         self.touched(session, area);
     }
@@ -609,7 +620,7 @@ impl Gdi {
         let follower = dc.drawn.is_followed.then(|| whole.clone());
         let attributes = dc.drawing().ok()?;
         let mut newly_painted = None;
-        let (surface, origin, mut clip, window) = match dc.target {
+        let (surface, origin, mut clip, on_screen) = match dc.target {
             Target::Memory | Target::Page { .. } => {
                 let (surface, bounds) = self.look(dc.bitmap, |object| match object {
                     GdiObject::Bitmap(bitmap) => Some((bitmap.surface.clone(), bitmap.bounds)),
@@ -636,15 +647,25 @@ impl Gdi {
                 if let Some(limit) = &dc.limit {
                     clip.intersect_region(limit);
                 }
-                let top = windows.top_level(handle);
-                let top_origin = windows.get(top)?.rect.origin();
-                drop(windows);
-                clip.offset(top_origin.negated());
-                let origin = Point {
-                    x: start.x - top_origin.x,
-                    y: start.y - top_origin.y,
+                let top = windows.get(windows.top_level(handle))?;
+                let sheet = windows.sheet_of(handle)?;
+                let corner = sheet.rect.origin();
+                let on_screen = OnScreen {
+                    top: top.handle,
+                    apart_at: (sheet.handle != top.handle).then(|| Point {
+                        x: corner.x - top.rect.left,
+                        y: corner.y - top.rect.top,
+                    }),
                 };
-                (session.display.surface(top)?, origin, clip, Some(top))
+                let sheet = sheet.handle;
+                drop(windows);
+                clip.offset(corner.negated());
+                let origin = Point {
+                    x: start.x - corner.x,
+                    y: start.y - corner.y,
+                };
+                let surface = session.display.surface(sheet)?;
+                (surface, origin, clip, Some(on_screen))
             }
         };
         if let Some(own) = &dc.clip {
@@ -658,7 +679,7 @@ impl Gdi {
             clip,
             attributes,
             miter_limit: dc.settings.miter_limit,
-            window,
+            on_screen,
             newly_painted,
             follower,
         })

@@ -5,6 +5,7 @@ use super::{session, window};
 use crate::geometry::{Point, Rect};
 use crate::input::{Hotkey, WM_LBUTTONDOWN};
 use crate::messages::{Input, Tracked, send_structure};
+use crate::mouse::MouseInput;
 use crate::threads;
 
 const ERROR_INVALID_PARAMETER: u32 = 87;
@@ -96,7 +97,7 @@ pub(super) fn is_drag(_handle: u64, at: u64) -> bool {
     };
     loop {
         match thread.queue.wait_while_tracking(session) {
-            Ok(Tracked::Input(Input::Mouse { number, point, .. })) => {
+            Ok(Tracked::Input(Input::Mouse(MouseInput { number, point, .. }))) => {
                 if number == WM_LBUTTONDOWN + 1 {
                     return false;
                 }
@@ -205,7 +206,7 @@ pub(super) fn drag_object(_parent: u64, from: u64, format: u32, data: u64, curso
     };
     let answer = loop {
         match thread.queue.wait_while_tracking(session) {
-            Ok(Tracked::Input(Input::Mouse { number, point, .. })) => {
+            Ok(Tracked::Input(Input::Mouse(MouseInput { number, point, .. }))) => {
                 let takes = offer(WM_QUERYDROPOBJECT, point).unwrap_or_default();
                 if number == WM_LBUTTONDOWN + 1 {
                     break match takes {

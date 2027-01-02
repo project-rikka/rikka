@@ -22,7 +22,7 @@ use crate::tasks::Task;
 use crate::text::{LargeString, NameOrAtom, read_name, write_terminated};
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED,
-    STYLE_MINIMIZED, STYLE_VISIBLE,
+    STYLE_MINIMIZED, STYLE_VISIBLE, Sheet,
 };
 
 const ERROR_CANNOT_FIND_CLASS: u32 = 1407;
@@ -422,7 +422,8 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
             if is_extended {
                 if window.extended_style & !after & EXTENDED_LAYERED != 0 {
                     window.look.forget_layering();
-                    joined = std::mem::take(&mut window.is_apart).then_some(window.rect);
+                    joined = window.is_apart().then_some(window.rect);
+                    window.sheet = Sheet::Shared;
                 }
                 window.extended_style = after;
             } else {
@@ -436,6 +437,7 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
     }
     if let Some(rect) = joined {
         position::update_parts(session, handle);
+        session.display.drop_surface(handle);
         paint::invalidate(session, handle, rect.into(), true, true);
     }
     send_structure(session, handle, WM_STYLECHANGED, wide, [before, after]);
@@ -1096,14 +1098,7 @@ pub(super) fn placement(handle: u64, to: User<Placement>) -> bool {
         position::SHOW_NORMAL
     };
     let unset = Point { x: -1, y: -1 };
-    let corner = if window.style & STYLE_CHILD != 0 {
-        windows.get(window.parent).map(|parent| Point {
-            x: -parent.client.left,
-            y: -parent.client.top,
-        })
-    } else {
-        None
-    };
+    let origin = windows.origin_around(window);
     let placement = Placement {
         len: size_of::<Placement>() as u32,
         flags: if window.returns_to_maximized {
@@ -1114,7 +1109,7 @@ pub(super) fn placement(handle: u64, to: User<Placement>) -> bool {
         how,
         minimized: unset,
         maximized: unset,
-        normal: window.normal.offset(corner.unwrap_or_default()),
+        normal: window.normal.offset(origin.negated()),
     };
     to.write(placement).is_ok()
 }
@@ -1131,11 +1126,7 @@ pub(super) fn set_placement(handle: u64, from: User<Placement>) -> bool {
     let normal = placement.normal;
     let is_arranged = {
         let mut windows = session.windows.lock();
-        let origin = windows
-            .get(handle)
-            .filter(|window| window.style & STYLE_CHILD != 0)
-            .and_then(|window| windows.get(window.parent))
-            .map(|parent| parent.client.origin());
+        let origin = { windows.get(handle) }.map(|window| windows.origin_around(window));
         let Some(window) = windows.get_mut(handle) else {
             return false;
         };

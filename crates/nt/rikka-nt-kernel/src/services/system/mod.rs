@@ -10,10 +10,12 @@ use std::sync::OnceLock;
 use rikka_nt_abi::memory::{
     ALLOCATION_GRANULARITY, HIGHEST_USER_ADDRESS, LOWEST_USER_ADDRESS, PAGE_SIZE,
 };
-use rikka_nt_abi::{NtStatus, UnicodeString};
+use rikka_nt_abi::{Handle, NtStatus, UnicodeString};
+use rikka_nt_image::Machine;
 
 use super::arguments::{DONE, Reply};
 use super::fields::Fields;
+use super::object::process_of;
 use super::room;
 use crate::counter;
 use crate::cpu::User;
@@ -40,7 +42,6 @@ const NUMA_NODE_LIMIT: usize = 64;
 const CACHE_LINE_LEN: u32 = 64;
 const TIMER_RESOLUTION: u32 = 156_250;
 const PROCESSOR_AMD64: u16 = 9;
-const MACHINE_AMD64: u16 = 0x8664;
 
 mod class {
     pub(super) const BASIC: u32 = 0;
@@ -215,18 +216,41 @@ fn speculation_control() -> Fields {
     Fields::default().half(first).half(second)
 }
 
-fn architectures() -> Fields {
+fn architectures(
+    from: User<u32>,
+    from_len: u32,
+    to: User<u8>,
+    len: u32,
+    returned: User<u32>,
+) -> Reply {
     const KERNEL_MODE: u32 = 1 << 16;
     const USER_MODE: u32 = 1 << 17;
     const NATIVE: u32 = 1 << 18;
-    const PROCESS: u32 = 1 << 19;
-    let native = KERNEL_MODE | USER_MODE | NATIVE | PROCESS;
+    const OF_PROCESS: u32 = 1 << 19;
     const GUEST: u32 = 1 << 20;
-    const MACHINE_X86: u16 = 0x14c;
+    if (from_len as usize) < size_of::<Handle>() {
+        return Err(NtStatus::INVALID_PARAMETER);
+    }
+    let of_process = match from.cast::<Handle>().read()? {
+        Handle(0) => None,
+        handle => Some(match process_of(handle)?.narrow {
+            Some(_) => Machine::X86,
+            None => Machine::X64,
+        }),
+    };
+    let describe = |machine: Machine, abilities: u32| {
+        let of_process = if of_process == Some(machine) {
+            OF_PROCESS
+        } else {
+            0
+        };
+        u32::from(machine.code()) | abilities | of_process
+    };
     Fields::default()
-        .half(u32::from(MACHINE_AMD64) | native)
-        .half(u32::from(MACHINE_X86) | USER_MODE | GUEST)
+        .half(describe(Machine::X64, KERNEL_MODE | USER_MODE | NATIVE))
+        .half(describe(Machine::X86, USER_MODE | GUEST))
         .half(0)
+        .reply_to_buffer(to, len, returned)
 }
 
 fn boot_environment() -> Fields {
@@ -290,14 +314,15 @@ pub(super) fn query_extended(
         LOGICAL_PROCESSOR_AND_GROUP => processors::query(from, from_len, to, len, returned),
         FEATURE => features::query(from, from_len, to, len, returned),
         FEATURE_SECTIONS => Err(NtStatus::INVALID_INFO_CLASS),
+        class::PROCESSOR_ARCHITECTURES | class::PROCESSOR_ARCHITECTURES_AGAIN => {
+            architectures(from, from_len, to, len, returned)
+        }
         class::PROCESSOR_PERFORMANCE
         | class::LOGICAL_PROCESSORS
         | class::INTERRUPTS
         | class::PROCESSOR_IDLE_CYCLES
         | class::PROCESSOR_CYCLES
-        | class::CPU_SETS
-        | class::PROCESSOR_ARCHITECTURES
-        | class::PROCESSOR_ARCHITECTURES_AGAIN => query(class, to, len, returned),
+        | class::CPU_SETS => query(class, to, len, returned),
         _ => {
             tracing::debug!(class, "unknown extended system information");
             Err(NtStatus::INVALID_INFO_CLASS)
@@ -435,18 +460,7 @@ pub(super) fn query(class: u32, to: User<u8>, len: u32, returned: User<u32>) -> 
         class::CODE_INTEGRITY_POLICY => (0..4).fold(Fields::default(), |fields, _| fields.word(0)),
         class::ISOLATED_USER_MODE => Fields::default().word(0).word(0),
         class::VSM_PROTECTION => Fields::default().half(0),
-        class::CPU_SETS | class::PROCESSOR_ARCHITECTURES | class::PROCESSOR_ARCHITECTURES_AGAIN => {
-            let fields = match class {
-                class::CPU_SETS => processors::sets(),
-                _ => architectures(),
-            };
-            return fields
-                .reply(to, len, returned)
-                .map_err(|status| match status {
-                    NtStatus::INFO_LENGTH_MISMATCH => NtStatus::BUFFER_TOO_SMALL,
-                    status => status,
-                });
-        }
+        class::CPU_SETS => return processors::sets().reply_to_buffer(to, len, returned),
         class::MEMORY_USAGE => memory::usage(),
         class::FLUSH => Fields::default()
             .half(0)

@@ -39,7 +39,7 @@ use crate::services::object::process_of;
 use crate::session::Session;
 pub use crate::session::{HostFile, RegistryRoot, RegistryValue, ValueData};
 use crate::shared_data::UNIX_EPOCH_IN_TICKS;
-pub use crate::shared_data::{interrupt_time, monotonic_nanoseconds};
+pub use crate::shared_data::{interrupt_time, monotonic_nanoseconds, tick_milliseconds};
 pub use crate::shell::AppShell;
 pub use crate::text::from_utf16_bytes;
 pub use crate::thread::current_thread_id;

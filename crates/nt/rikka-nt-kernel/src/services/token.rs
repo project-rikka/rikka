@@ -253,10 +253,7 @@ pub(super) fn query(
             return Err(NtStatus::INVALID_INFO_CLASS);
         }
     };
-    match fields.reply(to, len, returned) {
-        Err(NtStatus::INFO_LENGTH_MISMATCH) => Err(NtStatus::BUFFER_TOO_SMALL),
-        reply => reply,
-    }
+    fields.reply_to_buffer(to, len, returned)
 }
 
 pub(super) fn set(handle: Handle, class: u32, from: User<u8>, _len: u32) -> Reply {
@@ -643,10 +640,7 @@ pub(super) fn adjust_privileges(
             Fields::default().half(changed.len() as u32),
             |fields, &(number, state)| fields.half(number).half(0).half(state),
         );
-        match list.reply(previous, previous_len, returned) {
-            Err(NtStatus::INFO_LENGTH_MISMATCH) => return Err(NtStatus::BUFFER_TOO_SMALL),
-            reply => reply?,
-        };
+        list.reply_to_buffer(previous, previous_len, returned)?;
     }
     if !changed.is_empty() {
         token.change(|identity| {

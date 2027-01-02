@@ -73,6 +73,13 @@ pub(crate) struct ShownIn {
     pub(crate) clip: Rect,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sheet {
+    Shared,
+    Painted,
+    Given,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Window {
     pub(crate) handle: u32,
@@ -110,7 +117,7 @@ pub(crate) struct Window {
     pub(crate) extra_len: u32,
     pub(crate) update: Region,
     pub(crate) is_painted: bool,
-    pub(crate) is_apart: bool,
+    pub(crate) sheet: Sheet,
     pub(crate) needs_erase: bool,
     pub(crate) needs_frame: bool,
     pub(crate) needs_paint_message: bool,
@@ -140,6 +147,10 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    pub(crate) fn is_apart(&self) -> bool {
+        self.sheet != Sheet::Shared
+    }
+
     pub(crate) fn needs_paint(&self) -> bool {
         !self.update.is_empty() || self.needs_paint_message
     }
@@ -541,7 +552,7 @@ impl Windows {
             extra_len: class.window_extra,
             update: Region::default(),
             is_painted: false,
-            is_apart: false,
+            sheet: Sheet::Shared,
             needs_erase: false,
             needs_frame: false,
             needs_paint_message: false,
@@ -753,6 +764,17 @@ impl Windows {
         desktop.put(at + field::TITLE, title_at as u64);
     }
 
+    pub(crate) fn around(&self, window: &Window) -> Option<&Window> {
+        let is_root = |window: &Window| window.parent == 0;
+        let around = self.all.get(&window.parent)?;
+        (window.style & STYLE_CHILD != 0 || !is_root(around)).then_some(around)
+    }
+
+    pub(crate) fn origin_around(&self, window: &Window) -> Point {
+        self.around(window)
+            .map_or(Point::default(), |around| around.client.origin())
+    }
+
     pub(crate) fn top_level(&self, handle: u32) -> u32 {
         let mut at = handle;
         while let Some(window) = self.all.get(&at) {
@@ -762,6 +784,17 @@ impl Windows {
             at = window.parent;
         }
         at
+    }
+
+    pub(crate) fn sheet_of(&self, handle: u32) -> Option<&Window> {
+        let mut at = self.all.get(&handle)?;
+        while !at.is_apart()
+            && at.parent != self.root
+            && let Some(parent) = self.all.get(&at.parent)
+        {
+            at = parent;
+        }
+        Some(at)
     }
 
     pub(crate) fn owners(&self, handle: u32) -> Vec<u32> {
@@ -882,14 +915,19 @@ impl Windows {
             if parts.iter().any(|part: &Part| part.window == handle) {
                 continue;
             }
-            let client = window.client.offset(corner);
+            let (rect, client) = (window.rect.offset(corner), window.client.offset(corner));
             let clip = client.intersection(&around);
             let is_visible = is_shown && window.style & STYLE_VISIBLE != 0;
             parts.push(Part {
                 window: handle,
                 within,
+                rect,
                 client,
-                clip,
+                clip: if window.is_apart() {
+                    rect.intersection(&around)
+                } else {
+                    clip
+                },
                 is_visible,
                 is_painted: window.is_painted,
                 overlay: None,
@@ -934,6 +972,9 @@ impl Windows {
             return;
         };
         let before = std::mem::replace(&mut window.parent, parent);
+        if parent == self.root {
+            window.sheet = Sheet::Shared;
+        }
         if let Some(before) = self.all.get_mut(&before) {
             before.children.retain(|&child| child != handle);
         }
@@ -974,7 +1015,8 @@ impl Windows {
         if !self.is_visible(handle) {
             return Region::default();
         }
-        let Some(window) = self.all.get(&handle).filter(|window| !window.is_apart) else {
+        let can_be_painted = |window: &&Window| window.sheet != Sheet::Given;
+        let Some(window) = self.all.get(&handle).filter(can_be_painted) else {
             return Region::default();
         };
         let mut region = Region::from(match area {
@@ -988,14 +1030,14 @@ impl Windows {
             for &child in &window.children {
                 if let Some(child) = self.all.get(&child)
                     && child.style & STYLE_VISIBLE != 0
-                    && !child.is_apart
+                    && !child.is_apart()
                 {
                     region.subtract_region(&child.shape());
                 }
             }
         }
         let mut at = window;
-        while at.parent != self.root {
+        while at.parent != self.root && !at.is_apart() {
             let Some(parent) = self.all.get(&at.parent) else {
                 break;
             };
@@ -1010,7 +1052,7 @@ impl Windows {
                     }
                     if let Some(sibling) = self.all.get(&sibling)
                         && sibling.style & STYLE_VISIBLE != 0
-                        && !sibling.is_apart
+                        && !sibling.is_apart()
                     {
                         region.subtract_region(&sibling.shape());
                     }

@@ -8,14 +8,14 @@ use rikka_nt_kernel::subsystem::{
 use rikka_nt_shared::{Mutex, OnceLock};
 
 use super::completions::Completions;
+use super::offer::{Offer, Verdict};
 use super::send::{Answered, Sent};
 use super::{
     Filter, Message, WM_DISPATCH_NOTIFY, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_TIMER, call_window,
-    kinds,
+    kinds, milliseconds,
 };
 use crate::caret::BLINK_ROUTINE;
 use crate::contacts::Told;
-use crate::geometry::Point;
 use crate::keyboard::KeyStates;
 use crate::layout::client_info;
 use crate::mouse::{self, HOVER_ROUTINE, MouseInput};
@@ -30,13 +30,7 @@ const NANOSECONDS_PER_MILLISECOND: u64 = 1_000_000;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Input {
-    Mouse {
-        surface: u32,
-        number: u32,
-        wide: u64,
-        point: Point,
-        keys: Box<KeyStates>,
-    },
+    Mouse(MouseInput),
     PointerLeft,
     Contact(Box<Told>),
     Raw {
@@ -59,8 +53,8 @@ pub(crate) enum Input {
 impl Input {
     fn kind(&self) -> u32 {
         match self {
-            Self::Mouse { number, .. } if *number != WM_MOUSEMOVE => kinds::BUTTON,
-            Self::Mouse { .. } | Self::PointerLeft => kinds::MOTION,
+            Self::Mouse(mouse) if mouse.number != WM_MOUSEMOVE => kinds::BUTTON,
+            Self::Mouse(_) | Self::PointerLeft => kinds::MOTION,
             Self::Contact(told) if !told.is_update() => kinds::BUTTON,
             Self::Contact(_) => kinds::MOTION,
             Self::Raw { .. } => kinds::RAW,
@@ -69,41 +63,31 @@ impl Input {
     }
 
     fn is_motion(&self) -> bool {
-        matches!(self, Self::Mouse { number, .. } if *number == WM_MOUSEMOVE)
+        matches!(self, Self::Mouse(mouse) if mouse.number == WM_MOUSEMOVE)
     }
 
-    fn message(&self, session: &Session, thread: &ThreadState, removes: bool) -> Option<Message> {
+    fn message(&self, session: &Session, thread: &ThreadState, offer: &Offer) -> Option<Message> {
+        let plain = |message: Message| (offer.weigh(&message) != Verdict::Left).then_some(message);
         match self {
-            Self::Mouse {
-                surface,
-                number,
-                wide,
-                point,
-                ..
-            } => mouse::message(
-                session,
-                thread,
-                MouseInput {
-                    surface: *surface,
-                    number: *number,
-                    wide: *wide,
-                    point: *point,
-                },
-                removes,
-            ),
+            Self::Mouse(mouse) => mouse::message(session, thread, mouse, offer),
             Self::PointerLeft => {
-                mouse::leave_others(session, thread, 0, 0);
+                if offer.take() {
+                    mouse::leave_others(session, thread, 0, 0);
+                }
                 None
             }
-            Self::Contact(told) => told.message(session, thread, removes),
+            Self::Contact(told) => told.message(session, thread, offer),
             Self::Raw { window, report } => {
                 const WM_INPUT: u32 = 0x00ff;
-                let handle = if removes {
-                    thread.reports.lock().keep(report.clone())
-                } else {
-                    0
-                };
-                Some(Message::new(*window, WM_INPUT, 0, handle))
+                let message = Message::new(*window, WM_INPUT, 0, 0);
+                match offer.weigh(&message) {
+                    Verdict::Left => None,
+                    Verdict::Seen => Some(message),
+                    Verdict::Taken => Some(Message {
+                        long: thread.reports.lock().keep(report.clone()),
+                        ..message
+                    }),
+                }
             }
             Self::Key {
                 window,
@@ -112,17 +96,17 @@ impl Input {
                 bits,
                 unit,
                 ..
-            } => Some(Message {
+            } => plain(Message {
                 private: (*unit).into(),
                 ..Message::new(*window, *number, (*key).into(), (*bits).into())
             }),
-            Self::Turn { window } => Some(Message::new(*window, WM_DISPATCH_NOTIFY, 0, 0)),
+            Self::Turn { window } => plain(Message::new(*window, WM_DISPATCH_NOTIFY, 0, 0)),
         }
     }
 
     fn keys(&self) -> Option<&KeyStates> {
         match self {
-            Self::Mouse { keys, .. } | Self::Key { keys, .. } => Some(keys),
+            Self::Mouse(MouseInput { keys, .. }) | Self::Key { keys, .. } => Some(keys),
             Self::PointerLeft | Self::Contact(_) | Self::Raw { .. } | Self::Turn { .. } => None,
         }
     }
@@ -159,11 +143,19 @@ impl Timer {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct Queued {
+    pub(super) serial: u64,
+    pub(super) time: u32,
+    input: Input,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Pending {
     tasks: VecDeque<Task>,
     posted: VecDeque<Message>,
-    input: VecDeque<Input>,
+    input: VecDeque<Queued>,
+    last_serial: u64,
     sent: VecDeque<Sent>,
     pub(super) answers: VecDeque<Answered>,
     quit: Option<i32>,
@@ -181,7 +173,8 @@ struct Seen {
 impl Pending {
     fn waiting(&self) -> u32 {
         let now = monotonic_nanoseconds();
-        let mut waiting = self.input.iter().fold(0, |all, input| all | input.kind());
+        let input = self.input.iter().map(|queued| queued.input.kind());
+        let mut waiting = input.fold(0, |all, kind| all | kind);
         if !self.posted.is_empty() || self.quit.is_some() {
             waiting |= kinds::POSTED | kinds::ANY_POSTED;
         }
@@ -259,16 +252,20 @@ impl Queue {
 
     pub(crate) fn post_input(&self, mut input: Input) {
         self.add(input.kind(), |pending| {
-            if let (Input::Contact(told), Some(Input::Contact(before))) =
-                (&mut input, pending.input.back())
-                && told.succeed(before)
-            {
+            let is_outdated = match (&mut input, pending.input.back().map(|last| &last.input)) {
+                (Input::Contact(told), Some(Input::Contact(before))) => told.succeed(before),
+                (input, Some(before)) => input.is_motion() && before.is_motion(),
+                (_, None) => false,
+            };
+            if is_outdated {
                 pending.input.pop_back();
             }
-            if input.is_motion() && pending.input.back().is_some_and(Input::is_motion) {
-                pending.input.pop_back();
-            }
-            pending.input.push_back(input);
+            pending.last_serial += 1;
+            pending.input.push_back(Queued {
+                serial: pending.last_serial,
+                time: milliseconds(),
+                input,
+            });
         });
     }
 
@@ -276,7 +273,7 @@ impl Queue {
         let mut pending = self.pending.lock();
         pending
             .input
-            .retain(|input| !matches!(input, Input::Contact(told) if told.is_of(frame)));
+            .retain(|queued| !matches!(&queued.input, Input::Contact(told) if told.is_of(frame)));
     }
 
     pub(crate) fn want_paint(&self) {
@@ -287,7 +284,7 @@ impl Queue {
         let mut pending = self.pending.lock();
         let mut taken = Vec::new();
         let mut is_full = false;
-        pending.input.retain(|input| match input {
+        pending.input.retain(|queued| match &queued.input {
             Input::Raw { report, .. } if !is_full && fits(report) => {
                 taken.push(report.clone());
                 false
@@ -360,9 +357,8 @@ impl Queue {
         pending
             .posted
             .retain(|message| message.window as u32 != window);
-        pending.input.retain(
-            |input| !matches!(input, Input::Turn { window: for_window } if *for_window == window),
-        );
+        let is_turn = |queued: &Queued| matches!(queued.input, Input::Turn { window: turned } if turned == window);
+        pending.input.retain(|queued| !is_turn(queued));
         drop(pending);
         if let Some(completions) = self.completions.get() {
             completions.forget(window);
@@ -468,29 +464,43 @@ impl Queue {
 
     fn take_input(&self, session: &Session, filter: &Filter, removes: bool) -> Option<Message> {
         let thread = session.threads.get(current_thread_id())?;
-        let mut index = 0;
+        let wanted = kinds::of(filter);
+        let mut seen = 0;
         loop {
-            let input = self.pending.lock().input.get(index).cloned()?;
-            if input.kind() & filter.kinds == 0 {
-                index += 1;
-                continue;
+            let queued = self.next_queued(seen, wanted)?;
+            seen = queued.serial;
+            let input = &queued.input;
+            let offer = Offer::new(self, filter, removes, &queued);
+            let message = input.message(session, &thread, &offer);
+            if offer.is_taken()
+                && let Some(keys) = input.keys()
+            {
+                *thread.keys.lock() = *keys;
             }
-            let Some(message) = input.message(session, &thread, removes) else {
-                self.pending.lock().input.remove(index);
-                continue;
-            };
-            if !filter.accepts(&message) {
-                index += 1;
-                continue;
+            if let Some(message) = message {
+                return Some(Message {
+                    time: queued.time,
+                    ..message
+                });
             }
-            if removes {
-                self.pending.lock().input.remove(index);
-                if let Some(keys) = input.keys() {
-                    *thread.keys.lock() = *keys;
-                }
-            }
-            return Some(message);
         }
+    }
+
+    fn next_queued(&self, after: u64, wanted: u32) -> Option<Queued> {
+        let pending = self.pending.lock();
+        let mut queued = pending.input.iter();
+        queued
+            .find(|queued| queued.serial > after && queued.input.kind() & wanted != 0)
+            .cloned()
+    }
+
+    pub(super) fn take_queued(&self, serial: u64) -> bool {
+        let mut pending = self.pending.lock();
+        let mut queued = pending.input.iter();
+        let Some(index) = queued.position(|queued| queued.serial == serial) else {
+            return false;
+        };
+        pending.input.remove(index).is_some()
     }
 
     pub(crate) fn poll(
@@ -569,8 +579,8 @@ impl Queue {
     pub(crate) fn wait_while_tracking(&self, session: &Session) -> Result<Tracked, NtStatus> {
         loop {
             self.dispatch_sent(session);
-            let input = self.pending.lock().input.pop_front();
-            match input {
+            let queued = self.pending.lock().input.pop_front();
+            match queued.map(|queued| queued.input) {
                 Some(Input::Turn { window }) => {
                     call_window(session, window, WM_DISPATCH_NOTIFY, 0, 0);
                     return Ok(Tracked::Other);

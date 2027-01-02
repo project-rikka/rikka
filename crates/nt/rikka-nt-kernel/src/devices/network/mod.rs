@@ -9,7 +9,7 @@ mod sockets;
 mod tables;
 mod telling;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 use rikka_nt_abi::{Guid, NtStatus};
 use rikka_nt_shared::Mutex;
@@ -270,8 +270,14 @@ fn set_all(call: &Call) -> Result<Progress, NtStatus> {
     Ok(Progress::done(Vec::new()))
 }
 
+pub(super) trait Listener: Send + Sync {
+    fn hear_change(self: Arc<Self>);
+}
+
+#[derive(Default)]
 struct Watcher {
     waiting: Mutex<Vec<Arc<Request>>>,
+    listeners: Mutex<Vec<Weak<dyn Listener>>>,
 }
 
 fn watcher() -> Result<&'static Watcher, NtStatus> {
@@ -292,14 +298,16 @@ fn watcher() -> Result<&'static Watcher, NtStatus> {
                         for request in waiting {
                             request.finish(Ok(Progress::done(Vec::new())));
                         }
+                        let listeners = std::mem::take(&mut *watcher.listeners.lock());
+                        for listener in listeners.iter().filter_map(Weak::upgrade) {
+                            listener.hear_change();
+                        }
                     }
                 }
             },
         )
         .ok()?;
-        Some(Watcher {
-            waiting: Mutex::default(),
-        })
+        Some(Watcher::default())
     });
     started.as_ref().ok_or(NtStatus::INSUFFICIENT_RESOURCES)
 }
@@ -310,6 +318,13 @@ pub(super) fn await_change(request: &Arc<Request>) -> Result<Progress, NtStatus>
     waiting.retain(|request| request.is_pending());
     waiting.push(request.clone());
     Ok(Progress::Pending)
+}
+
+pub(super) fn tell_change(listener: Weak<dyn Listener>) -> Result<(), NtStatus> {
+    let mut listeners = watcher()?.listeners.lock();
+    listeners.retain(|known| known.strong_count() > 0 && !known.ptr_eq(&listener));
+    listeners.push(listener);
+    Ok(())
 }
 
 #[derive(Debug)]

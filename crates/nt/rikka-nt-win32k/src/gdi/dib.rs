@@ -7,6 +7,7 @@ use super::surface::{Format, Surface, from_color_ref, stride_for};
 const RUNS_OF_BYTES: u32 = 1;
 const RUNS_OF_HALVES: u32 = 2;
 pub(super) const BITFIELDS: u32 = 3;
+pub(super) const MASKS_AT: usize = 40;
 const PALETTE_COLORS: u32 = 1;
 const SIZE_LIMIT: i32 = 0x8000;
 
@@ -114,7 +115,7 @@ impl Description {
             }
             16 => {
                 let green: u32 = if header.compression == BITFIELDS {
-                    at.byte_offset(44).cast().read()?
+                    at.byte_offset(MASKS_AT).cast().at(1).read()?
                 } else {
                     0
                 };
@@ -123,6 +124,9 @@ impl Description {
                 }
             }
             24 => Format::Rgb24,
+            32 if header.compression == BITFIELDS => {
+                Format::with_masks(at.byte_offset(MASKS_AT).cast().read()?)
+            }
             32 => Format::Rgb32,
             bits => {
                 tracing::debug!(bits, "unknown bitmap depth");

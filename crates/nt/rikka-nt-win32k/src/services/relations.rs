@@ -3,12 +3,13 @@ use rikka_nt_kernel::subsystem::{DONE, Reply, User};
 
 use super::{session, window};
 use crate::activation;
-use crate::geometry::{Point, Rect};
+use crate::display::Overlay;
+use crate::geometry::Point;
 use crate::messages::send;
 use crate::position::{self, SHOW_HIDE, SHOW_UNACTIVATED};
 use crate::session::Session;
 use crate::shell_hooks::news;
-use crate::windows::{STYLE_VISIBLE, Window};
+use crate::windows::{Look, STYLE_VISIBLE, Window};
 
 fn with_window<T: Default>(handle: u64, use_it: impl FnOnce(&mut Window) -> T) -> T {
     let Some(session) = session() else {
@@ -248,10 +249,13 @@ pub(super) fn print(handle: u64, dc: u32, flags: u32) -> bool {
         return false;
     };
     crate::paint::update_now(session, handle);
-    let place = {
+    let (area, sheets) = {
         let windows = session.windows.lock();
-        let top = windows.top_level(handle);
-        let (Some(window), Some(top)) = (windows.get(handle), windows.get(top)) else {
+        let (Some(window), Some(sheet), Some(corner)) = (
+            windows.get(handle),
+            windows.sheet_of(handle),
+            windows.shown_origin(handle),
+        ) else {
             return false;
         };
         let area = if flags & ONLY_CLIENT != 0 {
@@ -259,27 +263,39 @@ pub(super) fn print(handle: u64, dc: u32, flags: u32) -> bool {
         } else {
             window.rect
         };
-        (top.handle, area.offset(top.rect.origin().negated()))
+        let Some(surface) = session.display.surface(sheet.handle) else {
+            return true;
+        };
+        let own = Overlay {
+            surface,
+            look: Look::default(),
+        };
+        let mut sheets = vec![(own, sheet.rect.origin(), area)];
+        let parts = position::parts_of(session, &windows, handle).into_iter();
+        let inside = parts.filter(|part| part.window != handle && part.is_visible);
+        sheets.extend(inside.filter_map(|part| {
+            let seen = part.clip.offset(corner).intersection(&area);
+            Some((part.overlay?, part.rect.offset(corner).origin(), seen))
+        }));
+        (area, sheets)
     };
-    let (top, area) = place;
-    let Some(surface) = session.display.surface(top) else {
+    let Some(canvas) = session.gdi.canvas(session, dc) else {
         return true;
     };
-    let pixels: Vec<u32> = {
-        const OPAQUE: u32 = 0xff00_0000;
-        let surface = surface.lock();
-        (area.top..area.bottom)
-            .flat_map(|y| (area.left..area.right).map(move |x| (x, y)))
-            .map(|(x, y)| surface.read(x, y) | OPAQUE)
-            .collect()
-    };
-    let (width, height) = (area.width(), area.height());
-    if width > 0
-        && height > 0
-        && let Some(canvas) = session.gdi.canvas(session, dc)
-    {
-        let to = canvas.place(Rect::from_size(0, 0, width, height));
-        canvas.compose(session, to, &pixels, width, height);
+    for (sheet, at, seen) in sheets {
+        if seen.is_empty() {
+            continue;
+        }
+        let from = seen.offset(at.negated());
+        let pixels: Vec<u32> = {
+            let surface = sheet.surface.lock();
+            (from.top..from.bottom)
+                .flat_map(|y| (from.left..from.right).map(move |x| Point { x, y }))
+                .map(|at| sheet.look.shade(surface.read(at.x, at.y), at))
+                .collect()
+        };
+        let to = canvas.place(seen.offset(area.origin().negated()));
+        canvas.compose(session, to, &pixels, seen.width(), seen.height());
     }
     true
 }

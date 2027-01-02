@@ -134,14 +134,22 @@ impl LoadedFace {
             (19, 129),
             (20, 136),
         ];
-        const IS_SYMBOL: u32 = 1 << 31;
         let pages = self.coverage[4];
-        if pages & IS_SYMBOL != 0 {
+        if self.signs().is_some() {
             return vec![SYMBOL];
         }
         let known = CODE_PAGES.iter().filter(|(bit, _)| pages & 1 << bit != 0);
         let found: Vec<u8> = known.map(|(_, charset)| *charset).collect();
         if found.is_empty() { vec![ANSI] } else { found }
+    }
+
+    pub(super) fn signs(&self) -> Option<[u16; 2]> {
+        const IS_SYMBOL: u32 = 1 << 31;
+        if self.coverage[4] & IS_SYMBOL == 0 {
+            return None;
+        }
+        let os2 = self.face.os2()?;
+        Some([os2.first_char_index(), os2.last_char_index()])
     }
 
     fn is_fixed_pitch(&self) -> bool {
@@ -510,6 +518,7 @@ impl Fonts {
             let mut files: Vec<PathBuf> = registry_values(FONT_LIST)
                 .into_iter()
                 .map(|(_, _, data)| path_of(&text(&data)))
+                .chain([path_of(SIGNS.1)])
                 .collect();
             files.sort();
             files.dedup();

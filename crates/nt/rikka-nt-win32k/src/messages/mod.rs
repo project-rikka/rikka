@@ -1,6 +1,7 @@
 mod block;
 mod completions;
 pub(crate) mod kinds;
+mod offer;
 mod parcel;
 mod queue;
 mod send;
@@ -13,6 +14,7 @@ use crate::session::Session;
 
 pub(crate) use block::Block;
 pub(crate) use completions::Refusal;
+pub(crate) use offer::{Offer, Verdict};
 pub(crate) use parcel::Parcel;
 pub(crate) use queue::{Input, Queue, Tracked};
 pub(crate) use send::{
@@ -94,7 +96,7 @@ impl Message {
 }
 
 pub(crate) fn milliseconds() -> u32 {
-    (rikka_nt_kernel::subsystem::interrupt_time() / 10_000) as u32
+    rikka_nt_kernel::subsystem::tick_milliseconds() as u32
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

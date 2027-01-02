@@ -3,7 +3,7 @@ use rikka_nt_kernel::subsystem::{DONE, Reply, SectionPart, User, copy_in, copy_o
 
 use super::contexts::{create_compatible_dc, delete_object, select_bitmap};
 use super::dc::Target;
-use super::dib::{BITFIELDS, Description, Header};
+use super::dib::{BITFIELDS, Description, Header, MASKS_AT};
 use super::gdi;
 use super::objects::bytes_of;
 use super::surface::{Format, Surface};
@@ -373,13 +373,13 @@ pub(crate) fn dib_bits(
         return info.write(described).is_ok().into();
     }
     if asked.compression == BITFIELDS {
-        const MASKS_AT: usize = 40;
-        const MASKS: [u32; 3] = [0xff_0000, 0xff00, 0xff];
         const SHORT_MASKS: [u32; 3] = [0xf800, 0x07e0, 0x001f];
         let masks = if asked.bits == 16 {
-            surface.format.short_masks().unwrap_or(SHORT_MASKS)
+            let own = surface.format.masks();
+            own.filter(|_| surface.format.bits() == 16)
+                .unwrap_or(SHORT_MASKS)
         } else {
-            MASKS
+            Format::USUAL_MASKS
         };
         if info.byte_offset(MASKS_AT).cast().write_all(&masks).is_err() {
             return 0;
@@ -468,7 +468,7 @@ pub(super) fn describe_bitmap(bitmap: &Bitmap, wants_section: bool) -> Vec<u8> {
     });
     if bitmap.is_section && wants_section {
         const SECTION_LEN: usize = 4 + 8 + 8;
-        let masks = surface.format.short_masks();
+        let masks = surface.format.masks();
         let colors_used = match &surface.format {
             Format::Indexed { colors, .. } => colors.len() as u32,
             _ => 0,

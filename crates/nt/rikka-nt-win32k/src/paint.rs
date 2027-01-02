@@ -7,7 +7,7 @@ use crate::geometry::{Rect, Region};
 use crate::messages::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT, send};
 use crate::session::Session;
 use crate::windows::{
-    Area, EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Window, Windows,
+    Area, EXTENDED_TRANSPARENT, STYLE_CLIP_CHILDREN, STYLE_VISIBLE, Window, Windows,
 };
 
 pub(crate) const REDRAW_INVALIDATE: u32 = 0x0001;
@@ -68,7 +68,7 @@ pub(crate) fn invalidate(
                 let covers: Vec<Rect> = children
                     .iter()
                     .filter_map(|child| windows.get(*child))
-                    .filter(|child| child.style & STYLE_VISIBLE != 0)
+                    .filter(|child| child.style & STYLE_VISIBLE != 0 && !child.is_apart())
                     .map(|child| child.rect)
                     .collect();
                 for cover in covers {
@@ -291,8 +291,7 @@ pub(crate) fn end(session: &Session, dc: u32) {
 fn is_below_unpainted(windows: &Windows, handle: u32) -> bool {
     let mut at = handle;
     while let Some(window) = windows.get(at)
-        && window.style & STYLE_CHILD != 0
-        && let Some(around) = windows.get(window.parent)
+        && let Some(around) = windows.around(window)
         && around.style & STYLE_CLIP_CHILDREN == 0
         && around.thread == window.thread
     {

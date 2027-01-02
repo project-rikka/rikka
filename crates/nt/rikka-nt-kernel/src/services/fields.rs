@@ -48,6 +48,13 @@ impl Fields {
         written
     }
 
+    pub(crate) fn reply_to_buffer(self, to: User<u8>, len: u32, returned: User<u32>) -> Reply {
+        match self.reply(to, len, returned) {
+            Err(NtStatus::INFO_LENGTH_MISMATCH) => Err(NtStatus::BUFFER_TOO_SMALL),
+            reply => reply,
+        }
+    }
+
     pub(crate) fn reply_exactly(self, to: User<u8>, len: u32, returned: User<u32>) -> Reply {
         if self.0.len() != len as usize {
             return Err(NtStatus::INFO_LENGTH_MISMATCH);

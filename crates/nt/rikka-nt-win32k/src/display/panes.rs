@@ -106,7 +106,7 @@ impl Pane {
             return Ok(true);
         }
         let (surface, from) = match &part.overlay {
-            Some(overlay) => (&overlay.surface, part.client.origin().negated()),
+            Some(overlay) => (&overlay.surface, part.rect.origin().negated()),
             None => (&window.surface, window.part.origin()),
         };
         let contents = Contents {

@@ -10,9 +10,11 @@ use crate::default;
 use crate::hooks::{self, Data};
 use crate::keyboard::VK_PACKET;
 use crate::messages::{
-    self, Filter, Input, Manner, Message, Refusal, Routine, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
-    WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, call_window, kinds, send_from_program,
+    self, Filter, Input, Manner, Message, Refusal, Routine, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+    WM_MOUSEMOVE, WM_QUIT, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP, call_window, kinds,
+    send_from_program,
 };
+use crate::mouse::HIT_CLIENT;
 use crate::session::Session;
 use crate::text_services;
 use crate::threads;
@@ -63,11 +65,17 @@ fn through_hooks(session: &Session, message: Message, removes: bool) -> Option<M
             message.wide,
             &mut Data::Word(message.long),
         ),
-        0x0200..=0x020e | 0x00a0..=0x00ad if hooks::has(hooks::MOUSE) => {
+        number @ (0x0200..=0x020e | 0x00a0..=0x00ad) if hooks::has(hooks::MOUSE) => {
+            let hit = if number < WM_MOUSEMOVE {
+                i32::from(message.wide as i16)
+            } else {
+                HIT_CLIENT
+            };
             let mut mouse = [0; 0x28];
             mouse[..4].copy_from_slice(&message.point.x.to_le_bytes());
             mouse[4..8].copy_from_slice(&message.point.y.to_le_bytes());
             mouse[8..16].copy_from_slice(&message.window.to_le_bytes());
+            mouse[16..20].copy_from_slice(&hit.to_le_bytes());
             mouse[32..36].copy_from_slice(&((message.wide >> 16) as u32).to_le_bytes());
             hooks::run(
                 session,
@@ -106,6 +114,7 @@ fn hand_over(session: &Session, to: User<Message>, message: Message) -> Result<(
     if let Ok(thread) = threads::current(session) {
         *thread.last_point.lock() = message.point;
         thread.last_time.store(message.time, Ordering::Relaxed);
+        thread.extra.store(0, Ordering::Relaxed);
         if message.wide == u64::from(VK_PACKET) && message.private != 0 {
             let unit = message.private as u16;
             thread.injected.store(unit, Ordering::Relaxed);

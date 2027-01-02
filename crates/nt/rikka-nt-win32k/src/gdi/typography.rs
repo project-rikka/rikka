@@ -62,7 +62,12 @@ const OUTLINE_LEN: usize = 0xe8;
 
 impl AnsiMetrics {
     fn new(metrics: &TextMetrics, names: &[&str]) -> Self {
-        let narrow = |letter: u16| u8::try_from(letter).unwrap_or(u8::MAX);
+        const SIGNS_AT: u16 = 0xf000;
+        let narrow = |letter: u16| {
+            u8::try_from(letter ^ SIGNS_AT)
+                .or_else(|_| u8::try_from(letter))
+                .unwrap_or(u8::MAX)
+        };
         let names: usize = names.iter().map(|name| to_ansi(name).len() + 1).sum();
         Self {
             outline_len: (OUTLINE_LEN + names) as u32,
@@ -140,11 +145,12 @@ fn page_of(charset: u8) -> u16 {
 fn charset_of(font: &Font, wanted: u8) -> u8 {
     const DEFAULT_CHARSET: u8 = 1;
     let of_system = system_charset();
-    if wanted != DEFAULT_CHARSET {
+    let face = font.first_face();
+    let has_signs = face.is_some_and(|face| face.signs().is_some());
+    if wanted != DEFAULT_CHARSET && !has_signs {
         return wanted;
     }
-    let known = font.first_face().map(LoadedFace::charsets);
-    let known = known.unwrap_or_default();
+    let known = face.map(LoadedFace::charsets).unwrap_or_default();
     if known.contains(&of_system) {
         of_system
     } else {
@@ -156,7 +162,10 @@ pub(super) fn metrics_of(font: &Font) -> TextMetrics {
     let ruler = Ruler::new(font);
     const VARIABLE_VECTOR_TRUETYPE: u8 = 0x07;
     const VECTOR_TRUETYPE: u8 = 0x06;
+    const LETTERS: [u16; 2] = [0x20, 0xffff];
     let (ascent, descent) = (ruler.y(font.line.ascent), ruler.y(font.line.descent));
+    let signs = font.first_face().and_then(LoadedFace::signs);
+    let [first, last] = signs.unwrap_or(LETTERS);
     TextMetrics {
         height: ascent + descent,
         ascent,
@@ -172,8 +181,8 @@ pub(super) fn metrics_of(font: &Font) -> TextMetrics {
         },
         overhang: 0,
         aspect: [96; 2],
-        first: 0x20,
-        last: 0xffff,
+        first,
+        last,
         default: 0x1f,
         space: 0x20,
         is_italic: font.wanted.is_italic,

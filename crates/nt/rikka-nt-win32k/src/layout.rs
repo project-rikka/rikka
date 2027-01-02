@@ -49,6 +49,7 @@ pub(crate) mod server_info {
     pub(crate) const CARET_WIDTH: usize = 0x1b60;
     pub(crate) const PROCESS_DPI: usize = 0x1b66;
     pub(crate) const KEY_CHANGES: usize = 0x1b48;
+    pub(crate) const KEY_CHANGES_NOW: usize = 0x1b4c;
 }
 
 pub(crate) mod resolution {

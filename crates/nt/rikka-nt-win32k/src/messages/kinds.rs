@@ -1,4 +1,4 @@
-use super::{Filter, WM_PAINT, WM_TIMER};
+use super::{Filter, WM_DISPATCH_NOTIFY, WM_PAINT, WM_TIMER};
 
 pub(crate) const KEY: u32 = 0x0001;
 pub(crate) const MOTION: u32 = 0x0002;
@@ -15,16 +15,17 @@ pub(super) fn of(filter: &Filter) -> u32 {
     const KEYS: (u32, u32) = (0x0100, 0x0109);
     const MOUSE: (u32, u32) = (0x0200, 0x020e);
     const FRAME_MOUSE: (u32, u32) = (0x00a0, 0x00ad);
+    const POINTER: (u32, u32) = (0x0240, 0x024f);
     const RAW_INPUT: (u32, u32) = (0x00fe, 0x00ff);
     if filter.first == 0 && filter.last == 0 {
         return filter.kinds;
     }
     let has = |(first, last)| filter.first <= last && first <= filter.last;
     let mut kinds = POSTED;
-    if has(KEYS) {
+    if has(KEYS) || has((WM_DISPATCH_NOTIFY, WM_DISPATCH_NOTIFY)) {
         kinds |= KEY;
     }
-    if has(MOUSE) || has(FRAME_MOUSE) {
+    if [MOUSE, FRAME_MOUSE, POINTER].into_iter().any(has) {
         kinds |= MOTION | BUTTON;
     }
     if has(RAW_INPUT) {
