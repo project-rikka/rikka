@@ -53,11 +53,20 @@ impl WindowsCtx<'_> {
         if record.placement() != Placement::Floating || windows_ref!(self).is_dragged(window) {
             return;
         }
-        let size = record.geometry().size;
-        if let Some(Spot { wanted, at }) = windows_ref!(self).asked_spot(toplevel, size) {
-            self.shell.placed_toplevel(toplevel, wanted, at);
+        let standing = record.geometry().size;
+        let snapped = self.windows.snapped(window);
+        let size = snapped.map_or(standing, |snapped| snapped.restore.size);
+        let Some(Spot { wanted, at }) = windows_ref!(self).asked_spot(toplevel, size) else {
+            return;
+        };
+        self.shell.placed_toplevel(toplevel, wanted, at);
+        if snapped.is_some() {
+            self.windows.forget_snap(window);
+            self.travel(window, Rect::new(at, size));
+        } else {
             self.move_window(window, at);
         }
+        self.windows.session_changed();
     }
 
     pub(crate) fn place_dialogs_of(&mut self, window: WindowId) {

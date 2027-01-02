@@ -7,6 +7,7 @@ use rikka_settings::Value;
 use rikka_settings::seam::protocol;
 use rikka_settings::session::displays::{DOMAIN, ENABLED, POSITION, key};
 use rikka_wayland_client::rikka_placement_manager_v1::RikkaPlacementManagerV1;
+use rikka_wayland_client::rikka_placement_v1::RikkaPlacementV1;
 use rikka_wayland_client::wl_output::WlOutput;
 use serde::de::IgnoredAny;
 use x11rb::connection::Connection as _;
@@ -137,6 +138,24 @@ fn fill(client: &mut Client, window: &Toplevel, state: u32, extent: Extent) {
     client.show(&window.surface, &pixels);
 }
 
+fn open_palette(
+    client: &mut Client,
+    window: &Toplevel,
+    at: (i32, i32),
+) -> (Toplevel, RikkaPlacementV1) {
+    let placements: RikkaPlacementManagerV1 = client.global(1);
+    let palette = client.dialog(2, window, false);
+    let placement = placements
+        .get_placement(&palette.toplevel)
+        .with_key(palette.tag);
+    placement.set_position(1, at.0, at.1);
+    client.ack(&palette.xdg, palette.tag);
+    let pixels = client.pixels(40, 30, palette.tag);
+    pixels.fill(0..30, GREEN);
+    client.show(&palette.surface, &pixels);
+    (palette, placement)
+}
+
 #[test]
 fn window_dragged_to_another_display_maximizes_there() {
     let mut desk = Desk::new();
@@ -263,19 +282,52 @@ fn palette_opened_on_another_display_belongs_there() {
     let mut client = desk.harness.client();
     let window = desk.open(&mut client, (100, 80));
 
-    let placements: RikkaPlacementManagerV1 = client.global(1);
-    let palette = client.dialog(2, &window, false);
-    let placement = placements.get_placement(&palette.toplevel).with_key(2u32);
-    placement.set_position(1, 400, 60);
-    client.ack(&palette.xdg, palette.tag);
-    let pixels = client.pixels(40, 30, palette.tag);
-    pixels.fill(0..30, GREEN);
-    client.show(&palette.surface, &pixels);
-
+    let _palette = open_palette(&mut client, &window, (400, 60));
     let placed = desk.until("palette placed", |listed| {
         listed.bounds == bounds((448, 108), (40, 30))
     });
     assert_eq!(placed.output, ON_RIGHT);
+}
+
+#[test]
+fn snapped_palette_comes_loose_where_its_program_moves_it() {
+    let mut desk = Desk::new();
+    let mut client = desk.harness.client();
+    let window = desk.open(&mut client, (100, 80));
+    let (palette, placement) = open_palette(&mut client, &window, (150, 60));
+    desk.until("palette placed", |listed| {
+        listed.bounds == bounds((198, 108), (40, 30))
+    });
+
+    let half = Extent {
+        width: 160,
+        height: 240,
+    };
+    desk.carry((210.0, 120.0), (2.0, 120.0));
+    fill(&mut client, &palette, TILED_LEFT, half);
+    desk.until("palette snapped to the left half of the left", |listed| {
+        listed.output == ON_LEFT && listed.bounds == bounds((0, 0), (160, 240))
+    });
+
+    placement.set_position(2, 400, 60);
+    client.until("palette given its own size back", |recorded| {
+        recorded
+            .shell
+            .last_configure(palette.tag)
+            .is_some_and(|configure| {
+                (configure.width, configure.height) == (40, 30)
+                    && !configure.states.contains(&TILED_LEFT)
+            })
+    });
+    let moved = desk.until("palette listed on the right", |listed| {
+        listed.output == ON_RIGHT && (listed.bounds.x, listed.bounds.y) == (448, 108)
+    });
+
+    desk.request(toplevels::MAXIMIZE, &moved.id);
+    fill(&mut client, &palette, MAXIMIZED, RIGHT);
+    desk.until("palette fills the right", |listed| {
+        listed.output == ON_RIGHT && listed.bounds == bounds((320, 0), (400, 300))
+    });
 }
 
 #[test]
