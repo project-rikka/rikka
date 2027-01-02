@@ -342,10 +342,13 @@ pub(crate) fn start_document(
     is_banded: User<u32>,
     job: i32,
 ) -> i32 {
-    const FAILED: i32 = -1;
+    const FAILED: i32 = 0;
     let Some(printer) = printer_or_error(dc) else {
         return FAILED;
     };
+    if job <= 0 {
+        return FAILED;
+    }
     let name = document.read().map_or(0, |document| document[1]);
     let is_told = printer.tell(Function::StartDocument, |arguments| {
         arguments.long(name).word(job as u32)
@@ -357,7 +360,7 @@ pub(crate) fn start_document(
         return FAILED;
     }
     set_in_document(dc, true);
-    job.max(1)
+    job
 }
 
 pub(crate) fn start_page(dc: u32) -> i32 {

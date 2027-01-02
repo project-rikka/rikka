@@ -5,9 +5,10 @@ use rikka_nt_abi::{ClientId, Handle, NtStatus, ObjectAttributes};
 use super::arguments::{DONE, Flag, Reply};
 use super::birth::hand_out_image;
 use super::fields::Fields;
-use super::object::process_of;
+use super::object::{process_for, process_of};
 use super::process::NtStatusArgument;
 use super::sync::{deadline, wait_for};
+use crate::access::right;
 use crate::cpu::User;
 use crate::debugging::{self, Debugger, Module, News, Report};
 use crate::objects::Object;
@@ -63,7 +64,7 @@ pub(super) fn set(
 }
 
 pub(super) fn attach(process: Handle, debugger: Handle) -> Reply {
-    let process = process_of(process)?;
+    let process = process_for(process, right::PROCESS_SUSPEND_RESUME)?;
     let is_narrow = |process: &Process| process.narrow.is_some();
     if is_narrow(Process::current()) && !is_narrow(&process) {
         return Err(NtStatus::NOT_SUPPORTED);

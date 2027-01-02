@@ -57,6 +57,7 @@ pub(super) fn sender() -> Result<Sender, NtStatus> {
     Ok(Sender {
         client,
         token: process.acting_token(),
+        is_kernel: process.speaks_as_kernel(),
     })
 }
 
@@ -217,7 +218,8 @@ struct Connecting {
 impl Connecting {
     fn run(self) -> Reply {
         let process = Process::current();
-        let object = listener(&self.name)?;
+        let object = listener(&self.name)
+            .inspect_err(|status| tracing::debug!(name = self.name.path, %status, "no port"))?;
         let listener = object.expect_port()?;
         let message = MessageAt::new(self.message, self.flags);
         let parcel = match message.given() {

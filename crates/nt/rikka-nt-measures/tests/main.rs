@@ -6,4 +6,5 @@ mod font;
 mod geometry;
 mod halftone;
 mod key;
+mod levels;
 mod scroll;

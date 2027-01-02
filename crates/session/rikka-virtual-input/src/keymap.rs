@@ -40,7 +40,9 @@ pub(crate) fn modifier_codes(modifiers: Modifiers) -> Vec<u32> {
 
 pub(crate) fn for_chord(chord: Chord) -> Result<(String, u32)> {
     let key = chord.key();
-    let code = evdev::key_code(key).ok_or(Error::Unsupported(key))?;
+    let code = evdev::key_code(key)
+        .or(matches!(key, Key::Char(_)).then_some(LAST_KEYCODE))
+        .ok_or(Error::Unsupported(key))?;
     Ok((compile([(code, levels(key)?)]), code))
 }
 

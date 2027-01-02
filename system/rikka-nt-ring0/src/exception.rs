@@ -609,19 +609,16 @@ unsafe fn walk(context: &Context, skipped: u32, to: *mut u64, room: u32) -> u32 
     let mut at = *context;
     let mut count = 0;
     let mut seen = 0;
-    while count < room {
-        if !is_on_stack(at.registers[STACK])
-            || unsafe { step(&mut at, Wanted::ForExceptions) }.is_none()
-        {
-            break;
-        }
-        if module::containing(at.rip).is_none() {
-            break;
-        }
+    while count < room && module::containing(at.rip).is_some() {
         seen += 1;
         if seen > skipped {
             unsafe { to.add(count as usize).write(at.rip) };
             count += 1;
+        }
+        if !is_on_stack(at.registers[STACK])
+            || unsafe { step(&mut at, Wanted::ForExceptions) }.is_none()
+        {
+            break;
         }
     }
     count

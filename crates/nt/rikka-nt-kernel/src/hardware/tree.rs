@@ -35,6 +35,8 @@ pub(crate) enum Behind {
 #[derive(Clone, Debug)]
 pub(crate) struct Interface {
     pub(crate) class: Guid,
+    pub(crate) reference: Option<String>,
+    pub(crate) properties: Properties,
     pub(crate) behind: Behind,
 }
 
@@ -62,16 +64,31 @@ pub(crate) struct Device {
 
 impl Interface {
     pub(crate) fn plain(class: Guid) -> Self {
+        Self::leading_to(class, Behind::Nothing)
+    }
+
+    pub(crate) fn leading_to(class: Guid, behind: Behind) -> Self {
         Self {
             class,
-            behind: Behind::Nothing,
+            reference: None,
+            properties: Properties::default(),
+            behind,
         }
+    }
+
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        self.class == other.class && self.reference == other.reference
     }
 }
 
 impl Device {
-    pub(crate) fn interface_path(&self, class: Guid) -> String {
-        format!("\\\\?\\{}#{}", self.id.replace('\\', "#"), class.braced())
+    pub(crate) fn interface_path(&self, interface: &Interface) -> String {
+        let id = self.id.replace('\\', "#");
+        let path = format!("\\\\?\\{id}#{}", interface.class.braced());
+        match &interface.reference {
+            Some(reference) => format!("{path}\\{reference}"),
+            None => path,
+        }
     }
 
     pub(crate) fn interface(&self, class: Guid) -> Option<&Interface> {
@@ -188,7 +205,7 @@ impl Tree {
     pub(crate) fn interface(&self, path: &str) -> Option<(&Device, &Interface)> {
         let path = bare_path(path);
         self.interfaces(None).find(|(device, interface)| {
-            let known = device.interface_path(interface.class);
+            let known = device.interface_path(interface);
             bare_path(&known).eq_ignore_ascii_case(path)
         })
     }
@@ -233,7 +250,9 @@ impl Tree {
     }
 
     fn interface_object(device: &Device, interface: &Interface) -> Object {
-        let mut properties = Properties::default()
+        let mut properties = interface
+            .properties
+            .clone()
             .with(key::INSTANCE, Value::text(&device.id))
             .with(key::INTERFACE_CLASS_ID, Value::Id(interface.class))
             .with(key::INTERFACE_IS_ENABLED, Value::Flag(true))
@@ -245,7 +264,7 @@ impl Tree {
             properties.set(key::NAME, Value::text(name));
         }
         Object {
-            id: device.interface_path(interface.class),
+            id: device.interface_path(interface),
             properties,
         }
     }
@@ -283,7 +302,7 @@ impl Tree {
                     if classes.iter().any(|known| known.id == id) {
                         continue;
                     }
-                    let first = Value::text(device.interface_path(interface.class));
+                    let first = Value::text(device.interface_path(interface));
                     let properties = Properties::default().with(key::DEFAULT_INTERFACE, first);
                     classes.push(Object { id, properties });
                 }

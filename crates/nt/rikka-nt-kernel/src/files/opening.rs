@@ -26,7 +26,7 @@ pub(crate) const OPENED: u64 = 1;
 pub(crate) const CREATED: u64 = 2;
 const OVERWRITTEN: u64 = 3;
 
-const DIRECTORY_FILE: u32 = 0x0000_0001;
+pub(crate) const DIRECTORY_FILE: u32 = 0x0000_0001;
 const NON_DIRECTORY_FILE: u32 = 0x0000_0040;
 const DELETE_ON_CLOSE: u32 = 0x0000_1000;
 const OPEN_REPARSE_POINT: u32 = 0x0020_0000;

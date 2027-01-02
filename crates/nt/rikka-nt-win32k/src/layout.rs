@@ -128,8 +128,10 @@ pub(crate) mod window {
     pub(crate) const EXTRA_LEN: usize = 0xc8;
     pub(crate) const INPUT_CONTEXT: usize = 0xd0;
     pub(crate) const USER_DATA: usize = 0xd8;
+    pub(crate) const TRAITS: usize = 0xe8;
+    pub(crate) const TRAIT_SHELL_MANAGED: u32 = 1 << 6;
+    pub(crate) const TRAIT_APP_FRAME: u32 = 1 << 7;
     pub(crate) const BAND: usize = 0xec;
-    pub(crate) const BAND_DESKTOP: u32 = 1;
     pub(crate) const THEME: usize = 0xf0;
     pub(crate) const DPI: usize = 0x11c;
     pub(crate) const DPI_CONTEXT: usize = 0x120;
@@ -194,6 +196,9 @@ pub(crate) mod desktop_info {
     pub(crate) const LEN: usize = 0x200;
     pub(crate) const IDENTITY: usize = 0x00;
     pub(crate) const WINDOW: usize = 0x08;
+    pub(crate) const SHELL: usize = 0x18;
+    pub(crate) const TASK_MANAGER: usize = 0x20;
+    pub(crate) const PROGRAM_MANAGER: usize = 0x28;
     pub(crate) const FLAGS: usize = 0x40;
     pub(crate) const IS_COMPOSITED: u32 = 1;
 }

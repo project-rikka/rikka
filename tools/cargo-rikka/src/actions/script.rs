@@ -46,13 +46,21 @@ pub(crate) fn replacement(plan: &Plan, toolchain: &Toolchain, index: usize) -> O
             vec![
                 toolchain.bash.clone(),
                 "-c".to_owned(),
-                format!("mkdir -p {folder}"),
+                format!("mkdir -p {folder} && : >{}", directives_file(&folder)),
             ],
         );
         action.environment = owned([("PATH", &toolchain.path)]);
-        action.outputs = vec![folder];
+        action.outputs = script_outputs(folder);
         action
     })
+}
+
+pub(crate) fn directives_file(folder: &str) -> String {
+    format!("{folder}.directives")
+}
+
+fn script_outputs(folder: String) -> Vec<String> {
+    vec![directives_file(&folder), folder]
 }
 
 pub(crate) fn unpack(toolchain: &Toolchain, name: &str, archive: File) -> Result<Action> {
@@ -93,8 +101,10 @@ pub(crate) fn run(
     let for_windows = plan.is_for_windows(index);
 
     let start = format!(
-        "mkdir -p \"$OUT_DIR\" && cd '{}' && exec {ROOT}/{}",
-        placed.folder, program.path
+        "mkdir -p \"$OUT_DIR\" && cd '{}' && exec {ROOT}/{} >{ROOT}/{}",
+        placed.folder,
+        program.path,
+        directives_file(&folder)
     );
     let mut action = Action::new(
         format!("run {}'s build script", placed.name),
@@ -102,7 +112,7 @@ pub(crate) fn run(
     );
     action.add_code(placed)?;
     action.inputs.insert_file(&program.path, program.file)?;
-    action.outputs = vec![folder.clone()];
+    action.outputs = script_outputs(folder.clone());
     action.cpus = CPUS;
 
     let mut environment = package_environment(placed, package);
@@ -199,9 +209,11 @@ pub(crate) fn run(
 
 fn copy_bindings(plan: &Plan, toolchain: &Toolchain, index: usize) -> Action {
     let folder = script_folder(plan, index);
+    let directives = directives_file(&folder);
     let name = &plan.placed(index).name;
     let script = format!(
         "mkdir -p {folder}\n\
+         exec >{directives}\n\
          cp --no-preserve=mode \"$RIKKA_RUST_BINDINGS\"/{name}/* {folder}/\n\
          echo cargo::rustc-link-search=native={ROOT}/{folder}\n\
          while read -r library; do echo \"cargo::rustc-link-lib=$library\"; done <{folder}/links"
@@ -212,7 +224,7 @@ fn copy_bindings(plan: &Plan, toolchain: &Toolchain, index: usize) -> Action {
     );
     action.environment = owned([("PATH", &toolchain.path)]);
     action.environment.push(toolchain.bindings());
-    action.outputs = vec![folder];
+    action.outputs = script_outputs(folder);
     action
 }
 

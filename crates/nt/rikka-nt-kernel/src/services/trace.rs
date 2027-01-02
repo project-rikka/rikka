@@ -9,7 +9,7 @@ use crate::counter;
 use crate::cpu::User;
 use crate::event_tracing::{
     Clock, Collector, Connection, ENDPOINT_TRIGGERS, MOST_SESSIONS, PACKET_LEN, Place,
-    Registration, Request, Settings, Statistics,
+    Registration, Request, Settings, Statistics, narration,
 };
 use crate::files::{Location, locate};
 use crate::objects::{Foreign, Name, Object, read_text};
@@ -473,6 +473,7 @@ fn record(
 ) -> Reply {
     const DESCRIBES_EVENT: u32 = 1;
     const DESCRIBES_PROVIDER: u32 = 2;
+    const NUMBER_AT: usize = 0x28;
     let mut data = Vec::new();
     let mut described = Vec::new();
     for (kind, bytes) in pieces {
@@ -495,6 +496,18 @@ fn record(
         .map(|(kind, bytes)| (kind, bytes.as_slice()))
         .chain(described.iter().map(|(kind, bytes)| (*kind, &**bytes)))
         .collect();
+    let described_as = |wanted: Extra| {
+        let mut described = described.iter();
+        let found = described.find(|(kind, _)| *kind == wanted);
+        found.map_or(&[][..], |(_, bytes)| bytes)
+    };
+    narration::tell(
+        &provider,
+        half(&head, NUMBER_AT) as u16,
+        described_as(Extra::Schema),
+        described_as(Extra::Traits),
+        &data,
+    );
     let event =
         Event::new(head, provider, writer, &extras, &data).ok_or(NtStatus::BUFFER_OVERFLOW)?;
     Session::current().tracing.write(&event, provider);

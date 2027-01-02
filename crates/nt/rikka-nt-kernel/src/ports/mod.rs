@@ -138,6 +138,7 @@ impl Sent {
 pub(crate) struct Sender {
     pub(crate) client: ClientId,
     pub(crate) token: Arc<Object>,
+    pub(crate) is_kernel: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -556,6 +557,7 @@ impl Port {
                 thread: 0,
             },
             token,
+            is_kernel: false,
         }
     }
 

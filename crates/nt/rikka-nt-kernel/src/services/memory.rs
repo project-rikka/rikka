@@ -12,7 +12,8 @@ use rikka_nt_image::{STUB_LEN, redirected_stubs, restored_stubs};
 use rustix::io::Errno;
 
 use super::arguments::{DONE, Reply};
-use super::object::{named, process_of};
+use super::object::{named, process_for, process_of};
+use crate::access::right;
 use crate::cpu::{User, copy_in, copy_out};
 use crate::memory::{AddressSpace, Bounds, Kind, Page, Placement, Protect, Query, Reservation};
 use crate::objects::may_commit;
@@ -129,7 +130,8 @@ fn allocate_within(
     let range = if process == Handle::CURRENT_PROCESS {
         allocate_in(&Process::current().memory, wanted)?
     } else {
-        process_of(process)?.within(move |process| allocate_in(&process.memory, wanted))?
+        process_for(process, right::PROCESS_CHANGE_MEMORY)?
+            .within(move |process| allocate_in(&process.memory, wanted))?
     };
     base.write(range.start as u64)?;
     size.write(range.len() as u64)?;
@@ -189,7 +191,7 @@ fn with_committed(
     act: fn(Range<usize>) -> Result<(), Errno>,
 ) -> Reply {
     let (address, len) = (base.read()? as usize, size.read()? as usize);
-    let range = process_of(process)?
+    let range = process_for(process, right::PROCESS_CHANGE_MEMORY)?
         .within(move |process| process.memory.for_committed(address, len, act))?;
     base.write(range.start as u64)?;
     size.write(range.len() as u64)?;
@@ -276,7 +278,7 @@ pub(super) fn written_pages(
 ) -> Reply {
     const RESETS: u32 = 1;
     let limit = count.read()? as usize;
-    let pages = process_of(process)?.within(move |process| {
+    let pages = process_for(process, right::PROCESS_CHANGE_MEMORY)?.within(move |process| {
         let resets = flags & RESETS != 0;
         process
             .memory
@@ -290,7 +292,7 @@ pub(super) fn written_pages(
 }
 
 pub(super) fn forget_writes(process: Handle, base: u64, len: u64) -> Reply {
-    process_of(process)?.within(move |process| {
+    process_for(process, right::PROCESS_CHANGE_MEMORY)?.within(move |process| {
         let memory = &process.memory;
         memory.forget_writes(base as usize, len as usize)
     })?;
@@ -338,7 +340,8 @@ const JOINS_ROOM: u32 = MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS;
 
 pub(super) fn free(process: Handle, base: User<u64>, size: User<u64>, kind: u32) -> Reply {
     let (address, len) = (base.read()? as usize, size.read()? as usize);
-    let range = process_of(process)?.within(move |process| match kind {
+    let process = process_for(process, right::PROCESS_CHANGE_MEMORY)?;
+    let range = process.within(move |process| match kind {
         MEM_DECOMMIT => process.memory.decommit(address, len),
         MEM_RELEASE => process.memory.release(address, len),
         KEEPS_ROOM => process.memory.preserve(address, len),
@@ -359,8 +362,8 @@ pub(super) fn protect(
 ) -> Reply {
     let value = Protect::new(value)?;
     let (address, len) = (base.read()? as usize, size.read()? as usize);
-    let (range, before) =
-        process_of(process)?.within(move |process| process.memory.protect(address, len, value))?;
+    let (range, before) = process_for(process, right::PROCESS_CHANGE_MEMORY)?
+        .within(move |process| process.memory.protect(address, len, value))?;
     base.write(range.start as u64)?;
     size.write(range.len() as u64)?;
     previous.write(before.bits())?;
@@ -641,11 +644,13 @@ pub(super) fn exchange(
 }
 
 pub(super) fn read(process: Handle, from: u64, to: u64, len: u64, done: User<u64>) -> Reply {
-    exchange(&*process_of(process)?, (to, from), len, done, false)
+    let process = process_for(process, right::PROCESS_READ_MEMORY)?;
+    exchange(&process, (to, from), len, done, false)
 }
 
 pub(super) fn write(process: Handle, to: u64, from: u64, len: u64, done: User<u64>) -> Reply {
-    exchange(&*process_of(process)?, (from, to), len, done, true)
+    let process = process_for(process, right::PROCESS_WRITE_MEMORY)?;
+    exchange(&process, (from, to), len, done, true)
 }
 
 pub(super) fn read_extended(

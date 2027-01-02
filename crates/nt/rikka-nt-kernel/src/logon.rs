@@ -10,8 +10,9 @@ use crate::Error;
 use crate::cpu::User;
 use crate::objects::Object;
 use crate::process::Process;
-use crate::security::{Sid, Token, unique_id};
-use crate::session::{Session, run_part};
+use crate::security::{PERSON_SESSION, Sid, Token, unique_id};
+use crate::session::{Session, meet_for_person, run_part};
+use crate::shell;
 use crate::text::to_utf16_bytes;
 use crate::user_calls::{Library, UserCalls};
 use crate::volume::Volume;
@@ -34,6 +35,8 @@ enum State {
 pub(crate) struct Logon {
     state: Mutex<State>,
     changed: Condvar,
+    is_introduced: Mutex<bool>,
+    introduced: Condvar,
 }
 
 impl Logon {
@@ -66,6 +69,22 @@ impl Logon {
         let (_, waited) = self.changed.wait_timeout_while(state, LIMIT, is_underway);
         if waited.timed_out() {
             tracing::error!("logon takes too long");
+        }
+    }
+
+    pub(crate) fn finish_introduction(&self) {
+        *self.is_introduced.lock() = true;
+        self.introduced.notify_all();
+    }
+
+    pub(crate) fn wait_for_introduction(&self) {
+        let is_introduced = self.is_introduced.lock();
+        let waiting = |is_introduced: &mut bool| !*is_introduced;
+        let (_, waited) = self
+            .introduced
+            .wait_timeout_while(is_introduced, LIMIT, waiting);
+        if waited.timed_out() {
+            tracing::error!("introduction of person takes too long");
         }
     }
 
@@ -103,26 +122,49 @@ pub(crate) fn log_on() -> u32 {
 
 pub(crate) fn announce() -> u32 {
     const ALL_ACCESS: u32 = 0xf_01ff;
+    tell_manager("UMgrInformUserLogon", |_, token| {
+        let handles = &Process::current().handles;
+        Ok(handles.insert(token, ALL_ACCESS, false).0)
+    })
+}
+
+pub(crate) fn start_shell() -> u32 {
+    const ALL_ACCESS: u32 = 0x1f_ffff;
+    let status = tell_manager("UMgrLaunchShellInfrastructureHost", |calls, token| {
+        calls.bytes(&token.expect::<Token>()?.user().to_bytes())
+    });
+    if !NtStatus(status).is_success() {
+        return status;
+    }
+    tell_manager("UMgrSetShellInformation", |_, _| {
+        let shell = Arc::new(Object::Process(meet_for_person(shell::host)?));
+        let handles = &Process::current().handles;
+        Ok(handles.insert(shell, ALL_ACCESS, false).0)
+    })
+}
+
+fn tell_manager(
+    news: &str,
+    about: impl FnOnce(&UserCalls, Arc<Object>) -> Result<u64, NtStatus>,
+) -> u32 {
     let logon = &Session::current().logon;
     logon.ensure(|| run_part(None, Some(log_on)));
     let told = logon
         .token()
         .ok_or(NtStatus::NO_SUCH_LOGON_SESSION)
         .and_then(|token| {
-            let handles = &Process::current().handles;
-            let token = handles.insert(token, ALL_ACCESS, false);
             let calls = UserCalls::new()?;
             let manager = calls.load("usermgrcli.dll")?;
-            calls.call(manager, "UMgrInformUserLogon", &[token.0])
+            calls.call(manager, news, &[about(&calls, token)?])
         });
     match told.map(|answer| answer as u32 as i32) {
         Ok(0..) => NtStatus::SUCCESS.0,
         Ok(error) => {
-            tracing::error!("failed to announce logon: {error:#x}");
+            tracing::error!(news, "manager of users refuses: {error:#x}");
             NtStatus::UNSUCCESSFUL.0
         }
         Err(status) => {
-            tracing::error!(%status, "failed to announce logon");
+            tracing::error!(news, %status, "failed to tell manager of users");
             status.0
         }
     }
@@ -275,7 +317,7 @@ fn token_of_logon(calls: &UserCalls) -> Result<Arc<Object>, NtStatus> {
     calls.try_call(authority, "LsaLogonUser", &arguments)?;
     let token = User::<Handle>::new(token).read()?;
     let token = Process::current().handles.get(token)?;
-    token.expect::<Token>()?;
+    token.expect::<Token>()?.set_session(PERSON_SESSION);
     Ok(token)
 }
 

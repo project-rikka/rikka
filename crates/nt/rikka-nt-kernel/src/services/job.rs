@@ -4,11 +4,12 @@ use rikka_nt_abi::{Handle, NtStatus, ObjectAttributes};
 
 use super::arguments::{DONE, Reply};
 use super::fields::Fields;
-use super::object::process_of;
+use super::object::{process_for, process_of};
 use super::process::NtStatusArgument;
 use super::room;
 use super::sync::{create, open};
-use super::system::processes::{Counters, transfers};
+use super::system::processes::{Counters, Transfers};
+use crate::access::right;
 use crate::cpu::User;
 use crate::objects::{Job, LIMITS_LEN, Object};
 use crate::process::Process;
@@ -25,9 +26,16 @@ mod class {
     pub(super) const NOTED_LIMITS: u32 = 12;
     pub(super) const FREEZE: u32 = 18;
     pub(super) const RATE_CONTROL: u32 = 15;
+    pub(super) const COMPLETIONS: u32 = 17;
+    pub(super) const EXTENDED_ACCOUNTING: u32 = 19;
+    pub(super) const WAKES: u32 = 20;
+    pub(super) const MEMORY: u32 = 28;
+    pub(super) const IDENTIFIER: u32 = 30;
+    pub(super) const TRANSFER_ATTRIBUTION: u32 = 42;
 }
 
 const BASIC_LIMITS_LEN: usize = 0x40;
+const EXTENDED_LIMITS_LEN: usize = 0x90;
 
 pub(super) fn job_of(handle: Handle) -> Result<Arc<Job>, NtStatus> {
     if handle.is_null() {
@@ -63,7 +71,8 @@ pub(super) fn open_job(
 }
 
 pub(super) fn assign(job: Handle, process: Handle) -> Reply {
-    job_of(job)?.assign(&process_of(process)?)?;
+    const RIGHTS: u32 = right::PROCESS_SET_QUOTA | right::PROCESS_TERMINATE;
+    job_of(job)?.assign(&process_for(process, RIGHTS)?)?;
     DONE
 }
 
@@ -104,6 +113,10 @@ fn accounting(job: &Job) -> Fields {
         .half(0)
 }
 
+fn transfers(job: &Job) -> Transfers {
+    Transfers::of(job.processes().iter().map(|process| &**process))
+}
+
 pub(super) fn query(job: Handle, class: u32, to: User<u8>, len: u32, returned: User<u32>) -> Reply {
     room::touch(to, len.into(), 4)?;
     room::touch_len(returned)?;
@@ -111,6 +124,9 @@ pub(super) fn query(job: Handle, class: u32, to: User<u8>, len: u32, returned: U
     let fields = match class {
         class::ACCOUNTING => accounting(&job),
         class::BASIC_LIMITS => Fields::default().bytes(&job.limits()[..BASIC_LIMITS_LEN]),
+        class::EXTENDED_LIMITS if (len as usize) < LIMITS_LEN => {
+            Fields::default().bytes(&job.limits()[..EXTENDED_LIMITS_LEN])
+        }
         class::EXTENDED_LIMITS => Fields::default().bytes(&job.limits()),
         class::PROCESSES => {
             const HEADER_LEN: usize = 8;
@@ -131,12 +147,52 @@ pub(super) fn query(job: Handle, class: u32, to: User<u8>, len: u32, returned: U
             };
         }
         class::RESTRICTIONS => Fields::default().half(job.restrictions()),
-        class::ACCOUNTING_AND_TRANSFERS => match job.processes().first() {
-            Some(process) => transfers(accounting(&job), process),
-            None => (0..6).fold(accounting(&job), |fields, _| fields.word(0)),
-        },
+        class::ACCOUNTING_AND_TRANSFERS => transfers(&job).put(accounting(&job)),
+        class::EXTENDED_ACCOUNTING => {
+            const LEN: usize = 0x1b0;
+            let transfers = transfers(&job);
+            let processes = job.processes();
+            let cycles = processes
+                .iter()
+                .map(|process| Counters::of(process).cycles());
+            transfers
+                .put_disk(transfers.put(accounting(&job)))
+                .word(0)
+                .word(cycles.sum())
+                .until(LEN)
+        }
         class::GROUPS => Fields::default().short(0),
         class::RATE_CONTROL => Fields::default().word(0),
+        class::COMPLETIONS => Fields::default().word(job.told()),
+        class::MEMORY => {
+            const EXTENDED_LEN: u32 = 0x28;
+            let [now, most] = job.memory();
+            let usage = Fields::default().word(now).word(most);
+            if len < EXTENDED_LEN {
+                usage
+            } else {
+                usage.until(EXTENDED_LEN as usize)
+            }
+        }
+        class::WAKES => {
+            const REASONS: [u32; 2] = [4, 7];
+            let lens = REASONS.map(|count| 8 + count * 8);
+            let known = lens.iter().rfind(|known| **known <= len);
+            let counters = known.ok_or(NtStatus::INFO_LENGTH_MISMATCH)? / 8 - 1;
+            (0..counters).fold(Fields::default().word(job.wake_channel.0), |fields, _| {
+                fields.word(0)
+            })
+        }
+        class::TRANSFER_ATTRIBUTION => {
+            const LEN: usize = 0x48;
+            Fields::default()
+                .half(job.transfer_attribution())
+                .until(LEN)
+        }
+        class::IDENTIFIER => {
+            let containers = (0..4).fold(Fields::default(), |fields, _| fields.word(0));
+            containers.half(job.number)
+        }
         class => {
             tracing::debug!(class, "unknown job information");
             return Err(NtStatus::INVALID_INFO_CLASS);
@@ -149,21 +205,25 @@ pub(super) fn set(job: Handle, class: u32, from: User<u8>, len: u32) -> Reply {
     let job = job_of(job)?;
     match class {
         class::BASIC_LIMITS | class::EXTENDED_LIMITS => {
-            let wanted = if class == class::BASIC_LIMITS {
-                BASIC_LIMITS_LEN
-            } else {
-                LIMITS_LEN
+            let len = len as usize;
+            let is_known = match class {
+                class::BASIC_LIMITS => len == BASIC_LIMITS_LEN,
+                _ => matches!(len, EXTENDED_LIMITS_LEN | LIMITS_LEN),
             };
-            if len as usize != wanted {
+            if !is_known {
                 return Err(NtStatus::INFO_LENGTH_MISMATCH);
             }
-            job.set_limits(&from.read_all(wanted)?);
+            job.set_limits(&from.read_all(len)?);
         }
         class::RESTRICTIONS => job.restrict(from.cast().read()?),
         class::COMPLETION_PORT => {
             let [key, port] = from.cast::<[u64; 2]>().read()?;
-            let port = Process::current().handles.get(Handle(port))?;
-            job.report_to(port, key)?;
+            if port == 0 {
+                job.report_to_nobody();
+            } else {
+                let port = Process::current().handles.get(Handle(port))?;
+                job.report_to(port, key)?;
+            }
         }
         class::NOTED_LIMITS => {
             const NOTES_MEMORY: u32 = 0x200;
@@ -181,6 +241,7 @@ pub(super) fn set(job: Handle, class: u32, from: User<u8>, len: u32) -> Reply {
                 job.freeze(freezes);
             }
         }
+        class::TRANSFER_ATTRIBUTION => job.attribute_transfers(from.cast().read()?),
         class => tracing::debug!(class, "job setting has no effect"),
     }
     DONE

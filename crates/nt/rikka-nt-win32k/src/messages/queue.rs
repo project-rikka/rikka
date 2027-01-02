@@ -541,6 +541,9 @@ impl Queue {
             && let Some(window) = crate::paint::next_to_paint(session, current_thread_id())
             && filter.accepts_window(window)
         {
+            if removes {
+                crate::paint::take_request(session, window);
+            }
             return Some(Message::new(window, WM_PAINT, 0, 0));
         }
         if filter.kinds & kinds::TIMER == 0 {

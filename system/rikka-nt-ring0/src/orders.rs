@@ -13,14 +13,14 @@ use crate::dispatcher::{self, Semaphore};
 use crate::io::{self, FileObject};
 use crate::process::{self, Process};
 use crate::space::{self, Rights};
-use crate::status::{INVALID_PARAMETER, NO_MEMORY};
+use crate::status::{INVALID_PARAMETER, NO_MEMORY, NOT_IMPLEMENTED};
 use crate::{
-    client, deferred, driver, exports, machine, module, nls, object, plug, processor, thread,
+    client, deferred, driver, exports, machine, module, nls, object, plug, processor, sockets,
+    thread,
 };
 
 const WORKER_PRIORITY: i8 = 13;
 const INVALID_ADDRESS: u32 = 0xc000_0141;
-const NOT_IMPLEMENTED: u32 = 0xc000_0002;
 
 struct Arrivals {
     count: UnsafeCell<MaybeUninit<Semaphore>>,
@@ -223,6 +223,7 @@ unsafe fn carry_out(kind: u32, [first, second, third]: [u64; 3]) -> Result<u64, 
             let id = unsafe { slice::from_raw_parts(first as *const u16, second as usize / 2) };
             unsafe { plug::remove_named(id) }.map(|()| 0)
         }
+        OrderKind::OfferSockets => unsafe { sockets::offer(first) }.map(|()| 0),
         OrderKind::Unload => unsafe { driver::unload(first as *mut driver::Driver) }.map(|()| 0),
     }
 }

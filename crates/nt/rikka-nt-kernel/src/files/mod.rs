@@ -5,7 +5,7 @@ mod file;
 pub(crate) mod journal;
 mod listing;
 mod locate;
-mod marks;
+pub(crate) mod marks;
 mod numbers;
 mod opening;
 mod pipe;
@@ -21,7 +21,9 @@ pub(crate) use listing::Listing;
 pub(crate) use locate::{Location, locate};
 pub(crate) use marks::{SECURITY, get as attribute, set as set_attribute};
 pub(crate) use numbers::KnownNumbers;
-pub(crate) use opening::{CREATE, CREATED, OPEN, OPENED, OVERWRITE_IF, Wish, missing, open, right};
+pub(crate) use opening::{
+    CREATE, CREATED, DIRECTORY_FILE, OPEN, OPENED, OVERWRITE_IF, Wish, missing, open, right,
+};
 pub(crate) use sharing::OpenFiles;
 
 use rikka_nt_abi::NtStatus;

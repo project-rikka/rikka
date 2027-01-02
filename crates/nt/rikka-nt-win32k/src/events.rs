@@ -192,6 +192,9 @@ impl Notice {
 }
 
 pub(crate) fn raise(session: &Session, number: u32, window: u32, object: i32) {
+    if object == object::WINDOW {
+        session.shell_hooks.hear(session, number, window);
+    }
     if session.shared.get::<u32>(server_info::EVENT_CATEGORIES) == 0 {
         return;
     }

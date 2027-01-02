@@ -4,6 +4,7 @@ use std::sync::Arc;
 use rikka_nt_etl::{Enabled, Event as Traced, Wish};
 use rikka_nt_shared::Mutex;
 
+use super::narration;
 use crate::objects::{Event, Object};
 use crate::process::Process;
 use crate::session::Session;
@@ -45,7 +46,8 @@ pub(crate) struct Registration {
 impl Provider {
     fn joined(&self) -> [u8; Enabled::LEN] {
         let first = self.enabled.keys().next().copied().unwrap_or_default();
-        let joined = self.enabled.values().copied().reduce(Enabled::joined);
+        let wanted = self.enabled.values().copied().chain(narration::wish());
+        let joined = wanted.reduce(Enabled::joined);
         joined.map_or(Wish::Disable, Wish::Enable).bytes(first)
     }
 

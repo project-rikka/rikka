@@ -20,10 +20,7 @@ fn device(drive: &Drive) -> Device {
         service: "volume",
         hardware_ids: vec!["STORAGE\\Volume".to_owned()],
     }
-    .device(vec![Interface {
-        class: interface::VOLUME,
-        behind,
-    }])
+    .device(vec![Interface::leading_to(interface::VOLUME, behind)])
 }
 
 impl Hardware {

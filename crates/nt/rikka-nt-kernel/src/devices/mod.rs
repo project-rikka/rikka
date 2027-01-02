@@ -1,6 +1,8 @@
 mod cng;
 pub(crate) mod console;
+mod filtering;
 mod instrumentation;
+pub(crate) mod lending;
 pub(crate) mod mailslot;
 mod mounts;
 mod multimedia;
@@ -12,7 +14,7 @@ mod sharing;
 mod socket;
 pub(crate) mod storage;
 
-pub(crate) use cng::fill_random;
+pub use cng::fill_random;
 use std::any::Any;
 use std::fmt;
 use std::sync::Arc;
@@ -20,6 +22,7 @@ use std::sync::Arc;
 use rikka_nt_abi::NtStatus;
 
 use crate::drives::Drive;
+use crate::files::DIRECTORY_FILE;
 use crate::io::{Progress, Request};
 use crate::objects::Object;
 use crate::services::Fields;
@@ -37,10 +40,16 @@ pub(crate) struct Control {
 pub(crate) struct Opening {
     pub(crate) access: u32,
     pub(crate) sharing: u32,
+    pub(crate) disposition: u32,
+    pub(crate) options: u32,
     pub(crate) attributes: Vec<(String, Vec<u8>)>,
 }
 
 impl Opening {
+    fn is_directory(&self) -> bool {
+        self.options & DIRECTORY_FILE != 0
+    }
+
     fn attribute(&self, name: &str) -> Option<&[u8]> {
         let mut attributes = self.attributes.iter();
         let found = attributes.find(|(known, _)| known.eq_ignore_ascii_case(name));
@@ -135,14 +144,14 @@ pub(crate) fn open(name: &str, opening: &Opening) -> Result<Arc<dyn Device>, NtS
             if let Some(opened) = plug::open(path) {
                 return opened;
             }
+            if let Some(opened) = filtering::open(path) {
+                return Ok(opened);
+            }
             let pipe = path
                 .strip_prefix("namedpipe")
                 .or(path.strip_prefix("pipe"))
                 .ok_or(NtStatus::OBJECT_NAME_NOT_FOUND)?;
-            match pipe {
-                "" | "\\" => Ok(Arc::new(pipe::PipeFolder)),
-                name => pipe::connect(name.trim_start_matches('\\')),
-            }
+            pipe::PipeFolder::default().open(pipe.trim_start_matches('\\'), opening)
         }
     }
 }
@@ -151,8 +160,8 @@ pub(crate) const BUILT_IN_DRIVERS: [(&str, &[&str]); 2] = [
     (
         "\\Driver",
         &[
-            "AFD", "Beep", "CNG", "condrv", "KSecDD", "KSecPkg", "MMCSS", "NDIS", "NetBIOS",
-            "NetBT", "nsiproxy", "Null", "Tcpip", "Tcpip6", "tdx",
+            "AFD", "Beep", "CNG", "condrv", "KSecDD", "KSecPkg", "MMCSS", "mpsdrv", "NDIS",
+            "NetBIOS", "NetBT", "nsiproxy", "Null", "Tcpip", "Tcpip6", "tdx",
         ],
     ),
     (

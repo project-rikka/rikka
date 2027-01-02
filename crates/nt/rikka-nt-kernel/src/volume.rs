@@ -90,6 +90,10 @@ impl Volume {
         });
     }
 
+    pub(crate) fn provides(&self, file: &Path) -> bool {
+        self.provided.iter().any(|provided| provided.file == file)
+    }
+
     fn provided(&self, parts: &[&str]) -> Option<&PathBuf> {
         let last = folded(parts.last()?);
         let mut provided = self.provided.iter();

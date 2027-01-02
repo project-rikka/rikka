@@ -59,8 +59,24 @@ pub(super) struct Gradient {
 }
 
 #[derive(Clone, Debug)]
+pub(super) struct Bitmap {
+    pub(super) surface: Arc<Surface>,
+    pub(super) ignores_alpha: bool,
+}
+
+impl Bitmap {
+    pub(super) fn is_opaque(&self) -> bool {
+        self.ignores_alpha || self.surface.is_opaque()
+    }
+
+    pub(super) fn shows_as_it_is(&self) -> bool {
+        self.is_opaque() == self.surface.is_opaque()
+    }
+}
+
+#[derive(Clone, Debug)]
 pub(super) enum Source {
-    Surface(Arc<Surface>),
+    Surface(Bitmap),
     Picture(Arc<Picture>),
     Gradient(Arc<Gradient>),
 }
@@ -161,8 +177,8 @@ impl Shape {
 
     pub(super) fn area(&self) -> Option<[f32; 4]> {
         self.area.or_else(|| match &self.paint.as_ref()?.source {
-            Source::Surface(surface) => {
-                let [width, height] = surface.extent()?;
+            Source::Surface(bitmap) => {
+                let [width, height] = bitmap.surface.extent()?;
                 Some([0.0, 0.0, width as f32, height as f32])
             }
             _ => None,
@@ -213,7 +229,7 @@ impl Shape {
 impl Source {
     fn surfaces(&self, visit: &mut dyn FnMut(&Arc<Surface>)) {
         match self {
-            Self::Surface(surface) => visit(surface),
+            Self::Surface(bitmap) => visit(&bitmap.surface),
             Self::Picture(picture) => picture.surfaces(visit),
             Self::Gradient(_) => {}
         }
@@ -222,7 +238,7 @@ impl Source {
 
 #[derive(Clone, Debug)]
 pub(super) struct Part {
-    pub(super) surface: Arc<Surface>,
+    pub(super) bitmap: Bitmap,
     pub(super) placement: Placement,
 }
 
@@ -234,7 +250,7 @@ impl Part {
             way,
             color: [opacity; 4],
             paint: Some(Fill {
-                source: Source::Surface(self.surface),
+                source: Source::Surface(self.bitmap),
                 piece: None,
             }),
             mask: None,

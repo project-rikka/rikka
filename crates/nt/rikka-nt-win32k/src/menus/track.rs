@@ -11,6 +11,7 @@ use crate::input::{WM_LBUTTONDOWN, WM_RBUTTONDOWN};
 use crate::messages::{Input, Tracked, WM_MOUSEMOVE, WM_SYSCOMMAND, WM_SYSKEYDOWN, post, send};
 use crate::position::{self, NO_ACTIVATE, NO_ORDER, WindowPosition};
 use crate::session::Session;
+use crate::standing::WantedStanding;
 use crate::threads;
 use crate::windows::STYLE_POPUP;
 
@@ -145,6 +146,8 @@ impl Tracker<'_> {
             return;
         };
         let request = Request {
+            standing: WantedStanding::default(),
+            app_frame: None,
             class,
             class_name: "#32768".to_owned(),
             title: None,

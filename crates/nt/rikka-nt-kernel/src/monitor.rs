@@ -33,6 +33,7 @@ fn connected() {
     let sender = Sender {
         client: ClientId::default(),
         token: Arc::new(Object::Token(Token::system())),
+        is_kernel: true,
     };
     end.ask(sender, Parcel::default(), false);
     let _ = END.set(end);

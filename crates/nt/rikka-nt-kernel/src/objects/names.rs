@@ -122,6 +122,7 @@ type Entries = BTreeMap<String, Known>;
 pub(crate) struct Directory {
     path: String,
     entries: Mutex<Entries>,
+    shadow: Option<Arc<Object>>,
 }
 
 pub(crate) const PARTITION: &str = "Partition";
@@ -146,9 +147,14 @@ impl Directory {
     }
 
     pub(crate) fn new(path: String) -> Self {
+        Self::over(None, path)
+    }
+
+    pub(crate) fn over(shadow: Option<Arc<Object>>, path: String) -> Self {
         Self {
             path,
             entries: Mutex::default(),
+            shadow,
         }
     }
 
@@ -172,6 +178,11 @@ impl Directory {
 
     fn child(&self, name: &str) -> Option<Arc<Object>> {
         self.entries.lock().get(&folded(name))?.entry.object()
+    }
+
+    fn reach(&self, name: &str) -> Option<Arc<Object>> {
+        self.child(name)
+            .or_else(|| directory(self.shadow.as_ref()?).ok()?.reach(name))
     }
 
     fn child_path(&self, name: &str) -> String {
@@ -380,7 +391,7 @@ impl Namespace {
         while let Some((first, after)) = rest.split_once('\\') {
             let folder = directory(&at).ok();
             let found = folder
-                .and_then(|folder| folder.child(first))
+                .and_then(|folder| folder.reach(first))
                 .ok_or_else(|| {
                     tracing::debug!(first, rest, "no such directory of objects");
                     NtStatus::OBJECT_PATH_NOT_FOUND
@@ -417,6 +428,13 @@ impl Namespace {
                 || !session.parts.hides(&folder.child_path(&last), is_there))
         {
             return Ok(found);
+        }
+        if let Some(shadow) = &folder.shadow {
+            return self.open(&Name {
+                root: Some(shadow.clone()),
+                path: last,
+                attributes: name.attributes,
+            });
         }
         let path = folder.child_path(&last);
         if let Some(image) = self.known_dlls.open(&path) {

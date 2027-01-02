@@ -3,6 +3,7 @@
 //! program handed over, without a system behind it.
 
 pub mod area;
+mod bonds;
 mod easing;
 mod expression;
 mod functions;
@@ -16,6 +17,7 @@ pub mod segments;
 mod space;
 mod way;
 
+pub use bonds::Bonds;
 pub use expression::{Formula, Reference};
 pub use glide::{Glide, Pace};
 pub use natural::Force;

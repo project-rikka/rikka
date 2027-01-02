@@ -32,6 +32,10 @@ impl Keyframe {
             time: f32::from_bits(word(0)?),
             easing: Easing::read(word(1)?, parameters),
             goal: match word(6)? {
+                CONSTANT if kind == Kind::Boolean => {
+                    let number = f32::from_bits(word(8)?);
+                    Goal::Value(Quantity::boolean(number != 0.0))
+                }
                 CONSTANT => Goal::Value(Quantity::read(kind, bytes.get(GOAL..)?)),
                 FORMULA => Goal::Formula(word(8)? as usize),
                 _ => Goal::Start,

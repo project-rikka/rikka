@@ -3,7 +3,7 @@ use rikka_nt_kernel::subsystem::{DONE, Reply, SectionPart, User, copy_in, copy_o
 
 use super::contexts::{create_compatible_dc, delete_object, select_bitmap};
 use super::dc::Target;
-use super::dib::{Description, Header};
+use super::dib::{BITFIELDS, Description, Header};
 use super::gdi;
 use super::objects::bytes_of;
 use super::surface::{Format, Surface};
@@ -354,7 +354,6 @@ pub(crate) fn dib_bits(
     let Ok(asked) = info.read() else {
         return 0;
     };
-    const BITFIELDS: u32 = 3;
     if asked.bits == 0 {
         let depth = surface.format.bits();
         let described = Header {
@@ -363,7 +362,11 @@ pub(crate) fn dib_bits(
             height: surface.height,
             planes: 1,
             bits: depth as u16,
-            compression: if depth == 32 { BITFIELDS } else { 0 },
+            compression: if matches!(depth, 16 | 32) {
+                BITFIELDS
+            } else {
+                0
+            },
             image_len: (surface.stride * surface.height as usize) as u32,
             ..Header::default()
         };
@@ -373,7 +376,11 @@ pub(crate) fn dib_bits(
         const MASKS_AT: usize = 40;
         const MASKS: [u32; 3] = [0xff_0000, 0xff00, 0xff];
         const SHORT_MASKS: [u32; 3] = [0xf800, 0x07e0, 0x001f];
-        let masks = if asked.bits == 16 { SHORT_MASKS } else { MASKS };
+        let masks = if asked.bits == 16 {
+            surface.format.short_masks().unwrap_or(SHORT_MASKS)
+        } else {
+            MASKS
+        };
         if info.byte_offset(MASKS_AT).cast().write_all(&masks).is_err() {
             return 0;
         }
@@ -460,21 +467,25 @@ pub(super) fn describe_bitmap(bitmap: &Bitmap, wants_section: bool) -> Vec<u8> {
         },
     });
     if bitmap.is_section && wants_section {
+        const SECTION_LEN: usize = 4 + 8 + 8;
+        let masks = surface.format.short_masks();
+        let colors_used = match &surface.format {
+            Format::Indexed { colors, .. } => colors.len() as u32,
+            _ => 0,
+        };
         described.extend(bytes_of(Header {
             len: size_of::<Header>() as u32,
             width: surface.width,
-            height: if surface.is_bottom_up {
-                surface.height
-            } else {
-                -surface.height
-            },
+            height: surface.height,
             planes: 1,
             bits: bits as u16,
+            compression: if masks.is_some() { BITFIELDS } else { 0 },
             image_len: (surface.stride * surface.height as usize) as u32,
+            colors_used,
             ..Header::default()
         }));
-        const MASKS_AND_SECTION: usize = 12 + 4 + 8 + 8;
-        described.extend([0; MASKS_AND_SECTION]);
+        described.extend(bytes_of(masks.unwrap_or_default()));
+        described.extend([0; SECTION_LEN]);
     }
     described
 }

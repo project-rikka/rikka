@@ -1,5 +1,7 @@
 use rikka_nt_abi::Plain;
 
+use crate::default;
+use crate::frame;
 use crate::gdi::Target;
 use crate::geometry::{Rect, Region};
 use crate::messages::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT, send};
@@ -103,7 +105,7 @@ pub(crate) fn validate(session: &Session, handle: u32, region: Option<&Region>) 
     }
 }
 
-pub(crate) fn validate_unpainted(session: &Session, handle: u32) {
+pub(crate) fn take_request(session: &Session, handle: u32) {
     if let Some(window) = session.windows.lock().get_mut(handle) {
         window.needs_paint_message = false;
     }
@@ -127,15 +129,20 @@ pub(crate) fn next_to_paint(session: &Session, thread: u32) -> Option<u32> {
     None
 }
 
-fn paint_frame(session: &Session, handle: u32) {
-    let needs_frame = session
-        .windows
-        .lock()
-        .get_mut(handle)
-        .is_some_and(|window| std::mem::take(&mut window.needs_frame));
-    if needs_frame {
-        send(session, handle, WM_NCPAINT, 1, 0);
+pub(crate) fn paint_frame(session: &Session, handle: u32) {
+    let window = {
+        let mut windows = session.windows.lock();
+        windows
+            .get_mut(handle)
+            .and_then(|window| std::mem::take(&mut window.needs_frame).then(|| window.clone()))
+    };
+    let Some(window) = window else {
+        return;
+    };
+    if frame::is_composed(&window) {
+        default::paint_margin(session, &window);
     }
+    send(session, handle, WM_NCPAINT, 1, 0);
 }
 
 fn erase(session: &Session, handle: u32, dc: u32) -> bool {

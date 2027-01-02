@@ -1,4 +1,5 @@
 mod activations;
+mod app_frames;
 mod captions;
 mod classes;
 mod clipboard;
@@ -23,6 +24,7 @@ mod raw;
 mod refusals;
 mod relations;
 mod scroll_bars;
+mod shell;
 mod stations;
 mod system;
 mod table;

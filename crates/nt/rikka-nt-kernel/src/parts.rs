@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rikka_nt_abi::NtStatus;
+use rikka_nt_protection::{Protection, Signer, Strength};
 use rikka_nt_shared::{Condvar, Mutex};
 
 use crate::logon::log_on;
@@ -16,6 +17,7 @@ use crate::thread::current_thread_id;
 struct Part {
     program: &'static str,
     is_personal: bool,
+    protection: Option<Protection>,
     names: &'static [&'static str],
 }
 
@@ -25,6 +27,10 @@ const PARTS: [Part; 3] = [
     Part {
         program: "Windows\\System32\\services.exe",
         is_personal: false,
+        protection: Some(Protection {
+            strength: Strength::Light,
+            signer: Signer::WindowsCore,
+        }),
         names: &[
             "\\BaseNamedObjects\\SvcctrlStartEvent_A3752DX",
             "\\PIPE\\ntsvcs",
@@ -36,6 +42,7 @@ const PARTS: [Part; 3] = [
     Part {
         program: "Windows\\System32\\lsass.exe",
         is_personal: false,
+        protection: None,
         names: &[
             "\\BaseNamedObjects\\LSA_RPC_SERVER_ACTIVE",
             "\\BaseNamedObjects\\LSA_SUBSYSTEM_INITIALIZED",
@@ -55,6 +62,7 @@ const PARTS: [Part; 3] = [
     Part {
         program: "Windows\\System32\\ctfmon.exe",
         is_personal: true,
+        protection: None,
         names: &[
             "\\Sessions\\1\\BaseNamedObjects\\CTF.AsmListCache.FMPDefault1",
             "\\Sessions\\1\\BaseNamedObjects\\MSCTF.Asm.MutexDefault1",
@@ -110,6 +118,13 @@ impl Parts {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(name))
         })
+    }
+
+    pub(crate) fn protection_of(program: &Path) -> Option<Protection> {
+        let volume = &Session::current().volume;
+        let mut parts = PARTS.iter();
+        let part = parts.find(|part| volume.resolve(part.program) == program)?;
+        part.protection
     }
 
     pub(crate) fn makes(name: &str) -> bool {

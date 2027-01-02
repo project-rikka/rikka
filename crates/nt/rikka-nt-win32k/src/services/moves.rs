@@ -364,35 +364,6 @@ pub(super) fn receiver(thread: u32) -> u64 {
     0
 }
 
-static SHELL_WINDOWS: rikka_nt_shared::Mutex<[u32; 3]> = rikka_nt_shared::Mutex::new([0; 3]);
-
-fn keep_shell_window(index: usize, handle: u64) -> bool {
-    let Some(session) = session() else {
-        return false;
-    };
-    let handle = match handle {
-        0 => 0,
-        handle => match window(session, handle) {
-            Some(handle) => handle,
-            None => return false,
-        },
-    };
-    SHELL_WINDOWS.lock()[index] = handle;
-    true
-}
-
-pub(super) fn set_shell(handle: u64, _list: u64) -> bool {
-    keep_shell_window(0, handle)
-}
-
-pub(super) fn set_program_manager(handle: u64) -> bool {
-    keep_shell_window(1, handle)
-}
-
-pub(super) fn set_task_manager(handle: u64) -> bool {
-    keep_shell_window(2, handle)
-}
-
 pub(super) fn set_foreground_for(handle: u64) -> bool {
     super::windows::set_foreground(handle)
 }

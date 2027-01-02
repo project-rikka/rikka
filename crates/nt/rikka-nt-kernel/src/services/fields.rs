@@ -79,6 +79,19 @@ impl Fields {
         Ok((status, written))
     }
 
+    pub(crate) fn reply_as_far(self, to: User<u8>, len: u32, returned: User<u32>) -> Reply {
+        let needed = self.0.len() as u32;
+        let (status, _) = self.reply_partly(to, len)?;
+        if let Some(returned) = returned.given() {
+            returned.write(needed)?;
+        }
+        if status == NtStatus::SUCCESS {
+            DONE
+        } else {
+            Err(status)
+        }
+    }
+
     pub(crate) fn into_bytes(self) -> Vec<u8> {
         self.0
     }

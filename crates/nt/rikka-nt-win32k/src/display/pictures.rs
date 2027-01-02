@@ -70,6 +70,7 @@ pub(super) struct Wall {
     clip: Option<Rect>,
     is_visible: bool,
     opacity: f32,
+    window_opacity: f32,
     stretch: Stretch,
     source: Option<[f32; 4]>,
     covered: Option<[f32; 4]>,
@@ -137,6 +138,7 @@ impl Wall {
             clip: None,
             is_visible: true,
             opacity: 1.0,
+            window_opacity: 1.0,
             stretch: Stretch::NONE,
             source: None,
             covered: None,
@@ -167,7 +169,11 @@ impl Wall {
         let shown = self.shown_area();
         if let Some(dimmer) = &self.dimmer {
             let is_visible = self.is_visible && !shown.is_empty();
-            let opacity = if is_visible { self.opacity } else { 0.0 };
+            let opacity = if is_visible {
+                self.opacity * self.window_opacity
+            } else {
+                0.0
+            };
             dimmer.set_multiplier((f64::from(opacity) * f64::from(u32::MAX)) as u32);
         }
         if shown.is_empty() {
@@ -203,6 +209,14 @@ impl Wall {
         }
     }
 
+    pub(super) fn fade(&mut self, window_opacity: f32) {
+        if self.window_opacity != window_opacity {
+            self.window_opacity = window_opacity;
+            self.lay_out();
+            self.commit();
+        }
+    }
+
     fn commit(&self) {
         if self.size.is_some() {
             self.surface.commit();
@@ -232,11 +246,14 @@ impl Wall {
     }
 
     fn shown_source(&self) -> Option<[f64; 4]> {
-        const LEAST: f64 = 1.0 / 256.0;
+        const STEPS: f64 = 256.0;
+        const LEAST: f64 = 1.0 / STEPS;
+        let down_to_step = |place: f64| (place * STEPS).floor() / STEPS;
+        let up_to_step = |place: f64| (place * STEPS).ceil() / STEPS;
         let [width, height] = self.size?.map(f64::from);
         let (area, shown) = (self.area, self.shown_area());
         let part = self.covered.or(self.source);
-        if part.is_none() && shown == area {
+        if shown.is_empty() || part.is_none() && shown == area {
             return None;
         }
         let part = part.map_or([0.0, 0.0, width, height], |part| part.map(f64::from));
@@ -249,18 +266,15 @@ impl Wall {
         };
         let across = |x: i32| along(left, right, x - area.left, area.width());
         let down = |y: i32| along(top, bottom, y - area.top, area.height());
-        let left = across(shown.left).min(width - LEAST);
-        let top = down(shown.top).min(height - LEAST);
-        Some([
-            left,
-            top,
-            across(shown.right).max(left + LEAST),
-            down(shown.bottom).max(top + LEAST),
-        ])
+        let left = down_to_step(across(shown.left)).clamp(0.0, width - LEAST);
+        let top = down_to_step(down(shown.top)).clamp(0.0, height - LEAST);
+        let right = up_to_step(across(shown.right)).clamp(left + LEAST, width);
+        let bottom = up_to_step(down(shown.bottom)).clamp(top + LEAST, height);
+        Some([left, top, right, bottom])
     }
 
-    pub(super) fn raise_over(&self, other: &Self) {
-        self.placed.place_above(&other.surface);
+    pub(super) fn surfaces(&self) -> (&WlSubsurface, &WlSurface) {
+        (&self.placed, &self.surface)
     }
 
     pub(super) fn offer(&mut self, tools: &mut Tools<'_>, frame: Frame) {

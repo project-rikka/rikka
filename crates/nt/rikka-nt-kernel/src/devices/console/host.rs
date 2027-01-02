@@ -92,6 +92,7 @@ pub(super) fn launch(console: &Arc<Console>, at: User<u8>) -> Result<Progress, N
         handles,
         parent: creator.id(),
         origin: Some(Process::current().origin),
+        protection: None,
         token: creator.token(),
         jobs: Vec::new(),
         debugged: Debugged::default(),

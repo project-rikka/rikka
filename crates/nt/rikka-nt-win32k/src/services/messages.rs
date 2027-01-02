@@ -351,7 +351,7 @@ pub(super) fn dispatch(message: User<Message>) -> u64 {
     };
     let answer = call_window(session, handle, message.number, message.wide, message.long);
     if message.number == WM_PAINT {
-        crate::paint::validate_unpainted(session, handle);
+        crate::paint::paint_frame(session, handle);
     }
     answer
 }

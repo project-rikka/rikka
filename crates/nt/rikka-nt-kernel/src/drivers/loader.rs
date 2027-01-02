@@ -11,10 +11,11 @@ use rikka_nt_ring0_abi::{Flat, Loading, LoadingKind, OrderKind, PAGE_LEN, Part};
 use super::device::bytes_of;
 use super::host::failed;
 use super::service::Service;
-use super::{Module, Stamp, current, library, signatures};
+use super::{Module, Stamp, current, library, sockets};
 use crate::devices::fill_random;
 use crate::process::Process;
 use crate::session::Session;
+use crate::signatures;
 use crate::text::to_utf16_bytes;
 
 const KERNEL_LIBRARIES: [&str; 2] = ["ntoskrnl.exe", "hal.dll"];
@@ -98,6 +99,18 @@ struct Preparation {
     path: String,
     entry: u64,
     start: u64,
+}
+
+impl Preparation {
+    fn brought(&self) -> Brought {
+        Brought {
+            parts: Vec::new(),
+            stamp: Stamp::default(),
+            base: self.base,
+            len: self.len,
+            thunks: None,
+        }
+    }
 }
 
 struct Brought {
@@ -364,34 +377,56 @@ impl Loader {
         Ok(exports)
     }
 
-    fn prepare_libraries(&self) -> Result<(), NtStatus> {
-        let unprepared = std::mem::take(&mut self.known().unprepared);
-        for Preparation {
+    fn offer_sockets(&self, registrar: u64) -> Result<(), NtStatus> {
+        let routines = sockets::ROUTINES.map(|name| self.machine.export(name));
+        let [Some(attach), Some(detach)] = routines else {
+            return Err(ENTRY_POINT_NOT_FOUND);
+        };
+        let (mut image, base) = self.lay_out(&read(&installed(sockets::FILE)?)?)?;
+        self.place(&mut image, base, |image| {
+            sockets::lead_to_kernel(image, [attach, detach], registrar)
+        })?;
+        let brought = Brought {
+            parts: parts(&image, base),
+            stamp: stamp_of(&image),
             base,
-            len,
-            stem,
-            path,
-            entry,
-            start,
-        } in unprepared
-        {
-            tracing::debug!(stem, base = format_args!("{base:#x}"), "library prepared");
-            let brought = Brought {
-                parts: Vec::new(),
-                stamp: Stamp::default(),
-                base,
-                len,
-                thunks: None,
-            };
-            if entry != 0 {
-                self.start(&brought, &stem, &path, entry, LoadingKind::Preparation)?;
+            len: image.bytes().len() as u64,
+            thunks: None,
+        };
+        let kind = LoadingKind::Library;
+        self.start(&brought, sockets::FILE, sockets::PATH, 0, kind)?;
+        let place = base + u64::from(image.headers().entry_point);
+        self.order(OrderKind::OfferSockets, place).map(drop)
+    }
+
+    fn prepare_libraries(&self) -> Result<(), NtStatus> {
+        const NETWORK: &str = "netio";
+        const REGISTRAR: &str = "NmrRegisterProvider";
+        let mut unprepared = std::mem::take(&mut self.known().unprepared);
+        for library in unprepared.iter().filter(|library| library.entry != 0) {
+            let Preparation {
+                stem, path, entry, ..
+            } = library;
+            tracing::debug!(stem, "library prepared");
+            let brought = library.brought();
+            self.start(&brought, stem, path, *entry, LoadingKind::Preparation)?;
+            if stem == NETWORK {
+                let exports = self.library(&format!("{NETWORK}.sys"))?;
+                let registrar = exports.get(REGISTRAR).copied();
+                self.offer_sockets(registrar.ok_or(ENTRY_POINT_NOT_FOUND)?)?;
             }
-            if start != 0 {
-                let object = format!("\\Driver\\{stem}");
-                let started = self.start(&brought, &object, &path, start, LoadingKind::Service);
-                if let Err(status) = started {
-                    tracing::warn!(stem, %status, "library did not start");
-                }
+        }
+        unprepared.retain(|library| library.start != 0);
+        unprepared.sort_by_cached_key(|library| Service::turn(&library.stem));
+        for library in unprepared {
+            let Preparation {
+                stem, path, start, ..
+            } = &library;
+            let object = format!("\\Driver\\{stem}");
+            let brought = library.brought();
+            let started = self.start(&brought, &object, path, *start, LoadingKind::Service);
+            if let Err(status) = started {
+                tracing::warn!(stem, %status, "library did not start");
             }
         }
         Ok(())
@@ -727,7 +762,7 @@ impl Loader {
             self.library(library::FILE)?;
             let file = read(&service.image)?;
             if service.is_added {
-                signatures::check(&service.image, &file)?;
+                signatures::check_driver(&service.image, &file)?;
             }
             let (mut image, base) = self.lay_out(&file)?;
             let brought = self.finish(&mut image, base, &service.image, Role::Driver)?;

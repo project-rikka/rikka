@@ -7,7 +7,9 @@ use crate::process::Process;
 use crate::services::arguments::{DONE, Reply};
 use crate::session::Session;
 
-const LOOK_UP: u32 = 11;
+const LOOK_UP_PACKAGE: u32 = 0;
+const MAP_QUIRKS: u32 = 8;
+const LOOK_UP_PROGRAM: u32 = 11;
 const FOUND: u32 = 1;
 
 #[derive(Clone, Copy, Debug)]
@@ -31,10 +33,35 @@ unsafe impl Plain for Request {}
 
 const ANSWER_AT: usize = 0x178;
 
+fn answer(request: User<Request>) -> User<[u64; 2]> {
+    request.cast::<u8>().byte_offset(ANSWER_AT).cast()
+}
+
+fn answer_len(request: User<Request>) -> User<u32> {
+    answer(request)
+        .cast::<u8>()
+        .byte_offset(size_of::<u64>())
+        .cast()
+}
+
 pub(in crate::services) fn control(service: u32, request: User<Request>) -> Reply {
-    if service != LOOK_UP {
-        return Err(NtStatus::NOT_FOUND);
+    match service {
+        LOOK_UP_PACKAGE => {
+            answer_len(request).write(0)?;
+            DONE
+        }
+        MAP_QUIRKS => {
+            let [to, _] = answer(request).read()?;
+            let table = Session::current().compatibility.map_quirks()?;
+            User::<u64>::new(to).write(table)?;
+            DONE
+        }
+        LOOK_UP_PROGRAM => look_up_program(request),
+        _ => Err(NtStatus::NOT_FOUND),
     }
+}
+
+fn look_up_program(request: User<Request>) -> Reply {
     let asked = request.read()?;
     let object = Process::current().handles.get(asked.process)?;
     let Object::Process(process) = &*object else {
@@ -48,17 +75,13 @@ pub(in crate::services) fn control(service: u32, request: User<Request>) -> Repl
         .compatibility
         .fixes_for(process, &environment)
         .ok_or(NtStatus::NOT_FOUND)?;
-    let answer = request.cast::<u8>().byte_offset(ANSWER_AT);
-    let [at, len] = answer.cast::<[u64; 2]>().read()?;
+    let [at, len] = answer(request).read()?;
     let mut record = Vec::with_capacity(2 * size_of::<u32>() + FOUND_LEN);
     record.extend(FOUND.to_le_bytes());
     record.extend((FOUND_LEN as u32).to_le_bytes());
     record.extend(&fixes.found);
     let has_room = record.len() <= len as u32 as usize;
-    answer
-        .byte_offset(size_of::<u64>())
-        .cast::<u32>()
-        .write(record.len() as u32)?;
+    answer_len(request).write(record.len() as u32)?;
     if !has_room {
         return Err(NtStatus::BUFFER_TOO_SMALL);
     }

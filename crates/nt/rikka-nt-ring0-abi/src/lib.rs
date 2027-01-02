@@ -334,6 +334,10 @@ pub enum OrderKind {
     PlaceLetters = 14,
     /// Takes a device from its driver, by the address and the length of its name.
     RemoveDevice = 15,
+    /// Offers sockets to drivers in the name of `afd.sys`, by the address of
+    /// three pieces of code in it: [`SOCKETS_ATTACH_AT`], [`SOCKETS_DETACH_AT`]
+    /// and [`SOCKETS_REGISTER_AT`].
+    OfferSockets = 16,
 }
 
 impl OrderKind {
@@ -356,11 +360,19 @@ impl OrderKind {
             Self::PlaceLocks,
             Self::PlaceLetters,
             Self::RemoveDevice,
+            Self::OfferSockets,
         ]
         .into_iter()
         .find(|kind| *kind as u32 == number)
     }
 }
+
+/// Where `afd.sys` leads what attaches to sockets to the kernel.
+pub const SOCKETS_ATTACH_AT: u64 = 0;
+/// Where it leads what detaches from them.
+pub const SOCKETS_DETACH_AT: u64 = 12;
+/// Where it calls the routine that registers what provides an interface.
+pub const SOCKETS_REGISTER_AT: u64 = 24;
 
 /// A driver that lies in memory with its imports resolved.
 #[derive(Clone, Copy, Debug, Default)]
@@ -485,6 +497,13 @@ pub enum Service {
     DeviceGone = 27,
     /// Tells programs of the [`InterfaceChange`] at the first argument.
     InterfaceChanged = 28,
+    /// Folds the letters of the domain name at an address, given with how many
+    /// there are, and writes the result to another. The last has the room there
+    /// in its low half and the flags of the routines of Windows in its high one.
+    /// The result is how many letters it takes.
+    PrepareDomain = 29,
+    /// Decodes a domain name in the same way.
+    DecodeDomain = 30,
 }
 
 /// Added to handles of the kernel, so that they are not taken for those of a
@@ -785,6 +804,8 @@ impl Service {
             Self::DeviceFound,
             Self::DeviceGone,
             Self::InterfaceChanged,
+            Self::PrepareDomain,
+            Self::DecodeDomain,
         ]
         .into_iter()
         .find(|service| *service as u64 == number)
@@ -800,6 +821,8 @@ pub struct Opening {
     pub name: [u64; 2],
     pub access: u64,
     pub sharing: u64,
+    /// The options in the low 24 bits and the disposition above them.
+    pub options: u64,
     pub is_synchronous: u64,
     pub process: u64,
     pub thread: u64,

@@ -1,4 +1,5 @@
 use rikka_nt_abi::NtStatus;
+use rikka_nt_protection::Trust;
 
 use crate::cpu::User;
 use crate::security::Sid;
@@ -9,8 +10,24 @@ pub(crate) mod part {
     pub(crate) const ACCESS: u32 = 4;
     pub(crate) const AUDIT: u32 = 8;
     pub(crate) const LABEL: u32 = 0x10;
+    const ATTRIBUTE: u32 = 0x20;
+    const SCOPE: u32 = 0x40;
+    pub(crate) const TRUST: u32 = 0x80;
+    const FILTER: u32 = 0x100;
+    pub(crate) const AUDITS: u32 = AUDIT | LABEL | ATTRIBUTE | SCOPE | TRUST | FILTER;
     pub(crate) const PROTECTED_ACCESS: u32 = 0x8000_0000;
     pub(crate) const UNPROTECTED_ACCESS: u32 = 0x2000_0000;
+
+    pub(crate) fn of_entry(kind: u8) -> u32 {
+        match kind {
+            0x11 => LABEL,
+            0x12 => ATTRIBUTE,
+            0x13 => SCOPE,
+            0x14 => TRUST,
+            0x15 => FILTER,
+            _ => AUDIT,
+        }
+    }
 }
 
 const HAS_ACCESS: u16 = 0x0004;
@@ -29,8 +46,38 @@ pub(crate) struct Parts {
     marks: u16,
 }
 
+const LIST_HEADER_LEN: usize = 8;
+
 fn list_len(header: [u16; 4]) -> usize {
     header[1].into()
+}
+
+fn list_of(entries: &[&[u8]]) -> Vec<u8> {
+    const REVISION: u16 = 2;
+    let len = LIST_HEADER_LEN + entries.iter().map(|entry| entry.len()).sum::<usize>();
+    let header = [REVISION, len as u16, entries.len() as u16, 0];
+    let header = header.into_iter().flat_map(u16::to_le_bytes);
+    header
+        .chain(entries.iter().copied().flatten().copied())
+        .collect()
+}
+
+fn entries_of(list: Option<&Vec<u8>>, parts: u32) -> Vec<&[u8]> {
+    let mut rest = list
+        .and_then(|list| list.get(LIST_HEADER_LEN..))
+        .unwrap_or_default();
+    let mut entries = Vec::new();
+    while let [kind, _, low, high, ..] = *rest {
+        let len = usize::from(u16::from_le_bytes([low, high]));
+        let Some((entry, after)) = rest.split_at_checked(len).filter(|_| len != 0) else {
+            break;
+        };
+        if part::of_entry(kind) & parts != 0 {
+            entries.push(entry);
+        }
+        rest = after;
+    }
+    entries
 }
 
 impl Parts {
@@ -45,22 +92,27 @@ impl Parts {
     }
 
     pub(crate) fn with_label(self, integrity: &Sid, policy: u32) -> Self {
-        const LIST_REVISION: u16 = 2;
         const HEADER_LEN: usize = 8;
         const IS_LABEL: u16 = 0x11;
         let sid = integrity.to_bytes();
-        let entry_len = HEADER_LEN + sid.len();
-        let mut list: Vec<u8> = [LIST_REVISION, (HEADER_LEN + entry_len) as u16, 1, 0]
+        let mut entry: Vec<u8> = [IS_LABEL, (HEADER_LEN + sid.len()) as u16]
             .into_iter()
-            .chain([IS_LABEL, entry_len as u16])
             .flat_map(u16::to_le_bytes)
             .collect();
-        list.extend(policy.to_le_bytes());
-        list.extend(sid);
+        entry.extend(policy.to_le_bytes());
+        entry.extend(sid);
         Self {
-            audit: Some(list),
+            audit: Some(list_of(&[&entry])),
             ..self
         }
+    }
+
+    pub(crate) fn trust(&self) -> Option<Trust> {
+        const SID_AT: usize = 8;
+        let entries = entries_of(self.audit.as_ref(), part::TRUST);
+        Sid::from_bytes(entries.first()?.get(SID_AT..)?)
+            .ok()?
+            .trust()
     }
 
     pub(crate) fn read(at: User<u8>) -> Result<Self, NtStatus> {
@@ -134,7 +186,7 @@ impl Parts {
             (part::OWNER, &self.owner),
             (part::GROUP, &self.group),
             (part::ACCESS, &self.access),
-            (part::AUDIT, &self.audit),
+            (part::AUDITS, &self.audit),
         ];
         let there = parts.iter().filter(|(_, bytes)| bytes.is_some());
         there.fold(0, |all, (part, _)| all | part)
@@ -147,8 +199,12 @@ impl Parts {
         if changed & part::GROUP != 0 {
             self.group = given.group;
         }
-        if changed & (part::AUDIT | part::LABEL) != 0 {
-            self.audit = given.audit;
+        let audits = changed & part::AUDITS;
+        if audits != 0 {
+            let mut entries = entries_of(self.audit.as_ref(), part::AUDITS & !audits);
+            entries.extend(entries_of(given.audit.as_ref(), audits));
+            let has_list = given.audit.is_some() || !entries.is_empty();
+            self.audit = has_list.then(|| list_of(&entries));
         }
         if changed & part::ACCESS != 0 {
             self.access = given.access;
@@ -167,10 +223,13 @@ impl Parts {
         let mut control = IS_RELATIVE;
         let mut offsets = [0_u32; 4];
         let mut body: Vec<u8> = Vec::new();
+        let audits = entries_of(self.audit.as_ref(), wanted);
+        let has_audits = self.audit.is_some() && (wanted & part::AUDIT != 0 || !audits.is_empty());
+        let audit = has_audits.then(|| list_of(&audits));
         let parts = [
             (part::OWNER, &self.owner, 0),
             (part::GROUP, &self.group, 0),
-            (part::AUDIT | part::LABEL, &self.audit, HAS_AUDIT),
+            (part::AUDITS, &audit, HAS_AUDIT),
             (part::ACCESS, &self.access, HAS_ACCESS | self.marks),
         ];
         for ((bits, part, mark), offset) in parts.into_iter().zip(&mut offsets) {

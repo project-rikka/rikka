@@ -12,7 +12,7 @@ pub(crate) use file::{FileObject, close, forget_file, open, open_own};
 pub(crate) use request::{
     CANCELLING, Completion, ControlRequest, Irp, Operation, PlugRequest, TransferRequest, allocate,
     allocate_part_of, ask, begin, begin_plug, build_control, build_transfer, call, call_and_wait,
-    cancel, cancel_asked, complete, free, is_synchronous, operation, prepare_call, reuse,
+    cancel, cancel_asked, complete, enter, free, is_synchronous, operation, prepare_call, reuse,
     send_plug, set_completion, tell_of_shutdown,
 };
 pub(crate) use volume::{

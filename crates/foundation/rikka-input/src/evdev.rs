@@ -129,15 +129,18 @@ pub fn key_code(key: Key) -> Option<u32> {
 }
 
 fn character_code(character: char) -> Option<u32> {
-    const ROWS: [(u32, &str); 4] = [
+    const ROWS: [(u32, &str); 8] = [
         (2, "1234567890-="),
         (16, "qwertyuiop[]"),
         (30, "asdfghjkl;'`"),
         (43, "\\zxcvbnm,./"),
+        (2, "!@#$%^&*()_+"),
+        (16, "QWERTYUIOP{}"),
+        (30, "ASDFGHJKL:\"~"),
+        (43, "|ZXCVBNM<>?"),
     ];
-    let lowered = character.to_ascii_lowercase();
     ROWS.into_iter().find_map(|(first, row)| {
-        let place = row.chars().position(|key| key == lowered)?;
+        let place = row.chars().position(|key| key == character)?;
         Some(first + place as u32)
     })
 }

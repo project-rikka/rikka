@@ -6,6 +6,7 @@ use rikka_nt_shared::Mutex;
 use super::{session, window};
 use crate::create::{self, Request};
 use crate::session::Session;
+use crate::standing::WantedStanding;
 use crate::windows::STYLE_POPUP;
 
 const DONE: u32 = 0;
@@ -34,6 +35,8 @@ fn make_window(session: &Session, parameter: u64) -> Option<u32> {
     const CLASS: &str = "DDEMLEvent";
     let class = session.exchange_class()?;
     let request = Request {
+        standing: WantedStanding::default(),
+        app_frame: None,
         class,
         class_name: CLASS.to_owned(),
         title: None,

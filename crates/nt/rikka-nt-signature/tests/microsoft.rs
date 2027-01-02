@@ -7,6 +7,8 @@ fn others_are_not_microsoft() {
     let authority = support::Authority::new();
     let file = authority.sign(&support::program(b"driver"), Purpose::Hardware);
     let digests = Digests::of(&file).expect("an image");
-    let checked = check_carried(&digests, &Roots::of_microsoft());
-    assert_eq!(checked, Err(Error::NotTrusted));
+    for roots in [Roots::of_drivers(), Roots::of_programs()] {
+        let checked = check_carried(&digests, &roots);
+        assert_eq!(checked, Err(Error::NotTrusted));
+    }
 }

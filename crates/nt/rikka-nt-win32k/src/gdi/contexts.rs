@@ -266,16 +266,12 @@ pub(crate) fn miter_limit(dc: u32, to: User<f32>) -> bool {
     dc.is_some_and(|dc| to.write(dc.lock().settings.miter_limit).is_ok())
 }
 
-pub(crate) fn set_text_scale(dc: u32, x: u32, y: u32) -> bool {
-    let scale = |bits: u32| match f32::from_bits(bits).abs() {
-        0.0 => 1.0,
-        scale => scale,
-    };
-    let (x, y) = (scale(x), scale(y));
-    let dc = gdi().and_then(|gdi| gdi.dc(dc));
-    dc.filter(|_| x.is_finite() && y.is_finite())
-        .map(|dc| dc.lock().settings.text_scale = (x, y))
-        .is_some()
+pub(crate) fn accept_text_scale(dc: u32, x: u32, y: u32) -> bool {
+    let are_numbers = [x, y]
+        .map(f32::from_bits)
+        .iter()
+        .all(|scale| scale.is_finite());
+    are_numbers && gdi().and_then(|gdi| gdi.dc(dc)).is_some()
 }
 
 pub(crate) fn change_world(dc: u32, given: User<Numbers>, mode: u32) -> bool {

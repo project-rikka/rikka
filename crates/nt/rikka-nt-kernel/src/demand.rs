@@ -15,7 +15,7 @@ use crate::states::StateName;
 use crate::stations;
 use crate::subsystem::last_error;
 use crate::text::{from_utf16_bytes, to_utf16_bytes};
-use crate::user_calls::UserCalls;
+use crate::user_calls::{Library, UserCalls};
 
 #[derive(Debug)]
 struct Demand {
@@ -26,8 +26,10 @@ struct Demand {
 
 const KEEPER_OF_SESSIONS: &str = "LSM";
 const KEEPER_OF_USERS: &str = "UserManager";
+const KEEPER_OF_SIGN_INS: &str = "TokenBroker";
+const FIREWALL: &str = "mpssvc";
 
-const DEMANDS: [Demand; 10] = [
+const DEMANDS: [Demand; 11] = [
     Demand {
         service: "AudioEndpointBuilder",
         interfaces: &["0b09de02-03fb-4767-8205-66ce2cd06767"],
@@ -120,6 +122,17 @@ const DEMANDS: [Demand; 10] = [
         names: &[],
     },
     Demand {
+        service: "Spooler",
+        interfaces: &[
+            "0b6edbfa-4a24-4fc6-8a23-942b1eca65d1",
+            "12345678-1234-abcd-ef00-0123456789ab",
+            "4a452661-8290-4b36-8fbe-7f4093a94978",
+            "76f03f96-cdfd-44fc-a22c-64950a001209",
+            "ae33069b-a2a8-46ee-a235-ddfd339be281",
+        ],
+        names: &["\\PIPE\\spoolss"],
+    },
+    Demand {
         service: KEEPER_OF_USERS,
         interfaces: &[
             "0d3c7f20-1c8d-4654-a1b3-51563b298bda",
@@ -130,9 +143,11 @@ const DEMANDS: [Demand; 10] = [
 ];
 
 const BASIC_SERVICES: [&str; 3] = ["DcomLaunch", "RpcEptMapper", "RpcSs"];
+const INDEXER: &str = "WSearch";
 
 pub(crate) fn leave_idle(system: &Arc<Key>) -> Result<(), NtStatus> {
     const ON_DEMAND: [u8; 4] = 3u32.to_le_bytes();
+    const NEVER: [u8; 4] = 4u32.to_le_bytes();
     let Some(services) = system
         .subkey("ControlSet001")?
         .and_then(|set| set.subkey("Services").transpose())
@@ -149,14 +164,30 @@ pub(crate) fn leave_idle(system: &Arc<Key>) -> Result<(), NtStatus> {
         };
         let start = service.value(START);
         if start.is_some_and(|start| start.data == BY_ITSELF) {
-            service.preset_value(START.to_owned(), NUMBER, ON_DEMAND.to_vec());
+            let start = if name.eq_ignore_ascii_case(INDEXER) {
+                NEVER
+            } else {
+                ON_DEMAND
+            };
+            service.preset_value(START.to_owned(), NUMBER, start.to_vec());
         }
     }
     Ok(())
 }
 
-fn put_off(services: &Key) -> Result<(), NtStatus> {
+fn is_of_windows(service: &Key) -> bool {
+    const PLACES: [&str; 3] = ["system32", "%systemroot%", "\\windows\\"];
+    let Some(image) = service.value("ImagePath") else {
+        return true;
+    };
+    let image = from_utf16_bytes(&image.data).unwrap_or_default();
+    let image = image.to_lowercase();
+    PLACES.iter().any(|place| image.contains(place))
+}
+
+fn put_off(services: &Key) -> Result<Vec<String>, NtStatus> {
     const DELAYED: &str = "DelayedAutostart";
+    let mut foreign = Vec::new();
     for name in services.subkey_names()?.iter() {
         if BASIC_SERVICES.contains(&name.as_str()) {
             continue;
@@ -169,12 +200,17 @@ fn put_off(services: &Key) -> Result<(), NtStatus> {
         if let Some(service) = service {
             let delayed = 1u32.to_le_bytes().to_vec();
             service.set_value(DELAYED.to_owned(), NUMBER, delayed);
+            if !is_of_windows(&service) {
+                foreign.push(name.clone());
+            }
         }
     }
-    Ok(())
+    Ok(foreign)
 }
 
-const SILENT_DEPENDENCIES: [(&str, &str); 2] = [
+const SILENT_DEPENDENCIES: [(&str, &str); 4] = [
+    ("AppXSvc", FIREWALL),
+    (FIREWALL, "Dhcp"),
     ("Schedule", "BrokerInfrastructure"),
     ("Schedule", KEEPER_OF_USERS),
 ];
@@ -211,6 +247,7 @@ const ENDPOINT_TRIGGERS: &str = "\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windo
 const SERVICES: &str = "\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Services";
 const CONTROL: &str = "\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Control";
 
+const ENDPOINTS: &str = "\\RPC Control\\";
 const START: &str = "Start";
 const BY_ITSELF: [u8; 4] = 2u32.to_le_bytes();
 const NUMBER: u32 = 4;
@@ -291,6 +328,7 @@ struct Queue {
 #[derive(Debug, Default)]
 pub(crate) struct Demands {
     services: BTreeMap<String, String>,
+    foreign: Mutex<Vec<String>>,
     list_cleared_by: AtomicU32,
     queue: Mutex<Queue>,
 }
@@ -298,7 +336,7 @@ pub(crate) struct Demands {
 impl Demands {
     pub(crate) fn new(registry: &Registry) -> Result<Self, NtStatus> {
         let known = registry.open(None, SERVICES)?;
-        put_off(&known)?;
+        let foreign = Mutex::new(put_off(&known)?);
         let delay = SERVICE_DELAY.as_millis() as u32;
         registry.open(None, CONTROL)?.set_value(
             "AutostartDelay".to_owned(),
@@ -308,6 +346,7 @@ impl Demands {
         let services = read_triggers(&known)?;
         let demands = Self {
             services,
+            foreign,
             list_cleared_by: AtomicU32::new(0),
             queue: Mutex::default(),
         };
@@ -355,6 +394,15 @@ impl Demands {
         self.raise(&state(name));
     }
 
+    pub(crate) fn meet_person(&self) -> Result<(), NtStatus> {
+        self.ask(KEEPER_OF_SESSIONS);
+        self.ask(KEEPER_OF_USERS);
+        let session = Session::current();
+        session.parts.wait_for_signal(stations::LET_IN)?;
+        session.logon.wait_for_introduction();
+        Ok(())
+    }
+
     fn ask(&self, service: &str) {
         let mut queue = self.queue.lock();
         let is_known = queue.waiting.iter().any(|known| known == service);
@@ -376,8 +424,13 @@ impl Demands {
     }
 
     pub(crate) fn meet<T>(&self, name: &str, find: impl Fn() -> Option<T>) -> Option<T> {
-        let service = self.services.get(&name.to_lowercase())?;
         let is_of_system = Process::current().session() == 0;
+        let Some(service) = self.services.get(&name.to_lowercase()) else {
+            if !is_of_system && name.starts_with(ENDPOINTS) {
+                self.hurry(name);
+            }
+            return None;
+        };
         if Parts::contains_caller() || is_of_system && !Parts::have_basic_services() {
             return None;
         }
@@ -388,6 +441,14 @@ impl Demands {
             drop(queue);
             find().map(Some).or_else(|| has_failed.then_some(None))
         })?
+    }
+
+    fn hurry(&self, missing: &str) {
+        let foreign = std::mem::take(&mut *self.foreign.lock());
+        for service in foreign {
+            tracing::debug!(service, missing, "program may wait for service");
+            self.ask(&service);
+        }
     }
 
     fn next(&self) -> Option<String> {
@@ -416,12 +477,31 @@ pub(crate) fn note_program(line: &str) {
     match service {
         KEEPER_OF_SESSIONS => stations::expect_service(),
         KEEPER_OF_USERS => {
-            if let Err(status) = run_beside_person(logon::announce) {
+            if let Err(status) = run_beside_person(introduce_person) {
                 tracing::error!(%status, "failed to announce logon");
+                Session::current().logon.finish_introduction();
+            }
+        }
+        KEEPER_OF_SIGN_INS => {
+            Session::current().logon.wait_for_introduction();
+            if let Err(status) = run_beside_person(logon::start_shell) {
+                tracing::error!(%status, "failed to start shell");
             }
         }
         _ => {}
     }
+}
+
+fn introduce_person() -> u32 {
+    let status = match wait_until_runs(KEEPER_OF_USERS) {
+        Ok(()) => logon::announce(),
+        Err(status) => {
+            tracing::error!(%status, "manager of users does not run");
+            status.0
+        }
+    };
+    Session::current().logon.finish_introduction();
+    status
 }
 
 fn start_wanted() -> u32 {
@@ -436,16 +516,39 @@ fn start_wanted() -> u32 {
     NtStatus::SUCCESS.0
 }
 
-fn start(service: &str) -> Result<(), NtStatus> {
+fn open(calls: &UserCalls, service: &str, access: u64) -> Result<(Library, u64), NtStatus> {
     const CONNECT: u64 = 1;
+    let library = calls.load("sechost.dll")?;
+    let manager = calls.call(library, "OpenSCManagerW", &[0, 0, CONNECT])?;
+    let name = calls.text(service)?;
+    let service = calls.call(library, "OpenServiceW", &[manager, name, access])?;
+    Ok((library, service))
+}
+
+fn wait_until_runs(service: &str) -> Result<(), NtStatus> {
+    const QUERY: u64 = 0x1 | 0x4;
+    const TELL_OF_RUNNING: u64 = 0x8;
+    const RUNNING: u32 = 4;
+    const LIMIT: Duration = Duration::from_secs(30);
+    let calls = UserCalls::new()?;
+    let (library, service) = open(&calls, service, QUERY)?;
+    let arguments = [service, TELL_OF_RUNNING, LIMIT.as_millis() as u64, 0];
+    match calls.call(library, "WaitServiceState", &arguments)? as u32 {
+        RUNNING => Ok(()),
+        state => {
+            let error = last_error();
+            tracing::error!(state, error, "service does not come to run");
+            Err(NtStatus::UNSUCCESSFUL)
+        }
+    }
+}
+
+fn start(service: &str) -> Result<(), NtStatus> {
     const START: u64 = 0x10;
     const ALREADY_RUNNING: u32 = 1056;
     Session::current().parts.wait_for_basic_services()?;
     let calls = UserCalls::new()?;
-    let library = calls.load("sechost.dll")?;
-    let manager = calls.call(library, "OpenSCManagerW", &[0, 0, CONNECT])?;
-    let name = calls.text(service)?;
-    let service = calls.call(library, "OpenServiceW", &[manager, name, START])?;
+    let (library, service) = open(&calls, service, START)?;
     let is_started = calls.call(library, "StartServiceW", &[service, 0, 0])? as u32 != 0;
     match last_error() {
         _ if is_started => Ok(()),

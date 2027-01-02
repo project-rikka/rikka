@@ -23,6 +23,7 @@ rikka-nt-home.workspace = true
 rikka-nt-graphics.workspace = true
 rikka-nt-kernel.workspace = true
 rikka-nt-ime.workspace = true
+rikka-nt-licensing.workspace = true
 rikka-nt-links.workspace = true
 rikka-nt-media.workspace = true
 rikka-nt-nvapi.workspace = true

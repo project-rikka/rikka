@@ -110,6 +110,25 @@ impl<'a> Key<'a> {
         Ok(Some(text(bytes, false)))
     }
 
+    /// Who may use the key: a self-relative security descriptor.
+    pub fn security(&self) -> Result<Option<&'a [u8]>> {
+        const NONE: u32 = u32::MAX;
+        const LEN_AT: usize = 0x10;
+        const DESCRIPTOR_AT: usize = 0x14;
+        let offset = u32_at(self.cell, 0x2c)?;
+        if offset == NONE {
+            return Ok(None);
+        }
+        let cell = self.cells.get(offset)?;
+        match field(cell, 0)? {
+            [b's', b'k'] => {}
+            other => return Err(Error::Cell(other)),
+        }
+        let len = u32_at(cell, LEN_AT)? as usize;
+        let descriptor = cell.get(DESCRIPTOR_AT..).and_then(|rest| rest.get(..len));
+        descriptor.map(Some).ok_or(Error::Bounds)
+    }
+
     /// When the key last changed, in 100 ns units since 1601.
     pub fn written(&self) -> Result<u64> {
         field(self.cell, 4).map(u64::from_le_bytes)

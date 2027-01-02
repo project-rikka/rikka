@@ -56,6 +56,7 @@ fn call(function: Function, arguments: Arguments, len: usize) -> Option<Vec<u8>>
     let answer = call_user(CALL_PRINTER, whole, |_| message)
         .inspect_err(|status| tracing::warn!(%status, ?function, "printer driver failed"))
         .ok()?;
+    tracing::debug!(?function, answer = ?answer.get(..len), "printer driver answers");
     (answer.len() >= len).then_some(answer)
 }
 

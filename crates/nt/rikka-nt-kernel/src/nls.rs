@@ -226,6 +226,7 @@ impl Nls {
             file: file.as_fd(),
             path: Some(&path),
             offset: 0,
+            commitment: None,
         };
         let range = memory.map(
             len as usize,

@@ -1,11 +1,14 @@
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use rikka_nt_abi::NtStatus;
 use rikka_nt_shared::Mutex;
 
 use super::cng::{Cryptography, fill_random};
-use super::{Control, Device};
+use super::{Control, Device, lending};
 use crate::io::{Progress, Request};
+use crate::parts::Parts;
+use crate::process::Process;
 use crate::session::Session;
 
 mod code {
@@ -72,11 +75,24 @@ fn random_key() -> Result<[u32; 8], NtStatus> {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct SessionKey(Mutex<Option<[u32; 8]>>);
+pub(crate) struct SessionSecrets {
+    key: Mutex<Option<[u32; 8]>>,
+    authority: AtomicU32,
+}
 
-impl SessionKey {
-    fn get(&self) -> Result<[u32; 8], NtStatus> {
-        let mut key = self.0.lock();
+impl SessionSecrets {
+    pub(super) fn is_authority(&self, process: &Process) -> bool {
+        self.authority.load(Ordering::Acquire) == process.id()
+    }
+
+    fn connect_authority(&self, process: &Process) {
+        if Parts::contains_caller() {
+            self.authority.store(process.id(), Ordering::Release);
+        }
+    }
+
+    fn key(&self) -> Result<[u32; 8], NtStatus> {
+        let mut key = self.key.lock();
         match *key {
             Some(key) => Ok(key),
             None => {
@@ -114,7 +130,11 @@ pub(super) struct Secrets;
 impl Device for Secrets {
     fn control(&self, call: Control, request: &Arc<Request>) -> Result<Progress, NtStatus> {
         match call.code {
-            code::CONNECT_AUTHORITY => Ok(Progress::done(SYSTEM_PROCESS.to_le_bytes().to_vec())),
+            code::CONNECT_AUTHORITY => {
+                let secrets = &Session::current().secrets;
+                secrets.connect_authority(Process::current());
+                Ok(Progress::done(SYSTEM_PROCESS.to_le_bytes().to_vec()))
+            }
             code::RANDOM | code::RANDOM_AGAIN => {
                 let mut bytes = vec![0; call.capacity];
                 fill_random(&mut bytes)?;
@@ -125,14 +145,17 @@ impl Device for Secrets {
             | code::DECRYPT_ACROSS_PROCESSES
             | code::ENCRYPT_FOR_LOGON
             | code::DECRYPT_FOR_LOGON => {
-                let key = Session::current().secrets.get()?;
+                let key = Session::current().secrets.key()?;
                 Ok(Progress::done(hide(call.input, &key)))
             }
             code::TAKE_CALLS => {
                 request.defer();
                 Ok(Progress::Pending)
             }
-            _ => Cryptography.control(call, request),
+            _ => match lending::control(&call) {
+                Some(answer) => answer,
+                None => Cryptography.control(call, request),
+            },
         }
     }
 }

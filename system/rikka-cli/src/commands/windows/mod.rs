@@ -137,6 +137,10 @@ fn prepare(launcher: &Launcher, language: Option<String>) -> Result<()> {
     if installation.base.is_none() {
         let language = language.or_else(session_language).unwrap_or_default();
         download(launcher, &language)?;
+    } else if let Some(incomplete) = launcher.home().incomplete_base()?
+        && let Err(error) = download(launcher, &incomplete.manifest.language)
+    {
+        eprintln!("cannot add newer parts of Windows: {error}");
     }
     let shows_progress = io::stderr().is_terminal();
     launcher.prepare(|step| {

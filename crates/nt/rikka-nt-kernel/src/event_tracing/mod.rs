@@ -1,5 +1,6 @@
 mod collectors;
 mod file;
+pub(crate) mod narration;
 mod providers;
 mod reader;
 

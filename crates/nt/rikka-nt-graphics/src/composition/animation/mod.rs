@@ -7,13 +7,12 @@ use rikka_nt_motion::segments::{self, Segment};
 use rikka_nt_motion::{Channels, Force, Formula, Kind, Orders, Playhead, Quantity, Reference};
 use rikka_sync::RwLock;
 
-use super::resources::{Node, Resource, kind};
+use super::resources::{Node, Resource, binding, kind};
 
 pub(super) use self::moment::Moment;
 
 mod property {
     pub(super) const KIND: u32 = 0;
-    pub(super) const CHANNELS: u32 = 5;
     pub(super) const DELAY: u32 = 15;
     pub(super) const COUNT: u32 = 16;
     pub(super) const DIRECTION: u32 = 17;
@@ -88,7 +87,7 @@ pub(super) fn kind_of(animation: &Resource) -> Option<Kind> {
 }
 
 pub(super) fn channels(animation: &Resource) -> Option<Channels> {
-    animation.bytes(property::CHANNELS).and_then(Channels::read)
+    animation.bytes(binding::CHANNELS).and_then(Channels::read)
 }
 
 pub(super) fn number(animation: &Resource, moment: &Moment) -> Option<f32> {

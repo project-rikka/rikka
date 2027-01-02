@@ -129,6 +129,20 @@ fn blank_passwords() -> Setting {
     (path, name, NUMBER, 0u32.to_le_bytes().to_vec())
 }
 
+fn no_host_of_taskbar() -> Setting {
+    const WHEN_ASKED: u32 = 0;
+    let path = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell\\ShellUIHosts\\ShellHost";
+    let data = WHEN_ASKED.to_le_bytes().to_vec();
+    (key(path), "LaunchPolicy".to_owned(), NUMBER, data)
+}
+
+fn printers_for_this_machine_alone() -> Setting {
+    const REFUSED: u32 = 2;
+    let path = key("SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers");
+    let name = "RegisterSpoolerRemoteRpcEndPoint".to_owned();
+    (path, name, NUMBER, REFUSED.to_le_bytes().to_vec())
+}
+
 pub(crate) const IN_CONTAINER: &str = "DevApiIsRunningInVM";
 
 fn sound_without_service() -> [Setting; 2] {
@@ -177,6 +191,8 @@ pub(crate) fn settings(installed: SystemTime) -> Vec<Setting> {
     let mut settings = vec![
         blank_passwords(),
         direct_drawing(),
+        no_host_of_taskbar(),
+        printers_for_this_machine_alone(),
         text(WINDOWS, "CurrentType", "Multiprocessor Free"),
         text(&format!("{NAMES}\\ComputerName"), "ComputerName", &computer),
         text(

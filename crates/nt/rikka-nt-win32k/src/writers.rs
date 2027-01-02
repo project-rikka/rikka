@@ -12,6 +12,7 @@ use crate::handles::HandleKind;
 use crate::layout::{input_context as field, server_info};
 use crate::messages::send;
 use crate::session::{DESKTOP_IDENTITY, Session};
+use crate::standing::WantedStanding;
 use crate::windows::{STYLE_CHILD, STYLE_DISABLED, STYLE_POPUP};
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -366,6 +367,8 @@ impl Writers {
         let made = create::create(
             session,
             Request {
+                standing: WantedStanding::default(),
+                app_frame: None,
                 class,
                 class_name: CLASS.to_owned(),
                 title: Some(TITLE.to_owned()),

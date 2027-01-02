@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rikka_app::prelude::*;
 use rikka_app::quit;
 use rikka_format::format_bytes;
-use rikka_nt_home::Installation;
+use rikka_nt_home::{Base, Installation};
 use rikka_nt_launch::{Launcher, Preparation};
 use rikka_nt_provision::{Failure, Progress, Provision, Step};
 
@@ -51,8 +51,12 @@ pub(crate) struct Opener {
     file: Option<PathBuf>,
     #[untracked]
     provision: Option<Provision>,
+    #[untracked]
+    usable: Option<Installation>,
     pub(crate) stage: Stage,
 }
+
+type Known = (Installation, Option<Base>);
 
 fn explain(failure: &Failure) -> String {
     let label = match failure {
@@ -77,6 +81,7 @@ impl Opener {
             launcher: Arc::new(launcher),
             file,
             provision: None,
+            usable: None,
             stage: Stage::Reading,
         }
     }
@@ -84,16 +89,25 @@ impl Opener {
     pub(crate) fn start(&mut self) {
         let launcher = self.launcher.clone();
         spawn_blocking(
-            move || launcher.home().read(),
-            |opener: &mut Opener, known: rikka_nt_home::Result<Installation>| match known {
-                Ok(known) if known.base.is_none() => opener.stage = Stage::Offer,
-                Ok(known) if !(known.config.is_ready && known.config.has_runtimes) => {
-                    opener.prepare();
+            move || Ok((launcher.home().read()?, launcher.home().incomplete_base()?)),
+            |opener: &mut Opener, known: rikka_nt_home::Result<Known>| match known {
+                Ok((known, _)) if known.base.is_none() => opener.stage = Stage::Offer,
+                Ok((known, Some(incomplete))) => {
+                    opener.usable = Some(known);
+                    opener.download_in(&incomplete.manifest.language);
                 }
-                Ok(_) => opener.meet(),
+                Ok((known, None)) => opener.use_installed(&known),
                 Err(error) => opener.fail(&error),
             },
         );
+    }
+
+    fn use_installed(&mut self, known: &Installation) {
+        if known.config.is_ready && known.config.has_runtimes {
+            self.meet();
+        } else {
+            self.prepare();
+        }
     }
 
     fn fail(&mut self, error: &dyn std::fmt::Display) {
@@ -108,26 +122,34 @@ impl Opener {
     }
 
     pub(crate) fn download(&mut self) {
-        let language = rikka_i18n::current_locale().to_string();
+        self.download_in(&rikka_i18n::current_locale().to_string());
+    }
+
+    fn download_in(&mut self, language: &str) {
         let own = self.launcher.home().own_bases();
-        let provision = Provision::start(&language, own);
+        let provision = Provision::start(language, own);
         stream_keyed(DOWNLOAD, provision.updates(), Self::follow);
         self.provision = Some(provision);
         self.stage = Stage::Downloading(None);
     }
 
     fn follow(&mut self, step: Step) {
-        self.stage = match step {
-            Step::Running(progress) => Stage::Downloading(Some(progress)),
-            Step::Done => return self.prepare(),
-            Step::Failed(failure) => {
-                self.provision = None;
-                match failure {
-                    Failure::Cancelled => Stage::Offer,
-                    failure => Stage::Failed(explain(&failure)),
-                }
+        if let Step::Running(progress) = step {
+            self.stage = Stage::Downloading(Some(progress));
+            return;
+        }
+        self.provision = None;
+        let usable = self.usable.take();
+        match (step, usable) {
+            (Step::Failed(failure), Some(usable)) => {
+                tracing::warn!(%failure, "Windows stays without newer parts");
+                self.use_installed(&usable);
             }
-        };
+            (_, Some(usable)) => self.use_installed(&usable),
+            (Step::Failed(Failure::Cancelled), None) => self.stage = Stage::Offer,
+            (Step::Failed(failure), None) => self.stage = Stage::Failed(explain(&failure)),
+            (_, None) => self.prepare(),
+        }
     }
 
     pub(crate) fn pause(&mut self) {
@@ -137,7 +159,6 @@ impl Opener {
     }
 
     fn prepare(&mut self) {
-        self.provision = None;
         self.stage = Stage::Preparing(Preparation::Windows);
         let launcher = self.launcher.clone();
         let sender = self.sender.clone();

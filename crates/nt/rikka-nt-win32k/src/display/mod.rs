@@ -5,6 +5,7 @@ mod dragging;
 mod floating;
 mod meter;
 mod moments;
+mod panes;
 mod pictures;
 mod seat;
 mod stretch;
@@ -39,6 +40,7 @@ pub(crate) enum Role {
     Popup {
         parent: u32,
         at: Point,
+        is_kept_on_screen: [bool; 2],
         otherwise: Floating,
     },
     Floating(Floating),
@@ -143,12 +145,27 @@ enum Command {
     Parts(u32, Vec<Part>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
+pub(crate) struct Overlay {
+    pub(crate) surface: Arc<Mutex<Surface>>,
+    pub(crate) look: Look,
+}
+
+impl PartialEq for Overlay {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.surface, &other.surface) && self.look == other.look
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Part {
     pub(crate) window: u32,
+    pub(crate) within: u32,
     pub(crate) client: Rect,
     pub(crate) clip: Rect,
     pub(crate) is_visible: bool,
+    pub(crate) is_painted: bool,
+    pub(crate) overlay: Option<Overlay>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,6 +174,7 @@ pub(crate) struct PlacedLayer {
     pub(crate) area: Rect,
     pub(crate) source: [f32; 4],
     pub(crate) opacity: f32,
+    pub(crate) is_above_children: bool,
 }
 
 #[derive(Debug, Default)]

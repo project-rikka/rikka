@@ -47,6 +47,25 @@ fn only_what_programs_use_is_kept() {
             true,
             true,
         ),
+        ("\\Windows\\System32\\DriverStore", true, false),
+        ("\\Windows\\SystemApps", true, true),
+        (
+            "\\Windows\\SystemApps\\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy",
+            true,
+            true,
+        ),
+        (
+            "\\Windows\\SystemApps\\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\\AppxManifest.xml",
+            false,
+            true,
+        ),
+        (
+            "\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy",
+            true,
+            false,
+        ),
+        ("\\Windows\\SystemApps\\Shared\\WebView2SDK", true, true),
+        ("\\Windows\\SystemApps\\Shared\\audio", true, false),
         ("\\Windows\\servicing\\TrustedInstaller.exe", false, true),
         ("\\Windows\\servicing\\Packages", true, false),
     ] {

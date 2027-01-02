@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use rikka_nt_abi::Plain;
-use rikka_nt_kernel::subsystem::{User, code_page, copy_in, copy_out, system_language};
+use rikka_nt_abi::{NtStatus, Plain};
+use rikka_nt_kernel::subsystem::{
+    User, code_page, copy_in, copy_out, system_language, windows_path, written_at,
+};
 
 use rikka_text_font::ScriptPlacement;
 use smallvec::SmallVec;
@@ -11,7 +13,7 @@ use super::gdi;
 use super::objects::bytes_of;
 use super::writing::Spacing;
 use crate::geometry::Point;
-use crate::text::has_wide_letters;
+use crate::text::{has_wide_letters, to_ansi};
 
 fn font_of(dc: u32) -> Option<Arc<Font>> {
     gdi()?.selected_font(dc)
@@ -43,6 +45,34 @@ pub(super) struct TextMetrics {
 }
 
 unsafe impl Plain for TextMetrics {}
+
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub(crate) struct AnsiMetrics {
+    outline_len: u32,
+    first: u8,
+    last: u8,
+    default: u8,
+    space: u8,
+}
+
+unsafe impl Plain for AnsiMetrics {}
+
+const OUTLINE_LEN: usize = 0xe8;
+
+impl AnsiMetrics {
+    fn new(metrics: &TextMetrics, names: &[&str]) -> Self {
+        let narrow = |letter: u16| u8::try_from(letter).unwrap_or(u8::MAX);
+        let names: usize = names.iter().map(|name| to_ansi(name).len() + 1).sum();
+        Self {
+            outline_len: (OUTLINE_LEN + names) as u32,
+            first: narrow(metrics.first),
+            last: narrow(metrics.last),
+            default: narrow(metrics.default),
+            space: narrow(metrics.space),
+        }
+    }
+}
 
 pub(crate) fn describe_font(font: &Font) -> ([i32; 2], impl Plain) {
     let metrics = metrics_of(font);
@@ -163,13 +193,14 @@ pub(crate) fn text_metrics(dc: u32, to: User<u8>, len: u32) -> bool {
     let Some(font) = font_of(dc) else {
         return false;
     };
-    let bytes = bytes_of(metrics_of(&font));
+    let metrics = metrics_of(&font);
+    let mut bytes = bytes_of(metrics);
+    bytes.extend(bytes_of(AnsiMetrics::new(&metrics, &[])));
     let len = bytes.len().min(len as usize);
     copy_out(to.address(), &bytes[..len]).is_ok()
 }
 
-pub(crate) fn outline_metrics(dc: u32, len: u32, to: User<u8>, _extra: u64) -> u32 {
-    const FIXED_LEN: usize = 0xe8;
+pub(crate) fn outline_metrics(dc: u32, len: u32, to: User<u8>, ansi: User<AnsiMetrics>) -> u32 {
     let Some(font) = font_of(dc) else {
         return 0;
     };
@@ -177,7 +208,14 @@ pub(crate) fn outline_metrics(dc: u32, len: u32, to: User<u8>, _extra: u64) -> u
     let [full_name, style] = font
         .first_face()
         .map_or_else(Default::default, |face| face.names.clone());
-    let names: Vec<Vec<u8>> = [&family, &family, &style, &full_name]
+    let names = [&*family, &*family, &*style, &*full_name];
+    let metrics = metrics_of(&font);
+    if let Some(ansi) = ansi.given()
+        && ansi.write(AnsiMetrics::new(&metrics, &names)).is_err()
+    {
+        return 0;
+    }
+    let names: Vec<Vec<u8>> = names
         .iter()
         .map(|name| {
             name.encode_utf16()
@@ -186,16 +224,16 @@ pub(crate) fn outline_metrics(dc: u32, len: u32, to: User<u8>, _extra: u64) -> u
                 .collect()
         })
         .collect();
-    let total = FIXED_LEN + names.iter().map(Vec::len).sum::<usize>();
+    let total = OUTLINE_LEN + names.iter().map(Vec::len).sum::<usize>();
     if to.is_null() {
         return total as u32;
     }
     let mut bytes = Vec::with_capacity(total);
     bytes.extend((total as u32).to_le_bytes());
-    bytes.extend(bytes_of(metrics_of(&font)));
-    bytes.resize(FIXED_LEN, 0);
+    bytes.extend(bytes_of(metrics));
+    bytes.resize(OUTLINE_LEN, 0);
     describe_design(&font, &mut bytes);
-    let mut at = FIXED_LEN as u64;
+    let mut at = OUTLINE_LEN as u64;
     for (index, name) in names.iter().enumerate() {
         let field = 0xc8 + index * 8;
         bytes[field..field + 8].copy_from_slice(&at.to_le_bytes());
@@ -554,6 +592,15 @@ pub(crate) fn rasterizer_status(to: User<[u16; 4]>, _len: u32) -> bool {
         .is_ok()
 }
 
+const ERROR_SUCCESS: u32 = 0;
+const ERROR_INVALID_PARAMETER: u32 = 87;
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+const ERROR_NOACCESS: u32 = 998;
+
+fn told<T>(given: Result<T, NtStatus>) -> u32 {
+    given.map_or(ERROR_NOACCESS, |_| ERROR_SUCCESS)
+}
+
 fn font_by_identity(identity: u32) -> Option<Arc<Font>> {
     fonts().by_identity(identity)
 }
@@ -564,27 +611,29 @@ pub(crate) fn file_information(
     to: User<u8>,
     room: u64,
     needed: User<u64>,
-) -> bool {
-    const HEADER_LEN: usize = 16;
-    let Some(font) = font_by_identity(identity) else {
-        return false;
+) -> u32 {
+    const DRIVES: &str = "\\??\\";
+    let font = font_by_identity(identity);
+    let Some((path, data)) = font.as_deref().and_then(Font::file) else {
+        return ERROR_INVALID_PARAMETER;
     };
-    let Some((path, data)) = font.file() else {
-        return false;
+    let is_in_memory = path.as_os_str().is_empty();
+    let (written, path) = if is_in_memory {
+        (0, String::new())
+    } else {
+        let written = written_at(path).unwrap_or_default();
+        (written, format!("{DRIVES}{}", windows_path(path)))
     };
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let path: Vec<u8> = format!("C:\\Windows\\Fonts\\{name}")
-        .encode_utf16()
-        .chain([0])
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    let mut bytes = vec![0; HEADER_LEN];
-    bytes[8..].copy_from_slice(&(data.len() as u64).to_le_bytes());
-    bytes.extend(path);
+    let mut bytes = written.to_le_bytes().to_vec();
+    bytes.extend((data.len() as u64).to_le_bytes());
+    bytes.extend(path.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
     if let Some(needed) = needed.given() {
         let _ = needed.write(bytes.len() as u64);
     }
-    room as usize >= bytes.len() && to.write_all(&bytes).is_ok()
+    if (room as usize) < bytes.len() {
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    told(to.write_all(&bytes))
 }
 
 pub(crate) fn file_data(
@@ -593,18 +642,16 @@ pub(crate) fn file_data(
     offset: User<u64>,
     to: User<u8>,
     len: u64,
-) -> bool {
-    let (Some(font), Ok(offset)) = (font_by_identity(identity), offset.read()) else {
-        return false;
+) -> u32 {
+    let Ok(offset) = offset.read() else {
+        return ERROR_NOACCESS;
     };
-    let Some((_, data)) = font.file() else {
-        return false;
-    };
-    let offset = offset as usize;
-    offset
-        .checked_add(len as usize)
-        .and_then(|end| data.get(offset..end))
-        .is_some_and(|part| to.write_all(part).is_ok())
+    let font = font_by_identity(identity);
+    let part = font.as_deref().and_then(Font::file).and_then(|(_, data)| {
+        let offset = offset as usize;
+        data.get(offset..offset.checked_add(len as usize)?)
+    });
+    part.map_or(ERROR_INVALID_PARAMETER, |part| told(to.write_all(part)))
 }
 
 pub(crate) fn dc_charset(dc: u32) -> u32 {

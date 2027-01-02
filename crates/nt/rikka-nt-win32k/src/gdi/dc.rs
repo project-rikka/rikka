@@ -16,6 +16,7 @@ use super::table::{
     STOCK_DEFAULT_PALETTE, STOCK_SYSTEM_FONT, STOCK_WHITE_BRUSH,
 };
 use crate::geometry::{Point, Rect, Region};
+use crate::position;
 use crate::session::Session;
 use crate::threads;
 use crate::windows::Area;
@@ -85,7 +86,6 @@ pub(crate) struct Settings {
     pub(crate) palette: u32,
     pub(crate) miter_limit: f32,
     pub(crate) turn: Turn,
-    pub(crate) text_scale: (f32, f32),
     pub(crate) adjustment: Adjustment,
     pub(crate) color_space: u32,
 }
@@ -138,7 +138,6 @@ impl Dc {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Attributes {
     world: Transform,
-    enlarged: (f32, f32),
     pub(crate) address: u64,
     pub(crate) text: u32,
     pub(crate) background: u32,
@@ -201,7 +200,6 @@ impl Attributes {
         };
         Ok(Self {
             world: settings.world,
-            enlarged: settings.text_scale,
             address,
             text: from_color_ref(word(attributes::TEXT_COLOR)),
             background: from_color_ref(word(attributes::BACKGROUND)),
@@ -257,10 +255,7 @@ impl Attributes {
     pub(crate) fn text_scale(&self) -> (f32, f32) {
         let device = self.device();
         let along = |x: f32, y: f32| if y == 0.0 { x.abs() } else { x.hypot(y) };
-        (
-            along(device.xx, device.yx) * self.enlarged.0,
-            along(device.xy, device.yy) * self.enlarged.1,
-        )
+        (along(device.xx, device.yx), along(device.xy, device.yy))
     }
 
     pub(crate) fn to_device(self, point: Point) -> Point {
@@ -391,6 +386,7 @@ pub(crate) struct Canvas {
     pub(crate) attributes: Attributes,
     pub(crate) miter_limit: f32,
     window: Option<u32>,
+    newly_painted: Option<u32>,
     follower: Option<Arc<Mutex<Dc>>>,
 }
 
@@ -416,6 +412,11 @@ impl Canvas {
         if let Some(window) = self.window {
             let area = area.intersection(&self.clip.bounds());
             session.display.damage(window, area);
+            if let Some(window) = self.newly_painted
+                && !area.is_empty()
+            {
+                position::note_painted(session, window);
+            }
             if let Ok(thread) = threads::current(session) {
                 thread.queue.record.must_ask();
             }
@@ -555,7 +556,6 @@ impl Gdi {
                 palette: self.stock(STOCK_DEFAULT_PALETTE),
                 miter_limit: 10.0,
                 turn: Turn::default(),
-                text_scale: (1.0, 1.0),
                 adjustment: Adjustment::default(),
                 color_space: 0,
             },
@@ -596,6 +596,7 @@ impl Gdi {
         let dc = whole.lock();
         let follower = dc.drawn.is_followed.then(|| whole.clone());
         let attributes = dc.drawing().ok()?;
+        let mut newly_painted = None;
         let (surface, origin, mut clip, window) = match dc.target {
             Target::Memory | Target::Page { .. } => {
                 let (surface, bounds) = self.look(dc.bitmap, |object| match object {
@@ -618,6 +619,7 @@ impl Gdi {
                     Area::Window => window.rect.origin(),
                     _ => window.client.origin(),
                 };
+                newly_painted = (!window.is_painted).then_some(handle);
                 let mut clip = windows.visible_region(handle, area);
                 if let Some(limit) = &dc.limit {
                     clip.intersect_region(limit);
@@ -645,6 +647,7 @@ impl Gdi {
             attributes,
             miter_limit: dc.settings.miter_limit,
             window,
+            newly_painted,
             follower,
         })
     }

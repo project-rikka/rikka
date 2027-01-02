@@ -33,6 +33,16 @@ impl Watch {
         });
     }
 
+    pub(super) fn expect_end_of(&mut self, animation: &Node) {
+        let watched = self
+            .0
+            .iter_mut()
+            .find(|known| std::ptr::eq(known.resource.as_ptr(), Arc::as_ptr(animation)));
+        if let Some(watched) = watched {
+            watched.is_running = true;
+        }
+    }
+
     pub(super) fn news(&mut self, moment: &Moment) -> Vec<News> {
         self.0.retain(|watched| watched.resource.strong_count() > 0);
         self.0

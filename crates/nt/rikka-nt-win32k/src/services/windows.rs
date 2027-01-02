@@ -7,20 +7,23 @@ use rikka_nt_kernel::subsystem::{
 use super::classes::class_atom;
 use super::{session, window};
 use crate::activation;
-use crate::create::{self, Request};
+use crate::app_frame::AppFrame;
+use crate::create::{self, MESSAGE_PARENT, Request};
 use crate::display::Arrangement;
 use crate::events::{self, event, object};
 use crate::geometry::{Point, Rect};
 use crate::messages::{WM_CANCELMODE, WM_ENABLE, send, send_structure};
+use crate::paint;
 use crate::position::{self, WindowPosition};
 use crate::procedures::Procedure;
 use crate::session::{DESKTOP_PROCESS, Session};
+use crate::standing::WantedStanding;
 use crate::taskbar;
 use crate::tasks::Task;
 use crate::text::{LargeString, NameOrAtom, read_name, write_terminated};
 use crate::windows::{
-    EXTENDED_TRANSPARENT, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED, STYLE_MINIMIZED,
-    STYLE_VISIBLE,
+    EXTENDED_LAYERED, EXTENDED_TRANSPARENT, Look, STYLE_CHILD, STYLE_DISABLED, STYLE_MAXIMIZED,
+    STYLE_MINIMIZED, STYLE_VISIBLE,
 };
 
 const ERROR_CANNOT_FIND_CLASS: u32 = 1407;
@@ -57,11 +60,13 @@ pub(super) fn create(
     menu: u64,
     instance: u64,
     parameter: u64,
-    _flags: u32,
-    _expected: u32,
-    class_instance: u64,
+    band: u32,
+    _subsystem_version: u32,
+    traits: u32,
     _context: u64,
 ) -> u64 {
+    const SHELL_MANAGED: u32 = 1;
+    const APP_FRAME: u32 = 2;
     let Some(session) = session() else {
         return 0;
     };
@@ -80,14 +85,7 @@ pub(super) fn create(
         .and_then(|name| class_atom(session, name, false))
         .and_then(|atom| {
             let windows = session.windows.lock();
-            windows.classes.find(
-                atom,
-                if class_instance == 0 {
-                    instance
-                } else {
-                    class_instance
-                },
-            )
+            windows.classes.find(atom, instance)
         });
     let Some(id) = id else {
         let at = crate::threads::client_field::<u64>(0xd0)
@@ -108,6 +106,11 @@ pub(super) fn create(
         NameOrAtom::Atom(atom) => format!("\u{ffff}{}", char::from_u32(atom.into()).unwrap_or(' ')),
     });
     let request = Request {
+        standing: WantedStanding {
+            band: (band != 0).then_some(band),
+            is_shell_managed: traits & SHELL_MANAGED != 0,
+        },
+        app_frame: (traits & APP_FRAME != 0).then(AppFrame::default),
         class: id,
         class_name,
         title,
@@ -335,7 +338,6 @@ pub(super) fn find(
     title: User<UnicodeString>,
     _kind: u32,
 ) -> u64 {
-    const MESSAGE_PARENT: u64 = u64::MAX - 2;
     let Some(session) = session() else {
         return 0;
     };
@@ -394,8 +396,17 @@ pub(super) fn find(
         .map_or(0, |window| window.handle.into())
 }
 
+pub(super) fn set_extended_style(session: &Session, handle: u32, change: fn(u32) -> u32) {
+    let before = {
+        let windows = session.windows.lock();
+        windows.get(handle).map(|window| window.extended_style)
+    };
+    if let Some(before) = before {
+        change_style(session, handle, EXTENDED_STYLE, change(before));
+    }
+}
+
 fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
-    const EXTENDED_STYLE: i32 = -20;
     let is_extended = index == EXTENDED_STYLE;
     let read = || {
         let windows = session.windows.lock();
@@ -410,6 +421,9 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
     let before = read();
     let wide = i64::from(index) as u64;
     let [_, after] = send_structure(session, handle, WM_STYLECHANGING, wide, [before, value]).1;
+    let stops_layering =
+        is_extended && before & EXTENDED_LAYERED != 0 && after & EXTENDED_LAYERED == 0;
+    let mut joined = None;
     {
         let mut windows = session.windows.lock();
         if let Some(window) = windows.get_mut(handle) {
@@ -418,8 +432,22 @@ fn change_style(session: &Session, handle: u32, index: i32, value: u32) -> u32 {
             } else {
                 window.style = after;
             }
+            if stops_layering {
+                window.look = Look {
+                    region: window.look.region.take(),
+                    ..Look::default()
+                };
+                joined = std::mem::take(&mut window.is_apart).then_some(window.rect);
+            }
         }
         windows.publish(&session.desktop, handle);
+    }
+    if stops_layering {
+        position::refresh_look(session, handle);
+    }
+    if let Some(rect) = joined {
+        position::update_parts(session, handle);
+        paint::invalidate(session, handle, rect.into(), true, true);
     }
     send_structure(session, handle, WM_STYLECHANGED, wide, [before, after]);
     before
@@ -634,6 +662,7 @@ pub(super) fn set_parent(handle: u64, parent: u64) -> u64 {
     };
     let parent = match parent {
         0 => session.root(),
+        MESSAGE_PARENT => session.message_root(),
         parent => parent as u32,
     };
     let (before, was_visible) = {

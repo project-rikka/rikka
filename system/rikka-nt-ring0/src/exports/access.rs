@@ -1,11 +1,11 @@
-use core::mem::size_of;
+use core::mem::{MaybeUninit, size_of};
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicI64, Ordering};
 
 use rikka_nt_executive::Tag;
 
 use super::security::{Descriptor, assign, len, sid_len};
-use super::tokens::{Subject, capture_subject, check_access, effective, release_subject};
+use super::tokens::{Subject, capture_subject_of, check_access, effective, release_subject};
 use super::{pool, process as processes, system};
 use crate::driver::UnicodeString;
 use crate::exports::zw;
@@ -86,13 +86,25 @@ pub(super) unsafe extern "win64" fn create_state(
     wanted: u32,
     mapping: *const [u32; 4],
 ) -> u32 {
+    let (thread, process) = (Thread::current(), process::current());
+    unsafe { create_state_of(thread, process, state, more, wanted, mapping) }
+}
+
+pub(super) unsafe extern "win64" fn create_state_of(
+    thread: *mut Thread,
+    process: *mut Process,
+    state: *mut AccessState,
+    more: *mut MoreState,
+    wanted: u32,
+    mapping: *const [u32; 4],
+) -> u32 {
     const MAY_TRAVERSE: u32 = 1;
     unsafe {
         state.write_bytes(0, 1);
         more.write_bytes(0, 1);
         let mapping = mapping.as_ref().copied();
         let wanted = mapping.map_or(wanted, |mapping| without_generic(wanted, mapping));
-        capture_subject(&raw mut (*state).subject);
+        capture_subject_of(thread, process, &raw mut (*state).subject);
         system::invoke(
             zw!("ZwAllocateLocallyUniqueId"),
             &[(&raw mut (*state).id) as u64],
@@ -118,6 +130,18 @@ pub(super) unsafe extern "win64" fn delete_state(state: *mut AccessState) {
             }
         }
         release_subject(&raw mut (*state).subject);
+    }
+}
+
+pub(crate) unsafe fn with_access_state<T>(wanted: u32, work: impl FnOnce(u64) -> T) -> T {
+    let mut state = MaybeUninit::<AccessState>::uninit();
+    let mut more = MaybeUninit::<MoreState>::uninit();
+    let state = state.as_mut_ptr();
+    unsafe {
+        create_state(state, more.as_mut_ptr(), wanted, ptr::null());
+        let done = work(state as u64);
+        delete_state(state);
+        done
     }
 }
 

@@ -1,10 +1,10 @@
-use std::fs;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 
 use rikka_nt_abi::NtStatus;
 
 use super::links::{self, Link, Local, Route};
+use super::resolver::Resolver;
 use super::tables;
 use crate::registry::{Key, Registry};
 use crate::session::Session;
@@ -14,43 +14,6 @@ const TEXT: u32 = 1;
 const HALF: u32 = 4;
 const TEXTS: u32 = 7;
 const SERVICES: &str = "\\REGISTRY\\MACHINE\\SYSTEM\\CurrentControlSet\\Services";
-
-#[derive(Debug, Default)]
-struct Resolver {
-    servers: Vec<IpAddr>,
-    domains: Vec<String>,
-}
-
-impl Resolver {
-    fn read() -> Self {
-        let mut resolver = Self::default();
-        let text = fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
-        for line in text.lines() {
-            let mut words = line.split_whitespace();
-            match words.next() {
-                Some("nameserver") => {
-                    resolver
-                        .servers
-                        .extend(words.filter_map(|word| word.parse::<IpAddr>().ok()));
-                }
-                Some("search" | "domain") => {
-                    resolver.domains = words.map(str::to_owned).collect();
-                }
-                _ => {}
-            }
-        }
-        resolver
-    }
-
-    fn servers(&self, is_wanted: impl Fn(&IpAddr) -> bool) -> String {
-        self.servers
-            .iter()
-            .filter(|server| is_wanted(server))
-            .map(IpAddr::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    }
-}
 
 fn set(
     registry: &Registry,
@@ -104,7 +67,7 @@ impl Publisher<'_> {
         let domain = self.resolver.domains.first().map_or("", String::as_str);
         set_text(self.registry, parameters, "Hostname", &name)?;
         set_text(self.registry, parameters, "NV Hostname", &name)?;
-        set_text(self.registry, parameters, "DhcpDomain", domain)?;
+        set_text(self.registry, parameters, "Domain", domain)?;
         set_text(
             self.registry,
             parameters,
@@ -112,7 +75,7 @@ impl Publisher<'_> {
             &self.resolver.domains.join(","),
         )?;
         let servers = self.resolver.servers(IpAddr::is_ipv4);
-        set_text(self.registry, parameters, "DhcpNameServer", &servers)
+        set_text(self.registry, parameters, "NameServer", &servers)
     }
 
     fn interface(
@@ -146,26 +109,26 @@ impl Publisher<'_> {
                 .checked_shl(32 - u32::from(local.prefix))
                 .unwrap_or_default()
         });
-        set(self.registry, &key, "EnableDHCP", HALF, vec![1, 0, 0, 0])?;
-        set_text(self.registry, &key, "DhcpDomain", domain)?;
+        set(self.registry, &key, "EnableDHCP", HALF, vec![0; 4])?;
+        set_text(self.registry, &key, "Domain", domain)?;
         set_text(
             self.registry,
             &key,
-            "DhcpNameServer",
+            "NameServer",
             &self.resolver.servers(IpAddr::is_ipv4),
         )?;
-        set_text(self.registry, &key, "DhcpIPAddress", &address.to_string())?;
-        set_text(
+        set_texts(self.registry, &key, "IPAddress", &address.to_string())?;
+        set_texts(
             self.registry,
             &key,
-            "DhcpSubnetMask",
+            "SubnetMask",
             &Ipv4Addr::from(mask).to_string(),
         )?;
         let gateway = gateway.map(|gateway| gateway.to_string());
         set_texts(
             self.registry,
             &key,
-            "DhcpDefaultGateway",
+            "DefaultGateway",
             gateway.as_deref().unwrap_or_default(),
         )
     }

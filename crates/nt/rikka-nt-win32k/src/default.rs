@@ -3,6 +3,7 @@ use rikka_nt_kernel::subsystem::User;
 use rikka_nt_measures::key::HELD;
 
 use crate::activation;
+use crate::app_frame::{self, WM_FRAME_ACTIVATED};
 use crate::child_frame::{self, Edge};
 use crate::create::{self, size_limits};
 use crate::display::Arrangement;
@@ -40,7 +41,7 @@ const WM_KEYUP: u32 = 0x0101;
 const WM_SYSKEYUP: u32 = 0x0105;
 const WM_SYSCHAR: u32 = 0x0106;
 
-pub(crate) const FORWARDED: [u32; 29] = [
+pub(crate) const FORWARDED: [u32; 30] = [
     WM_CANCELMODE,
     WM_ACTIVATE,
     WM_SETREDRAW,
@@ -70,6 +71,7 @@ pub(crate) const FORWARDED: [u32; 29] = [
     WM_SYSKEYUP,
     WM_SYSCHAR,
     WM_PRINT,
+    WM_FRAME_ACTIVATED,
 ];
 
 const HIT_CAPTION: u32 = 2;
@@ -138,6 +140,31 @@ fn erase(session: &Session, handle: u32, dc: u32) -> bool {
     true
 }
 
+pub(crate) fn paint_margin(session: &Session, window: &Window) {
+    let target = Target::Window {
+        handle: window.handle,
+        area: Area::Window,
+    };
+    let Ok(dc) = session.gdi.create_dc(target, None) else {
+        return;
+    };
+    if let Some(canvas) = session.gdi.canvas(session, dc) {
+        let to_window = window.rect.origin().negated();
+        let mut around = Region::from(window.rect.offset(to_window));
+        around.subtract(&window.client.offset(to_window));
+        let color = Fill::Solid(from_color_ref(session.system_color(COLOR_BUTTON_FACE)));
+        for part in around.parts() {
+            canvas.fill(
+                session,
+                part.offset(canvas.origin),
+                &color,
+                RasterOperation::PATTERN_COPY,
+            );
+        }
+    }
+    session.gdi.remove(dc);
+}
+
 fn paint_frame(session: &Session, handle: u32) {
     let Some(window) = session.windows.lock().get(handle).cloned() else {
         return;
@@ -149,6 +176,7 @@ fn paint_frame(session: &Session, handle: u32) {
     if frame::is_framed(&window) {
         return;
     }
+    paint_margin(session, &window);
     let target = Target::Window {
         handle,
         area: Area::Window,
@@ -157,8 +185,6 @@ fn paint_frame(session: &Session, handle: u32) {
         return;
     };
     if let Some(canvas) = session.gdi.canvas(session, dc) {
-        let mut around = Region::from(window.rect.offset(window.rect.origin().negated()));
-        around.subtract(&window.client.offset(window.rect.origin().negated()));
         let color = |index: usize| Fill::Solid(from_color_ref(session.system_color(index)));
         let fill = |area: Rect, index: usize| {
             canvas.fill(
@@ -168,9 +194,6 @@ fn paint_frame(session: &Session, handle: u32) {
                 RasterOperation::PATTERN_COPY,
             );
         };
-        for part in around.parts() {
-            fill(*part, COLOR_BUTTON_FACE);
-        }
         let mut edge = Rect::from_size(0, 0, window.rect.width(), window.rect.height());
         let mut ring = |light: usize, dark: usize| {
             let Rect {
@@ -433,6 +456,15 @@ pub(crate) fn answer(session: &Session, handle: u32, message: &Message, is_ansi:
             if wide & 0xffff != INACTIVE && wide & MINIMIZED == 0 {
                 activation::focus(session, handle);
             }
+            if let Some(guest) = app_frame::guest_of(session, handle) {
+                app_frame::tell_guest(session, guest, wide);
+            }
+            0
+        }
+        WM_FRAME_ACTIVATED => {
+            if wide != 0 {
+                app_frame::take_focus(session, handle);
+            }
             0
         }
         WM_SETCURSOR => set_cursor(session, handle, long),
@@ -501,7 +533,8 @@ pub(crate) fn answer(session: &Session, handle: u32, message: &Message, is_ansi:
         }
         WM_KEYUP | WM_SYSKEYUP => {
             let is_menu_key = matches!(wide as u8, VK_MENU | VK_F10);
-            if is_menu_key && session.is_menu_key_pending(false) {
+            let was_pending = session.is_menu_key_pending(false);
+            if is_menu_key && was_pending {
                 let top = session.windows.lock().top_level(handle);
                 post(session, top, WM_SYSCOMMAND, COMMAND_KEY_MENU, 0);
             }

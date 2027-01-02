@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rikka_nt_abi::{Handle, NtStatus};
+use rikka_nt_protection::{Protection, Strength};
 
 use crate::Error;
 use crate::cpu::User;
@@ -99,7 +100,7 @@ impl Report {
         self.write(
             Self::SUCCESS,
             &[
-                0,
+                created_as(born.process.protection),
                 file.0,
                 section.0,
                 born.parameters,
@@ -110,6 +111,16 @@ impl Report {
                 0,
             ],
         )
+    }
+}
+
+fn created_as(protection: Option<Protection>) -> u64 {
+    const PROTECTED: u64 = 1 << 0;
+    const PROTECTED_LIGHT: u64 = 1 << 4;
+    match protection.map(|protection| protection.strength) {
+        Some(Strength::Full) => PROTECTED,
+        Some(Strength::Light) => PROTECTED | PROTECTED_LIGHT,
+        None => 0,
     }
 }
 

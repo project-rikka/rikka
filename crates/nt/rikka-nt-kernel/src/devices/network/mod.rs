@@ -2,8 +2,12 @@ mod cards;
 mod configuration;
 mod echo;
 mod links;
+mod resolver;
+mod resolving;
+mod settings;
 mod sockets;
 mod tables;
+mod telling;
 
 use std::sync::{Arc, OnceLock};
 
@@ -14,8 +18,13 @@ use super::{Control, Device};
 use crate::cpu::User;
 use crate::io::{Progress, Request};
 use crate::narrow::Width;
+use crate::process::Process;
+use crate::session::Session;
 pub(crate) use cards::NetworkCard;
-use tables::{Group, Module, Row};
+pub(crate) use links::send_through;
+pub(crate) use resolver::Resolver;
+use tables::{Group, INTERNET_INTERFACES, Module, Row};
+pub(crate) use telling::NetworkState;
 
 mod code {
     pub(super) const GET_PARAMETER: u32 = 0x12_0007;
@@ -32,6 +41,13 @@ mod code {
 const COMPARTMENTS: u64 = 2;
 
 const BEST_ROUTE: u64 = 0;
+const RESOLVED_NEIGHBOUR: u64 = 0x14;
+
+const GROUPS: i32 = libc::RTMGRP_LINK
+    | libc::RTMGRP_IPV4_IFADDR
+    | libc::RTMGRP_IPV6_IFADDR
+    | libc::RTMGRP_IPV4_ROUTE
+    | libc::RTMGRP_IPV6_ROUTE;
 
 #[derive(Debug)]
 pub(crate) struct Network;
@@ -149,6 +165,9 @@ impl Call {
         if is_internet && table == BEST_ROUTE {
             return tables::best_route(module, &key);
         }
+        if is_internet && table == RESOLVED_NEIGHBOUR {
+            return resolving::resolve(module, &key);
+        }
         tables::rows(module, table)?
             .into_iter()
             .find(|row| {
@@ -229,6 +248,28 @@ fn get_one(call: &Call) -> Result<Progress, NtStatus> {
     Ok(Progress::done(Vec::new()))
 }
 
+fn set_all(call: &Call) -> Result<Progress, NtStatus> {
+    const KEY: usize = 5;
+    const SETTABLE: usize = 7;
+    if let Some(version) = echo::version_of(call) {
+        echo::send(call, version)?;
+        return Ok(Progress::done(Vec::new()));
+    }
+    let (module, table) = (call.module(2)?, call.half(3) as u64);
+    let is_internet = matches!(module, Module::Internet4 | Module::Internet6);
+    let is_of_system = Process::current().session() == 0;
+    if !is_internet || table != INTERNET_INTERFACES || !is_of_system {
+        return Err(NtStatus::ACCESS_DENIED);
+    }
+    let (key, settable) = (call.column(KEY), call.column(SETTABLE));
+    let key = key.to.read_all(key.len)?;
+    let settable = settable.to.read_all(settable.len)?;
+    let network = &Session::current().network;
+    network.settings.set(module, table, key, &settable);
+    network.note_change();
+    Ok(Progress::done(Vec::new()))
+}
+
 struct Watcher {
     waiting: Mutex<Vec<Arc<Request>>>,
 }
@@ -237,12 +278,7 @@ fn watcher() -> Result<&'static Watcher, NtStatus> {
     static WATCHER: OnceLock<Option<Watcher>> = OnceLock::new();
     const NAME: &str = "rikka-nt-network";
     let started = WATCHER.get_or_init(|| {
-        let groups = libc::RTMGRP_LINK
-            | libc::RTMGRP_IPV4_IFADDR
-            | libc::RTMGRP_IPV6_IFADDR
-            | libc::RTMGRP_IPV4_ROUTE
-            | libc::RTMGRP_IPV6_ROUTE;
-        let file = links::open(groups as u32)
+        let file = links::open(GROUPS as u32)
             .inspect_err(|error| tracing::warn!("failed to watch network: {error}"))
             .ok()?;
         rikka_nt_shared::spawn(
@@ -358,7 +394,8 @@ impl Device for Network {
             }
             code::REGISTER_FOR_CHANGES => {
                 let call = Call::read(&control)?;
-                call.module(1)?;
+                let (module, table) = (call.module(1)?, call.half(2) as u64);
+                Session::current().network.subscribe(module, table)?;
                 let registration = call.0.last().copied().unwrap_or_default();
                 Width::of_process().write(registration, crate::security::unique_id())?;
                 Ok(Progress::done(Vec::new()))
@@ -367,12 +404,7 @@ impl Device for Network {
             code::GET_PARAMETER => get_one(&Call::read(&control)?),
             code::GET_ALL_PARAMETERS => get_all(&Call::read(&control)?),
             code::ENUMERATE => enumerate(&control),
-            code::SET_ALL_PARAMETERS => {
-                let call = Call::read(&control)?;
-                let version = echo::version_of(&call).ok_or(NtStatus::ACCESS_DENIED)?;
-                echo::send(&call, version)?;
-                Ok(Progress::done(Vec::new()))
-            }
+            code::SET_ALL_PARAMETERS => set_all(&Call::read(&control)?),
             code::SET_PARAMETER => Err(NtStatus::ACCESS_DENIED),
             code => {
                 tracing::debug!(code = format_args!("{code:#x}"), "unknown network call");

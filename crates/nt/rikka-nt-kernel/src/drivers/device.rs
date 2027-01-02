@@ -192,6 +192,7 @@ pub(super) fn open(
     let process = Process::current().id().into();
     let thread = current_thread_id().into();
     let (access, sharing) = (opening.access.into(), opening.sharing.into());
+    let options = (opening.disposition << 24 | opening.options).into();
     let rest = to_utf16_bytes(rest);
     let attributes = list_of(&opening.attributes);
     let address = host.within(move |_| {
@@ -206,6 +207,7 @@ pub(super) fn open(
                 name: [place + wish_len as u64, rest.len() as u64],
                 access,
                 sharing,
+                options,
                 is_synchronous: 1,
                 process,
                 thread,

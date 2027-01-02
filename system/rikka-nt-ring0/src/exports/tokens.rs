@@ -188,6 +188,40 @@ pub(super) unsafe extern "win64" fn forget_token(token: *mut u8) {
     }
 }
 
+pub(super) unsafe extern "win64" fn check_access_of(
+    descriptor: *const u8,
+    primary: *mut u8,
+    client: *mut u8,
+    wanted: u32,
+    granted_before: u32,
+    privileges: *mut *mut u8,
+    mapping: *const u32,
+    mode: u8,
+    granted: *mut u32,
+    status: *mut u32,
+) -> u8 {
+    let subject = Subject {
+        client,
+        level: IMPERSONATION,
+        primary,
+        process: 0,
+    };
+    unsafe {
+        check_access(
+            descriptor,
+            &raw const subject,
+            1,
+            wanted,
+            granted_before,
+            privileges,
+            mapping,
+            mode,
+            granted,
+            status,
+        )
+    }
+}
+
 pub(super) unsafe extern "win64" fn check_access(
     descriptor: *const u8,
     subject: *const Subject,

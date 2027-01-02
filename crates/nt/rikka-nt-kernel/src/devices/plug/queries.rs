@@ -69,7 +69,7 @@ pub(super) struct Query {
     state: Mutex<State>,
 }
 
-fn property(reader: &mut Reader<'_>) -> Result<(PropertyKey, bool), NtStatus> {
+pub(super) fn property(reader: &mut Reader<'_>) -> Result<(PropertyKey, bool), NtStatus> {
     let set = reader.id()?;
     let number = reader.word()?;
     let _store = reader.word()?;

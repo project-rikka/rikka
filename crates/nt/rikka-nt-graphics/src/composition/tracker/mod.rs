@@ -1,4 +1,4 @@
-use rikka_nt_motion::{Glide, Pace};
+use rikka_nt_motion::{Bonds, Glide, Pace};
 use std::sync::{Arc, Weak};
 
 use rikka_sync::RwLock;
@@ -132,6 +132,7 @@ pub(super) struct Stand {
     speeds: [f32; PARTS],
     told: [f32; PARTS],
     ends: Ends,
+    is_led: bool,
 }
 
 impl Default for Stand {
@@ -148,6 +149,7 @@ impl Default for Stand {
             speeds: [0.0; PARTS],
             told: START,
             ends: [[0.0; 2]; PARTS],
+            is_led: false,
         }
     }
 }
@@ -187,6 +189,7 @@ impl Stand {
         self.position_animation = None;
         self.scale_animation = None;
         self.speeds = [0.0; PARTS];
+        self.is_led = false;
     }
 
     fn resting(&self, part: usize) -> f32 {
@@ -259,29 +262,59 @@ fn kept(tracker: &Resource, part: usize) -> f32 {
     (1.0 - decay).clamp(0.0, 1.0)
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Entry {
+    Still,
+    Custom,
+    Gliding(Rest),
+}
+
 #[derive(Debug)]
 struct Tracked {
+    key: u64,
     tracker: Weak<RwLock<Resource>>,
     callback: Option<u32>,
     requests: Vec<Request>,
     messages: Vec<Message>,
+    entered: Vec<Entry>,
+}
+
+#[derive(Debug)]
+struct Lead {
+    values: [f32; PARTS],
+    speeds: [f32; PARTS],
+    entered: Vec<Entry>,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Trackers(Vec<Tracked>);
+pub(super) struct Trackers {
+    all: Vec<Tracked>,
+    bonds: Bonds<u64>,
+    last_key: u64,
+}
 
 impl Trackers {
     pub(super) fn add(&mut self, tracker: &Node) {
-        self.0.push(Tracked {
+        self.last_key += 1;
+        self.all.push(Tracked {
+            key: self.last_key,
             tracker: Arc::downgrade(tracker),
             callback: None,
             requests: Vec::new(),
             messages: Vec::new(),
+            entered: Vec::new(),
         });
     }
 
+    pub(super) fn bind(&mut self, one: &Node, other: &Node, parts: u32) {
+        let [one, other] = [one, other].map(|tracker| self.get(tracker).map(|known| known.key));
+        if let (Some(one), Some(other)) = (one, other) {
+            self.bonds.bind(one, other, parts);
+        }
+    }
+
     fn get(&mut self, tracker: &Node) -> Option<&mut Tracked> {
-        self.0
+        self.all
             .iter_mut()
             .find(|known| std::ptr::eq(known.tracker.as_ptr(), Arc::as_ptr(tracker)))
     }
@@ -302,10 +335,19 @@ impl Trackers {
     }
 
     pub(super) fn step(&mut self, moment: &Moment) -> Vec<News> {
-        self.0.retain(|tracked| tracked.tracker.strong_count() > 0);
+        let is_gone = |tracked: &mut Tracked| tracked.tracker.strong_count() == 0;
+        for gone in self.all.extract_if(.., is_gone) {
+            self.bonds.forget(gone.key);
+        }
+        for index in 0..self.all.len() {
+            let key = self.all[index].key;
+            let may_be_led = self.bonds.holds(key);
+            if let Some(lead) = self.all[index].step(may_be_led, moment) {
+                self.lead_others(key, &lead);
+            }
+        }
         let mut news = Vec::new();
-        for tracked in &mut self.0 {
-            tracked.step(moment);
+        for tracked in &mut self.all {
             let messages = tracked.messages.drain(..);
             if let Some(callback) = tracked.callback {
                 news.extend(messages.map(|message| (callback, message)));
@@ -314,19 +356,28 @@ impl Trackers {
         news
     }
 
+    fn lead_others(&mut self, leader: u64, lead: &Lead) {
+        for (key, parts) in self.bonds.led_by(leader) {
+            if let Some(led) = self.all.iter_mut().find(|known| known.key == key) {
+                led.follow(lead, parts);
+            }
+        }
+    }
+
     pub(super) fn clear(&mut self) {
-        self.0.clear();
+        self.all.clear();
+        self.bonds.clear();
     }
 }
 
 impl Tracked {
-    fn step(&mut self, moment: &Moment) {
-        let Some(tracker) = self.tracker.upgrade() else {
-            return;
-        };
+    fn step(&mut self, may_be_led: bool, moment: &Moment) -> Option<Lead> {
+        let tracker = self.tracker.upgrade()?;
         let tracker = tracker.read();
         let ends = ends_of(&tracker, moment);
         let mut stand = tracker.stand.lock().clone();
+        let before = stand.values;
+        stand.is_led &= may_be_led;
         self.move_on(&mut stand, &ends, moment);
         for request in std::mem::take(&mut self.requests) {
             self.fulfil(request, &tracker, &mut stand, &ends, moment);
@@ -341,7 +392,55 @@ impl Tracked {
         if stand.is_moving() {
             moment.goes_on();
         }
+        let lead = Lead {
+            values: stand.values,
+            speeds: stand.speeds,
+            entered: std::mem::take(&mut self.entered),
+        };
         *tracker.stand.lock() = stand;
+        (lead.values != before || !lead.entered.is_empty()).then_some(lead)
+    }
+
+    fn follow(&mut self, lead: &Lead, parts: u32) {
+        let Some(tracker) = self.tracker.upgrade() else {
+            return;
+        };
+        let tracker = tracker.read();
+        let mut stand = tracker.stand.lock();
+        let is_bound = |part: usize| parts & 1 << part != 0;
+        for part in (0..PARTS).filter(|part| is_bound(*part)) {
+            stand.values[part] = lead.values[part];
+            stand.speeds[part] = lead.speeds[part];
+            stand.glides[part] = None;
+        }
+        if (0..SCALE).any(is_bound) {
+            stand.position_animation = None;
+        }
+        if is_bound(SCALE) {
+            stand.scale_animation = None;
+        }
+        for entry in &lead.entered {
+            let (phase, message) = match entry {
+                Entry::Gliding(rest) => {
+                    let rest = rest.with_still_parts(|part| !is_bound(part), stand.values);
+                    let message = Message::tracker_glides(&rest, 0, true);
+                    (TrackerPhase::Inertia, message)
+                }
+                Entry::Still => {
+                    let phase = TrackerPhase::Idle;
+                    (phase, Message::tracker_entered(phase, 0, true))
+                }
+                Entry::Custom => {
+                    let phase = TrackerPhase::CustomAnimation;
+                    (phase, Message::tracker_entered(phase, 0, true))
+                }
+            };
+            stand.phase = phase;
+            stand.is_led = phase != TrackerPhase::Idle;
+            stand.request = 0;
+            self.messages.push(message);
+        }
+        self.tell_values(&mut stand);
     }
 
     fn move_on(&mut self, stand: &mut Stand, ends: &Ends, moment: &Moment) {
@@ -380,7 +479,7 @@ impl Tracked {
                 stand.scale_animation = None;
             }
         }
-        if stand.phase != TrackerPhase::Idle && !stand.is_moving() {
+        if stand.phase != TrackerPhase::Idle && !stand.is_moving() && !stand.is_led {
             self.tell_values(stand);
             self.enter(stand, TrackerPhase::Idle);
         }
@@ -430,13 +529,13 @@ impl Tracked {
                         wanted[part]
                     };
                 }
-                self.settle(stand);
+                self.answer(stand);
             }
             Request::Scale => {
                 stand.stop();
                 stand.center = pair(property::SCALE_CENTER);
                 stand.scale_to(number(property::WANTED_SCALE), ends);
-                self.settle(stand);
+                self.answer(stand);
             }
             Request::PositionAnimation => {
                 stand.glides = Default::default();
@@ -467,12 +566,18 @@ impl Tracked {
                 let rest = set_off(tracker, stand, moment);
                 stand.phase = TrackerPhase::Inertia;
                 self.messages
-                    .push(Message::tracker_glides(&rest, stand.request));
+                    .push(Message::tracker_glides(&rest, stand.request, false));
+                self.entered.push(Entry::Gliding(rest));
                 if !stand.is_moving() {
                     self.settle(stand);
                 }
             }
         }
+    }
+
+    fn answer(&mut self, stand: &mut Stand) {
+        self.tell_values_again(stand);
+        self.settle(stand);
     }
 
     fn settle(&mut self, stand: &mut Stand) {
@@ -484,20 +589,28 @@ impl Tracked {
 
     fn enter(&mut self, stand: &mut Stand, phase: TrackerPhase) {
         stand.phase = phase;
+        stand.is_led = false;
         self.messages
-            .push(Message::tracker_entered(phase, stand.request));
+            .push(Message::tracker_entered(phase, stand.request, false));
         if phase == TrackerPhase::Idle {
             stand.request = 0;
+            self.entered.push(Entry::Still);
+        } else {
+            self.entered.push(Entry::Custom);
         }
     }
 
     fn tell_values(&mut self, stand: &mut Stand) {
         if stand.told != stand.values {
-            stand.told = stand.values;
-            let [x, y, scale] = stand.values;
-            self.messages
-                .push(Message::tracker_moved([x, y, 0.0], scale, stand.request));
+            self.tell_values_again(stand);
         }
+    }
+
+    fn tell_values_again(&mut self, stand: &mut Stand) {
+        stand.told = stand.values;
+        let [x, y, scale] = stand.values;
+        self.messages
+            .push(Message::tracker_moved([x, y, 0.0], scale, stand.request));
     }
 }
 

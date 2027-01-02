@@ -1,13 +1,14 @@
-use std::os::fd::AsFd;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rikka_nt_abi::csr::{
     ConnectionInformation, MessageHeader, PortView, RemotePortView, base_data,
 };
+use rikka_nt_abi::layout::peb;
 use rikka_nt_abi::{Handle, NtStatus};
 
 use rikka_nt_image::Machine;
+use rikka_nt_protection::Strength;
 
 use crate::assemblies::{self, Origin};
 use crate::cpu::{User, copy_in};
@@ -115,14 +116,8 @@ pub(crate) fn shared_section(session: u32, build: u16) -> Result<Section, NtStat
     image.put(field(base_data::FILE_MAPPING), &no_mapping.to_le_bytes());
     image.text_at += base_data::FILE_MAPPING_LEN;
 
-    let section = Section::anonymous(SHARED_LEN as u64)?;
-    if let SectionContents::Data { file, .. } = section.contents() {
-        let written = rustix::io::pwrite(file.as_fd(), &image.bytes, 0);
-        if written != Ok(image.bytes.len()) {
-            return Err(NtStatus::INSUFFICIENT_RESOURCES);
-        }
-    }
-    Ok(section)
+    image.bytes.resize(SHARED_LEN, 0);
+    Section::holding(&image.bytes)
 }
 
 pub(crate) fn connect(
@@ -177,6 +172,7 @@ fn connect_server(message: User<MessageHeader>) -> Result<NtStatus, NtStatus> {
     match subsystem {
         Some(subsystem) if index == WINDOW_SERVER => {
             subsystem.connect(User::new(data), len as u32)?;
+            hand_over_shared_info(data, len)?;
             Ok(NtStatus::SUCCESS)
         }
         _ => {
@@ -186,6 +182,28 @@ fn connect_server(message: User<MessageHeader>) -> Result<NtStatus, NtStatus> {
             Ok(NtStatus::SUCCESS)
         }
     }
+}
+
+fn hand_over_shared_info(data: u64, len: u64) -> Result<(), NtStatus> {
+    const INFO_AT: u64 = 8;
+    const IS_WISH: u64 = 1;
+    let process = Process::current();
+    let is_shielded = process
+        .protection
+        .is_some_and(|protection| protection.strength == Strength::Full);
+    if !is_shielded {
+        return Ok(());
+    }
+    let place = User::<u64>::new(process.peb + peb::KERNEL_CALLBACKS as u64);
+    let wish = place.read()?;
+    if wish & IS_WISH == 0 {
+        return Ok(());
+    }
+    let [room, to] = User::<[u64; 2]>::new(wish & !IS_WISH).read()?;
+    let info_len = len.saturating_sub(INFO_AT).min(u64::from(room as u32));
+    let info = User::<u8>::new(data + INFO_AT).read_all(info_len as usize)?;
+    User::new(to).write_all(&info)?;
+    place.write(0)
 }
 
 fn remember_control_routine(routine: u64) {
@@ -258,8 +276,7 @@ fn read_manifest(stream: User<u8>) -> Result<Vec<u8>, NtStatus> {
         len
     };
     let mut text = vec![0; len.min(TEXT_LIMIT) as usize];
-    let read =
-        rustix::io::pread(file.as_fd(), &mut text, at).map_err(|_| NtStatus::UNSUCCESSFUL)?;
+    let read = rustix::io::pread(file, &mut text, at).map_err(|_| NtStatus::UNSUCCESSFUL)?;
     text.truncate(read);
     Ok(text)
 }

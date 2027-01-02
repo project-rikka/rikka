@@ -9,7 +9,7 @@ use rustix::fs::MemfdFlags;
 
 use crate::access::{self, Mapping};
 use crate::images::LoadedImage;
-use crate::memory::{AddressSpace, Kind, Placement, Protect, Source, View};
+use crate::memory::{AddressSpace, Commitment, Kind, Placement, Protect, Source, View};
 use crate::security::{Identity, unique_id};
 
 #[derive(Debug)]
@@ -18,9 +18,16 @@ pub(crate) enum SectionContents {
     Data { file: Descriptor, len: AtomicU64 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Backing {
+    Committed,
+    Reserved,
+}
+
 #[derive(Debug)]
 pub(crate) struct Section {
     contents: SectionContents,
+    commitment: Option<Arc<Commitment>>,
     access: Option<access::Descriptor>,
     number: u64,
 }
@@ -37,6 +44,7 @@ impl Section {
     pub(crate) fn new(contents: SectionContents) -> Self {
         Self {
             contents,
+            commitment: None,
             access: None,
             number: unique_id(),
         }
@@ -82,6 +90,32 @@ impl Section {
         }))
     }
 
+    pub(crate) fn holding(bytes: &[u8]) -> Result<Self, NtStatus> {
+        let section = Self::anonymous(bytes.len() as u64)?;
+        if let SectionContents::Data { file, .. } = &section.contents
+            && rustix::io::pwrite(file, bytes, 0) != Ok(bytes.len())
+        {
+            return Err(NtStatus::INSUFFICIENT_RESOURCES);
+        }
+        Ok(section)
+    }
+
+    pub(crate) fn of_memory(len: u64, backing: Backing) -> Result<Self, NtStatus> {
+        let mut section = Self::anonymous(len)?;
+        if backing == Backing::Reserved {
+            let len = len.next_multiple_of(0x1000) as usize;
+            section.commitment = Some(Arc::new(Commitment::none_of(len)));
+        }
+        Ok(section)
+    }
+
+    pub(crate) fn backing(&self) -> Backing {
+        match self.commitment {
+            Some(_) => Backing::Reserved,
+            None => Backing::Committed,
+        }
+    }
+
     pub(crate) fn contents(&self) -> &SectionContents {
         &self.contents
     }
@@ -106,6 +140,18 @@ impl Section {
         len: usize,
         protect: Protect,
     ) -> Result<Range<usize>, NtStatus> {
+        self.map_committing(memory, placement, offset, len, 0, protect)
+    }
+
+    pub(crate) fn map_committing(
+        &self,
+        memory: &AddressSpace,
+        placement: Placement,
+        offset: u64,
+        len: usize,
+        commit: usize,
+        protect: Protect,
+    ) -> Result<Range<usize>, NtStatus> {
         let (file, section_len) = match &self.contents {
             SectionContents::Image(image) => {
                 return image.map_part(memory, placement, offset as usize, len);
@@ -119,14 +165,23 @@ impl Section {
         if len as u64 > left.next_multiple_of(0x1000) {
             return Err(NtStatus::INVALID_VIEW_SIZE);
         }
+        let len = len.next_multiple_of(0x1000);
+        if commit > len {
+            return Err(NtStatus::INVALID_PARAMETER_5);
+        }
+        if let Some(commitment) = &self.commitment {
+            let start = offset as usize;
+            commitment.commit(start..start + commit.next_multiple_of(0x1000));
+        }
         let view = View {
-            range: 0..len.next_multiple_of(0x1000),
+            range: 0..len,
             protect,
         };
         let source = Source {
             file: file.as_fd(),
             path: None,
             offset,
+            commitment: self.commitment.as_ref(),
         };
         memory.map(len, placement, Kind::Mapped, source, protect, &[view])
     }

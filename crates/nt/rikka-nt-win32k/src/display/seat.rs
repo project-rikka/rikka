@@ -269,12 +269,13 @@ impl Seat {
                     let mut floats = windows.values().filter_map(Shown::float);
                     self.focused = floats.find_map(Float::menu_owner).unwrap_or_default();
                 }
-                input::focus_changed(self.focused);
+                tracing::debug!(window = self.focused, "keyboard arrives");
+                input::focus_arrived(self.focused);
             }
             wl_keyboard::Event::Leave { .. } => {
+                tracing::debug!(window = self.focused, "keyboard leaves");
                 self.repeat = None;
-                self.focused = 0;
-                input::focus_changed(0);
+                input::focus_left(std::mem::take(&mut self.focused));
             }
             wl_keyboard::Event::Key { key, state, .. } => {
                 let is_pressed = matches!(state, Ok(KeyState::Pressed | KeyState::Repeated));
@@ -325,7 +326,6 @@ impl Seat {
             self.hovered = 0;
         }
         if self.focused == window {
-            self.focused = 0;
             self.repeat = None;
         }
     }

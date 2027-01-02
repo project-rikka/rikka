@@ -253,11 +253,7 @@ impl<'painter> Plan<'painter> {
         if let Some(known) = self.known.get(&surface.number()) {
             return Some(*known);
         }
-        let mut flags = if surface.is_opaque() {
-            flag::IS_OPAQUE
-        } else {
-            0
-        };
+        let mut flags = 0;
         let image = match surface.canvas.contents() {
             Some(contents) => {
                 if contents.format == vk::Format::R16G16B16A16_SFLOAT {
@@ -291,11 +287,19 @@ impl<'painter> Plan<'painter> {
     ) -> Result<Option<Filling>, Error> {
         let piece = fill.piece.unwrap_or_else(|| Piece::onto(area));
         Ok(match &fill.source {
-            Source::Surface(surface) => self.surface(surface).map(|(image, flags)| Filling {
-                image,
-                flags,
-                piece: piece.in_shares(surface.extent().unwrap_or([1; 2])),
-            }),
+            Source::Surface(bitmap) => {
+                self.surface(&bitmap.surface)
+                    .map(|(image, own_flags)| Filling {
+                        image,
+                        flags: own_flags
+                            | if bitmap.is_opaque() {
+                                flag::IS_OPAQUE
+                            } else {
+                                0
+                            },
+                        piece: piece.in_shares(bitmap.surface.extent().unwrap_or([1; 2])),
+                    })
+            }
             Source::Picture(picture) => {
                 let drawn = self.picture(picture, ground)?;
                 let [across, down] = drawn.share;

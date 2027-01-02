@@ -55,8 +55,9 @@ pub(super) fn update(
     };
     position::set(session, handle, wanted, None);
     let blend = blend.given().and_then(|blend| blend.read().ok());
-    let (rect, has_new_look) = {
+    let (rect, newly_apart_in, needs_fit) = {
         let mut windows = session.windows.lock();
+        let root = session.root();
         let Some(window) = windows.get_mut(handle) else {
             return false;
         };
@@ -69,11 +70,17 @@ pub(super) fn update(
         } else if flags & USES_KEY == 0 && dc != 0 {
             (look.opacity, look.has_alpha) = (u8::MAX, false);
         }
-        let has_new_look = look != window.look;
+        let needs_fit = look != window.look || position::is_clicked_through(window);
         window.look = look;
-        (window.rect, has_new_look)
+        let is_newly_apart = window.parent != root && !window.is_apart;
+        window.is_apart |= is_newly_apart;
+        let newly_apart_in = is_newly_apart.then_some(window.parent);
+        (window.rect, newly_apart_in, needs_fit)
     };
-    if has_new_look {
+    if let Some(parent) = newly_apart_in {
+        paint::invalidate(session, parent, rect.into(), true, true);
+    }
+    if needs_fit {
         position::refresh_look(session, handle);
     }
     paint::validate(session, handle, None);
@@ -91,10 +98,23 @@ pub(super) fn update(
     let whole = Rect::from_size(from.x, from.y, rect.width(), rect.height());
     surface.take_from(&source, whole, Point::default());
     drop((surface, source));
-    session
-        .display
-        .damage(handle, Rect::from_size(0, 0, rect.width(), rect.height()));
+    show_new_contents(session, handle, rect);
     true
+}
+
+fn show_new_contents(session: &Session, handle: u32, rect: Rect) {
+    let (top, corner) = {
+        let windows = session.windows.lock();
+        let (top, _) = windows.shown_top(handle);
+        (top, windows.get(top).map(|top| top.rect.origin()))
+    };
+    if top != handle {
+        session.display.note_pictures(top);
+        position::update_parts(session, handle);
+    }
+    if let Some(corner) = corner {
+        session.display.damage(top, rect.offset(corner.negated()));
+    }
 }
 
 pub(super) fn set_attributes(handle: u64, key: u32, opacity: u8, flags: u32) -> bool {

@@ -7,10 +7,12 @@ use rustix::time::Timespec;
 
 use super::arguments::{DONE, Flag, Reply};
 use super::fields::Fields;
+use super::object::{expect_rights, process_for};
 use super::process::NtStatusArgument;
 use super::room;
 use super::sync::{deadline, wait_for};
 use super::system::processes::Counters;
+use crate::access::right;
 use crate::cpu::{User, Vectors, blocked, leave_guest};
 use crate::debugging;
 use crate::drivers::{self, Subject};
@@ -20,6 +22,7 @@ use crate::process::Process;
 use crate::security::{Token, TokenKind};
 use crate::session::Session;
 use crate::shared_data::system_time;
+use crate::shielding::allowed;
 use crate::thread::{Apc, NewThread, STILL_ACTIVE, Start, Thread, current_thread_id};
 use crate::topology::Topology;
 
@@ -40,6 +43,7 @@ const IS_TERMINATED: u32 = 20;
 const STORAGE_ADDRESS: u32 = 15;
 const NARROW_REGISTERS: u32 = 29;
 const TEB_CONTENTS: u32 = 26;
+const TEB_CONTENTS_AT_ONCE: u32 = 58;
 
 pub(super) fn thread_of(handle: Handle) -> Result<Arc<Thread>, NtStatus> {
     let process = Process::current();
@@ -50,6 +54,12 @@ pub(super) fn thread_of(handle: Handle) -> Result<Arc<Thread>, NtStatus> {
         Object::Thread(thread) => Ok(thread.clone()),
         _ => Err(NtStatus::OBJECT_TYPE_MISMATCH),
     }
+}
+
+fn thread_for(handle: Handle, rights: u32) -> Result<Arc<Thread>, NtStatus> {
+    let thread = thread_of(handle)?;
+    expect_rights(handle, rights)?;
+    Ok(thread)
 }
 
 pub(super) fn open(
@@ -64,8 +74,9 @@ pub(super) fn open(
     let thread = Session::current()
         .thread(client.thread as u32)
         .ok_or(NtStatus::INVALID_CID)?;
-    let access = drivers::handle_opened(Subject::Thread(thread.id()), access);
+    let id = thread.id();
     let object = Arc::new(Object::Thread(thread));
+    let access = drivers::handle_opened(Subject::Thread(id), allowed(&object, access)?);
     handle.write(process.handles.insert(object, access, name.is_inherited()))?;
     DONE
 }
@@ -100,7 +111,7 @@ pub(super) fn create(
     list: User<u64>,
 ) -> Reply {
     let name = Name::read(attributes)?;
-    let process = super::object::process_of(process)?;
+    let process = process_for(process, right::PROCESS_CREATE_THREAD)?;
     let headers = process.program.headers();
     let or_default = |given: u64, declared: u64, fallback: u64| match (given, declared) {
         (0, 0) => fallback as usize,
@@ -144,7 +155,7 @@ pub(super) fn terminate(handle: Handle, status: NtStatusArgument) -> Reply {
     let thread = if handle.is_null() {
         Process::current().threads.current()?
     } else {
-        thread_of(handle)?
+        thread_for(handle, right::THREAD_TERMINATE)?
     };
     if thread.id() != current_thread_id() {
         thread.terminate(status.0);
@@ -208,7 +219,7 @@ fn copy_context(from: &Context, to: &mut Context, wanted: u32) {
 pub(super) fn get_context(handle: Handle, to: User<Context>) -> Reply {
     let mut context = to.read()?;
     let wanted = context.flags;
-    let thread = thread_of(handle)?;
+    let thread = thread_for(handle, right::THREAD_GET_CONTEXT)?;
     if thread.id() == current_thread_id() {
         let own = crate::cpu::own_context().ok_or(NtStatus::UNSUCCESSFUL)?;
         copy_context(&own, &mut context, wanted);
@@ -225,7 +236,7 @@ pub(super) fn get_context(handle: Handle, to: User<Context>) -> Reply {
 
 pub(super) fn set_context(handle: Handle, from: User<Context>) -> Reply {
     let context = from.read()?;
-    let thread = thread_of(handle)?;
+    let thread = thread_for(handle, right::THREAD_SET_CONTEXT)?;
     tracing::debug!(
         thread = thread.id() / 8,
         flags = format_args!("{:x}", context.flags),
@@ -255,7 +266,8 @@ pub(super) fn queue_apc(
     second: u64,
     third: u64,
 ) -> Reply {
-    thread_of(handle)?.queue_apc(Apc::new(routine, [first, second, third]))?;
+    let thread = thread_for(handle, right::THREAD_SET_CONTEXT)?;
+    thread.queue_apc(Apc::new(routine, [first, second, third]))?;
     DONE
 }
 
@@ -289,7 +301,8 @@ pub(super) fn queue_apc_with_flags(
     if flags & !(apc::SPECIAL | apc::TAKES_CONTEXT) != 0 {
         return Err(NtStatus::INVALID_PARAMETER);
     }
-    thread_of(handle)?.queue_apc(Apc {
+    let thread = thread_for(handle, right::THREAD_SET_CONTEXT)?;
+    thread.queue_apc(Apc {
         is_special: flags & apc::SPECIAL != 0,
         takes_context: flags & apc::TAKES_CONTEXT != 0,
         ..Apc::new(routine, [first, second, third])
@@ -422,7 +435,7 @@ pub(super) fn query(
     room::check(to, len.into(), alignment_of_answer(class, len))?;
     room::touch_len(returned)?;
     let thread = thread_of(handle)?;
-    if class == TEB_CONTENTS {
+    if matches!(class, TEB_CONTENTS | TEB_CONTENTS_AT_ONCE) {
         return read_teb(&thread, to.cast());
     }
     if class == NARROW_REGISTERS {

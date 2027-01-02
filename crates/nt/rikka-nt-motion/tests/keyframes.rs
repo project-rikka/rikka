@@ -54,6 +54,16 @@ fn number_at(keyframes: &[Keyframe], course: &Course, time: f32) -> Option<(f32,
 }
 
 #[test]
+fn truths_are_told_as_numbers() {
+    let hidden = keyframe(0.0, (LINEAR, [0.0; 4]), 0.0);
+    let seen = keyframe(1.0, (LINEAR, [0.0; 4]), 1.0);
+    let keyframes = Keyframe::read_all(Kind::Boolean, &[hidden, seen].concat());
+    let once = Course::new(0.0, 1.0, FORWARD, false);
+    assert_eq!(number_at(&keyframes, &once, 0.5), Some((0.0, false)));
+    assert_eq!(number_at(&keyframes, &once, 1.0), Some((1.0, true)));
+}
+
+#[test]
 fn easings_lead_from_start_to_end_by_their_curves() {
     let cases = [
         (LINEAR, [0.0; 4], 0.25, 0.25),

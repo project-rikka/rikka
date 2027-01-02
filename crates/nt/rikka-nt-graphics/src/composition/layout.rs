@@ -18,6 +18,7 @@ impl Placement {
         surface: u32,
         [width, height]: [u32; 2],
         room: [u32; 2],
+        is_above_children: bool,
     ) -> Option<Layer> {
         let whole = [0.0, 0.0, width as f32, height as f32];
         let area = self.way.apply_to(whole);
@@ -37,6 +38,7 @@ impl Placement {
             area: seen.map(|edge| edge as i32),
             source: [source_of(0), source_of(1), source_of(2), source_of(3)],
             opacity: self.opacity.min(1.0),
+            is_above_children,
         })
     }
 }

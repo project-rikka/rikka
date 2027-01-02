@@ -1,6 +1,13 @@
-use rikka_nt_signature::{Digests, Error, check_carried, check_listed};
+use rikka_nt_signature::{Digests, Error, Signer, SigningLevel, check_carried, check_listed};
 
 use crate::support::{Authority, NAME, Purpose, program};
+
+fn signer() -> Signer {
+    Signer {
+        name: NAME.to_owned(),
+        level: SigningLevel::Authenticode,
+    }
+}
 
 #[test]
 fn signatures_hold_only_for_what_was_signed() {
@@ -13,7 +20,7 @@ fn signatures_hold_only_for_what_was_signed() {
 
     let signed = authority.sign(&plain, Purpose::Hardware);
     let digests = Digests::of(&signed).expect("an image");
-    assert_eq!(check_carried(&digests, &roots).as_deref(), Ok(NAME));
+    assert_eq!(check_carried(&digests, &roots), Ok(signer()));
 
     let mut changed = signed.clone();
     let place = changed
@@ -42,10 +49,7 @@ fn catalogs_vouch_for_what_they_list() {
     let (listed, other) = (program(b"listed"), program(b"another"));
     let catalog = authority.list(&listed);
     let digests = Digests::of(&listed).expect("an image");
-    assert_eq!(
-        check_listed(&digests, &catalog, &roots).as_deref(),
-        Ok(NAME)
-    );
+    assert_eq!(check_listed(&digests, &catalog, &roots), Ok(signer()));
     let digests = Digests::of(&other).expect("an image");
     let checked = check_listed(&digests, &catalog, &roots);
     assert_eq!(checked, Err(Error::NotSigned));

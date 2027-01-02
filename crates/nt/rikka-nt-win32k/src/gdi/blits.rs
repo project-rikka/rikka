@@ -139,6 +139,27 @@ impl Mapping {
         })
     }
 
+    fn target_within(&self, bounds: Rect) -> Rect {
+        if self.turned.is_some() {
+            return self.target;
+        }
+        let (target, source) = (self.target, self.source);
+        let seen = source.intersection(&bounds);
+        let (left, right) = reached(
+            (seen.left - source.left, seen.right - source.left),
+            (target.left, target.width()),
+            source.width(),
+            self.mirrors_x,
+        );
+        let (top, bottom) = reached(
+            (seen.top - source.top, seen.bottom - source.top),
+            (target.top, target.height()),
+            source.height(),
+            self.mirrors_y,
+        );
+        Rect::new(left, top, right, bottom)
+    }
+
     fn source_of(&self, x: i32, y: i32) -> Option<(i32, i32)> {
         const MIDDLE: f32 = 0.5;
         if let Some(way) = &self.turned {
@@ -176,6 +197,25 @@ fn along(at: i32, target: (i32, i32), source: (i32, i32), mirrors: bool) -> i32 
         offset = source_len - 1 - offset;
     }
     source + offset
+}
+
+fn reached(
+    (first, end): (i32, i32),
+    (start, len): (i32, i32),
+    source_len: i32,
+    mirrors: bool,
+) -> (i32, i32) {
+    let (first, end) = if mirrors {
+        (source_len - end, source_len - first)
+    } else {
+        (first, end)
+    };
+    let edge = |offset: i32| {
+        let source_len = i64::from(source_len.max(1));
+        let scaled = i64::from(offset) * i64::from(len);
+        start + (scaled + source_len - 1).div_euclid(source_len) as i32
+    };
+    (edge(first), edge(end))
 }
 
 fn copy_picture(
@@ -277,7 +317,7 @@ fn stretch(
     code: u32,
     background: Option<u32>,
 ) -> bool {
-    draw(dc, |session, gdi, canvas| {
+    draw(dc, |session, gdi, mut canvas| {
         if !RasterOperation::from_code(code).uses_source() {
             let paint = gdi.selected_brush(&canvas);
             let operation = RasterOperation::from_code(code);
@@ -295,6 +335,8 @@ fn stretch(
         let Some(mapping) = Mapping::placed(&canvas, target, place_signed(&from, source)) else {
             return true;
         };
+        let there = from.surface.lock().bounds();
+        canvas.clip.clip(&mapping.target_within(there));
         let adjustment = gdi
             .dc(dc)
             .map(|dc| dc.lock().settings.adjustment)
@@ -476,12 +518,11 @@ pub(crate) fn mask_blt(
             return true;
         };
         let picture = Picture::read(&from.surface.lock(), mapping.source);
+        let reached = mapping.target_within(from.surface.lock().bounds());
         let paint = gdi.selected_brush(&canvas);
         let mut surface = canvas.surface.lock();
         for part in canvas.clip.parts() {
-            let part = part
-                .intersection(&mapping.target)
-                .intersection(&surface.bounds());
+            let part = part.intersection(&reached).intersection(&surface.bounds());
             for (x, y) in
                 (part.top..part.bottom).flat_map(|y| (part.left..part.right).map(move |x| (x, y)))
             {
@@ -825,23 +866,22 @@ pub(crate) fn set_dib_to_device(
             return false;
         }
         let whole = description.height;
-        description.height = (line_count as i32).min(whole - first_line as i32);
-        lines = description.height;
+        if first_line >= whole as u32 {
+            return false;
+        }
+        let first_line = first_line as i32;
+        lines = (line_count.min(i32::MAX as u32) as i32).min(if description.is_bottom_up {
+            whole - first_line
+        } else {
+            i32::MAX - first_line
+        });
+        description.height = lines.min(whole);
         let Ok(given) = description.picture_at(bits.address()) else {
             return false;
         };
-        let first_row = if description.is_bottom_up {
-            whole - first_line as i32 - description.height
-        } else {
-            first_line as i32
-        };
-        let source_top = if description.is_bottom_up {
-            whole - source_y - height
-        } else {
-            source_y
-        };
+        let source_top = (first_line + lines).saturating_sub(source_y.saturating_add(height));
         let target = canvas.place(Rect::from_size(x, y, width, height));
-        let source = Rect::from_size(source_x, source_top - first_row, width, height);
+        let source = Rect::from_size(source_x, source_top, width, height);
         let present = source.intersection(&given.bounds());
         let moved = Rect::from_size(
             target.left + present.left - source.left,

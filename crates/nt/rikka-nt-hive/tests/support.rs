@@ -26,6 +26,18 @@ impl Builder {
         offset as u32
     }
 
+    pub(crate) fn secure(&mut self, key: u32, descriptor: &[u8]) {
+        const CELL_HEADER_LEN: usize = 4;
+        const SECURITY_AT: usize = 0x2c;
+        let mut cell = b"sk\0\0".to_vec();
+        cell.extend([0; 12]);
+        cell.extend((descriptor.len() as u32).to_le_bytes());
+        cell.extend(descriptor);
+        let security = self.cell(&cell);
+        let at = BINS + key as usize + CELL_HEADER_LEN + SECURITY_AT;
+        self.bytes[at..at + 4].copy_from_slice(&security.to_le_bytes());
+    }
+
     pub(crate) fn list(&mut self, signature: &[u8; 2], entries: &[u32]) -> u32 {
         let mut cell = signature.to_vec();
         cell.extend((entries.len() as u16).to_le_bytes());

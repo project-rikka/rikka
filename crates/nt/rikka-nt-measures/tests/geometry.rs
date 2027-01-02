@@ -1,6 +1,25 @@
 use rikka_nt_measures::geometry::{Point, Rect};
 
 #[test]
+fn windows_stay_within_16_bit_coordinates() {
+    let cases = [
+        ((10, -20, 300, 400), Rect::new(10, -20, 310, 380)),
+        (
+            (-32000, -32000, 160, 28),
+            Rect::new(-32000, -32000, -31840, -31972),
+        ),
+        (
+            (i32::MIN, i32::MAX, 5, 5),
+            Rect::new(-32768, 32767, -32763, 32772),
+        ),
+        ((0, 0, -1, i32::MAX), Rect::new(0, 0, 0, 32767)),
+    ];
+    for ((left, top, width, height), expected) in cases {
+        assert_eq!(Rect::of_window(left, top, width, height), expected);
+    }
+}
+
+#[test]
 fn windows_opened_at_a_point_have_an_edge_there() {
     const REACH: i32 = 8;
     let at = Point { x: 1715, y: 70 };

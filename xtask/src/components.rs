@@ -2,7 +2,7 @@ use cli_command::Shell;
 
 use crate::shipped::{
     APPLICATIONS_DIRECTORY, About, Completion, Component, Contents, DataFile, Offer, PORTALS,
-    Program, SymbolicIcon, data_file, icon, named,
+    Program, SymbolicIcon, data_file, helper, icon, named,
 };
 
 const MIME_PACKAGES: &str = "share/mime/packages";
@@ -223,6 +223,7 @@ const BASE: Component = Component {
             named("rikka-compositor", "rikka-compositor"),
             named("rikka-keyring", "rikka-keyring"),
             named("rikka-nt", "rikka-nt"),
+            helper("rikka-nt-ring0", "lib/rikka/nt"),
             named("rikka-shell", "rikka-shell"),
             named("rikka-windows", "rikka-windows"),
         ],

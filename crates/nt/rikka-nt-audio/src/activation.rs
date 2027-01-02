@@ -105,9 +105,4 @@ fn result(operation: u64, result: User<u32>, to: User<u64>) -> u32 {
     status_of(done())
 }
 
-const UNKNOWN: Guid = Guid::new("00000000-0000-0000-c000-000000000046");
-
-pub(crate) fn no_class(_class: u64, _id: u64, to: User<u64>) -> u32 {
-    let _ = Width::of_process().write(to.address(), 0);
-    status_of(Err(HResult::CLASS_NOT_AVAILABLE))
-}
+pub(crate) const UNKNOWN: Guid = Guid::new("00000000-0000-0000-c000-000000000046");

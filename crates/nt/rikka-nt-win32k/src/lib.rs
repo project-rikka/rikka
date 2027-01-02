@@ -3,6 +3,7 @@
 
 mod accelerators;
 mod activation;
+mod app_frame;
 mod atoms;
 mod attention;
 mod caret;
@@ -25,6 +26,7 @@ mod gdi;
 mod handles;
 mod heap;
 mod hooks;
+mod immersive;
 mod input;
 mod keyboard;
 mod layout;
@@ -43,6 +45,8 @@ mod screen;
 mod scroll;
 mod services;
 mod session;
+mod shell_hooks;
+mod standing;
 mod stations;
 mod taskbar;
 mod tasks;

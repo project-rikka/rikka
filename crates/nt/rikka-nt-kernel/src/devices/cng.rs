@@ -45,7 +45,8 @@ impl Device for Cryptography {
     }
 }
 
-pub(crate) fn fill_random(bytes: &mut [u8]) -> Result<(), NtStatus> {
+/// Fills `bytes` from Linux's random source.
+pub fn fill_random(bytes: &mut [u8]) -> Result<(), NtStatus> {
     let mut filled = 0;
     while filled < bytes.len() {
         let rest = &mut bytes[filled..];

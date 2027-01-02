@@ -25,6 +25,23 @@ pub(in crate::composition) struct Rest {
     pub(in crate::composition) speeds: [f32; 3],
 }
 
+impl Rest {
+    pub(in crate::composition) fn with_still_parts(
+        mut self,
+        is_still: impl Fn(usize) -> bool,
+        values: [f32; 3],
+    ) -> Self {
+        for (part, value) in values.into_iter().enumerate() {
+            if is_still(part) {
+                self.natural[part] = value;
+                self.modified[part] = value;
+                self.speeds[part] = 0.0;
+            }
+        }
+        self
+    }
+}
+
 fn numbers(numbers: &[f32]) -> Vec<u8> {
     numbers
         .iter()
@@ -96,8 +113,7 @@ impl Message {
             .with(&request.to_le_bytes())
     }
 
-    pub(in crate::composition) fn tracker_glides(rest: &Rest, request: i32) -> Self {
-        const IS_BOUND: bool = false;
+    pub(in crate::composition) fn tracker_glides(rest: &Rest, request: i32, is_led: bool) -> Self {
         let place = |message: Self, [x, y, _]: [f32; 3]| message.with(&numbers(&[x, y, 0.0]));
         let scale = |message: Self, [_, _, scale]: [f32; 3]| message.with(&scale.to_le_bytes());
         let speeds = scale(place(Self::of_tracker(1), rest.speeds), rest.speeds);
@@ -107,11 +123,14 @@ impl Message {
             .with(&[rest.is_scale_modified.into()])
             .with(&[true.into()])
             .with(&request.to_le_bytes())
-            .with(&[IS_BOUND.into()])
+            .with(&[is_led.into()])
     }
 
-    pub(in crate::composition) fn tracker_entered(phase: TrackerPhase, request: i32) -> Self {
-        const IS_BOUND: bool = false;
+    pub(in crate::composition) fn tracker_entered(
+        phase: TrackerPhase,
+        request: i32,
+        is_led: bool,
+    ) -> Self {
         let function = match phase {
             TrackerPhase::Idle => 3,
             TrackerPhase::CustomAnimation => 5,
@@ -119,7 +138,7 @@ impl Message {
         };
         Self::of_tracker(function)
             .with(&request.to_le_bytes())
-            .with(&[IS_BOUND.into()])
+            .with(&[is_led.into()])
     }
 
     pub(super) fn bytes(&self) -> &[u8] {

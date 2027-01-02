@@ -5,7 +5,7 @@ use crate::certificate::Algorithm;
 use crate::element::{Elements, tag};
 use crate::{Error, Result};
 
-/// The digests of a driver by which signatures name it.
+/// The digests of a file by which signatures name it.
 #[derive(Clone, Debug)]
 pub struct Digests<'a> {
     sha1: [u8; 20],
@@ -24,7 +24,7 @@ fn holds(whole: &[u8], part: &[u8]) -> bool {
 }
 
 impl<'a> Digests<'a> {
-    /// Reads a driver file.
+    /// Reads the file of a driver, program or library.
     ///
     /// # Errors
     ///
@@ -32,8 +32,10 @@ impl<'a> Digests<'a> {
     pub fn of(file: &'a [u8]) -> Result<Self> {
         const HEADERS_AT: usize = 0x3c;
         const CHECKSUM_AT: usize = 0x18 + 0x40;
-        const CERTIFICATES_AT: usize = 0x18 + 0x70 + 4 * 8;
+        const NARROW_CERTIFICATES_AT: usize = 0x18 + 0x60 + 4 * 8;
+        const WIDE_CERTIFICATES_AT: usize = 0x18 + 0x70 + 4 * 8;
         const SIGNATURE: &[u8] = b"PE\0\0";
+        const NARROW: [u8; 2] = [0x0b, 0x01];
         const WIDE: [u8; 2] = [0x0b, 0x02];
         let headers = half(file, HEADERS_AT)?;
         let at = |place: usize| headers.checked_add(place).ok_or(Error::NoImage);
@@ -41,10 +43,13 @@ impl<'a> Digests<'a> {
             let found = file.get(at(place)?..).unwrap_or_default();
             Ok(found.starts_with(wanted))
         };
-        if !has(0, SIGNATURE)? || !has(0x18, &WIDE)? {
-            return Err(Error::NoImage);
-        }
-        let (checksum, entry) = (at(CHECKSUM_AT)?, at(CERTIFICATES_AT)?);
+        let certificates_at = match (has(0x18, &WIDE)?, has(0x18, &NARROW)?) {
+            _ if !has(0, SIGNATURE)? => return Err(Error::NoImage),
+            (true, _) => WIDE_CERTIFICATES_AT,
+            (_, true) => NARROW_CERTIFICATES_AT,
+            _ => return Err(Error::NoImage),
+        };
+        let (checksum, entry) = (at(CHECKSUM_AT)?, at(certificates_at)?);
         let (start, len) = (half(file, entry)?, half(file, entry + 4)?);
         let end = if len == 0 { file.len() } else { start };
         let certificates = if len == 0 {

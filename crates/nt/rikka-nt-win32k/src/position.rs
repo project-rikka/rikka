@@ -10,7 +10,7 @@ use crate::activation;
 use crate::child_frame;
 use crate::composed::EXTENDED_NO_BITMAP;
 use crate::create;
-use crate::display::{Arrangement, Contents, Floating, Keyboard, Role};
+use crate::display::{Arrangement, Contents, Floating, Keyboard, Overlay, Role};
 use crate::events::{self, event, object};
 use crate::frame;
 use crate::gdi::Surface;
@@ -24,6 +24,7 @@ use crate::messages::{
 use crate::mouse::packed;
 use crate::paint;
 use crate::session::Session;
+use crate::shell_hooks::shell_news;
 use crate::tasks::Task;
 use crate::windows::{
     EXTENDED_LAYERED, EXTENDED_MDI_CHILD, EXTENDED_NO_ACTIVATE, EXTENDED_TOOL_WINDOW,
@@ -46,6 +47,7 @@ const NO_CHANGING: u32 = 0x0400;
 const NO_CLIENT_SIZE: u32 = 0x0800;
 const NO_CLIENT_MOVE: u32 = 0x1000;
 const STATE_CHANGED: u32 = 0x8000;
+const TELLS_SHELL: u32 = 0x1_0000;
 
 const AFTER_TOP: u64 = 0;
 const AFTER_BOTTOM: u64 = 1;
@@ -177,12 +179,17 @@ fn role_of(session: &Session, window: &Window) -> Role {
     let candidates = [owner, windows.attention().active, windows.foreground];
     if let Some(parent) = candidates.into_iter().find(is_shown) {
         let from = windows.shown_origin(parent).unwrap_or_default();
+        let (rect, screen) = (window.rect, session.screen());
         return Role::Popup {
             parent,
             at: Point {
                 x: floating.at.x - from.x,
                 y: floating.at.y - from.y,
             },
+            is_kept_on_screen: [
+                rect.left >= screen.left && rect.right <= screen.right,
+                rect.top >= screen.top && rect.bottom <= screen.bottom,
+            ],
             otherwise: floating,
         };
     }
@@ -199,8 +206,39 @@ fn covers_screen(session: &Session, window: &Window) -> bool {
     covers && window.style & STYLE_CAPTION != STYLE_CAPTION
 }
 
-fn contents_of(session: &Session, window: &Window, surface: Arc<Mutex<Surface>>) -> Contents {
+pub(crate) fn is_clicked_through(window: &Window) -> bool {
     const CLICKED_THROUGH: u32 = EXTENDED_LAYERED | EXTENDED_TRANSPARENT;
+    window.extended_style & CLICKED_THROUGH == CLICKED_THROUGH
+}
+
+fn uncovered(session: &Session, window: &Window) -> Option<Region> {
+    let windows = session.windows.lock();
+    let mut seen = window.shape();
+    let mut is_covered = false;
+    for above in windows.top_levels() {
+        if above == window.handle {
+            break;
+        }
+        let Some(above) = windows.get(above).filter(|above| {
+            let is_solid = above.look.region.is_some() || !above.look.is_translucent();
+            let is_shown = above.style & (STYLE_VISIBLE | STYLE_MINIMIZED) == STYLE_VISIBLE;
+            is_shown && is_solid && above.extended_style & EXTENDED_NO_BITMAP == 0
+        }) else {
+            continue;
+        };
+        if !above.rect.intersection(&window.rect).is_empty() {
+            seen.subtract_region(&above.shape());
+            is_covered = true;
+        }
+    }
+    if !is_covered {
+        return window.look.region.clone();
+    }
+    seen.offset(window.rect.origin().negated());
+    Some(seen)
+}
+
+fn contents_of(session: &Session, window: &Window, surface: Arc<Mutex<Surface>>) -> Contents {
     const DROP_SHADOW: u32 = 0x0002_0000;
     let glass = window.composition.glass(window);
     let casts_shadow = || {
@@ -216,8 +254,13 @@ fn contents_of(session: &Session, window: &Window, surface: Arc<Mutex<Surface>>)
         is_resizable: window.style & STYLE_THICK_FRAME != 0,
         is_sized_by_program: window.style & STYLE_MAXIMIZED == 0 && !covers_screen(session, window),
         look: Look {
-            is_untouchable: window.extended_style & CLICKED_THROUGH == CLICKED_THROUGH,
+            is_untouchable: window.look.opacity == 0 || is_clicked_through(window),
             glass,
+            region: if is_clicked_through(window) {
+                uncovered(session, window)
+            } else {
+                window.look.region.clone()
+            },
             ..window.look.clone()
         },
     }
@@ -389,14 +432,10 @@ pub(crate) fn set(
     let Some(before) = session.windows.lock().get(handle).cloned() else {
         return false;
     };
-    position.width = position.width.clamp(0, i32::from(i16::MAX));
-    position.height = position.height.clamp(0, i32::from(i16::MAX));
-    let rect = Rect::from_size(
-        position.x.saturating_add(origin.x),
-        position.y.saturating_add(origin.y),
-        position.width,
-        position.height,
-    );
+    let asked = Rect::of_window(position.x, position.y, position.width, position.height);
+    (position.x, position.y) = (asked.left, asked.top);
+    (position.width, position.height) = (asked.width(), asked.height());
+    let rect = asked.offset(origin);
     let is_visible = before.style & STYLE_VISIBLE != 0;
     let mut flags = position.flags;
     if rect.origin() == before.rect.origin() {
@@ -492,7 +531,7 @@ pub(crate) fn set(
         }
     }
     if flags & HIDE != 0 {
-        lose_focus(session, handle);
+        pass_activation_on(session, handle);
     }
     let size = |rect: &Rect| (rect.width(), rect.height());
     if size(&client) == size(&before.client) {
@@ -509,6 +548,10 @@ pub(crate) fn set(
         position.y = rect.top - origin.y;
         send_structure(session, handle, WM_WINDOWPOSCHANGED, 0, position);
         raise_events(session, handle, before.parent, flags);
+    }
+    if flags & TELLS_SHELL != 0 {
+        let hooks = &session.shell_hooks;
+        hooks.tell_shell(session, shell_news::PLACED, handle);
     }
     true
 }
@@ -529,14 +572,32 @@ fn raise_events(session: &Session, handle: u32, parent: u32, flags: u32) {
     }
 }
 
+pub(crate) fn note_painted(session: &Session, handle: u32) {
+    if let Some(window) = session.windows.lock().get_mut(handle) {
+        window.is_painted = true;
+    }
+    update_parts(session, handle);
+}
+
 pub(crate) fn update_parts(session: &Session, handle: u32) {
     let (top, parts) = {
         let windows = session.windows.lock();
-        let top = windows.top_level(handle);
+        let (top, _) = windows.shown_top(handle);
         if !session.display.has_pictures(top) {
             return;
         }
-        (top, windows.parts(top))
+        let mut parts = windows.parts(top);
+        for part in &mut parts {
+            part.overlay = { windows.get(part.window) }
+                .filter(|window| window.is_apart)
+                .and_then(|window| {
+                    Some(Overlay {
+                        surface: session.display.surface(part.window)?,
+                        look: window.look.clone(),
+                    })
+                });
+        }
+        (top, parts)
     };
     session.display.set_parts(top, parts);
 }
@@ -557,33 +618,39 @@ fn place_visuals(session: &Session, handle: u32) {
     }
 }
 
-fn lose_focus(session: &Session, handle: u32) {
-    let (focus, active, owner) = {
+fn pass_activation_on(session: &Session, handle: u32) {
+    let next = {
         let windows = session.windows.lock();
-        let owner = windows.get(handle).map_or(0, |window| window.owner);
-        (
-            windows.is_within(windows.attention().focus, handle),
-            windows.attention().active == handle,
-            owner,
-        )
-    };
-    if active {
-        let next = {
-            let windows = session.windows.lock();
-            let is_shown = |handle: &u32| {
-                windows
-                    .get(*handle)
-                    .is_some_and(|window| window.style & STYLE_VISIBLE != 0)
-            };
-            Some(owner).filter(is_shown)
-        };
-        match next {
-            Some(next) => activation::activate(session, next, false),
-            None => activation::deactivate(session, handle),
+        if windows.attention().active != handle {
+            return;
         }
-    } else if focus {
-        activation::set_focus(session, 0);
+        windows
+            .get(handle)
+            .map(|window| window.owner)
+            .filter(|owner| {
+                windows
+                    .get(*owner)
+                    .is_some_and(|owner| owner.style & STYLE_VISIBLE != 0)
+            })
+    };
+    match next {
+        Some(next) => activation::activate(session, next, false),
+        None => activation::deactivate(session, handle),
     }
+}
+
+fn pass_focus_to_parent(session: &Session, handle: u32) {
+    let parent = {
+        let windows = session.windows.lock();
+        if !windows.is_within(windows.attention().focus, handle) {
+            return;
+        }
+        windows
+            .get(handle)
+            .map(|window| window.parent)
+            .filter(|parent| *parent != session.root())
+    };
+    activation::set_focus(session, parent.unwrap_or(0));
 }
 
 pub(crate) const SHOW_HIDE: u32 = 0;
@@ -594,7 +661,7 @@ pub(crate) const SHOW_NO_ACTIVATE: u32 = 4;
 pub(crate) const SHOW_SHOW: u32 = 5;
 const SHOW_MINIMIZE: u32 = 6;
 const SHOW_MIN_NO_ACTIVE: u32 = 7;
-const SHOW_NA: u32 = 8;
+pub(crate) const SHOW_UNACTIVATED: u32 = 8;
 pub(crate) const SHOW_RESTORE: u32 = 9;
 const SHOW_DEFAULT: u32 = 10;
 
@@ -614,6 +681,7 @@ pub(crate) fn show(session: &Session, handle: u32, how: u32) -> bool {
                     ..WindowPosition::default()
                 };
                 set(session, handle, position, None);
+                pass_focus_to_parent(session, handle);
             }
             return was_visible;
         }
@@ -626,7 +694,10 @@ pub(crate) fn show(session: &Session, handle: u32, how: u32) -> bool {
     if is_child && before.extended_style & EXTENDED_MDI_CHILD == 0 {
         flags |= NO_ACTIVATE | NO_ORDER;
     }
-    if matches!(how, SHOW_NO_ACTIVATE | SHOW_NA | SHOW_MIN_NO_ACTIVE) {
+    if matches!(
+        how,
+        SHOW_NO_ACTIVATE | SHOW_UNACTIVATED | SHOW_MIN_NO_ACTIVE
+    ) {
         flags |= NO_ACTIVATE | NO_ORDER;
     }
     let present = arrangement_of(&before);
@@ -689,6 +760,22 @@ pub(crate) fn show(session: &Session, handle: u32, how: u32) -> bool {
         tell_size(session, handle);
     }
     was_visible
+}
+
+pub(crate) fn arrange_as_created(session: &Session, handle: u32) {
+    let arrangement = {
+        let mut windows = session.windows.lock();
+        let Some(window) = windows.get_mut(handle) else {
+            return;
+        };
+        let arrangement = arrangement_of(window);
+        window.style &= !(STYLE_MINIMIZED | STYLE_MAXIMIZED);
+        arrangement
+    };
+    if arrangement != Arrangement::Normal {
+        let unseen = NO_ACTIVATE | NO_ORDER | NO_REDRAW;
+        rearrange(session, handle, Change::to(arrangement, unseen));
+    }
 }
 
 pub(crate) fn tell_size(session: &Session, handle: u32) {
@@ -790,8 +877,10 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
         windows.publish(&session.desktop, handle);
         (window, before)
     };
-    let has_changed = before != arrangement_of(&window);
-    let mut rect = if has_changed || change.arrangement == Arrangement::Fullscreen {
+    let is_hidden = window.style & STYLE_VISIBLE == 0;
+    let is_arranged_anew = before != arrangement_of(&window)
+        || is_hidden && change.arrangement == Arrangement::Maximized;
+    let mut rect = if is_arranged_anew || change.arrangement == Arrangement::Fullscreen {
         rect_for(session, &window, change.arrangement)
     } else {
         window.rect
@@ -814,7 +903,7 @@ fn rearrange(session: &Session, handle: u32, change: Change) {
         rect = Rect::from_size(rect.left, rect.top, width, height);
     }
     let mut flags = change.flags;
-    if has_changed {
+    if is_arranged_anew {
         flags |= FRAME_CHANGED | STATE_CHANGED;
     }
     let origin = origin_of(session, &window);

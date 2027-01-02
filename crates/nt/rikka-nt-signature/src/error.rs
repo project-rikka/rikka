@@ -1,4 +1,4 @@
-/// Why a driver is not taken as signed.
+/// Why a file is not taken as signed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -14,7 +14,7 @@ pub enum Error {
     WrongSignature,
     #[error("certificates lead to no root of Microsoft")]
     NotTrusted,
-    #[error("certificate is not for drivers")]
+    #[error("certificate is not for this kind of file")]
     WrongPurpose,
 }
 

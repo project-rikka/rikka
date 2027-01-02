@@ -10,6 +10,7 @@ use crate::process::Process;
 use crate::security::Token;
 
 const CONTINUATION_REQUIRED: u16 = 0x2000;
+const FROM_KERNEL: u16 = 0x8000;
 const HEADER_LEN: usize = 0x28;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -357,7 +358,13 @@ pub(super) fn hand_over(
     let header = Header {
         data_len: data.len() as u16,
         total_len: total as u16,
-        kind: *kind as u16 | if tells_kept { CONTINUATION_REQUIRED } else { 0 },
+        kind: *kind as u16
+            | if tells_kept { CONTINUATION_REQUIRED } else { 0 }
+            | if message.is_of_kernel() {
+                FROM_KERNEL
+            } else {
+                0
+            },
         data_offset: match message.data_offset() {
             0 => 0,
             at => to.total_from_kernel(at.into()) as u16,

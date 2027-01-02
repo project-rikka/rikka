@@ -33,6 +33,18 @@ fn nothing_begins_without_an_installed_windows() {
 }
 
 #[test]
+fn windows_of_older_installations_lack_files() {
+    let place = Place::new();
+    let installation = place.installation();
+    let incomplete = || place.home.incomplete_base().expect("the bases are read");
+    assert_eq!(incomplete(), None);
+    let base = installation.base.expect("there is a base");
+    fs::remove_file(base.folder.join("contents.json")).expect("it looks older");
+    assert_eq!(incomplete().expect("files are missing").id, base.id);
+    place.home.begin().expect("programs still run");
+}
+
+#[test]
 fn resetting_forgets_files_and_keeps_choices() {
     let place = Place::new();
     let installation = place.installation();

@@ -10,7 +10,7 @@ use super::file::{FileObject, note_status};
 
 use crate::dispatcher::{self, Header, kind};
 use crate::driver::Driver;
-use crate::level::{Level, Spin};
+use crate::level::{self, Level, Spin};
 use crate::list::ListEntry;
 use crate::mdl::{self, Mdl};
 use crate::panic::stop;
@@ -153,6 +153,31 @@ impl Irp {
 
     pub(crate) unsafe fn set_cancel(this: *mut Self, routine: u64) {
         unsafe { (*this).cancel.store(routine as *mut (), Ordering::Release) };
+    }
+
+    pub(crate) unsafe fn take_cancel(this: *mut Self) -> bool {
+        let routine = unsafe { (*this).cancel.swap(ptr::null_mut(), Ordering::AcqRel) };
+        !routine.is_null()
+    }
+
+    pub(crate) unsafe fn is_cancelled(this: *const Self) -> bool {
+        unsafe { (*this).is_cancelled.load(Ordering::Acquire) != 0 }
+    }
+
+    pub(crate) unsafe fn finish_cancelling(this: *mut Self) {
+        unsafe {
+            let before = (*this).cancel_level;
+            CANCELLING.release();
+            level::lower(before);
+        }
+    }
+
+    pub(crate) unsafe fn set_context(this: *mut Self, context: u64) {
+        unsafe { (*this).contexts[0] = context };
+    }
+
+    pub(crate) unsafe fn context(this: *const Self) -> u64 {
+        unsafe { (*this).contexts[0] }
     }
 
     pub(crate) unsafe fn queue_entry(this: *mut Self) -> *mut u8 {
@@ -313,6 +338,14 @@ pub(crate) unsafe extern "win64" fn prepare_call(device: *mut Device, irp: *mut 
     }
 }
 
+pub(crate) unsafe fn enter(irp: *mut Irp) {
+    unsafe {
+        (*irp).current_number -= 1;
+        (*irp).current = (*irp).current.sub(1);
+        (*(*irp).current).control |= control::IS_PENDING;
+    }
+}
+
 pub(crate) unsafe fn call(device: *mut Device, irp: *mut Irp) -> u32 {
     unsafe { prepare_call(device, irp)(device, irp) }
 }
@@ -423,7 +456,7 @@ pub(crate) unsafe fn complete(irp: *mut Irp) {
             (*irp).current = location.add(1);
             (*irp).current_number += 1;
             let has_above = (*irp).current_number <= (*irp).location_count;
-            let is_cancelled = (*irp).is_cancelled.load(Ordering::Acquire) != 0;
+            let is_cancelled = Irp::is_cancelled(irp);
             let is_wanted = if super::is_error((*irp).status) {
                 control & control::ON_ERROR != 0
             } else {

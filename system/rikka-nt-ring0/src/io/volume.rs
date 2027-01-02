@@ -309,16 +309,6 @@ pub(crate) struct FileOpening {
     pub(crate) attributes: u16,
 }
 
-#[repr(C)]
-struct AccessState {
-    id: u64,
-    flags: [u32; 2],
-    remaining: u32,
-    granted: u32,
-    original: u32,
-    more: [u64; 16],
-}
-
 pub(crate) unsafe fn ask_filters(path: &UnicodeString, opening: &FileOpening) -> Result<u64, u32> {
     let whole = unsafe { slice::from_raw_parts(path.letters, usize::from(path.len / 2)) };
     let Some((volume, start)) = (unsafe { holding(whole) }) else {
@@ -329,25 +319,16 @@ pub(crate) unsafe fn ask_filters(path: &UnicodeString, opening: &FileOpening) ->
         let disk = Volume::disk(volume);
         let made = FileObject::stand_in(disk, volume, &whole[start..], 0, access);
         let file = made.ok_or(INSUFFICIENT_RESOURCES)?;
-        let state = AccessState {
-            id: 0,
-            flags: [0; 2],
-            remaining: access,
-            granted: 0,
-            original: access,
-            more: [0; 16],
-        };
-        let security = [
-            0,
-            &raw const state as u64,
-            access.into(),
-            opening.options.into(),
-        ];
         let file = file.as_ptr();
         let device = Volume::device(volume);
         let sharing = u64::from(opening.sharing) << 16 | u64::from(opening.attributes);
-        let given = [security.as_ptr() as u64, opening.options.into(), sharing, 0];
-        if let Err(status) = FileObject::send_to(file, device, operation::CREATE, given) {
+        let options = opening.options.into();
+        let sent = exports::with_access_state(access, |state| {
+            let security = [0, state, access.into(), options];
+            let given = [security.as_ptr() as u64, options, sharing, 0];
+            FileObject::send_to(file, device, operation::CREATE, given)
+        });
+        if let Err(status) = sent {
             object::dereference(NonNull::new_unchecked(file.cast()));
             return Err(status);
         }

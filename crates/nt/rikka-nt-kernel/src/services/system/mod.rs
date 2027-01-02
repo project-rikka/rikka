@@ -25,6 +25,7 @@ use crate::processor::{abilities, weaknesses};
 use crate::security::unique_id;
 use crate::session::Session;
 use crate::shared_data::{COUNTER_PAGE, interrupt_time, system_time};
+use crate::signatures::are_checked;
 use crate::time_zone::{Season, TimeZone};
 use crate::topology::Topology;
 pub(crate) use features::CHANGE_STAMP;
@@ -105,6 +106,7 @@ mod class {
     pub(super) const CPU_SETS: u32 = 175;
     pub(super) const PROCESSOR_ARCHITECTURES: u32 = 181;
     pub(super) const MEMORY_USAGE: u32 = 182;
+    pub(super) const CODE_INTEGRITY_POLICIES: u32 = 189;
     pub(super) const FLUSH: u32 = 192;
     pub(super) const PROCESSOR_IDLE_MASK: u32 = 193;
     pub(super) const ADDRESS_SHADOW: u32 = 196;
@@ -204,7 +206,7 @@ fn no_debugger() -> Fields {
 fn code_integrity() -> Fields {
     const LEN: u32 = 8;
     const ENABLED: u32 = 1;
-    let options = if drivers::are_checked() { ENABLED } else { 0 };
+    let options = if are_checked() { ENABLED } else { 0 };
     Fields::default().half(LEN).half(options)
 }
 
@@ -385,7 +387,7 @@ pub(super) fn query(class: u32, to: User<u8>, len: u32, returned: User<u32>) -> 
         class::REGISTRY_QUOTA => Fields::default().half(u32::MAX).half(0).word(u64::MAX),
         class::TIME_ZONE | class::MACHINE_TIME_ZONE => time_zone(false),
         class::DYNAMIC_TIME_ZONE => time_zone(true),
-        class::LOOKASIDE => Fields::default(),
+        class::LOOKASIDE | class::CODE_INTEGRITY_POLICIES => Fields::default(),
         class::KERNEL_START => Fields::default().word(KERNEL_ADDRESS),
         class::VERIFIER => return Err(NtStatus::NOT_SUPPORTED),
         class::NUMA_PROCESSOR_MAP => {

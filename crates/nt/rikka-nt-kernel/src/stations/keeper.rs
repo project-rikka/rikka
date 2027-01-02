@@ -32,6 +32,7 @@ fn sender() -> Result<Sender, NtStatus> {
     Ok(Sender {
         client: process.threads.current()?.client,
         token: process.token(),
+        is_kernel: false,
     })
 }
 

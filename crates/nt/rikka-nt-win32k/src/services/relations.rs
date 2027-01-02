@@ -5,11 +5,10 @@ use super::{session, window};
 use crate::activation;
 use crate::geometry::{Point, Rect};
 use crate::messages::send;
-use crate::position::{self, SHOW_HIDE};
+use crate::position::{self, SHOW_HIDE, SHOW_UNACTIVATED};
 use crate::session::Session;
+use crate::shell_hooks::news;
 use crate::windows::{STYLE_VISIBLE, Window};
-
-const SHOW_UNACTIVATED: u32 = 8;
 
 fn with_window<T: Default>(handle: u64, use_it: impl FnOnce(&mut Window) -> T) -> T {
     let Some(session) = session() else {
@@ -235,6 +234,7 @@ pub(super) fn flash(request: User<Flash>) -> bool {
     let is_active = session.windows.lock().foreground == handle;
     if !is_active && request.flags != STOPS {
         session.display.demand_attention(handle);
+        session.shell_hooks.tell(session, news::FLASHES, handle);
     }
     is_active
 }

@@ -27,6 +27,7 @@ use crate::geometry::Rect;
 use crate::handles::HandleKind;
 use crate::heap::Heap;
 use crate::hooks::Hooks;
+use crate::immersive::ShellAccess;
 use crate::input::InputState;
 use crate::layout::{
     desktop_info, display_info, handle_entry, monitor, resolution, server_info, shared_info,
@@ -34,6 +35,8 @@ use crate::layout::{
 use crate::metrics::{Dots, RESOLUTION_METRICS, Screen, scaled, system_metrics};
 use crate::position::WindowPosition;
 use crate::services::Parameters;
+use crate::shell_hooks::ShellHooks;
+use crate::standing::Standing;
 use crate::stations::Stations;
 use crate::taskbar::Taskbar;
 use crate::text::has_wide_letters;
@@ -52,6 +55,26 @@ const DISPLAY_INFO_AT: usize = FORWARDED_AT + MESSAGE_LIMIT / 8;
 const MONITOR_AT: usize = DISPLAY_INFO_AT + display_info::LEN;
 const SHARED_LEN: usize = (MONITOR_AT + monitor::LEN).next_multiple_of(0x1000);
 const DESKTOP_LEN: usize = 0x200_0000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShellWindow {
+    Shell,
+    ProgramManager,
+    TaskManager,
+}
+
+impl ShellWindow {
+    const ALL: [Self; 3] = [Self::Shell, Self::ProgramManager, Self::TaskManager];
+
+    fn place(self) -> usize {
+        let field = match self {
+            Self::Shell => desktop_info::SHELL,
+            Self::ProgramManager => desktop_info::PROGRAM_MANAGER,
+            Self::TaskManager => desktop_info::TASK_MANAGER,
+        };
+        DESKTOP_INFO_AT + field
+    }
+}
 
 pub(crate) const DESKTOP_IDENTITY: u64 = 0x1_0000;
 
@@ -95,6 +118,8 @@ pub(crate) struct Session {
     pub(crate) stations: Stations,
     pub(crate) event_hooks: EventHooks,
     pub(crate) writers: Writers,
+    pub(crate) shell_access: ShellAccess,
+    pub(crate) shell_hooks: ShellHooks,
     root: u32,
     message_root: u32,
     monitor: u32,
@@ -146,6 +171,8 @@ impl Session {
             stations: Stations::new(),
             event_hooks: EventHooks::default(),
             writers: Writers::default(),
+            shell_access: ShellAccess::default(),
+            shell_hooks: ShellHooks::default(),
             root: 0,
             message_root: 0,
             monitor: 0,
@@ -196,6 +223,7 @@ impl Session {
         self.contacts.forget_process(self, process);
         self.cursors.forget_process(process);
         self.clipboard.forget_process(process);
+        self.shell_access.forget_process(process);
         self.gdi.forget_process(process);
         self.display.forget_process(process);
         if self.display.is_chosen_by(process) {
@@ -203,12 +231,35 @@ impl Session {
         }
     }
 
+    pub(crate) fn has_shell_window(&self) -> bool {
+        let shell: u64 = self.shared.get(ShellWindow::Shell.place());
+        shell != 0
+    }
+
+    pub(crate) fn set_shell_window(&self, role: ShellWindow, window: u32) {
+        let windows = self.windows.lock();
+        let record = windows.get(window).map_or(0, |window| window.at as u64);
+        self.shared.put(role.place(), record);
+    }
+
+    fn forget_shell_window(&self, record: u64) {
+        for role in ShellWindow::ALL {
+            if self.shared.get::<u64>(role.place()) == record {
+                self.shared.put(role.place(), 0u64);
+            }
+        }
+    }
+
     pub(crate) fn remove_window(&self, window: u32) {
         let removed = {
             let mut windows = self.windows.lock();
+            if let Some(window) = windows.get(window) {
+                self.forget_shell_window(window.at as u64);
+            }
             windows.remove(&self.shared, &self.desktop, window)
         };
         self.taskbar.window_gone(self, window);
+        self.shell_hooks.forget_window(window);
         if let Some(window) = removed {
             self.gdi.remove(window.own_dc);
             if let Some((shape, _)) = window.shown_shape {
@@ -257,6 +308,8 @@ impl Session {
             .classes
             .insert(&self.desktop, &mut windows.heap, class)?;
         let root = |class: ClassId| NewWindow {
+            standing: Standing::ORDINARY,
+            app_frame: None,
             thread: DESKTOP_THREAD,
             process: DESKTOP_PROCESS,
             class,
@@ -601,6 +654,16 @@ impl Session {
     pub(crate) fn set_foreground(&self, window: u32) {
         self.windows.lock().foreground = window;
         self.shared.put(server_info::FOREGROUND, u64::from(window));
+    }
+
+    pub(crate) fn leave_foreground(&self, window: u32) -> bool {
+        let mut windows = self.windows.lock();
+        let is_there = windows.foreground == window;
+        if is_there {
+            windows.foreground = 0;
+            self.shared.put(server_info::FOREGROUND, 0u64);
+        }
+        is_there
     }
 
     pub(crate) fn connect(&self, data: User<u8>, len: u32) -> Result<(), NtStatus> {

@@ -242,7 +242,8 @@ const MACINTOSH_HIGH: &[&str] = &[
     "az-Latn",
 ];
 
-pub(crate) fn windows_language(id: u16) -> Option<&'static str> {
+/// The language tag of a Windows language identifier.
+pub fn windows_language(id: u16) -> Option<&'static str> {
     WINDOWS
         .binary_search_by_key(&id, |&(code, _)| code)
         .ok()

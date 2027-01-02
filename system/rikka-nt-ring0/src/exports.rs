@@ -5,9 +5,11 @@ mod completions;
 mod debug;
 mod demands;
 mod devices;
+mod domains;
 mod dump;
 mod executive;
 mod expressions;
+mod extensions;
 mod filesystem;
 mod filters;
 mod framework;
@@ -43,6 +45,7 @@ use rikka_nt_ring0_abi::Export;
 
 use crate::{driver, exception, leaf, nls};
 
+pub(crate) use access::with_access_state;
 pub(crate) use alarms::{crash_callbacks, on_unmaskable, tell_of_crash};
 pub(crate) use devices::forget_timer;
 pub(crate) use executive::begin_workers;
@@ -50,7 +53,7 @@ pub(crate) use framework::{forget_callback, free_extensions};
 pub(crate) use memory::address_limits;
 pub(crate) use notices::{tell, tell_wanted};
 pub(crate) use runtime::{build_name, crash_data, set_release};
-pub(crate) use security::Descriptor;
+pub(crate) use security::{Descriptor, len as descriptor_len};
 pub(crate) use system::{SystemCallNumber, finish as finish_system_call, invoke, zw};
 pub(crate) use tokens::may_open;
 
@@ -196,7 +199,7 @@ exports! {
     "ExRawInputManagerObjectType" => &raw const object::RAW_INPUT_TYPE,
     "ExRealTimeIsUniversal" => runtime::deny,
     "ExRegisterCallback" => framework::register_callback,
-    "ExRegisterExtension" => framework::register_extension,
+    "ExRegisterExtension" => extensions::register,
     "ExReinitializeResourceLite" => locks::begin_resource,
     "ExReleaseAutoExpandPushLockExclusive" => locks::release_push_lock,
     "ExReleaseAutoExpandPushLockShared" => locks::release_push_lock,
@@ -236,7 +239,7 @@ exports! {
     "ExTryQueueWorkItem" => executive::try_queue_bare_item,
     "ExTryToAcquireFastMutex" => executive::try_fast_mutex,
     "ExUnregisterCallback" => framework::unregister_callback,
-    "ExUnregisterExtension" => runtime::nothing,
+    "ExUnregisterExtension" => extensions::unregister,
     "ExUnsubscribeWnfStateChange" => runtime::nothing,
     "ExUuidCreate" => framework::create_uuid,
     "ExWaitForRundownProtectionRelease" => locks::wait_for_rundown,
@@ -665,6 +668,11 @@ exports! {
     "KseUnregisterShim" => runtime::succeed,
     "LdrAccessResource" => resources::access,
     "LdrFindResource_U" => resources::find,
+    "LsaDeregisterLogonProcess" => extensions::deregister_logon_process,
+    "LsaFreeReturnBuffer" => extensions::free_return_buffer,
+    "LsaLogonUser" => extensions::log_on,
+    "LsaLookupAuthenticationPackage" => extensions::look_up_package,
+    "LsaRegisterLogonProcess" => extensions::register_logon_process,
     "Mm64BitPhysicalAddress" => &raw const runtime::TRUE,
     "MmAllocateContiguousMemory" => memory::allocate_contiguous,
     "MmAllocateContiguousMemorySpecifyCache" => memory::allocate_contiguous_within,
@@ -1016,6 +1024,8 @@ exports! {
     "PsUnregisterSiloMonitor" => silo::unregister,
     "PsUpdateDiskCounters" => runtime::nothing,
     "PsWow64GetProcessMachine" => programs::machine,
+    "RkAttachSockets" => crate::sockets::attach,
+    "RkDetachSockets" => crate::sockets::detach,
     "RkFilterRegistrar" => &raw const filters::REGISTRAR,
     "RkMissing" => crate::trace::missing,
     "RkRegisterFilter" => filters::register,
@@ -1069,10 +1079,13 @@ exports! {
     "RtlGetSystemGlobalData" => runtime::read_shared,
     "RtlGetVersion" => runtime::version,
     "RtlHashUnicodeString" => text::hash,
+    "RtlIdnToNameprepUnicode" => domains::prepare,
+    "RtlIdnToUnicode" => domains::decode,
     "RtlInitAnsiString" => text::begin_ansi,
     "RtlInitString" => text::begin_ansi,
     "RtlInitUnicodeString" => text::begin_unicode,
     "RtlIntegerToUnicodeString" => text::write_number,
+    "RtlIsFunctionalityAvailable" => registry::is_functionality_available,
     "RtlIsMultiSessionSku" => runtime::deny,
     "RtlIsNameLegalDOS8Dot3" => filesystem::is_short_name,
     "RtlIsProcessorFeaturePresent" => runtime::has_feature,
@@ -1141,6 +1154,7 @@ exports! {
     "RtlxUnicodeStringToAnsiSize" => letters::narrow_size::<letters::Ansi>,
     "RtlxUnicodeStringToOemSize" => letters::narrow_size::<letters::Oem>,
     "SeAccessCheck" => tokens::check_access,
+    "SeAccessCheckFromStateEx" => tokens::check_access_of,
     "SeAccessCheckWithHint" => access::check_with_hint,
     "SeAssignSecurity" => security::assign,
     "SeAssignSecurityEx" => access::assign_for_type,
@@ -1160,6 +1174,7 @@ exports! {
     "SeCloseObjectAuditAlarm" => runtime::nothing,
     "SeCloseObjectAuditAlarmForNonObObject" => runtime::nothing,
     "SeCreateAccessState" => access::create_state,
+    "SeCreateAccessStateEx" => access::create_state_of,
     "SeCreateClientSecurity" => impersonation::create,
     "SeCreateClientSecurityFromSubjectContext" => impersonation::create_from_subject,
     "SeDeleteAccessState" => access::delete_state,

@@ -41,7 +41,7 @@ pub(crate) use names::{Directory, Name, Namespace, PARTITION, SESSION};
 pub(crate) use packets::{Cancellation, WaitCompletionPacket, Watchers};
 pub(crate) use quotas::{CommitLimits, may_commit};
 pub(crate) use ring::{IoRing, RingBuffer, RingShape};
-pub(crate) use section::{Section, SectionContents};
+pub(crate) use section::{Backing, Section, SectionContents};
 pub use sync::{Deadline, Event};
 pub(crate) use sync::{Mutant, Semaphore, SyncDevice, Waitable};
 pub(crate) use timer::{Caller, Timer};

@@ -363,6 +363,7 @@ impl LoadedImage {
             file: self.file.as_fd(),
             path: Some(&self.path),
             offset: offset as u64,
+            commitment: None,
         };
         let map = |placement| {
             memory.map(

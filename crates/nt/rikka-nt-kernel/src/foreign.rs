@@ -1,5 +1,8 @@
 use rikka_nt_abi::NtStatus;
-use rikka_nt_kernel::subsystem::{Width, call_function};
+
+use crate::cpu::call_function;
+use crate::narrow::Width;
+use crate::user_calls::succeeded;
 
 const ADD_REFERENCE: usize = 1;
 const RELEASE: usize = 2;
@@ -48,6 +51,10 @@ impl Foreign {
             .copied()
             .collect();
         call_function(method, &arguments).map(|answer| answer as u32)
+    }
+
+    pub(crate) fn request(&self, index: usize, arguments: &[u64]) -> Result<(), NtStatus> {
+        succeeded(self.call(index, arguments)?)
     }
 
     /// Gives the reference back.
