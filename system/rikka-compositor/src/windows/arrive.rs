@@ -292,6 +292,14 @@ impl WindowsCtx<'_> {
             policy.configure = plan.configure;
         }
         self.refresh_frame(window);
+        if let Some(geometry) = self
+            .windows
+            .desktop
+            .window(window)
+            .map(|record| record.geometry())
+        {
+            self.rehome(window, geometry);
+        }
         self.place_dialogs_of(window);
         self.welcome(window);
     }
