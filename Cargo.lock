@@ -12107,6 +12107,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rikka-nt-counters"
+version = "0.1.0"
+
+[[package]]
 name = "rikka-nt-drag"
 version = "0.1.0"
 dependencies = [
@@ -12272,6 +12276,7 @@ dependencies = [
  "rikka-mounts",
  "rikka-nt-abi",
  "rikka-nt-assembly",
+ "rikka-nt-counters",
  "rikka-nt-etl",
  "rikka-nt-executive",
  "rikka-nt-files",

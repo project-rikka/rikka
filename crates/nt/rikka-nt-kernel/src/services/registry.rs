@@ -121,12 +121,7 @@ fn hand_out(to: User<Handle>, key: OpenKey, access: u32, name: &Name) -> Result<
 }
 
 fn transaction(handle: Handle) -> Result<Arc<Transaction>, NtStatus> {
-    let object = Process::current().handles.get(handle)?;
-    let Object::Foreign(object) = &*object else {
-        return Err(NtStatus::OBJECT_TYPE_MISMATCH);
-    };
-    let transaction = object.data.clone().downcast::<Transaction>();
-    transaction.map_err(|_| NtStatus::OBJECT_TYPE_MISMATCH)
+    Process::current().handles.get(handle)?.expect_foreign()
 }
 
 fn ask_drivers(key: Option<&Key>, name: &str, deed: KeyDeed<'_>) -> Result<(), NtStatus> {

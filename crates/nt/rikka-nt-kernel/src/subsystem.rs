@@ -908,10 +908,7 @@ impl ObjectRef {
 
     /// The data the object was made with, when it is a `T`.
     pub fn downcast<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
-        match &*self.0 {
-            Object::Foreign(foreign) => foreign.data.clone().downcast().ok(),
-            _ => None,
-        }
+        self.0.expect_foreign().ok()
     }
 
     /// The number of the process it is, if it is one.

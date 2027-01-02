@@ -43,7 +43,7 @@ fn whole(geometry: &Resource, moment: &Moment) -> Option<Outline> {
             }
         }
         kind => {
-            tracing::debug!(kind, "geometry is not known");
+            tracing::debug!(?kind, "geometry is not known");
             return None;
         }
     }

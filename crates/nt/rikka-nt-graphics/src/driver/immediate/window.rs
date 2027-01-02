@@ -236,7 +236,9 @@ fn copy_to_window(
         |placement| placement.settle(extent),
     );
     let coloring = shown.coloring(texture.format.raw);
-    let Some(pending) = swapchain::begin_with(device, shown.to, extent, coloring)? else {
+    let has_alpha = shown.has_alpha && texture.has_alpha;
+    let pending = swapchain::begin_with(device, shown.to, extent, coloring, has_alpha)?;
+    let Some(pending) = pending else {
         return context.submit(&[], &[]).map(drop);
     };
     let covered = shown.placement.and_then(|placement| placement.covered());

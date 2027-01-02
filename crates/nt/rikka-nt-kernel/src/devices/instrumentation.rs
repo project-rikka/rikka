@@ -91,11 +91,7 @@ fn block_of(input: &[u8]) -> Result<Block, NtStatus> {
         .ok_or(NtStatus::INVALID_PARAMETER)?;
     let handle = Handle(u64::from_le_bytes(*handle));
     let object = Process::current().handles.get(handle)?;
-    match &*object {
-        Object::Foreign(foreign) => foreign.data.downcast_ref::<Block>().copied(),
-        _ => None,
-    }
-    .ok_or(NtStatus::OBJECT_TYPE_MISMATCH)
+    Ok(*object.expect_foreign()?)
 }
 
 fn header(input: &[u8], len: usize, flags: u32) -> Fields {

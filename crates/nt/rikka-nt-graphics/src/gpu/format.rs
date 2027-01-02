@@ -185,6 +185,10 @@ impl Format {
         matches!(number, 21 | 22 | 46 | 47)
     }
 
+    pub(crate) const fn has_alpha(number: u32) -> bool {
+        !matches!(number, 88 | 92 | 93)
+    }
+
     pub(crate) fn components(number: u32) -> vk::ComponentMapping {
         use vk::ComponentSwizzle as S;
         match number {
@@ -194,7 +198,7 @@ impl Format {
                 b: S::ZERO,
                 a: S::ONE,
             },
-            88 | 92 | 93 => vk::ComponentMapping {
+            _ if !Self::has_alpha(number) => vk::ComponentMapping {
                 a: S::ONE,
                 ..vk::ComponentMapping::default()
             },

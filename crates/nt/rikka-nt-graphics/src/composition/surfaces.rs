@@ -202,6 +202,7 @@ pub(crate) fn bind(
 #[derive(Debug)]
 pub(crate) struct Shown {
     pub(crate) to: Destination,
+    pub(crate) has_alpha: bool,
     pub(crate) interval: u32,
     pub(crate) consumed: Option<ObjectRef>,
     pub(crate) placement: Option<Placement>,
@@ -230,6 +231,7 @@ impl Shown {
         });
         Self {
             to: surface.destination(),
+            has_alpha: true,
             interval: 0,
             consumed: None,
             placement,
@@ -613,6 +615,7 @@ pub(crate) fn present(request: User<Present>) -> Reply {
     let shown = Shown {
         _kept: None,
         to,
+        has_alpha: !is_flipped,
         history: binding.history,
         interval: match asked.model {
             FLIPS => asked.interval.max(asked.token_interval),

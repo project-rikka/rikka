@@ -233,6 +233,7 @@ impl Surface {
             image: None,
             format: format.plain,
             number: 0,
+            has_alpha: format.has_alpha(),
             extent: vk::Extent3D {
                 width: format.plain.stored_width(self.extent.width),
                 ..self.extent

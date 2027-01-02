@@ -2,6 +2,7 @@ use std::arch::x86_64::{__cpuid_count, _xgetbv};
 use std::fs;
 use std::sync::OnceLock;
 
+use rikka_nt_counters::Times;
 use rikka_nt_processor::{Abilities, Leaves, Registers, Virtualization, Way, Weaknesses};
 
 use crate::topology::Topology;
@@ -19,6 +20,18 @@ pub(crate) fn expect_needed() -> Result<()> {
     }
     let missing = "the processor or Linux does not let programs set segment bases (FSGSBASE)";
     Err(Error::Refused(missing.to_owned()))
+}
+
+pub(crate) fn times() -> Vec<Times> {
+    let text = fs::read_to_string("/proc/stat").unwrap_or_default();
+    let topology = Topology::current();
+    let mut all = vec![Times::default(); topology.processor_count() as usize];
+    for (host, times) in text.lines().filter_map(Times::read) {
+        if let Some(number) = topology.number(host) {
+            all[number as usize] = times;
+        }
+    }
+    all
 }
 
 #[target_feature(enable = "xsave")]

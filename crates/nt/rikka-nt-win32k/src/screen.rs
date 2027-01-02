@@ -75,6 +75,17 @@ impl Screen for WindowScreen {
         radius().unwrap_or_default()
     }
 
+    fn shows_through(&self, window: u64) -> bool {
+        let Ok(session) = Session::current() else {
+            return false;
+        };
+        let windows = session.windows.lock();
+        let top = windows
+            .resolve(window as u32)
+            .and_then(|target| windows.get(windows.top_level(target)));
+        top.is_some_and(|top| top.composition.is_see_through(top))
+    }
+
     fn window_of(&self, dc: u64) -> Option<u64> {
         let root = Session::current().ok()?.root();
         let window = crate::gdi::draw::window_of(dc as u32);

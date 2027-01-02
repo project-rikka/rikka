@@ -1,7 +1,8 @@
 use rikka_nt_abi::{Handle, NtStatus};
 use rikka_nt_kernel::subsystem::{ObjectRef, User};
 
-use super::resources::{kind, visual};
+use super::resources::kind::{self, ResourceKind};
+use super::resources::visual;
 
 #[derive(Clone, Debug)]
 pub(super) enum Value {
@@ -18,11 +19,11 @@ pub(super) enum Value {
 pub(super) enum Command {
     Create {
         resource: u32,
-        kind: u32,
+        kind: ResourceKind,
     },
     Open {
         resource: u32,
-        kind: u32,
+        kind: ResourceKind,
         object: ObjectRef,
     },
     Release {

@@ -21,7 +21,9 @@ use crate::driver::fields::Handles;
 use crate::driver::result;
 use crate::driver::slot::Slot;
 use crate::fences;
-use crate::gpu::{Buffer, Device, EVERYTHING, Error, Queue, Timeline, Work, is_lost, noting_loss};
+use crate::gpu::{
+    Buffer, Device, EVERYTHING, Error, Format, Queue, Timeline, Work, is_lost, noting_loss,
+};
 use crate::kmt::structures;
 use crate::latency;
 use crate::schedule::{self, Engine};
@@ -498,7 +500,8 @@ impl Commands {
         };
         self.hand_over()?;
         let coloring = shown.coloring(texture.format.raw);
-        let pending = swapchain::begin_with(self.device, shown.to, extent, coloring)?;
+        let has_alpha = shown.has_alpha && Format::has_alpha(texture.number);
+        let pending = swapchain::begin_with(self.device, shown.to, extent, coloring, has_alpha)?;
         let Some(pending) = pending else {
             return Ok(());
         };

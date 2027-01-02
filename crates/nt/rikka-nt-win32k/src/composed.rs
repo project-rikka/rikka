@@ -119,9 +119,7 @@ impl Composition {
 
     fn opaque_part(&self, window: &Window) -> Rect {
         let whole = Rect::from_size(0, 0, window.rect.width(), window.rect.height());
-        let shows_through =
-            self.shows_through_whole(window) || self.margins.iter().any(|margin| *margin < 0);
-        if shows_through {
+        if self.is_see_through(window) {
             return Rect::default();
         }
         if self.margins == [0; 4] {
@@ -181,6 +179,10 @@ impl Composition {
             width: window.rect.width(),
             height: window.rect.height(),
         }
+    }
+
+    pub(crate) fn is_see_through(&self, window: &Window) -> bool {
+        self.shows_through_whole(window) || self.margins.iter().any(|margin| *margin < 0)
     }
 
     fn shows_through_whole(&self, window: &Window) -> bool {

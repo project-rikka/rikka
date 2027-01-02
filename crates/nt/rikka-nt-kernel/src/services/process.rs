@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use rikka_nt_abi::layout::{narrow_teb, teb};
+use rikka_nt_abi::layout::{narrow_teb, parameters, peb, teb};
 use rikka_nt_abi::{
     ClientId, Context, ExceptionRecord, Handle, NtStatus, ObjectAttributes, context_flags,
 };
@@ -51,6 +51,7 @@ const PAGE_PRIORITY: u32 = 39;
 const ALLOCATION_MODE: u32 = 46;
 const GROUPS: u32 = 47;
 const CONSOLE_HOST: u32 = 49;
+const WINDOW: u32 = 50;
 const HANDLES: u32 = 51;
 const KEEP_ALIVE: u32 = 55;
 const PROTECTION: u32 = 61;
@@ -359,9 +360,10 @@ pub(super) fn query(
             super::object::named(to, 16, &name)
         }
         COMMAND_LINE => {
-            let line = command_line(&process)?;
+            let line = Beginning::of(&process)?.command_line()?;
             super::object::named(to, 16, &line)
         }
+        WINDOW => Beginning::of(&process)?.window()?,
         DEBUG_PORT => {
             let is_debugged = process.debugged.debugger().is_some();
             Fields::default().word(if is_debugged { u64::MAX } else { 0 })
@@ -707,7 +709,8 @@ fn telemetry(process: &Process) -> Fields {
         .map(|token| token.user().to_bytes())
         .unwrap_or_default();
     let path = session.device_path(process.program.path());
-    let line = command_line(process).unwrap_or_default();
+    let line = Beginning::of(process).and_then(|beginning| beginning.command_line());
+    let line = line.unwrap_or_default();
     let texts = [path.as_str(), "", "", line.as_str()]
         .map(|text| crate::text::to_utf16_bytes(&format!("{text}\0")));
     let headers = process.program.headers();
@@ -734,19 +737,49 @@ fn telemetry(process: &Process) -> Fields {
     texts.iter().fold(fields, |fields, text| fields.bytes(text))
 }
 
-fn command_line(process: &Process) -> Result<String, NtStatus> {
-    use rikka_nt_abi::layout::{parameters, peb};
-    let word = |at: u64| -> Result<[u8; 16], NtStatus> {
-        let mut bytes = [0; 16];
-        super::memory::copy_from(process, at, &mut bytes)?;
-        Ok(bytes)
-    };
-    let number = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap_or_default());
-    let at = number(&word(process.peb + peb::PROCESS_PARAMETERS as u64)?[..8]);
-    let string = word(at + parameters::COMMAND_LINE as u64)?;
-    let mut text = vec![0; usize::from(u16::from_le_bytes([string[0], string[1]]))];
-    super::memory::copy_from(process, number(&string[8..]), &mut text)?;
-    crate::text::from_utf16_bytes(&text)
+fn read_from<const LEN: usize>(process: &Process, at: u64) -> Result<[u8; LEN], NtStatus> {
+    let mut bytes = [0; LEN];
+    super::memory::copy_from(process, at, &mut bytes)?;
+    Ok(bytes)
+}
+
+struct Beginning<'a> {
+    process: &'a Process,
+    parameters: u64,
+}
+
+impl<'a> Beginning<'a> {
+    fn of(process: &'a Process) -> Result<Self, NtStatus> {
+        let at = process.peb + peb::PROCESS_PARAMETERS as u64;
+        let parameters = u64::from_le_bytes(read_from(process, at)?);
+        Ok(Self {
+            process,
+            parameters,
+        })
+    }
+
+    fn text(&self, field: usize) -> Result<Vec<u8>, NtStatus> {
+        let at = self.parameters + field as u64;
+        let len = u16::from_le_bytes(read_from(self.process, at)?);
+        let place = u64::from_le_bytes(read_from(self.process, at + 8)?);
+        let mut text = vec![0; len.into()];
+        super::memory::copy_from(self.process, place, &mut text)?;
+        Ok(text)
+    }
+
+    fn command_line(&self) -> Result<String, NtStatus> {
+        crate::text::from_utf16_bytes(&self.text(parameters::COMMAND_LINE)?)
+    }
+
+    fn window(&self) -> Result<Fields, NtStatus> {
+        let flags_at = self.parameters + parameters::WINDOW_FLAGS as u64;
+        let flags = read_from(self.process, flags_at)?;
+        let title = self.text(parameters::WINDOW_TITLE)?;
+        Ok(Fields::default()
+            .half(u32::from_le_bytes(flags))
+            .short(title.len() as u16)
+            .bytes(&title))
+    }
 }
 
 pub(super) fn open(

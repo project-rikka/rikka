@@ -10,12 +10,17 @@ use super::effects::Graph;
 use super::picture::Kept;
 use super::tracker::{self, Stand};
 
+use kind::ResourceKind;
+
 pub(super) mod kind {
     use rikka_nt_kernel::subsystem::windows_build;
 
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(in crate::composition) struct ResourceKind(u32);
+
     macro_rules! kinds {
         ($($name:ident = $number:literal,)*) => {
-            $(pub(in crate::composition) const $name: u32 = $number;)*
+            $(pub(in crate::composition) const $name: ResourceKind = ResourceKind($number);)*
         };
     }
 
@@ -24,7 +29,9 @@ pub(super) mod kind {
         CONTROLLER = 3,
         BACKDROP_BRUSH = 9,
         WALLPAPER_BRUSH = 15,
+        BRIGHTNESS = 16,
         COLOR_BRUSH = 22,
+        COLOR_MATRIX = 24,
         EFFECT_TEMPLATE = 28,
         COMPONENTS = 29,
         COMPONENTS_3D = 30,
@@ -35,6 +42,8 @@ pub(super) mod kind {
         EFFECT_GROUP = 56,
         ELLIPSE = 57,
         FORMULA = 58,
+        GAUSSIAN_BLUR = 62,
+        HUE = 81,
         TRACKER = 88,
         KEYFRAMES = 90,
         LAYER_VISUAL = 91,
@@ -56,6 +65,7 @@ pub(super) mod kind {
         REDIRECT_VISUAL = 127,
         ROTATION = 134,
         ROTATION_3D = 135,
+        SATURATION = 136,
         SCALE = 138,
         SCALE_3D = 139,
         SHAPE_VISUAL = 154,
@@ -72,29 +82,29 @@ pub(super) mod kind {
         WINDOW_VISUAL = 188,
     }
 
-    pub(in crate::composition) fn numbered(number: u32) -> u32 {
+    pub(in crate::composition) fn numbered(number: u32) -> ResourceKind {
         const FIRST_RENUMBERED: u16 = 26300;
         const GONE: u32 = 0;
         if windows_build() >= FIRST_RENUMBERED {
-            return number;
+            return ResourceKind(number);
         }
-        match number {
+        ResourceKind(match number {
             44 | 171 => GONE,
             45..=161 => number - 1,
             172.. => number - 2,
             _ => number,
-        }
+        })
     }
 
-    pub(in crate::composition) fn is_animation(kind: u32) -> bool {
+    pub(in crate::composition) fn is_animation(kind: ResourceKind) -> bool {
         matches!(kind, KEYFRAMES | FORMULA | FORCES)
     }
 
-    pub(in crate::composition) fn tells_properties(kind: u32) -> bool {
+    pub(in crate::composition) fn tells_properties(kind: ResourceKind) -> bool {
         !is_animation(kind) && !matches!(kind, LINEAR_GRADIENT | RADIAL_GRADIENT)
     }
 
-    pub(in crate::composition) fn is_visual(kind: u32) -> bool {
+    pub(in crate::composition) fn is_visual(kind: ResourceKind) -> bool {
         matches!(
             kind,
             VISUAL | SPRITE_VISUAL | LAYER_VISUAL | SHAPE_VISUAL | REDIRECT_VISUAL | WINDOW_VISUAL
@@ -162,7 +172,7 @@ pub(super) enum Property {
 
 #[derive(Debug, Default)]
 pub(super) struct Resource {
-    pub(super) kind: u32,
+    pub(super) kind: ResourceKind,
     pub(super) properties: HashMap<u32, Property>,
     pub(super) told: u32,
     pub(super) children: Vec<Node>,
@@ -180,7 +190,7 @@ pub(super) struct Resource {
 
 const HAND_MATRIX: u32 = 5;
 
-pub(super) fn elements(kind: u32, property: u32) -> Option<(u32, usize)> {
+pub(super) fn elements(kind: ResourceKind, property: u32) -> Option<(u32, usize)> {
     match (kind, property) {
         (kind::RECTANGLE, 17) => Some((5, 4)),
         (kind::MATRIX, 7) => Some((1, 6)),
@@ -199,7 +209,7 @@ pub(super) fn elements(kind: u32, property: u32) -> Option<(u32, usize)> {
     }
 }
 
-fn usual(kind: u32, property: u32, parts: &mut [f32]) {
+fn usual(kind: ResourceKind, property: u32, parts: &mut [f32]) {
     let ones = |parts: &mut [f32]| parts.fill(1.0);
     match (kind, property) {
         (kind::COMPONENTS, 6) | (kind::COMPONENTS_3D, 8) => ones(parts),
@@ -402,7 +412,7 @@ impl Resource {
         }
     }
 
-    pub(super) fn is_shared(kind: u32, property: u32) -> bool {
+    pub(super) fn is_shared(kind: ResourceKind, property: u32) -> bool {
         match kind {
             kind::ANIMATION => property <= 2,
             kind::KEYFRAMES => (11..=13).contains(&property),
@@ -425,7 +435,7 @@ impl Resource {
             }
             _ => {
                 self.program = Program::of(self);
-                tracing::trace!(kind = self.kind, program = ?self.program, "animation");
+                tracing::trace!(kind = ?self.kind, program = ?self.program, "animation");
             }
         }
     }

@@ -25,7 +25,7 @@ const PASSWORDS: [i32; 4] = [0x81, 0x91, 0xe1, 0x12];
 #[derive(Debug, Default)]
 pub(crate) struct Writing {
     view: Option<View>,
-    session: u32,
+    last_turn: u32,
 }
 
 #[derive(Debug)]
@@ -33,15 +33,16 @@ struct View {
     process: i32,
     task: i32,
     connection: IRemoteInputConnectionProxy,
+    session: u32,
+    turn: u32,
+    edition: i32,
     is_secret: bool,
     caret: Rect,
     is_composing: bool,
 }
 
-fn header(parcel: &mut Writer) {
-    const SESSION: i32 = 0;
-    parcel.i32(PRESENT);
-    parcel.i32(SESSION);
+fn is_secret(editor: &EditorInfo) -> bool {
+    PASSWORDS.contains(&(editor.input_type & VARIANT))
 }
 
 fn styled(parcel: &mut Writer, text: &str) {
@@ -50,19 +51,36 @@ fn styled(parcel: &mut Writer, text: &str) {
     });
 }
 
+impl Writing {
+    fn next_turn(&mut self) -> u32 {
+        self.last_turn += 1;
+        self.last_turn
+    }
+
+    fn view_of(&mut self, session: u32) -> Option<&mut View> {
+        self.view.as_mut().filter(|view| view.session == session)
+    }
+}
+
 impl View {
+    fn header(&self, parcel: &mut Writer) {
+        parcel.i32(PRESENT);
+        parcel.i32(self.edition);
+    }
+
     fn compose(&mut self, text: &str) -> Result<()> {
         if text.is_empty() && !self.is_composing {
             return Ok(());
         }
         self.is_composing = !text.is_empty();
         self.connection.set_composing_text(|parcel| {
-            header(parcel);
+            self.header(parcel);
             styled(parcel, text);
             parcel.i32(AFTER_TEXT);
         })?;
         if text.is_empty() {
-            self.connection.finish_composing_text(header)?;
+            self.connection
+                .finish_composing_text(|parcel| self.header(parcel))?;
         }
         Ok(())
     }
@@ -70,7 +88,7 @@ impl View {
     fn write(&mut self, text: &str) -> Result<()> {
         self.is_composing = false;
         self.connection.commit_text(|parcel| {
-            header(parcel);
+            self.header(parcel);
             styled(parcel, text);
             parcel.i32(AFTER_TEXT);
         })?;
@@ -80,7 +98,7 @@ impl View {
     fn follow_cursor(&self) -> Result<()> {
         self.connection
             .request_cursor_updates_with_filter(|parcel| {
-                header(parcel);
+                self.header(parcel);
                 parcel.i32(CURSOR_UPDATES);
                 parcel.i32(INSERTION_MARKER);
                 parcel.i32(DISPLAY);
@@ -117,22 +135,22 @@ impl System {
             let target = TextTarget {
                 caret: view.caret,
                 sensitive: view.is_secret,
-                session: writing.session,
+                session: view.turn,
             };
             self.desktop.write(view.task, Some(target));
         }
     }
 
-    fn stop_writing(&self, process: i32) {
+    fn stop_writing(&self, is_over: impl FnOnce(&View) -> bool) {
         let mut writing = self.writing.lock();
-        tracing::debug!(process, "stops input");
-        if let Some(view) = writing.view.take_if(|view| view.process == process) {
+        if let Some(view) = writing.view.take_if(|view| is_over(view)) {
+            tracing::debug!(view.process, "stops input");
             self.desktop.write(view.task, None);
         }
     }
 
     pub(crate) fn forget_writing(&self, process: i32) {
-        self.stop_writing(process);
+        self.stop_writing(|view| view.process == process);
     }
 }
 
@@ -171,7 +189,7 @@ impl IInputMethodManager for InputMethodManager {
         let _is_shown = data.bool()?;
         let sequence = data.i32()?;
 
-        self.0.stop_writing(caller.process);
+        self.0.forget_writing(caller.process);
         let task = {
             let state = self.0.state.lock();
             let found = state
@@ -189,20 +207,22 @@ impl IInputMethodManager for InputMethodManager {
         );
         let mut session = None;
         if let (Some(editor), Some(connection), Some(task)) = (editor, connection, task) {
+            let mut writing = self.0.writing.lock();
+            let number = writing.next_turn();
             let view = View {
                 process: caller.process,
                 task,
                 connection: IRemoteInputConnectionProxy(connection),
-                is_secret: PASSWORDS.contains(&(editor.input_type & VARIANT)),
+                session: number,
+                turn: number,
+                edition: 0,
+                is_secret: is_secret(&editor),
                 caret: Rect::default(),
                 is_composing: false,
             };
             view.follow_cursor()?;
-            let mut writing = self.0.writing.lock();
-            writing.session += 1;
             writing.view = Some(view);
             self.0.show_writing(&writing);
-            let number = writing.session;
             let system = Arc::clone(&self.0);
             session = Some(Binder::new(IInputMethodSessionServer(Session {
                 system,
@@ -255,20 +275,36 @@ impl IInputMethodSession for Session {
             return Ok(());
         };
         let mut writing = self.system.writing.lock();
-        if writing.session != self.number {
+        let Some(view) = writing.view_of(self.number) else {
             return Ok(());
-        }
-        if let (Some(view), Some(caret)) = (&mut writing.view, caret(&info)) {
+        };
+        if let Some(caret) = caret(&info) {
             view.caret = caret;
         }
         self.system.show_writing(&writing);
         Ok(())
     }
 
-    fn finish_input(&self, caller: Caller) -> Result<()> {
-        if self.system.writing.lock().session == self.number {
-            self.system.stop_writing(caller.process);
+    fn invalidate_input(&self, _: Caller, data: &mut Reader, _: &mut Writer) -> Result<()> {
+        let editor = data.optional(EditorInfo::read)?;
+        let (_connection, edition) = (data.binder()?, data.i32()?);
+        let mut writing = self.system.writing.lock();
+        let turn = writing.next_turn();
+        let Some(view) = writing.view_of(self.number) else {
+            return Ok(());
+        };
+        view.turn = turn;
+        view.edition = edition;
+        view.is_composing = false;
+        if let Some(editor) = editor {
+            view.is_secret = is_secret(&editor);
         }
+        self.system.show_writing(&writing);
+        Ok(())
+    }
+
+    fn finish_input(&self, _: Caller) -> Result<()> {
+        self.system.stop_writing(|view| view.session == self.number);
         Ok(())
     }
 }

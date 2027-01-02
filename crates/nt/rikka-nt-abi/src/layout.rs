@@ -192,6 +192,7 @@ pub mod parameters {
     pub const ENVIRONMENT: usize = 0x80;
     /// The nine numbers about the first window.
     pub const WINDOW: usize = 0x88;
+    pub const WINDOW_FLAGS: usize = 0xa4;
     pub const WINDOW_TITLE: usize = 0xb0;
     pub const DESKTOP: usize = 0xc0;
     pub const SHELL: usize = 0xd0;

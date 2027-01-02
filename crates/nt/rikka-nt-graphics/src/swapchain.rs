@@ -50,6 +50,10 @@ pub trait Screen: Send + Sync + 'static {
     /// How round the corners of the client area are.
     fn corner_radius(&self, window: u64) -> f32;
 
+    /// Whether what is behind a window shows wherever its pictures are
+    /// translucent.
+    fn shows_through(&self, window: u64) -> bool;
+
     /// The window a device context draws to, if it is of one.
     fn window_of(&self, dc: u64) -> Option<u64>;
 
@@ -100,14 +104,10 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    fn format(self, space: ColorSpace) -> (vk::Format, u32) {
-        let (format, [opaque, translucent]) = space.format();
+    fn is_translucent(self, screen: &dyn Screen, has_alpha: bool) -> bool {
         match self {
-            Self::Surface {
-                is_translucent: true,
-                ..
-            } => (format, translucent),
-            _ => (format, opaque),
+            Self::Window(window) => has_alpha && screen.shows_through(window),
+            Self::Surface { is_translucent, .. } => is_translucent,
         }
     }
 
@@ -558,12 +558,11 @@ impl Swapchain {
     fn new(
         device: &Device,
         node: &RenderNode,
+        screen: &dyn Screen,
         extent: vk::Extent2D,
-        to: Destination,
         space: ColorSpace,
+        format: (vk::Format, u32),
     ) -> Result<Self, Error> {
-        let screen = SCREEN.get().ok_or(Error::NoGpu)?;
-        let format = to.format(space);
         let modifiers = modifiers(device, format.0, &screen.modifiers(format.1));
         if modifiers.is_empty() {
             return Err(Error::NoGpu);
@@ -634,7 +633,7 @@ pub(crate) fn begin(
     to: Destination,
     extent: vk::Extent2D,
 ) -> Result<Pending, Error> {
-    begin_colored(device, to, extent, Coloring::default())
+    begin_colored(device, to, extent, Coloring::default(), true)
 }
 
 pub(crate) fn begin_with(
@@ -642,8 +641,9 @@ pub(crate) fn begin_with(
     to: Destination,
     extent: vk::Extent2D,
     coloring: Coloring,
+    has_alpha: bool,
 ) -> Result<Option<Pending>, Error> {
-    match begin_colored(device, to, extent, coloring) {
+    match begin_colored(device, to, extent, coloring, has_alpha) {
         Ok(pending) => Ok(Some(pending)),
         Err(Error::NoGpu) => Ok(None),
         Err(Error::Call(vk::Result::TIMEOUT)) => {
@@ -659,22 +659,31 @@ fn begin_colored(
     to: Destination,
     extent: vk::Extent2D,
     coloring: Coloring,
+    has_alpha: bool,
 ) -> Result<Pending, Error> {
-    let is_taken = |space: ColorSpace| {
-        let (_, format) = to.format(space);
-        screen().is_some_and(|screen| screen.takes(space) && !screen.modifiers(format).is_empty())
+    let screen = screen().ok_or(Error::NoGpu)?;
+    let is_translucent = to.is_translucent(screen, has_alpha);
+    let format_in = |space: ColorSpace| {
+        let (format, [opaque, translucent]) = space.format();
+        (format, if is_translucent { translucent } else { opaque })
     };
+    let is_taken =
+        |space: ColorSpace| screen.takes(space) && !screen.modifiers(format_in(space).1).is_empty();
     let coloring = if coloring.space == ColorSpace::Srgb || is_taken(coloring.space) {
         coloring
     } else {
         Coloring::default()
     };
     let shared = shared().ok_or(Error::NoGpu)?;
+    let format = format_in(coloring.space);
     let is_same = shared.all.lock().get(&to).is_some_and(|swapchain| {
-        swapchain.extent == extent && swapchain.coloring.space == coloring.space
+        swapchain.extent == extent
+            && swapchain.coloring.space == coloring.space
+            && swapchain.format == format
     });
     if !is_same {
-        let fresh = Swapchain::new(device, &shared.node, extent, to, coloring.space)?;
+        let node = &shared.node;
+        let fresh = Swapchain::new(device, node, screen, extent, coloring.space, format)?;
         let mut old = shared.take_gone();
         old.extend(shared.all.lock().insert(to, fresh));
         shared.retire(device, old);
@@ -763,7 +772,7 @@ fn hand_on(to: Destination, mut frame: Frame, waits: bool) {
 /// A picture for the next frame of a window, for others to draw into.
 #[derive(Debug)]
 pub struct NextPicture {
-    window: u64,
+    to: Destination,
     index: usize,
     pub picture: Arc<Picture>,
 }
@@ -780,7 +789,7 @@ impl NextPicture {
             .index;
         let all = shared()?.all.lock();
         Some(Self {
-            window,
+            to,
             index,
             picture: all.get(&to)?.slots.get(index)?.picture.clone(),
         })
@@ -789,9 +798,8 @@ impl NextPicture {
     /// Shows the picture once `finished` says that it is, or at once, and if
     /// it `waits`, until the display took the one before.
     pub fn show(self, finished: Option<&OwnedFd>, waits: bool) {
-        let to = Destination::Window(self.window);
-        match finish_after(to, self.index, finished, &[]) {
-            Ok(frame) => hand_on(to, frame, waits),
+        match finish_after(self.to, self.index, finished, &[]) {
+            Ok(frame) => hand_on(self.to, frame, waits),
             Err(error) => tracing::warn!("failed to show picture: {error}"),
         }
     }

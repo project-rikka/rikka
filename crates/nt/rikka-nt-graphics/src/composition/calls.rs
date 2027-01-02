@@ -16,7 +16,7 @@ use super::animation::Moment;
 use super::batch::{self, Command};
 use super::composer::{self, Moves, until_next_picture};
 use super::messenger;
-use super::resources::{Node, Resource, SharedNode};
+use super::resources::{Node, Resource, SharedNode, kind};
 use super::scene::{Scene, add_child};
 use super::stage;
 use crate::swapchain::refresh_rate;
@@ -181,9 +181,9 @@ fn open_shared(node: Node) -> Handle {
     ObjectRef::new(KIND, Arc::new(SharedNode(node))).open(ALL_ACCESS)
 }
 
-pub(crate) fn create_shared(kind: u32, handle: User<Handle>) -> Reply {
+pub(crate) fn create_shared(number: u32, handle: User<Handle>) -> Reply {
     let node = Node::new(RwLock::new(Resource {
-        kind,
+        kind: kind::numbered(number),
         ..Resource::default()
     }));
     CHANNELS.lock().is_mixed = true;

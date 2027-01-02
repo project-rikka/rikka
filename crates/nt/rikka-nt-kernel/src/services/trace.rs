@@ -437,12 +437,8 @@ fn write_event(handle: Handle, written: Written) -> Reply {
 }
 
 fn provider_of(handle: Handle) -> Result<[u8; 16], NtStatus> {
-    let registration = Process::current().handles.get(handle)?;
-    let Object::Foreign(registration) = &*registration else {
-        return Err(NtStatus::OBJECT_TYPE_MISMATCH);
-    };
-    let registration = registration.data.downcast_ref::<Registration>();
-    Ok(registration.ok_or(NtStatus::OBJECT_TYPE_MISMATCH)?.provider)
+    let object = Process::current().handles.get(handle)?;
+    Ok(object.expect_foreign::<Registration>()?.provider)
 }
 
 pub(crate) struct DriverEvent {

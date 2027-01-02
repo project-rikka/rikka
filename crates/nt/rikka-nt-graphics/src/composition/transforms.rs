@@ -45,7 +45,7 @@ pub(super) fn space_of(transform: Option<&Node>, size: [f32; 2], moment: &Moment
         kind::COMPONENTS_3D => components(transform, size, moment),
         kind::COMPONENTS => Space::flat(flat_components(transform, size, moment)),
         kind => {
-            tracing::debug!(kind, "transform is not applied");
+            tracing::debug!(?kind, "transform is not applied");
             Space::NONE
         }
     }

@@ -155,6 +155,14 @@ impl Object {
         }
     }
 
+    pub(crate) fn expect_foreign<T: Any + Send + Sync>(&self) -> Result<Arc<T>, NtStatus> {
+        let data = match self {
+            Self::Foreign(foreign) => foreign.data.clone().downcast().ok(),
+            _ => None,
+        };
+        data.ok_or(NtStatus::OBJECT_TYPE_MISMATCH)
+    }
+
     pub(crate) fn link_target(&self) -> Option<&str> {
         match self {
             Self::SymbolicLink(targets) => targets.split('\0').next(),

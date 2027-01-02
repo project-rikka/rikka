@@ -1,5 +1,6 @@
 mod cng;
 pub(crate) mod console;
+mod counters;
 mod instrumentation;
 pub(crate) mod mailslot;
 mod mounts;
@@ -110,6 +111,7 @@ pub(crate) fn open(name: &str, opening: &Opening) -> Result<Arc<dyn Device>, NtS
         "ksecdd" => Ok(Arc::new(secrets::Secrets)),
         "mountpointmanager" => Ok(Arc::new(mounts::Mounts)),
         "nsi" => Ok(network::open()),
+        "pcwdrv" => Ok(Arc::new(counters::Counters)),
         "wmidatadevice" => Ok(Arc::new(instrumentation::Instrumentation)),
         name if sharing::is_known(name) => Ok(sharing::open(name)),
         path if path == "afd" || path.starts_with("afd\\") => socket::open(opening),
@@ -154,7 +156,7 @@ pub(crate) const BUILT_IN_DRIVERS: [(&str, &[&str]); 2] = [
         "\\Driver",
         &[
             "AFD", "Beep", "CNG", "condrv", "KSecDD", "KSecPkg", "MMCSS", "NDIS", "NetBIOS",
-            "NetBT", "nsiproxy", "Null", "Tcpip", "Tcpip6", "tdx",
+            "NetBT", "nsiproxy", "Null", "pcw", "Tcpip", "Tcpip6", "tdx",
         ],
     ),
     (

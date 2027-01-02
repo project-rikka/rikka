@@ -27,6 +27,7 @@ rikka-gamepad.workspace = true
 rikka-mounts.workspace = true
 rikka-nt-abi.workspace = true
 rikka-nt-assembly.workspace = true
+rikka-nt-counters.workspace = true
 rikka-nt-etl.workspace = true
 rikka-nt-executive.workspace = true
 rikka-nt-files.workspace = true

@@ -409,8 +409,7 @@ fn collect_layer(visual: &Resource, here: &Surroundings, moment: &Moment, items:
 }
 
 fn reach_of(effect: &Resource, here: &Surroundings, moment: &Moment) -> f32 {
-    const GAUSSIAN_BLUR: u32 = 62;
-    if effect.kind == GAUSSIAN_BLUR {
+    if effect.kind == kind::GAUSSIAN_BLUR {
         effect.number(4, 0.0, moment) * here.density() * DEVIATIONS_SEEN
     } else {
         0.0
@@ -424,15 +423,10 @@ fn seen_through(
     here: &Surroundings,
     moment: &Moment,
 ) -> (Arc<Picture>, [f32; 4]) {
-    const BRIGHTNESS: u32 = 16;
-    const COLOR_MATRIX: u32 = 24;
-    const GAUSSIAN_BLUR: u32 = 62;
-    const HUE: u32 = 81;
-    const SATURATION: u32 = 136;
     const FIRST: u32 = 4;
     let number = |usual: f32| effect.number(FIRST, usual, moment);
     let filter = match effect.kind {
-        GAUSSIAN_BLUR => {
+        kind::GAUSSIAN_BLUR => {
             let reach = reach_of(effect, here, moment).ceil();
             let whole = grown(area, reach);
             let shape = Shape::of(picture, area, 1.0);
@@ -441,9 +435,9 @@ fn seen_through(
             let wide = Picture::part(extent, vec![shape], [whole[0], whole[1]]);
             return (blurred(wide, deviation, [0.0, 0.0, 1.0, 1.0]), whole);
         }
-        SATURATION => Filter::saturation(number(0.5)),
-        HUE => Filter::hue(number(0.0).to_radians()),
-        COLOR_MATRIX => {
+        kind::SATURATION => Filter::saturation(number(0.5)),
+        kind::HUE => Filter::hue(number(0.0).to_radians()),
+        kind::COLOR_MATRIX => {
             let mut rows: [f32; 20] = effect.numbers(FIRST).unwrap_or_else(|| {
                 std::array::from_fn(|index| f32::from(u8::from(index < 16 && index % 5 == 0)))
             });
@@ -456,7 +450,7 @@ fn seen_through(
                 is_clamped: effect.integer(6) == Some(1),
             }
         }
-        BRIGHTNESS => {
+        kind::BRIGHTNESS => {
             let white: [f32; 2] = [6, 7].map(|property| effect.number(property, 1.0, moment));
             let black: [f32; 2] = [8, 9].map(|property| effect.number(property, 0.0, moment));
             let slope = (white[1] - black[1]) / (white[0] - black[0]).max(f32::MIN_POSITIVE);
@@ -474,7 +468,7 @@ fn seen_through(
             }
         }
         kind => {
-            tracing::debug!(kind, "effect of visual is not shown");
+            tracing::debug!(?kind, "effect of visual is not shown");
             return (picture, area);
         }
     };
@@ -532,7 +526,7 @@ fn collect_content(
             let patches = brushes::patches(content, area, around, moment);
             items.extend(patches.into_iter().map(|patch| around.shape(patch)));
         }
-        kind => tracing::debug!(kind, "content of visual is not shown"),
+        kind => tracing::debug!(?kind, "content of visual is not shown"),
     }
 }
 

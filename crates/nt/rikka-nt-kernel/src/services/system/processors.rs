@@ -2,6 +2,7 @@ use rikka_nt_abi::NtStatus;
 
 use crate::counter::cycles_a_second;
 use crate::cpu::User;
+use crate::processor::times;
 use crate::services::Fields;
 use crate::services::arguments::Reply;
 use crate::topology::{Cache, Topology};
@@ -17,33 +18,15 @@ const MODULE: u32 = 7;
 const EVERY_RELATION: u32 = 0xffff;
 
 const SHARES_CORE: u8 = 1;
-const TICKS_PER_BEAT: u64 = 100_000;
-
-fn beats() -> Vec<Vec<u64>> {
-    let text = std::fs::read_to_string("/proc/stat").unwrap_or_default();
-    let topology = Topology::current();
-    let mut beats = vec![Vec::new(); topology.processor_count() as usize];
-    for line in text.lines() {
-        let mut words = line.split_whitespace();
-        let host = words.next().and_then(|name| name.strip_prefix("cpu"));
-        let host = host.and_then(|host| host.parse().ok());
-        if let Some(number) = host.and_then(|host| topology.number(host)) {
-            beats[number as usize] = words.filter_map(|word| word.parse().ok()).collect();
-        }
-    }
-    beats
-}
 
 pub(super) fn performance() -> Fields {
-    beats().iter().fold(Fields::default(), |fields, beats| {
-        let ticks = |index: usize| beats.get(index).copied().unwrap_or_default() * TICKS_PER_BEAT;
-        let idle = ticks(3) + ticks(4);
+    times().iter().fold(Fields::default(), |fields, times| {
         fields
-            .word(idle)
-            .word(ticks(2) + ticks(5) + ticks(6) + idle)
-            .word(ticks(0) + ticks(1))
-            .word(ticks(6))
-            .word(ticks(5))
+            .word(times.idle)
+            .word(times.privileged + times.idle)
+            .word(times.user)
+            .word(times.deferred)
+            .word(times.interrupt)
             .half(0)
             .half(0)
     })
@@ -56,16 +39,15 @@ pub(super) fn cycles_per_tick() -> u64 {
 
 pub(super) fn idle_cycles() -> Fields {
     let rate = cycles_per_tick();
-    beats().iter().fold(Fields::default(), |fields, beats| {
-        let idle = beats.get(3).copied().unwrap_or_default();
-        fields.word(idle * TICKS_PER_BEAT * rate)
+    times().iter().fold(Fields::default(), |fields, times| {
+        fields.word(times.idle * rate)
     })
 }
 
 pub(super) fn cycles() -> Fields {
     let rate = cycles_per_tick();
-    beats().iter().fold(Fields::default(), |fields, beats| {
-        fields.word(beats.iter().sum::<u64>() * TICKS_PER_BEAT * rate)
+    times().iter().fold(Fields::default(), |fields, times| {
+        fields.word(times.elapsed() * rate)
     })
 }
 

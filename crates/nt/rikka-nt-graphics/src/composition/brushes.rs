@@ -44,7 +44,7 @@ pub(super) fn patches(
         }
         kind::WALLPAPER_BRUSH => Vec::new(),
         kind => {
-            tracing::debug!(kind, "brush does not paint");
+            tracing::debug!(?kind, "brush does not paint");
             Vec::new()
         }
     }

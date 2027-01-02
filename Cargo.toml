@@ -452,6 +452,7 @@ rikka-notify = { path = "crates/desktop/rikka-notify" }
 rikka-nt-abi = { path = "crates/nt/rikka-nt-abi" }
 rikka-nt-assembly = { path = "crates/nt/rikka-nt-assembly" }
 rikka-nt-audio = { path = "crates/nt/rikka-nt-audio" }
+rikka-nt-counters = { path = "crates/nt/rikka-nt-counters" }
 rikka-nt-bias = { path = "crates/nt/rikka-nt-bias" }
 rikka-nt-com = { path = "crates/nt/rikka-nt-com" }
 rikka-nt-files = { path = "crates/nt/rikka-nt-files" }

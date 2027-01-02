@@ -41,7 +41,6 @@ const STREAMS: [usize; 3] = [
     parameters::STANDARD_OUTPUT,
     parameters::STANDARD_ERROR,
 ];
-const WINDOW_FLAGS: usize = 0xa4;
 const USES_STREAMS: u32 = 0x100;
 
 #[derive(Debug)]
@@ -194,11 +193,14 @@ impl Parameters {
             self.put(field, &handle.0.to_le_bytes());
         }
         let flags = u32::from_le_bytes(
-            self.fields[WINDOW_FLAGS..WINDOW_FLAGS + 4]
+            self.fields[parameters::WINDOW_FLAGS..parameters::WINDOW_FLAGS + 4]
                 .try_into()
                 .unwrap_or_default(),
         );
-        self.put(WINDOW_FLAGS, &(flags | USES_STREAMS).to_le_bytes());
+        self.put(
+            parameters::WINDOW_FLAGS,
+            &(flags | USES_STREAMS).to_le_bytes(),
+        );
     }
 
     pub(crate) fn write(&self, memory: &AddressSpace) -> Result<u64, NtStatus> {
